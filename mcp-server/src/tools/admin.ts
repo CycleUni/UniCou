@@ -74,12 +74,12 @@ export const adminTools: Tool[] = [
     title: ['課程列表', 'Courses'],
     description: 'Search the courses of all teachers, with owner and number of students.',
     input: z.object({
-      q: search('Part of the course title or of the owner’s name.'),
+      q: search('Part of the course title, or of the owner’s name or email address.'),
       archived: z.boolean().optional().describe('true: only archived. false: only current. Omit for both.'),
       ...paging,
     }),
     untrusted: true,
-    run: async ({ q, archived, ...page }, api) => (await apiPage(api, '/admin/courses', page, { q, archived }, course)).page,
+    run: async ({ q, archived, ...page }, api) => apiPage(api, '/admin/courses', page, { q, archived }, course),
   }),
   defineTool('admin', 'admin:read', 'get_course', {
     title: ['課程資訊', 'Course details'],
@@ -92,19 +92,17 @@ export const adminTools: Tool[] = [
     title: ['搜尋使用者', 'Search users'],
     description: 'Search users by name, with email address, role, school and account state.',
     input: z.object({
-      q: search('Part of the name. Email addresses cannot be searched here.'),
+      q: search('Part of the person’s or the school’s name. Email addresses cannot be searched here.'),
       role: z.enum(['student', 'ta', 'teacher', 'admin']).optional(),
       school_id: schoolId,
       ...paging,
     }),
     untrusted: true,
     run: async ({ q, role, school_id, ...page }, api) =>
-      (
-        await apiPage(api, '/admin/users', page, { q, role, school_id }, (u) => ({
-          ...pick(u, 'id', 'display_name', 'email', 'role', 'admin_scope', 'is_active', 'is_banned', 'activated', 'created_at'),
-          school: school(u.school),
-        }))
-      ).page,
+      apiPage(api, '/admin/users', page, { q, role, school_id }, (u) => ({
+        ...pick(u, 'id', 'display_name', 'email', 'role', 'admin_scope', 'is_active', 'is_banned', 'activated', 'created_at'),
+        school: school(u.school),
+      })),
   }),
   defineTool('admin', 'admin:people', 'list_teacher_applications', {
     title: ['教師申請', 'Teacher applications'],
@@ -117,13 +115,11 @@ export const adminTools: Tool[] = [
     }),
     untrusted: true,
     run: async ({ status, q, school_id, ...page }, api) =>
-      (
-        await apiPage(api, '/admin/teacher-applications', page, { status, q, school_id }, (a) => ({
-          ...pick(a, 'id', 'status', 'reject_reason', 'closed_via', 'created_at', 'reviewed_at', 'school_email', 'overdue'),
-          school: typeof a.school === 'string' ? a.school : school(a.school),
-          user: pick(row(a.user), 'id', 'display_name', 'email', 'role'),
-        }))
-      ).page,
+      apiPage(api, '/admin/teacher-applications', page, { status, q, school_id }, (a) => ({
+        ...pick(a, 'id', 'status', 'reject_reason', 'closed_via', 'created_at', 'reviewed_at', 'school_email', 'overdue'),
+        school: typeof a.school === 'string' ? a.school : school(a.school),
+        user: pick(row(a.user), 'id', 'display_name', 'email', 'role'),
+      })),
   }),
   defineTool('admin', 'admin:audit', 'list_audit_log', {
     title: ['稽核紀錄', 'Audit log'],
@@ -135,10 +131,8 @@ export const adminTools: Tool[] = [
     }),
     untrusted: true,
     run: async ({ actor_id, course_id, ...page }, api) =>
-      (
-        await apiPage(api, '/admin/audit', page, { actor: actor_id, course: course_id }, (e) =>
-          pick(e, 'id', 'actor_id', 'course_id', 'action', 'target_type', 'target_id', 'details', 'created_at'),
-        )
-      ).page,
+      apiPage(api, '/admin/audit', page, { actor: actor_id, course: course_id }, (e) =>
+        pick(e, 'id', 'actor_id', 'course_id', 'action', 'target_type', 'target_id', 'details', 'created_at'),
+      ),
   }),
 ];

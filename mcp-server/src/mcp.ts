@@ -6,7 +6,7 @@ import { log } from './gateway';
 import { SERVER_NAMES } from './i18n';
 import type { McpContext, Props } from './oauth';
 import { TOOLS } from './tools';
-import { apiFor, ToolError, type ToolApi } from './tools/api';
+import { apiFor, Computing, ToolError, type ToolApi } from './tools/api';
 import type { Tool } from './tools/define';
 import { render } from './tools/shape';
 
@@ -71,6 +71,10 @@ function serverFor(kind: McpKind, props: Props, tools: readonly Tool[], api: Too
         try {
           return { content: [{ type: 'text' as const, text: render(await tool.run(args, api)) }] };
         } catch (error) {
+          if (error instanceof Computing) {
+            status = 202;
+            return { content: [{ type: 'text' as const, text: Computing.note }] };
+          }
           status = error instanceof ToolError ? error.status : 'internal';
           const message = error instanceof ToolError ? error.message : 'Something went wrong in the UniCou server. Try again later.';
           return { isError: true, content: [{ type: 'text' as const, text: message }] };
@@ -95,8 +99,10 @@ function calledTools(body: unknown): unknown[] {
 export async function serveMcp(request: Request, env: Env, ctx: McpContext): Promise<Response> {
   const { props, auth } = ctx;
   const { kind } = props;
+  // Without offline_access: that is between the client and the authorization server, not something a tool needs.
+  const scopes: string[] = MCP_SCOPES[kind].filter((scope) => auth.scope.includes(scope));
   const baseline = MCP_SCOPES[kind][0];
-  if (!auth.scope.includes(baseline)) return insufficientScope(auth, [baseline, ...auth.scope]);
+  if (!scopes.includes(baseline)) return insufficientScope(auth, [baseline, ...scopes]);
 
   let parsedBody: unknown;
   if (request.method === 'POST') {
@@ -110,14 +116,13 @@ export async function serveMcp(request: Request, env: Env, ctx: McpContext): Pro
     // A tool the person did not allow is not listed, but a client may know it: tell it which scope to ask for. The granted ones
     // are named too, because clients ask for exactly this list and would lose them.
     const called = calledTools(parsedBody);
-    const missing = TOOLS[kind].filter((tool) => called.includes(tool.name) && !auth.scope.includes(tool.scope)).map((tool) => tool.scope);
+    const missing = TOOLS[kind].filter((tool) => called.includes(tool.name) && !scopes.includes(tool.scope)).map((tool) => tool.scope);
     if (missing.length) {
-      return insufficientScope(auth, [...new Set([...auth.scope, ...missing])], `This needs the permission ${missing.join(', ')}`);
+      return insufficientScope(auth, [...new Set([...scopes, ...missing])], `This needs the permission ${missing.join(', ')}`);
     }
   }
 
-  const tools = TOOLS[kind].filter((tool) => auth.scope.includes(tool.scope));
-  const scopes = MCP_SCOPES[kind].filter((scope) => auth.scope.includes(scope));
+  const tools = TOOLS[kind].filter((tool) => scopes.includes(tool.scope));
   const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined);
   const handler = createMcpHandler(() => serverFor(kind, props, tools, api), {
     // Nothing here ever changes on its own, so nobody needs to keep a stream open.

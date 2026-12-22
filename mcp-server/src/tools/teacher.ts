@@ -118,7 +118,7 @@ export const teacherTools: Tool[] = [
     }),
     async run({ course_id, folder_id, kind, status, opened_since, ...page }, api) {
       const query = { folder: folder_id, kind, status, opened_since: opened_since === undefined ? undefined : toMs(opened_since) };
-      return (await apiPage(api, `/courses/${course_id}/activities`, page, query, activity)).page;
+      return apiPage(api, `/courses/${course_id}/activities`, page, query, activity);
     },
   }),
   defineTool('teacher', 'teacher:read', 'get_activity', {
@@ -202,7 +202,7 @@ export const teacherTools: Tool[] = [
     description: 'List the announcements of a course, newest first, with their full text.',
     input: z.object({ course_id: courseId, ...paging }),
     untrusted: true,
-    run: async ({ course_id, ...page }, api) => (await apiPage(api, `/courses/${course_id}/announcements`, page, {}, announcement)).page,
+    run: async ({ course_id, ...page }, api) => apiPage(api, `/courses/${course_id}/announcements`, page, {}, announcement),
   }),
   defineTool('teacher', 'teacher:read', 'get_course_summary', {
     title: ['課程摘要', 'Course summary'],
@@ -214,7 +214,6 @@ export const teacherTools: Tool[] = [
         api.get(`/courses/${course_id}/stats/folders`),
         api.get(`/courses/${course_id}/review-hotspots`),
       ]);
-      if (folders.status === 'computing') return folders;
       return {
         roster_count: folders.roster_count,
         folders: rows(folders.results).map((f) => omit(f, 'folder_id')),
@@ -230,12 +229,10 @@ export const teacherTools: Tool[] = [
     input: z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     run: async ({ course_id, ...page }, api) =>
-      (
-        await apiPage(api, `/courses/${course_id}/members`, page, { role: 'student' }, (m) => ({
-          ...person(m),
-          ...pick(m, 'auditing', 'activated'),
-        }))
-      ).page,
+      apiPage(api, `/courses/${course_id}/members`, page, { role: 'student' }, (m) => ({
+        ...person(m),
+        ...pick(m, 'auditing', 'activated'),
+      })),
   }),
   defineTool('teacher', 'teacher:students', 'get_attendance_summary', {
     title: ['出席統計', 'Attendance summary'],
@@ -244,10 +241,8 @@ export const teacherTools: Tool[] = [
     untrusted: true,
     async run({ course_id, ...page }, api) {
       const body = await api.get(`/courses/${course_id}/attendance/summary`);
-      return {
-        closed_sessions: body.closed_sessions,
-        ...localPage(body.results, page, (r) => ({ ...person(r), ...pick(r, 'on_time', 'late', 'absent', 'leave') })),
-      };
+      const student = (r: Row) => ({ ...person(r), ...pick(r, 'on_time', 'late', 'absent', 'leave') });
+      return localPage(body.results, page, student, pick(body, 'closed_sessions'));
     },
   }),
   defineTool('teacher', 'teacher:students', 'get_grades', {
@@ -257,11 +252,14 @@ export const teacherTools: Tool[] = [
     input: z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
-      const table = await apiPage(api, `/courses/${course_id}/grades`, page, {}, (r) => ({
-        ...person(r),
-        ...pick(r, 'scores', 'homework', 'total'),
-      }));
-      return { ...pick(table.body, 'components', 'assignments'), ...table.page };
+      return apiPage(
+        api,
+        `/courses/${course_id}/grades`,
+        page,
+        {},
+        (r) => ({ ...person(r), ...pick(r, 'scores', 'homework', 'total') }),
+        (body) => pick(body, 'components', 'assignments'),
+      );
     },
   }),
   defineTool('teacher', 'teacher:students', 'get_student_stats', {
@@ -270,12 +268,10 @@ export const teacherTools: Tool[] = [
     input: z.object({ course_id: courseId, folder_id: uuid('Only this folder, from list_folders.').optional(), ...paging }),
     untrusted: true,
     run: async ({ course_id, folder_id, ...page }, api) =>
-      (
-        await apiPage(api, `/courses/${course_id}/stats/students`, page, { folder: folder_id }, (r) => ({
-          ...person(r),
-          ...pick(r, 'total_items', 'answered', 'correct', 'answer_rate', 'correct_rate'),
-        }))
-      ).page,
+      apiPage(api, `/courses/${course_id}/stats/students`, page, { folder: folder_id }, (r) => ({
+        ...person(r),
+        ...pick(r, 'total_items', 'answered', 'correct', 'answer_rate', 'correct_rate'),
+      })),
   }),
   defineTool('teacher', 'teacher:students', 'list_activity_responses', {
     title: ['學生作答', 'Responses'],
@@ -289,8 +285,9 @@ export const teacherTools: Tool[] = [
     }),
     untrusted: true,
     async run({ activity_id, item_id, user_id, ...page }, api) {
-      const list = await apiPage(api, `/activities/${activity_id}/responses`, page, { item: item_id, user: user_id }, response);
-      return { ...pick(list.body, 'phase', 'anonymous', 'answer_mode'), ...list.page };
+      return apiPage(api, `/activities/${activity_id}/responses`, page, { item: item_id, user: user_id }, response, (body) =>
+        pick(body, 'phase', 'anonymous', 'answer_mode'),
+      );
     },
   }),
   defineTool('teacher', 'teacher:students', 'list_submissions', {
@@ -300,12 +297,10 @@ export const teacherTools: Tool[] = [
     input: z.object({ assignment_id: uuid('Assignment id, from list_assignments.'), ...paging }),
     untrusted: true,
     run: async ({ assignment_id, ...page }, api) =>
-      (
-        await apiPage(api, `/assignments/${assignment_id}/submissions`, page, {}, (s) => ({
-          ...person(s),
-          ...pick(s, 'auditing', 'submitted', 'file_name', 'submitted_at', 'score', 'feedback', 'graded_at'),
-        }))
-      ).page,
+      apiPage(api, `/assignments/${assignment_id}/submissions`, page, {}, (s) => ({
+        ...person(s),
+        ...pick(s, 'auditing', 'submitted', 'file_name', 'submitted_at', 'score', 'feedback', 'graded_at'),
+      })),
   }),
   defineTool('teacher', 'teacher:students', 'get_early_warning', {
     title: ['學習預警', 'Early warning'],
@@ -315,14 +310,12 @@ export const teacherTools: Tool[] = [
     untrusted: true,
     async run({ course_id, ...page }, api) {
       const body = await api.get(`/courses/${course_id}/early-warning`);
-      return {
-        ...pick(body, 'enabled', 'since', 'week', 'counts'),
-        ...localPage(body.students, page, (s) => ({
-          ...person(s),
-          ...pick(s, 'decision', 'note', 'decided_at'),
-          reasons: rows(s.reasons).map((r) => pick(r, 'rule', 'value', 'threshold', 'total', 'record_count')),
-        })),
-      };
+      const student = (s: Row) => ({
+        ...person(s),
+        ...pick(s, 'decision', 'note', 'decided_at'),
+        reasons: rows(s.reasons).map((r) => pick(r, 'rule', 'value', 'threshold', 'total', 'record_count')),
+      });
+      return localPage(body.students, page, student, pick(body, 'enabled', 'since', 'week', 'counts'));
     },
   }),
   defineTool('teacher', 'teacher:draft', 'create_question_draft', {

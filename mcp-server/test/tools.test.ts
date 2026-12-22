@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MCP_KINDS, MCP_SCOPES, type McpCallInput, type McpGatewayRpc, type McpKind } from '../../api/src/mcp/contract';
 import design from '../../docs/11-mcp-server.md?raw';
 import { TOOLS } from '../src/tools';
-import { apiFor, failure } from '../src/tools/api';
+import { apiFor, Computing, failure } from '../src/tools/api';
 import { MAX_BYTES, readable, render, taipei, type Row } from '../src/tools/shape';
 
 const ID = '3f0c1a52-6d6e-4b8a-9a53-0f3f5a0c7e11';
@@ -177,7 +177,7 @@ describe('answers', () => {
   it('say when UniCou is still computing', async () => {
     const { api } = fakeApi('teacher', () => ({ status: 202, body: { status: 'computing', retry_after: 5 } }));
     for (const name of ['get_student_stats', 'get_course_summary']) {
-      expect(await run('teacher', name, { course_id: ID }, api)).toMatchObject({ status: 'computing' });
+      await expect(run('teacher', name, { course_id: ID }, api)).rejects.toBeInstanceOf(Computing);
     }
   });
 
@@ -231,6 +231,40 @@ describe('size and pages', () => {
 
   it('loses no row when a whole list is too big', async () => {
     expect(await walk('teacher', 'list_assignments', () => ({ status: 200, body: { results: all } }))).toEqual(everyId);
+  });
+
+  it('loses no row when what stands above the list is big too', async () => {
+    const homework = Array.from({ length: 30 }, () => crypto.randomUUID());
+    const assignments = homework.map((id) => ({
+      id,
+      title: '作業'.repeat(20),
+      due_at: Date.UTC(2026, 0, 1),
+      status: 'closed',
+      max_score: 100,
+    }));
+    const students = Array.from({ length: 60 }, (_, i) => ({
+      user_id: String(i),
+      display_name: `學生${i}`,
+      homework: Object.fromEntries(homework.map((id) => [id, { submitted: true, score: 95.5 }])),
+    }));
+    const { api, calls } = fakeApi('teacher', ({ query }) => {
+      const start = Number(query?.cursor ?? 0);
+      const end = start + Number(query?.limit);
+      const next = end < students.length ? String(end) : null;
+      return { status: 200, body: { components: [], assignments, results: students.slice(start, end), next_cursor: next } };
+    });
+    const seen: unknown[] = [];
+    let cursor: unknown;
+    do {
+      const text = render(await run('teacher', 'get_grades', { course_id: ID, limit: 50, ...(cursor ? { cursor } : {}) }, api));
+      const page = JSON.parse(text) as { truncated?: string; results: Row[]; next_cursor: string | null };
+      expect(page.truncated).toBeUndefined();
+      seen.push(...page.results.map((r) => r.user_id));
+      cursor = page.next_cursor;
+    } while (cursor);
+    expect(seen).toEqual(students.map((s) => s.user_id));
+    // The page really was too big at first, or this test proves nothing.
+    expect(calls[1]?.query?.limit).not.toBe('50');
   });
 
   it('cuts one answer that is too big, says so, and stays valid JSON', () => {

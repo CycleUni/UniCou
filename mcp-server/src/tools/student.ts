@@ -63,8 +63,7 @@ export const studentTools: Tool[] = [
     input: z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
-      const list = await apiPage(api, `/courses/${course_id}/announcements`, page, {}, announcement);
-      return { ...list.page, ...pick(list.body, 'unread_count') };
+      return apiPage(api, `/courses/${course_id}/announcements`, page, {}, announcement, (body) => pick(body, 'unread_count'));
     },
   }),
   defineTool('student', 'student:read', 'get_announcement', {
@@ -88,10 +87,8 @@ export const studentTools: Tool[] = [
     input: z.object({ course_id: courseId, ...paging }),
     async run({ course_id, ...page }, api) {
       const body = await api.get(`/courses/${course_id}/me/attendance`);
-      return {
-        summary: body.summary,
-        ...localPage(body.results, page, (r) => pick(r, 'title', 'opened_at', 'closed_at', 'status', 'leave_type', 'checked_in_at')),
-      };
+      const session = (r: Row) => pick(r, 'title', 'opened_at', 'closed_at', 'status', 'leave_type', 'checked_in_at');
+      return localPage(body.results, page, session, pick(body, 'summary'));
     },
   }),
   defineTool('student', 'student:records', 'get_my_course_stats', {

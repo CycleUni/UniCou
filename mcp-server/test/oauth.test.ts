@@ -251,7 +251,8 @@ describe('the consent page', () => {
 
 describe('the decision', () => {
   it('unticked scopes hide their tools and are answered with a step-up challenge', async () => {
-    const { tokens } = await connect('teacher', ['teacher:draft']);
+    const { tokens } = await connect('teacher', ['teacher:draft', 'offline_access']);
+    expect(tokens.scope).toContain('offline_access');
     const names = await toolNames('teacher', tokens.access_token);
     expect(names).toContain('create_question_draft');
     expect(names).not.toContain('list_students');

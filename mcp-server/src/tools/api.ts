@@ -11,6 +11,11 @@ export class ToolError extends Error {
   }
 }
 
+/** Not a failure: the API computes statistics of large courses in the background. The caller says to come back. */
+export class Computing extends Error {
+  static readonly note = 'UniCou is still computing this. Call the tool again in 5 seconds.';
+}
+
 export type Query = Record<string, string | number | boolean | undefined>;
 export interface PageArgs {
   cursor?: string | undefined;
@@ -80,8 +85,7 @@ export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly 
     const answer = await ask(gateway.call(ticket, { scopes: [...scopes], method, path, clientIp, ...extra }));
     if (!answer.ok) throw new ToolError(CONNECTION[answer.code], answer.code);
     const { status, body } = answer.data;
-    // Large courses are computed in the background (SDD: 202 with retry_after).
-    if (status === 202) return { status: 'computing', note: 'UniCou is still computing this. Call the tool again in 5 seconds.' };
+    if (status === 202) throw new Computing();
     if (status < 200 || status > 299) throw failure(status, body);
     return row(body);
   };
@@ -96,8 +100,8 @@ export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly 
 }
 
 /**
- * One page of a list the API pages. When the page is too big to return, it is asked for again with as many rows as fit, so that
- * `next_cursor` continues after the last row the model really got.
+ * One page of a list the API pages, below `header` (other fields of the same answer). When it is too big to return, it is asked
+ * for again with as many rows as fit, so that `next_cursor` continues after the last row the model really got.
  */
 export async function apiPage(
   api: ToolApi,
@@ -105,25 +109,26 @@ export async function apiPage(
   { cursor, limit }: PageArgs,
   query: Query,
   map: (item: Row) => Row,
-): Promise<{ body: Row; page: Row }> {
+  header: (body: Row) => Row = () => ({}),
+): Promise<Row> {
   let ask = limit;
   for (;;) {
     const body = await api.get(path, { ...query, cursor, limit: ask });
-    if (body.status === 'computing') return { body, page: body };
+    const top = header(body);
     const results = rows(body.results).map(map);
-    const fits = fitting(results);
-    if (fits >= results.length || fits >= ask) return { body, page: { results, next_cursor: body.next_cursor ?? null } };
+    const fits = fitting(results, top);
+    if (fits >= results.length || fits >= ask) return { ...top, results, next_cursor: body.next_cursor ?? null };
     ask = fits;
   }
 }
 
 /** The same for lists the API returns whole: the cursor is a position. */
-export function localPage(all: unknown, { cursor, limit }: PageArgs, map: (item: Row) => Row): Row {
+export function localPage(all: unknown, { cursor, limit }: PageArgs, map: (item: Row) => Row, header: Row = {}): Row {
   if (cursor !== undefined && !/^\d{1,6}$/.test(cursor)) throw new ToolError('Unknown cursor. Pass next_cursor as it was returned.', 400);
   const start = Number(cursor ?? 0);
   const items = rows(all);
   const page = items.slice(start, start + limit).map(map);
-  const results = page.slice(0, fitting(page));
+  const results = page.slice(0, fitting(page, header));
   const end = start + results.length;
-  return { results, next_cursor: end < items.length ? String(end) : null, total: items.length };
+  return { ...header, results, next_cursor: end < items.length ? String(end) : null, total: items.length };
 }

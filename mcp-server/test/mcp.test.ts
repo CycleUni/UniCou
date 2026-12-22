@@ -113,6 +113,15 @@ describe('a call', () => {
     );
   });
 
+  it('says to come back while UniCou computes, which is not an error', async () => {
+    const { userId, tokens } = await connect('teacher');
+    await env.API.testRoute(userId, `GET /courses/${COURSE}/stats/folders`, 202, { status: 'computing', retry_after: 5 });
+    await env.API.testRoute(userId, `GET /courses/${COURSE}/review-hotspots`, 200, { items: [] });
+    const result = await callTool('teacher', tokens.access_token, 'get_course_summary', { course_id: COURSE });
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]?.text).toContain('Call the tool again in 5 seconds');
+  });
+
   it('is refused by the schema before it reaches the API', async () => {
     const { userId, tokens } = await connect('student');
     const result = await callTool('student', tokens.access_token, 'get_course', { course_id: '../admin/users' });

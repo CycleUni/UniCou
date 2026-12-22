@@ -41,12 +41,15 @@ export function readable(value: unknown, key = ''): unknown {
 const encoder = new TextEncoder();
 export const bytes = (value: unknown): number => encoder.encode(JSON.stringify(value)).length;
 
-/** How many items from the start fit in the budget; at least one, or paging would never get past it. */
-export function fitting(items: readonly unknown[], budget = MAX_BYTES - 2_000): number {
-  let used = 0;
+/**
+ * How many items from the start fit in one answer together with `header`; at least one, or paging would never get past it.
+ * Measured as they will be sent: readable() makes times longer.
+ */
+export function fitting(items: readonly unknown[], header: Row = {}): number {
+  let left = MAX_BYTES - 500 - bytes(readable(header));
   for (const [i, item] of items.entries()) {
-    used += bytes(item) + 1;
-    if (used > budget) return Math.max(1, i);
+    left -= bytes(readable(item)) + 1;
+    if (left < 0) return Math.max(1, i);
   }
   return items.length;
 }
