@@ -14,6 +14,7 @@ import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { log } from '../../lib/log';
 import { sniff, SNIFF_BYTES } from '../../lib/media';
+import { clearPhotoLocation, HEADER_MAX } from '../../lib/photoLocation';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -178,11 +179,16 @@ async function verifyUploadToken(env: Env, header: string | undefined, fid: stri
   }
 }
 
-/** Read until at least SNIFF_BYTES are available (or the body ends). */
-async function readHead(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<{ head: Uint8Array; done: boolean }> {
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  while (n < SNIFF_BYTES) {
+interface Head {
+  head: Uint8Array;
+  done: boolean;
+}
+
+/** Read on from `from` until at least `want` bytes are available (or the body ends). */
+async function readHead(reader: ReadableStreamDefaultReader<Uint8Array>, want: number, from?: Uint8Array): Promise<Head> {
+  const parts: Uint8Array[] = from ? [from] : [];
+  let n = from?.byteLength ?? 0;
+  while (n < want) {
     const { done, value } = await reader.read();
     if (done) return { head: concat(parts, n), done: true };
     parts.push(value);
@@ -201,6 +207,16 @@ function concat(parts: Uint8Array[], n: number): Uint8Array {
   return out;
 }
 
+/** A JPEG's header with the place it was taken blanked (lib/photoLocation.ts): reads on until the header is whole. */
+async function withoutLocation(reader: ReadableStreamDefaultReader<Uint8Array>, start: Head): Promise<Head> {
+  let h = start;
+  for (;;) {
+    const need = clearPhotoLocation(h.head);
+    if (need === 0 || need > HEADER_MAX || h.done) return h;
+    h = await readHead(reader, need, h.head);
+  }
+}
+
 export async function putUpload(env: Env, fid: string, req: Request, meta: RequestMeta): Promise<{ file_id: string; size: number }> {
   const claims = await verifyUploadToken(env, req.headers.get('Authorization') ?? undefined, fid);
   const file = await getFile(env, fid);
@@ -215,11 +231,12 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
   if (req.body === null) throw new AppError('upload.errLengthRequired');
 
   const reader = (req.body as ReadableStream<Uint8Array>).getReader();
-  const { head, done } = await readHead(reader);
-  if (!isAttachmentOnly(file.purpose) && sniff(head) !== claims.ct) {
+  const first = await readHead(reader, SNIFF_BYTES);
+  if (!isAttachmentOnly(file.purpose) && sniff(first.head) !== claims.ct) {
     await reader.cancel();
     throw new AppError('upload.errContentMismatch');
   }
+  const { head, done } = claims.ct === 'image/jpeg' ? await withoutLocation(reader, first) : first;
   // Fixed length: R2 needs it for streams, and it enforces that exactly `len` bytes arrive (no buffering).
   const { readable, writable } = new FixedLengthStream(len);
   const writer = writable.getWriter();
