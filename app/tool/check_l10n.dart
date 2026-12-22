@@ -18,6 +18,22 @@ const otherPaths = ['lib/l10n/app_en.arb'];
 
 /// Same text in every language, on purpose.
 const sameAsTemplate = {
+  // Product names on the exam monitor.
+  'examMonitorDeviceWeb',
+  'examMonitorDeviceIosApp',
+  'examMonitorDeviceAndroidApp',
+  'examMonitorDeviceOsWindows',
+  'examMonitorDeviceOsMacos',
+  'examMonitorDeviceOsLinux',
+  'examMonitorDeviceOsChromeos',
+  'examMonitorDeviceOsIos',
+  'examMonitorDeviceOsAndroid',
+  'examMonitorDeviceBrowserChrome',
+  'examMonitorDeviceBrowserEdge',
+  'examMonitorDeviceBrowserFirefox',
+  'examMonitorDeviceBrowserSafari',
+  'examMonitorDeviceBrowserOpera',
+  'examMonitorDeviceBrowserSamsung',
   'appTitle',
   'languageEn',
   'languageZhTw',
