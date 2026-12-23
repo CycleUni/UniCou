@@ -225,8 +225,8 @@ class SignedIn extends AuthState {
   /// Teachers and admins: the API's course-creating routes take both.
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 
-  /// Students and teachers can join courses by code (a teacher may take another teacher's course); global `ta`
-  /// and admin accounts never use student pages (C-AUTH-03).
+  /// Everyone but a global `ta` account can join courses by code (C-AUTH-03): a teacher or an admin may take someone
+  /// else's course, as a student.
   bool get canJoinCourses => canJoinCoursesAs(role);
 
   /// A student may apply to be a teacher (`POST /me/teacher-application`) unless an application is waiting.
@@ -260,7 +260,7 @@ enum TimetableVisibility {
   static TimetableVisibility fromWire(String? v) => values.firstWhere((e) => e.name == v, orElse: () => TimetableVisibility.private);
 }
 
-bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == GlobalRole.teacher;
+bool canJoinCoursesAs(GlobalRole role) => role != GlobalRole.ta;
 
 /// Push notification preferences (S-AUTH-02, D-18: new announcements and question opening; attendance
 /// never pushes); every kind is on by default. Keys the app does not know (such as the removed

@@ -428,7 +428,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `student` | Google／Apple 登入建立，或教師匯入／加入後以 Google／Apple 認領邀請（T-ROS-02，6.7） | 學生端功能 |
 | `ta` | 教師以 email 邀請不存在的帳號時建立（T-AUTH-02，D-11：email 登入，不造 `ta_` 帳號） | 不可開課、不可使用學生端；只能在被指派的課程擔任 `ta` |
 | `teacher` | 學生提出教師申請（首次登入勾「我是教師」或在設定中申請）並經該校 school admin／平台 admin 核准；或可信來源直接成為教師：學校帳號登入帶教師身分、校方選課名單列為授課教師、admin 改角色（T-AUTH-01，A-07，22.33） | 可開課；可在他人課程擔任 `ta`；可用加課碼以學生身分加入他人課程 |
-| `admin` | 只能由 seed／既有 admin 授予 | 平台維運：審核教師申請、停權、查稽核；**不自動擁有課程權限** |
+| `admin` | 只能由 seed／既有 admin 授予 | 平台維運：審核教師申請、停權、查稽核；**不自動擁有課程權限**；可用加課碼以學生身分加入課程，在該課只有學生權限 |
 
 **課程內角色**（`course_members.course_role`）：`owner`、`ta`、`student`。
 
@@ -1052,7 +1052,7 @@ erDiagram
 | POST | `/courses/{cid}/unarchive` | O | 60/min | 天然冪等 | 取消封存（22.11），回課程物件 |
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
 | DELETE | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（停用） |
-| POST | `/courses/join` | auth（student） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
+| POST | `/courses/join` | auth（全域 `ta` 除外） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
@@ -3836,7 +3836,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 帳號合併（UniAuth `account.merged` 事件） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（admin 不動；稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
 | 刪除學校 | — | 該校申請的 `school_id` 改 NULL，改由平台 admin 審 |
 
-老師以加課碼加入他人課程的行為不變。
+老師以加課碼加入他人課程的行為不變。2026-12-23 起平台與學校管理員也可以，身分同樣是學生；只有全域 `ta` 帳號不行。
 
 **資料保存**（2026-12-09 使用者決定：無用紀錄只保存半年）
 
@@ -5527,7 +5527,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | 待送匣（作答、交卷、簽到） | 5、10、20、30 秒，不停 | 5、10、20、30、60 秒＋隨機，離線暫停，遵守 `Retry-After` | 不放棄；連線恢復或回到前景立即送，另有按鈕 |
 | 考試監控事件 | 2、5、15、30 秒，不停 | 再加 60 秒＋隨機 | 不放棄；連線恢復立即送 |
 | 考卷草稿備份 | 每 24 秒 | 連續失敗時逐步拉長到 120 秒 | 不停；本機有完整副本 |
-| 匯出狀態（頁面、對話框） | 每 3 秒，不停 | 3、3、5、5、10、15、30 秒，24 次 | 按鈕 |
+| 匯出狀態（頁面、對話框） | 每 3 秒，不停 | 伺服器完成時通知（§9.4.6），另每 60 秒保底讀取一次，10 次 | 按鈕 |
 | 統計計算中（202） | 照伺服器秒數，不停 | 至少 3 秒並逐次拉長，10 次 | 按鈕 |
 | 互評主控台與投影 | 每 5 秒，失敗也不停 | 成功時每 5 秒，連續失敗 5 次停止 | 按鈕 |
 | 投影遙控 | 每 30 秒，不停 | 連續失敗 5 次停止 | 按鈕 |
@@ -5587,3 +5587,20 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（端點、scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP/<端點>`。
 
 **測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`api/test/mcp/gateway.test.ts`。
+
+### 22.81 首頁的掃碼按鈕（只改 App；不需 migration）
+
+首頁標題列的鈴鐺與帳號之間有一個掃碼按鈕（`features/scan/`），一個相機處理所有 UniCou 的 QR code：
+
+| QR code | 結果 |
+|---|---|
+| 投影上的點名碼 | 開啟該點名單的簽到頁並帶入代碼，行為同用手機相機開啟連結（§22.51.2） |
+| 加入課程 | 開啟加入課程頁，加課碼已填好，由學生自己按加入 |
+| 好友條碼 | 開啟對方的個人頁並帶著條碼，看到是誰之後按一下才加入 |
+| 個人連結 | 開啟個人頁 |
+| 其他 | 說明不是 UniCou 的 QR code，相機繼續掃 |
+
+- **不開啟掃到的網址**：`parseScan` 只認這個站台（主機、連接埠、`<base href>` 路徑）的上述四種連結，並用取出的欄位重新組出 App 內的路徑。其他網站的 `/@name` 或本站的其他頁面都不算。
+- 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
+- 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
+- **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。

@@ -126,17 +126,24 @@ void main() {
     expect(find.byKey(const ValueKey('create-course')), findsNothing);
   });
 
-  testWidgets('teacher: one "+" in the head; it offers create and join', (tester) async {
-    final teacher = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
-    final c = await bootApp(tester, teacher, location: '/courses');
-    expect(find.byKey(const ValueKey('create-course')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('course-add')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-course')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('join-course')));
-    await tester.pumpAndSettle();
-    expect(currentPath(c), '/courses/join');
-  });
+  for (final role in ['teacher', 'admin']) {
+    testWidgets('$role: one "+" in the head; it offers create and join', (tester) async {
+      final api = await signedInApi(
+        courseRoutes(list: [courseSummary('c1', '微積分')]),
+        me: meJson(role: role),
+      );
+      final c = await bootApp(tester, api, location: '/courses');
+      expect(find.byKey(const ValueKey('create-course')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('course-add')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create-course')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('join-course')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/courses/join');
+      expect(find.byKey(const ValueKey('join-code')), findsOneWidget);
+      expect(find.byKey(const ValueKey('join-student-no')), findsNothing);
+    });
+  }
 
   testWidgets('teacher: the "+" menu creates a course', (tester) async {
     final teacher = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
