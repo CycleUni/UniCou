@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/activity/activity_monitor.dart';
 import '../../core/layout/theme.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -34,7 +35,13 @@ class PeerProjectorPage extends ConsumerStatefulWidget {
 class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   Activity? _activity;
   PeerResults? _results;
-  Timer? _poll;
+  late final _poll = PollLoop(
+    delays: const [peerResultsPollInterval],
+    poll: () async {
+      if (ref.read(liveProvider(widget.courseId)).activities[widget.activityId]?.isOpen ?? false) await _read();
+    },
+    onStopped: () => mounted ? setState(() => _sync = _sync.fail(retry: _retry)) : null,
+  );
   bool _refreshInFlight = false;
   LiveController? _live;
   ProjectorSync _sync = const ProjectorSync();
@@ -50,21 +57,29 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       live.setView('projector');
     });
     _refresh();
-    _poll = Timer.periodic(peerResultsPollInterval, (_) {
-      if (!ref.read(activityMonitorProvider).active.value) return;
-      if (ref.read(liveProvider(widget.courseId)).activities[widget.activityId]?.isOpen ?? false) _refresh();
-    });
+    ref.read(activityMonitorProvider); // what the poll's "is anyone there" asks
+    _poll.start();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     _live?.setView('console');
     _scroll.dispose();
     super.dispose();
   }
 
+  void _retry() => _poll.retry();
+
   Future<void> _refresh() async {
+    try {
+      await _read();
+    } on Object {
+      // Said by the badge.
+    }
+  }
+
+  Future<void> _read() async {
     if (_refreshInFlight) return;
     _refreshInFlight = true;
     try {
@@ -78,7 +93,8 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       });
     } on Object {
       // Keep what is on screen (the next change refreshes) but say the data may be stale.
-      if (mounted) setState(() => _sync = _sync.fail());
+      if (mounted) setState(() => _sync = _sync.fail(retry: _retry));
+      rethrow;
     } finally {
       _refreshInFlight = false;
     }

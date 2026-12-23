@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/stats/stats_controller.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import 'package:unicou_app/shared/widgets/action_bar.dart';
@@ -172,6 +173,27 @@ void main() {
     // The cancelled timer does not fire again.
     await tester.pump(const Duration(seconds: 10));
     expect(api.calls('GET', '/courses/c1/stats/summary'), hasLength(3));
+  });
+
+  testWidgets('still computing after many polls: they slow down and end, the button stays', (tester) async {
+    final api = await signedInApi({
+      ...statsRoutes(),
+      'GET /courses/c1/stats/summary': (o) async =>
+          const FakeResponse(202, {'status': 'computing', 'retry_after': 1}, {'retry-after': '1'}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/stats', size: _large);
+    int reads() => api.calls('GET', '/courses/c1/stats/summary').length;
+    await tester.pump(const Duration(seconds: 2));
+    expect(reads(), 1, reason: 'never faster than statsMinPoll');
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(seconds: 10));
+    }
+    expect(reads(), statsMaxPolls);
+    expect(find.text('已停止自動更新。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('stats-refresh')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(reads(), statsMaxPolls + 1);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('every page is loaded (sorting sees all rows)', (tester) async {

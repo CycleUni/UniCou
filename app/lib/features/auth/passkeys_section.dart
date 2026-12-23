@@ -133,6 +133,11 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
             padding: EdgeInsets.all(16),
             child: Center(child: USpinner()),
           )
+        else if (passkeys.hasError && !passkeys.hasValue)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: ErrorBanner(error: passkeys.error, onRetry: () => ref.invalidate(passkeysProvider)),
+          )
         else if (passkeys.hasValue && passkeys.requireValue.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

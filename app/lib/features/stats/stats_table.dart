@@ -105,7 +105,7 @@ class StatsStateView<T> extends StatelessWidget {
   }
 }
 
-/// 202: the backend computes in the background; the controller polls after [seconds].
+/// 202: the backend computes in the background; the controller polls after [seconds] (0: it has stopped).
 class StatsComputingView extends StatelessWidget {
   const StatsComputingView({super.key, required this.seconds, required this.onRefresh});
   final int seconds;
@@ -126,7 +126,11 @@ class StatsComputingView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(l10n.statsComputing, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 4),
-            Text(l10n.statsComputingRetry(seconds), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            Text(
+              seconds > 0 ? l10n.statsComputingRetry(seconds) : l10n.autoUpdateStopped,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
             const SizedBox(height: 16),
             UButton.secondary(
               key: const ValueKey('stats-refresh'),

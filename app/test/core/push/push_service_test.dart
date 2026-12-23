@@ -9,6 +9,7 @@ import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/network/providers.dart' show sessionEndedProvider;
 import 'package:unicou_app/core/push/push_messaging.dart';
 import 'package:unicou_app/core/push/push_service.dart';
+import 'package:unicou_app/core/time/clock.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -240,6 +241,32 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(registered, hasLength(1));
+    });
+
+    testWidgets('a failed registration is tried again on a resume, at most once a minute', (tester) async {
+      var now = DateTime(2026, 11, 21, 9);
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'PUT /me/push-tokens/$token1': (o) async => FakeResponse.error(500, 'server.error'),
+      });
+      await bootApp(
+        tester,
+        api,
+        extra: [
+          pushMessagingProvider.overrideWithValue(FakePushMessaging(token: token1)),
+          clockProvider.overrideWithValue(() => now),
+        ],
+      );
+      Future<int> triesAfterResume() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        return api.calls('PUT', '/me/push-tokens/$token1').length;
+      }
+
+      expect(await triesAfterResume(), 1);
+      now = now.add(pushRetryAfter);
+      expect(await triesAfterResume(), 2);
     });
 
     testWidgets('signed out: nothing is registered', (tester) async {

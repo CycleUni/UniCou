@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/activity/activity_monitor.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveEnvelope;
 import '../../core/realtime/live_state.dart';
@@ -15,6 +16,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -102,7 +104,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
   final Set<String> _busy = {};
   Object? _loadError;
   Object? _error;
-  Timer? _poll;
+  late final _poll = PollLoop(delays: const [remotePollInterval], poll: _sync, onStopped: () => mounted ? setState(() {}) : null);
   StreamSubscription<LiveEnvelope>? _events;
 
   String get _cid => widget.courseId;
@@ -116,14 +118,13 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       if (mounted) _events = ref.read(liveProvider(_cid).notifier).events.listen(_onEvent);
     });
     _load();
-    _poll = Timer.periodic(remotePollInterval, (_) {
-      if (ref.read(activityMonitorProvider).active.value) _sync();
-    });
+    ref.read(activityMonitorProvider); // what the poll's "is anyone there" asks
+    _poll.start();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     unawaited(_events?.cancel());
     super.dispose();
   }
@@ -176,13 +177,9 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
   }
 
   Future<void> _sync() async {
-    try {
-      final c = await _projector.get(_cid);
-      if (!mounted) return;
-      setState(() => _screens = c.screens);
-    } on Object {
-      // The next tick tries again.
-    }
+    final c = await _projector.get(_cid);
+    if (!mounted) return;
+    setState(() => _screens = c.screens);
   }
 
   void _onEvent(LiveEnvelope e) {
@@ -401,6 +398,13 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                   ] else if (_aid == null && queue.isEmpty)
                     Text(l10n.remoteNothing, key: const ValueKey('remote-nothing')),
                   ErrorBanner(error: _error),
+                  if (_poll.stopped)
+                    UpdatesStopped(
+                      onRetry: () {
+                        _poll.retry();
+                        setState(() {});
+                      },
+                    ),
                   if (queue.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     Text(l10n.remoteUpNext, style: theme.textTheme.labelLarge?.copyWith(color: c.muted)),

@@ -11389,4 +11389,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifyPushEnabledHint =>
       'When this is off, this account will no longer receive push notifications. Notifications will still be kept in the notification center.';
+
+  @override
+  String get autoUpdateStopped => 'Automatic updates have stopped.';
+
+  @override
+  String get courseTermsLoadFailed => 'Could not load the term choices.';
 }

@@ -190,7 +190,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   void _markFailed() {
-    if (mounted) setState(() => _sync = _sync.fail());
+    if (mounted) setState(() => _sync = _sync.fail(retry: _refresh));
   }
 
   Future<void> _loadWall() async {

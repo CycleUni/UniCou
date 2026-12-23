@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/api_client.dart' show noRetry;
 import '../../core/time/region_terms.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -25,7 +26,10 @@ class TermChoices {
   RegionTerms of(String? id) => regions.where((r) => r.id == id).firstOrNull ?? regions.firstWhere((r) => r.id == region);
 }
 
-final termChoicesProvider = FutureProvider.autoDispose<TermChoices>((ref) => ref.watch(coursesRepositoryProvider).termChoices());
+final termChoicesProvider = FutureProvider.autoDispose<TermChoices>(
+  (ref) => ref.watch(coursesRepositoryProvider).termChoices(),
+  retry: noRetry,
+);
 
 /// The region's name; an id this app doesn't know is shown as is.
 String regionName(AppLocalizations l10n, String id) => switch (id) {
@@ -77,11 +81,28 @@ class CourseTermFields extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final choices = ref.watch(termChoicesProvider).value;
+    final async = ref.watch(termChoicesProvider);
+    final choices = async.value;
     if (choices == null) {
-      if (!showTerm) return const SizedBox.shrink();
+      final failed = async.hasError && !async.isLoading;
+      final retry = failed
+          ? Wrap(
+              key: const ValueKey('course-terms-failed'),
+              spacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(l10n.courseTermsLoadFailed, style: Theme.of(context).textTheme.bodyMedium),
+                UButton.quiet(
+                  key: const ValueKey('course-terms-retry'),
+                  onPressed: () => ref.invalidate(termChoicesProvider),
+                  label: Text(l10n.retry),
+                ),
+              ],
+            )
+          : null;
+      if (!showTerm) return retry ?? const SizedBox.shrink();
       // Loading (or failed): a disabled field, so the form keeps its shape; saving then lets the server pick.
-      return USelect<String>(
+      final field = USelect<String>(
         key: const ValueKey('course-semester'),
         label: l10n.courseFieldSemester,
         options: [if (own != null) USelectOption(own!, own!)],
@@ -89,6 +110,9 @@ class CourseTermFields extends ConsumerWidget {
         onChanged: null,
         error: error,
       );
+      return retry == null
+          ? field
+          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [field, retry]);
     }
     final regionId = region ?? ownRegion ?? choices.region;
     final terms = choices.of(regionId);

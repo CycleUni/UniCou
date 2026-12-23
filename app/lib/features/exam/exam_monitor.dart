@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
 import '../../core/storage/local_store.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -306,7 +307,13 @@ final examMonitorStoreProvider = Provider<ExamMonitorStore>((ref) => const ExamM
 String monitorClientName() => monitorDeviceType().client;
 
 /// Retry delays while the server cannot be reached (weak network); the backlog is kept meanwhile.
-const examMonitorRetryDelays = [Duration(seconds: 2), Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30)];
+const examMonitorRetryDelays = [
+  Duration(seconds: 2),
+  Duration(seconds: 5),
+  Duration(seconds: 15),
+  Duration(seconds: 30),
+  Duration(seconds: 60),
+];
 
 /// Retries of what is still queued once reporting stopped (handed in, page left).
 const examMonitorRetriesAfterStop = 3;
@@ -632,6 +639,6 @@ class ExamMonitorReporter {
     _attempt++;
     _retry?.cancel();
     final force = _stopped;
-    _retry = Timer(d, () => unawaited(flush(force: force)));
+    _retry = Timer(withJitter(d), () => unawaited(flush(force: force)));
   }
 }

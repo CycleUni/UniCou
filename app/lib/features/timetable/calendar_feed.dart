@@ -36,6 +36,9 @@ class CalendarFeed {
   /// When a calendar app last read it (epoch ms); null = never.
   final int? lastFetchedAt;
 
+  CalendarFeed withUrl(String? known) =>
+      CalendarFeed(enabled: enabled, url: url ?? known, includeAssignments: includeAssignments, lastFetchedAt: lastFetchedAt);
+
   /// The same address as `webcal://`, which calendar apps (Apple Calendar, Outlook) open as a subscription.
   Uri? get webcal {
     final u = url;
@@ -59,18 +62,31 @@ class CalendarFeedRepository {
         _of((await _api.dio.post<Map<String, dynamic>>('/me/calendar-feed', data: {'include_assignments': ?includeAssignments})).data),
   );
 
-  Future<CalendarFeed> setIncludeAssignments(bool v) =>
-      apiCall(() async => _of((await _api.dio.patch<Map<String, dynamic>>('/me/calendar-feed', data: {'include_assignments': v})).data));
+  /// The answer carries no link; [current]'s stays on screen.
+  Future<CalendarFeed> setIncludeAssignments(bool v, {CalendarFeed? current}) => apiCall(
+    () async =>
+        _of((await _api.dio.patch<Map<String, dynamic>>('/me/calendar-feed', data: {'include_assignments': v})).data).withUrl(current?.url),
+  );
 
   Future<void> disable() => apiCall(() => _api.dio.delete<void>('/me/calendar-feed'));
 }
 
 final calendarFeedRepositoryProvider = Provider((ref) => CalendarFeedRepository(ref.watch(apiClientProvider)));
 
-final calendarFeedProvider = FutureProvider<CalendarFeed>((ref) {
-  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  return ref.watch(calendarFeedRepositoryProvider).get();
-});
+/// The feed as last read or changed. The server tells the link only in the answer to turning it on or resetting it
+/// (it keeps a hash), so those answers are shown as they are, never read again.
+class CalendarFeedNotifier extends AsyncNotifier<CalendarFeed> {
+  @override
+  Future<CalendarFeed> build() {
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return ref.watch(calendarFeedRepositoryProvider).get();
+  }
+
+  void set(CalendarFeed feed) => state = AsyncData(feed);
+}
+
+/// A setting: a failed read shows its retry button at once.
+final calendarFeedProvider = AsyncNotifierProvider<CalendarFeedNotifier, CalendarFeed>(CalendarFeedNotifier.new, retry: noRetry);
 
 /// Google Calendar's "add by URL" page for a `webcal://` feed. Android has no default handler for `webcal:`, so the
 /// subscription goes through Google Calendar (its app opens this link, the browser otherwise).
@@ -108,16 +124,14 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
 
   CalendarFeedRepository get _repo => ref.read(calendarFeedRepositoryProvider);
 
-  Future<void> _run(Future<CalendarFeed?> Function() action) async {
-    final container = ProviderScope.containerOf(context, listen: false);
+  Future<void> _run(Future<CalendarFeed> Function() action) async {
+    final feed = ref.read(calendarFeedProvider.notifier);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final next = await action();
-      container.invalidate(calendarFeedProvider);
-      if (next != null) await container.read(calendarFeedProvider.future);
+      feed.set(await action());
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -137,7 +151,7 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
     if (ok) {
       await _run(() async {
         await _repo.disable();
-        return null;
+        return CalendarFeed.off;
       });
     }
   }
@@ -165,8 +179,8 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
           if (widget.showTitle) ...[Text(l10n.calendarFeedTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 8)],
           Text(l10n.calendarFeedHelp, style: theme.textTheme.bodyMedium?.copyWith(color: muted)),
           const SizedBox(height: 12),
-          if (f == null && feed.hasError)
-            ErrorBanner(error: feed.error)
+          if (f == null && feed.hasError && !feed.isLoading)
+            ErrorBanner(error: feed.error, onRetry: () => ref.invalidate(calendarFeedProvider))
           else if (f == null)
             const Center(child: USpinner())
           else if (!f.enabled) ...[
@@ -221,7 +235,7 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
               key: const ValueKey('calendar-feed-assignments'),
               title: Text(l10n.calendarFeedAssignments),
               value: f.includeAssignments,
-              onChanged: _busy ? null : (v) => _run(() => _repo.setIncludeAssignments(v)),
+              onChanged: _busy ? null : (v) => _run(() => _repo.setIncludeAssignments(v, current: f)),
             ),
             ErrorBanner(error: _error),
             const SizedBox(height: 8),

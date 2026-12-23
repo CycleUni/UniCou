@@ -7353,5 +7353,7 @@
   "notificationsEmptyRead": "目前沒有已讀通知。",
   "notificationsEmptyHint": "課程公告、作業與考試通知將顯示於此。",
   "notifyPushEnabled": "推播通知",
-  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。"
+  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。",
+  "autoUpdateStopped": "已停止自動更新。",
+  "courseTermsLoadFailed": "無法載入學期選項。"
 }

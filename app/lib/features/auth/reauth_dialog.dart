@@ -105,7 +105,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
             if (methods.isLoading)
               const Center(child: USpinner())
             else if (methods.hasError)
-              ErrorBanner(error: methods.error)
+              ErrorBanner(error: methods.error, onRetry: () => ref.invalidate(signInMethodsProvider))
             else if (!apple && !google && !sso)
               Text(key: const ValueKey('reauth-none'), l10n.reauthNoMethod, style: theme.textTheme.bodyMedium)
             else ...[

@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import 'retry_policy.dart';
+
 /// How a client authenticates (SDD §6.2, §16.6). Sent as `client` on sign-in.
 enum ClientKind {
   web('web'),
@@ -53,6 +55,9 @@ abstract class TokenStore {
   Future<void> clear();
 }
 
+/// Waits before trying a refresh again after a 503 (UniAuth or the database waking up). Tests shorten them.
+List<Duration> refreshRetryDelays = const [Duration(seconds: 1), Duration(seconds: 3)];
+
 /// Shared refresh call: the cookie channel sends `{}` (an empty body with a JSON content type was once
 /// rejected as malformed), the others send their refresh token.
 ///
@@ -75,8 +80,8 @@ Future<SessionTokens?> postRefresh(Dio raw, {String? refreshToken}) async {
       final status = e.response?.statusCode;
       // 401 / 403 / 400: the session is really gone. Anything else (5xx, network) is not a logout.
       if (status == 401 || status == 403 || status == 400) return null;
-      if (status == 503 && attempt < 2 && !_refused(e)) {
-        await Future<void>.delayed(Duration(milliseconds: attempt == 0 ? 400 : 1200));
+      if (status == 503 && attempt < refreshRetryDelays.length && !_refused(e)) {
+        await Future<void>.delayed(withJitter(refreshRetryDelays[attempt]));
         continue;
       }
       rethrow;

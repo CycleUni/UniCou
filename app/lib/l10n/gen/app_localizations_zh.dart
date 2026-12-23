@@ -11095,6 +11095,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notifyPushEnabledHint => '關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。';
+
+  @override
+  String get autoUpdateStopped => '已停止自動更新。';
+
+  @override
+  String get courseTermsLoadFailed => '無法載入學期選項。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

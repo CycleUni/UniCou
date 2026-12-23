@@ -178,6 +178,7 @@ Future<ProviderContainer> bootApp(
   addTearDown(tester.view.resetPhysicalSize);
   await tester.pumpWidget(
     ProviderScope(
+      retry: appRetry,
       overrides: [
         ...api.overrides(config: config, turnstile: turnstile),
         ...extra,

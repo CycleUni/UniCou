@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
+import 'package:unicou_app/core/network/retry_policy.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
 /// Breakpoint widths used by golden tests (SDD §17.2): phone, tablet portrait, desktop.
@@ -21,6 +22,7 @@ Future<void> pumpApp(
   addTearDown(tester.view.resetPhysicalSize);
   await tester.pumpWidget(
     ProviderScope(
+      retry: appRetry,
       overrides: overrides,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

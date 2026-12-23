@@ -20215,6 +20215,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。'**
   String get notifyPushEnabledHint;
+
+  /// No description provided for @autoUpdateStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止自動更新。'**
+  String get autoUpdateStopped;
+
+  /// No description provided for @courseTermsLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法載入學期選項。'**
+  String get courseTermsLoadFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

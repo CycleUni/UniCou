@@ -14,6 +14,7 @@ import 'core/lock_screen/lock_screen_platform.dart';
 import 'core/lock_screen/lock_screen_questions.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
+import 'core/network/retry_policy.dart';
 import 'core/notifications/local_notifier.dart';
 import 'core/notifications/plugin_local_notifier.dart';
 import 'core/platform/device_id.dart';
@@ -48,6 +49,7 @@ Future<void> main() async {
   await cjkFont;
   runApp(
     ProviderScope(
+      retry: appRetry,
       overrides: [
         appConfigProvider.overrideWithValue(config),
         webAuthModeProvider.overrideWithValue(config.webAuthMode),
