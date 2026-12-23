@@ -711,6 +711,8 @@ export const POLICY = {
   CLEANUP_BUDGET: 10 * MINUTE,
   /** …and after this many rounds: the hourly cleanup it replaced ran 24 a day. */
   CLEANUP_MAX_ROUNDS: 24,
+  /** Expired refresh tokens deleted per round: one is left per access TTL and device in use, more than CRON_BATCH_LIMIT × rounds a day. */
+  CLEANUP_TOKEN_BATCH: 5000,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 

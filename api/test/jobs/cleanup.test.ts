@@ -1,6 +1,7 @@
 import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { setQueryProbe, withDb } from '../../src/db';
 import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
 import { PUSH_TOKEN_STALE } from '../../src/services/notify/push';
 import { POLICY } from '../../src/lib/policy';
@@ -324,6 +325,26 @@ describe('daily cleanup (cleanupUntilDone)', () => {
     expect(report.backlog).toBe(false);
     const left = await d1.prepare("SELECT COUNT(*) AS n FROM queue_dedupe WHERE key LIKE 'daily-%'").first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+
+  it('repeats only the step that has a backlog', async () => {
+    const old = Date.now() - 8 * 86_400_000;
+    await d1.batch(
+      Array.from({ length: 450 }, (_, i) => d1.prepare('INSERT INTO queue_dedupe (key, created_at) VALUES (?, ?)').bind(`only-${i}`, old)),
+    );
+    const sent: string[] = [];
+    await withDb(undefined, async () => {
+      setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+      try {
+        expect((await cleanupUntilDone(env)).rounds).toBe(3);
+      } finally {
+        setQueryProbe(undefined);
+      }
+    });
+    const about = (table: string) => sent.filter((q) => q.includes(`"${table}"`)).length;
+    expect(about('queue_dedupe')).toBe(6); // a read and a delete per round
+    expect(about('refresh_tokens')).toBe(1);
+    expect(about('learning_alerts')).toBe(1);
   });
 
   it('runs one round when there is nothing left over', async () => {

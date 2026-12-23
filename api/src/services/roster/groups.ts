@@ -11,7 +11,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { defaultGroupNameText, renderDisplayName, renderGroupName } from '../../lib/defaultNames';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -20,6 +20,7 @@ import { notifyGroupsChanged } from '../live/liveClient';
 import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
 import type { ImportGroup, PreviewRow } from './roster';
+import { localeOf } from '../accounts/users';
 
 interface GroupRow {
   id: string;
@@ -68,12 +69,6 @@ const toMember = (m: MemberRow, staff: boolean, locale: UiLocale): GroupMemberJs
  * groups.default_number); the stored name is the Chinese canonical text and each viewer reads their own.
  */
 export const defaultGroupName = defaultGroupNameText;
-
-/** The viewer's stored locale, for rendering default group and placeholder names. */
-async function actorLocale(env: Env, actorId: string): Promise<UiLocale> {
-  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
-  return uiLocale(row?.locale);
-}
 
 export async function groupCourseId(env: Env, gid: string): Promise<string | null> {
   const [r] = await createDb(env.UNICOU_DB)
@@ -181,7 +176,7 @@ export async function listGroups(
   let u: MemberRow[] | null = null;
   if (viewer.staff) [g, m, u] = await runBatch(db, [gQuery, mQuery, uQuery]);
   else [g, m] = await runBatch(db, [gQuery, mQuery]);
-  const locale = await actorLocale(env, viewer.userId);
+  const locale = await localeOf(env, viewer.userId);
   const groupsOut = g.map((row) => ({
     id: row.id,
     name: renderGroupName(row.name, row.default_number, locale),
@@ -306,7 +301,7 @@ export async function createGroup(
     }),
   ]);
   await notifyGroupsChanged(env, cid);
-  return getGroup(env, id, await actorLocale(env, actorId));
+  return getGroup(env, id, await localeOf(env, actorId));
 }
 
 export async function updateGroup(
@@ -332,7 +327,7 @@ export async function updateGroup(
     auditInsert(db, { actorId, courseId: cid, action: 'group.update', targetType: 'group', targetId: gid, ...meta }),
   ]);
   await notifyGroupsChanged(env, cid);
-  return getGroup(env, gid, await actorLocale(env, actorId));
+  return getGroup(env, gid, await localeOf(env, actorId));
 }
 
 /** PUT semantics: the group ends up with exactly `userIds` (others leave it; newcomers leave their old group). */
@@ -355,7 +350,7 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
     }),
   ]);
   await notifyGroupsChanged(env, cid);
-  return getGroup(env, gid, await actorLocale(env, actorId));
+  return getGroup(env, gid, await localeOf(env, actorId));
 }
 
 export async function deleteGroup(env: Env, gid: string, actorId: string, meta: RequestMeta): Promise<void> {

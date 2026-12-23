@@ -38,16 +38,25 @@ export function scoreVisible(released: boolean, gate: Gate | undefined, reply: R
 
 /** The switched-on assignments among `ids`. */
 export async function gatesOf(db: Database, ids: readonly string[]): Promise<Map<string, Gate>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.select().from(assignmentReveals).where(inList(assignmentReveals.assignmentId, ids));
+  return ids.length === 0 ? new Map() : gateMap(await gateRows(db, ids));
+}
+
+export function gateRows(db: Database, ids: readonly string[]) {
+  return db.select().from(assignmentReveals).where(inList(assignmentReveals.assignmentId, ids));
+}
+
+export function gateMap(rows: readonly (typeof assignmentReveals.$inferSelect)[]): Map<string, Gate> {
   return new Map(rows.map((r) => [r.assignmentId, { until: r.untilAt, allow_revision: r.allowRevision }]));
 }
 
 /** One student's own rows, by assignment id. */
 export async function repliesOf(db: Database, userId: string, ids: readonly string[]): Promise<Map<string, Reply>> {
-  if (ids.length === 0) return new Map();
+  return ids.length === 0 ? new Map() : replyMap(await replyRows(db, userId, ids));
+}
+
+export function replyRows(db: Database, userId: string, ids: readonly string[]) {
   const r = assignmentRevealReplies;
-  const rows = await db
+  return db
     .select({
       assignment_id: r.assignmentId,
       opened_at: r.openedAt,
@@ -61,19 +70,25 @@ export async function repliesOf(db: Database, userId: string, ids: readonly stri
     .from(r)
     .leftJoin(files, eq(files.id, r.revisionFileId))
     .where(and(eq(r.userId, userId), inList(r.assignmentId, ids)));
+}
+
+function replyMap(rows: readonly ({ assignment_id: string } & Reply)[]): Map<string, Reply> {
   return new Map(rows.map(({ assignment_id, ...x }) => [assignment_id, x]));
 }
 
 /**
- * One student's feedback-first state over the assignments `ids`, as their assignment list and data download read it. Their
- * replies are read for the switched-on ones and for `withReplies` (where a reply still matters with the switch off:
+ * One student's feedback-first state, as their assignment list and data download read it, from the `gateRows` and `replyRows` of the
+ * same assignments. Their replies count for the switched-on ones and for `withReplies` (where a reply still matters with the switch off:
  * an unreleased score it revealed, or the reply itself in the download); elsewhere a reply changes nothing.
  */
-export async function myReveals(db: Database, userId: string, ids: readonly string[], withReplies: readonly string[] = []) {
+export function myReveals(
+  gateRowsRead: Parameters<typeof gateMap>[0],
+  replyRowsRead: Parameters<typeof replyMap>[0],
+  withReplies: readonly string[] = [],
+) {
   const wanted = new Set(withReplies);
-  const [gates, some] = await Promise.all([gatesOf(db, ids), repliesOf(db, userId, [...wanted])]);
-  const rest = [...gates.keys()].filter((id) => !wanted.has(id));
-  const replies = rest.length === 0 ? some : new Map([...some, ...(await repliesOf(db, userId, rest))]);
+  const gates = gateMap(gateRowsRead);
+  const replies = replyMap(replyRowsRead.filter((r) => wanted.has(r.assignment_id) || gates.has(r.assignment_id)));
   const at = now();
   return {
     gates,

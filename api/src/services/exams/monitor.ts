@@ -31,6 +31,7 @@ import {
   users,
   raw,
   runBatch,
+  type Database,
   type Statement,
 } from '../../db';
 import type { Env } from '../../env';
@@ -409,7 +410,11 @@ function signalTotalsOf(rows: Awaited<ReturnType<typeof signalsByKind>>): Map<st
 
 /** The device types that opened one run's papers, per student, in the order they first opened it. */
 async function devicesOf(env: Env, activityId: string, runNo: number): Promise<Map<string, MonitorDevice[]>> {
-  const rows = await createDb(env.UNICOU_DB)
+  return devicesByUser(await deviceRows(createDb(env.UNICOU_DB), activityId, runNo));
+}
+
+function deviceRows(db: Database, activityId: string, runNo: number) {
+  return db
     .select({
       user_id: examMonitorEvents.userId,
       client: examMonitorEvents.client,
@@ -419,6 +424,9 @@ async function devicesOf(env: Env, activityId: string, runNo: number): Promise<M
     .from(examMonitorEvents)
     .where(and(eq(examMonitorEvents.activityId, activityId), eq(examMonitorEvents.runNo, runNo), eq(examMonitorEvents.kind, 'device')))
     .orderBy(examMonitorEvents.receivedAt, examMonitorEvents.id);
+}
+
+function devicesByUser(rows: Awaited<ReturnType<typeof deviceRows>>): Map<string, MonitorDevice[]> {
   const out = new Map<string, MonitorDevice[]>();
   for (const r of rows) {
     const list = out.get(r.user_id) ?? [];
@@ -588,7 +596,7 @@ export async function monitorView(env: Env, r: ActivityRow) {
     seat_no: courseMembers.seatNo,
     student_no: courseMembers.studentNo,
   };
-  const [[events, signalFeed, totals, roster], devices, live, windowRows, signalRows] = await Promise.all([
+  const [[events, signalFeed, totals, roster, deviceRead, windowRows, signalRows], live] = await Promise.all([
     runBatch(db, [
       db
         .select({ e: examMonitorEvents, ...who })
@@ -612,12 +620,13 @@ export async function monitorView(env: Env, r: ActivityRow) {
         .from(courseMembers)
         .innerJoin(users, eq(users.id, courseMembers.userId))
         .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'))),
+      deviceRows(db, r.id, r.run_no),
+      activeWindows(db, r),
+      signalsByKind(db, r.id, r.run_no),
     ]),
-    devicesOf(env, r.id, r.run_no),
     papersOf(env, r),
-    activeWindows(db, r),
-    signalsByKind(db, r.id, r.run_no),
   ]);
+  const devices = devicesByUser(deviceRead);
   const sig = signalTotalsOf(signalRows);
   // T-EXAM-14 (SDD §22.32.3 #9): each student's window, and how many are running / still to come.
   const tNow = now();

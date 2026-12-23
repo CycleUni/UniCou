@@ -3,6 +3,7 @@ import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { setQueryProbe, withDb } from '../../src/db';
 import type { Env } from '../../src/env';
 import { CRON_JOBS } from '../../src/jobs';
 import { learningAlerts } from '../../src/jobs/learningAlerts';
@@ -220,6 +221,84 @@ describe('daily evaluation', () => {
     await sheet(lc, ['absent', 'on_time']);
     expect(await evaluateCourse(env, lc.cid)).toMatchObject({ created: 1 });
     expect(await alertRows(lc.cid)).toMatchObject([{ status: 'open', cleared_at: null, episode: 2 }]);
+  });
+
+  it('writes one statement per kind of change, however many alerts there are', async () => {
+    const course = async (students: number) => {
+      const lc = await liveCourse(students);
+      await backdate(lc);
+      await only(lc, { consecutive_absence: { enabled: true, count: 2 }, absence_rate: { enabled: true, percent: 20, min_sheets: 3 } });
+      const all = (s: string) => lc.students.map(() => s);
+      await sheet(lc, all('on_time'));
+      await sheet(lc, all('absent'));
+      await sheet(lc, all('absent'));
+      const statements = async () => {
+        const sent: string[] = [];
+        const report = await withDb(undefined, async () => {
+          setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+          try {
+            return await evaluateCourse(env, lc.cid);
+          } finally {
+            setQueryProbe(undefined);
+          }
+        });
+        return { n: sent.length, writes: sent.filter((q) => /^\s*(insert into|update) "?learning_alerts/i.test(q)).length, report };
+      };
+      const first = await statements();
+      expect(first.report).toMatchObject({ fired: students * 2, created: students });
+      expect(first.writes).toBe(1);
+      const second = await statements();
+      expect(second.report).toMatchObject({ fired: students * 2, created: 0, cleared: 0 });
+      expect(second.writes).toBe(1);
+      // A whole and a fractional value in one write, both kept.
+      expect(new Set((await alertRows(lc.cid)).map((r) => `${r.rule}:${r.value}`))).toEqual(
+        new Set(['consecutive_absence:2', 'absence_rate:66.7']),
+      );
+      return [first.n, second.n];
+    };
+    expect(await course(12)).toEqual(await course(2));
+  });
+
+  it('refreshes, clears, re-opens and adds in one run, leaving what staff wrote on the others', async () => {
+    const lc = await liveCourse(4);
+    await backdate(lc);
+    await only(lc, { consecutive_absence: { enabled: true, count: 2 } });
+    const [still, clears, reopens, adds] = lc.students.map((s) => s.id);
+    await sheet(lc, ['absent', 'absent', 'absent', 'on_time']);
+    await sheet(lc, ['absent', 'absent', 'absent', 'on_time']);
+    await evaluateCourse(env, lc.cid);
+    await run(`UPDATE learning_alerts SET cleared_at = 1 WHERE course_id = ? AND user_id = ?`, lc.cid, reopens);
+    await run(
+      `UPDATE learning_alerts SET status = 'cared', note = 'n', handled_by = ?, handled_at = 5 WHERE course_id = ?`,
+      lc.teacher.id,
+      lc.cid,
+    );
+    await sheet(lc, ['absent', 'on_time', 'absent', 'absent']);
+    await sheet(lc, ['absent', 'on_time', 'absent', 'absent']);
+    expect(await evaluateCourse(env, lc.cid)).toMatchObject({ fired: 3, created: 2, cleared: 1 });
+    const rows = (
+      await db
+        .prepare(
+          `SELECT user_id, value, status, note, handled_by, handled_at, cleared_at, episode, rev FROM learning_alerts WHERE course_id = ?`,
+        )
+        .bind(lc.cid)
+        .all<{ user_id: string }>()
+    ).results;
+    const of = (id: string | undefined) => rows.find((r) => r.user_id === id);
+    const handled = { status: 'cared', note: 'n', handled_by: lc.teacher.id, handled_at: 5 };
+    expect(of(still)).toMatchObject({ ...handled, value: 4, cleared_at: null, episode: 1, rev: 0 });
+    expect(of(clears)).toMatchObject({ ...handled, value: 2, cleared_at: expect.any(Number) as number, episode: 1, rev: 1 });
+    expect(of(reopens)).toMatchObject({
+      status: 'open',
+      note: 'n',
+      handled_by: null,
+      handled_at: null,
+      value: 4,
+      cleared_at: null,
+      episode: 2,
+      rev: 1,
+    });
+    expect(of(adds)).toMatchObject({ status: 'open', note: null, value: 2, cleared_at: null, episode: 1, rev: 0 });
   });
 
   it('answer rate over the last N questions, skipping students who joined after them', async () => {
