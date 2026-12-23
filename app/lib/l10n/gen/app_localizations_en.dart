@@ -114,7 +114,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errSecondFactorRequired =>
-      'Two-step verification is required; a password alone is not enough. Sign in on the CycleUni page with a passkey, Google, Apple or your school account.';
+      'Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with your CycleUni account” on the web.';
 
   @override
   String get err_auth_errSecondFactorEnrolRequired =>

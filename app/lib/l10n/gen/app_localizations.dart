@@ -299,7 +299,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errSecondFactorRequired.
   ///
   /// In zh, this message translates to:
-  /// **'需要兩步驟驗證，不能只用密碼。請到 CycleUni 登入頁，用通行密鑰、Google、Apple 或學校帳號登入。'**
+  /// **'需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。'**
   String get err_auth_errSecondFactorRequired;
 
   /// No description provided for @err_auth_errSecondFactorEnrolRequired.

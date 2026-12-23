@@ -112,7 +112,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errPasskeyLimit => '已達通行密鑰數量上限。請先刪除未使用的通行密鑰。';
 
   @override
-  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請到 CycleUni 登入頁，用通行密鑰、Google、Apple 或學校帳號登入。';
+  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。';
 
   @override
   String get err_auth_errSecondFactorEnrolRequired => '需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。';
