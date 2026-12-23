@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/empty_view.dart';
 
@@ -83,5 +84,10 @@ void main() {
     await show(tester, USwitchRow(title: const Text('Show'), subtitle: const Text(long), value: true, onChanged: (_) {}));
     final p = tester.renderObject<RenderParagraph>(find.text(long));
     expect(p.didExceedMaxLines, isFalse);
+  });
+
+  test('a count after a heading uses the brackets of the language', () {
+    expect(lookupAppLocalizations(const Locale('zh')).labelWithNote('留言', '2'), '留言（2）');
+    expect(lookupAppLocalizations(const Locale('en')).labelWithNote('Replies', '2'), 'Replies (2)');
   });
 }

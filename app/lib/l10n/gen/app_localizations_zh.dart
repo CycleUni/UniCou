@@ -677,6 +677,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirm => '確定';
 
   @override
+  String labelWithNote(String label, String note) {
+    return '$label（$note）';
+  }
+
+  @override
   String get save => '儲存';
 
   @override

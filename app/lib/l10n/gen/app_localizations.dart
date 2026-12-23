@@ -1418,6 +1418,12 @@ abstract class AppLocalizations {
   /// **'確定'**
   String get confirm;
 
+  /// No description provided for @labelWithNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}（{note}）'**
+  String labelWithNote(String label, String note);
+
   /// No description provided for @save.
   ///
   /// In zh, this message translates to:
@@ -14123,7 +14129,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebTemplateEncryptionNotKept.
   ///
   /// In zh, this message translates to:
-  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。'**
+  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「額外限制（選用）」設定監考密碼。'**
   String get sebTemplateEncryptionNotKept;
 
   /// No description provided for @sebOptOpenBook.

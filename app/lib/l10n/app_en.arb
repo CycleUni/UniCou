@@ -228,6 +228,8 @@
   "logoutAll": "Sign out of all devices",
   "cancel": "Cancel",
   "confirm": "OK",
+  "labelWithNote": "{label} ({note})",
+  "@labelWithNote": { "placeholders": { "label": { "type": "String" }, "note": { "type": "String" } } },
   "save": "Save",
   "delete": "Delete",
   "rename": "Rename",

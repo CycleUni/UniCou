@@ -682,6 +682,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get confirm => 'OK';
 
   @override
+  String labelWithNote(String label, String note) {
+    return '$label ($note)';
+  }
+
+  @override
   String get save => 'Save';
 
   @override
