@@ -504,10 +504,12 @@ export class Store {
     );
   }
 
+  /** Oldest first. Sorted here: without an index, ORDER BY makes SQLite count (and bill) every row read twice. */
   answers(activityId: string, runNo: number): AnswerRow[] {
     return this.sql
-      .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`, activityId, runNo)
-      .toArray();
+      .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ?`, activityId, runNo)
+      .toArray()
+      .sort((a, b) => a.submitted_at - b.submitted_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
   /** One respondent's answers in a run (a student's snapshot / own view reads theirs, not the class's). */

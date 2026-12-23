@@ -5327,18 +5327,18 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **公告內文放 Cache API**（`services/announcements/announcements.ts`、`lib/cache.ts` 的 `cachedRevision`）：
 
 - 先授權。每次都從資料庫讀公告的 id、標題、`rev`、作者名字、已讀與未讀數，再用 `id.rev` 清單的雜湊當鍵找內文。
-- 編輯、刪除、發布、作者改名都立即生效。快取裡只有內文與附件清單，沒有已讀狀態、姓名或依角色不同的內容。
+- 編輯、刪除、發布、作者改名都立即生效。只有附件資訊在 `rev` 沒變時被改動，最多晚 1 小時。快取裡只有內文與附件清單，沒有已讀狀態、姓名或依角色不同的內容。
 - 讀內文時 `rev` 已經變了就不存。快取失敗就讀資料庫。
 
 **不快取**：答案與正解、未開放或排程中的內容、每位學生各自的抽題、已讀狀態、姓名學號。題目與活動定義也不快取：App 上課時的題目由 WebSocket 送來，`GET /activities/{id}` 很少呼叫，而且合併後只剩 2 句，快取省不到多少，卻多了洩漏正解的風險。
 
-**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。
+**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。**不能回滾到這版之前**：舊程式用舊主鍵寫入，已轉換的課程會拒絕所有作答，出問題要往前修（`runbook-launch.md`「回滾後的 Durable Object 與 Queue」）。結算與統計改成掃描該活動的列，讀取列數變多，但寫入額度緊得多（數字見 `database.md`）。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。
 
 **每小時排程**（`jobs/hourly.ts`）：每次執行後把「下次可能有事的時間」存進 JobAlarm，時間沒到就不碰資料庫。
 
 - 會產生工作的寫入（作業期限、加入課程、提醒設定、名單來源）會清掉這個時間，清單在 `middleware/jobsWake.ts` 的 `HOURLY_WORK_ROUTES`。
 - 清除失敗就在 KV 記一筆，下一個整點補跑。無法判斷時照常執行。
-- 沒有任何通知時最多睡 6 小時（`HOURLY_IDLE_MAX`）。例如名單同步剛加入的學生，作業到期提醒最多可能晚 6 小時。
+- 沒有任何通知時最多睡 6 小時（`HOURLY_IDLE_MAX`）。例如名單同步剛加入的學生，作業到期提醒最多可能晚 6 小時。JobAlarm 的對帳也在這裡：平台放棄的 alarm、或沒有錯誤就遺失的喚醒，原本 1 小時內補上，現在最多 6 小時，會影響排程點名、排程活動與 live sweeper。
 - **新增每小時工作時**，要同時在 `nextHourlyAt` 加上它的時間，並把會產生工作的路由加進 `HOURLY_WORK_ROUTES`。
 
 **測試**：`perf-budget.test.ts`（每個熱門路由的句數上限）、`middleware/firstRead.test.ts`、`routes/announcementsCache.test.ts`、`jobs/hourly.test.ts`、`do/courseLive.cost.test.ts`。

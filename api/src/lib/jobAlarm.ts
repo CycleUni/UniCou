@@ -68,7 +68,7 @@ export async function takeLostWake(env: Env): Promise<boolean> {
  * wakeJobs off the response path: the write that triggered it has already committed, so the teacher does not
  * wait for one more DO request. Inside a request it rides waitUntil (the runtime keeps the Worker alive for
  * it after the response); outside one (a job, a queue consumer) it is fire-and-forget. Either way the
- * failure semantics are wakeJobs' own — it never throws, and a lost wake is caught by the hourly reconcile.
+ * failure semantics are wakeJobs' own — it never throws, and a lost wake is caught by the hourly cron's reconcile (within HOURLY_IDLE_MAX).
  */
 export function wakeJobsLater(env: Env, at: number = now()): void {
   if (isQuiet(env)) return;
