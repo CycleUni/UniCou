@@ -20,16 +20,17 @@ import { IDEMPOTENCY_HEADER } from '../middleware/idempotency';
 import { uuid } from '../schemas/common';
 import { adminTwoStepRequired } from '../services/accounts/passkeys';
 import { uniauthEnabled } from '../services/accounts/uniauth';
-import { checkConnection, openConnection, renewConnection } from './connections';
-import {
-  MCP_KINDS,
-  type McpCallInput,
-  type McpCallOutput,
-  type McpConnection,
-  type McpErrorCode,
-  type McpGatewayRpc,
-  type McpRedeemInput,
-  type McpResult,
+import { checkConnection, openConnection, renewConnection, signInForConsent } from './connections';
+import type {
+  McpCallInput,
+  McpCallOutput,
+  McpConnection,
+  McpErrorCode,
+  McpGatewayRpc,
+  McpIdentity,
+  McpOpenInput,
+  McpResult,
+  McpSignInInput,
 } from './contract';
 import { mcpBody, mcpEnabled, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from './scope';
 import { readTicket, type Ticket } from './ticket';
@@ -43,11 +44,13 @@ const INTERNAL_ORIGIN = 'https://mcp.unicou.internal';
 
 const clientIp = z.union([z.ipv4(), z.ipv6()]).optional();
 const scopes = z.array(z.string().max(64)).min(1).max(16);
-const redeemInput = z.strictObject({
+const signInInput = z.strictObject({
   code: z.string().min(1).max(512),
   codeVerifier: z.string().min(43).max(128),
   redirectUri: z.url().max(2048),
-  kind: z.enum(MCP_KINDS),
+});
+const openInput = z.strictObject({
+  identity: z.string().max(4096),
   scopes,
   clientName: z.string().trim().max(200),
   clientIp,
@@ -112,7 +115,7 @@ async function dispatch(env: Env, ctx: ExecutionContext, t: Ticket, raw: McpCall
   const body = input.method === 'POST' ? mcpBody(input.path, input.body ?? {}) : undefined;
   if (body === null) return no('forbidden');
 
-  const extra: AccessExtra = { auth_time: t.at, fam: t.gid, tv: t.tv, mcp: { kind: t.kind, scopes: granted } };
+  const extra: AccessExtra = { auth_time: t.at, fam: t.gid, tv: t.tv, mcp: { scopes: granted } };
   const token = await signJwt(env.SECRET_KEY, 'access', t.sub, extra, { ttlSeconds: CALL_TOKEN_TTL_SECONDS });
   const url = new URL(`${INTERNAL_ORIGIN}${API_PREFIX}${input.path}`);
   url.search = new URLSearchParams(query).toString();
@@ -121,7 +124,7 @@ async function dispatch(env: Env, ctx: ExecutionContext, t: Ticket, raw: McpCall
       method: input.method,
       headers: {
         Authorization: `Bearer ${token}`,
-        'User-Agent': `UniCou-MCP/${t.kind}`,
+        'User-Agent': 'UniCou-MCP',
         ...(input.clientIp === undefined ? {} : { 'CF-Connecting-IP': input.clientIp }),
         ...(input.idempotencyKey === undefined ? {} : { [IDEMPOTENCY_HEADER]: input.idempotencyKey }),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -159,17 +162,23 @@ export class McpGateway extends WorkerEntrypoint<Env> implements McpGatewayRpc {
     return Promise.resolve({ enabled: enabled(this.env), adminPasskeyRequired: adminTwoStepRequired(this.env) });
   }
 
-  redeem(input: McpRedeemInput): Promise<McpResult<McpConnection>> {
-    return run(this.ctx, 'redeem', async () => {
+  signIn(input: McpSignInInput): Promise<McpResult<McpIdentity>> {
+    return run(this.ctx, 'signIn', async () => {
       if (!enabled(this.env)) return no('disabled');
-      // Everything is judged before the code is spent.
-      const parsed = redeemInput.safeParse(input);
-      if (!parsed.success) {
-        const codeOnly = parsed.error.issues.every((i) => i.path[0] === 'code' || i.path[0] === 'codeVerifier');
-        return no(codeOnly ? 'invalid_code' : 'forbidden');
-      }
-      const approved = mcpScopesOf(parsed.data.kind, parsed.data.scopes);
-      return approved === null ? no('forbidden') : openConnection(this.env, { ...parsed.data, scopes: approved });
+      // Judged before the code is spent.
+      const parsed = signInInput.safeParse(input);
+      if (parsed.success) return signInForConsent(this.env, parsed.data);
+      const codeOnly = parsed.error.issues.every((i) => i.path[0] === 'code' || i.path[0] === 'codeVerifier');
+      return no(codeOnly ? 'invalid_code' : 'forbidden');
+    });
+  }
+
+  open(input: McpOpenInput): Promise<McpResult<McpConnection>> {
+    return run(this.ctx, 'open', async () => {
+      if (!enabled(this.env)) return no('disabled');
+      const parsed = openInput.safeParse(input);
+      const approved = parsed.success ? mcpScopesOf(parsed.data.scopes) : null;
+      return approved === null || !parsed.success ? no('forbidden') : openConnection(this.env, { ...parsed.data, scopes: approved });
     });
   }
 

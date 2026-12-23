@@ -1,5 +1,5 @@
 /** Opening, checking and renewing an MCP connection (docs/11-mcp-server.md §2). */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { courseMembers, courses, createDb } from '../db';
 import type { Env } from '../env';
 import { uuidv7 } from '../lib/ids';
@@ -14,15 +14,20 @@ import { applySessionCheck } from '../services/accounts/sessions';
 import { checkUniauthSession } from '../services/accounts/uniauthSession';
 import { findUserById, loadAuthUser, type AuthUser, type UserRow } from '../services/accounts/users';
 import {
+  hasAdminScope,
+  kindOfScope,
+  MCP_ADMIN_GRANT_TTL,
   MCP_GRANT_TTL,
   type McpConnection,
   type McpErrorCode,
+  type McpIdentity,
   type McpKind,
-  type McpRedeemInput,
+  type McpOpenInput,
   type McpResult,
   type McpScope,
+  type McpSignInInput,
 } from './contract';
-import { signTicket, type Ticket, type TicketExtra } from './ticket';
+import { readIdentity, signIdentity, signTicket, type Ticket, type TicketExtra } from './ticket';
 
 const no = (code: McpErrorCode) => ({ ok: false as const, code });
 
@@ -31,29 +36,22 @@ async function connection(env: Env, user: UserRow, t: TicketExtra, exp: number):
   return { ok: true, data: { ticket, userId: user.id, displayName: user.display_name, locale: user.locale, expiresAt: exp } };
 }
 
-/** Owner or TA of at least one course that still exists. */
-async function teachesACourse(env: Env, userId: string): Promise<boolean> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ id: courses.id })
+/**
+ * The roles an account has now, so what it may approve. What they may do in a course is judged per course and per request
+ * (requireCourseRole). Never empty: whoever is nothing else is a student, perhaps one without courses yet.
+ */
+async function kindsOf(env: Env, user: UserRow): Promise<McpKind[]> {
+  const held = await createDb(env.UNICOU_DB)
+    .selectDistinct({ role: courseMembers.courseRole })
     .from(courseMembers)
     .innerJoin(courses, eq(courses.id, courseMembers.courseId))
-    .where(
-      and(
-        eq(courseMembers.userId, userId),
-        eq(courseMembers.status, 'active'),
-        inArray(courseMembers.courseRole, ['owner', 'ta']),
-        isNull(courses.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
-}
-
-/** Who may open which server. What they may do in a course is judged per course (requireCourseRole). */
-async function mayConnect(env: Env, kind: McpKind, user: UserRow): Promise<boolean> {
-  if (kind === 'student') return true;
-  if (kind === 'teacher') return user.role === 'teacher' || user.role === 'admin' || (await teachesACourse(env, user.id));
-  return user.role === 'admin' && (user.admin_scope !== 'school' || user.school_id !== null);
+    .where(and(eq(courseMembers.userId, user.id), eq(courseMembers.status, 'active'), isNull(courses.deletedAt)));
+  const roles = held.map((r) => r.role);
+  const admin = user.role === 'admin' && (user.admin_scope !== 'school' || user.school_id !== null);
+  const teacher = user.role === 'teacher' || roles.includes('owner') || roles.includes('ta');
+  const staffAccount = user.role === 'teacher' || user.role === 'admin';
+  const student = roles.includes('student') || !staffAccount || !(teacher || admin);
+  return [...(student ? ['student' as const] : []), ...(teacher ? ['teacher' as const] : []), ...(admin ? ['admin' as const] : [])];
 }
 
 /**
@@ -64,62 +62,73 @@ async function mayConnect(env: Env, kind: McpKind, user: UserRow): Promise<boole
 const passkeyTime = (ctx: UniAuthExchange['ctx']): number | undefined =>
   ctx?.passkeyAt ?? (ctx?.amr.includes('passkey') ? ctx.authTime : undefined);
 
-/** [scopes] are already known to be this server's. Throws the AppErrors of a CycleUni sign-in. */
-export async function openConnection(
-  env: Env,
-  input: Omit<McpRedeemInput, 'scopes'> & { scopes: McpScope[] },
-): Promise<McpResult<McpConnection>> {
-  const { kind, scopes } = input;
+/** Who the code belongs to. Opens nothing. Throws the AppErrors of a CycleUni sign-in. */
+export async function signInForConsent(env: Env, input: McpSignInInput): Promise<McpResult<McpIdentity>> {
   const { res, user: signedIn } = await redeemUniauthCode(env, input);
   // Read again: the sign-in may just have recorded that the terms are accepted.
   const user = (await findUserById(env, signedIn.id)) ?? signedIn;
   assertUsable(user);
   if (user.terms_accepted_at === null) return no('terms_required');
-  if (!(await mayConnect(env, kind, user))) return no('role_not_allowed');
+  const pk = passkeyTime(res.ctx);
+  const identity = await signIdentity(env, user.id, {
+    tv: user.token_version,
+    // UniAuth's times are milliseconds.
+    at: res.ctx === undefined ? nowSeconds() : Math.floor(res.ctx.authTime / 1000),
+    ua: { authTokenVersion: res.user.tokenVersion, authCheckedAt: now() },
+    ...(pk === undefined ? {} : { pk }),
+  });
+  return {
+    ok: true,
+    data: { identity, userId: user.id, displayName: user.display_name, locale: user.locale, kinds: await kindsOf(env, user) },
+  };
+}
+
+/** [scopes] are already known to be ours. */
+export async function openConnection(
+  env: Env,
+  input: Omit<McpOpenInput, 'scopes'> & { scopes: McpScope[] },
+): Promise<McpResult<McpConnection>> {
+  const { scopes } = input;
+  const who = await readIdentity(env, input.identity);
+  if (who === null) return no('invalid_code');
+  // Minutes may have passed since the sign-in: everything is judged as of now.
+  const user = await findUserById(env, who.sub);
+  if (user === null) return no('account_disabled');
+  assertUsable(user);
+  if (user.token_version !== who.tv) return no('invalid_code');
+  if (user.terms_accepted_at === null) return no('terms_required');
+  const kinds = await kindsOf(env, user);
+  if (!scopes.every((scope) => kinds.includes(kindOfScope(scope)))) return no('role_not_allowed');
 
   const started = nowSeconds();
-  let exp = started + MCP_GRANT_TTL[kind];
+  let exp = started + MCP_GRANT_TTL;
   const gid = uuidv7();
-  if (kind === 'admin') {
-    const passkeyAt = passkeyTime(res.ctx);
+  if (hasAdminScope(scopes)) {
+    exp = started + MCP_ADMIN_GRANT_TTL;
     if (adminTwoStepRequired(env)) {
-      if (passkeyAt === undefined || now() - passkeyAt > POLICY.SECOND_FACTOR_TTL) return no('passkey_required');
+      if (who.pk === undefined || now() - who.pk > POLICY.SECOND_FACTOR_TTL) return no('passkey_required');
       // The admin API stops accepting the passkey then (requireSecondFactor), so the connection says so from the start.
-      exp = Math.min(exp, Math.floor((passkeyAt + POLICY.SECOND_FACTOR_TTL) / 1000));
+      exp = Math.min(exp, Math.floor((who.pk + POLICY.SECOND_FACTOR_TTL) / 1000));
     }
-    if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: gid }, { at: passkeyAt, method: 'sign_in' });
+    if (who.pk !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: gid }, { at: who.pk, method: 'sign_in' });
   }
   await audit(env, {
     actorId: user.id,
     action: 'auth.mcp_connect',
     targetType: 'mcp_grant',
     targetId: gid,
-    details: { kind, scopes, client: input.clientName },
+    details: { scopes, client: input.clientName },
     ...(input.clientIp === undefined ? {} : { ip: input.clientIp }),
-    ua: `UniCou-MCP/${kind}`,
+    ua: 'UniCou-MCP',
   });
-  return connection(
-    env,
-    user,
-    {
-      kind,
-      gid,
-      scopes,
-      tv: user.token_version,
-      // UniAuth's times are milliseconds.
-      at: res.ctx === undefined ? started : Math.floor(res.ctx.authTime / 1000),
-      st: started,
-      ua: { authTokenVersion: res.user.tokenVersion, authCheckedAt: now() },
-    },
-    exp,
-  );
+  return connection(env, user, { gid, scopes, tv: user.token_version, at: who.at, st: started, ua: who.ua }, exp);
 }
 
 /** Why the account can no longer use the connection; null when it can. */
 function refusal(user: AuthUser | null, t: Ticket): McpErrorCode | null {
   if (user === null || user.isBanned || !user.isActive) return 'account_disabled';
   if (user.tokenVersion !== t.tv) return 'revoked';
-  return t.kind === 'admin' && user.role !== 'admin' ? 'role_not_allowed' : null;
+  return hasAdminScope(t.scopes) && user.role !== 'admin' ? 'role_not_allowed' : null;
 }
 
 export async function checkConnection(env: Env, t: Ticket): Promise<McpResult<{ userId: string }>> {
@@ -129,7 +138,7 @@ export async function checkConnection(env: Env, t: Ticket): Promise<McpResult<{ 
 
 /** Ask UniAuth again, as a refresh rotation does (a password change there ends the connection). */
 export async function renewConnection(env: Env, t: Ticket): Promise<McpResult<McpConnection>> {
-  if (t.kind === 'admin') return no('revoked');
+  if (hasAdminScope(t.scopes)) return no('revoked');
   const refused = refusal(await loadAuthUser(env, t.sub), t);
   if (refused !== null) return no(refused);
   const verdict = await checkUniauthSession(env, t.sub, t.ua, t.st * 1000);
@@ -141,6 +150,6 @@ export async function renewConnection(env: Env, t: Ticket): Promise<McpResult<Mc
   let user = await findUserById(env, t.sub);
   if (user === null) return no('account_disabled');
   if (await applySessionCheck(env, user, verdict.check)) user = (await findUserById(env, t.sub)) ?? user;
-  const { kind, gid, scopes, tv, at, st } = t;
-  return connection(env, user, { kind, gid, scopes, tv, at, st, ua: verdict.stamp }, t.exp);
+  const { gid, scopes, tv, at, st } = t;
+  return connection(env, user, { gid, scopes, tv, at, st, ua: verdict.stamp }, t.exp);
 }

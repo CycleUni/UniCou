@@ -9,10 +9,18 @@ import { signJwt, verifyJwt } from '../../src/lib/jwt';
 import { POLICY } from '../../src/lib/policy';
 import { nowSeconds, setClock } from '../../src/lib/time';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
-import { MCP_GRANT_TTL, MCP_SCOPES, type McpCallInput, type McpGatewayRpc, type McpKind } from '../../src/mcp/contract';
+import {
+  MCP_ADMIN_GRANT_TTL,
+  MCP_GRANT_TTL,
+  MCP_SCOPES,
+  type McpCallInput,
+  type McpGatewayRpc,
+  type McpKind,
+  type McpScope,
+} from '../../src/mcp/contract';
 import { McpGateway } from '../../src/mcp/gateway';
 import { MCP_ALLOWED } from '../../src/mcp/scope';
-import { signTicket, type TicketExtra } from '../../src/mcp/ticket';
+import { signIdentity, signTicket, type IdentityExtra, type TicketExtra } from '../../src/mcp/ticket';
 import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 
@@ -48,15 +56,7 @@ async function rpc<T>(e: Env, fn: (g: McpGatewayRpc) => Promise<T>): Promise<T> 
   return r;
 }
 
-const redeemBody = (kind: McpKind, scopes: readonly string[] = MCP_SCOPES[kind]) => ({
-  code: 'one-time-code',
-  codeVerifier: 'v'.repeat(43),
-  redirectUri: 'https://mcp.unicou.app/callback',
-  kind,
-  scopes: [...scopes],
-  clientName: 'Test client',
-  clientIp: '203.0.113.7',
-});
+const signInBody = { code: 'one-time-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://mcp.unicou.app/callback' };
 
 interface SignIn {
   user?: Partial<UniAuthUser>;
@@ -64,7 +64,7 @@ interface SignIn {
   ctx?: { authTime: number; amr: string[]; passkeyAt?: number };
   env?: Partial<Env>;
 }
-const redeem = (u: { id: string; email: string }, kind: McpKind, s: SignIn = {}, scopes?: readonly string[]) =>
+const signIn = (u: { id: string; email: string }, s: SignIn = {}) =>
   rpc(
     mcpEnv(
       {
@@ -73,18 +73,35 @@ const redeem = (u: { id: string; email: string }, kind: McpKind, s: SignIn = {},
       },
       s.env,
     ),
-    (g) => g.redeem(redeemBody(kind, scopes)),
+    (g) => g.signIn(signInBody),
   );
+const open = (identity: string, scopes: readonly string[], env: Partial<Env> = {}) =>
+  rpc(mcpEnv({}, env), (g) => g.open({ identity, scopes: [...scopes], clientName: 'Test client', clientIp: '203.0.113.7' }));
+/** Both steps, as after a consent page where these scopes were ticked. */
+const connect = async (u: { id: string; email: string }, scopes: readonly string[], s: SignIn = {}) => {
+  const who = await signIn(u, s);
+  return who.ok ? open(who.data.identity, scopes, s.env) : who;
+};
+const kindsOf = async (u: { id: string; email: string }) => {
+  const who = await signIn(u);
+  return who.ok ? who.data.kinds : who.code;
+};
+const identityFor = (u: { id: string }, over: Partial<IdentityExtra> = {}) =>
+  signIdentity(testEnv(), u.id, { tv: 0, at: nowSeconds(), ua: { authTokenVersion: 3, authCheckedAt: Date.now() }, ...over });
+
+type Scopes = McpKind | readonly McpScope[];
+/** A role stands for all of its scopes. */
+const scopesFor = (s: Scopes): McpScope[] => [...(typeof s === 'string' ? MCP_SCOPES[s] : s)];
+const CLASSROOM: McpScope[] = [...MCP_SCOPES.student, ...MCP_SCOPES.teacher];
 
 /** A ticket without the sign-in. */
-const ticketFor = (u: { id: string }, kind: McpKind, over: Partial<TicketExtra> = {}, exp = nowSeconds() + 3600) =>
+const ticketFor = (u: { id: string }, scopes: Scopes, over: Partial<TicketExtra> = {}, exp = nowSeconds() + 3600) =>
   signTicket(
     testEnv(),
     u.id,
     {
-      kind,
       gid: crypto.randomUUID(),
-      scopes: [...MCP_SCOPES[kind]],
+      scopes: scopesFor(scopes),
       tv: 0,
       at: nowSeconds(),
       st: nowSeconds(),
@@ -94,9 +111,9 @@ const ticketFor = (u: { id: string }, kind: McpKind, over: Partial<TicketExtra> 
     exp,
   );
 
-const via = async (u: { id: string }, kind: McpKind, input: Partial<McpCallInput> & { path: string }, e = mcpEnv()) => {
-  const ticket = await ticketFor(u, kind);
-  return rpc(e, (g) => g.call(ticket, { scopes: [...MCP_SCOPES[kind]], method: 'GET', ...input }));
+const via = async (u: { id: string }, scopes: Scopes, input: Partial<McpCallInput> & { path: string }, e = mcpEnv()) => {
+  const ticket = await ticketFor(u, scopes);
+  return rpc(e, (g) => g.call(ticket, { scopes: scopesFor(scopes), method: 'GET', ...input }));
 };
 const status = async (...a: Parameters<typeof via>) => {
   const r = await via(...a);
@@ -162,24 +179,86 @@ describe('settings', () => {
       'call',
       'check',
       'constructor',
-      'redeem',
+      'open',
       'renew',
       'settings',
+      'signIn',
     ]);
   });
 });
 
-describe('redeem', () => {
-  it('opens a student connection: a ticket, no session, an audit entry', async () => {
+describe('signing in', () => {
+  it('says who it is and what they may approve, and opens nothing', async () => {
+    const u = await createUser();
+    const r = await signIn(u);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en', kinds: ['student'] });
+    const none = "SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'auth.mcp_connect'";
+    expect(await d1.prepare(none).bind(u.id).first()).toEqual({ n: 0 });
+    // Neither a ticket nor an access token.
+    expect(await rpc(mcpEnv(), (g) => g.check(r.data.identity))).toEqual({ ok: false, code: 'revoked' });
+    const res = await call('GET', '/courses', { headers: { Authorization: `Bearer ${r.data.identity}` } });
+    expect(res.status).toBe(401);
+  });
+
+  it('offers the roles the account has now', async () => {
+    expect(await kindsOf(await createUser())).toEqual(['student']);
+    expect(await kindsOf(await createUser({ role: 'teacher' }))).toEqual(['teacher']);
+    expect(await kindsOf(await createUser({ role: 'admin' }))).toEqual(['admin']);
+    // A school admin without a school administers nothing.
+    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school' }))).toEqual(['student']);
+    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() }))).toEqual(['admin']);
+
+    const c = await classroom();
+    expect(await kindsOf(c.student)).toEqual(['student']);
+    expect(await kindsOf(c.ta)).toEqual(['student', 'teacher']);
+    const all = await createUser({ role: 'admin' });
+    await addMember(c.cid, all, 'student', 7);
+    await createCourse(all);
+    expect(await kindsOf(all)).toEqual(['student', 'teacher', 'admin']);
+    await d1.prepare('UPDATE courses SET deleted_at = 1 WHERE id = ?').bind(c.cid).run();
+    expect(await kindsOf(c.ta)).toEqual(['student']);
+  });
+
+  it('refuses banned, deactivated and unconfirmed accounts, and terms not accepted', async () => {
+    expect(await signIn(await createUser({ banned: true }))).toEqual({ ok: false, code: 'account_disabled' });
+    expect(await signIn(await createUser({ active: false }))).toEqual({ ok: false, code: 'account_disabled' });
+    const u = await createUser();
+    expect(await signIn(u, { user: { emailVerified: false } })).toEqual({ ok: false, code: 'account_disabled' });
+    expect(await signIn(u, { consentsRequired: ['terms'] })).toEqual({ ok: false, code: 'terms_required' });
+    // Accepted at CycleUni during this very sign-in.
+    expect(await signIn(await createUser({ termsAccepted: false }))).toMatchObject({ ok: true });
+  });
+
+  it('names a bad code and an outage; what is wrong with the request is refused before the code is spent', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const exchangeCode = vi.fn(() => Promise.resolve({ ok: false as const, code: 'auth.errInvalidCode' }));
+    const refused = async (over: object, code: string, env = mcpEnv({ exchangeCode })) => {
+      expect(await rpc(env, (g) => g.signIn({ ...signInBody, ...over }))).toEqual({ ok: false, code });
+    };
+    await refused({}, 'invalid_code');
+    expect(exchangeCode).toHaveBeenCalledTimes(1);
+    await refused({ extra: 1 }, 'forbidden');
+    await refused({ redirectUri: 'x' }, 'forbidden');
+    await refused({ code: '' }, 'invalid_code');
+    await refused({}, 'disabled', mcpEnv({ exchangeCode }, { MCP_ENABLED: '0' }));
+    await refused({}, 'disabled', mcpEnv({ exchangeCode }, { AUTH_BACKEND: 'local' }));
+    expect(exchangeCode).toHaveBeenCalledTimes(1);
+    await refused({}, 'unavailable', mcpEnv({ exchangeCode: () => Promise.reject(new Error('net')) }));
+  });
+});
+
+describe('opening', () => {
+  it('a student connection: a ticket, no session, an audit entry', async () => {
     const u = await createUser();
     const signedInAt = Date.now() - 2 * HOUR;
-    const r = await redeem(u, 'student', { ctx: { authTime: signedInAt, amr: ['pwd'] } }, ['student:read']);
+    const r = await connect(u, ['student:read'], { ctx: { authTime: signedInAt, amr: ['pwd'] } });
     if (!r.ok) throw new Error(r.code);
     expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en' });
-    expect(Math.abs(r.data.expiresAt - nowSeconds() - MCP_GRANT_TTL.student)).toBeLessThan(30);
+    expect(Math.abs(r.data.expiresAt - nowSeconds() - MCP_GRANT_TTL)).toBeLessThan(30);
     const t = await verifyJwt<TicketExtra>(testBindings.SECRET_KEY, 'mcp', r.data.ticket);
     // auth_time is seconds, though UniAuth says milliseconds.
-    expect(t).toMatchObject({ sub: u.id, kind: 'student', scopes: ['student:read'], tv: 0, at: Math.floor(signedInAt / 1000) });
+    expect(t).toMatchObject({ sub: u.id, scopes: ['student:read'], tv: 0, at: Math.floor(signedInAt / 1000) });
     expect(t.ua.authTokenVersion).toBe(3);
     expect(t.exp).toBe(r.data.expiresAt);
     expect(await d1.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ?').bind(u.id).first()).toEqual({ n: 0 });
@@ -188,90 +267,87 @@ describe('redeem', () => {
       .bind(u.id)
       .first<{ target_id: string; details_json: string; ip: string }>();
     expect(entry).toMatchObject({ target_id: t.gid, ip: '203.0.113.7' });
-    expect(JSON.parse(entry?.details_json ?? '')).toEqual({ kind: 'student', scopes: ['student:read'], client: 'Test client' });
+    expect(JSON.parse(entry?.details_json ?? '')).toEqual({ scopes: ['student:read'], client: 'Test client' });
     expect(await rpc(mcpEnv(), (g) => g.check(r.data.ticket))).toEqual({ ok: true, data: { userId: u.id } });
   });
 
-  it('teacher: a teacher, an admin, or whoever owns or assists a course that still exists', async () => {
-    expect(await redeem(await createUser({ role: 'teacher' }), 'teacher')).toMatchObject({ ok: true });
-    expect(await redeem(await createUser({ role: 'admin' }), 'teacher')).toMatchObject({ ok: true });
+  it('only with scopes of roles the account has at that moment', async () => {
+    const no = { ok: false, code: 'role_not_allowed' };
     const c = await classroom();
-    expect(await redeem(c.ta, 'teacher')).toMatchObject({ ok: true });
-    expect(await redeem(c.student, 'teacher')).toEqual({ ok: false, code: 'role_not_allowed' });
+    expect(await connect(c.ta, CLASSROOM)).toMatchObject({ ok: true });
+    expect(await connect(c.student, ['student:read', 'teacher:read'])).toEqual(no);
+    expect(await connect(c.teacher, ['teacher:read', 'admin:read'])).toEqual(no);
+    expect(await connect(await createUser({ role: 'admin', adminScope: 'school' }), ['admin:read'])).toEqual(no);
+    // The course disappeared while the consent page was open.
+    const identity = await identityFor(c.ta);
     await d1.prepare('UPDATE courses SET deleted_at = 1 WHERE id = ?').bind(c.cid).run();
-    expect(await redeem(c.ta, 'teacher')).toEqual({ ok: false, code: 'role_not_allowed' });
+    expect(await open(identity, ['teacher:read'])).toEqual(no);
   });
 
-  it('admin: administrators only; a school admin needs a school', async () => {
-    expect(await redeem(await createUser({ role: 'teacher' }), 'admin')).toEqual({ ok: false, code: 'role_not_allowed' });
-    expect(await redeem(await createUser({ role: 'admin', adminScope: 'school' }), 'admin')).toEqual({
-      ok: false,
-      code: 'role_not_allowed',
-    });
-    const schoolId = await createSchool();
-    const r = await redeem(await createUser({ role: 'admin', adminScope: 'school', schoolId }), 'admin');
-    if (!r.ok) throw new Error(r.code);
-    expect(Math.abs(r.data.expiresAt - nowSeconds() - MCP_GRANT_TTL.admin)).toBeLessThan(30);
+  it('judges the account again, and takes only a sign-in of ours that is still fresh', async () => {
+    const u = await createUser();
+    const set = (sql: string) => d1.prepare(`UPDATE users SET ${sql} WHERE id = ?`).bind(u.id).run();
+    const code = async (identity: string, env: Partial<Env> = {}) => {
+      const r = await open(identity, ['student:read'], env);
+      return r.ok ? 'ok' : r.code;
+    };
+    const good = await identityFor(u);
+    expect(await code(good)).toBe('ok');
+    expect(await code(good, { MCP_ENABLED: '0' })).toBe('disabled');
+    for (const bad of ['', 'garbage', `${good}x`, await ticketFor(u, 'student')]) expect(await code(bad)).toBe('invalid_code');
+    at(Date.now() + 16 * 60_000);
+    expect(await code(good)).toBe('invalid_code');
+    restore?.();
+    await set('is_banned = 1');
+    expect(await code(good)).toBe('account_disabled');
+    await set('is_banned = 0, token_version = token_version + 1');
+    expect(await code(good)).toBe('invalid_code');
+    expect(await code(await identityFor(await createUser({ termsAccepted: false })))).toBe('terms_required');
   });
 
-  it('admin with ADMIN_PASSKEY_REQUIRED=1: a fresh passkey, which then opens the admin API', async () => {
+  it('refuses scopes that are not ours, none at all, and malformed input', async () => {
+    const identity = await identityFor(await createUser());
+    for (const scopes of [[], ['student:read', 'offline_access'], ['root']]) {
+      expect(await open(identity, scopes)).toEqual({ ok: false, code: 'forbidden' });
+    }
+    const extra = { identity, scopes: ['student:read'], clientName: 'x', extra: 1 };
+    expect(await rpc(mcpEnv(), (g) => g.open(extra))).toEqual({ ok: false, code: 'forbidden' });
+  });
+
+  it('any admin scope makes the whole connection short', async () => {
     const admin = await createUser({ role: 'admin' });
+    await createCourse(admin);
+    const ttl = async (scopes: McpScope[]) => {
+      const r = await connect(admin, scopes);
+      if (!r.ok) throw new Error(r.code);
+      return r.data.expiresAt - nowSeconds();
+    };
+    expect(Math.abs((await ttl(['teacher:read'])) - MCP_GRANT_TTL)).toBeLessThan(30);
+    expect(Math.abs((await ttl(['teacher:read', 'admin:people'])) - MCP_ADMIN_GRANT_TTL)).toBeLessThan(30);
+  });
+
+  it('admin scopes with ADMIN_PASSKEY_REQUIRED=1: a fresh passkey, which then opens the admin API', async () => {
+    const admin = await createUser({ role: 'admin' });
+    await createCourse(admin);
     const env = { ADMIN_PASSKEY_REQUIRED: '1' };
     const old = Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000;
-    expect(await redeem(admin, 'admin', { env })).toEqual({ ok: false, code: 'passkey_required' });
+    const no = { ok: false, code: 'passkey_required' };
+    expect(await connect(admin, ['admin:read'], { env })).toEqual(no);
     // Google is enough for the console (startUniauthSession), not for an AI tool's connection.
-    expect(await redeem(admin, 'admin', { env, ctx: { authTime: Date.now(), amr: ['google'] } })).toEqual({
-      ok: false,
-      code: 'passkey_required',
-    });
-    expect(await redeem(admin, 'admin', { env, ctx: { authTime: old, amr: ['passkey'] } })).toEqual({
-      ok: false,
-      code: 'passkey_required',
-    });
+    expect(await connect(admin, ['admin:read'], { env, ctx: { authTime: Date.now(), amr: ['google'] } })).toEqual(no);
+    expect(await connect(admin, ['admin:read'], { env, ctx: { authTime: old, amr: ['passkey'] } })).toEqual(no);
+    // Without admin scopes an administrator connects like any teacher.
+    expect(await connect(admin, ['teacher:read'], { env })).toMatchObject({ ok: true });
 
     // One used 10 of its 12 hours ago: the connection ends with it, not after 8 hours.
     const usedAt = Date.now() - 10 * HOUR;
-    const r = await redeem(admin, 'admin', { env, ctx: { authTime: usedAt, amr: ['passkey'] } });
+    const r = await connect(admin, ['admin:read'], { env, ctx: { authTime: usedAt, amr: ['passkey'] } });
     if (!r.ok) throw new Error(r.code);
     expect(r.data.expiresAt).toBe(Math.floor((usedAt + POLICY.SECOND_FACTOR_TTL) / 1000));
     const input = { scopes: ['admin:read'], method: 'GET' as const, path: '/admin/overview' };
     expect(await rpc(mcpEnv({}, env), (g) => g.call(r.data.ticket, input))).toMatchObject({ ok: true, data: { status: 200 } });
     // A ticket of another connection has no passkey behind it.
     expect(await status(admin, 'admin', { path: '/admin/overview' }, mcpEnv({}, env))).toBe(403);
-  });
-
-  it('refuses banned, deactivated and unconfirmed accounts, and terms not accepted', async () => {
-    expect(await redeem(await createUser({ banned: true }), 'student')).toEqual({ ok: false, code: 'account_disabled' });
-    expect(await redeem(await createUser({ active: false }), 'student')).toEqual({ ok: false, code: 'account_disabled' });
-    const u = await createUser();
-    expect(await redeem(u, 'student', { user: { emailVerified: false } })).toEqual({ ok: false, code: 'account_disabled' });
-    expect(await redeem(u, 'student', { consentsRequired: ['terms'] })).toEqual({ ok: false, code: 'terms_required' });
-    // Accepted at CycleUni during this very sign-in.
-    const fresh = await createUser({ termsAccepted: false });
-    expect(await redeem(fresh, 'student')).toMatchObject({ ok: true });
-  });
-
-  it('names a bad code and an outage; what is wrong with the request is refused before the code is spent', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const exchangeCode = vi.fn(() => Promise.resolve({ ok: false as const, code: 'auth.errInvalidCode' }));
-    const e = mcpEnv({ exchangeCode });
-    expect(await rpc(e, (g) => g.redeem(redeemBody('student')))).toEqual({ ok: false, code: 'invalid_code' });
-    expect(exchangeCode).toHaveBeenCalledTimes(1);
-
-    const refused = async (over: object, code: string, env = e) => {
-      expect(await rpc(env, (g) => g.redeem({ ...redeemBody('student'), ...over }))).toEqual({ ok: false, code });
-    };
-    await refused({ scopes: ['teacher:read'] }, 'forbidden');
-    await refused({ scopes: ['student:read', 'admin:audit'] }, 'forbidden');
-    await refused({ scopes: [] }, 'forbidden');
-    await refused({ kind: 'root' }, 'forbidden');
-    await refused({ extra: 1 }, 'forbidden');
-    await refused({ code: '' }, 'invalid_code');
-    await refused({}, 'disabled', mcpEnv({ exchangeCode }, { MCP_ENABLED: '0' }));
-    await refused({}, 'disabled', mcpEnv({ exchangeCode }, { AUTH_BACKEND: 'local' }));
-    expect(exchangeCode).toHaveBeenCalledTimes(1);
-
-    await refused({}, 'unavailable', mcpEnv({ exchangeCode: () => Promise.reject(new Error('net')) }));
   });
 });
 
@@ -282,17 +358,18 @@ describe('the ticket', () => {
     const [h = '', p = '', s = ''] = good.split('.');
     const claims = JSON.parse(atob(p.replaceAll('-', '+').replaceAll('_', '/'))) as object;
     const encode = (o: object) => btoa(JSON.stringify(o)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-    const extra = { kind: 'student', gid: 'g', scopes: ['student:read'], tv: 0, at: 1, st: 1, ua: {} };
+    const extra = { gid: 'g', scopes: ['student:read'], tv: 0, at: 1, st: 1, ua: {} };
     const bad: unknown[] = [
       'garbage',
       '',
       null,
-      `${h}.${encode({ ...claims, kind: 'admin' })}.${s}`,
+      `${h}.${encode({ ...claims, scopes: ['admin:read'] })}.${s}`,
       `${h}.${encode({ ...claims, exp: 9_999_999_999 })}.${s}`,
       await ticketFor(u, 'student', {}, nowSeconds() - 1),
       await signJwt('another-secret-0123456789abcdef-0123456789', 'mcp', u.id, extra, { ttlSeconds: 60 }),
       await signJwt(testBindings.SECRET_KEY, 'access', u.id, extra, { ttlSeconds: 60 }),
       await signJwt(testBindings.SECRET_KEY, 'refresh', u.id, extra, { ttlSeconds: 60 }),
+      await signJwt(testBindings.SECRET_KEY, 'mcp_identity', u.id, extra, { ttlSeconds: 60 }),
     ];
     const no = { ok: false, code: 'revoked' };
     expect(await rpc(mcpEnv(), (g) => g.check(good))).toMatchObject({ ok: true });
@@ -346,15 +423,15 @@ describe('renew', () => {
     expect(checkSession).toHaveBeenCalledWith({ userId: u.id });
     expect(r.data).toMatchObject({ userId: u.id, displayName: 'New Name', expiresAt: exp });
     const t = await verifyJwt<TicketExtra>(testBindings.SECRET_KEY, 'mcp', r.data.ticket);
-    expect(t).toMatchObject({ gid: 'grant-1', exp, kind: 'teacher', scopes: MCP_SCOPES.teacher });
+    expect(t).toMatchObject({ gid: 'grant-1', exp, scopes: MCP_SCOPES.teacher });
     expect(t.ua.authCheckedAt).toBeGreaterThan(1);
   });
 
   it('a password change, a lock or a deletion there ends it; an outage only past the grace period', async () => {
     for (const m of ['warn', 'log'] as const) vi.spyOn(console, m).mockImplementation(() => undefined);
     const u = await createUser();
-    const renew = async (checkSession: unknown, over: Partial<TicketExtra> = {}, kind: McpKind = 'student') => {
-      const ticket = await ticketFor(u, kind, over);
+    const renew = async (checkSession: unknown, over: Partial<TicketExtra> = {}, scopes: Scopes = 'student') => {
+      const ticket = await ticketFor(u, scopes, over);
       const r = await rpc(mcpEnv({ checkSession }), (g) => g.renew(ticket));
       return r.ok ? 'ok' : r.code;
     };
@@ -367,6 +444,7 @@ describe('renew', () => {
     expect(await renew(down, { ua: { authTokenVersion: 3, authCheckedAt: Date.now() - 7 * HOUR } })).toBe('unavailable');
     const admin = checked();
     expect(await renew(admin, {}, 'admin')).toBe('revoked');
+    expect(await renew(admin, {}, ['teacher:read', 'admin:audit'])).toBe('revoked');
     expect(admin).not.toHaveBeenCalled();
   });
 });
@@ -454,7 +532,7 @@ describe('call', () => {
       .prepare('SELECT ua FROM audit_events WHERE course_id = ? AND actor_id = ? ORDER BY id DESC LIMIT 1')
       .bind(c.cid, c.ta.id)
       .first();
-    expect(entry).toEqual({ ua: 'UniCou-MCP/teacher' });
+    expect(entry).toEqual({ ua: 'UniCou-MCP' });
   });
 
   it('a student writes down an exam date of their own', async () => {
@@ -487,7 +565,7 @@ describe('the role in each course', () => {
         return { method, path: path.replace('{id}', id), body: { ...question, title: 'T' } };
       });
 
-  it('the teacher server: owner and TA pass every route, a student of the course none (their open questions least of all)', async () => {
+  it('teacher scopes: owner and TA pass every route, a student of the course none (their open questions least of all)', async () => {
     const c = await classroom();
     expect((await call('POST', `/activities/${c.aid}/open`, { headers: await bearer(c.teacher) })).status).toBe(200);
     // Any member may read it in the App…
@@ -501,7 +579,7 @@ describe('the role in each course', () => {
     }
   });
 
-  it('the student server: students only, not the course’s teacher or TA', async () => {
+  it('student scopes: students only, not the course’s teacher or TA', async () => {
     const c = await classroom();
     await d1.prepare('UPDATE courses SET student_history_enabled = 1 WHERE id = ?').bind(c.cid).run();
     for (const r of rows('student', c)) {
@@ -523,7 +601,34 @@ describe('the role in each course', () => {
     expect(await status(mine.ta, 'teacher', { path: `/activities/${third.aid}` })).toBe(404);
   });
 
-  it('nothing the student server answers holds a question, open or not', async () => {
+  it('one connection with every scope: in each course only those of the role held there', async () => {
+    const mine = await classroom();
+    const other = await classroom();
+    await addMember(other.cid, mine.ta, 'student', 2);
+    for (const c of [mine, other]) await d1.prepare('UPDATE courses SET student_history_enabled = 1 WHERE id = ?').bind(c.cid).run();
+    expect((await call('POST', `/activities/${other.aid}/open`, { headers: await bearer(other.teacher) })).status).toBe(200);
+    // The routes both roles have scopes for.
+    const shared = (r: { method: string; path: string }) =>
+      r.method === 'GET' && /^\/courses\/[^/]+(\/(assignments|announcements))?$/.test(r.path);
+    const reached = (r: { path: string }, s: unknown) => [r.path, s === 403 ? 403 : 'reached'];
+    for (const r of rows('teacher', other)) {
+      expect.soft(reached(r, await status(mine.ta, CLASSROOM, r))).toEqual([r.path, shared(r) ? 'reached' : 403]);
+    }
+    for (const r of rows('student', mine).filter((x) => !shared(x) && !x.path.startsWith('/announcements'))) {
+      expect.soft([r.path, await status(mine.ta, CLASSROOM, r)]).toEqual([r.path, 403]);
+    }
+    expect(await status(mine.ta, CLASSROOM, { path: `/announcements/${mine.nid}` })).toBe(403);
+    for (const r of rows('teacher', mine)) expect.soft(reached(r, await status(mine.ta, CLASSROOM, r))).toEqual([r.path, 'reached']);
+    // Drafts of the other course stay out of the lists both roles can read.
+    const draft = await call('POST', `/courses/${other.cid}/assignments`, {
+      headers: await bearer(other.teacher),
+      body: { title: 'DRAFT' },
+    });
+    expect(draft.status).toBe(201);
+    expect(JSON.stringify(await via(mine.ta, CLASSROOM, { path: `/courses/${other.cid}/assignments` }))).not.toContain('DRAFT');
+  });
+
+  it('nothing a student gets holds a question, open or not', async () => {
     const c = await classroom();
     const secret = 'SECRET-PROMPT';
     await d1.prepare('UPDATE courses SET student_history_enabled = 1 WHERE id = ?').bind(c.cid).run();
@@ -534,8 +639,16 @@ describe('the role in each course', () => {
     const hidden = await call('POST', `/courses/${c.cid}/assignments`, { headers, body: { title: secret } });
     expect(hidden.status).toBe(201);
     const paths = ['/courses', '/me/timetable', '/me/study-plan', ...rows('student', c).map((r) => r.path)];
-    for (const path of paths) {
-      const r = await via(c.student, 'student', { path });
+    // Also when the connection holds teacher scopes, for a course taught elsewhere.
+    const calls = [
+      ...paths.map((path) => ({ scopes: scopesFor('student'), path })),
+      ...[...paths, ...rows('teacher', c).flatMap((r) => (r.method === 'GET' ? [r.path] : []))].map((path) => ({
+        scopes: CLASSROOM,
+        path,
+      })),
+    ];
+    for (const { scopes, path } of calls) {
+      const r = await via(c.student, scopes, { path });
       expect(r.ok, path).toBe(true);
       expect(JSON.stringify(r), path).not.toContain(secret);
     }
@@ -571,7 +684,7 @@ describe('an access token with the mcp claim, without the gateway', () => {
 
   it('reaches its scopes’ calls and nothing else', async () => {
     const c = await classroom();
-    const headers = await token(c.teacher, { kind: 'teacher', scopes: ['teacher:read'] });
+    const headers = await token(c.teacher, { scopes: ['teacher:read'] });
     expect((await call('GET', `/activities/${c.aid}`, { headers })).status).toBe(200);
     for (const [method, path] of [
       ['GET', '/me'],
@@ -587,15 +700,15 @@ describe('an access token with the mcp claim, without the gateway', () => {
       const res = await call(method, path, { headers, ...(method === 'POST' ? { body: {} } : {}) });
       expect.soft([method, path, res.status]).toEqual([method, path, 403]);
     }
-    const student = await token(c.student, { kind: 'teacher', scopes: ['teacher:read'] });
+    const student = await token(c.student, { scopes: ['teacher:read'] });
     expect((await call('GET', `/activities/${c.aid}`, { headers: student })).status).toBe(403);
   });
 
   it('a claim we do not write, or MCP switched off: 403', async () => {
     const u = await createUser();
-    const good = { kind: 'student', scopes: ['student:read'] };
+    const good = { scopes: ['student:read'] };
     expect((await call('GET', '/courses', { headers: await token(u, good) })).status).toBe(200);
-    for (const bad of [null, {}, { kind: 'student', scopes: ['student:read', 'admin:read'] }, { kind: 'x', scopes: ['student:read'] }]) {
+    for (const bad of [null, {}, { scopes: [] }, { scopes: ['student:read', 'root'] }]) {
       const res = await call('GET', '/courses', { headers: await token(u, bad) });
       expect([res.status, await errCode(res)]).toEqual([403, 'common.errForbidden']);
     }
@@ -616,7 +729,7 @@ describe('an access token with the mcp claim, without the gateway', () => {
 
   it('a call token is short: the gateway’s own expires after a minute', async () => {
     const u = await createUser();
-    const headers = await token(u, { kind: 'student', scopes: ['student:read'] });
+    const headers = await token(u, { scopes: ['student:read'] });
     at(Date.now() + 61_000);
     expect((await call('GET', '/courses', { headers })).status).toBe(401);
   });
