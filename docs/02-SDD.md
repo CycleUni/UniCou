@@ -1434,6 +1434,38 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 
 
 
+### 9.4.5 Exams and grades (batch C)
+
+考試批改、統計、更正、考試列表與成績表是「需要手動重新整理」的畫面。這一節把它們接上 9.4.3 的 `course.changed`，另加**一個**小型內容事件給共同批改的老師。沒有新連線、新 Durable Object、alarm 或儲存寫入。
+
+**Durable Object 的兩條限制（寫入端必須遵守）**
+1. `sendContent` 對同一個 socket 在**一次呼叫**裡，同一種 type 只送一次：同一受眾若在一個 `notifyContent` 裡放兩個 `course.changed`（例如 `exam_grading` 與 `grades`），第二個會被靜默丟掉。所以**一次寫入對一個受眾至多一個 `course.changed`**；不同受眾（老師 `staff`、學生 `students`、`user:<id>`）各自一個沒有問題；內容事件加提示也沒有問題（type 不同）。有測試鎖住（`api/test/do/examChanged.test.ts`）。
+2. 合併窗口只看呼叫的 type 與第一個 target 的 scope，窗口內以受眾為鍵：同一窗口裡不要把兩個意思不同的提示塞給同一受眾。
+
+| 事件 | 受眾 | 內容 |
+|---|---|---|
+| `grade.changed`（內容事件） | 只有老師 | `{course_id, id（考卷）, op: grade, updated_at, author_id, rows: [{response_id, item_id, user_id, score, graded_by, graded_at, grade_rev, total_score}]}`：與 `GET /activities/{aid}/responses` 的批改欄位相同，**沒有作答內容**。每次 `PATCH /responses/{rid}/grade` 成功後送一個。 |
+| `course.changed exam_grading` `id=考卷` | 老師 | 整批批改（`grades:bulk`，只在至少一列套用時）、改文字題答案、成績更正之後。一次呼叫、不論幾列，一個提示。 |
+| `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，學生收 `grades`、老師收 `exams`。 |
+| `course.changed exams` `id=考卷` | 老師；學生（考卷是開放中、結算中或已結束時） | 建立、編輯、排程、取消排程、刪除、複製考卷。草稿與「待命」只給老師；刪除、取消公開會送給刪除前看得到它的學生。學生自己的延長／補考視窗沿用既有的 `exam.window`（不另送提示）。 |
+| `course.changed grades` | 老師與學生 | 儲存成績設定（權重、「學生看得到成績」）。 |
+
+不另送給老師的成績總表提示：作業評分、考卷批改、更正都已經以上列事件（`submission.changed grade`、`assignment.changed`、`grade.changed`、`exam_grading`）到達老師的 App，成績表直接聽這些。**點名修改成績（attendance patch）屬於批次 D，由 D 送 `attendance` 範圍的提示**，成績表已經聽 `attendance`；若 D 沒送，這一項要等手動重新整理。
+
+**App**
+- **共用節流 `ChangedReader`**（`app/lib/core/realtime/changed_reader.dart`）：一個畫面一個，任何訊號呼叫 `hint()`；靜默一段時間後的第一個提示照常（0..2 秒錯開）讀取，之後 `changedReadGap`（10 秒，伺服端對應 `LIVE_CHANGED_READ_GAP_MS`）內不論來多少提示，只在窗口結束時補**一次**讀取。長時間批改時每個開著的畫面約每分鐘至多 6 次讀取，不是每筆一次。
+- **批改頁**：`grade.changed` 的列用 `mergeGrades`（純函式）就地套用：只有 `grade_rev` 較新**且該列不是正在編輯**（輸入的分數與已儲存的不同，群組批改的草稿也算）才套用；舊的或相同 rev（自己的回音）不動；不換位置、不動作答內容。正在編輯的列**保留輸入與舊 `grade_rev`**（儲存時仍會遇到伺服器 409，走既有的衝突重載），並在該列顯示「有人剛把這題改為 N，你的修改尚未儲存」與「改用對方的分數」。`exam_grading` 提示則讀一次目前的列（不呼叫 `_loadRows`，它會清掉正在輸入的內容）並以同一個合併套用。每批一次朗讀與一行 live region，不重排。自己儲存進行中的回音略過。
+- **統計、更正、考試列表、成績表、學生的成績卡與考卷**：各自把提示／事件接到 `ChangedReader` 或 `listenCourseChanged`；成績表用 `StatsController.refreshQuietly`（讀完才換，不閃空白）。學生的考卷頁與「我的更正」只聽 `grades`（`id` 為空或本考卷），不聽別人的分數。
+- 提示合併時 `id` 會被拿掉：畫面把空 `id` 當成「任何一筆」。
+
+**成本（1,000 人課程、300 份文字題答案）**
+- 逐筆批改（PATCH）：每筆 1 次 `contentEvent`；老師端每筆 1 個小事件（逐筆受 `grade` 120 次／分限流）；公布後每位被批改的學生 1 則提示。老師 App 的重讀被 `ChangedReader` 限制在每 10 秒 1 次。
+- 整批批改（`grades:bulk`，每批 ≤ `gradesBulkMax` 列）：每批 1 次呼叫、老師端 1 則提示（連續多批由 DO 合併為首尾 2 則）；公布後至多 40 個學生 target，超過就是 1 個 `students` 提示。
+- 更正：1 次呼叫；考卷已公布時，被更正的學生各 1 則提示。改文字題答案：1 次呼叫；考卷已公布且有重新計分時，全部學生 1 則提示。
+- 沒有新增儲存、alarm 或輪詢。
+
+**限制**：成績表開著但在背景分頁時仍會讀（每 10 秒至多一次）；統計頁被批改頁蓋住時也會讀；更正頁只重讀紀錄，不動表單與預覽（過期的預覽由伺服器 409 擋）；`grade.changed` 不帶批改者姓名（只有 id）。
+
 ## 10. 即時互動設計（CourseLive DO）
 
 ### 10.1 DO 切分（A-02，已決定）

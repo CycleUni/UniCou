@@ -4106,6 +4106,27 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String gradingSynced(int n) {
+    return '已同步其他老師的批改（$n 筆）';
+  }
+
+  @override
+  String gradingTheirs(String score) {
+    return '有人剛把這題改為 $score，你的修改尚未儲存';
+  }
+
+  @override
+  String get gradingTheirsCleared => '未評分';
+
+  @override
+  String get gradingTheirsUse => '改用對方的分數';
+
+  @override
+  String gradingTheirsAnnounce(int n) {
+    return '$n 題的分數已被其他老師修改，你的修改保留中';
+  }
+
+  @override
   String get gradingNothing => '這份考卷沒有需要人工批改的問答題';
 
   @override

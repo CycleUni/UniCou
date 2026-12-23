@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/changed_reader.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -45,17 +50,42 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
     idOf: (r) => r.userId,
   );
 
+  /// What changes a total reaches the staff table as a signal (docs/02-SDD.md 9.4.5): a hint (`grades`: the scheme; `exam_grading`,
+  /// `exams`: exam scores; `attendance`) or an event the screens of the course already get (an exam grade, an assignment score,
+  /// an assignment edit). However many arrive, the table is read again at most once per [changedReadGap], after the usual
+  /// spread, without blanking the table (the old rows stay until the new ones are complete).
+  late final ChangedReader _reader = ChangedReader(_refresh, active: () => mounted);
+  StreamSubscription<ContentEvent>? _sub;
+
+  Future<void> _refresh() async {
+    ref.invalidate(gradeSchemeProvider(widget.courseId));
+    await _c.refreshQuietly();
+  }
+
   @override
   void initState() {
     super.initState();
     _c.reload();
+    _sub = ref
+        .read(liveProvider(widget.courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && _moves(e))
+        .cast<ContentEvent>()
+        .listen((_) => _reader.hint());
   }
+
+  /// Events that can change someone's total: an exam grade, an assignment score (not a hand-in), any assignment change.
+  static bool _moves(ContentEvent e) =>
+      e.type == 'grade.changed' || e.type == 'assignment.changed' || (e.type == 'submission.changed' && e.op == 'grade');
 
   @override
   bool get wantKeepAlive => true;
 
   @override
   void dispose() {
+    unawaited(_sub?.cancel());
+    _reader.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -79,6 +109,10 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
     super.build(context);
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    for (final scope in const ['grades', 'exam_grading', 'exams', 'attendance']) {
+      listenChangedScope(ref, widget.courseId, scope, _reader);
+    }
+    listenReconnect(ref, widget.courseId, _reader);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

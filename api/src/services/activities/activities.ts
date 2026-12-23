@@ -4,6 +4,7 @@
  * Statuses from `open` on belong to the CourseLive DO.
  */
 import { imageRetentionJson } from './imageRetention';
+import { notifyExamRow } from '../exams/liveExams';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
@@ -798,6 +799,7 @@ export async function createActivity(
     ...(input.kind === 'peer' && input.peer ? [peerCriteriaInsert(db, id, input.peer)] : []),
     auditInsert(db, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
+  await notifyExamRow(env, { course_id: courseId, id, kind: input.kind, status: input.status });
   return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
 }
 
@@ -1111,7 +1113,9 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  return toActivityJson(await loadActivity(env, id), 'staff', {
+  const fresh = await loadActivity(env, id);
+  await notifyExamRow(env, fresh.row, r.status);
+  return toActivityJson(fresh, 'staff', {
     locale: viewerId === undefined ? 'zh-TW' : await localeOf(env, viewerId),
   });
 }
@@ -1192,6 +1196,7 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
   const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
   if (r.status === 'closed') await runBatch(db, [del, bumpStatsRev(db, r.course_id), log]);
   else await runBatch(db, [del, log]);
+  await notifyExamRow(env, r);
 }
 
 export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {

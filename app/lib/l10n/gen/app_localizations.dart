@@ -7610,6 +7610,36 @@ abstract class AppLocalizations {
   /// **'{n} 筆分數已被其他人修改，已重新載入，請確認後再儲存'**
   String gradingConflict(int n);
 
+  /// No description provided for @gradingSynced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步其他老師的批改（{n} 筆）'**
+  String gradingSynced(int n);
+
+  /// No description provided for @gradingTheirs.
+  ///
+  /// In zh, this message translates to:
+  /// **'有人剛把這題改為 {score}，你的修改尚未儲存'**
+  String gradingTheirs(String score);
+
+  /// No description provided for @gradingTheirsCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'未評分'**
+  String get gradingTheirsCleared;
+
+  /// No description provided for @gradingTheirsUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'改用對方的分數'**
+  String get gradingTheirsUse;
+
+  /// No description provided for @gradingTheirsAnnounce.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題的分數已被其他老師修改，你的修改保留中'**
+  String gradingTheirsAnnounce(int n);
+
   /// No description provided for @gradingNothing.
   ///
   /// In zh, this message translates to:

@@ -130,6 +130,8 @@ export const headerJson = (v: unknown): string =>
  *                            as the submissions list returns it minus file names; submits of one assignment are batched)
  *  - `course.changed`       {course_id, scope, id?, rev?}  a hint with no content: "something in this scope changed, read it
  *                            if you show it" (docs/02-SDD.md 9.4.3). `scope` is one of COURSE_CHANGED_SCOPES.
+ *  - `grade.changed`        {course_id, id (activity), op: grade, updated_at, author_id, rows}  (staff only: one row per graded
+ *                            response, as GET /activities/{aid}/responses has the grade fields; docs/02-SDD.md 9.4.5)
  */
 export type ContentType =
   | 'announcement.changed'
@@ -138,7 +140,8 @@ export type ContentType =
   | 'message.open'
   | 'assignment.changed'
   | 'submission.changed'
-  | 'course.changed';
+  | 'course.changed'
+  | 'grade.changed';
 
 /**
  * What a `course.changed` hint is about. The one list of scopes: the App has its own copy (courseChangedScopes in
