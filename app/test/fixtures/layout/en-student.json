@@ -1,5 +1,5 @@
 {
- "recorded_at": 1797951988446,
+ "recorded_at": 1798004121283,
  "pages": {
   "home": "/home",
   "courses": "/courses",
@@ -16,34 +16,42 @@
   "me-language": "/me/language",
   "me-appearance": "/me/appearance",
   "notifications": "/notifications",
+  "questions": "/questions",
+  "question-import": "/questions/import",
+  "update": "/update",
+  "questions-sets": "/questions?tab=sets",
+  "question-set": "/questions/00000000-0000-7000-8000-000000000001",
+  "question-set-select": "/questions/00000000-0000-7000-8000-000000000001?select=all",
+  "question-practice": "/questions/00000000-0000-7000-8000-000000000001/practice",
+  "question-edit": "/questions/00000000-0000-7000-8000-000000000001/edit",
   "join": "/courses/join",
   "study": "/study",
-  "c-live": "/courses/00000000-0000-7000-8000-000000000001/live",
-  "c-live-open": "/courses/00000000-0000-7000-8000-000000000001/live/00000000-0000-7000-8000-000000000002",
-  "c-live-closed": "/courses/00000000-0000-7000-8000-000000000001/live/00000000-0000-7000-8000-000000000003",
-  "c-qa": "/courses/00000000-0000-7000-8000-000000000001/live/qa",
-  "c-attendance": "/courses/00000000-0000-7000-8000-000000000001/attendance",
-  "c-check-in": "/courses/00000000-0000-7000-8000-000000000001/attendance/check-in",
-  "c-attendance-mine": "/courses/00000000-0000-7000-8000-000000000001/attendance/mine",
-  "c-assignments": "/courses/00000000-0000-7000-8000-000000000001/assignments",
-  "c-assignment": "/courses/00000000-0000-7000-8000-000000000001/assignments/00000000-0000-7000-8000-000000000004",
-  "c-exams": "/courses/00000000-0000-7000-8000-000000000001/exams",
-  "c-exam-result": "/courses/00000000-0000-7000-8000-000000000001/exam/00000000-0000-7000-8000-000000000005",
-  "c-exam-open": "/courses/00000000-0000-7000-8000-000000000001/exam/00000000-0000-7000-8000-000000000006",
-  "c-announcements": "/courses/00000000-0000-7000-8000-000000000001/announcements",
-  "c-announcement": "/courses/00000000-0000-7000-8000-000000000001/announcements/00000000-0000-7000-8000-000000000007",
-  "c-discussions": "/courses/00000000-0000-7000-8000-000000000001/discussions",
-  "c-discussion": "/courses/00000000-0000-7000-8000-000000000001/discussions/00000000-0000-7000-8000-000000000008",
-  "c-stats": "/courses/00000000-0000-7000-8000-000000000001/stats",
-  "c-settings": "/courses/00000000-0000-7000-8000-000000000001/settings",
-  "c-hub": "/courses/00000000-0000-7000-8000-000000000001/hub",
-  "c-hub-grades": "/courses/00000000-0000-7000-8000-000000000001/hub/grades",
-  "c-hub-activities": "/courses/00000000-0000-7000-8000-000000000001/hub/activities",
-  "c-hub-stats": "/courses/00000000-0000-7000-8000-000000000001/hub/stats"
+  "c-live": "/courses/00000000-0000-7000-8000-000000000002/live",
+  "c-live-open": "/courses/00000000-0000-7000-8000-000000000002/live/00000000-0000-7000-8000-000000000003",
+  "c-live-closed": "/courses/00000000-0000-7000-8000-000000000002/live/00000000-0000-7000-8000-000000000004",
+  "c-qa": "/courses/00000000-0000-7000-8000-000000000002/live/qa",
+  "c-attendance": "/courses/00000000-0000-7000-8000-000000000002/attendance",
+  "c-check-in": "/courses/00000000-0000-7000-8000-000000000002/attendance/check-in",
+  "c-attendance-mine": "/courses/00000000-0000-7000-8000-000000000002/attendance/mine",
+  "c-assignments": "/courses/00000000-0000-7000-8000-000000000002/assignments",
+  "c-assignment": "/courses/00000000-0000-7000-8000-000000000002/assignments/00000000-0000-7000-8000-000000000005",
+  "c-exams": "/courses/00000000-0000-7000-8000-000000000002/exams",
+  "c-exam-result": "/courses/00000000-0000-7000-8000-000000000002/exam/00000000-0000-7000-8000-000000000006",
+  "c-exam-open": "/courses/00000000-0000-7000-8000-000000000002/exam/00000000-0000-7000-8000-000000000007",
+  "c-announcements": "/courses/00000000-0000-7000-8000-000000000002/announcements",
+  "c-announcement": "/courses/00000000-0000-7000-8000-000000000002/announcements/00000000-0000-7000-8000-000000000008",
+  "c-discussions": "/courses/00000000-0000-7000-8000-000000000002/discussions",
+  "c-discussion": "/courses/00000000-0000-7000-8000-000000000002/discussions/00000000-0000-7000-8000-000000000009",
+  "c-stats": "/courses/00000000-0000-7000-8000-000000000002/stats",
+  "c-settings": "/courses/00000000-0000-7000-8000-000000000002/settings",
+  "c-hub": "/courses/00000000-0000-7000-8000-000000000002/hub",
+  "c-hub-grades": "/courses/00000000-0000-7000-8000-000000000002/hub/grades",
+  "c-hub-activities": "/courses/00000000-0000-7000-8000-000000000002/hub/activities",
+  "c-hub-stats": "/courses/00000000-0000-7000-8000-000000000002/hub/stats"
  },
  "routes": {
   "GET /me": {
-   "id": "00000000-0000-7000-8000-000000000009",
+   "id": "00000000-0000-7000-8000-000000000010",
    "email": "student@unicou.test",
    "display_name": "林同學",
    "username": null,
@@ -52,7 +60,7 @@
    "role": "student",
    "admin_scope": "platform",
    "locale": "en",
-   "default_student_no": "S1130001",
+   "default_student_no": "S200",
    "email_verified": true,
    "has_password": true,
    "google_linked": false,
@@ -150,7 +158,7 @@
    },
    "terms": {
     "version": "2026-12-03",
-    "accepted_at": 1797950342675
+    "accepted_at": 1798001719721
    },
    "teacher_application": {
     "status": "none",
@@ -182,6 +190,112 @@
    "slides_enabled": false,
    "ordering_enabled": true,
    "decision_card_enabled": false,
+   "terms": [
+    {
+     "id": "tw",
+     "current": {
+      "code": "115-1",
+      "starts_at": 1785513600000,
+      "ends_at": 1801411200000
+     },
+     "next": {
+      "code": "115-2",
+      "starts_at": 1801411200000,
+      "ends_at": 1817049600000
+     }
+    },
+    {
+     "id": "hk",
+     "current": {
+      "code": "2026-27 S1",
+      "starts_at": 1785513600000,
+      "ends_at": 1798732800000
+     },
+     "next": {
+      "code": "2026-27 S2",
+      "starts_at": 1798732800000,
+      "ends_at": 1817049600000
+     }
+    },
+    {
+     "id": "cn",
+     "current": {
+      "code": "2026-2027-1",
+      "starts_at": 1785513600000,
+      "ends_at": 1801411200000
+     },
+     "next": {
+      "code": "2026-2027-2",
+      "starts_at": 1801411200000,
+      "ends_at": 1817049600000
+     }
+    },
+    {
+     "id": "jp",
+     "current": {
+      "code": "2026-2",
+      "starts_at": 1788188400000,
+      "ends_at": 1806505200000
+     },
+     "next": {
+      "code": "2027-1",
+      "starts_at": 1806505200000,
+      "ends_at": 1819724400000
+     }
+    },
+    {
+     "id": "kr",
+     "current": {
+      "code": "2026-2",
+      "starts_at": 1785510000000,
+      "ends_at": 1801407600000
+     },
+     "next": {
+      "code": "2027-1",
+      "starts_at": 1801407600000,
+      "ends_at": 1817046000000
+     }
+    },
+    {
+     "id": "us",
+     "current": {
+      "code": "Fall 2026",
+      "starts_at": 1785556800000,
+      "ends_at": 1798779600000
+     },
+     "next": {
+      "code": "Spring 2027",
+      "starts_at": 1798779600000,
+      "ends_at": 1817092800000
+     }
+    },
+    {
+     "id": "au",
+     "current": {
+      "code": "2026 S2",
+      "starts_at": 1782828000000,
+      "ends_at": 1798722000000
+     },
+     "next": {
+      "code": "2027 S1",
+      "starts_at": 1798722000000,
+      "ends_at": 1814364000000
+     }
+    },
+    {
+     "id": "uk",
+     "current": {
+      "code": "Autumn 2026",
+      "starts_at": 1788217200000,
+      "ends_at": 1798761600000
+     },
+     "next": {
+      "code": "Spring 2027",
+      "starts_at": 1798761600000,
+      "ends_at": 1806534000000
+     }
+    }
+   ],
    "policy": {
     "TEXT_ANSWER_MAX_CHARS": 1000,
     "PROMPT_MAX_CHARS": 5000,
@@ -191,9 +305,16 @@
     "TEXT_KEY_MAX_CHARS": 2000,
     "QUESTION_IMPORT_MAX_ROWS": 200,
     "QUESTION_IMPORT_BODY_MAX": 1048576,
+    "QUESTION_SETS_MAX": 50,
+    "QUESTION_SET_MAX_BYTES": 524288,
+    "QUESTION_SETS_TOTAL_MAX_BYTES": 5242880,
+    "QUESTION_SET_TITLE_MAX_CHARS": 100,
     "QTI_IMPORT_BODY_MAX": 20971520,
     "ROSTER_MAX": 1000,
+    "COURSE_STAFF_MAX": 20,
     "COURSES_PER_TERM_MAX": 1000,
+    "COURSE_RANGE_MAX_DAYS": 1096,
+    "COURSE_IDLE_DAYS": 365,
     "ASSIGNMENT_ATTACH_MAX": 20,
     "COURSE_MEETINGS_MAX": 14,
     "PERSONAL_ENTRIES_MAX": 40,
@@ -236,82 +357,108 @@
    "sso_schools": []
   },
   "GET /me/home": {
-   "server_now": 1797951899186,
+   "server_now": 1798004033280,
    "live": [
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "kind": "attendance",
-     "id": "00000000-0000-7000-8000-000000000010",
-     "title": "2026-12-22 23:02",
+     "id": "00000000-0000-7000-8000-000000000011",
+     "title": "2026-12-23 13:31",
      "activity_kind": null,
      "phase": "open",
-     "opened_at": 1797951728816,
-     "ends_at": 1797958928816,
+     "opened_at": 1798003866027,
+     "ends_at": 1798011066027,
      "role": "student",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "kind": "activity",
-     "id": "00000000-0000-7000-8000-000000000002",
+     "id": "00000000-0000-7000-8000-000000000003",
      "title": "In one sentence, what does brand association mean ",
      "activity_kind": "question",
      "phase": "open",
-     "opened_at": 1797951728665,
+     "opened_at": 1798003865759,
      "ends_at": null,
      "role": "student",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000011",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "kind": "attendance",
-     "id": "00000000-0000-7000-8000-000000000012",
-     "title": "2026-12-22 22:57",
-     "activity_kind": null,
-     "phase": "open",
-     "opened_at": 1797951435021,
-     "ends_at": 1797958635021,
-     "role": "student",
-     "done": false
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000011",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "kind": "activity",
      "id": "00000000-0000-7000-8000-000000000013",
+     "title": "2026-12-23 13:26",
+     "activity_kind": null,
+     "phase": "open",
+     "opened_at": 1798003583673,
+     "ends_at": 1798010783673,
+     "role": "student",
+     "done": false
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000012",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "kind": "activity",
+     "id": "00000000-0000-7000-8000-000000000014",
      "title": "請用一句話說明你對品牌聯想的看法。",
      "activity_kind": "question",
      "phase": "open",
-     "opened_at": 1797951434894,
+     "opened_at": 1798003583580,
      "ends_at": null,
      "role": "student",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "kind": "attendance",
-     "id": "00000000-0000-7000-8000-000000000015",
-     "title": "2026-12-22 22:45",
+     "id": "00000000-0000-7000-8000-000000000016",
+     "title": "2026-12-23 13:05",
      "activity_kind": null,
      "phase": "open",
-     "opened_at": 1797950722740,
-     "ends_at": 1797957922740,
+     "opened_at": 1798002340191,
+     "ends_at": 1798009540191,
      "role": "student",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000014",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "kind": "activity",
+     "id": "00000000-0000-7000-8000-000000000017",
+     "title": "In one sentence, what does brand association mean ",
+     "activity_kind": "question",
+     "phase": "open",
+     "opened_at": 1798002340128,
+     "ends_at": null,
+     "role": "student",
+     "done": false
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "kind": "attendance",
+     "id": "00000000-0000-7000-8000-000000000019",
+     "title": "2026-12-23 13:00",
+     "activity_kind": null,
+     "phase": "open",
+     "opened_at": 1798002056759,
+     "ends_at": 1798009256759,
+     "role": "student",
+     "done": false
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000018",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "kind": "activity",
-     "id": "00000000-0000-7000-8000-000000000016",
+     "id": "00000000-0000-7000-8000-000000000020",
      "title": "請用一句話說明你對品牌聯想的看法。",
      "activity_kind": "question",
      "phase": "open",
-     "opened_at": 1797950715876,
+     "opened_at": 1798002056706,
      "ends_at": null,
      "role": "student",
      "done": false
@@ -319,9 +466,9 @@
    ],
    "today": [
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "meeting_id": "00000000-0000-7000-8000-000000000017",
+     "meeting_id": "00000000-0000-7000-8000-000000000021",
      "period_from": 2,
      "period_to": 3,
      "from_label": "3",
@@ -332,61 +479,48 @@
      "kind": "course"
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000011",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000018",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "meeting_id": "00000000-0000-7000-8000-000000000022",
      "period_from": 2,
      "period_to": 3,
      "from_label": "3",
      "to_label": "4",
      "start_time": "10:20",
      "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
+     "location": "Humanities Building, Room 1204",
      "kind": "course"
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000019",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000020",
+     "course_id": "00000000-0000-7000-8000-000000000023",
+     "course_title": "Test day: Statistics",
+     "meeting_id": "00000000-0000-7000-8000-000000000024",
      "period_from": 2,
      "period_to": 3,
      "from_label": "3",
      "to_label": "4",
      "start_time": "10:20",
      "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
+     "location": "R204",
      "kind": "course"
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000021",
-     "period_from": 2,
-     "period_to": 3,
-     "from_label": "3",
-     "to_label": "4",
-     "start_time": "10:20",
-     "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
-     "kind": "course"
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000022",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000023",
-     "period_from": 2,
-     "period_to": 3,
-     "from_label": "3",
-     "to_label": "4",
-     "start_time": "10:20",
-     "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
-     "kind": "course"
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000024",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "meeting_id": "00000000-0000-7000-8000-000000000025",
+     "period_from": 2,
+     "period_to": 3,
+     "from_label": "3",
+     "to_label": "4",
+     "start_time": "10:20",
+     "end_time": "12:10",
+     "location": "人文大樓 1204 教室",
+     "kind": "course"
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "meeting_id": "00000000-0000-7000-8000-000000000026",
      "period_from": 2,
      "period_to": 3,
      "from_label": "3",
@@ -400,109 +534,109 @@
    "todo": [
     {
      "kind": "submit",
-     "course_id": "00000000-0000-7000-8000-000000000022",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "assignment_id": "00000000-0000-7000-8000-000000000026",
-     "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "due_at": 1798382690768
-    },
-    {
-     "kind": "submit",
-     "course_id": "00000000-0000-7000-8000-000000000014",
+     "course_id": "00000000-0000-7000-8000-000000000018",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "assignment_id": "00000000-0000-7000-8000-000000000027",
      "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "due_at": 1798382715533
+     "due_at": 1798434056513
     },
     {
      "kind": "submit",
-     "course_id": "00000000-0000-7000-8000-000000000011",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "assignment_id": "00000000-0000-7000-8000-000000000028",
-     "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "due_at": 1798383434535
-    },
-    {
-     "kind": "submit",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000015",
      "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "assignment_id": "00000000-0000-7000-8000-000000000004",
+     "assignment_id": "00000000-0000-7000-8000-000000000028",
      "title": "Mid-term report: brand case analysis (written report and slides)",
-     "due_at": 1798383728268
+     "due_at": 1798434339949
+    },
+    {
+     "kind": "submit",
+     "course_id": "00000000-0000-7000-8000-000000000012",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "assignment_id": "00000000-0000-7000-8000-000000000029",
+     "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
+     "due_at": 1798435583364
+    },
+    {
+     "kind": "submit",
+     "course_id": "00000000-0000-7000-8000-000000000002",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "assignment_id": "00000000-0000-7000-8000-000000000005",
+     "title": "Mid-term report: brand case analysis (written report and slides)",
+     "due_at": 1798435864967
     }
    ],
    "announcements": [
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "id": "00000000-0000-7000-8000-000000000029",
-     "title": "Chapter 1: Introduction",
-     "published_at": 1797951728251,
-     "is_read": false
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "id": "00000000-0000-7000-8000-000000000007",
-     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
-     "published_at": 1797951728219,
-     "is_read": false
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000011",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "id": "00000000-0000-7000-8000-000000000030",
-     "title": "第1章 行銷導論",
-     "published_at": 1797951434500,
+     "title": "Chapter 1: Introduction",
+     "published_at": 1798003864866,
      "is_read": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000014",
+     "course_id": "00000000-0000-7000-8000-000000000002",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "id": "00000000-0000-7000-8000-000000000008",
+     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
+     "published_at": 1798003864795,
+     "is_read": false
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "id": "00000000-0000-7000-8000-000000000031",
      "title": "第1章 行銷導論",
-     "published_at": 1797950715508,
+     "published_at": 1798003583347,
      "is_read": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "id": "00000000-0000-7000-8000-000000000032",
-     "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "published_at": 1797950715463,
+     "title": "Chapter 1: Introduction",
+     "published_at": 1798002339937,
      "is_read": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000022",
+     "course_id": "00000000-0000-7000-8000-000000000018",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "id": "00000000-0000-7000-8000-000000000033",
      "title": "第1章 行銷導論",
-     "published_at": 1797950690742,
+     "published_at": 1798002056487,
      "is_read": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000022",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "id": "00000000-0000-7000-8000-000000000034",
      "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "published_at": 1797950690699,
-     "is_read": false
+     "published_at": 1798003583312,
+     "is_read": true
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000011",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "id": "00000000-0000-7000-8000-000000000035",
+     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
+     "published_at": 1798002339907,
+     "is_read": true
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "id": "00000000-0000-7000-8000-000000000036",
      "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "published_at": 1797951434437,
+     "published_at": 1798002056436,
      "is_read": true
     }
    ],
-   "unread_count": 7,
+   "unread_count": 5,
    "course_unread": {
-    "00000000-0000-7000-8000-000000000022": 2,
-    "00000000-0000-7000-8000-000000000014": 2,
-    "00000000-0000-7000-8000-000000000011": 1,
-    "00000000-0000-7000-8000-000000000001": 2
+    "00000000-0000-7000-8000-000000000018": 1,
+    "00000000-0000-7000-8000-000000000015": 1,
+    "00000000-0000-7000-8000-000000000012": 1,
+    "00000000-0000-7000-8000-000000000002": 2
    },
    "has_unread": true,
    "friend_requests": 0,
@@ -527,442 +661,14 @@
   "GET /courses": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000002",
      "title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "semester": "115-1",
      "region": "tw",
      "starts_at": 1785513600000,
      "ends_at": 1801411200000,
-     "created_at": 1797951722499,
-     "role": "student",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000017",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "Humanities Building, Room 1204"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000036",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000037",
-     "title": "E2E 課程",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797951541377,
-     "role": "student",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": []
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000011",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797951428457,
-     "role": "student",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000018",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000038",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000019",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797951252063,
-     "role": "student",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000020",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000039",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000014",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797950711194,
+     "date_mode": "term",
+     "created_at": 1798003855959,
      "role": "student",
      "visible_to_students": true,
      "archived_at": null,
@@ -1046,18 +752,18 @@
      "meetings": [
       {
        "id": "00000000-0000-7000-8000-000000000021",
-       "weekday": 2,
+       "weekday": 3,
        "period_from": 2,
        "period_to": 3,
        "start_time": "10:20",
        "end_time": "12:10",
        "from_label": "3",
        "to_label": "4",
-       "location": "人文大樓 1204 教室"
+       "location": "Humanities Building, Room 1204"
       },
       {
-       "id": "00000000-0000-7000-8000-000000000040",
-       "weekday": 4,
+       "id": "00000000-0000-7000-8000-000000000037",
+       "weekday": 5,
        "period_from": 5,
        "period_to": 6,
        "start_time": "13:20",
@@ -1069,126 +775,14 @@
      ]
     },
     {
-     "id": "00000000-0000-7000-8000-000000000022",
+     "id": "00000000-0000-7000-8000-000000000012",
      "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "semester": "115-1",
      "region": "tw",
      "starts_at": 1785513600000,
      "ends_at": 1801411200000,
-     "created_at": 1797950686364,
-     "role": "student",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000023",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000041",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000024",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797950625048,
+     "date_mode": "term",
+     "created_at": 1798003576823,
      "role": "student",
      "visible_to_students": true,
      "archived_at": null,
@@ -1272,7 +866,7 @@
      "meetings": [
       {
        "id": "00000000-0000-7000-8000-000000000025",
-       "weekday": 2,
+       "weekday": 3,
        "period_from": 2,
        "period_to": 3,
        "start_time": "10:20",
@@ -1282,8 +876,8 @@
        "location": "人文大樓 1204 教室"
       },
       {
-       "id": "00000000-0000-7000-8000-000000000042",
-       "weekday": 4,
+       "id": "00000000-0000-7000-8000-000000000038",
+       "weekday": 5,
        "period_from": 5,
        "period_to": 6,
        "start_time": "13:20",
@@ -1295,13 +889,14 @@
      ]
     },
     {
-     "id": "00000000-0000-7000-8000-000000000043",
-     "title": "測試",
+     "id": "00000000-0000-7000-8000-000000000039",
+     "title": "Test day: Statistics",
      "semester": "115-1",
      "region": "tw",
      "starts_at": 1785513600000,
      "ends_at": 1801411200000,
-     "created_at": 1797950578669,
+     "date_mode": "term",
+     "created_at": 1798002439677,
      "role": "student",
      "visible_to_students": true,
      "archived_at": null,
@@ -1383,6 +978,428 @@
       "source": "default"
      },
      "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000023",
+     "title": "Test day: Statistics",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002372244,
+     "role": "student",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000024",
+       "weekday": 3,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "R204"
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000015",
+     "title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002334234,
+     "role": "student",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000022",
+       "weekday": 3,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "Humanities Building, Room 1204"
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000040",
+       "weekday": 5,
+       "period_from": 5,
+       "period_to": 6,
+       "start_time": "13:20",
+       "end_time": "15:10",
+       "from_label": "6",
+       "to_label": "7",
+       "location": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000041",
+     "title": "測試日：統計學",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002235289,
+     "role": "student",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000018",
+     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002050681,
+     "role": "student",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000026",
+       "weekday": 3,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "人文大樓 1204 教室"
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000042",
+       "weekday": 5,
+       "period_from": 5,
+       "period_to": 6,
+       "start_time": "13:20",
+       "end_time": "15:10",
+       "from_label": "6",
+       "to_label": "7",
+       "location": null
+      }
+     ]
     }
    ]
   },
@@ -1483,238 +1500,407 @@
   "GET /notifications": {
    "items": [
     {
-     "id": "00000000-0000-7000-8000-000000000044",
+     "id": "00000000-0000-7000-8000-000000000043",
      "kind": "assignment_published",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "ref_id": "00000000-0000-7000-8000-000000000004",
+     "ref_id": "00000000-0000-7000-8000-000000000005",
      "title": "New assignment: Mid-term report: brand case analysis (written report and slides)",
      "body": null,
-     "created_at": 1797951728285,
+     "created_at": 1798003865021,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/assignments/00000000-0000-7000-8000-000000000004",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/assignments/00000000-0000-7000-8000-000000000005",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000044",
+     "kind": "announcement",
+     "course_id": "00000000-0000-7000-8000-000000000002",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000030",
+     "title": "Chapter 1: Introduction",
+     "body": "In one sentence, what does brand association mean to you?",
+     "created_at": 1798003864889,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000002/announcements",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000045",
      "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "ref_id": "00000000-0000-7000-8000-000000000029",
-     "title": "Chapter 1: Introduction",
-     "body": "In one sentence, what does brand association mean to you?",
-     "created_at": 1797951728256,
+     "ref_id": "00000000-0000-7000-8000-000000000008",
+     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
+     "body": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
+     "created_at": 1798003864808,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/announcements",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000046",
-     "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "ref_id": "00000000-0000-7000-8000-000000000007",
-     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
-     "body": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
-     "created_at": 1797951728227,
+     "ref_id": "00000000-0000-7000-8000-000000000006",
+     "title": "Grades published: Quiz 1: Introduction to marketing",
+     "body": null,
+     "created_at": 1798003862730,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/exam/00000000-0000-7000-8000-000000000006",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000047",
      "kind": "exam_open",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
-     "ref_id": "00000000-0000-7000-8000-000000000005",
+     "ref_id": "00000000-0000-7000-8000-000000000006",
      "title": "Exam open: Quiz 1: Introduction to marketing",
      "body": null,
-     "created_at": 1797951724710,
+     "created_at": 1798003860585,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/exam/00000000-0000-7000-8000-000000000005",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/exam/00000000-0000-7000-8000-000000000006",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000048",
      "kind": "assignment_published",
-     "course_id": "00000000-0000-7000-8000-000000000011",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000028",
+     "ref_id": "00000000-0000-7000-8000-000000000029",
      "title": "新作業：期中報告：品牌案例分析（含書面報告與簡報檔）",
      "body": null,
-     "created_at": 1797951434569,
+     "created_at": 1798003583383,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000011/assignments/00000000-0000-7000-8000-000000000028",
+     "link": "/courses/00000000-0000-7000-8000-000000000012/assignments/00000000-0000-7000-8000-000000000029",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000049",
      "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000011",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000030",
+     "ref_id": "00000000-0000-7000-8000-000000000031",
      "title": "第1章 行銷導論",
      "body": "請用一句話說明你對品牌聯想的看法。",
-     "created_at": 1797951434508,
+     "created_at": 1798003583352,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000011/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000012/announcements",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000050",
      "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000011",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000035",
+     "ref_id": "00000000-0000-7000-8000-000000000034",
      "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
      "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
-     "created_at": 1797951434453,
+     "created_at": 1798003583322,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000011/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000012/announcements",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000051",
-     "kind": "exam_open",
-     "course_id": "00000000-0000-7000-8000-000000000011",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "ref_id": "00000000-0000-7000-8000-000000000052",
-     "title": "考試開放作答：第一次小考：行銷導論",
+     "title": "成績已發布：第一次小考：行銷導論",
      "body": null,
-     "created_at": 1797951430907,
+     "created_at": 1798003581539,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000011/exam/00000000-0000-7000-8000-000000000052",
+     "link": "/courses/00000000-0000-7000-8000-000000000012/exam/00000000-0000-7000-8000-000000000052",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000053",
      "kind": "exam_open",
-     "course_id": "00000000-0000-7000-8000-000000000019",
+     "course_id": "00000000-0000-7000-8000-000000000012",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000054",
+     "ref_id": "00000000-0000-7000-8000-000000000052",
      "title": "考試開放作答：第一次小考：行銷導論",
      "body": null,
-     "created_at": 1797951261771,
+     "created_at": 1798003579057,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000019/exam/00000000-0000-7000-8000-000000000054",
+     "link": "/courses/00000000-0000-7000-8000-000000000012/exam/00000000-0000-7000-8000-000000000052",
      "course_color": null
     },
     {
-     "id": "00000000-0000-7000-8000-000000000055",
-     "kind": "assignment_published",
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000027",
-     "title": "新作業：期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "body": null,
-     "created_at": 1797950715559,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000014/assignments/00000000-0000-7000-8000-000000000027",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000056",
+     "id": "00000000-0000-7000-8000-000000000054",
      "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000031",
-     "title": "第1章 行銷導論",
-     "body": "請用一句話說明你對品牌聯想的看法。",
-     "created_at": 1797950715516,
+     "course_id": "00000000-0000-7000-8000-000000000055",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000056",
+     "title": "No class on Friday",
+     "body": "A make-up class will be announced.",
+     "created_at": 1798003496642,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000014/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000055/announcements",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000057",
-     "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000032",
-     "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
-     "created_at": 1797950715472,
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000055",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000058",
+     "title": "Grades published: Homework one",
+     "body": null,
+     "created_at": 1798003493633,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000014/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000055/exam/00000000-0000-7000-8000-000000000058",
      "course_color": null
     },
     {
-     "id": "00000000-0000-7000-8000-000000000058",
-     "kind": "exam_open",
-     "course_id": "00000000-0000-7000-8000-000000000014",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000059",
-     "title": "考試開放作答：第一次小考：行銷導論",
+     "id": "00000000-0000-7000-8000-000000000059",
+     "kind": "assignment_published",
+     "course_id": "00000000-0000-7000-8000-000000000055",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000058",
+     "title": "New assignment: Homework one",
      "body": null,
-     "created_at": 1797950713589,
+     "created_at": 1798003487519,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000014/exam/00000000-0000-7000-8000-000000000059",
+     "link": "/courses/00000000-0000-7000-8000-000000000055/assignments/00000000-0000-7000-8000-000000000058",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000060",
-     "kind": "assignment_published",
-     "course_id": "00000000-0000-7000-8000-000000000022",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000026",
-     "title": "新作業：期中報告：品牌案例分析（含書面報告與簡報檔）",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000055",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000061",
+     "title": "Grades published: Quiz one",
      "body": null,
-     "created_at": 1797950690792,
+     "created_at": 1798003480224,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000022/assignments/00000000-0000-7000-8000-000000000026",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000061",
-     "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000022",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000033",
-     "title": "第1章 行銷導論",
-     "body": "請用一句話說明你對品牌聯想的看法。",
-     "created_at": 1797950690751,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000022/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000055/exam/00000000-0000-7000-8000-000000000061",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000062",
-     "kind": "announcement",
-     "course_id": "00000000-0000-7000-8000-000000000022",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000034",
-     "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
-     "created_at": 1797950690708,
+     "kind": "exam_open",
+     "course_id": "00000000-0000-7000-8000-000000000055",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000061",
+     "title": "Exam open: Quiz one",
+     "body": null,
+     "created_at": 1798003466761,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000022/announcements",
+     "link": "/courses/00000000-0000-7000-8000-000000000055/exam/00000000-0000-7000-8000-000000000061",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000063",
+     "kind": "announcement",
+     "course_id": "00000000-0000-7000-8000-000000000064",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000065",
+     "title": "週五停課一次",
+     "body": "補課時間另行公告。",
+     "created_at": 1798003344958,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000064/announcements",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000066",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000064",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000067",
+     "title": "成績已發布：第一次作業",
+     "body": null,
+     "created_at": 1798003342159,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000064/exam/00000000-0000-7000-8000-000000000067",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000068",
+     "kind": "assignment_published",
+     "course_id": "00000000-0000-7000-8000-000000000064",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000067",
+     "title": "新作業：第一次作業",
+     "body": null,
+     "created_at": 1798003336143,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000064/assignments/00000000-0000-7000-8000-000000000067",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000069",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000064",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000070",
+     "title": "成績已發布：小考一",
+     "body": null,
+     "created_at": 1798003328893,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000064/exam/00000000-0000-7000-8000-000000000070",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000071",
      "kind": "exam_open",
-     "course_id": "00000000-0000-7000-8000-000000000022",
+     "course_id": "00000000-0000-7000-8000-000000000064",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000070",
+     "title": "考試開放作答：小考一",
+     "body": null,
+     "created_at": 1798003315588,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000064/exam/00000000-0000-7000-8000-000000000070",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000072",
+     "kind": "assignment_published",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000028",
+     "title": "New assignment: Mid-term report: brand case analysis (written report and slides)",
+     "body": null,
+     "created_at": 1798002339965,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000015/assignments/00000000-0000-7000-8000-000000000028",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000073",
+     "kind": "announcement",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000032",
+     "title": "Chapter 1: Introduction",
+     "body": "In one sentence, what does brand association mean to you?",
+     "created_at": 1798002339941,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000015/announcements",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000074",
+     "kind": "announcement",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000035",
+     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
+     "body": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
+     "created_at": 1798002339912,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000015/announcements",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000075",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000076",
+     "title": "Grades published: Quiz 1: Introduction to marketing",
+     "body": null,
+     "created_at": 1798002338183,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000015/exam/00000000-0000-7000-8000-000000000076",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000077",
+     "kind": "exam_open",
+     "course_id": "00000000-0000-7000-8000-000000000015",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000076",
+     "title": "Exam open: Quiz 1: Introduction to marketing",
+     "body": null,
+     "created_at": 1798002336395,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000015/exam/00000000-0000-7000-8000-000000000076",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000078",
+     "kind": "assignment_published",
+     "course_id": "00000000-0000-7000-8000-000000000018",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000064",
+     "ref_id": "00000000-0000-7000-8000-000000000027",
+     "title": "新作業：期中報告：品牌案例分析（含書面報告與簡報檔）",
+     "body": null,
+     "created_at": 1798002056536,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000018/assignments/00000000-0000-7000-8000-000000000027",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000079",
+     "kind": "announcement",
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000033",
+     "title": "第1章 行銷導論",
+     "body": "請用一句話說明你對品牌聯想的看法。",
+     "created_at": 1798002056497,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000018/announcements",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000080",
+     "kind": "announcement",
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000036",
+     "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
+     "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
+     "created_at": 1798002056445,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000018/announcements",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000081",
+     "kind": "grade_published",
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000082",
+     "title": "成績已發布：第一次小考：行銷導論",
+     "body": null,
+     "created_at": 1798002054669,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000018/exam/00000000-0000-7000-8000-000000000082",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000083",
+     "kind": "exam_open",
+     "course_id": "00000000-0000-7000-8000-000000000018",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000082",
      "title": "考試開放作答：第一次小考：行銷導論",
      "body": null,
-     "created_at": 1797950688783,
+     "created_at": 1798002052867,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000022/exam/00000000-0000-7000-8000-000000000064",
+     "link": "/courses/00000000-0000-7000-8000-000000000018/exam/00000000-0000-7000-8000-000000000082",
      "course_color": null
     }
    ],
-   "next_cursor": null
+   "next_cursor": "eyJrIjoxNzk4MDAyMDUyODY3LCJpZCI6IjAxYTJhMTQ2LTBmMDMtNzBkMi05NzNmLThjODFhM2U2OWU2YSJ9"
+  },
+  "GET /me/review/book": {
+   "total": 0,
+   "items": []
   },
   "GET /me/review/queue": {
    "due_count": 0,
    "scheduled_count": 0,
    "learned_count": 0,
    "next_due_at": null,
-   "items": []
-  },
-  "GET /me/review/book": {
-   "total": 0,
    "items": []
   },
   "GET /me/study-plan": {
@@ -1724,60 +1910,155 @@
    },
    "events": [
     {
-     "id": "00000000-0000-7000-8000-000000000026",
-     "kind": "assignment",
-     "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "at": 1798382690768,
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "days_left": 5
-    },
-    {
      "id": "00000000-0000-7000-8000-000000000027",
      "kind": "assignment",
      "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "at": 1798382715533,
+     "at": 1798434056513,
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "days_left": 5
     },
     {
      "id": "00000000-0000-7000-8000-000000000028",
      "kind": "assignment",
+     "title": "Mid-term report: brand case analysis (written report and slides)",
+     "at": 1798434339949,
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "days_left": 5
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000029",
+     "kind": "assignment",
      "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
-     "at": 1798383434535,
+     "at": 1798435583364,
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "days_left": 5
     },
     {
-     "id": "00000000-0000-7000-8000-000000000004",
+     "id": "00000000-0000-7000-8000-000000000005",
      "kind": "assignment",
      "title": "Mid-term report: brand case analysis (written report and slides)",
-     "at": 1798383728268,
+     "at": 1798435864967,
      "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "days_left": 5
     }
    ],
    "sessions": [
     {
-     "start_at": 1798196400000,
-     "end_at": 1798200000000,
-     "event_id": "00000000-0000-7000-8000-000000000026",
+     "start_at": 1798282800000,
+     "end_at": 1798286400000,
+     "event_id": "00000000-0000-7000-8000-000000000027",
      "title": "期中報告：品牌案例分析（含書面報告與簡報檔）"
     },
     {
-     "start_at": 1798282800000,
-     "end_at": 1798286400000,
-     "event_id": "00000000-0000-7000-8000-000000000026",
+     "start_at": 1798369200000,
+     "end_at": 1798372800000,
+     "event_id": "00000000-0000-7000-8000-000000000027",
      "title": "期中報告：品牌案例分析（含書面報告與簡報檔）"
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001": {
+  "GET /me/question-sets": {
+   "sets": [
+    {
+     "id": "00000000-0000-7000-8000-000000000001",
+     "title": "Marketing midterm revision: consumer behaviour and brand positioning (my own notes)",
+     "item_count": 2,
+     "bytes": 698,
+     "rev": 0,
+     "created_at": 1798003866332,
+     "updated_at": 1798003866332
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000084",
+     "title": "行銷管理期中考複習：消費者行為與品牌定位（自行整理）",
+     "item_count": 2,
+     "bytes": 656,
+     "rev": 0,
+     "created_at": 1798003583718,
+     "updated_at": 1798003583718
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000085",
+     "title": "My own set",
+     "item_count": 2,
+     "bytes": 585,
+     "rev": 0,
+     "created_at": 1798003507347,
+     "updated_at": 1798003507347
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000086",
+     "title": "自己的題目",
+     "item_count": 2,
+     "bytes": 601,
+     "rev": 0,
+     "created_at": 1798003355377,
+     "updated_at": 1798003355377
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000087",
+     "title": "自己的題目",
+     "item_count": 2,
+     "bytes": 603,
+     "rev": 0,
+     "created_at": 1798002244412,
+     "updated_at": 1798002244412
+    }
+   ]
+  },
+  "GET /me/question-sets/00000000-0000-7000-8000-000000000001": {
    "id": "00000000-0000-7000-8000-000000000001",
+   "title": "Marketing midterm revision: consumer behaviour and brand positioning (my own notes)",
+   "item_count": 2,
+   "bytes": 698,
+   "rev": 0,
+   "created_at": 1798003866332,
+   "updated_at": 1798003866332,
+   "items": [
+    {
+     "id": "00000000-0000-7000-8000-000000000088",
+     "tags": [],
+     "type": "single",
+     "prompt": "Which statement best describes how brand positioning and market segmentation relate to each other?",
+     "chapter": null,
+     "options": [
+      {
+       "id": "1",
+       "label": "Segment the market first and then choose a target and a position",
+       "is_correct": true,
+       "misconception": null
+      },
+      {
+       "id": "2",
+       "label": "Decide the position first and then look for a market that suits it",
+       "is_correct": false,
+       "misconception": null
+      }
+     ],
+     "allow_other": false,
+     "correct_text": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000089",
+     "tags": [],
+     "type": "text",
+     "prompt": "Describe a brand association in one sentence.",
+     "chapter": null,
+     "options": [],
+     "allow_other": false,
+     "correct_text": null
+    }
+   ],
+   "progress": {}
+  },
+  "GET /courses/00000000-0000-7000-8000-000000000002": {
+   "id": "00000000-0000-7000-8000-000000000002",
    "title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
    "semester": "115-1",
    "region": "tw",
    "starts_at": 1785513600000,
    "ends_at": 1801411200000,
+   "date_mode": "term",
    "description": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
    "role": "student",
    "visible_to_students": true,
@@ -1785,7 +2066,7 @@
    "archived_at": null,
    "owner_name": "王老師",
    "is_sample": false,
-   "created_at": 1797951722499,
+   "created_at": 1798003855959,
    "periods": {
     "periods": [
      {
@@ -1863,8 +2144,8 @@
    },
    "meetings": [
     {
-     "id": "00000000-0000-7000-8000-000000000017",
-     "weekday": 2,
+     "id": "00000000-0000-7000-8000-000000000021",
+     "weekday": 3,
      "period_from": 2,
      "period_to": 3,
      "start_time": "10:20",
@@ -1874,8 +2155,8 @@
      "location": "Humanities Building, Room 1204"
     },
     {
-     "id": "00000000-0000-7000-8000-000000000036",
-     "weekday": 4,
+     "id": "00000000-0000-7000-8000-000000000037",
+     "weekday": 5,
      "period_from": 5,
      "period_to": 6,
      "start_time": "13:20",
@@ -1900,28 +2181,28 @@
     ]
    }
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/activities": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/activities": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000005",
+     "id": "00000000-0000-7000-8000-000000000006",
      "kind": "exam",
      "title": "Quiz 1: Introduction to marketing",
      "status": "closed",
-     "results_pending": true,
+     "results_pending": false,
      "answer_mode": "individual",
-     "folder_id": "00000000-0000-7000-8000-000000000065",
+     "folder_id": "00000000-0000-7000-8000-000000000090",
      "item_type": "single",
      "item_count": 2,
      "anonymous": false,
-     "opened_at": 1797951724692,
-     "closed_at": 1797951724822,
+     "opened_at": 1798003860561,
+     "closed_at": 1798003860804,
      "run_no": 1,
-     "created_at": 1797951724647
+     "created_at": 1798003860495
     }
    ],
    "next_cursor": null
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/me/attendance": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/me/attendance": {
    "summary": {
     "closed_sessions": 1,
     "on_time": 1,
@@ -1932,170 +2213,38 @@
    },
    "results": [
     {
-     "attendance_id": "00000000-0000-7000-8000-000000000066",
-     "title": "2026-12-22 23:02",
+     "attendance_id": "00000000-0000-7000-8000-000000000091",
+     "title": "2026-12-23 13:31",
      "mode": "quick",
-     "opened_at": 1797951726558,
-     "closed_at": 1797951726616,
+     "opened_at": 1798003862895,
+     "closed_at": 1798003863035,
      "status": "on_time",
      "leave_type": null,
-     "checked_in_at": 1797951726589
+     "checked_in_at": 1798003862971
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/assignments": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/assignments": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000004",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000005",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "Mid-term report: brand case analysis (written report and slides)",
      "body": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
-     "due_at": 1798383728268,
+     "due_at": 1798435864967,
      "status": "published",
      "max_score": 100,
      "scores_released": false,
      "attachments": [],
-     "created_at": 1797951728279,
+     "created_at": 1798003865003,
      "rev": 0,
-     "updated_at": 1797951728279,
-     "files_expire_at": 1829919728268,
+     "updated_at": 1798003865003,
+     "files_expire_at": 1829971864967,
      "files_expired": false,
      "my_submission": null
     }
    ],
    "next_cursor": null
-  },
-  "GET /activities/00000000-0000-7000-8000-000000000005/seb/status": {
-   "mode": "off",
-   "required": false,
-   "exempt": false,
-   "satisfied": true,
-   "reason": null,
-   "methods": {
-    "seb": false,
-    "take_a_test": false
-   },
-   "strict_nonce": false,
-   "open_book": false
-  },
-  "GET /activities/00000000-0000-7000-8000-000000000005": {
-   "id": "00000000-0000-7000-8000-000000000005",
-   "course_id": "00000000-0000-7000-8000-000000000001",
-   "folder_id": "00000000-0000-7000-8000-000000000065",
-   "kind": "exam",
-   "title": "Quiz 1: Introduction to marketing",
-   "status": "closed",
-   "answer_mode": "individual",
-   "exam": {
-    "shuffle_items": false,
-    "shuffle_options": false,
-    "multi_scoring": "all_or_nothing",
-    "monitor": false,
-    "monitor_fullscreen": false
-   },
-   "total_points": 100,
-   "items_per_student": 2,
-   "anonymous": false,
-   "allow_revise": false,
-   "revealed": false,
-   "duration_sec": 1800,
-   "opened_at": 1797951724692,
-   "ends_at": 1797953524692,
-   "closed_at": 1797951724822,
-   "run_no": 1,
-   "created_at": 1797951724647,
-   "items": [
-    {
-     "id": "00000000-0000-7000-8000-000000000067",
-     "type": "single",
-     "prompt": "Which of the following statements best describes the definition of marketing used in this course?",
-     "max_chars": 1000,
-     "require_image": false,
-     "allow_other": false,
-     "media_file_id": null,
-     "points": 60,
-     "explanation_file_id": null,
-     "options": [
-      {
-       "id": "00000000-0000-7000-8000-000000000068",
-       "label": "Creating, communicating and delivering value to customers through a set of processes",
-       "media_file_id": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000069",
-       "label": "Advertising only",
-       "media_file_id": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000070",
-       "label": "What sales people do",
-       "media_file_id": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000071",
-       "label": "A collective term for market research and statistical analysis, both qualitative and quantitative",
-       "media_file_id": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000072",
-     "type": "text",
-     "prompt": "In one sentence, what does brand association mean to you?",
-     "max_chars": 1000,
-     "require_image": false,
-     "allow_other": false,
-     "media_file_id": null,
-     "points": 40,
-     "explanation_file_id": null,
-     "correct_text": null,
-     "options": []
-    }
-   ],
-   "results_pending": true,
-   "order_seed": 1252064878,
-   "my_submission": {
-    "submission_id": "00000000-0000-7000-8000-000000000073",
-    "status": "submitted",
-    "started_at": 1797951724758,
-    "submitted_at": 1797951724758
-   }
-  },
-  "GET /activities/00000000-0000-7000-8000-000000000005/my-response": {
-   "source": "d1",
-   "phase": "closed",
-   "run_no": 1,
-   "answer_mode": "individual",
-   "submission": {
-    "submission_id": "00000000-0000-7000-8000-000000000073",
-    "status": "submitted",
-    "started_at": 1797951724758,
-    "submitted_at": 1797951724758
-   },
-   "results": [
-    {
-     "response_id": "00000000-0000-7000-8000-000000000074",
-     "item_id": "00000000-0000-7000-8000-000000000067",
-     "answer": {
-      "options": [
-       "00000000-0000-7000-8000-000000000068"
-      ]
-     },
-     "rev": 1,
-     "submitted_at": 1797951724758,
-     "submitted_by_me": true
-    },
-    {
-     "response_id": "00000000-0000-7000-8000-000000000075",
-     "item_id": "00000000-0000-7000-8000-000000000072",
-     "answer": {
-      "text": "Brands make me think of quality and trust"
-     },
-     "rev": 1,
-     "submitted_at": 1797951724758,
-     "submitted_by_me": true
-    }
-   ]
   },
   "GET /activities/00000000-0000-7000-8000-000000000006/seb/status": {
    "mode": "off",
@@ -2111,6 +2260,184 @@
    "open_book": false
   },
   "GET /activities/00000000-0000-7000-8000-000000000006/my-response": {
+   "source": "d1",
+   "phase": "closed",
+   "run_no": 1,
+   "answer_mode": "individual",
+   "submission": {
+    "submission_id": "00000000-0000-7000-8000-000000000092",
+    "status": "graded",
+    "started_at": 1798003860726,
+    "submitted_at": 1798003860726,
+    "auto_score": 60,
+    "manual_score": 32.5,
+    "total_score": 92.5
+   },
+   "results": [
+    {
+     "response_id": "00000000-0000-7000-8000-000000000093",
+     "item_id": "00000000-0000-7000-8000-000000000094",
+     "answer": {
+      "options": [
+       "00000000-0000-7000-8000-000000000095"
+      ]
+     },
+     "rev": 1,
+     "submitted_at": 1798003860726,
+     "submitted_by_me": true,
+     "is_correct": true,
+     "score": 60
+    },
+    {
+     "response_id": "00000000-0000-7000-8000-000000000096",
+     "item_id": "00000000-0000-7000-8000-000000000097",
+     "answer": {
+      "text": "Brands make me think of quality and trust"
+     },
+     "rev": 1,
+     "submitted_at": 1798003860726,
+     "submitted_by_me": true,
+     "is_correct": null,
+     "score": 32.5
+    }
+   ]
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000006": {
+   "id": "00000000-0000-7000-8000-000000000006",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": "00000000-0000-7000-8000-000000000090",
+   "kind": "exam",
+   "title": "Quiz 1: Introduction to marketing",
+   "status": "closed",
+   "answer_mode": "individual",
+   "exam": {
+    "shuffle_items": false,
+    "shuffle_options": false,
+    "multi_scoring": "all_or_nothing",
+    "monitor": false,
+    "monitor_fullscreen": false
+   },
+   "total_points": 100,
+   "items_per_student": 2,
+   "anonymous": false,
+   "allow_revise": false,
+   "revealed": true,
+   "duration_sec": 1800,
+   "opened_at": 1798003860561,
+   "ends_at": 1798005660561,
+   "closed_at": 1798003860804,
+   "run_no": 1,
+   "created_at": 1798003860495,
+   "items": [
+    {
+     "id": "00000000-0000-7000-8000-000000000094",
+     "type": "single",
+     "prompt": "Which of the following statements best describes the definition of marketing used in this course?",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "points": 60,
+     "explanation_file_id": null,
+     "options": [
+      {
+       "id": "00000000-0000-7000-8000-000000000095",
+       "label": "Creating, communicating and delivering value to customers through a set of processes",
+       "media_file_id": null,
+       "is_correct": true
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000098",
+       "label": "Advertising only",
+       "media_file_id": null,
+       "is_correct": false
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000099",
+       "label": "What sales people do",
+       "media_file_id": null,
+       "is_correct": false
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000100",
+       "label": "A collective term for market research and statistical analysis, both qualitative and quantitative",
+       "media_file_id": null,
+       "is_correct": false
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000097",
+     "type": "text",
+     "prompt": "In one sentence, what does brand association mean to you?",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "points": 40,
+     "explanation_file_id": null,
+     "correct_text": null,
+     "options": []
+    }
+   ],
+   "results_pending": false,
+   "order_seed": 1079437149,
+   "my_submission": {
+    "submission_id": "00000000-0000-7000-8000-000000000092",
+    "status": "graded",
+    "started_at": 1798003860726,
+    "submitted_at": 1798003860726,
+    "auto_score": 60,
+    "manual_score": 32.5,
+    "total_score": 92.5
+   }
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000006/stats": {
+   "source": "d1",
+   "phase": "closed",
+   "stats": {
+    "answered_count": 2,
+    "roster_count": 3,
+    "items": [
+     {
+      "item_id": "00000000-0000-7000-8000-000000000094",
+      "type": "single",
+      "answered_count": 2,
+      "option_counts": {
+       "00000000-0000-7000-8000-000000000095": 1,
+       "00000000-0000-7000-8000-000000000098": 1,
+       "00000000-0000-7000-8000-000000000099": 0,
+       "00000000-0000-7000-8000-000000000100": 0
+      },
+      "correct_count": 1
+     },
+     {
+      "item_id": "00000000-0000-7000-8000-000000000097",
+      "type": "text",
+      "answered_count": 2,
+      "option_counts": {},
+      "correct_count": null
+     }
+    ]
+   }
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000006/corrections": {
+   "results": []
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000007/seb/status": {
+   "mode": "off",
+   "required": false,
+   "exempt": false,
+   "satisfied": true,
+   "reason": null,
+   "methods": {
+    "seb": false,
+    "take_a_test": false
+   },
+   "strict_nonce": false,
+   "open_book": false
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000007/my-response": {
    "source": "none",
    "phase": "ready",
    "run_no": 1,
@@ -2118,34 +2445,34 @@
    "submission": null,
    "results": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/announcements": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/announcements": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000029",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000030",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "Chapter 1: Introduction",
      "body": "In one sentence, what does brand association mean to you?",
      "author": {
-      "id": "00000000-0000-7000-8000-000000000076",
+      "id": "00000000-0000-7000-8000-000000000101",
       "display_name": "王老師"
      },
-     "published_at": 1797951728251,
-     "updated_at": 1797951728251,
+     "published_at": 1798003864866,
+     "updated_at": 1798003864866,
      "edited": false,
      "is_read": false,
      "attachments": []
     },
     {
-     "id": "00000000-0000-7000-8000-000000000007",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000008",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
      "body": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
      "author": {
-      "id": "00000000-0000-7000-8000-000000000076",
+      "id": "00000000-0000-7000-8000-000000000101",
       "display_name": "王老師"
      },
-     "published_at": 1797951728219,
-     "updated_at": 1797951728219,
+     "published_at": 1798003864795,
+     "updated_at": 1798003864795,
      "edited": false,
      "is_read": false,
      "attachments": []
@@ -2154,81 +2481,81 @@
    "next_cursor": null,
    "unread_count": 2
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/badges": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/badges": {
    "announcements": 2,
    "assignments": 1,
    "discussions": 2,
    "invites_expiring": null
   },
-  "GET /announcements/00000000-0000-7000-8000-000000000007": {
-   "id": "00000000-0000-7000-8000-000000000007",
-   "course_id": "00000000-0000-7000-8000-000000000001",
+  "GET /announcements/00000000-0000-7000-8000-000000000008": {
+   "id": "00000000-0000-7000-8000-000000000008",
+   "course_id": "00000000-0000-7000-8000-000000000002",
    "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
    "body": "Chapters 1 to 3.\nBring your student ID and arrive ten minutes early.",
    "author": {
-    "id": "00000000-0000-7000-8000-000000000076",
+    "id": "00000000-0000-7000-8000-000000000101",
     "display_name": "王老師"
    },
-   "published_at": 1797951728219,
-   "updated_at": 1797951728219,
+   "published_at": 1798003864795,
+   "updated_at": 1798003864795,
    "edited": false,
    "is_read": false,
    "attachments": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/discussions": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/discussions": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000008",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000009",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "Final project: forming groups and choosing a topic",
      "body": "In one sentence, what does brand association mean to you?",
      "author": {
-      "id": "00000000-0000-7000-8000-000000000076",
+      "id": "00000000-0000-7000-8000-000000000101",
       "display_name": "王老師"
      },
      "replies_open": true,
      "reply_count": 2,
-     "last_reply_at": 1797951728365,
-     "created_at": 1797951728309,
-     "updated_at": 1797951728309,
+     "last_reply_at": 1798003865283,
+     "created_at": 1798003865095,
+     "updated_at": 1798003865095,
      "edited": false
     }
    ],
    "next_cursor": null
   },
-  "GET /discussions/00000000-0000-7000-8000-000000000008": {
-   "id": "00000000-0000-7000-8000-000000000008",
-   "course_id": "00000000-0000-7000-8000-000000000001",
+  "GET /discussions/00000000-0000-7000-8000-000000000009": {
+   "id": "00000000-0000-7000-8000-000000000009",
+   "course_id": "00000000-0000-7000-8000-000000000002",
    "title": "Final project: forming groups and choosing a topic",
    "body": "In one sentence, what does brand association mean to you?",
    "author": {
-    "id": "00000000-0000-7000-8000-000000000076",
+    "id": "00000000-0000-7000-8000-000000000101",
     "display_name": "王老師"
    },
    "replies_open": true,
    "reply_count": 2,
-   "last_reply_at": 1797951728365,
-   "created_at": 1797951728309,
-   "updated_at": 1797951728309,
+   "last_reply_at": 1798003865283,
+   "created_at": 1798003865095,
+   "updated_at": 1798003865095,
    "edited": false,
    "replies": [
     {
-     "id": "00000000-0000-7000-8000-000000000077",
+     "id": "00000000-0000-7000-8000-000000000102",
      "body": "Brands make me think of quality and trust",
-     "created_at": 1797951728335,
+     "created_at": 1798003865223,
      "author": {
-      "id": "00000000-0000-7000-8000-000000000009",
+      "id": "00000000-0000-7000-8000-000000000010",
       "display_name": "林同學",
       "staff": false
      },
      "mine": true
     },
     {
-     "id": "00000000-0000-7000-8000-000000000078",
+     "id": "00000000-0000-7000-8000-000000000103",
      "body": "Price, packaging and experience",
-     "created_at": 1797951728365,
+     "created_at": 1798003865283,
      "author": {
-      "id": "00000000-0000-7000-8000-000000000079",
+      "id": "00000000-0000-7000-8000-000000000104",
       "display_name": "張同學",
       "staff": false
      },
@@ -2236,7 +2563,7 @@
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/me/stats": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/me/stats": {
    "total_items": 3,
    "answered": 3,
    "correct": 2,
@@ -2250,7 +2577,7 @@
    "attendance_rate": 1,
    "folders": [
     {
-     "folder_id": "00000000-0000-7000-8000-000000000065",
+     "folder_id": "00000000-0000-7000-8000-000000000090",
      "folder_name": "Chapter 1: Introduction",
      "total_items": 3,
      "answered": 3,
@@ -2262,23 +2589,23 @@
   }
  },
  "snapshot": {
-  "server_now": 1797951937502,
+  "server_now": 1798004080663,
   "attendance": [
    {
-    "attendance_id": "00000000-0000-7000-8000-000000000010",
+    "attendance_id": "00000000-0000-7000-8000-000000000011",
     "phase": "open",
-    "title": "2026-12-22 23:02",
+    "title": "2026-12-23 13:31",
     "mode": "quick",
-    "opened_at": 1797951728816,
-    "on_time_until": 1797955328816,
-    "closes_at": 1797958928816,
+    "opened_at": 1798003866027,
+    "on_time_until": 1798007466027,
+    "closes_at": 1798011066027,
     "code_required": true,
     "mine": null
    }
   ],
   "activities": [
    {
-    "activity_id": "00000000-0000-7000-8000-000000000002",
+    "activity_id": "00000000-0000-7000-8000-000000000003",
     "run_no": 1,
     "phase": "open",
     "title": "In one sentence, what does brand association mean ",
@@ -2287,11 +2614,11 @@
     "anonymous": false,
     "allow_revise": false,
     "revealed": false,
-    "opened_at": 1797951728665,
+    "opened_at": 1798003865759,
     "ends_at": null,
     "items": [
      {
-      "id": "00000000-0000-7000-8000-000000000080",
+      "id": "00000000-0000-7000-8000-000000000105",
       "type": "text",
       "prompt": "In one sentence, what does brand association mean to you?",
       "max_chars": 1000,

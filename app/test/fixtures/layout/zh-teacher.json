@@ -1,5 +1,5 @@
 {
- "recorded_at": 1797951606471,
+ "recorded_at": 1798003742724,
  "pages": {
   "home": "/home",
   "courses": "/courses",
@@ -16,69 +16,77 @@
   "me-language": "/me/language",
   "me-appearance": "/me/appearance",
   "notifications": "/notifications",
+  "questions": "/questions",
+  "question-import": "/questions/import",
+  "update": "/update",
+  "questions-sets": "/questions?tab=sets",
+  "question-set": "/questions/00000000-0000-7000-8000-000000000001",
+  "question-set-select": "/questions/00000000-0000-7000-8000-000000000001?select=all",
+  "question-practice": "/questions/00000000-0000-7000-8000-000000000001/practice",
+  "question-edit": "/questions/00000000-0000-7000-8000-000000000001/edit",
   "faq": "/help/teacher",
-  "c-live": "/courses/00000000-0000-7000-8000-000000000001/live",
-  "c-live-open": "/courses/00000000-0000-7000-8000-000000000001/live/00000000-0000-7000-8000-000000000002",
-  "c-projector": "/courses/00000000-0000-7000-8000-000000000001/live/00000000-0000-7000-8000-000000000002/projector",
-  "c-projector-choice": "/courses/00000000-0000-7000-8000-000000000001/live/00000000-0000-7000-8000-000000000003/projector",
-  "c-feedback-projector": "/courses/00000000-0000-7000-8000-000000000001/live/feedback",
-  "c-qa": "/courses/00000000-0000-7000-8000-000000000001/live/qa",
-  "c-qa-projector": "/courses/00000000-0000-7000-8000-000000000001/live/qa-projector",
-  "c-remote": "/courses/00000000-0000-7000-8000-000000000001/live/remote",
-  "c-activities": "/courses/00000000-0000-7000-8000-000000000001/activities",
-  "c-activity-new": "/courses/00000000-0000-7000-8000-000000000001/activities/new",
-  "c-activity-import": "/courses/00000000-0000-7000-8000-000000000001/activities/import",
-  "c-activity-single": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000003",
-  "c-activity-set": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000004",
-  "c-activity-peer": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000005",
-  "c-activity-exam-new": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000006",
-  "c-activity-exam": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000007",
-  "c-review": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000003/review",
-  "c-item-analysis": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000003/item-analysis",
-  "c-exam-grading": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000007/grading",
-  "c-exam-stats": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000007/exam-stats",
-  "c-exam-corrections": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000007/corrections",
-  "c-exam-patterns": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000007/answer-patterns",
-  "c-exam-monitor": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000007/monitor",
-  "c-exam-windows": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000006/windows",
-  "c-exam-seb": "/courses/00000000-0000-7000-8000-000000000001/activities/00000000-0000-7000-8000-000000000006/seb",
-  "c-attendance": "/courses/00000000-0000-7000-8000-000000000001/attendance",
-  "c-attendance-open": "/courses/00000000-0000-7000-8000-000000000001/attendance/00000000-0000-7000-8000-000000000008",
-  "c-attendance-code": "/courses/00000000-0000-7000-8000-000000000001/attendance/00000000-0000-7000-8000-000000000008/code",
-  "c-attendance-closed": "/courses/00000000-0000-7000-8000-000000000001/attendance/00000000-0000-7000-8000-000000000009",
-  "c-attendance-summary": "/courses/00000000-0000-7000-8000-000000000001/attendance/summary",
-  "c-attendance-schedules": "/courses/00000000-0000-7000-8000-000000000001/attendance/schedules",
-  "c-assignments": "/courses/00000000-0000-7000-8000-000000000001/assignments",
-  "c-assignment-new": "/courses/00000000-0000-7000-8000-000000000001/assignments/new",
-  "c-assignment": "/courses/00000000-0000-7000-8000-000000000001/assignments/00000000-0000-7000-8000-000000000010",
-  "c-assignment-edit": "/courses/00000000-0000-7000-8000-000000000001/assignments/00000000-0000-7000-8000-000000000010/edit",
-  "c-assignment-feedback-first": "/courses/00000000-0000-7000-8000-000000000001/assignments/00000000-0000-7000-8000-000000000010/feedback-first",
-  "c-announcements": "/courses/00000000-0000-7000-8000-000000000001/announcements",
-  "c-announcement-new": "/courses/00000000-0000-7000-8000-000000000001/announcements/new",
-  "c-announcement": "/courses/00000000-0000-7000-8000-000000000001/announcements/00000000-0000-7000-8000-000000000011",
-  "c-announcement-edit": "/courses/00000000-0000-7000-8000-000000000001/announcements/00000000-0000-7000-8000-000000000011/edit",
-  "c-discussions": "/courses/00000000-0000-7000-8000-000000000001/discussions",
-  "c-discussion": "/courses/00000000-0000-7000-8000-000000000001/discussions/00000000-0000-7000-8000-000000000012",
-  "c-message": "/courses/00000000-0000-7000-8000-000000000001/discussions/messages/00000000-0000-7000-8000-000000000013",
-  "c-roster": "/courses/00000000-0000-7000-8000-000000000001/roster",
-  "c-roster-import": "/courses/00000000-0000-7000-8000-000000000001/roster/import",
-  "c-roster-enrolment": "/courses/00000000-0000-7000-8000-000000000001/roster/enrolment",
-  "c-roster-groups": "/courses/00000000-0000-7000-8000-000000000001/roster/groups",
-  "c-roster-tas": "/courses/00000000-0000-7000-8000-000000000001/roster/tas",
-  "c-stats": "/courses/00000000-0000-7000-8000-000000000001/stats",
-  "c-stats-attendance": "/courses/00000000-0000-7000-8000-000000000001/stats/attendance",
-  "c-stats-exports": "/courses/00000000-0000-7000-8000-000000000001/stats/exports",
-  "c-stats-gradebook": "/courses/00000000-0000-7000-8000-000000000001/stats/gradebook",
-  "c-stats-alerts": "/courses/00000000-0000-7000-8000-000000000001/stats/alerts",
-  "c-stats-early-warning": "/courses/00000000-0000-7000-8000-000000000001/stats/early-warning",
-  "c-stats-class-report": "/courses/00000000-0000-7000-8000-000000000001/stats/class-report",
-  "c-settings": "/courses/00000000-0000-7000-8000-000000000001/settings",
-  "c-hub": "/courses/00000000-0000-7000-8000-000000000001/hub",
-  "c-setup": "/courses/00000000-0000-7000-8000-000000000001/setup"
+  "c-live": "/courses/00000000-0000-7000-8000-000000000002/live",
+  "c-live-open": "/courses/00000000-0000-7000-8000-000000000002/live/00000000-0000-7000-8000-000000000003",
+  "c-projector": "/courses/00000000-0000-7000-8000-000000000002/live/00000000-0000-7000-8000-000000000003/projector",
+  "c-projector-choice": "/courses/00000000-0000-7000-8000-000000000002/live/00000000-0000-7000-8000-000000000004/projector",
+  "c-feedback-projector": "/courses/00000000-0000-7000-8000-000000000002/live/feedback",
+  "c-qa": "/courses/00000000-0000-7000-8000-000000000002/live/qa",
+  "c-qa-projector": "/courses/00000000-0000-7000-8000-000000000002/live/qa-projector",
+  "c-remote": "/courses/00000000-0000-7000-8000-000000000002/live/remote",
+  "c-activities": "/courses/00000000-0000-7000-8000-000000000002/activities",
+  "c-activity-new": "/courses/00000000-0000-7000-8000-000000000002/activities/new",
+  "c-activity-import": "/courses/00000000-0000-7000-8000-000000000002/activities/import",
+  "c-activity-single": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000004",
+  "c-activity-set": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000005",
+  "c-activity-peer": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000006",
+  "c-activity-exam-new": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000007",
+  "c-activity-exam": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000008",
+  "c-review": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000004/review",
+  "c-item-analysis": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000004/item-analysis",
+  "c-exam-grading": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000008/grading",
+  "c-exam-stats": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000008/exam-stats",
+  "c-exam-corrections": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000008/corrections",
+  "c-exam-patterns": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000008/answer-patterns",
+  "c-exam-monitor": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000008/monitor",
+  "c-exam-windows": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000007/windows",
+  "c-exam-seb": "/courses/00000000-0000-7000-8000-000000000002/activities/00000000-0000-7000-8000-000000000007/seb",
+  "c-attendance": "/courses/00000000-0000-7000-8000-000000000002/attendance",
+  "c-attendance-open": "/courses/00000000-0000-7000-8000-000000000002/attendance/00000000-0000-7000-8000-000000000009",
+  "c-attendance-code": "/courses/00000000-0000-7000-8000-000000000002/attendance/00000000-0000-7000-8000-000000000009/code",
+  "c-attendance-closed": "/courses/00000000-0000-7000-8000-000000000002/attendance/00000000-0000-7000-8000-000000000010",
+  "c-attendance-summary": "/courses/00000000-0000-7000-8000-000000000002/attendance/summary",
+  "c-attendance-schedules": "/courses/00000000-0000-7000-8000-000000000002/attendance/schedules",
+  "c-assignments": "/courses/00000000-0000-7000-8000-000000000002/assignments",
+  "c-assignment-new": "/courses/00000000-0000-7000-8000-000000000002/assignments/new",
+  "c-assignment": "/courses/00000000-0000-7000-8000-000000000002/assignments/00000000-0000-7000-8000-000000000011",
+  "c-assignment-edit": "/courses/00000000-0000-7000-8000-000000000002/assignments/00000000-0000-7000-8000-000000000011/edit",
+  "c-assignment-feedback-first": "/courses/00000000-0000-7000-8000-000000000002/assignments/00000000-0000-7000-8000-000000000011/feedback-first",
+  "c-announcements": "/courses/00000000-0000-7000-8000-000000000002/announcements",
+  "c-announcement-new": "/courses/00000000-0000-7000-8000-000000000002/announcements/new",
+  "c-announcement": "/courses/00000000-0000-7000-8000-000000000002/announcements/00000000-0000-7000-8000-000000000012",
+  "c-announcement-edit": "/courses/00000000-0000-7000-8000-000000000002/announcements/00000000-0000-7000-8000-000000000012/edit",
+  "c-discussions": "/courses/00000000-0000-7000-8000-000000000002/discussions",
+  "c-discussion": "/courses/00000000-0000-7000-8000-000000000002/discussions/00000000-0000-7000-8000-000000000013",
+  "c-message": "/courses/00000000-0000-7000-8000-000000000002/discussions/messages/00000000-0000-7000-8000-000000000014",
+  "c-roster": "/courses/00000000-0000-7000-8000-000000000002/roster",
+  "c-roster-import": "/courses/00000000-0000-7000-8000-000000000002/roster/import",
+  "c-roster-enrolment": "/courses/00000000-0000-7000-8000-000000000002/roster/enrolment",
+  "c-roster-groups": "/courses/00000000-0000-7000-8000-000000000002/roster/groups",
+  "c-roster-tas": "/courses/00000000-0000-7000-8000-000000000002/roster/tas",
+  "c-stats": "/courses/00000000-0000-7000-8000-000000000002/stats",
+  "c-stats-attendance": "/courses/00000000-0000-7000-8000-000000000002/stats/attendance",
+  "c-stats-exports": "/courses/00000000-0000-7000-8000-000000000002/stats/exports",
+  "c-stats-gradebook": "/courses/00000000-0000-7000-8000-000000000002/stats/gradebook",
+  "c-stats-alerts": "/courses/00000000-0000-7000-8000-000000000002/stats/alerts",
+  "c-stats-early-warning": "/courses/00000000-0000-7000-8000-000000000002/stats/early-warning",
+  "c-stats-class-report": "/courses/00000000-0000-7000-8000-000000000002/stats/class-report",
+  "c-settings": "/courses/00000000-0000-7000-8000-000000000002/settings",
+  "c-hub": "/courses/00000000-0000-7000-8000-000000000002/hub",
+  "c-setup": "/courses/00000000-0000-7000-8000-000000000002/setup"
  },
  "routes": {
   "GET /me": {
-   "id": "00000000-0000-7000-8000-000000000014",
+   "id": "00000000-0000-7000-8000-000000000015",
    "email": "teacher@unicou.test",
    "display_name": "王老師",
    "username": null,
@@ -108,7 +116,7 @@
     "code_required": true
    },
    "school": {
-    "id": "00000000-0000-7000-8000-000000000015",
+    "id": "00000000-0000-7000-8000-000000000016",
     "name": "示範大學"
    },
    "periods": {
@@ -188,7 +196,7 @@
    },
    "terms": {
     "version": "2026-12-03",
-    "accepted_at": 1797950342675
+    "accepted_at": 1798001719721
    },
    "teacher_application": {
     "status": "none",
@@ -220,6 +228,112 @@
    "slides_enabled": false,
    "ordering_enabled": true,
    "decision_card_enabled": false,
+   "terms": [
+    {
+     "id": "tw",
+     "current": {
+      "code": "115-1",
+      "starts_at": 1785513600000,
+      "ends_at": 1801411200000
+     },
+     "next": {
+      "code": "115-2",
+      "starts_at": 1801411200000,
+      "ends_at": 1817049600000
+     }
+    },
+    {
+     "id": "hk",
+     "current": {
+      "code": "2026-27 S1",
+      "starts_at": 1785513600000,
+      "ends_at": 1798732800000
+     },
+     "next": {
+      "code": "2026-27 S2",
+      "starts_at": 1798732800000,
+      "ends_at": 1817049600000
+     }
+    },
+    {
+     "id": "cn",
+     "current": {
+      "code": "2026-2027-1",
+      "starts_at": 1785513600000,
+      "ends_at": 1801411200000
+     },
+     "next": {
+      "code": "2026-2027-2",
+      "starts_at": 1801411200000,
+      "ends_at": 1817049600000
+     }
+    },
+    {
+     "id": "jp",
+     "current": {
+      "code": "2026-2",
+      "starts_at": 1788188400000,
+      "ends_at": 1806505200000
+     },
+     "next": {
+      "code": "2027-1",
+      "starts_at": 1806505200000,
+      "ends_at": 1819724400000
+     }
+    },
+    {
+     "id": "kr",
+     "current": {
+      "code": "2026-2",
+      "starts_at": 1785510000000,
+      "ends_at": 1801407600000
+     },
+     "next": {
+      "code": "2027-1",
+      "starts_at": 1801407600000,
+      "ends_at": 1817046000000
+     }
+    },
+    {
+     "id": "us",
+     "current": {
+      "code": "Fall 2026",
+      "starts_at": 1785556800000,
+      "ends_at": 1798779600000
+     },
+     "next": {
+      "code": "Spring 2027",
+      "starts_at": 1798779600000,
+      "ends_at": 1817092800000
+     }
+    },
+    {
+     "id": "au",
+     "current": {
+      "code": "2026 S2",
+      "starts_at": 1782828000000,
+      "ends_at": 1798722000000
+     },
+     "next": {
+      "code": "2027 S1",
+      "starts_at": 1798722000000,
+      "ends_at": 1814364000000
+     }
+    },
+    {
+     "id": "uk",
+     "current": {
+      "code": "Autumn 2026",
+      "starts_at": 1788217200000,
+      "ends_at": 1798761600000
+     },
+     "next": {
+      "code": "Spring 2027",
+      "starts_at": 1798761600000,
+      "ends_at": 1806534000000
+     }
+    }
+   ],
    "policy": {
     "TEXT_ANSWER_MAX_CHARS": 1000,
     "PROMPT_MAX_CHARS": 5000,
@@ -229,9 +343,16 @@
     "TEXT_KEY_MAX_CHARS": 2000,
     "QUESTION_IMPORT_MAX_ROWS": 200,
     "QUESTION_IMPORT_BODY_MAX": 1048576,
+    "QUESTION_SETS_MAX": 50,
+    "QUESTION_SET_MAX_BYTES": 524288,
+    "QUESTION_SETS_TOTAL_MAX_BYTES": 5242880,
+    "QUESTION_SET_TITLE_MAX_CHARS": 100,
     "QTI_IMPORT_BODY_MAX": 20971520,
     "ROSTER_MAX": 1000,
+    "COURSE_STAFF_MAX": 20,
     "COURSES_PER_TERM_MAX": 1000,
+    "COURSE_RANGE_MAX_DAYS": 1096,
+    "COURSE_IDLE_DAYS": 365,
     "ASSIGNMENT_ATTACH_MAX": 20,
     "COURSE_MEETINGS_MAX": 14,
     "PERSONAL_ENTRIES_MAX": 40,
@@ -274,56 +395,82 @@
    "sso_schools": []
   },
   "GET /me/home": {
-   "server_now": 1797951437264,
+   "server_now": 1798003585697,
    "live": [
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "kind": "attendance",
-     "id": "00000000-0000-7000-8000-000000000008",
-     "title": "2026-12-22 22:57",
+     "id": "00000000-0000-7000-8000-000000000009",
+     "title": "2026-12-23 13:26",
      "activity_kind": null,
      "phase": "open",
-     "opened_at": 1797951435021,
-     "ends_at": 1797958635021,
+     "opened_at": 1798003583673,
+     "ends_at": 1798010783673,
      "role": "owner",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "kind": "activity",
-     "id": "00000000-0000-7000-8000-000000000002",
+     "id": "00000000-0000-7000-8000-000000000003",
      "title": "請用一句話說明你對品牌聯想的看法。",
      "activity_kind": "question",
      "phase": "open",
-     "opened_at": 1797951434894,
+     "opened_at": 1798003583580,
      "ends_at": null,
      "role": "owner",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000016",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "kind": "attendance",
-     "id": "00000000-0000-7000-8000-000000000017",
-     "title": "2026-12-22 22:45",
+     "id": "00000000-0000-7000-8000-000000000018",
+     "title": "2026-12-23 13:05",
      "activity_kind": null,
      "phase": "open",
-     "opened_at": 1797950722740,
-     "ends_at": 1797957922740,
+     "opened_at": 1798002340191,
+     "ends_at": 1798009540191,
      "role": "owner",
      "done": false
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000016",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "kind": "activity",
+     "id": "00000000-0000-7000-8000-000000000019",
+     "title": "In one sentence, what does brand association mean ",
+     "activity_kind": "question",
+     "phase": "open",
+     "opened_at": 1798002340128,
+     "ends_at": null,
+     "role": "owner",
+     "done": false
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "kind": "attendance",
+     "id": "00000000-0000-7000-8000-000000000021",
+     "title": "2026-12-23 13:00",
+     "activity_kind": null,
+     "phase": "open",
+     "opened_at": 1798002056759,
+     "ends_at": 1798009256759,
+     "role": "owner",
+     "done": false
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000020",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "kind": "activity",
-     "id": "00000000-0000-7000-8000-000000000018",
+     "id": "00000000-0000-7000-8000-000000000022",
      "title": "請用一句話說明你對品牌聯想的看法。",
      "activity_kind": "question",
      "phase": "open",
-     "opened_at": 1797950715876,
+     "opened_at": 1798002056706,
      "ends_at": null,
      "role": "owner",
      "done": false
@@ -331,9 +478,35 @@
    ],
    "today": [
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "meeting_id": "00000000-0000-7000-8000-000000000023",
+     "period_from": 2,
+     "period_to": 3,
+     "from_label": "3",
+     "to_label": "4",
+     "start_time": "10:20",
+     "end_time": "12:10",
+     "location": "Humanities Building, Room 1204",
+     "kind": "course"
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000024",
+     "course_title": "Test day: Statistics",
+     "meeting_id": "00000000-0000-7000-8000-000000000025",
+     "period_from": 2,
+     "period_to": 3,
+     "from_label": "3",
+     "to_label": "4",
+     "start_time": "10:20",
+     "end_time": "12:10",
+     "location": "R204",
+     "kind": "course"
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000019",
+     "meeting_id": "00000000-0000-7000-8000-000000000026",
      "period_from": 2,
      "period_to": 3,
      "from_label": "3",
@@ -346,46 +519,7 @@
     {
      "course_id": "00000000-0000-7000-8000-000000000020",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000021",
-     "period_from": 2,
-     "period_to": 3,
-     "from_label": "3",
-     "to_label": "4",
-     "start_time": "10:20",
-     "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
-     "kind": "course"
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000016",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000022",
-     "period_from": 2,
-     "period_to": 3,
-     "from_label": "3",
-     "to_label": "4",
-     "start_time": "10:20",
-     "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
-     "kind": "course"
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000023",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000024",
-     "period_from": 2,
-     "period_to": 3,
-     "from_label": "3",
-     "to_label": "4",
-     "start_time": "10:20",
-     "end_time": "12:10",
-     "location": "人文大樓 1204 教室",
-     "kind": "course"
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000025",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "meeting_id": "00000000-0000-7000-8000-000000000026",
+     "meeting_id": "00000000-0000-7000-8000-000000000027",
      "period_from": 2,
      "period_to": 3,
      "from_label": "3",
@@ -399,51 +533,51 @@
    "todo": [],
    "announcements": [
     {
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "id": "00000000-0000-7000-8000-000000000027",
-     "title": "第1章 行銷導論",
-     "published_at": 1797951434500,
-     "is_read": true
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "id": "00000000-0000-7000-8000-000000000011",
-     "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "published_at": 1797951434437,
-     "is_read": true
-    },
-    {
-     "course_id": "00000000-0000-7000-8000-000000000016",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "id": "00000000-0000-7000-8000-000000000028",
      "title": "第1章 行銷導論",
-     "published_at": 1797950715508,
+     "published_at": 1798003583347,
      "is_read": true
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000016",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "id": "00000000-0000-7000-8000-000000000029",
+     "id": "00000000-0000-7000-8000-000000000012",
      "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "published_at": 1797950715463,
+     "published_at": 1798003583312,
      "is_read": true
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000023",
-     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "id": "00000000-0000-7000-8000-000000000029",
+     "title": "Chapter 1: Introduction",
+     "published_at": 1798002339937,
+     "is_read": true
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
      "id": "00000000-0000-7000-8000-000000000030",
-     "title": "第1章 行銷導論",
-     "published_at": 1797950690742,
+     "title": "Next week’s quiz: chapters covered and a classroom change (please read and reply by Wednesday)",
+     "published_at": 1798002339907,
      "is_read": true
     },
     {
-     "course_id": "00000000-0000-7000-8000-000000000023",
+     "course_id": "00000000-0000-7000-8000-000000000020",
      "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "id": "00000000-0000-7000-8000-000000000031",
+     "title": "第1章 行銷導論",
+     "published_at": 1798002056487,
+     "is_read": true
+    },
+    {
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "id": "00000000-0000-7000-8000-000000000032",
      "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
-     "published_at": 1797950690699,
+     "published_at": 1798002056436,
      "is_read": true
     }
    ],
@@ -472,465 +606,14 @@
   "GET /courses": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000002",
      "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
      "semester": "115-1",
      "region": "tw",
      "starts_at": 1785513600000,
      "ends_at": 1801411200000,
-     "created_at": 1797951428457,
-     "role": "owner",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000019",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000032",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000020",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797951252063,
-     "role": "owner",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000021",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000033",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000016",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797950711194,
-     "role": "owner",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000022",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000034",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000023",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797950686364,
-     "role": "owner",
-     "visible_to_students": true,
-     "archived_at": null,
-     "is_sample": false,
-     "owner_name": "王老師",
-     "periods": {
-      "periods": [
-       {
-        "label": "1",
-        "start_time": "08:10",
-        "end_time": "09:00"
-       },
-       {
-        "label": "2",
-        "start_time": "09:10",
-        "end_time": "10:00"
-       },
-       {
-        "label": "3",
-        "start_time": "10:20",
-        "end_time": "11:10"
-       },
-       {
-        "label": "4",
-        "start_time": "11:20",
-        "end_time": "12:10"
-       },
-       {
-        "label": "5",
-        "start_time": "12:20",
-        "end_time": "13:10"
-       },
-       {
-        "label": "6",
-        "start_time": "13:20",
-        "end_time": "14:10"
-       },
-       {
-        "label": "7",
-        "start_time": "14:20",
-        "end_time": "15:10"
-       },
-       {
-        "label": "8",
-        "start_time": "15:30",
-        "end_time": "16:20"
-       },
-       {
-        "label": "9",
-        "start_time": "16:30",
-        "end_time": "17:20"
-       },
-       {
-        "label": "10",
-        "start_time": "17:30",
-        "end_time": "18:20"
-       },
-       {
-        "label": "11",
-        "start_time": "18:25",
-        "end_time": "19:15"
-       },
-       {
-        "label": "12",
-        "start_time": "19:20",
-        "end_time": "20:10"
-       },
-       {
-        "label": "13",
-        "start_time": "20:15",
-        "end_time": "21:05"
-       },
-       {
-        "label": "14",
-        "start_time": "21:10",
-        "end_time": "22:00"
-       }
-      ],
-      "source": "default"
-     },
-     "meetings": [
-      {
-       "id": "00000000-0000-7000-8000-000000000024",
-       "weekday": 2,
-       "period_from": 2,
-       "period_to": 3,
-       "start_time": "10:20",
-       "end_time": "12:10",
-       "from_label": "3",
-       "to_label": "4",
-       "location": "人文大樓 1204 教室"
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000035",
-       "weekday": 4,
-       "period_from": 5,
-       "period_to": 6,
-       "start_time": "13:20",
-       "end_time": "15:10",
-       "from_label": "6",
-       "to_label": "7",
-       "location": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000025",
-     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "semester": "115-1",
-     "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797950625048,
+     "date_mode": "term",
+     "created_at": 1798003576823,
      "role": "owner",
      "visible_to_students": true,
      "archived_at": null,
@@ -1014,7 +697,7 @@
      "meetings": [
       {
        "id": "00000000-0000-7000-8000-000000000026",
-       "weekday": 2,
+       "weekday": 3,
        "period_from": 2,
        "period_to": 3,
        "start_time": "10:20",
@@ -1024,8 +707,8 @@
        "location": "人文大樓 1204 教室"
       },
       {
-       "id": "00000000-0000-7000-8000-000000000036",
-       "weekday": 4,
+       "id": "00000000-0000-7000-8000-000000000033",
+       "weekday": 5,
        "period_from": 5,
        "period_to": 6,
        "start_time": "13:20",
@@ -1037,13 +720,117 @@
      ]
     },
     {
-     "id": "00000000-0000-7000-8000-000000000037",
-     "title": "測試",
-     "semester": "115-1",
+     "id": "00000000-0000-7000-8000-000000000034",
+     "title": "Course of next term",
+     "semester": "115-2",
      "region": "tw",
-     "starts_at": 1785513600000,
-     "ends_at": 1801411200000,
-     "created_at": 1797950578669,
+     "starts_at": 1801411200000,
+     "ends_at": 1817049600000,
+     "date_mode": "term",
+     "created_at": 1798003539897,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000035",
+       "weekday": 1,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "N101"
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000036",
+     "title": "Reading group",
+     "semester": null,
+     "region": "tw",
+     "starts_at": null,
+     "ends_at": null,
+     "date_mode": "open",
+     "created_at": 1798003539642,
      "role": "owner",
      "visible_to_students": true,
      "archived_at": null,
@@ -1125,6 +912,1283 @@
       "source": "default"
      },
      "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000037",
+     "title": "Winter workshop",
+     "semester": null,
+     "region": "tw",
+     "starts_at": 1797955200000,
+     "ends_at": 1798041600000,
+     "date_mode": "range",
+     "created_at": 1798003535489,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000038",
+     "title": "下學期的課",
+     "semester": "115-2",
+     "region": "tw",
+     "starts_at": 1801411200000,
+     "ends_at": 1817049600000,
+     "date_mode": "term",
+     "created_at": 1798003387645,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000039",
+       "weekday": 1,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "N101"
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000040",
+     "title": "讀書會",
+     "semester": null,
+     "region": "tw",
+     "starts_at": null,
+     "ends_at": null,
+     "date_mode": "open",
+     "created_at": 1798003387385,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000041",
+     "title": "寒假工作坊",
+     "semester": null,
+     "region": "tw",
+     "starts_at": 1797955200000,
+     "ends_at": 1798041600000,
+     "date_mode": "range",
+     "created_at": 1798003383343,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000042",
+     "title": "Reading group",
+     "semester": null,
+     "region": "tw",
+     "starts_at": null,
+     "ends_at": null,
+     "date_mode": "open",
+     "created_at": 1798002455908,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000043",
+     "title": "Winter workshop",
+     "semester": null,
+     "region": "tw",
+     "starts_at": 1797955200000,
+     "ends_at": 1798041600000,
+     "date_mode": "range",
+     "created_at": 1798002451808,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000044",
+     "title": "Test day: Statistics",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002439677,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000045",
+     "title": "Course of next term",
+     "semester": "115-2",
+     "region": "tw",
+     "starts_at": 1801411200000,
+     "ends_at": 1817049600000,
+     "date_mode": "term",
+     "created_at": 1798002400004,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000046",
+       "weekday": 1,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "N101"
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000024",
+     "title": "Test day: Statistics",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002372244,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000025",
+       "weekday": 3,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "R204"
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000017",
+     "title": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002334234,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000023",
+       "weekday": 3,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "Humanities Building, Room 1204"
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000047",
+       "weekday": 5,
+       "period_from": 5,
+       "period_to": 6,
+       "start_time": "13:20",
+       "end_time": "15:10",
+       "from_label": "6",
+       "to_label": "7",
+       "location": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000048",
+     "title": "下學期的課",
+     "semester": "115-2",
+     "region": "tw",
+     "starts_at": 1801411200000,
+     "ends_at": 1817049600000,
+     "date_mode": "term",
+     "created_at": 1798002286364,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000049",
+       "weekday": 1,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "N101"
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000050",
+     "title": "測試日：統計學",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002235289,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": []
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000020",
+     "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "semester": "115-1",
+     "region": "tw",
+     "starts_at": 1785513600000,
+     "ends_at": 1801411200000,
+     "date_mode": "term",
+     "created_at": 1798002050681,
+     "role": "owner",
+     "visible_to_students": true,
+     "archived_at": null,
+     "is_sample": false,
+     "owner_name": "王老師",
+     "periods": {
+      "periods": [
+       {
+        "label": "1",
+        "start_time": "08:10",
+        "end_time": "09:00"
+       },
+       {
+        "label": "2",
+        "start_time": "09:10",
+        "end_time": "10:00"
+       },
+       {
+        "label": "3",
+        "start_time": "10:20",
+        "end_time": "11:10"
+       },
+       {
+        "label": "4",
+        "start_time": "11:20",
+        "end_time": "12:10"
+       },
+       {
+        "label": "5",
+        "start_time": "12:20",
+        "end_time": "13:10"
+       },
+       {
+        "label": "6",
+        "start_time": "13:20",
+        "end_time": "14:10"
+       },
+       {
+        "label": "7",
+        "start_time": "14:20",
+        "end_time": "15:10"
+       },
+       {
+        "label": "8",
+        "start_time": "15:30",
+        "end_time": "16:20"
+       },
+       {
+        "label": "9",
+        "start_time": "16:30",
+        "end_time": "17:20"
+       },
+       {
+        "label": "10",
+        "start_time": "17:30",
+        "end_time": "18:20"
+       },
+       {
+        "label": "11",
+        "start_time": "18:25",
+        "end_time": "19:15"
+       },
+       {
+        "label": "12",
+        "start_time": "19:20",
+        "end_time": "20:10"
+       },
+       {
+        "label": "13",
+        "start_time": "20:15",
+        "end_time": "21:05"
+       },
+       {
+        "label": "14",
+        "start_time": "21:10",
+        "end_time": "22:00"
+       }
+      ],
+      "source": "default"
+     },
+     "meetings": [
+      {
+       "id": "00000000-0000-7000-8000-000000000027",
+       "weekday": 3,
+       "period_from": 2,
+       "period_to": 3,
+       "start_time": "10:20",
+       "end_time": "12:10",
+       "from_label": "3",
+       "to_label": "4",
+       "location": "人文大樓 1204 教室"
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000051",
+       "weekday": 5,
+       "period_from": 5,
+       "period_to": 6,
+       "start_time": "13:20",
+       "end_time": "15:10",
+       "from_label": "6",
+       "to_label": "7",
+       "location": null
+      }
+     ]
     }
    ]
   },
@@ -1225,301 +2289,500 @@
   "GET /notifications": {
    "items": [
     {
-     "id": "00000000-0000-7000-8000-000000000038",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000039",
-     "course_name": "去年的課程（已封存）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951434767,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000039/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000040",
-     "kind": "discussion_reply",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000012",
-     "title": "討論回覆：關於期末專題分組與題目選擇的討論",
-     "body": "價格、包裝與使用經驗",
-     "created_at": 1797951434682,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/discussions/00000000-0000-7000-8000-000000000012",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000041",
-     "kind": "discussion_reply",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000012",
-     "title": "討論回覆：關於期末專題分組與題目選擇的討論",
-     "body": "品牌讓人想到品質與信任",
-     "created_at": 1797951434645,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/discussions/00000000-0000-7000-8000-000000000012",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000042",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000043",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951428688,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000044",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000045",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951428636,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000046",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951428573,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000001/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000047",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000020",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000043",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951254148,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000020/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000048",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000020",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000045",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951253914,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000020/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000049",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000020",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797951253688,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000020/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000050",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000051",
-     "course_name": "去年的課程（已封存）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950715763,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000051/members",
-     "course_color": null
-    },
-    {
      "id": "00000000-0000-7000-8000-000000000052",
-     "kind": "discussion_reply",
-     "course_id": "00000000-0000-7000-8000-000000000016",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000053",
-     "title": "討論回覆：關於期末專題分組與題目選擇的討論",
-     "body": "價格、包裝與使用經驗",
-     "created_at": 1797950715687,
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000053",
+     "course_name": "去年的課程（已封存）",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798003583508,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000016/discussions/00000000-0000-7000-8000-000000000053",
+     "link": "/courses/00000000-0000-7000-8000-000000000053/members",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000054",
      "kind": "discussion_reply",
-     "course_id": "00000000-0000-7000-8000-000000000016",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000053",
+     "ref_id": "00000000-0000-7000-8000-000000000013",
      "title": "討論回覆：關於期末專題分組與題目選擇的討論",
-     "body": "品牌讓人想到品質與信任",
-     "created_at": 1797950715628,
+     "body": "價格、包裝與使用經驗",
+     "created_at": 1798003583451,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000016/discussions/00000000-0000-7000-8000-000000000053",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/discussions/00000000-0000-7000-8000-000000000013",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000055",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000016",
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000043",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950711396,
+     "ref_id": "00000000-0000-7000-8000-000000000013",
+     "title": "討論回覆：關於期末專題分組與題目選擇的討論",
+     "body": "品牌讓人想到品質與信任",
+     "created_at": 1798003583428,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000016/members",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/discussions/00000000-0000-7000-8000-000000000013",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000056",
      "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000016",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000045",
+     "ref_id": "00000000-0000-7000-8000-000000000057",
      "title": "有學生加入課程，學號待確認",
      "body": null,
-     "created_at": 1797950711331,
+     "created_at": 1798003576951,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000016/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000057",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000016",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950711286,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000016/members",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/members",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000058",
      "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000023",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000043",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
      "title": "有學生加入課程，學號待確認",
      "body": null,
-     "created_at": 1797950686582,
+     "created_at": 1798003576919,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000023/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000059",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000023",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000045",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950686534,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000023/members",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/members",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000060",
      "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000023",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
      "title": "有學生加入課程，學號待確認",
      "body": null,
-     "created_at": 1797950686473,
+     "created_at": 1798003576889,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000023/members",
+     "link": "/courses/00000000-0000-7000-8000-000000000002/members",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000061",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000025",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000043",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950625236,
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000062",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000063",
+     "title": "Discussion reply: What the final covers",
+     "body": "Is chapter five included?",
+     "created_at": 1798003501994,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000025/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000062",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000025",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000045",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950625196,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000025/members",
-     "course_color": null
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000063",
-     "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000025",
-     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
-     "title": "有學生加入課程，學號待確認",
-     "body": null,
-     "created_at": 1797950625152,
-     "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000025/members",
+     "link": "/courses/00000000-0000-7000-8000-000000000062/discussions/00000000-0000-7000-8000-000000000063",
      "course_color": null
     },
     {
      "id": "00000000-0000-7000-8000-000000000064",
      "kind": "join_pending",
-     "course_id": "00000000-0000-7000-8000-000000000037",
-     "course_name": "測試",
-     "ref_id": "00000000-0000-7000-8000-000000000013",
+     "course_id": "00000000-0000-7000-8000-000000000062",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798003432232,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000062/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000065",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000062",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798003430324,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000062/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000066",
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000067",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000068",
+     "title": "討論回覆：期末考範圍",
+     "body": "請問包含第五章嗎？",
+     "created_at": 1798003349899,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000067/discussions/00000000-0000-7000-8000-000000000068",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000069",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000067",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
      "title": "有學生加入課程，學號待確認",
      "body": null,
-     "created_at": 1797950578826,
+     "created_at": 1798003282141,
      "read_at": null,
-     "link": "/courses/00000000-0000-7000-8000-000000000037/members",
+     "link": "/courses/00000000-0000-7000-8000-000000000067/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000070",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000067",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798003280182,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000067/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000071",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000044",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002445888,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000044/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000072",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000044",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002443954,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000044/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000073",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000024",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002378511,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000024/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000074",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000024",
+     "course_name": "Test day: Statistics",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002376568,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000024/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000075",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000076",
+     "course_name": "Last year’s course (archived)",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002340065,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000076/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000077",
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000078",
+     "title": "Discussion reply: Final project: forming groups and choosing a topic",
+     "body": "Price, packaging and experience",
+     "created_at": 1798002340022,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000017/discussions/00000000-0000-7000-8000-000000000078",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000079",
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000078",
+     "title": "Discussion reply: Final project: forming groups and choosing a topic",
+     "body": "Brands make me think of quality and trust",
+     "created_at": 1798002340000,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000017/discussions/00000000-0000-7000-8000-000000000078",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000080",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000057",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002334390,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000017/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000081",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002334360,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000017/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000082",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000017",
+     "course_name": "QA course: Marketing Management and Consumer Behaviour Research Seminar (cross-faculty)",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "A student joined the course; student number confirmation pending",
+     "body": null,
+     "created_at": 1798002334322,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000017/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000083",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000050",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798002241524,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000050/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000084",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000050",
+     "course_name": "測試日：統計學",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798002239573,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000050/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000085",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000086",
+     "course_name": "去年的課程（已封存）",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798002056649,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000086/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000087",
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000088",
+     "title": "討論回覆：關於期末專題分組與題目選擇的討論",
+     "body": "價格、包裝與使用經驗",
+     "created_at": 1798002056607,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000020/discussions/00000000-0000-7000-8000-000000000088",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000089",
+     "kind": "discussion_reply",
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000088",
+     "title": "討論回覆：關於期末專題分組與題目選擇的討論",
+     "body": "品牌讓人想到品質與信任",
+     "created_at": 1798002056581,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000020/discussions/00000000-0000-7000-8000-000000000088",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000090",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000057",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798002050859,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000020/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000091",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000059",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798002050830,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000020/members",
+     "course_color": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000092",
+     "kind": "join_pending",
+     "course_id": "00000000-0000-7000-8000-000000000020",
+     "course_name": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
+     "ref_id": "00000000-0000-7000-8000-000000000014",
+     "title": "有學生加入課程，學號待確認",
+     "body": null,
+     "created_at": 1798002050792,
+     "read_at": null,
+     "link": "/courses/00000000-0000-7000-8000-000000000020/members",
      "course_color": null
     }
    ],
-   "next_cursor": null
+   "next_cursor": "eyJrIjoxNzk4MDAyMDUwNzkyLCJpZCI6IjAxYTJhMTQ2LTA2ZTgtNzcxNS1iNWQyLTM5MmU2NzQ0YTc5MiJ9"
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001": {
+  "GET /me/question-sets": {
+   "sets": [
+    {
+     "id": "00000000-0000-7000-8000-000000000001",
+     "title": "行銷管理期中考複習：消費者行為與品牌定位（自行整理）",
+     "item_count": 2,
+     "bytes": 656,
+     "rev": 0,
+     "created_at": 1798003583699,
+     "updated_at": 1798003583699
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000093",
+     "title": "My own set",
+     "item_count": 2,
+     "bytes": 585,
+     "rev": 0,
+     "created_at": 1798003513119,
+     "updated_at": 1798003513119
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000094",
+     "title": "自己的題目",
+     "item_count": 2,
+     "bytes": 601,
+     "rev": 0,
+     "created_at": 1798003361083,
+     "updated_at": 1798003361083
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000095",
+     "title": "My own set",
+     "item_count": 2,
+     "bytes": 585,
+     "rev": 0,
+     "created_at": 1798002381661,
+     "updated_at": 1798002381661
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000096",
+     "title": "自己的題目",
+     "item_count": 2,
+     "bytes": 603,
+     "rev": 0,
+     "created_at": 1798002263201,
+     "updated_at": 1798002263201
+    }
+   ]
+  },
+  "GET /me/question-sets/00000000-0000-7000-8000-000000000001": {
    "id": "00000000-0000-7000-8000-000000000001",
+   "title": "行銷管理期中考複習：消費者行為與品牌定位（自行整理）",
+   "item_count": 2,
+   "bytes": 656,
+   "rev": 0,
+   "created_at": 1798003583699,
+   "updated_at": 1798003583699,
+   "items": [
+    {
+     "id": "00000000-0000-7000-8000-000000000097",
+     "tags": [],
+     "type": "single",
+     "prompt": "下列何者最能說明品牌定位與市場區隔之間的關係？請選出最適當的敘述。",
+     "chapter": null,
+     "options": [
+      {
+       "id": "1",
+       "label": "先區隔市場，再選擇目標市場並決定定位",
+       "is_correct": true,
+       "misconception": null
+      },
+      {
+       "id": "2",
+       "label": "先決定定位，再依定位尋找市場",
+       "is_correct": false,
+       "misconception": null
+      }
+     ],
+     "allow_other": false,
+     "correct_text": null
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000098",
+     "tags": [],
+     "type": "text",
+     "prompt": "請用一句話說明品牌聯想。",
+     "chapter": null,
+     "options": [],
+     "allow_other": false,
+     "correct_text": null
+    }
+   ],
+   "progress": {}
+  },
+  "GET /courses/00000000-0000-7000-8000-000000000002": {
+   "id": "00000000-0000-7000-8000-000000000002",
    "title": "測試課程：行銷管理與消費者行為研究專題（跨院選修）",
    "semester": "115-1",
    "region": "tw",
    "starts_at": 1785513600000,
    "ends_at": 1801411200000,
+   "date_mode": "term",
    "description": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
    "role": "owner",
    "visible_to_students": true,
@@ -1527,7 +2790,7 @@
    "archived_at": null,
    "owner_name": "王老師",
    "is_sample": false,
-   "created_at": 1797951428457,
+   "created_at": 1798003576823,
    "periods": {
     "periods": [
      {
@@ -1605,8 +2868,8 @@
    },
    "meetings": [
     {
-     "id": "00000000-0000-7000-8000-000000000019",
-     "weekday": 2,
+     "id": "00000000-0000-7000-8000-000000000026",
+     "weekday": 3,
      "period_from": 2,
      "period_to": 3,
      "start_time": "10:20",
@@ -1616,8 +2879,8 @@
      "location": "人文大樓 1204 教室"
     },
     {
-     "id": "00000000-0000-7000-8000-000000000032",
-     "weekday": 4,
+     "id": "00000000-0000-7000-8000-000000000033",
+     "weekday": 5,
      "period_from": 5,
      "period_to": 6,
      "start_time": "13:20",
@@ -1628,9 +2891,10 @@
     }
    ],
    "rev": 0,
-   "join_code": "HC4RCY",
+   "join_code": "HQ4BWG",
    "join_code_enabled": true,
-   "updated_at": 1797951428502,
+   "updated_at": 1798003576849,
+   "school_managed": false,
    "student_count": 3,
    "is_primary": true,
    "badges": {
@@ -1648,7 +2912,7 @@
     ]
    }
   },
-  "GET /activities/00000000-0000-7000-8000-000000000002/stats": {
+  "GET /activities/00000000-0000-7000-8000-000000000003/stats": {
    "source": "live",
    "phase": "open",
    "stats": {
@@ -1656,23 +2920,23 @@
     "roster_count": 3,
     "items": [
      {
-      "item_id": "00000000-0000-7000-8000-000000000065",
+      "item_id": "00000000-0000-7000-8000-000000000099",
       "type": "text",
       "answered_count": 2,
       "option_counts": {},
       "correct_count": null,
       "answered_user_ids": [
-       "00000000-0000-7000-8000-000000000045",
-       "00000000-0000-7000-8000-000000000043"
+       "00000000-0000-7000-8000-000000000059",
+       "00000000-0000-7000-8000-000000000057"
       ]
      }
     ]
    }
   },
-  "GET /activities/00000000-0000-7000-8000-000000000002": {
-   "id": "00000000-0000-7000-8000-000000000002",
-   "course_id": "00000000-0000-7000-8000-000000000001",
-   "folder_id": "00000000-0000-7000-8000-000000000066",
+  "GET /activities/00000000-0000-7000-8000-000000000003": {
+   "id": "00000000-0000-7000-8000-000000000003",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": "00000000-0000-7000-8000-000000000100",
    "kind": "question",
    "title": "請用一句話說明你對品牌聯想的看法。",
    "status": "open",
@@ -1690,14 +2954,14 @@
    "public_code": null,
    "tags": [],
    "duration_sec": null,
-   "opened_at": 1797951434894,
+   "opened_at": 1798003583580,
    "ends_at": null,
    "closed_at": null,
    "run_no": 1,
-   "created_at": 1797951428858,
+   "created_at": 1798003577067,
    "items": [
     {
-     "id": "00000000-0000-7000-8000-000000000065",
+     "id": "00000000-0000-7000-8000-000000000099",
      "type": "text",
      "prompt": "請用一句話說明你對品牌聯想的看法。",
      "max_chars": 1000,
@@ -1708,43 +2972,43 @@
     }
    ]
   },
-  "GET /activities/00000000-0000-7000-8000-000000000002/responses": {
+  "GET /activities/00000000-0000-7000-8000-000000000003/responses": {
    "source": "live",
    "phase": "open",
    "anonymous": false,
    "answer_mode": "individual",
    "results": [
     {
-     "response_id": "00000000-0000-7000-8000-000000000067",
-     "item_id": "00000000-0000-7000-8000-000000000065",
+     "response_id": "00000000-0000-7000-8000-000000000101",
+     "item_id": "00000000-0000-7000-8000-000000000099",
      "answer": {
       "text": "品牌讓人想到品質與信任"
      },
      "is_correct": null,
-     "submitted_at": 1797951434960,
+     "submitted_at": 1798003583627,
      "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學"
     },
     {
-     "response_id": "00000000-0000-7000-8000-000000000068",
-     "item_id": "00000000-0000-7000-8000-000000000065",
+     "response_id": "00000000-0000-7000-8000-000000000102",
+     "item_id": "00000000-0000-7000-8000-000000000099",
      "answer": {
       "text": "我會想到廣告上的代言人"
      },
      "is_correct": null,
-     "submitted_at": 1797951434986,
+     "submitted_at": 1798003583648,
      "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone"
     }
    ],
    "next_cursor": null
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003": {
-   "id": "00000000-0000-7000-8000-000000000003",
-   "course_id": "00000000-0000-7000-8000-000000000001",
-   "folder_id": "00000000-0000-7000-8000-000000000066",
+  "GET /activities/00000000-0000-7000-8000-000000000004": {
+   "id": "00000000-0000-7000-8000-000000000004",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": "00000000-0000-7000-8000-000000000100",
    "kind": "question",
    "title": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
    "status": "closed",
@@ -1765,14 +3029,14 @@
     "ch1"
    ],
    "duration_sec": null,
-   "opened_at": 1797951429078,
+   "opened_at": 1798003577227,
    "ends_at": null,
-   "closed_at": 1797951429206,
+   "closed_at": 1798003577322,
    "run_no": 1,
-   "created_at": 1797951428814,
+   "created_at": 1798003577043,
    "items": [
     {
-     "id": "00000000-0000-7000-8000-000000000069",
+     "id": "00000000-0000-7000-8000-000000000103",
      "type": "single",
      "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
      "max_chars": 1000,
@@ -1781,28 +3045,28 @@
      "media_file_id": null,
      "options": [
       {
-       "id": "00000000-0000-7000-8000-000000000070",
+       "id": "00000000-0000-7000-8000-000000000104",
        "label": "創造、溝通並傳遞價值給顧客的一系列過程",
        "media_file_id": null,
        "is_correct": true,
        "misconception": null
       },
       {
-       "id": "00000000-0000-7000-8000-000000000071",
+       "id": "00000000-0000-7000-8000-000000000105",
        "label": "只有廣告",
        "media_file_id": null,
        "is_correct": false,
        "misconception": null
       },
       {
-       "id": "00000000-0000-7000-8000-000000000072",
+       "id": "00000000-0000-7000-8000-000000000106",
        "label": "銷售人員的工作內容",
        "media_file_id": null,
        "is_correct": false,
        "misconception": null
       },
       {
-       "id": "00000000-0000-7000-8000-000000000073",
+       "id": "00000000-0000-7000-8000-000000000107",
        "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
        "media_file_id": null,
        "is_correct": false,
@@ -1812,7 +3076,7 @@
     }
    ]
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003/stats": {
+  "GET /activities/00000000-0000-7000-8000-000000000004/stats": {
    "source": "d1",
    "phase": "closed",
    "stats": {
@@ -1820,27 +3084,27 @@
     "roster_count": 3,
     "items": [
      {
-      "item_id": "00000000-0000-7000-8000-000000000069",
+      "item_id": "00000000-0000-7000-8000-000000000103",
       "type": "single",
       "answered_count": 3,
       "option_counts": {
-       "00000000-0000-7000-8000-000000000070": 1,
-       "00000000-0000-7000-8000-000000000071": 1,
-       "00000000-0000-7000-8000-000000000072": 1,
-       "00000000-0000-7000-8000-000000000073": 0
+       "00000000-0000-7000-8000-000000000104": 1,
+       "00000000-0000-7000-8000-000000000105": 1,
+       "00000000-0000-7000-8000-000000000106": 1,
+       "00000000-0000-7000-8000-000000000107": 0
       },
       "correct_count": 1,
       "answered_user_ids": [
-       "00000000-0000-7000-8000-000000000013",
-       "00000000-0000-7000-8000-000000000045",
-       "00000000-0000-7000-8000-000000000043"
+       "00000000-0000-7000-8000-000000000014",
+       "00000000-0000-7000-8000-000000000059",
+       "00000000-0000-7000-8000-000000000057"
       ]
      }
     ]
    }
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003/reasons": {
-   "activity_id": "00000000-0000-7000-8000-000000000003",
+  "GET /activities/00000000-0000-7000-8000-000000000004/reasons": {
+   "activity_id": "00000000-0000-7000-8000-000000000004",
    "status": "closed",
    "supported": true,
    "enabled": false,
@@ -1849,8 +3113,59 @@
    "truncated": false,
    "results": []
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003/learning": {
-   "activity_id": "00000000-0000-7000-8000-000000000003",
+  "GET /activities/00000000-0000-7000-8000-000000000004/responses": {
+   "source": "d1",
+   "phase": "closed",
+   "anonymous": false,
+   "answer_mode": "individual",
+   "results": [
+    {
+     "response_id": "00000000-0000-7000-8000-000000000108",
+     "item_id": "00000000-0000-7000-8000-000000000103",
+     "answer": {
+      "options": [
+       "00000000-0000-7000-8000-000000000104"
+      ]
+     },
+     "is_correct": true,
+     "submitted_at": 1798003577272,
+     "rev": 1,
+     "user_id": "00000000-0000-7000-8000-000000000014",
+     "display_name": "林同學"
+    },
+    {
+     "response_id": "00000000-0000-7000-8000-000000000109",
+     "item_id": "00000000-0000-7000-8000-000000000103",
+     "answer": {
+      "options": [
+       "00000000-0000-7000-8000-000000000105"
+      ]
+     },
+     "is_correct": false,
+     "submitted_at": 1798003577288,
+     "rev": 1,
+     "user_id": "00000000-0000-7000-8000-000000000059",
+     "display_name": "張同學"
+    },
+    {
+     "response_id": "00000000-0000-7000-8000-000000000110",
+     "item_id": "00000000-0000-7000-8000-000000000103",
+     "answer": {
+      "options": [
+       "00000000-0000-7000-8000-000000000106"
+      ]
+     },
+     "is_correct": false,
+     "submitted_at": 1798003577303,
+     "rev": 1,
+     "user_id": "00000000-0000-7000-8000-000000000057",
+     "display_name": "Alexandria Montgomery-Featherstone"
+    }
+   ],
+   "next_cursor": null
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000004/learning": {
+   "activity_id": "00000000-0000-7000-8000-000000000004",
    "run_no": 1,
    "status": "closed",
    "supported": true,
@@ -1863,85 +3178,34 @@
    "answered": 3,
    "suppressed": false,
    "result": {
-    "item_id": "00000000-0000-7000-8000-000000000069",
+    "item_id": "00000000-0000-7000-8000-000000000103",
     "confidence": null,
     "rounds": null,
     "verdict": "insufficient_data"
    },
    "transfer_result": null
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003/responses": {
-   "source": "d1",
-   "phase": "closed",
-   "anonymous": false,
-   "answer_mode": "individual",
-   "results": [
-    {
-     "response_id": "00000000-0000-7000-8000-000000000074",
-     "item_id": "00000000-0000-7000-8000-000000000069",
-     "answer": {
-      "options": [
-       "00000000-0000-7000-8000-000000000070"
-      ]
-     },
-     "is_correct": true,
-     "submitted_at": 1797951429147,
-     "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000013",
-     "display_name": "林同學"
-    },
-    {
-     "response_id": "00000000-0000-7000-8000-000000000075",
-     "item_id": "00000000-0000-7000-8000-000000000069",
-     "answer": {
-      "options": [
-       "00000000-0000-7000-8000-000000000071"
-      ]
-     },
-     "is_correct": false,
-     "submitted_at": 1797951429167,
-     "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000045",
-     "display_name": "張同學"
-    },
-    {
-     "response_id": "00000000-0000-7000-8000-000000000076",
-     "item_id": "00000000-0000-7000-8000-000000000069",
-     "answer": {
-      "options": [
-       "00000000-0000-7000-8000-000000000072"
-      ]
-     },
-     "is_correct": false,
-     "submitted_at": 1797951429187,
-     "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000043",
-     "display_name": "Alexandria Montgomery-Featherstone"
-    }
-   ],
-   "next_cursor": null
-  },
-  "GET /courses/00000000-0000-7000-8000-000000000001/projector": {
-   "activity_id": "00000000-0000-7000-8000-000000000002",
+  "GET /courses/00000000-0000-7000-8000-000000000002/projector": {
+   "activity_id": "00000000-0000-7000-8000-000000000004",
    "item": 0,
-   "screens": 0
+   "screens": 1
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/activities": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/activities": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000006",
+     "id": "00000000-0000-7000-8000-000000000007",
      "kind": "exam",
      "title": "第一次小考：行銷導論 (2)",
      "status": "ready",
      "answer_mode": "individual",
-     "folder_id": "00000000-0000-7000-8000-000000000066",
+     "folder_id": "00000000-0000-7000-8000-000000000100",
      "item_type": "single",
      "item_count": 2,
      "anonymous": false,
      "opened_at": null,
      "closed_at": null,
      "run_no": 1,
-     "created_at": 1797951432663,
+     "created_at": 1798003581572,
      "response_count": null,
      "rev": 0,
      "scheduled_open_at": null,
@@ -1957,7 +3221,7 @@
      }
     },
     {
-     "id": "00000000-0000-7000-8000-000000000005",
+     "id": "00000000-0000-7000-8000-000000000006",
      "kind": "peer",
      "title": "分組報告互評",
      "status": "ready",
@@ -1969,7 +3233,7 @@
      "opened_at": null,
      "closed_at": null,
      "run_no": 1,
-     "created_at": 1797951429019,
+     "created_at": 1798003577199,
      "response_count": null,
      "rev": 0,
      "scheduled_open_at": null,
@@ -1977,19 +3241,19 @@
      "tags": []
     },
     {
-     "id": "00000000-0000-7000-8000-000000000004",
+     "id": "00000000-0000-7000-8000-000000000005",
      "kind": "set",
      "title": "第1章 行銷導論 ×2",
      "status": "ready",
      "answer_mode": "individual",
-     "folder_id": "00000000-0000-7000-8000-000000000066",
+     "folder_id": "00000000-0000-7000-8000-000000000100",
      "item_type": "single",
      "item_count": 2,
      "anonymous": false,
      "opened_at": null,
      "closed_at": null,
      "run_no": 1,
-     "created_at": 1797951428991,
+     "created_at": 1798003577177,
      "response_count": null,
      "rev": 0,
      "scheduled_open_at": null,
@@ -1997,19 +3261,19 @@
      "tags": []
     },
     {
-     "id": "00000000-0000-7000-8000-000000000077",
+     "id": "00000000-0000-7000-8000-000000000111",
      "kind": "question",
      "title": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
      "status": "ready",
      "answer_mode": "individual",
-     "folder_id": "00000000-0000-7000-8000-000000000066",
+     "folder_id": "00000000-0000-7000-8000-000000000100",
      "item_type": "ordering",
      "item_count": 1,
      "anonymous": false,
      "opened_at": null,
      "closed_at": null,
      "run_no": 1,
-     "created_at": 1797951428964,
+     "created_at": 1798003577155,
      "response_count": null,
      "rev": 0,
      "scheduled_open_at": null,
@@ -2017,19 +3281,19 @@
      "tags": []
     },
     {
-     "id": "00000000-0000-7000-8000-000000000078",
+     "id": "00000000-0000-7000-8000-000000000112",
      "kind": "question",
      "title": "v = {{a}} m/s, t = 3 s. $s = v t$ = ?",
      "status": "ready",
      "answer_mode": "individual",
-     "folder_id": "00000000-0000-7000-8000-000000000066",
+     "folder_id": "00000000-0000-7000-8000-000000000100",
      "item_type": "numeric",
      "item_count": 1,
      "anonymous": false,
      "opened_at": null,
      "closed_at": null,
      "run_no": 1,
-     "created_at": 1797951428936,
+     "created_at": 1798003577135,
      "response_count": null,
      "rev": 0,
      "scheduled_open_at": null,
@@ -2037,19 +3301,19 @@
      "tags": []
     },
     {
-     "id": "00000000-0000-7000-8000-000000000079",
+     "id": "00000000-0000-7000-8000-000000000113",
      "kind": "question",
      "title": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
      "status": "ready",
      "answer_mode": "individual",
-     "folder_id": "00000000-0000-7000-8000-000000000066",
+     "folder_id": "00000000-0000-7000-8000-000000000100",
      "item_type": "image",
      "item_count": 1,
      "anonymous": false,
      "opened_at": null,
      "closed_at": null,
      "run_no": 1,
-     "created_at": 1797951428906,
+     "created_at": 1798003577113,
      "response_count": null,
      "rev": 0,
      "scheduled_open_at": null,
@@ -2059,23 +3323,368 @@
    ],
    "next_cursor": null
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/folders": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/folders": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000066",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000100",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "name": "第1章 行銷導論",
      "sort": 0,
      "auto_date": null,
-     "created_at": 1797951428755
+     "created_at": 1798003576992
     }
    ]
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003/review": {
+  "GET /activities/00000000-0000-7000-8000-000000000005": {
+   "id": "00000000-0000-7000-8000-000000000005",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": "00000000-0000-7000-8000-000000000100",
+   "kind": "set",
+   "title": "第1章 行銷導論 ×2",
+   "status": "ready",
+   "answer_mode": "individual",
+   "anonymous": false,
+   "allow_revise": false,
+   "revealed": false,
+   "show_names": false,
+   "rev": 0,
+   "response_count": null,
+   "close_reason": null,
+   "scheduled_open_at": null,
+   "scheduled_close_at": null,
+   "public_enabled": false,
+   "public_code": null,
+   "tags": [],
+   "duration_sec": null,
+   "opened_at": null,
+   "ends_at": null,
+   "closed_at": null,
+   "run_no": 1,
+   "created_at": 1798003577177,
+   "items": [
+    {
+     "id": "00000000-0000-7000-8000-000000000114",
+     "type": "single",
+     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "options": [
+      {
+       "id": "00000000-0000-7000-8000-000000000115",
+       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
+       "media_file_id": null,
+       "is_correct": true,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000116",
+       "label": "只有廣告",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000117",
+       "label": "銷售人員的工作內容",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000118",
+       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000119",
+     "type": "text",
+     "prompt": "請用一句話說明你對品牌聯想的看法。",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "options": []
+    }
+   ]
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000006": {
+   "id": "00000000-0000-7000-8000-000000000006",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": null,
+   "kind": "peer",
+   "title": "分組報告互評",
+   "status": "ready",
+   "answer_mode": "individual",
+   "anonymous": false,
+   "allow_revise": false,
+   "revealed": false,
+   "show_names": false,
+   "rev": 0,
+   "response_count": null,
+   "close_reason": null,
+   "scheduled_open_at": null,
+   "scheduled_close_at": null,
+   "public_enabled": false,
+   "public_code": null,
+   "tags": [],
+   "duration_sec": null,
+   "opened_at": null,
+   "ends_at": null,
+   "closed_at": null,
+   "run_no": 1,
+   "created_at": 1798003577199,
+   "items": [],
+   "peer": {
+    "mode": "inter",
+    "criteria": [
+     {
+      "id": "00000000-0000-7000-8000-000000000120",
+      "name": "表達清楚",
+      "max_score": 10,
+      "descriptions": null,
+      "rating_enabled": true,
+      "comment_enabled": true
+     },
+     {
+      "id": "00000000-0000-7000-8000-000000000121",
+      "name": "團隊合作",
+      "max_score": 10,
+      "descriptions": null,
+      "rating_enabled": true,
+      "comment_enabled": true
+     }
+    ]
+   }
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000007": {
+   "id": "00000000-0000-7000-8000-000000000007",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": "00000000-0000-7000-8000-000000000100",
+   "kind": "exam",
+   "title": "第一次小考：行銷導論 (2)",
+   "status": "ready",
+   "answer_mode": "individual",
+   "exam": {
+    "shuffle_items": false,
+    "shuffle_options": false,
+    "multi_scoring": "all_or_nothing",
+    "monitor": false,
+    "monitor_fullscreen": false,
+    "draw_groups": []
+   },
+   "total_points": 100,
+   "items_per_student": 2,
+   "anonymous": false,
+   "allow_revise": false,
+   "revealed": false,
+   "show_names": false,
+   "rev": 0,
+   "response_count": null,
+   "close_reason": null,
+   "scheduled_open_at": null,
+   "scheduled_close_at": null,
+   "public_enabled": false,
+   "public_code": null,
+   "tags": [],
+   "duration_sec": 3600,
+   "opened_at": null,
+   "ends_at": null,
+   "closed_at": null,
+   "run_no": 1,
+   "created_at": 1798003581572,
+   "items": [
+    {
+     "id": "00000000-0000-7000-8000-000000000122",
+     "type": "single",
+     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "points": 50,
+     "draw_group": null,
+     "explanation_file_id": null,
+     "options": [
+      {
+       "id": "00000000-0000-7000-8000-000000000123",
+       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
+       "media_file_id": null,
+       "is_correct": true,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000124",
+       "label": "只有廣告",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000125",
+       "label": "銷售人員的工作內容",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000126",
+       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000127",
+     "type": "multi",
+     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "points": 50,
+     "draw_group": null,
+     "explanation_file_id": null,
+     "options": [
+      {
+       "id": "00000000-0000-7000-8000-000000000128",
+       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
+       "media_file_id": null,
+       "is_correct": true,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000129",
+       "label": "只有廣告",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000130",
+       "label": "銷售人員的工作內容",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000131",
+       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      }
+     ]
+    }
+   ]
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000008": {
+   "id": "00000000-0000-7000-8000-000000000008",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "folder_id": "00000000-0000-7000-8000-000000000100",
+   "kind": "exam",
+   "title": "第一次小考：行銷導論",
+   "status": "closed",
+   "answer_mode": "individual",
+   "exam": {
+    "shuffle_items": false,
+    "shuffle_options": false,
+    "multi_scoring": "all_or_nothing",
+    "monitor": false,
+    "monitor_fullscreen": false,
+    "draw_groups": []
+   },
+   "total_points": 100,
+   "items_per_student": 2,
+   "anonymous": false,
+   "allow_revise": false,
+   "revealed": true,
+   "show_names": false,
+   "rev": 0,
+   "response_count": 4,
+   "close_reason": "manual",
+   "scheduled_open_at": null,
+   "scheduled_close_at": null,
+   "public_enabled": false,
+   "public_code": null,
+   "tags": [],
+   "duration_sec": 1800,
+   "opened_at": 1798003579038,
+   "ends_at": 1798005379038,
+   "closed_at": 1798003579130,
+   "run_no": 1,
+   "created_at": 1798003579010,
+   "items": [
+    {
+     "id": "00000000-0000-7000-8000-000000000132",
+     "type": "single",
+     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "points": 60,
+     "draw_group": null,
+     "explanation_file_id": null,
+     "options": [
+      {
+       "id": "00000000-0000-7000-8000-000000000133",
+       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
+       "media_file_id": null,
+       "is_correct": true,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000134",
+       "label": "只有廣告",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000135",
+       "label": "銷售人員的工作內容",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      },
+      {
+       "id": "00000000-0000-7000-8000-000000000136",
+       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
+       "media_file_id": null,
+       "is_correct": false,
+       "misconception": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-7000-8000-000000000137",
+     "type": "text",
+     "prompt": "請用一句話說明你對品牌聯想的看法。",
+     "max_chars": 1000,
+     "require_image": false,
+     "allow_other": false,
+     "media_file_id": null,
+     "points": 40,
+     "draw_group": null,
+     "explanation_file_id": null,
+     "correct_text": null,
+     "options": []
+    }
+   ]
+  },
+  "GET /activities/00000000-0000-7000-8000-000000000004/review": {
    "activity": {
-    "id": "00000000-0000-7000-8000-000000000003",
-    "course_id": "00000000-0000-7000-8000-000000000001",
-    "folder_id": "00000000-0000-7000-8000-000000000066",
+    "id": "00000000-0000-7000-8000-000000000004",
+    "course_id": "00000000-0000-7000-8000-000000000002",
+    "folder_id": "00000000-0000-7000-8000-000000000100",
     "kind": "question",
     "title": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
     "status": "closed",
@@ -2096,14 +3705,14 @@
      "ch1"
     ],
     "duration_sec": null,
-    "opened_at": 1797951429078,
+    "opened_at": 1798003577227,
     "ends_at": null,
-    "closed_at": 1797951429206,
+    "closed_at": 1798003577322,
     "run_no": 1,
-    "created_at": 1797951428814,
+    "created_at": 1798003577043,
     "items": [
      {
-      "id": "00000000-0000-7000-8000-000000000069",
+      "id": "00000000-0000-7000-8000-000000000103",
       "type": "single",
       "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
       "max_chars": 1000,
@@ -2112,28 +3721,28 @@
       "media_file_id": null,
       "options": [
        {
-        "id": "00000000-0000-7000-8000-000000000070",
+        "id": "00000000-0000-7000-8000-000000000104",
         "label": "創造、溝通並傳遞價值給顧客的一系列過程",
         "media_file_id": null,
         "is_correct": true,
         "misconception": null
        },
        {
-        "id": "00000000-0000-7000-8000-000000000071",
+        "id": "00000000-0000-7000-8000-000000000105",
         "label": "只有廣告",
         "media_file_id": null,
         "is_correct": false,
         "misconception": null
        },
        {
-        "id": "00000000-0000-7000-8000-000000000072",
+        "id": "00000000-0000-7000-8000-000000000106",
         "label": "銷售人員的工作內容",
         "media_file_id": null,
         "is_correct": false,
         "misconception": null
        },
        {
-        "id": "00000000-0000-7000-8000-000000000073",
+        "id": "00000000-0000-7000-8000-000000000107",
         "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
         "media_file_id": null,
         "is_correct": false,
@@ -2156,14 +3765,14 @@
     "roster_count": 3,
     "items": [
      {
-      "item_id": "00000000-0000-7000-8000-000000000069",
+      "item_id": "00000000-0000-7000-8000-000000000103",
       "type": "single",
       "answered_count": 3,
       "option_counts": {
-       "00000000-0000-7000-8000-000000000070": 1,
-       "00000000-0000-7000-8000-000000000071": 1,
-       "00000000-0000-7000-8000-000000000072": 1,
-       "00000000-0000-7000-8000-000000000073": 0
+       "00000000-0000-7000-8000-000000000104": 1,
+       "00000000-0000-7000-8000-000000000105": 1,
+       "00000000-0000-7000-8000-000000000106": 1,
+       "00000000-0000-7000-8000-000000000107": 0
       },
       "correct_count": 1
      }
@@ -2181,7 +3790,7 @@
    ],
    "students": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "seat_no": 1,
      "student_no": "S113001",
@@ -2190,7 +3799,7 @@
      "correct_items": 1
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "seat_no": 2,
      "student_no": "S113002",
@@ -2199,7 +3808,7 @@
      "correct_items": 0
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "seat_no": 3,
      "student_no": "S113003",
@@ -2209,8 +3818,8 @@
     }
    ]
   },
-  "GET /activities/00000000-0000-7000-8000-000000000003/item-analysis": {
-   "activity_id": "00000000-0000-7000-8000-000000000003",
+  "GET /activities/00000000-0000-7000-8000-000000000004/item-analysis": {
+   "activity_id": "00000000-0000-7000-8000-000000000004",
    "run_no": 1,
    "kind": "question",
    "respondent_count": 3,
@@ -2223,7 +3832,7 @@
    "misconceptions": [],
    "items": [
     {
-     "item_id": "00000000-0000-7000-8000-000000000069",
+     "item_id": "00000000-0000-7000-8000-000000000103",
      "sort": 0,
      "type": "single",
      "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
@@ -2239,7 +3848,7 @@
      "group_size": null,
      "options": [
       {
-       "option_id": "00000000-0000-7000-8000-000000000070",
+       "option_id": "00000000-0000-7000-8000-000000000104",
        "label": "創造、溝通並傳遞價值給顧客的一系列過程",
        "misconception": null,
        "is_correct": true,
@@ -2250,7 +3859,7 @@
        "flags": []
       },
       {
-       "option_id": "00000000-0000-7000-8000-000000000071",
+       "option_id": "00000000-0000-7000-8000-000000000105",
        "label": "只有廣告",
        "misconception": null,
        "is_correct": false,
@@ -2261,7 +3870,7 @@
        "flags": []
       },
       {
-       "option_id": "00000000-0000-7000-8000-000000000072",
+       "option_id": "00000000-0000-7000-8000-000000000106",
        "label": "銷售人員的工作內容",
        "misconception": null,
        "is_correct": false,
@@ -2272,7 +3881,7 @@
        "flags": []
       },
       {
-       "option_id": "00000000-0000-7000-8000-000000000073",
+       "option_id": "00000000-0000-7000-8000-000000000107",
        "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
        "misconception": null,
        "is_correct": false,
@@ -2293,103 +3902,8 @@
     }
    ]
   },
-  "GET /activities/00000000-0000-7000-8000-000000000007": {
-   "id": "00000000-0000-7000-8000-000000000007",
-   "course_id": "00000000-0000-7000-8000-000000000001",
-   "folder_id": "00000000-0000-7000-8000-000000000066",
-   "kind": "exam",
-   "title": "第一次小考：行銷導論",
-   "status": "closed",
-   "answer_mode": "individual",
-   "exam": {
-    "shuffle_items": false,
-    "shuffle_options": false,
-    "multi_scoring": "all_or_nothing",
-    "monitor": false,
-    "monitor_fullscreen": false,
-    "draw_groups": []
-   },
-   "total_points": 100,
-   "items_per_student": 2,
-   "anonymous": false,
-   "allow_revise": false,
-   "revealed": false,
-   "show_names": false,
-   "rev": 0,
-   "response_count": 4,
-   "close_reason": "manual",
-   "scheduled_open_at": null,
-   "scheduled_close_at": null,
-   "public_enabled": false,
-   "public_code": null,
-   "tags": [],
-   "duration_sec": 1800,
-   "opened_at": 1797951430895,
-   "ends_at": 1797953230895,
-   "closed_at": 1797951430997,
-   "run_no": 1,
-   "created_at": 1797951430864,
-   "items": [
-    {
-     "id": "00000000-0000-7000-8000-000000000080",
-     "type": "single",
-     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
-     "max_chars": 1000,
-     "require_image": false,
-     "allow_other": false,
-     "media_file_id": null,
-     "points": 60,
-     "draw_group": null,
-     "explanation_file_id": null,
-     "options": [
-      {
-       "id": "00000000-0000-7000-8000-000000000081",
-       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
-       "media_file_id": null,
-       "is_correct": true,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000082",
-       "label": "只有廣告",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000083",
-       "label": "銷售人員的工作內容",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000084",
-       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000085",
-     "type": "text",
-     "prompt": "請用一句話說明你對品牌聯想的看法。",
-     "max_chars": 1000,
-     "require_image": false,
-     "allow_other": false,
-     "media_file_id": null,
-     "points": 40,
-     "draw_group": null,
-     "explanation_file_id": null,
-     "correct_text": null,
-     "options": []
-    }
-   ]
-  },
-  "GET /activities/00000000-0000-7000-8000-000000000007/exam-stats": {
-   "activity_id": "00000000-0000-7000-8000-000000000007",
+  "GET /activities/00000000-0000-7000-8000-000000000008/exam-stats": {
+   "activity_id": "00000000-0000-7000-8000-000000000008",
    "run_no": 1,
    "source": "d1",
    "total_points": 100,
@@ -2401,14 +3915,14 @@
    },
    "roster_count": 3,
    "submitted_count": 2,
-   "graded_count": 0,
+   "graded_count": 1,
    "in_progress_count": 0,
    "not_submitted_count": 1,
-   "average": 30,
-   "median": 30,
-   "max": 60,
+   "average": 46.25,
+   "median": 46.25,
+   "max": 92.5,
    "min": 0,
-   "stdev": 30,
+   "stdev": 46.25,
    "distribution": [
     {
      "from": 0,
@@ -2443,7 +3957,7 @@
     {
      "from": 60,
      "to": 70,
-     "count": 1
+     "count": 0
     },
     {
      "from": 70,
@@ -2458,12 +3972,12 @@
     {
      "from": 90,
      "to": 100,
-     "count": 0
+     "count": 1
     }
    ],
    "items": [
     {
-     "item_id": "00000000-0000-7000-8000-000000000080",
+     "item_id": "00000000-0000-7000-8000-000000000132",
      "sort": 0,
      "type": "single",
      "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
@@ -2482,7 +3996,7 @@
      "score_rate": 0.5
     },
     {
-     "item_id": "00000000-0000-7000-8000-000000000085",
+     "item_id": "00000000-0000-7000-8000-000000000137",
      "sort": 1,
      "type": "text",
      "prompt": "請用一句話說明你對品牌聯想的看法。",
@@ -2494,38 +4008,38 @@
      "drawn_count": 2,
      "assigned_submitted_count": 2,
      "correct_rate": null,
-     "graded_count": 0,
-     "ungraded_count": 2,
-     "manual_count": 0,
-     "average_score": null,
-     "score_rate": null
+     "graded_count": 1,
+     "ungraded_count": 1,
+     "manual_count": 1,
+     "average_score": 32.5,
+     "score_rate": 0.81
     }
    ],
    "students": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "seat_no": 1,
      "student_no": "S113001",
-     "submission_id": "00000000-0000-7000-8000-000000000086",
-     "status": "submitted",
-     "started_at": 1797951430953,
-     "submitted_at": 1797951430953,
+     "submission_id": "00000000-0000-7000-8000-000000000138",
+     "status": "graded",
+     "started_at": 1798003579095,
+     "submitted_at": 1798003579095,
      "auto_score": 60,
-     "manual_score": null,
-     "total_score": 60,
+     "manual_score": 32.5,
+     "total_score": 92.5,
      "assigned_item_ids": null,
      "makeup_pending": false
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "seat_no": 2,
      "student_no": "S113002",
-     "submission_id": "00000000-0000-7000-8000-000000000087",
+     "submission_id": "00000000-0000-7000-8000-000000000139",
      "status": "submitted",
-     "started_at": 1797951430975,
-     "submitted_at": 1797951430975,
+     "started_at": 1798003579113,
+     "submitted_at": 1798003579113,
      "auto_score": 0,
      "manual_score": null,
      "total_score": 0,
@@ -2533,7 +4047,7 @@
      "makeup_pending": false
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "seat_no": 3,
      "student_no": "S113003",
@@ -2549,38 +4063,38 @@
     }
    ]
   },
-  "GET /activities/00000000-0000-7000-8000-000000000007/responses": {
+  "GET /activities/00000000-0000-7000-8000-000000000008/responses": {
    "source": "d1",
    "phase": "closed",
    "anonymous": false,
    "answer_mode": "individual",
    "results": [
     {
-     "response_id": "00000000-0000-7000-8000-000000000088",
-     "item_id": "00000000-0000-7000-8000-000000000085",
+     "response_id": "00000000-0000-7000-8000-000000000140",
+     "item_id": "00000000-0000-7000-8000-000000000137",
      "answer": {
       "text": "品牌讓人想到品質與信任"
      },
      "is_correct": null,
-     "submitted_at": 1797951430953,
+     "submitted_at": 1798003579095,
      "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
-     "score": null,
-     "graded_by": null,
-     "graded_at": null,
-     "grade_rev": 0
+     "score": 32.5,
+     "graded_by": "00000000-0000-7000-8000-000000000015",
+     "graded_at": 1798003581494,
+     "grade_rev": 1
     },
     {
-     "response_id": "00000000-0000-7000-8000-000000000089",
-     "item_id": "00000000-0000-7000-8000-000000000085",
+     "response_id": "00000000-0000-7000-8000-000000000141",
+     "item_id": "00000000-0000-7000-8000-000000000137",
      "answer": {
       "text": "我會想到廣告上的代言人"
      },
      "is_correct": null,
-     "submitted_at": 1797951430975,
+     "submitted_at": 1798003579113,
      "rev": 1,
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "score": null,
      "graded_by": null,
@@ -2590,19 +4104,19 @@
    ],
    "next_cursor": null
   },
-  "GET /activities/00000000-0000-7000-8000-000000000007/corrections": {
+  "GET /activities/00000000-0000-7000-8000-000000000008/corrections": {
    "results": []
   },
-  "GET /activities/00000000-0000-7000-8000-000000000007/answer-patterns": {
-   "activity_id": "00000000-0000-7000-8000-000000000007",
+  "GET /activities/00000000-0000-7000-8000-000000000008/answer-patterns": {
+   "activity_id": "00000000-0000-7000-8000-000000000008",
    "run_no": 1,
    "status": "insufficient_data",
    "paper_count": 2,
    "min_papers": 10,
    "students": []
   },
-  "GET /activities/00000000-0000-7000-8000-000000000007/monitor": {
-   "activity_id": "00000000-0000-7000-8000-000000000007",
+  "GET /activities/00000000-0000-7000-8000-000000000008/monitor": {
+   "activity_id": "00000000-0000-7000-8000-000000000008",
    "run_no": 1,
    "status": "closed",
    "enabled": false,
@@ -2621,14 +4135,14 @@
    },
    "students": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "seat_no": 1,
      "student_no": "S113001",
      "removed": false,
      "state": "submitted",
-     "started_at": 1797951430953,
-     "submitted_at": 1797951430953,
+     "started_at": 1798003579095,
+     "submitted_at": 1798003579095,
      "away_since": null,
      "devices": [],
      "leave_count": 0,
@@ -2641,14 +4155,14 @@
      "capped": false
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "seat_no": 2,
      "student_no": "S113002",
      "removed": false,
      "state": "submitted",
-     "started_at": 1797951430975,
-     "submitted_at": 1797951430975,
+     "started_at": 1798003579113,
+     "submitted_at": 1798003579113,
      "away_since": null,
      "devices": [],
      "leave_count": 0,
@@ -2661,7 +4175,7 @@
      "capped": false
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "seat_no": 3,
      "student_no": "S113003",
@@ -2684,8 +4198,8 @@
    "events": [],
    "truncated": false
   },
-  "GET /activities/00000000-0000-7000-8000-000000000006/windows": {
-   "activity_id": "00000000-0000-7000-8000-000000000006",
+  "GET /activities/00000000-0000-7000-8000-000000000007/windows": {
+   "activity_id": "00000000-0000-7000-8000-000000000007",
    "run_no": 1,
    "status": "ready",
    "general_ended_at": null,
@@ -2695,130 +4209,7 @@
    "active_count": 0,
    "results": []
   },
-  "GET /activities/00000000-0000-7000-8000-000000000006": {
-   "id": "00000000-0000-7000-8000-000000000006",
-   "course_id": "00000000-0000-7000-8000-000000000001",
-   "folder_id": "00000000-0000-7000-8000-000000000066",
-   "kind": "exam",
-   "title": "第一次小考：行銷導論 (2)",
-   "status": "ready",
-   "answer_mode": "individual",
-   "exam": {
-    "shuffle_items": false,
-    "shuffle_options": false,
-    "multi_scoring": "all_or_nothing",
-    "monitor": false,
-    "monitor_fullscreen": false,
-    "draw_groups": []
-   },
-   "total_points": 100,
-   "items_per_student": 2,
-   "anonymous": false,
-   "allow_revise": false,
-   "revealed": false,
-   "show_names": false,
-   "rev": 0,
-   "response_count": null,
-   "close_reason": null,
-   "scheduled_open_at": null,
-   "scheduled_close_at": null,
-   "public_enabled": false,
-   "public_code": null,
-   "tags": [],
-   "duration_sec": 3600,
-   "opened_at": null,
-   "ends_at": null,
-   "closed_at": null,
-   "run_no": 1,
-   "created_at": 1797951432663,
-   "items": [
-    {
-     "id": "00000000-0000-7000-8000-000000000090",
-     "type": "single",
-     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
-     "max_chars": 1000,
-     "require_image": false,
-     "allow_other": false,
-     "media_file_id": null,
-     "points": 50,
-     "draw_group": null,
-     "explanation_file_id": null,
-     "options": [
-      {
-       "id": "00000000-0000-7000-8000-000000000091",
-       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
-       "media_file_id": null,
-       "is_correct": true,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000092",
-       "label": "只有廣告",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000093",
-       "label": "銷售人員的工作內容",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000094",
-       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      }
-     ]
-    },
-    {
-     "id": "00000000-0000-7000-8000-000000000095",
-     "type": "multi",
-     "prompt": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
-     "max_chars": 1000,
-     "require_image": false,
-     "allow_other": false,
-     "media_file_id": null,
-     "points": 50,
-     "draw_group": null,
-     "explanation_file_id": null,
-     "options": [
-      {
-       "id": "00000000-0000-7000-8000-000000000096",
-       "label": "創造、溝通並傳遞價值給顧客的一系列過程",
-       "media_file_id": null,
-       "is_correct": true,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000097",
-       "label": "只有廣告",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000098",
-       "label": "銷售人員的工作內容",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      },
-      {
-       "id": "00000000-0000-7000-8000-000000000099",
-       "label": "市場調查與統計分析方法的總稱，包含質性與量化研究",
-       "media_file_id": null,
-       "is_correct": false,
-       "misconception": null
-      }
-     ]
-    }
-   ]
-  },
-  "GET /activities/00000000-0000-7000-8000-000000000006/seb/settings": {
+  "GET /activities/00000000-0000-7000-8000-000000000007/seb/settings": {
    "exempt": [],
    "take_a_test": {
     "mode": "off",
@@ -2832,7 +4223,7 @@
     "fullscreen": false,
     "locked": false
    },
-   "take_a_test_url": "ms-edu-secureassessment:http://localhost:8791/courses/00000000-0000-7000-8000-000000000001/exam/00000000-0000-7000-8000-000000000006#enforceLockdown",
+   "take_a_test_url": "ms-edu-secureassessment:http://localhost:8791/courses/00000000-0000-7000-8000-000000000002/exam/00000000-0000-7000-8000-000000000007#enforceLockdown",
    "mode": "off",
    "verify": "config_key",
    "bek": [],
@@ -2845,44 +4236,20 @@
     "present": false,
     "start_url": null
    },
-   "config_key": "5d863c9cd86d6194482c897bd3c1f54da9a828fda3e92e83f607fa8636a63132",
-   "start_url": "http://localhost:8791/courses/00000000-0000-7000-8000-000000000001/exam/00000000-0000-7000-8000-000000000006",
+   "config_key": "12eafa9752f19b194e197404d4a3f20348ac698d73a3ea9bde010c1705fbf974",
+   "start_url": "http://localhost:8791/courses/00000000-0000-7000-8000-000000000002/exam/00000000-0000-7000-8000-000000000007",
    "quit_url": "http://localhost:8791/seb/quit"
   },
-  "GET /activities/00000000-0000-7000-8000-000000000006/seb/events": {
+  "GET /activities/00000000-0000-7000-8000-000000000007/seb/events": {
    "results": [],
    "next_cursor": null
   },
-  "GET /attendance/00000000-0000-7000-8000-000000000008": {
-   "id": "00000000-0000-7000-8000-000000000008",
-   "course_id": "00000000-0000-7000-8000-000000000001",
-   "title": "2026-12-22 22:57",
-   "mode": "quick",
-   "status": "open",
-   "on_time_min": 60,
-   "late_min": 60,
-   "record_late": true,
-   "code_required": true,
-   "radius_m": 100,
-   "center": null,
-   "scheduled_open_at": null,
-   "schedule_id": null,
-   "opened_at": 1797951435021,
-   "on_time_until": 1797955035021,
-   "closes_at": 1797958635021,
-   "closed_at": null,
-   "close_reason": null,
-   "record_count": 0,
-   "show_on_home": true,
-   "rev": 0,
-   "created_at": 1797951435012
-  },
-  "GET /courses/00000000-0000-7000-8000-000000000001/attendance": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/attendance": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000008",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "title": "2026-12-22 22:57",
+     "id": "00000000-0000-7000-8000-000000000009",
+     "course_id": "00000000-0000-7000-8000-000000000002",
+     "title": "2026-12-23 13:26",
      "mode": "quick",
      "status": "open",
      "on_time_min": 60,
@@ -2893,20 +4260,20 @@
      "center": null,
      "scheduled_open_at": null,
      "schedule_id": null,
-     "opened_at": 1797951435021,
-     "on_time_until": 1797955035021,
-     "closes_at": 1797958635021,
+     "opened_at": 1798003583673,
+     "on_time_until": 1798007183673,
+     "closes_at": 1798010783673,
      "closed_at": null,
      "close_reason": null,
      "record_count": 0,
      "show_on_home": true,
      "rev": 0,
-     "created_at": 1797951435012
+     "created_at": 1798003583668
     },
     {
-     "id": "00000000-0000-7000-8000-000000000009",
-     "course_id": "00000000-0000-7000-8000-000000000001",
-     "title": "2026-12-22 22:57",
+     "id": "00000000-0000-7000-8000-000000000010",
+     "course_id": "00000000-0000-7000-8000-000000000002",
+     "title": "2026-12-23 13:26",
      "mode": "quick",
      "status": "closed",
      "on_time_min": 5,
@@ -2917,23 +4284,47 @@
      "center": null,
      "scheduled_open_at": null,
      "schedule_id": null,
-     "opened_at": 1797951432703,
-     "on_time_until": 1797951732703,
-     "closes_at": 1797952032703,
-     "closed_at": 1797951432767,
+     "opened_at": 1798003581622,
+     "on_time_until": 1798003881622,
+     "closes_at": 1798004181622,
+     "closed_at": 1798003581688,
      "close_reason": "manual",
      "record_count": 1,
      "show_on_home": true,
      "rev": 0,
-     "created_at": 1797951432695
+     "created_at": 1798003581607
     }
    ],
    "next_cursor": null
   },
-  "GET /attendance/00000000-0000-7000-8000-000000000008/records": {
+  "GET /attendance/00000000-0000-7000-8000-000000000009": {
+   "id": "00000000-0000-7000-8000-000000000009",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "title": "2026-12-23 13:26",
+   "mode": "quick",
+   "status": "open",
+   "on_time_min": 60,
+   "late_min": 60,
+   "record_late": true,
+   "code_required": true,
+   "radius_m": 100,
+   "center": null,
+   "scheduled_open_at": null,
+   "schedule_id": null,
+   "opened_at": 1798003583673,
+   "on_time_until": 1798007183673,
+   "closes_at": 1798010783673,
+   "closed_at": null,
+   "close_reason": null,
+   "record_count": 0,
+   "show_on_home": true,
+   "rev": 0,
+   "created_at": 1798003583668
+  },
+  "GET /attendance/00000000-0000-7000-8000-000000000009/records": {
    "results": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "student_no": "S113001",
      "seat_no": 1,
@@ -2948,7 +4339,7 @@
      "rev": 0
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "student_no": "S113002",
      "seat_no": 2,
@@ -2963,7 +4354,7 @@
      "rev": 0
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "student_no": "S113003",
      "seat_no": 3,
@@ -2991,48 +4382,101 @@
    },
    "source": "live"
   },
-  "GET /attendance/00000000-0000-7000-8000-000000000008/code": {
-   "server_now": 1797951536765,
+  "GET /attendance/00000000-0000-7000-8000-000000000009/code": {
+   "server_now": 1798003683699,
    "step_ms": 10000,
    "grace_ms": 5000,
    "codes": [
     {
-     "code": "771041",
-     "starts_at": 1797951530000,
-     "ends_at": 1797951540000
+     "code": "909646",
+     "starts_at": 1798003680000,
+     "ends_at": 1798003690000
     },
     {
-     "code": "924546",
-     "starts_at": 1797951540000,
-     "ends_at": 1797951550000
+     "code": "269308",
+     "starts_at": 1798003690000,
+     "ends_at": 1798003700000
     },
     {
-     "code": "560649",
-     "starts_at": 1797951550000,
-     "ends_at": 1797951560000
+     "code": "665342",
+     "starts_at": 1798003700000,
+     "ends_at": 1798003710000
     },
     {
-     "code": "510833",
-     "starts_at": 1797951560000,
-     "ends_at": 1797951570000
+     "code": "330442",
+     "starts_at": 1798003710000,
+     "ends_at": 1798003720000
     },
     {
-     "code": "029137",
-     "starts_at": 1797951570000,
-     "ends_at": 1797951580000
+     "code": "979635",
+     "starts_at": 1798003720000,
+     "ends_at": 1798003730000
     },
     {
-     "code": "306933",
-     "starts_at": 1797951580000,
-     "ends_at": 1797951590000
+     "code": "842132",
+     "starts_at": 1798003730000,
+     "ends_at": 1798003740000
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/attendance/summary": {
+  "GET /attendance/00000000-0000-7000-8000-000000000010/records": {
+   "results": [
+    {
+     "user_id": "00000000-0000-7000-8000-000000000014",
+     "display_name": "林同學",
+     "student_no": "S113001",
+     "seat_no": 1,
+     "status": "on_time",
+     "leave_type": null,
+     "checked_in_at": 1798003581663,
+     "source": "self",
+     "gps": null,
+     "gps_flag": "none",
+     "needs_review": false,
+     "review_reasons": [],
+     "rev": 1
+    },
+    {
+     "user_id": "00000000-0000-7000-8000-000000000059",
+     "display_name": "張同學",
+     "student_no": "S113002",
+     "seat_no": 2,
+     "status": "absent",
+     "leave_type": null,
+     "checked_in_at": null,
+     "source": "system",
+     "gps": null,
+     "gps_flag": "none",
+     "needs_review": false,
+     "review_reasons": [],
+     "rev": 0
+    },
+    {
+     "user_id": "00000000-0000-7000-8000-000000000057",
+     "display_name": "Alexandria Montgomery-Featherstone",
+     "student_no": "S113003",
+     "seat_no": 3,
+     "status": "absent",
+     "leave_type": null,
+     "checked_in_at": null,
+     "source": "system",
+     "gps": null,
+     "gps_flag": "none",
+     "needs_review": false,
+     "review_reasons": [],
+     "rev": 0
+    }
+   ],
+   "next_cursor": null,
+   "phase": "closed",
+   "counts": null,
+   "source": "d1"
+  },
+  "GET /courses/00000000-0000-7000-8000-000000000002/attendance/summary": {
    "closed_sessions": 1,
    "results": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "student_no": "S113001",
      "seat_no": 1,
@@ -3042,7 +4486,7 @@
      "leave": 0
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "student_no": "S113002",
      "seat_no": 2,
@@ -3052,7 +4496,7 @@
      "leave": 0
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "student_no": "S113003",
      "seat_no": 3,
@@ -3063,35 +4507,35 @@
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/attendance-schedules": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/attendance-schedules": {
    "results": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/assignments": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/assignments": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000010",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000011",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "期中報告：品牌案例分析（含書面報告與簡報檔）",
      "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
-     "due_at": 1798383434535,
+     "due_at": 1798435583364,
      "status": "published",
      "max_score": 100,
      "scores_released": false,
      "attachments": [],
-     "created_at": 1797951434556,
+     "created_at": 1798003583378,
      "rev": 0,
-     "updated_at": 1797951434556,
+     "updated_at": 1798003583378,
      "stored_status": "published",
-     "files_expire_at": 1829919434535,
+     "files_expire_at": 1829971583364,
      "files_expired": false
     }
    ],
    "next_cursor": null
   },
-  "GET /assignments/00000000-0000-7000-8000-000000000010/submissions": {
+  "GET /assignments/00000000-0000-7000-8000-000000000011/submissions": {
    "results": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "student_no": "S113001",
      "seat_no": 1,
@@ -3099,7 +4543,7 @@
      "submitted": false
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "student_no": "S113002",
      "seat_no": 2,
@@ -3107,7 +4551,7 @@
      "submitted": false
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "student_no": "S113003",
      "seat_no": 3,
@@ -3117,7 +4561,7 @@
    ],
    "next_cursor": null
   },
-  "GET /assignments/00000000-0000-7000-8000-000000000010/feedback-first": {
+  "GET /assignments/00000000-0000-7000-8000-000000000011/feedback-first": {
    "enabled": false,
    "until": null,
    "allow_revision": false,
@@ -3133,35 +4577,35 @@
    },
    "results": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/announcements": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/announcements": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000027",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000028",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "第1章 行銷導論",
      "body": "請用一句話說明你對品牌聯想的看法。",
      "author": {
-      "id": "00000000-0000-7000-8000-000000000014",
+      "id": "00000000-0000-7000-8000-000000000015",
       "display_name": "王老師"
      },
-     "published_at": 1797951434500,
-     "updated_at": 1797951434500,
+     "published_at": 1798003583347,
+     "updated_at": 1798003583347,
      "edited": false,
      "is_read": true,
      "attachments": [],
      "rev": 0
     },
     {
-     "id": "00000000-0000-7000-8000-000000000011",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000012",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
      "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
      "author": {
-      "id": "00000000-0000-7000-8000-000000000014",
+      "id": "00000000-0000-7000-8000-000000000015",
       "display_name": "王老師"
      },
-     "published_at": 1797951434437,
-     "updated_at": 1797951434437,
+     "published_at": 1798003583312,
+     "updated_at": 1798003583312,
      "edited": false,
      "is_read": true,
      "attachments": [],
@@ -3171,65 +4615,65 @@
    "next_cursor": null,
    "unread_count": 0
   },
-  "GET /announcements/00000000-0000-7000-8000-000000000011": {
-   "id": "00000000-0000-7000-8000-000000000011",
-   "course_id": "00000000-0000-7000-8000-000000000001",
+  "GET /announcements/00000000-0000-7000-8000-000000000012": {
+   "id": "00000000-0000-7000-8000-000000000012",
+   "course_id": "00000000-0000-7000-8000-000000000002",
    "title": "下週小考範圍與教室異動公告（請務必詳閱並於週三前回覆）",
    "body": "範圍：第 1 章到第 3 章。\n請攜帶學生證，並提前十分鐘到教室。",
    "author": {
-    "id": "00000000-0000-7000-8000-000000000014",
+    "id": "00000000-0000-7000-8000-000000000015",
     "display_name": "王老師"
    },
-   "published_at": 1797951434437,
-   "updated_at": 1797951434437,
+   "published_at": 1798003583312,
+   "updated_at": 1798003583312,
    "edited": false,
    "is_read": true,
    "attachments": [],
    "rev": 0
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/discussions": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/discussions": {
    "results": [
     {
-     "id": "00000000-0000-7000-8000-000000000012",
-     "course_id": "00000000-0000-7000-8000-000000000001",
+     "id": "00000000-0000-7000-8000-000000000013",
+     "course_id": "00000000-0000-7000-8000-000000000002",
      "title": "關於期末專題分組與題目選擇的討論",
      "body": "請用一句話說明你對品牌聯想的看法。",
      "author": {
-      "id": "00000000-0000-7000-8000-000000000014",
+      "id": "00000000-0000-7000-8000-000000000015",
       "display_name": "王老師"
      },
      "replies_open": true,
      "reply_count": 2,
-     "last_reply_at": 1797951434679,
-     "created_at": 1797951434608,
-     "updated_at": 1797951434608,
+     "last_reply_at": 1798003583448,
+     "created_at": 1798003583404,
+     "updated_at": 1798003583404,
      "edited": false
     }
    ],
    "next_cursor": null
   },
-  "GET /discussions/00000000-0000-7000-8000-000000000012": {
-   "id": "00000000-0000-7000-8000-000000000012",
-   "course_id": "00000000-0000-7000-8000-000000000001",
+  "GET /discussions/00000000-0000-7000-8000-000000000013": {
+   "id": "00000000-0000-7000-8000-000000000013",
+   "course_id": "00000000-0000-7000-8000-000000000002",
    "title": "關於期末專題分組與題目選擇的討論",
    "body": "請用一句話說明你對品牌聯想的看法。",
    "author": {
-    "id": "00000000-0000-7000-8000-000000000014",
+    "id": "00000000-0000-7000-8000-000000000015",
     "display_name": "王老師"
    },
    "replies_open": true,
    "reply_count": 2,
-   "last_reply_at": 1797951434679,
-   "created_at": 1797951434608,
-   "updated_at": 1797951434608,
+   "last_reply_at": 1798003583448,
+   "created_at": 1798003583404,
+   "updated_at": 1798003583404,
    "edited": false,
    "replies": [
     {
-     "id": "00000000-0000-7000-8000-000000000100",
+     "id": "00000000-0000-7000-8000-000000000142",
      "body": "品牌讓人想到品質與信任",
-     "created_at": 1797951434641,
+     "created_at": 1798003583425,
      "author": {
-      "id": "00000000-0000-7000-8000-000000000013",
+      "id": "00000000-0000-7000-8000-000000000014",
       "display_name": "林同學",
       "staff": false,
       "student_no": "S113001"
@@ -3237,11 +4681,11 @@
      "mine": false
     },
     {
-     "id": "00000000-0000-7000-8000-000000000101",
+     "id": "00000000-0000-7000-8000-000000000143",
      "body": "價格、包裝與使用經驗",
-     "created_at": 1797951434679,
+     "created_at": 1798003583448,
      "author": {
-      "id": "00000000-0000-7000-8000-000000000045",
+      "id": "00000000-0000-7000-8000-000000000059",
       "display_name": "張同學",
       "staff": false,
       "student_no": "S113002"
@@ -3250,20 +4694,20 @@
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/messages/00000000-0000-7000-8000-000000000013": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/messages/00000000-0000-7000-8000-000000000014": {
    "open": false,
    "student": {
-    "id": "00000000-0000-7000-8000-000000000013",
+    "id": "00000000-0000-7000-8000-000000000014",
     "display_name": "林同學",
     "student_no": "S113001",
     "seat_no": 1
    },
    "messages": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/members": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/members": {
    "results": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "email": "student@unicou.test",
      "student_no": "S113001",
@@ -3274,12 +4718,12 @@
      "auditing": false,
      "activated": true,
      "invite_expires_at": null,
-     "joined_at": 1797951428548,
+     "joined_at": 1798003576877,
      "duplicates": [],
      "merge_refused": null
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "email": "student2@unicou.test",
      "student_no": "S113002",
@@ -3290,12 +4734,12 @@
      "auditing": false,
      "activated": true,
      "invite_expires_at": null,
-     "joined_at": 1797951428624,
+     "joined_at": 1798003576913,
      "duplicates": [],
      "merge_refused": null
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "email": "student3@unicou.test",
      "student_no": "S113003",
@@ -3306,7 +4750,7 @@
      "auditing": false,
      "activated": true,
      "invite_expires_at": null,
-     "joined_at": 1797951428679,
+     "joined_at": 1798003576945,
      "duplicates": [],
      "merge_refused": null
     }
@@ -3320,30 +4764,30 @@
    },
    "student_no_conflicts": 0
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/roster-freeze": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/roster-freeze": {
    "frozen": null,
    "history": [],
    "truncated": false
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/roster-diffs": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/roster-diffs": {
    "results": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/groups": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/groups": {
    "groups": [
     {
-     "id": "00000000-0000-7000-8000-000000000102",
+     "id": "00000000-0000-7000-8000-000000000144",
      "name": "第 01 組",
      "sort": 1,
-     "created_at": 1797951428778,
+     "created_at": 1798003577020,
      "members": [
       {
-       "user_id": "00000000-0000-7000-8000-000000000045",
-       "display_name": "張同學",
-       "student_no": "S113002",
-       "seat_no": 2
+       "user_id": "00000000-0000-7000-8000-000000000014",
+       "display_name": "林同學",
+       "student_no": "S113001",
+       "seat_no": 1
       },
       {
-       "user_id": "00000000-0000-7000-8000-000000000043",
+       "user_id": "00000000-0000-7000-8000-000000000057",
        "display_name": "Alexandria Montgomery-Featherstone",
        "student_no": "S113003",
        "seat_no": 3
@@ -3351,45 +4795,45 @@
      ]
     },
     {
-     "id": "00000000-0000-7000-8000-000000000103",
+     "id": "00000000-0000-7000-8000-000000000145",
      "name": "第 02 組",
      "sort": 2,
-     "created_at": 1797951428778,
+     "created_at": 1798003577020,
      "members": [
       {
-       "user_id": "00000000-0000-7000-8000-000000000013",
-       "display_name": "林同學",
-       "student_no": "S113001",
-       "seat_no": 1
+       "user_id": "00000000-0000-7000-8000-000000000059",
+       "display_name": "張同學",
+       "student_no": "S113002",
+       "seat_no": 2
       }
      ]
     }
    ],
    "ungrouped": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/staff": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/staff": {
    "results": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000014",
+     "user_id": "00000000-0000-7000-8000-000000000015",
      "display_name": "王老師",
      "email": "teacher@unicou.test",
      "level": "primary",
-     "added_at": 1797951428457
+     "added_at": 1798003576823
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000104",
+     "user_id": "00000000-0000-7000-8000-000000000146",
      "display_name": "陳助教",
      "email": "ta@unicou.test",
      "level": "ta",
-     "added_at": 1797951428721
+     "added_at": 1798003576974
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/stats/summary": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/stats/summary": {
    "closed_sessions": 1,
    "results": [
     {
-     "user_id": "00000000-0000-7000-8000-000000000013",
+     "user_id": "00000000-0000-7000-8000-000000000014",
      "display_name": "林同學",
      "student_no": "S113001",
      "seat_no": 1,
@@ -3405,7 +4849,7 @@
      "attendance_rate": 1
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000045",
+     "user_id": "00000000-0000-7000-8000-000000000059",
      "display_name": "張同學",
      "student_no": "S113002",
      "seat_no": 2,
@@ -3421,7 +4865,7 @@
      "attendance_rate": 0
     },
     {
-     "user_id": "00000000-0000-7000-8000-000000000043",
+     "user_id": "00000000-0000-7000-8000-000000000057",
      "display_name": "Alexandria Montgomery-Featherstone",
      "student_no": "S113003",
      "seat_no": 3,
@@ -3439,11 +4883,11 @@
    ],
    "next_cursor": null
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/exports": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/exports": {
    "results": [],
    "next_cursor": null
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/alerts": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/alerts": {
    "results": [],
    "counts": {
     "open": 0,
@@ -3451,9 +4895,9 @@
     "resolved": 0
    }
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/early-warning": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/early-warning": {
    "enabled": true,
-   "since": 1797951429206,
+   "since": 1798003577322,
    "week": 1,
    "counts": {
     "pending": 0,
@@ -3462,22 +4906,22 @@
    },
    "students": []
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/class-sessions": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/class-sessions": {
    "items": [
     {
-     "id": "00000000-0000-7000-8000-000000000105",
-     "date": "2026-12-22",
-     "started_at": 1797951429072,
+     "id": "00000000-0000-7000-8000-000000000147",
+     "date": "2026-12-23",
+     "started_at": 1798003577224,
      "ended_at": null,
      "activity_count": 2
     }
    ]
   },
-  "GET /courses/00000000-0000-7000-8000-000000000001/class-sessions/00000000-0000-7000-8000-000000000105/report": {
+  "GET /courses/00000000-0000-7000-8000-000000000002/class-sessions/00000000-0000-7000-8000-000000000147/report": {
    "session": {
-    "id": "00000000-0000-7000-8000-000000000105",
-    "date": "2026-12-22",
-    "started_at": 1797951429072,
+    "id": "00000000-0000-7000-8000-000000000147",
+    "date": "2026-12-23",
+    "started_at": 1798003577224,
     "ended_at": null
    },
    "students": 3,
@@ -3486,13 +4930,13 @@
    "correct_rate": 0.4,
    "timeline": [
     {
-     "activity_id": "00000000-0000-7000-8000-000000000003",
+     "activity_id": "00000000-0000-7000-8000-000000000004",
      "title": "下列何者最符合「行銷」的定義？請選出一個最適當的敘述。",
      "kind": "question",
      "anonymous": false,
      "group": false,
-     "opened_at": 1797951429078,
-     "closed_at": 1797951429206,
+     "opened_at": 1798003577227,
+     "closed_at": 1798003577322,
      "minute": 0,
      "answered": 3,
      "participation_rate": 1,
@@ -3500,13 +4944,13 @@
      "suppressed": false
     },
     {
-     "activity_id": "00000000-0000-7000-8000-000000000007",
+     "activity_id": "00000000-0000-7000-8000-000000000008",
      "title": "第一次小考：行銷導論",
      "kind": "exam",
      "anonymous": false,
      "group": false,
-     "opened_at": 1797951430895,
-     "closed_at": 1797951430997,
+     "opened_at": 1798003579038,
+     "closed_at": 1798003579130,
      "minute": 0,
      "answered": 2,
      "participation_rate": 0.6667,
@@ -3518,16 +4962,16 @@
   }
  },
  "snapshot": {
-  "server_now": 1797951473999,
+  "server_now": 1798003630399,
   "attendance": [
    {
-    "attendance_id": "00000000-0000-7000-8000-000000000008",
+    "attendance_id": "00000000-0000-7000-8000-000000000009",
     "phase": "open",
-    "title": "2026-12-22 22:57",
+    "title": "2026-12-23 13:26",
     "mode": "quick",
-    "opened_at": 1797951435021,
-    "on_time_until": 1797955035021,
-    "closes_at": 1797958635021,
+    "opened_at": 1798003583673,
+    "on_time_until": 1798007183673,
+    "closes_at": 1798010783673,
     "code_required": true,
     "counts": {
      "on_time": 0,
@@ -3542,7 +4986,7 @@
   ],
   "activities": [
    {
-    "activity_id": "00000000-0000-7000-8000-000000000002",
+    "activity_id": "00000000-0000-7000-8000-000000000003",
     "run_no": 1,
     "phase": "open",
     "title": "請用一句話說明你對品牌聯想的看法。",
@@ -3551,11 +4995,11 @@
     "anonymous": false,
     "allow_revise": false,
     "revealed": false,
-    "opened_at": 1797951434894,
+    "opened_at": 1798003583580,
     "ends_at": null,
     "items": [
      {
-      "id": "00000000-0000-7000-8000-000000000065",
+      "id": "00000000-0000-7000-8000-000000000099",
       "type": "text",
       "prompt": "請用一句話說明你對品牌聯想的看法。",
       "max_chars": 1000,
