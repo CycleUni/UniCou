@@ -95,7 +95,13 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  // Puts the window where it was when it was last closed; Show() then maximizes
+  // it if it was. Does nothing on the first start.
+  void RestorePlacement();
+  void SavePlacement();
+
   bool quit_on_close_ = false;
+  int show_command_ = SW_SHOWNORMAL;
 
   // Full screen, and the window's style and place before it.
   bool fullscreen_ = false;

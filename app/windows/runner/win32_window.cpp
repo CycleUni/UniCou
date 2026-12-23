@@ -26,6 +26,10 @@ constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
 
+// Where the window was, for the next start.
+constexpr const wchar_t kSettingsRegKey[] = L"Software\\CycleUni\\UniCou";
+constexpr const wchar_t kPlacementRegValue[] = L"WindowPlacement";
+
 /// The smallest window, in logical pixels: the App's layouts are drawn and
 /// tested from 320 wide.
 constexpr int kMinimumWidth = 376;
@@ -150,12 +154,13 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  RestorePlacement();
 
   return OnCreate();
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_, show_command_);
 }
 
 // static
@@ -185,6 +190,7 @@ Win32Window::MessageHandler(HWND hwnd,
                             LPARAM const lparam) noexcept {
   switch (message) {
     case WM_DESTROY:
+      SavePlacement();
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {
@@ -300,6 +306,35 @@ void Win32Window::SetFullscreen(bool fullscreen) {
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                      SWP_FRAMECHANGED);
   }
+}
+
+void Win32Window::RestorePlacement() {
+  WINDOWPLACEMENT placement = {};
+  DWORD size = sizeof(placement);
+  if (RegGetValueW(HKEY_CURRENT_USER, kSettingsRegKey, kPlacementRegValue,
+                   RRF_RT_REG_BINARY, nullptr, &placement,
+                   &size) != ERROR_SUCCESS ||
+      size != sizeof(placement) || placement.length != sizeof(placement)) {
+    return;
+  }
+  if (placement.showCmd == SW_SHOWMAXIMIZED) {
+    show_command_ = SW_SHOWMAXIMIZED;
+  }
+  // The window is shown after Flutter's first frame. Windows moves a place that
+  // is off every screen back onto one.
+  placement.showCmd = SW_HIDE;
+  SetWindowPlacement(window_handle_, &placement);
+}
+
+void Win32Window::SavePlacement() {
+  WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
+  if (fullscreen_) {
+    placement = windowed_placement_;
+  } else if (!GetWindowPlacement(window_handle_, &placement)) {
+    return;
+  }
+  RegSetKeyValueW(HKEY_CURRENT_USER, kSettingsRegKey, kPlacementRegValue,
+                  REG_BINARY, &placement, sizeof(placement));
 }
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {

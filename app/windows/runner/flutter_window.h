@@ -29,6 +29,11 @@ class FlutterWindow : public Win32Window {
   // and the window full screen while a projector page is shown.
   void RegisterProjectorChannel();
 
+  // com.cycleuni.unicou/desktop (lib/core/platform/desktop_shell.dart): dropped
+  // files, the clipboard's picture and File Explorer.
+  void RegisterDesktopChannel();
+  void OnDropFiles(HDROP drop);
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -37,6 +42,8 @@ class FlutterWindow : public Win32Window {
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       projector_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      desktop_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
