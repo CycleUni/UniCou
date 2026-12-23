@@ -114,7 +114,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | DLQ 有訊息 | `unicou-push-dlq`／`unicou-export-dlq` 深度 | 待填 | 待填 | 待填 |
 | cron 失敗或停止 | Sentry／Worker 日誌（每分鐘、每小時、每日排程） | 待填 | 待填 | 待填 |
 | Neon 容量／運算時數／連線數，Hyperdrive 每日查詢額度 | Neon 主控台、Cloudflare 儀表板 | 待填 | 待填 | 待填 |
-| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
+| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`）；它會查資料庫，每分鐘探測會讓 Neon 不休眠，間隔見 `database.md`「成本與免費方案」 | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
 
 用量與帳單告警（免費方案超過每日額度時不收費，是請求開始失敗；升級到付費方案的當天要設好）：

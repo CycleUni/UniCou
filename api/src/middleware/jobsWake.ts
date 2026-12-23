@@ -42,6 +42,6 @@ export const hourlyWork = (): MiddlewareHandler<AppEnv> => async (c, next) => {
 
 export const jobsWake = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await next();
-  // Off the response path (waitUntil inside wakeJobsLater); a lost wake is reconciled hourly.
+  // Off the response path (waitUntil inside wakeJobsLater); a wake that failed is noted in KV and reconciled at the next hour (lib/jobAlarm.ts).
   if (c.res.status < 400) wakeJobsLater(c.env);
 };
