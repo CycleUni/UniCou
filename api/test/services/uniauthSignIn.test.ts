@@ -1,6 +1,8 @@
 import { d1 } from '../pg';
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
+import { app } from '../../src/app';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { POLICY } from '../../src/lib/policy';
@@ -40,7 +42,11 @@ describe('AUTH_BACKEND=uniauth', () => {
     const password = { email: 'ua1@example.com', password: 'whatever-pw', client: 'native' };
     expect((await call('POST', '/auth/login', { body: password, browser: false, env: f.env })).status).toBe(404);
     const local = testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', UNICOU_AUTH: f.rpc });
-    expect((await call('POST', '/auth/login', { body: password, browser: false, env: local })).status).toBe(404);
+    // Over https: production refuses a plain http request before it reaches the route.
+    const ctx = createExecutionContext();
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(password) };
+    expect((await app.request('https://unicou.app/api/v1/auth/login', init, local, ctx)).status).toBe(404);
+    await waitOnExecutionContext(ctx);
     expect(f.sent).toHaveLength(0);
   });
 
