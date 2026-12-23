@@ -9,11 +9,12 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../notifications/notification_bell.dart';
+import '../scan/scan_page.dart';
 import 'home_labels.dart';
 import 'home_models.dart';
 
 /// Top of the home page, two lines (D20): the logo, the date and the time-of-day greeting share
-/// the small first line on the left, with the notification bell and the account button pinned to the
+/// the small first line on the left, with the notification bell, the scan button and the account button pinned to the
 /// right end on phone and desktop alike — and the big "Today" title carries the one-line summary of the day
 /// beside it (left out when there is nothing to count), so what is open now reaches the first
 /// screen on a phone. Announced as the page title
@@ -28,6 +29,7 @@ class HomeHeader extends ConsumerWidget {
     final theme = Theme.of(context);
     final c = context.appColors;
     final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs);
+    final scan = ScanButton.shown(ref);
     final auth = ref.watch(authStateProvider);
     final name = auth is SignedIn ? auth.displayName : '';
     return Semantics(
@@ -56,11 +58,11 @@ class HomeHeader extends ConsumerWidget {
                 return width;
               }
 
-              // Logo, gaps, the dot, the bell and the account button are fixed; the date keeps its
+              // Logo, gaps, the dot, the bell, the scan button and the account button are fixed; the date keeps its
               // measured width and the greeting gets what is left, capped at 180 (left out when
               // that is next to nothing). A long name therefore truncates in the greeting alone — it
               // never squeezes the date or pushes the buttons, which the Spacer pins right.
-              final fixed = 22 + 8 + textWidth('·', dateStyle) + 8 + 12 + 2 + 2 * context.ui.minTarget;
+              final fixed = 22 + 8 + textWidth('·', dateStyle) + 8 + 12 + 2 + (scan ? 3 : 2) * context.ui.minTarget;
               final dateWidth = textWidth(dateText, dateStyle);
               final dateShown = dateWidth.clamp(0.0, (constraints.maxWidth - fixed).clamp(0.0, double.infinity));
               final room = constraints.maxWidth - fixed - dateShown - 12;
@@ -94,6 +96,7 @@ class HomeHeader extends ConsumerWidget {
                   const SizedBox(width: 12),
                   // The bell's unread dot is an overlay, so the line never moves when it comes or goes.
                   const NotificationBell(),
+                  const ScanButton(),
                   const AccountButton(compact: true),
                 ],
               );

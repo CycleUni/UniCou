@@ -13,6 +13,7 @@ import '../core/network/providers.dart';
 import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
 import '../core/realtime/live_controller.dart';
+import '../features/attendance/scan_camera.dart';
 import '../features/timetable/calendar_feed.dart';
 import 'demo_backend.dart';
 import 'demo_frame.dart';
@@ -38,6 +39,8 @@ Future<Widget> demoApp(
     overrides: [
       appConfigProvider.overrideWithValue(AppConfig.fromJson({...config! as Map<String, dynamic>, 'web_auth_mode': 'bearer'})),
       webAuthModeProvider.overrideWithValue('bearer'),
+      // There is no code to scan here, so no visitor is asked for their camera.
+      attendanceCameraProvider.overrideWithValue(AttendanceCamera.none),
       tokenStoreProvider.overrideWithValue(store),
       apiClientProvider.overrideWith(
         (ref) => ApiClient(

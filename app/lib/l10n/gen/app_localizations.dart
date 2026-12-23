@@ -2510,6 +2510,48 @@ abstract class AppLocalizations {
   /// **'這不是 UniCou 的點名 QR'**
   String get attScanNotCheckIn;
 
+  /// No description provided for @scanTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR code'**
+  String get scanTitle;
+
+  /// No description provided for @scanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'對準點名、加入課程或好友的 QR code，會自動開啟對應的頁面。'**
+  String get scanHint;
+
+  /// No description provided for @scanOpening.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在開啟相機。系統詢問時請允許使用相機。'**
+  String get scanOpening;
+
+  /// No description provided for @scanUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是 UniCou 的點名、加入課程或好友 QR code。'**
+  String get scanUnknown;
+
+  /// No description provided for @scanDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'未取得相機權限。請在系統或瀏覽器設定中允許使用相機後再試一次。'**
+  String get scanDenied;
+
+  /// No description provided for @scanBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'相機正由其他 App 或分頁使用。請關閉後再試一次。'**
+  String get scanBusy;
+
+  /// No description provided for @scanUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法使用相機。'**
+  String get scanUnavailable;
+
   /// No description provided for @attCameraLabel.
   ///
   /// In zh, this message translates to:
