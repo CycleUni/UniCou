@@ -20,7 +20,9 @@
 | 個資與資安 | §22.76 |
 | 請求、資料庫、Durable Object 用量 | §22.77 |
 | 自動重試上限、簽到頁自動開後鏡頭 | §22.78 |
-| 網頁外框顏色、App 更新、示範站 `/demo/` | §22.79 |
+| 網頁外框顏色、App 更新、示範站 `/demo/`（登出＝清除示範資料並重來） | §22.79 |
+| 投影畫面：正確答案標示在選項上方；連續改變視窗大小不再斷線；提示列不蓋住內容 | — |
+| 網頁啟動進度條會跑滿再淡出 | — |
 
 ### 部署順序與注意
 
@@ -29,6 +31,12 @@
 3. 自動部署會先用 Workers Builds 的建置變數 `DATABASE_URL` 跑 migration，再部署程式；合併前確認它指向 `unicou`（README「遷移連到哪個資料庫」）。
 4. **上線後不能退回舊版 Worker**：課堂作答在 Durable Object 裡的主鍵改了（§22.77），舊程式讀不了轉換後的資料。挑沒有課的時段部署，之後只往前修。
 5. 外部監測改查 `/api/v1/config`，不要每分鐘查 `/health`（資料庫會無法休眠）。
+
+### CI
+
+- PR 與 `main` 上的紅燈原因已處理：lint、語系檢查、後台相依套件漏洞（`admin/package.json` 的 `overrides`，等 `svgo` 更新後可拿掉）、gitleaks 誤報、整合測試改用 `AUTH_BACKEND=local`。
+- Golden 圖改成 Ubuntu 版，CI 不再需要 macOS 機器；本機用 `app/tool/goldens.sh` 比對，`--update` 重新產生（要 Docker）。
+- 同一台機器同時跑多份 API 測試會用完 Postgres 的 100 個連線，出現 `too many clients already`；這種失敗要單獨重跑再判斷。
 
 ### 等專案擁有者決定（這批）
 
