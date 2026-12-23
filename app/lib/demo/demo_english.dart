@@ -66,7 +66,7 @@ const _texts = {
   '歡迎修課！課程進行方式說明': 'Welcome! How this course works',
   '「STP」中的 T 指的是什麼？': 'What does the T in STP stand for?',
   '一件商品成本 {{c}} 元，若要有 40% 的毛利率，售價應訂多少元？': 'A product costs {{c}} dollars. What price gives a gross margin of 40%?',
-  '這週的課程內容，哪一部分你覺得最不清楚？': 'Which part of this week’s class is the least clear to you?',
+  '這週的課程內容，哪一部分你覺得最不清楚？': 'Which part of this week\'s class is the least clear to you?',
   '你最常在哪個平台看到品牌廣告？': 'Where do you see brand ads most often?',
   '目標市場選擇（Targeting）': 'Targeting',
   '市場測試（Testing）': 'Testing',

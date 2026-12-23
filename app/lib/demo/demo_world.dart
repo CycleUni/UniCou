@@ -306,7 +306,7 @@ class DemoWorld {
       archived: true,
       meetings: [_meeting('demo-m6', 2, 2, 3, t('商學大樓 B201', 'Business Bldg B201'))],
       students: 29,
-      description: t('去年開的課，已封存。', 'Last year’s course, archived.'),
+      description: t('去年開的課，已封存。', 'Last year\'s course, archived.'),
     );
     if (student) {
       for (final c in courses.values) {
@@ -530,7 +530,7 @@ class DemoWorld {
       '01a28be0-9b87-75f9-a53d-4e991870851b': _item(
         'demo-q3',
         'text',
-        t('這週的課程內容，哪一部分你覺得最不清楚？', 'Which part of this week’s class is the least clear to you?'),
+        t('這週的課程內容，哪一部分你覺得最不清楚？', 'Which part of this week\'s class is the least clear to you?'),
         const [],
       ),
       '01a28be0-9b75-732d-9801-a7347ec47f65': _item(
