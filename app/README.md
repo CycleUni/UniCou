@@ -1,6 +1,6 @@
 # UniCou App
 
-UniCou 的 Flutter 前端（iOS、Android、Web）。設計見 [`docs/02-SDD.md`](../docs/02-SDD.md) §16，任務見 [`docs/03-dev-plan.md`](../docs/03-dev-plan.md)（M*-F*）。
+UniCou 的 Flutter 前端（iOS、Android、Web、macOS、Windows）。設計見 [`docs/02-SDD.md`](../docs/02-SDD.md) §16，任務見 [`docs/03-dev-plan.md`](../docs/03-dev-plan.md)（M*-F*）。
 
 ## 狀態
 
@@ -71,6 +71,10 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 - 設 `UNICOU_STORE_BUILD=1`：Android 少了上傳金鑰或 `google-services.json` 會停止；iOS 的 Release 建置少了 `GoogleService-Info.plist` 也會停止（不會默默做出沒有推播的版本）。
 - iOS 加上 `BYPASS_PERMISSION_LOCATION_ALWAYS=1`：geolocator 不帶「永遠允許定位」的程式，否則 Apple 會因缺少對應說明退件（ITMS-90683）。這個變數只在命令列建置時生效，**不要直接在 Xcode 按 Archive**；腳本打包後會檢查 archive 裡沒有 `requestAlwaysAuthorization`，有的話請 `flutter clean` 後重跑。
 - Android 另外產生 R8 的 `build/app/outputs/mapping/release/mapping.txt`，請和 aab 一起上傳到 Play Console（App bundle explorer › Downloads），外掛的 Java／Kotlin 堆疊才看得懂。
+
+### 桌面 App（macOS、Windows）
+
+本機試跑 macOS：`flutter run -d macos --dart-define-from-file=build/dart-defines.json`（先 `dart run tool/defines.dart`），或不需要後端的示範資料 `flutter run -d macos -t lib/main_demo.dart`。Windows 由 GitHub Actions 的 `windows-app` 建置。正式建置、簽章與上架步驟見 [`docs/runbook-launch.md`](../docs/runbook-launch.md) §13，各平台支援的功能見 `docs/02-SDD.md` §22.83。
 
 ### 通行密鑰
 

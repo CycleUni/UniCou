@@ -2275,7 +2275,7 @@ sequenceDiagram
 
 ### 16.1 平台、建置與 Web 部署（A-05）
 
-- 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器）。桌面原生（macOS/Windows）不在範圍。
+- 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器），以及 macOS、Windows 桌面 App（§22.83）。Linux 桌面不在範圍。
 - Web 建置成整站 Worker 的 Static Assets（4.2）：`scripts/build-site.sh <env>` 呼叫 `tool/build_web.sh --mode root --env <env>`，再與管理後台合併到 `build/site`。
 - 環境以 `--dart-define-from-file=build/dart-defines.json`（`tool/defines.dart` 由 `api/wrangler.jsonc` 產生）注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
 
@@ -2952,7 +2952,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **設定**：每校一組，平台管理員在管理後台「校務系統串接」填寫（需最近登入），學校管理員唯讀。欄位：授權／Token／Userinfo 端點、JWKS、Issuer、Client ID／Secret（AES-GCM 密封存放，金鑰由 `SECRET_KEY` 以 HKDF 導出）、scope、學校 Email 網域、欄位對應（`sub`、`email`、`name`、學號、身分欄位與代表教師的值）。`POST /admin/sso/discover {url}` 讀 `.well-known/openid-configuration` 帶入端點。所有網址必須是 https。回呼網址固定為 `<站台>/api/v1/auth/sso/callback`，須登記在學校的登入系統。
 - **流程**：授權碼＋PKCE（S256），`state`、`nonce` 每次隨機，`sso_flows` 只存雜湊、10 分鐘、只能用一次（`UPDATE … WHERE consumed_at IS NULL … RETURNING`）。有 `id_token` 時以 JWKS 驗 RS256、`iss`、`aud`、`nonce`；只支援 OAuth 2.0 的學校改由 Userinfo 取得身分。
   - Web：`GET /auth/sso/{schoolId}/start?return_to=` 設 `__Host-uc_sso`（HttpOnly、Secure、Lax、600 秒）綁定瀏覽器，防登入 CSRF；回呼設定工作階段 cookie 後轉回 `return_to`（只接受站內路徑），失敗轉到 `/login?sso_error=<code>`。只在 cookie 模式且 App 與 API 同源時提供。
-  - App（iOS／Android）：以系統的驗證瀏覽器（ASWebAuthenticationSession／Custom Tabs，`flutter_web_auth_2`）開啟 `start?client=native&code_challenge=`，回呼轉到 `com.cycleuni.unicou:/sso?code=`（失敗為 `?sso_error=`），App 以 `POST /auth/sso/exchange {code, code_verifier}` 換取工作階段；交接碼 2 分鐘、只能用一次，且綁定 App 的 PKCE challenge。
+  - App（iOS／Android）：以系統的驗證瀏覽器（ASWebAuthenticationSession／Custom Tabs，`flutter_web_auth_2`）開啟 `start?client=native&code_challenge=`，回呼轉到 `com.cycleuni.unicou:/sso?code=`（失敗為 `?sso_error=`；macOS 相同，Windows 改為本機連接埠，見 §22.83），App 以 `POST /auth/sso/exchange {code, code_verifier}` 換取工作階段；交接碼 2 分鐘、只能用一次，且綁定 App 的 PKCE challenge。
 - **帳號對應**：先以 `(school, sub)` 找已連結的帳號；否則只在 Email 網域屬於學校設定的網域時以 Email 對應既有帳號並連結（管理員帳號一律不以 Email 連結，回 `auth.errSchoolEmailTaken`）；都沒有則建立帳號。登入時寫入學校與學號，身分欄位符合教師值時把學生帳號升為教師（不降級）。
 - **錯誤**：`auth.errSchoolSsoUnavailable`（未啟用）、`auth.errSchoolSsoFailed`、`auth.errSchoolSsoNoEmail`、`auth.errSchoolAccountMismatch`、`auth.errSchoolEmailTaken`、`auth.errSchoolHandoffInvalid`。
 - `GET /auth/sso/schools` 列出已啟用的學校（`id`、`name`、`button_label`），登入頁每校一個按鈕。
@@ -5604,3 +5604,46 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
+
+### 22.83 macOS 與 Windows 桌面 App（App 與 API；不需 migration）
+
+同一份 Flutter 程式多兩個 runner（`app/macos/`、`app/windows/`），Bundle ID 與 iOS 相同（`com.cycleuni.unicou`）。平台差異集中在 `PlatformCapabilities`（`isDesktop`、`webView`、`loopbackSignIn`）。
+
+| 功能 | macOS | Windows |
+|---|---|---|
+| 登入 | 系統瀏覽器開 CycleUni 頁面，以 `com.cycleuni.unicou:` 回到 App | 系統瀏覽器，回到 `http://127.0.0.1:<連接埠>/sso` |
+| 權杖存放 | 登入鑰匙圈（Keychain） | 以 DPAPI 加密、只有該 Windows 使用者能解開的檔案 |
+| 推播、上課提醒、鎖定畫面題目 | 無 | 無 |
+| 掃 QR code 點名 | 按按鈕才開相機 | 無（`mobile_scanner` 不支援），輸入代碼 |
+| 掃好友條碼、拍照上傳 | 無，用連結或選檔案 | 同左 |
+| GPS 點名 | 有（電腦的定位通常不準） | 同左 |
+| 說明與條款 | App 內頁面 | 開啟瀏覽器 |
+| 訂閱行事曆 | 系統行事曆（`webcal:`） | 先開 Google 日曆 |
+| 投影 | 保持螢幕開啟，F 鍵或按鈕全螢幕 | 同左 |
+| Safe Exam Browser | 以 `seb://` 開啟 SEB | 同左 |
+| 更新提示 | 有設定 `APP_STORE_URL` 才有按鈕 | 只有文字 |
+
+**登入**
+
+- 桌面沒有自己的 Apple／Google 登入（沒有對應的 OAuth 用戶端），Windows 也沒有 WebView 可跑 Turnstile，所以共用帳號時登入頁只有「到 CycleUni 登入」的按鈕，所有登入方式都在那個頁面。
+- `GET /auth/sso/account/start?code_challenge=[&port=][&method=]`：與學校登入同一套流程，但不指定學校，302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&prompt=login`。只在 `AUTH_BACKEND=uniauth` 提供，否則 `auth.errSchoolSsoUnavailable`。**UniAuth 登記的 redirect URI 不變**，仍是 `/api/v1/auth/sso/callback`。
+- `port`（1024–65535，`/{schoolId}/start?client=native` 也接受）：回呼改轉到 `http://127.0.0.1:<port>/sso`（RFC 8252 §7.3），成功與失敗都一樣。網址由伺服器組成，請求只能給連接埠，不能指定別的主機。連接埠由系統分配，只在登入進行中開啟、只綁 127.0.0.1，收到 `/sso` 的答案或 10 分鐘後關閉。
+- 交接碼綁定 App 的 PKCE challenge，別的程式攔到或塞入的代碼都換不到工作階段。
+- Windows 無法得知瀏覽器分頁被關掉，登入頁提供「取消」。
+- 需要重新確認身分時（`auth.errRecentSignInRequired`）：有密碼的帳號在對話框輸入密碼；只有 Apple／Google 的帳號說明沒有可用的方式，請使用者重新登入。
+- 沒有共用帳號時（`local`，本機開發）：macOS 有帳號密碼表單，Windows 顯示機器人驗證無法使用。
+- 桌面 App 上線前要先部署含這個端點的 API。
+
+**考試監控**：桌面沒有截圖與錄影偵測，也沒有防截圖。視窗失去焦點記為 `blur`（不列為可疑），最小化記為離開（macOS 還包括視窗被完全遮住），考前告知只列出實際會記錄的項目。事件的 `client` 是 `other`、`os` 是 `macos`／`windows`，名單與匯出顯示「macOS App」「Windows App」。要防護的考試請用 SEB。
+
+**視窗**：最小 360×560，預設 1200×800，不超過螢幕；macOS 記住上次的位置與大小。隱藏或最小化的視窗維持即時連線。
+
+**macOS**：App Sandbox，權限只有對外連線、使用者選取的檔案、相機、定位；Debug 另有 JIT 與本機伺服器。鑰匙圈用登入鑰匙圈而不是 data protection keychain，因為後者需要 provisioning profile；改用要先有正式簽章，既有登入會失效一次。
+
+**限制**
+
+- Windows 的程式只在 CI 編譯（`.github/workflows/windows-app.yml`：runner 或外掛變動時，或手動執行），還沒有在實機跑過。
+- 桌面選取的 HEIC 照片會原檔上傳（手機會轉成 JPEG），裡面的拍攝位置不會移除。
+- 上傳與簽章步驟：`docs/runbook-launch.md` §13。
+
+**測試**：`app/test/desktop/`、`app/test/shared/projector/projector_platform_test.dart`、`app/test/features/exam/exam_monitor_test.dart`、`api/test/routes/schoolRegistry.test.ts`、`api/test/routes/auth.schoolSso.test.ts`。

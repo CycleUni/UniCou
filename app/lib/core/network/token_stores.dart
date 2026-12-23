@@ -104,8 +104,8 @@ class FlutterSecureKeyValue implements SecureKeyValue {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Native apps (SDD §6.1): access and refresh in Keychain / Keystore (Windows: a file encrypted
-/// with a key in the Credential Manager). The access token is kept too, so opening the
+/// Native apps (SDD §6.1): access and refresh in Keychain / Keystore (Windows: a file only
+/// this Windows user can decrypt, DPAPI). The access token is kept too, so opening the
 /// App within its hour (ACCESS_TTL_NATIVE) goes straight to the API instead of refreshing first; an expired one is
 /// dropped on load. The server still checks the account and this device's session on every request.
 class NativeTokenStore implements TokenStore {
