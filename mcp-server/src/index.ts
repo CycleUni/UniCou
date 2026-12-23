@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
-import { MCP_KINDS } from '../../api/src/mcp/contract';
-import { decideConsent, finishSignIn, flow, showConsent } from './authorize';
+import { decideConsent, finishSignIn, flow, startSignIn } from './authorize';
 import type { Env } from './env';
 import { originRefused } from './mcp';
 import { oauth } from './oauth';
@@ -28,19 +27,30 @@ app.use(async (c, next) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
 });
 
+// RESOURCE_URL shares its origin with the App. Only the MCP server answers there, whatever routes are added later.
+app.use(async (c, next) => {
+  const { origin, pathname } = new URL(c.req.url);
+  if (origin === c.env.PUBLIC_ORIGIN || pathname === '/mcp' || pathname === '/.well-known/oauth-protected-resource/mcp') return next();
+  return c.json({ error: 'not_found' }, 404);
+});
+
 app.get('/', (c) => c.redirect(c.env.GUIDE_URL, 302));
 app.get('/health', (c) => c.json({ ok: true }));
 app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
 
-app.get('/authorize', (c) => flow(c.req.raw, c.env, showConsent));
+app.get('/authorize', (c) => flow(c.req.raw, c.env, startSignIn));
 app.post('/authorize', (c) => flow(c.req.raw, c.env, decideConsent));
 app.get('/callback', (c) => flow(c.req.raw, c.env, finishSignIn));
 
-for (const kind of MCP_KINDS) {
-  const serve = (request: Request, env: Env, ctx: ExecutionContext) => oauth(env).resourceServers[kind].fetch(request, env, ctx);
-  app.all(`/${kind}`, (c) => originRefused(c.req.raw) ?? serve(c.req.raw, c.env, c.executionCtx as ExecutionContext));
-  app.all(`/.well-known/oauth-protected-resource/${kind}`, (c) => serve(c.req.raw, c.env, c.executionCtx as ExecutionContext));
-}
+const serve = (request: Request, env: Env, ctx: ExecutionContext) => oauth(env).resourceServer.fetch(request, env, ctx);
+app.all('/mcp', (c) => {
+  // Someone who pastes the address into a browser wants to know what it is.
+  if (c.req.method === 'GET' && !c.req.header('Authorization') && c.req.header('Accept')?.includes('text/html')) {
+    return c.redirect(c.env.GUIDE_URL, 302);
+  }
+  return originRefused(c.req.raw) ?? serve(c.req.raw, c.env, c.executionCtx as ExecutionContext);
+});
+app.all('/.well-known/oauth-protected-resource/mcp', (c) => serve(c.req.raw, c.env, c.executionCtx as ExecutionContext));
 
 // Everything else is the authorization server's: discovery, tokens, revocation, registration when it is on, and 404.
 app.use('/oauth/*', async (c, next) => {

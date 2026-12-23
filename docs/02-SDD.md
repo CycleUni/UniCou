@@ -390,7 +390,8 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
-| `mcp` | `unicou/v1/jwt/mcp` | 30 天；管理員 8 小時 | MCP 連線的 ticket（22.80） |
+| `mcp` | `unicou/v1/jwt/mcp` | 30 天；含管理權限 8 小時 | MCP 連線的 ticket（22.80） |
+| `mcp_identity` | `unicou/v1/jwt/mcp_identity` | 15 分鐘 | 連接 MCP 時已登入、尚未同意（22.80） |
 | （非 JWT）點名碼 | `unicou/v1/attend-code` | 10 秒時間窗（換碼後 5 秒寬限、提前 1 秒） | 動態點名碼（A-04） |
 | （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
@@ -5579,12 +5580,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - **入口**：`McpGateway`（`src/index.ts` 匯出的 `WorkerEntrypoint`），只能由 Worker `unicou-mcp` 以 Service Binding 呼叫；介面在 `contract.ts`。預期內的拒絕回代碼，不丟例外；其餘錯誤照常記錄並回 `unavailable`。
 - **開關**：Worker var `MCP_ENABLED`，只有 `"1"` 是開，且需要 `AUTH_BACKEND="uniauth"`。關閉時既有連線下一個請求就失效。
-- **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，管理員不能續期。
-- **呼叫**：每次簽一張 60 秒的 access token（多一個 `mcp` claim），對 app 自己送請求。白名單由閘道與 `authenticate()` 各判斷一次；`requireCourseRole` 另外要求課程身分符合端點（`teacher`：`owner`／`ta`；`student`：`student`）。
+- **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，含管理權限的不能續期。
+- **兩步開通**：`signIn` 換 CycleUni 的 code，回傳帳號目前的身分種類與 `mcp_identity`；使用者同意後 `open` 重查帳號與身分才發 ticket。
+- **呼叫**：每次簽一張 60 秒的 access token（多一個 `mcp` claim），對 app 自己送請求。白名單由閘道與 `authenticate()` 各判斷一次；`requireCourseRole` 再依這門課的身分只算那一組 scope（`owner`／`ta`：`teacher:*`；`student`：`student:*`），所以一個連線可以同時用在教的課與修的課。
 - **查詢參數**：`open`（課程頁附的即時頻道 ticket）、`friends`（好友名單）與 `show_email`（使用者清單的 Email，22.76）一律拒絕，因為會讓白名單內的讀取多給清單以外的東西。
 - **寫入**：題目與作業強制 `draft`；考卷與互評不能建立。
-- **管理員通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：連線時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
-- **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（端點、scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP/<端點>`。
+- **管理權限與通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：同意任何 `admin:*` 時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
+- **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP`。
 
 **測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`api/test/mcp/gateway.test.ts`。
 

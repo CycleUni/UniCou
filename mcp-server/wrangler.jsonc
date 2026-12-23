@@ -11,19 +11,27 @@
   // global_fetch_strictly_public: the OAuth library fetches client metadata documents from addresses the client names (CIMD). The
   // flag keeps such a fetch on the public Internet; without it the library switches CIMD off.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  // Only mcp.unicou.app: tokens are bound to that origin, and *.workers.dev would skip the zone's WAF rules.
+  // unicou.app/mcp is the address people use; the sign-in and consent pages stay on an origin of their own. A route runs before the
+  // `unicou` Worker's custom domain. Exact paths, no wildcard: everything else on unicou.app is the App's. Not *.workers.dev: that
+  // would skip the zone's WAF rules.
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "mcp.unicou.app", "custom_domain": true }],
-  // Without `host`, wrangler dev rewrites requests to the route's host, and the OAuth resources would not match. 8787 is the API's.
+  "routes": [
+    { "pattern": "mcp.unicou.app", "custom_domain": true },
+    { "pattern": "unicou.app/mcp", "zone_name": "unicou.app" },
+    { "pattern": "unicou.app/.well-known/oauth-protected-resource/mcp", "zone_name": "unicou.app" },
+  ],
+  // Without `host`, wrangler dev rewrites requests to the route's host, and the OAuth resource would not match. 8787 is the API's.
   "dev": { "port": 8788, "host": "localhost:8788" },
   "vars": {
-    // The OAuth issuer, and the base of the three resources (/student, /teacher, /admin). No trailing slash.
+    // The OAuth issuer, with the sign-in and consent pages. No trailing slash.
     "PUBLIC_ORIGIN": "https://mcp.unicou.app",
+    // The MCP server itself, for every role. Tokens are bound to exactly this address; it must match the routes above.
+    "RESOURCE_URL": "https://unicou.app/mcp",
     // Where people sign in (UniAuth). The client's redirect URIs must include <PUBLIC_ORIGIN>/callback.
     "ACCOUNT_AUTHORIZE_URL": "https://cycleuni.com/account/authorize",
     "UNIAUTH_CLIENT_ID": "unicou",
-    // GET / goes here.
+    // GET / goes here, and a browser that opens RESOURCE_URL.
     "GUIDE_URL": "https://unicou.app/about/guide/mcp",
     // "1" opens dynamic client registration: anonymous writes to the store, deprecated in MCP 2026-07-28 (docs/11 §6).
     "DCR_ENABLED": "0",

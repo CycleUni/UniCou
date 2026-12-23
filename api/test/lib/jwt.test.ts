@@ -16,6 +16,7 @@ describe('HKDF-typed JWT (SDD §6.3)', () => {
       'unicou/v1/jwt/merge',
       'unicou/v1/jwt/rebind',
       'unicou/v1/jwt/mcp',
+      'unicou/v1/jwt/mcp_identity',
     ]);
   });
 

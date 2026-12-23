@@ -4,11 +4,11 @@
  * share one definition. Keep it free of imports: it is bundled into both Workers.
  */
 
-/** One MCP server per audience, each an OAuth resource of its own. */
+/** What someone may be to UniCou. One connection can hold several; in a course only the role held there counts (scope.ts). */
 export const MCP_KINDS = ['student', 'teacher', 'admin'] as const;
 export type McpKind = (typeof MCP_KINDS)[number];
 
-/** Every scope, by server. The first one of each is what any access needs; the others are asked for on the consent page. */
+/** Every scope, by role. The first one of each comes with any other of that role. */
 export const MCP_SCOPES = {
   student: ['student:read', 'student:records', 'student:plan'],
   teacher: ['teacher:read', 'teacher:students', 'teacher:draft', 'teacher:announce'],
@@ -16,19 +16,28 @@ export const MCP_SCOPES = {
 } as const satisfies Record<McpKind, readonly string[]>;
 export type McpScope = (typeof MCP_SCOPES)[McpKind][number];
 
-/** How long a connection lasts before the person signs in again (seconds). An admin's is never renewed. */
-export const MCP_GRANT_TTL: Record<McpKind, number> = { student: 30 * 86_400, teacher: 30 * 86_400, admin: 8 * 3600 };
+export const MCP_ALL_SCOPES: readonly McpScope[] = MCP_KINDS.flatMap((kind) => [...MCP_SCOPES[kind]]);
+
+/** The role a scope belongs to. */
+export const kindOfScope = (scope: McpScope): McpKind => scope.slice(0, scope.indexOf(':')) as McpKind;
+/** Whether these scopes reach the admin API. Such a connection is short, never renewed, and opened by a sign-in of its own. */
+export const hasAdminScope = (scopes: readonly McpScope[]): boolean => scopes.some((scope) => kindOfScope(scope) === 'admin');
+
+/** How long a connection lasts before the person signs in again (seconds). */
+export const MCP_GRANT_TTL = 30 * 86_400;
+/** The same with any admin scope. */
+export const MCP_ADMIN_GRANT_TTL = 8 * 3600;
 
 export type McpErrorCode =
   /** MCP is switched off (MCP_ENABLED), or accounts are not UniAuth's. */
   | 'disabled'
-  /** The one-time code is wrong, used or expired. */
+  /** The one-time code or the sign-in made from it is wrong, used or expired. */
   | 'invalid_code'
-  /** The account may not use this server (not an administrator; teaches no course). */
+  /** The account does not have the role of a scope that was asked for. */
   | 'role_not_allowed'
   /** The terms still have to be accepted in UniCou. */
   | 'terms_required'
-  /** An administrator who did not sign in with a passkey while one is required. */
+  /** Admin scopes without a passkey sign-in while one is required. */
   | 'passkey_required'
   /** Banned, deactivated or deleted. */
   | 'account_disabled'
@@ -41,11 +50,25 @@ export type McpErrorCode =
 
 export type McpResult<T> = { ok: true; data: T } | { ok: false; code: McpErrorCode };
 
-export interface McpRedeemInput {
+export interface McpSignInInput {
   code: string;
   codeVerifier: string;
   redirectUri: string;
-  kind: McpKind;
+}
+
+/** Who signed in, before anything was agreed to. It opens nothing by itself. */
+export interface McpIdentity {
+  /** Opaque and signed by the API, good for some minutes: what open() takes. */
+  identity: string;
+  userId: string;
+  displayName: string;
+  locale: 'zh-TW' | 'en';
+  /** The roles this account has now: what the consent page offers. */
+  kinds: McpKind[];
+}
+
+export interface McpOpenInput {
+  identity: string;
   /** The scopes the person approved. */
   scopes: string[];
   /** The MCP client's name, for the audit log. */
@@ -55,7 +78,7 @@ export interface McpRedeemInput {
 
 export interface McpConnection {
   /**
-   * Opaque to the MCP server and signed by the API: who, which server, which scopes, until when. The MCP server cannot make one or
+   * Opaque to the MCP server and signed by the API: who, which scopes, until when. The MCP server cannot make one or
    * change one, so it can only ever act for people who approved it.
    */
   ticket: string;
@@ -89,11 +112,13 @@ export interface McpCallOutput {
 /** The RPC surface of the `McpGateway` entrypoint. */
 export interface McpGatewayRpc {
   settings(): Promise<{ enabled: boolean; adminPasskeyRequired: boolean }>;
-  /** Redeem the code CycleUni sent the browser back with, and open a connection. */
-  redeem(input: McpRedeemInput): Promise<McpResult<McpConnection>>;
+  /** Redeem the code CycleUni sent the browser back with: who it is, and what they may be asked to approve. */
+  signIn(input: McpSignInInput): Promise<McpResult<McpIdentity>>;
+  /** Open a connection for someone who signed in and approved. The account and its roles are judged again. */
+  open(input: McpOpenInput): Promise<McpResult<McpConnection>>;
   /** Is the connection still good? Asked on every MCP request, so a ban or "sign out everywhere" ends it at once. */
   check(ticket: string): Promise<McpResult<{ userId: string }>>;
-  /** At each OAuth refresh: ask UniAuth again. Same expiry; always refused for an admin's. */
+  /** At each OAuth refresh: ask UniAuth again. Same expiry; always refused with an admin scope. */
   renew(ticket: string): Promise<McpResult<McpConnection>>;
   call(ticket: string, input: McpCallInput): Promise<McpResult<McpCallOutput>>;
 }

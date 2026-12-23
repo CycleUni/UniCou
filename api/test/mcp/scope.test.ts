@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { MCP_KINDS, MCP_SCOPES, type McpScope } from '../../src/mcp/contract';
-import { MCP_ALLOWED, mcpBody, mcpCourseRoleAllowed, mcpOfClaim, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from '../../src/mcp/scope';
+import { MCP_ALLOWED, mcpBody, mcpCourseAllows, mcpOfClaim, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from '../../src/mcp/scope';
 
 const ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const ALL: McpScope[] = MCP_KINDS.flatMap((k) => [...MCP_SCOPES[k]]);
@@ -153,32 +153,29 @@ describe('the allowlist', () => {
 });
 
 describe('scopes and the claim', () => {
-  it('a server only has its own scopes', () => {
-    expect(mcpScopesOf('student', ['student:read', 'student:read'])).toEqual(['student:read']);
-    expect(mcpScopesOf('student', ['student:read', 'teacher:read'])).toBeNull();
-    expect(mcpScopesOf('student', [])).toBeNull();
+  it('only scopes we know, each once', () => {
+    expect(mcpScopesOf(['student:read', 'student:read'])).toEqual(['student:read']);
+    expect(mcpScopesOf(['student:read', 'teacher:read'])).toEqual(['student:read', 'teacher:read']);
+    expect(mcpScopesOf(['student:read', 'offline_access'])).toBeNull();
+    expect(mcpScopesOf([])).toBeNull();
   });
 
   it('a claim that is not one we write is no access', () => {
-    expect(mcpOfClaim({ kind: 'teacher', scopes: ['teacher:read'] })).toEqual({ kind: 'teacher', scopes: ['teacher:read'] });
-    for (const bad of [
-      null,
-      true,
-      'teacher',
-      {},
-      { kind: 'teacher' },
-      { kind: 'teacher', scopes: ['admin:read'] },
-      { kind: 'x', scopes: [] },
-    ]) {
+    expect(mcpOfClaim({ scopes: ['teacher:read'] })).toEqual({ scopes: ['teacher:read'] });
+    for (const bad of [null, true, 'teacher:read', {}, { scopes: 'teacher:read' }, { scopes: ['root'] }, { scopes: [] }]) {
       expect(mcpOfClaim(bad)).toBeNull();
     }
   });
 
-  it('the role each server is for', () => {
+  it('in a course only the scopes of the role held there count', () => {
     const roles = ['owner', 'ta', 'student'] as const;
-    expect(roles.map((r) => mcpCourseRoleAllowed('teacher', r))).toEqual([true, true, false]);
-    expect(roles.map((r) => mcpCourseRoleAllowed('student', r))).toEqual([false, false, true]);
-    expect(roles.map((r) => mcpCourseRoleAllowed('admin', r))).toEqual([false, false, false]);
+    const allowed = (scopes: McpScope[], path: string) => roles.map((r) => mcpCourseAllows({ scopes }, r, 'GET', fill(path)));
+    expect(allowed(ALL, '/activities/{id}')).toEqual([true, true, false]);
+    expect(allowed(ALL, '/courses/{id}/me/grade')).toEqual([false, false, true]);
+    expect(allowed(ALL, '/courses/{id}/assignments')).toEqual([true, true, true]);
+    expect(allowed(['teacher:read'], '/courses/{id}/assignments')).toEqual([true, true, false]);
+    expect(allowed(['student:read'], '/courses/{id}/assignments')).toEqual([false, false, true]);
+    expect(allowed(['admin:read'], '/courses/{id}')).toEqual([false, false, false]);
   });
 });
 
