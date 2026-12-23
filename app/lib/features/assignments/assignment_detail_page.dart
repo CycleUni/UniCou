@@ -278,6 +278,8 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
       if (prev != null && next != prev) spreadChanged('${widget.courseId}/submissions/${a.id}', () => mounted ? _rows.reload() : null);
     });
     listenCourseChanged(ref, widget.courseId, 'submissions', _rows.reload, active: () => mounted);
+    // Students who joined (or left) the course appear (disappear) in the list without a blank in between (SDD 9.4.4).
+    listenCourseChanged(ref, widget.courseId, 'roster', () => _rows.refresh((r) => r.userId), active: () => mounted);
     return UPage(
       automaticallyImplyLeading: !widget.embedded,
       title: Text(l10n.hwSubmissions),

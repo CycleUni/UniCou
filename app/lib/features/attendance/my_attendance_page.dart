@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -39,6 +40,8 @@ class MyAttendancePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(myAttendanceProvider(courseId));
+    // A teacher changed one of my records (the server sends it to me only): read my history once.
+    listenCourseChanged(ref, courseId, 'attendance', () => ref.invalidate(myAttendanceProvider(courseId)));
     void retry() => ref.invalidate(myAttendanceProvider(courseId));
     return UPage(
       title: Text(l10n.myAttendance),

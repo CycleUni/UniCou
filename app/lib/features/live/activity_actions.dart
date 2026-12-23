@@ -7,6 +7,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -220,6 +221,10 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // The export finished (the server tells its requester): read once; the slow timer is only the safety net for a lost hint.
+    listenCourseChanged(ref, widget.courseId, 'exports', () {
+      if (_job?.isPending ?? false) _refresh();
+    }, active: () => mounted);
     final l10n = AppLocalizations.of(context);
     final job = _job;
     final ready = job != null && job.status == 'done';

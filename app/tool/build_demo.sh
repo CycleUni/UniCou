@@ -23,6 +23,8 @@ flutter build web --release --wasm --no-web-resources-cdn --base-href "$BASE" \
 find "$OUT/canvaskit" \( -name '*.js.symbols' -o -name 'wimp.*' \) -delete
 rm -rf "$OUT/canvaskit/webparagraph" "$OUT/flutter.js" "$OUT/flutter.js.map" "$OUT/.last_build_id"
 sed -i.bak '/^\/\/# sourceMappingURL=flutter\.js\.map$/d' "$OUT/flutter_bootstrap.js"
+# The fonts the first frame does not need load after it, as in tool/build_web.sh.
+dart run tool/split_font_manifest.dart "$OUT/assets"
 # The real App's extras the demo never uses.
 rm -rf "$OUT/firebase" "$OUT/sw.js" "$OUT/sw-register.js" "$OUT/analytics.js" "$OUT/manifest.json" \
   "$OUT/slides_pdf.mjs" "$OUT/flutter_service_worker.js" "$OUT/robots.txt" "$OUT"/*.bak

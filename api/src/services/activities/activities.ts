@@ -4,6 +4,7 @@
  * Statuses from `open` on belong to the CourseLive DO.
  */
 import { imageRetentionJson } from './imageRetention';
+import { notifyExamRow } from '../exams/liveExams';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
@@ -37,7 +38,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
-import { liveStub, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import {
   SINGLE_ITEM_KINDS,
   type CreateActivityInput,
@@ -390,6 +391,7 @@ export function toActivityJson(
           show_names: r.show_names === 1,
           rev: r.rev,
           response_count: r.response_count,
+          submission_count: r.submission_count,
           close_reason: r.close_reason,
           scheduled_open_at: r.scheduled_open_at ?? null,
           scheduled_close_at: r.scheduled_close_at ?? null,
@@ -798,6 +800,9 @@ export async function createActivity(
     ...(input.kind === 'peer' && input.peer ? [peerCriteriaInsert(db, id, input.peer)] : []),
     auditInsert(db, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
+  await notifyExamRow(env, { course_id: courseId, id, kind: input.kind, status: input.status });
+  // Co-staff with the activity list or the question bank open re-read (exams are the exam screens' own scope).
+  if (input.kind !== 'exam') await notifyCourseChanged(env, courseId, { scope: 'activities', audience: 'staff', id });
   return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
 }
 
@@ -896,6 +901,7 @@ export async function listActivities(
       ...(view.staff
         ? {
             response_count: r.response_count,
+            submission_count: r.submission_count,
             rev: r.rev,
             scheduled_open_at: r.scheduled_open_at,
             scheduled_close_at: r.scheduled_close_at,
@@ -1111,7 +1117,10 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  return toActivityJson(await loadActivity(env, id), 'staff', {
+  const fresh = await loadActivity(env, id);
+  await notifyExamRow(env, fresh.row, r.status);
+  if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
+  return toActivityJson(fresh, 'staff', {
     locale: viewerId === undefined ? 'zh-TW' : await localeOf(env, viewerId),
   });
 }
@@ -1192,6 +1201,9 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
   const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
   if (r.status === 'closed') await runBatch(db, [del, bumpStatsRev(db, r.course_id), log]);
   else await runBatch(db, [del, log]);
+  await notifyExamRow(env, r);
+  if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
+  if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
 }
 
 export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {

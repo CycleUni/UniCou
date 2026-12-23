@@ -3,6 +3,7 @@
 #   app      format, analyze, tests, error-code translations, l10n and API contract checks (golden images in a job of their own)
 #   integration  flutter integration_test against a local API (not required yet)
 #   admin    astro check + vitest + build
+#   mcp      the MCP server Worker: lint, typecheck, format, tests, deploy dry run
 #   secrets  gitleaks over the full git history (no secrets needed)
 #   bundle   builds the whole site (Flutter + Astro) and checks the Worker deploys (dry run)
 name: ci
@@ -192,6 +193,25 @@ jobs:
       # astro check + the vitest suite (jsdom: api client, UI helpers, i18n catalog, CSP checks) + build
       - run: npm run check
       - run: npm audit --omit=dev --audit-level=high
+
+  # The MCP server (docs/11-mcp-server.md): its own Worker, which shares only api/src/mcp/contract.ts with the API.
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npx wrangler deploy --dry-run --outdir dist
 
   # The Worker serves the App and Admin builds as Static Assets; check the whole thing deploys.
   bundle:

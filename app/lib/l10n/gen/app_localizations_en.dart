@@ -3251,6 +3251,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get rosterLiveStale => 'The roster changed. Select to reload';
+
+  @override
+  String rosterLiveAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new members', one: '1 new member');
+    return '$_temp0';
+  }
+
+  @override
+  String rosterLiveRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count members left', one: '1 member left');
+    return '$_temp0';
+  }
+
+  @override
+  String get rosterLiveChanged => 'The roster was updated';
+
+  @override
   String get hwFilesStale => 'Submitted again. Reload to get the files';
 
   @override
@@ -4190,6 +4208,39 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String gradingSynced(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Synced $n grades from another grader',
+      one: 'Synced 1 grade from another grader',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gradingTheirs(String score) {
+    return 'Someone just graded this $score. Your edit is not saved yet.';
+  }
+
+  @override
+  String get gradingTheirsCleared => 'not graded';
+
+  @override
+  String get gradingTheirsUse => 'Use their score';
+
+  @override
+  String gradingTheirsAnnounce(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Another grader changed $n scores you are editing; your edits are kept',
+      one: 'Another grader changed 1 score you are editing; your edit is kept',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get gradingNothing => 'This exam has no open-answer items to grade';
 
   @override
@@ -4757,6 +4808,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingsSaved => 'Meeting times saved';
+
+  @override
+  String get meetingsStale => 'Someone else updated the meeting times. Saving now would overwrite their changes.';
+
+  @override
+  String get meetingsStaleReload => 'Load the latest and drop my changes';
+
+  @override
+  String get liveListUpdated => 'The list was updated';
 
   @override
   String get meetingWeekday => 'Day';

@@ -390,6 +390,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
+| `mcp` | `unicou/v1/jwt/mcp` | 30 天；管理員 8 小時 | MCP 連線的 ticket（22.80） |
 | （非 JWT）點名碼 | `unicou/v1/attend-code` | 10 秒時間窗（換碼後 5 秒寬限、提前 1 秒） | 動態點名碼（A-04） |
 | （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
@@ -1413,6 +1414,92 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 
 **成本（1,000 人課程）**：每次寫入 1 次 `contentEvent` RPC（作業建立／編輯／刪除、繳交、打分、公布成績各 1 次，繳交與打分在 `submit`／`grade` 之間不額外呼叫）。1,000 人在截止前繳交：RPC 仍是 1,000 次（每次寫入一次，與以前沒有廣播時的 `PUT` 成本無關），但老師端看到的訊息被合併成每 1.5 秒約 1 則（一個窗口最多 50 列）；學生端 0 則。公布成績：1 次 RPC，約 1,000 位學生的列表各重讀 1 次（錯開 0–2 秒，約 500 次／秒的尖峰，只有正開著作業列表的學生才讀）。打分：1 次 RPC，只有已公布成績時該學生才有 1 次重讀。沒有新增儲存、alarm、輪詢。
 
+### 9.4.4 名單與分組（batch B：`course.changed` 的 `roster`、`groups`）
+
+名單、加退選、教師與助教、分組這幾個畫面原本要手動重新整理。它們不用新的事件型別：寫入 commit 之後只送 9.4.3 的 `course.changed` 提示，畫面自己重讀。**不就地修補單一成員**：名單列帶學號與 Email（只能給老師），而且每位觀看者看到的欄位不同，提示加重讀比另開一個老師專用的列事件簡單，也不會有兩條路徑對不上；一次重讀的成本由下面的節流壓住。
+
+| 範圍 | 受眾 | 何時送 |
+|---|---|---|
+| `roster` | 老師與助教（`staff`） | 名單的任何寫入：自行加入（`joinByCode`）、加入／退選／自行退出、匯入、學校同步、換座位、改學號（含老師確認／清除）、試聽生標記、凍結／解凍、續期邀請、新增／移除助教與教師（含管理員指派） |
+| `roster` | `user:<id>`（被影響的那個成員自己） | 該成員被退選、自行退出、被移出教職員、試聽生標記或學號被改。學生收到後重讀 `GET /courses/{cid}`；已被移出就得到 403／404，課程頁顯示與第一次載入被拒絕時相同的錯誤頁（有返回鍵），不另做跳轉 |
+| `groups` | `both`（老師與學生） | 建立／改名／排序／成員變動／刪除／全部解散／自動分組；匯入與退選也會動到分組，所以同一次寫入再送一個 `groups` |
+
+- **一次寫入一次 DO 呼叫**：`notifyRosterChanged(env, cid, { groups?, users?, kick? })`（`liveClient.ts`）一次 `rosterChanged` RPC 帶齊所有提示（每個範圍一批，窗口是每範圍一個，所以不同範圍不放進同一次 `contentEvent`）與要關閉的連線。匯入 N 人是一次，不是 N 次。
+- **被移出的成員**：先收到自己的 `roster` 提示，再以 4003 關閉其連線。以前退選不關連線，被退選的學生在 ticket 有效期間仍會收到學生廣播；現在 `markRemoved`、學校同步的移除、`removeTa`、`removeTeacher` 都在同一次呼叫裡關閉。一次移除超過 `LIVE_ROSTER_USER_HINT_MAX`（50）人時只關連線、不逐人送提示。
+- **舊版 App**：`roster.changed`（只給老師）仍然送，但只在沒有 `roster` 窗口開著時送（一波加入只存一筆事件，不是每次一筆）；舊 App 只在課程框架用它，一波加入之後的尾端不再補送。
+- **App 端**：名單頁（`roster_page.dart`）用 `listenCourseChanged('roster')`，再經 `LiveThrottle`（`live_throttle.dart`）：第一個提示立刻讀，之後每 `rosterLiveMinGap`（2 秒；伺服端同名參考 `LIVE_ROSTER_MIN_GAP_MS`）至多再讀一次，所以 200 人一分鐘內加入，每個老師的畫面約 30 次讀取以內、而且 DO 只送頭尾兩個框架。讀取用 `PagedController.refresh`：讀到目前已載入的列數再一次換上，不出現骨架、捲動位置不變，回傳新增與減少的人數，以 live region 念出「N 位新成員」／「N 位成員已離開」。
+- **不在手指下動列**：下列情況不讀，改在列表上方出現「名單有更新，點此重新載入」晶片（`NewContentChip`，live region），點了才讀：座位調整模式、有對話框或另一頁開著（加入、退選確認、學號處理、重複帳號、匯入、加退選、管理助教）、列表已捲離頂端。對話框關閉後補讀一次。
+- **其他畫面**：加退選頁（讀凍結狀態、差異、學生、退選者；對話框開著與自己的動作進行中不讀）、教師與助教頁、分組頁（`groups` 與 `roster` 都重讀：學生退選會一併退出分組）、學生的「我的組別」對話框（`groups`）、作業的繳交列表（`roster`：新加入的學生出現；以 `refresh` 讀，不閃空白）、課程框架（學生收到自己的 `roster` 就重讀課程；老師只在課程還沒有學生時重讀，為了「邀請學生」橫幅）。
+- **成本（200 人一分鐘內加入）**：200 次 `rosterChanged` RPC（每次寫入一次，與以前相同）；DO 對老師的 socket 只送 2 個 `course.changed roster`（頭一個與一個尾端）與 1 筆 `roster.changed`；每個開著名單頁的老師約 30 次重讀（每 2 秒一次，外加 0–2 秒隨機）。學生的 socket 沒有任何框架。沒有新增儲存、alarm、輪詢。
+- **沒有接上**：帳號層級的寫入（帳號刪除、帳號合併／連結、過期邀請的清除、保留期限到期後清除學號的排程）改了名單但沒有課程 ID 可通知，畫面在下次讀取或重連時才會更新。
+
+
+
+### 9.4.5 Exams and grades (batch C)
+
+考試批改、統計、更正、考試列表與成績表是「需要手動重新整理」的畫面。這一節把它們接上 9.4.3 的 `course.changed`，另加**一個**小型內容事件給共同批改的老師。沒有新連線、新 Durable Object、alarm 或儲存寫入。
+
+**Durable Object 的兩條限制（寫入端必須遵守）**
+1. `sendContent` 對同一個 socket 在**一次呼叫**裡，同一種 type 只送一次：同一受眾若在一個 `notifyContent` 裡放兩個 `course.changed`（例如 `exam_grading` 與 `grades`），第二個會被靜默丟掉。所以**一次寫入對一個受眾至多一個 `course.changed`**；不同受眾（老師 `staff`、學生 `students`、`user:<id>`）各自一個沒有問題；內容事件加提示也沒有問題（type 不同）。有測試鎖住（`api/test/do/examChanged.test.ts`）。
+2. 合併窗口只看呼叫的 type 與第一個 target 的 scope，窗口內以受眾為鍵：同一窗口裡不要把兩個意思不同的提示塞給同一受眾。
+
+| 事件 | 受眾 | 內容 |
+|---|---|---|
+| `grade.changed`（內容事件） | 只有老師 | `{course_id, id（考卷）, op: grade, updated_at, author_id, rows: [{response_id, item_id, user_id, score, graded_by, graded_at, grade_rev, total_score}]}`：與 `GET /activities/{aid}/responses` 的批改欄位相同，**沒有作答內容**。每次 `PATCH /responses/{rid}/grade` 成功後送一個。 |
+| `course.changed exam_grading` `id=考卷` | 老師 | 整批批改（`grades:bulk`，只在至少一列套用時）、改文字題答案、成績更正之後。一次呼叫、不論幾列，一個提示。 |
+| `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，學生收 `grades`、老師收 `exams`。 |
+| `course.changed exams` `id=考卷` | 老師；學生（考卷是開放中、結算中或已結束時） | 建立、編輯、排程、取消排程、刪除、複製考卷。草稿與「待命」只給老師；刪除、取消公開會送給刪除前看得到它的學生。學生自己的延長／補考視窗沿用既有的 `exam.window`（不另送提示）。 |
+| `course.changed grades` | 老師與學生 | 儲存成績設定（權重、「學生看得到成績」）。 |
+
+不另送給老師的成績總表提示：作業評分、考卷批改、更正都已經以上列事件（`submission.changed grade`、`assignment.changed`、`grade.changed`、`exam_grading`）到達老師的 App，成績表直接聽這些。**點名修改成績（attendance patch）屬於批次 D，由 D 送 `attendance` 範圍的提示**，成績表已經聽 `attendance`；若 D 沒送，這一項要等手動重新整理。
+
+**App**
+- **共用節流 `ChangedReader`**（`app/lib/core/realtime/changed_reader.dart`）：一個畫面一個，任何訊號呼叫 `hint()`；靜默一段時間後的第一個提示照常（0..2 秒錯開）讀取，之後 `changedReadGap`（10 秒，伺服端對應 `LIVE_CHANGED_READ_GAP_MS`）內不論來多少提示，只在窗口結束時補**一次**讀取。長時間批改時每個開著的畫面約每分鐘至多 6 次讀取，不是每筆一次。
+- **批改頁**：`grade.changed` 的列用 `mergeGrades`（純函式）就地套用：只有 `grade_rev` 較新**且該列不是正在編輯**（輸入的分數與已儲存的不同，群組批改的草稿也算）才套用；舊的或相同 rev（自己的回音）不動；不換位置、不動作答內容。正在編輯的列**保留輸入與舊 `grade_rev`**（儲存時仍會遇到伺服器 409，走既有的衝突重載），並在該列顯示「有人剛把這題改為 N，你的修改尚未儲存」與「改用對方的分數」。`exam_grading` 提示則讀一次目前的列（不呼叫 `_loadRows`，它會清掉正在輸入的內容）並以同一個合併套用。每批一次朗讀與一行 live region，不重排。自己儲存進行中的回音略過。
+- **統計、更正、考試列表、成績表、學生的成績卡與考卷**：各自把提示／事件接到 `ChangedReader` 或 `listenCourseChanged`；成績表用 `StatsController.refreshQuietly`（讀完才換，不閃空白）。學生的考卷頁與「我的更正」只聽 `grades`（`id` 為空或本考卷），不聽別人的分數。
+- 提示合併時 `id` 會被拿掉：畫面把空 `id` 當成「任何一筆」。
+
+**成本（1,000 人課程、300 份文字題答案）**
+- 逐筆批改（PATCH）：每筆 1 次 `contentEvent`；老師端每筆 1 個小事件（逐筆受 `grade` 120 次／分限流）；公布後每位被批改的學生 1 則提示。老師 App 的重讀被 `ChangedReader` 限制在每 10 秒 1 次。
+- 整批批改（`grades:bulk`，每批 ≤ `gradesBulkMax` 列）：每批 1 次呼叫、老師端 1 則提示（連續多批由 DO 合併為首尾 2 則）；公布後至多 40 個學生 target，超過就是 1 個 `students` 提示。
+- 更正：1 次呼叫；考卷已公布時，被更正的學生各 1 則提示。改文字題答案：1 次呼叫；考卷已公布且有重新計分時，全部學生 1 則提示。
+- 沒有新增儲存、alarm 或輪詢。
+
+**限制**：成績表開著但在背景分頁時仍會讀（每 10 秒至多一次）；統計頁被批改頁蓋住時也會讀；更正頁只重讀紀錄，不動表單與預覽（過期的預覽由伺服器 409 擋）；`grade.changed` 不帶批改者姓名（只有 id）。
+
+<!-- batch D begin -->
+### 9.4.6 點名、活動、匯出、課程設定與其餘畫面（batch D）
+
+同一個通用提示 `course.changed`（9.4.3），再接上其餘「需要手動重新整理」的畫面。**全部只送提示，不帶內容**；畫面開著才重讀，沒開就沒有 listener、也沒有讀取。新增三個範圍：`slides`、`alerts`、`stats`（伺服器 `COURSE_CHANGED_SCOPES` 與 App `courseChangedScopes` 同步，有測試）。
+
+| 範圍 | 誰寫入（commit 之後一次 `notifyCourseChanged`） | 受眾 | 重讀的畫面 |
+|---|---|---|---|
+| `attendance` | 新增、修改、刪除點名單；新增、修改、刪除排程 | 老師＋學生（修改排程的 `auto_open` 只送老師） | 點名主控台的歷史列表、排程頁、（學生）我的出缺席 |
+| `attendance` | 老師改一筆紀錄（`patchRecord`，進行中或已結束） | 老師，加上那位學生自己（`user:<id>`），**同一次呼叫** | 紀錄頁、出缺席總表、我的出缺席 |
+| `activities` | 建立、修改、刪除活動（考卷 `exam` 不送，屬考卷畫面）；題庫匯入；新增、改名、刪除資料夾 | 老師 | 題庫（活動列表）與資料夾 |
+| `exports` | 匯出工作完成或失敗（`processExport`，佇列消費者） | **只有申請人**（`user:<id>`） | 匯出頁與活動結果匯出對話框 |
+| `settings` | 課程名稱／說明／可見性、上課時間、節次表 | 老師＋學生 | 課程設定頁 |
+| `settings` | 加入碼重設、停用 | 老師 | 課程設定頁 |
+| `slides` | 簡報所有頁面上傳完成（可用）、刪除 | 老師 | 簡報頁 |
+| `alerts` | 處理或關懷預警、早期預警的確認／忽略、夜間檢查新增或清除預警 | 老師 | 預警列表、早期預警頁 |
+| `stats` | 已結束的點名單被刪除、補登已結束點名單的紀錄、手動點名單建立、刪除已結束的活動 | 老師 | 統計分頁（摘要、學生、章節） |
+
+**不是每個寫入都送**（誠實列出）：學生簽到不送（主控台已由 DO 的即時計數更新，1,000 人簽到不該再加 1,000 個提示）；DO 自己結束點名／活動時的 `stats_rev` 變動、名冊與成績造成的 `stats_rev` 變動（B、C 批各自的範圍）不送 `stats`，統計分頁在下次開啟或重新整理時讀到。
+
+**不覆蓋正在編輯的表單**：上課時間卡片有未儲存的修改時，別人的更新不套用；卡片顯示「上課時間已被他人更新。直接儲存會蓋掉對方的修改」（live region），並提供「載入最新並放棄我的修改」。沒有修改時直接換成新的內容、不顯示提醒。
+
+**客戶端最短間隔**（`listenCourseChanged(..., minInterval:)`）：同一個畫面同一範圍的兩次重讀至少相隔這麼久；間隔內的提示只保留一個，時間到時補讀一次（最後的提示不會丟）。出缺席總表 10 秒（`attendanceSummaryMinInterval`）、統計分頁 30 秒（`statsMinInterval`）。計時器是 App 端的 `Timer`，不在 DO。
+
+**匯出不再輪詢**：`exportPollInterval`（3 秒）移除；匯出頁與活動結果匯出對話框在有工作進行中時只留一個 60 秒的保險重讀（`exportSafetyPoll`，提示遺失時用），收到 `exports` 提示立刻讀（0–2 秒隨機錯開）。工作結束後沒有任何計時器。
+
+**無障礙**：被別人改動的清單（點名單、排程、題庫）重讀後以 `SemanticsService.sendAnnouncement` 讀出「清單已更新」（`liveListUpdated`），不在手指下重排；有狀態文字的畫面（匯出、課程設定）直接換內容。
+
+**首頁（`UserLive`）**：新增 `friendsChanged()`，在好友邀請送出（對方）、被接受（對方）、被撤回或拒絕（對方）時由好友服務對**另一位**使用者的 `UserLive` 呼叫一次，該使用者有開首頁時收到沒有內容的 `friends.changed` 框，App 讓好友名單（`friendsProvider`）重讀一次（隨機錯開 0–3 秒；沒人看這份名單就只是丟掉快取）。沒開首頁就什麼都不做。限制：首頁的連線只在首頁畫面存在時才有，所以好友頁開著但首頁不在時收不到；要涵蓋它需要把首頁連線提到整個 App 層級，這是另一個決定。
+
+**沒有做的**：首頁「待批改」（`todo` 的批改數）不即時更新。每份繳交都要重算一次老師的待批改數，等於每次寫入多一個收件人查詢，超過 9.4.2 的成本守則；它仍在下次讀 `GET /me/home` 時更新。課程列表（`coursesProvider`）的成員／封存變更沿用既有的 `course.archived`，名冊相關屬 B 批。
+
+**成本**：全部沿用 9.4.3：每次寫入 1 次 `contentEvent` RPC（一筆紀錄修改對老師與學生是同一次呼叫、兩個 targets），1.5 秒合併。匯出完成 = 1 次 RPC 給 1 個人。好友 = 1 次 `UserLive` 請求給對方。沒有新增儲存、alarm、輪詢；匯出輪詢移除後，一個等待中的匯出每分鐘最多 1 次讀取（原本每 3 秒 1 次，約 20 倍）。
+<!-- batch D end -->
 
 ## 10. 即時互動設計（CourseLive DO）
 
@@ -5082,6 +5169,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **ML Kit**：`mobile_scanner` 改用不內建模型（`useUnbundled`），安裝檔小 3～10 MB；第一次掃描由 Play 服務下載模型，沒有 Play 服務的手機不能在 App 內掃好友條碼（仍可用使用者名稱加好友）。
 - **iOS**：權限說明改為 `en`／`zh-Hant` 的 `InfoPlist.strings`、`CFBundleLocalizations`；`ITSAppUsesNonExemptEncryption=false`；Google 登入的反轉 client id 由建置步驟從 `GOOGLE_IOS_CLIENT_ID` 加入 `CFBundleURLTypes`（沒設就不加、按鈕也不顯示）；Release 缺 `GoogleService-Info.plist` 直接停止。geolocator 的 `BYPASS_PERMISSION_LOCATION_ALWAYS=1` 由 `tool/build_native.sh ios` 設定（Swift Package Manager 只在命令列建置時讀這個變數），打包後檢查 archive 裡沒有 `requestAlwaysAuthorization`（ITMS-90683）。
 - **中文字型只給 Web**：NotoSansTC（Regular 5.68 MB＋Bold 子集 1.37 MB）改為 `platforms: [web]` 的 assets，由 `lib/core/theme/web_fonts.dart` 在 `runApp` 前以 `FontLoader` 註冊（與設定檔同時下載，失敗時照常啟動），`web/index.html` 先 preload。Android／iOS 每次安裝少約 7 MB，中文改用系統字型（PingFang TC／Noto Sans CJK，依 App 語系挑字形）；`fontFamilyFallback` 仍寫 `NotoSansTC`，原生找不到這個 family 就交給系統。標題的 NotoSerifTC 子集仍在所有平台。Golden 圖不受影響（差異與改動前逐一相同）。
+- **第一個畫面只等常用字**：Web 先載 `NotoSansTC-Regular-Common.otf`（約 6 千字＋`lib/` 內所有字，1.4 MB）與 Bold 子集；完整 Regular（5.7 MB）、標題的 NotoSerifTC 與 KaTeX 在第一個畫面之後才載入（`loadDeferredWebFonts`，示範站同），啟動前少下載約 6 MB。罕用字在完整字型到之前會短暫缺字，載入後自動重排。`tool/split_font_manifest.dart` 在建置時把後兩者移出 `FontManifest.json`。新字串帶進常用字型沒有的字時測試會失敗，執行 `tool/subset_cjk_font.py` 重建。
 - **Play 正式版存取權**：Play Console 是個人開發者帳號，正式版前要先有封閉測試（至少 12 位測試人員連續加入 14 天，內部測試不算），期滿才能申請 production；步驟見 `app/README.md`「Play 正式版前的封閉測試」。A-19 的 Play 內測若要算進這 14 天，要用封閉測試軌道。
 - **原生打包腳本** `tool/build_native.sh`：`--obfuscate --split-debug-info=symbols/<平台>/<版本> --tree-shake-icons`，符號不進安裝檔、留在本機供 `flutter symbolize`；Android 的 R8 `mapping.txt` 要上傳 Play Console。
 - **Web 輸出瘦身**（`tool/build_web.sh`）：刪掉瀏覽器從不下載的檔案——所有 renderer 的 `*.js.symbols`、實驗性 renderer `wimp.*` 與 `canvaskit/webparagraph/`（只在 loader 選項 `enableWimp`／`preferWebParagraph` 時載入，預設 bootstrap 沒有設）、`flutter.js` 與 `flutter.js.map`（`index.html` 只載 `flutter_bootstrap.js`，它已內含 loader）及 bootstrap 裡的 `sourceMappingURL` 註解、`.last_build_id`。實測 `build/web` 61.7 MB → 45.5 MB；瀏覽器實際下載的內容不變。`NOTICES`（授權聲明）保留。
@@ -5352,7 +5440,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 課程列表與課程設定在原本顯示學期的地方顯示日期或「無限期」。封存列表沒有學期的課仍集中在「未分學期」，各列顯示自己的日期。
 - 複製中斷後續傳要送一樣的內容，所以日期和名稱一起存在裝置上。
 
-**課表的學期**（`TimetableTerms`）：課表上方固定顯示學期，並可切換。
+**課表的學期**（`TimetableTerms`）：頁面標題就是目前顯示的學期（字比一般頁面標題小），點一下開選單切換。看好友的課表、或課程還沒讀到時，標題是「課表」。
 
 - 不增加請求：各地區的本學期與下學期放進 `GET /config` 的 `terms`（`[{id, current, next}]`，形狀同 `GET /courses/terms` 的 `regions`；純計算、邊緣快取，不查資料庫）。目前是哪個學期由 App 依時鐘判斷，跨學期時不必重新載入。沒有 `terms` 時從課程自己的學期推算，再沒有就只寫「本學期」。
 - 用哪個地區的學期：進行中的學期課最多的地區；沒有進行中的就看全部學期課，再看所有課程；都沒有用台灣。數量相同依地區 id。
@@ -5480,7 +5568,22 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 做不到的動作（上傳、建立課程、寄出邀請……）列在 `DemoWorld.refused`，回 403 `client.errDemoReadOnly`；沒準備的讀取回 404 `client.errDemoNoData`。兩者只在用戶端，伺服器沒有這兩個代碼。App 新增端點時 `test/demo/demo_endpoints_test.dart` 會失敗，要在兩張表擇一加入。「登出」在示範站改名「清除示範資料並重新開始」：重新載入頁面（保留網址的語言、身分與橫條參數），資料都在記憶體，載入後就是原始內容；不會到登入頁，也不碰 unicou.app 的 localStorage。
 - 不連外：沒有 API、WebSocket、分析、推播與 service worker；設定存在記憶體，不碰正式 App 的 localStorage。文件一律開新分頁，匯入範本複製到 `/demo/templates/`。CSP 的來源寫成 `<SITE_ORIGIN>/demo/`（本機為 `wrangler dev` 的兩個位址），連同站的 `/api` 也連不到；網站換網域時要一起改 `SITE_ORIGIN`，否則示範站會是空白。只有同源的說明中心可以用 iframe 放它，`noindex`。
 - 快取同 App：檔名沒有雜湊，進入點每次重新驗證，`canvaskit`、`assets`、`icons` 保存七天。`run_worker_first` 只有 `/api/*`，所以示範站不執行 Worker。
-- 粗體字型子集缺「饋」等字時，引擎會向 `fonts.gstatic.com` 要字型，被 CSP 擋下後字就不見（正式 App 也是）。Regular 檔另外登記成 `NotoSansTC Full` 放在備援字型最後，不多下載。
+- 粗體字型子集缺「饋」等字時，引擎會向 `fonts.gstatic.com` 要字型，被 CSP 擋下後字就不見（正式 App 也是）。Regular 檔另外登記成 `NotoSansTC Full` 放在備援字型最後（22.64：第一個畫面之後才載入）。
 - 檢查：`test/demo/`（禁止真的連線，走完 `pages.json` 每一頁）；建置後 `node app/tool/check_demo.mjs` 用 Chrome 走同一份清單，有任何 `/demo/` 以外的請求、CSP 違規或主控台錯誤就失敗。
 
 **測試**：`test/core/theme/page_ground_test.dart`、`test/core/update/`、`test/core/push/push_service_test.dart`、`test/features/live/hotspot_test.dart`。Play 的對話框、背景下載與重新啟動只能用 Play 安裝的版本驗證（內部測試軌道放兩個版本）。
+
+### 22.80 MCP server 的 API 端（不需 migration）
+
+讓使用者用自己的 AI 工具查詢與準備資料。設計、端點、工具與白名單見 [docs/11-mcp-server.md](11-mcp-server.md)；UniCou 本身仍不接任何 LLM。這裡只記 API 端的實作（`api/src/mcp/`）。
+
+- **入口**：`McpGateway`（`src/index.ts` 匯出的 `WorkerEntrypoint`），只能由 Worker `unicou-mcp` 以 Service Binding 呼叫；介面在 `contract.ts`。預期內的拒絕回代碼，不丟例外；其餘錯誤照常記錄並回 `unavailable`。
+- **開關**：Worker var `MCP_ENABLED`，只有 `"1"` 是開，且需要 `AUTH_BACKEND="uniauth"`。關閉時既有連線下一個請求就失效。
+- **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，管理員不能續期。
+- **呼叫**：每次簽一張 60 秒的 access token（多一個 `mcp` claim），對 app 自己送請求。白名單由閘道與 `authenticate()` 各判斷一次；`requireCourseRole` 另外要求課程身分符合端點（`teacher`：`owner`／`ta`；`student`：`student`）。
+- **查詢參數**：`open`（課程頁附的即時頻道 ticket）、`friends`（好友名單）與 `show_email`（使用者清單的 Email，22.76）一律拒絕，因為會讓白名單內的讀取多給清單以外的東西。
+- **寫入**：題目與作業強制 `draft`；考卷與互評不能建立。
+- **管理員通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：連線時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
+- **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（端點、scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP/<端點>`。
+
+**測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`api/test/mcp/gateway.test.ts`。

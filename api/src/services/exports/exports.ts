@@ -3,6 +3,7 @@
  * consumer streams rows into R2 (multipart) → done (7-day expiry) → download through the API only.
  * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
  */
+import { notifyCourseChanged } from '../live/liveClient';
 import { traceField } from '../../lib/requestId';
 import { and, desc, eq, lt, lte, or, sql } from 'drizzle-orm';
 import { courses, createDb, exportJobs, runBatch, users } from '../../db';
@@ -275,6 +276,7 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
         expiresAt: now() + POLICY.EXPORT_RETENTION_DAYS * DAY,
       })
       .where(and(eq(exportJobs.id, jobId), eq(exportJobs.status, 'running')));
+    await notifyCourseChanged(env, claimed.course_id, { scope: 'exports', audience: `user:${claimed.requested_by}`, id: jobId });
     // Notification center: tell the requester the file is ready (the claim above runs this once; dedupe backs it up).
     await notify(env, claimed.requested_by, {
       kind: 'export_done',
@@ -291,6 +293,7 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
     // Domain errors will not fix themselves; transient ones retry until QUEUE_MAX_RETRIES.
     if (e instanceof AppError || attempt >= POLICY.QUEUE_MAX_RETRIES) {
       await db.update(exportJobs).set({ status: 'failed', errorCode: code, finishedAt: now() }).where(eq(exportJobs.id, jobId));
+      await notifyCourseChanged(env, claimed.course_id, { scope: 'exports', audience: `user:${claimed.requested_by}`, id: jobId });
       return 'done';
     }
     await db

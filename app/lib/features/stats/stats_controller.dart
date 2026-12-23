@@ -68,6 +68,40 @@ class StatsController<T> extends ChangeNotifier {
     return _load();
   }
 
+  /// Reads every page again into a side list and swaps it in when all of it arrived: the table on screen stays as it is meanwhile
+  /// (no spinner, no empty flash). Does nothing before the first load, while one runs (it reads fresh data anyway), after an error,
+  /// or when the server says "computing"; a failed read keeps the old rows.
+  Future<void> refreshQuietly() async {
+    if (loading || !_started || error != null) return;
+    final gen = _generation;
+    final fresh = <T>[];
+    final seen = <String>{};
+    String? cursor;
+    int? count;
+    try {
+      while (true) {
+        final sent = cursor;
+        final r = await _fetch(sent);
+        if (gen != _generation) return;
+        if (r is! StatsReady<T>) return;
+        fresh.addAll(r.items.where((x) => seen.add(idOf(x))));
+        count = r.total ?? count;
+        cursor = r.nextCursor;
+        if (cursor == null || cursor == sent) break;
+      }
+    } on Object {
+      return;
+    }
+    if (gen != _generation) return;
+    items
+      ..clear()
+      ..addAll(fresh);
+    total = count ?? total;
+    _cursor = null;
+    _done = true;
+    notifyListeners();
+  }
+
   /// Poll right away (computing view's button) or retry a failed page.
   Future<void> retryNow() {
     _poll?.cancel();

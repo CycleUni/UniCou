@@ -5972,6 +5972,30 @@ abstract class AppLocalizations {
   /// **'{count, plural, other{有 {count} 份新作業，點此顯示}}'**
   String liveNewAssignments(int count);
 
+  /// No description provided for @rosterLiveStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單有更新，點此重新載入'**
+  String get rosterLiveStale;
+
+  /// No description provided for @rosterLiveAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{{count} 位新成員}}'**
+  String rosterLiveAdded(int count);
+
+  /// No description provided for @rosterLiveRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{{count} 位成員已離開}}'**
+  String rosterLiveRemoved(int count);
+
+  /// No description provided for @rosterLiveChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單已更新'**
+  String get rosterLiveChanged;
+
   /// No description provided for @hwFilesStale.
   ///
   /// In zh, this message translates to:
@@ -7586,6 +7610,36 @@ abstract class AppLocalizations {
   /// **'{n} 筆分數已被其他人修改，已重新載入，請確認後再儲存'**
   String gradingConflict(int n);
 
+  /// No description provided for @gradingSynced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步其他老師的批改（{n} 筆）'**
+  String gradingSynced(int n);
+
+  /// No description provided for @gradingTheirs.
+  ///
+  /// In zh, this message translates to:
+  /// **'有人剛把這題改為 {score}，你的修改尚未儲存'**
+  String gradingTheirs(String score);
+
+  /// No description provided for @gradingTheirsCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'未評分'**
+  String get gradingTheirsCleared;
+
+  /// No description provided for @gradingTheirsUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'改用對方的分數'**
+  String get gradingTheirsUse;
+
+  /// No description provided for @gradingTheirsAnnounce.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題的分數已被其他老師修改，你的修改保留中'**
+  String gradingTheirsAnnounce(int n);
+
   /// No description provided for @gradingNothing.
   ///
   /// In zh, this message translates to:
@@ -8647,6 +8701,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已儲存上課時間'**
   String get meetingsSaved;
+
+  /// No description provided for @meetingsStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時間已被他人更新。直接儲存會蓋掉對方的修改。'**
+  String get meetingsStale;
+
+  /// No description provided for @meetingsStaleReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'載入最新並放棄我的修改'**
+  String get meetingsStaleReload;
+
+  /// No description provided for @liveListUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'清單已更新'**
+  String get liveListUpdated;
 
   /// No description provided for @meetingWeekday.
   ///

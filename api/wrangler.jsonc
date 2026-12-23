@@ -19,6 +19,10 @@
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
+  // Workers Builds runs `wrangler preview` for pull-request branches, which stops without a `previews` block. Empty on purpose:
+  // a preview gets none of the bindings above (no database, storage, queues or Durable Objects), so it never touches
+  // production data, and with preview_urls off nobody can reach it. It only shows that the Worker builds and uploads.
+  "previews": {},
   // Custom Domain: Cloudflare creates the proxied DNS record and the certificate on deploy (the zone must hold no A/AAAA/CNAME for
   // the name). The help centre (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and
   // unicou.app/about/*; a route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
@@ -96,6 +100,9 @@
     // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
+    // docs/11-mcp-server.md: "1" = AI tools can connect through the MCP server (Worker unicou-mcp, the McpGateway entrypoint; needs
+    // AUTH_BACKEND "uniauth"). Anything else: every connection stops working at once and none can be made.
+    "MCP_ENABLED": "1",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "357464662760-3t6quh8pseaglvhkju42m4mbaqvb9266.apps.googleusercontent.com",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart

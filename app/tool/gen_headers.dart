@@ -126,6 +126,8 @@ String headersFor(Map<String, Object?> defines) => [
   '  Cache-Control: no-cache',
   '/assets/FontManifest.json',
   '  Cache-Control: no-cache',
+  '/assets/DeferredFontManifest.json',
+  '  Cache-Control: no-cache',
   '/icons/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '/pdfjs/*',

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -106,6 +107,8 @@ class RecordsListState extends ConsumerState<RecordsList> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // A co-teacher's override, or mine from another screen: read the sheet's rows once.
+    listenCourseChanged(ref, widget.courseId, 'attendance', reload, active: () => mounted);
     ref.listen(liveProvider(widget.courseId).select((s) => s.lastChange), (_, c) {
       if (c != null && c.attendanceId == widget.attendanceId) {
         // The change carries no rev: fetch it lazily (a stale rev just reloads on 409).

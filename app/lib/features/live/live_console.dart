@@ -1488,6 +1488,27 @@ class _ChartPanel extends StatelessWidget {
   }
 }
 
+/// How many respondents [responses] come from: the list has one row per item answered, so a five-question paper
+/// lists each student five times. Counts students (groups for a group activity); anonymous rows carry no id, so
+/// then the item with the most answers stands in for the count.
+@visibleForTesting
+int respondentCount(List<ResponseEntry> responses, {bool group = false}) {
+  final ids = <String>{};
+  final perItem = <String, int>{};
+  var unknown = false;
+  for (final r in responses) {
+    final id = group ? (r.groupId ?? r.userId) : r.userId;
+    if (id == null) {
+      unknown = true;
+    } else {
+      ids.add(id);
+    }
+    perItem[r.itemId] = (perItem[r.itemId] ?? 0) + 1;
+  }
+  if (!unknown) return ids.length;
+  return perItem.values.fold(0, (m, n) => n > m ? n : m);
+}
+
 class _ResponsesPanel extends StatefulWidget {
   const _ResponsesPanel({required this.items, required this.responses, required this.anonymous, this.group = false, this.inline = false});
   final List<ActivityItem> items;
@@ -1565,7 +1586,7 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
     final l10n = AppLocalizations.of(context);
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(l10n.liveResponses(responses.length), style: Theme.of(context).textTheme.titleSmall),
+      child: Text(l10n.liveResponses(respondentCount(responses, group: widget.group)), style: Theme.of(context).textTheme.titleSmall),
     );
     final empty = Padding(
       padding: const EdgeInsets.all(24),

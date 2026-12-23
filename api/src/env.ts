@@ -80,6 +80,8 @@ export interface Env {
   ORDERING_ENABLED?: string;
   /** SDD §22.57.2: "1" = the decision card after a choice question. */
   DECISION_CARD_ENABLED?: string;
+  /** docs/11-mcp-server.md: "1" = AI tools may connect through the MCP server (McpGateway). Anything else: every connection ends at once. */
+  MCP_ENABLED?: string;
   /** Web push (FCM web): the Firebase Web app's public config and the Web Push certificate's public key. Only build tooling reads them (app/tool/defines.dart). VAPID key empty = no push on the Web App. */
   FCM_WEB_API_KEY?: string;
   FCM_WEB_APP_ID?: string;

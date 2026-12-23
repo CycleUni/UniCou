@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/changed_reader.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -70,14 +71,28 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
   String _key = '';
   String _keyFor = '';
 
+  /// Another teacher's correction adds to the record below: only the record is read again (at most once per gap). The form and
+  /// the preview stay as they are; a preview gone stale is refused by the server (409) as before.
+  late final ChangedReader _reader = ChangedReader(_readHistory, active: () => mounted);
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  Future<void> _readHistory() async {
+    try {
+      final history = await _repo.corrections(widget.activityId);
+      if (mounted) setState(() => _history = history);
+    } on Object {
+      // The record on screen stays.
+    }
+  }
+
   @override
   void dispose() {
+    _reader.dispose();
     _text.dispose();
     _formula.dispose();
     _tolerance.dispose();
@@ -268,6 +283,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
     final theme = Theme.of(context);
     final exam = _exam;
     final item = _item;
+    listenChangedScope(ref, widget.courseId, 'exam_grading', _reader, onlyId: widget.activityId);
     return UPage(
       strip: const ActivityPageNav(),
       title: Text(l10n.corrTitle),

@@ -4,11 +4,20 @@
 
 ## 現況
 
-- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已推送（PR 75）、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
+- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已合併（PR 75）並於 2026-12-23 部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
 - 已併入 `origin/main` 到 PR 76（App 通行密鑰登入）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
 - **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
-- CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。
-- UniCou-About：分支 `chore/demo-on-app`（接在 PR 7 之後），移除內嵌的舊示範 App。
+- 分支 `feat/merge-remaining-2026-12-23`：把 PR 75 之後剩下的分支收成一次部署。內容：
+  - 其他畫面跟著 WebSocket 更新（名單、分組、題目、簽到、匯出、好友、統計；SDD §9.4.6），匯出不再每 3 秒查詢，改為等通知加每分鐘一次的保底讀取（最多 10 次）。
+  - 網頁第一個畫面只等常用字型，少下載約 6 MB（§22.64）；`app/tool/subset_cjk_font.py` 重建常用字型。
+  - 題目列表與課堂畫面顯示「幾人作答」而不是答案筆數；課堂報告算入同儕互評的人。
+  - 課表標題就是學期選單（§22.75）；CycleUni 登入按鈕使用 CycleUni 標誌。
+  - MCP server（PR 73）的程式。合併只部署 `unicou`；`unicou-mcp` 還沒部署，見下面「MCP server」。
+  - `CLAUDE.md`。
+- PR 70（`postgres` 3→4）單獨留著：本機測試通過，但這個驅動程式在真的 Hyperdrive 上的行為本機驗不到。
+- CycleUni 首頁（PR 28）已合併上線；UniCou-About 的舊示範 App 已移除、刪除帳號說明頁已加入（PR 7、PR 1 已合併）。
+- UniCou-About PR 9（MCP 說明）要等 `mcp.unicou.app` 上線才能合併。
+- UniAuth PR 30 收了其餘 PR 與相依套件更新；PR 7（信件樣式）和 `main` 的現行版本重複，未收。
 
 ### 這批做了什麼
 
@@ -65,6 +74,20 @@
 - 網頁上可選取的長文字（公告、留言）螢幕報讀軟體讀不到，研判是 Flutter 引擎限制。
 - 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
 - 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
+
+## MCP server（2026-12-23，分支 `feat/mcp-server`，程式已併入批次、`unicou-mcp` 尚未部署）
+
+讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-guide`。
+
+尚未完成或未驗證：
+
+- 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
+- UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
+- 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
+- 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
+- 管理員用 MCP 搜尋使用者時一律不回 Email（後台要另外按顯示，每次都記稽核，SDD §22.76）
+- 管理員的 MCP 連線在 `ADMIN_PASSKEY_REQUIRED="1"` 時只收通行密鑰，比後台嚴格（後台也收 Google、Apple、學校登入）；要不要放寬由負責人決定
 
 ## App 的通行密鑰登入（2026-12-23）
 

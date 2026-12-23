@@ -1,8 +1,15 @@
+import 'dart:async';
+
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/changed_reader.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -22,6 +29,7 @@ import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
 import '../question_types/numeric.dart';
+import 'grading_live.dart';
 
 /// T-EXAM-05 grading (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
 /// (one item for the whole class at once, saved with `grades:bulk`) or one student at a time (per student, one PATCH per answer).
@@ -72,6 +80,19 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   /// Last known paper total of the student being graded (from the grade results).
   double? _studentTotal;
 
+  /// Rows being edited that another grader graded meanwhile, by response id (docs/02-SDD.md 9.4.5): the row keeps the typed score
+  /// and the old `grade_rev` (saving still meets the 409), and shows what they gave.
+  final Map<String, GradeUpdate> _theirs = {};
+
+  /// "Synced N grades from another grader", a live region; cleared when the rows are read again.
+  String? _liveNote;
+
+  /// Reads the rows again on a `exam_grading` hint (a bulk grade, a key change, a correction): at most once per gap, merged into
+  /// the rows on screen without touching what is being typed.
+  late final ChangedReader _reader = ChangedReader(_mergeFetch, active: () => mounted);
+  StreamSubscription<ContentEvent>? _sub;
+  bool _refetchAfterSave = false;
+
   String get _aid => widget.activityId;
   ExamRepository get _repo => ref.read(examRepositoryProvider);
 
@@ -79,10 +100,20 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   void initState() {
     super.initState();
     _load();
+    // Another grader's single grade arrives as a small row event and is applied in place (grade_rev decides).
+    _sub = ref
+        .read(liveProvider(widget.courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'grade.changed')
+        .cast<ContentEvent>()
+        .listen(_onGradeEvent);
   }
 
   @override
   void dispose() {
+    unawaited(_sub?.cancel());
+    _reader.dispose();
     for (final c in _scores.values) {
       c.dispose();
     }
@@ -151,6 +182,8 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         _rows = rows;
         _serverErrors.clear();
         _typed.clear();
+        _theirs.clear();
+        _liveNote = null;
         for (final c in _scores.values) {
           c.dispose();
         }
@@ -201,7 +234,76 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     await _loadRows();
   }
 
+  void _onGradeEvent(ContentEvent e) {
+    if (!mounted || _loadingRows) return;
+    // Our own save in flight: its result (or the conflict reload) is the truth, the echo would only look like someone else.
+    final me = ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    if (_saving && e.authorId != null && e.authorId == me) return;
+    _fold(GradeUpdate.fromEvent(e, activityId: _aid));
+  }
+
+  /// Reads the rows of what is on screen and folds them in like events: only newer `grade_rev`, never over a row being edited.
+  Future<void> _mergeFetch() async {
+    if (_activity?.status != 'closed') return;
+    if (_saving || _loadingRows) {
+      _refetchAfterSave = true;
+      return;
+    }
+    final item = _mode == 'item' ? _itemId : null;
+    final user = _mode == 'student' ? _userId : null;
+    if (item == null && user == null) return;
+    try {
+      final fresh = await _repo.responses(_aid, item: item, user: user);
+      // The screen moved to another item or student meanwhile: those rows are not these.
+      if (!mounted || (_mode == 'item' ? _itemId : _userId) != (item ?? user) || _saving) return;
+      _fold([for (final r in fresh) GradeUpdate.fromEntry(r)]);
+    } on Object {
+      // A quiet read: the rows on screen stay; the next hint or the reload button tries again.
+    }
+  }
+
+  void _fold(List<GradeUpdate> updates) {
+    if (updates.isEmpty) return;
+    final m = mergeGrades(_rows, updates, isDirty: _isDirty);
+    if (!m.changed) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _rows = m.rows;
+      for (final id in m.applied) {
+        final r = m.rows.firstWhere((x) => x.responseId == id);
+        _scores[id]?.text = r.score == null ? '' : formatScore(r.score);
+        _typed.remove(id);
+        _serverErrors.remove(id);
+        _theirs.remove(id);
+      }
+      _theirs.addAll(m.held);
+      for (final u in updates) {
+        if (_mode == 'student' && u.userId == _userId && u.totalScore != null) _studentTotal = u.totalScore;
+      }
+      if (m.applied.isNotEmpty) _liveNote = l10n.gradingSynced(m.applied.length);
+    });
+    final note = m.held.isNotEmpty ? l10n.gradingTheirsAnnounce(m.held.length) : _liveNote;
+    if (note != null) unawaited(SemanticsService.sendAnnouncement(View.of(context), note, Directionality.of(context)));
+  }
+
+  /// Takes their grade for a row that was held back (the grader chose it).
+  void _useTheirs(GradeEntry r) {
+    final u = _theirs[r.responseId];
+    if (u == null) return;
+    setState(() {
+      _rows = [
+        for (final x in _rows)
+          x.responseId == r.responseId ? x.withGrade(score: u.score, gradeRev: u.gradeRev, gradedBy: u.gradedBy, gradedAt: u.gradedAt) : x,
+      ];
+      _scores[r.responseId]?.text = u.score == null ? '' : formatScore(u.score);
+      _typed.remove(r.responseId);
+      _serverErrors.remove(r.responseId);
+      _theirs.remove(r.responseId);
+    });
+  }
+
   void _applyResult(GradeResult g) {
+    _theirs.remove(g.responseId);
     _rows = [
       for (final r in _rows)
         r.responseId == g.responseId ? r.withGrade(score: g.score, gradeRev: g.gradeRev, gradedBy: g.gradedBy, gradedAt: g.gradedAt) : r,
@@ -271,6 +373,10 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _saving = false);
+      if (_refetchAfterSave) {
+        _refetchAfterSave = false;
+        _reader.hint();
+      }
     }
   }
 
@@ -387,6 +493,25 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             const SizedBox(height: 8),
             Align(alignment: AlignmentDirectional.centerEnd, child: _scoreField(context, r, item)),
           ],
+          if (_theirs[r.responseId] case final theirs?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Row(
+                  key: ValueKey('grade-theirs-${r.responseId}'),
+                  children: [
+                    Expanded(child: Text(l10n.gradingTheirs(theirs.score == null ? l10n.gradingTheirsCleared : formatScore(theirs.score)))),
+                    UButton.quiet(
+                      key: ValueKey('grade-theirs-use-${r.responseId}'),
+                      compact: true,
+                      onPressed: _saving ? null : () => _useTheirs(r),
+                      label: Text(l10n.gradingTheirsUse),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -550,6 +675,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final a = _activity;
+    // A bulk grade, a key change or a correction by someone else: read the rows again (throttled), keep what is being typed.
+    listenChangedScope(ref, widget.courseId, 'exam_grading', _reader, onlyId: _aid);
+    listenReconnect(ref, widget.courseId, _reader);
     Widget body;
     if (a == null) {
       body = _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _load);
@@ -637,6 +765,11 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(_notice!, key: const ValueKey('grading-notice')),
+                  ),
+                if (_liveNote != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Semantics(liveRegion: true, child: Text(_liveNote!, key: const ValueKey('grading-live-note'))),
                   ),
                 ErrorBanner(error: _error),
                 Align(

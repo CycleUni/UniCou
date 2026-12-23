@@ -19,6 +19,10 @@ const courseChangedScopes = {
   'activities',
   'exports',
   'settings',
+  // Batch D.
+  'slides',
+  'alerts',
+  'stats',
 };
 
 /// Folds `course.changed {course_id, scope, id?, rev?}` into [LiveState.changedRevision] (one counter per scope, bumped on each
