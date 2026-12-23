@@ -5625,9 +5625,9 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **登入**
 
-- 桌面沒有自己的 Apple／Google 登入（沒有對應的 OAuth 用戶端），Windows 也沒有 WebView 可跑 Turnstile，所以共用帳號時登入頁只有「到 CycleUni 登入」的按鈕，所有登入方式都在那個頁面。
+- 桌面沒有自己的 Apple／Google 登入（沒有對應的 OAuth 用戶端），Windows 也沒有 WebView 可跑 Turnstile，所以共用帳號時登入頁的 Apple、Google 與 CycleUni 按鈕都開啟 CycleUni 的頁面（只差哪一種登入方式排在最前面），App 裡沒有帳號密碼表單。
 - `GET /auth/sso/account/start?code_challenge=[&port=][&method=]`：與學校登入同一套流程，但不指定學校，302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&prompt=login`。只在 `AUTH_BACKEND=uniauth` 提供，否則 `auth.errSchoolSsoUnavailable`。**UniAuth 登記的 redirect URI 不變**，仍是 `/api/v1/auth/sso/callback`。
-- `port`（1024–65535，`/{schoolId}/start?client=native` 也接受）：回呼改轉到 `http://127.0.0.1:<port>/sso`（RFC 8252 §7.3），成功與失敗都一樣。網址由伺服器組成，請求只能給連接埠，不能指定別的主機。連接埠由系統分配，只在登入進行中開啟、只綁 127.0.0.1，收到 `/sso` 的答案或 10 分鐘後關閉。
+- `port`（1024–65535，`/{schoolId}/start?client=native` 也接受）：回呼改轉到 `http://127.0.0.1:<port>/sso`（RFC 8252 §7.3），成功與失敗都一樣。網址由伺服器組成，請求只能給連接埠，不能指定別的主機。連接埠由系統分配，只在登入進行中開啟、只綁 127.0.0.1，收到 `/sso` 的答案或 10 分鐘後關閉；網頁以程式或圖片發出的請求（`Sec-Fetch-Mode` 不是 `navigate`）不算答案。
 - 交接碼綁定 App 的 PKCE challenge，別的程式攔到或塞入的代碼都換不到工作階段。
 - Windows 無法得知瀏覽器分頁被關掉，登入頁提供「取消」。
 - 需要重新確認身分時（`auth.errRecentSignInRequired`）：有密碼的帳號在對話框輸入密碼；只有 Apple／Google 的帳號說明沒有可用的方式，請使用者重新登入。
@@ -5636,7 +5636,16 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **考試監控**：桌面沒有截圖與錄影偵測，也沒有防截圖。視窗失去焦點記為 `blur`（不列為可疑），最小化記為離開（macOS 還包括視窗被完全遮住），考前告知只列出實際會記錄的項目。事件的 `client` 是 `other`、`os` 是 `macos`／`windows`，名單與匯出顯示「macOS App」「Windows App」。要防護的考試請用 SEB。
 
-**視窗**：最小 360×560，預設 1200×800，不超過螢幕；macOS 記住上次的位置與大小。隱藏或最小化的視窗維持即時連線。
+**視窗**：最小 360×560，預設 1200×800，不超過螢幕；記住上次的位置與大小（macOS 用視窗的 autosave；Windows 存在 `HKCU\Software\CycleUni\UniCou`，含最大化）。隱藏或最小化的視窗維持即時連線。
+
+**桌面功能**（`app/lib/core/platform/desktop_shell.dart`，兩個 runner 共用頻道 `com.cycleuni.unicou/desktop`，沒有新增套件）
+
+- **選單與快捷鍵**：首頁、課程、題目、課表、通知是 ⌘1–⌘5，設定 ⌘,，返回 ⌘[，重新整理 ⌘R，都在 macOS 的選單列。Windows 沒有選單列，按鍵是 Ctrl+1–5、Ctrl+,、Alt+←、Ctrl+R 或 F5。有對話框開著、在考試中或在編輯頁時不會跳離；「返回」照常詢問未儲存的內容。
+- **拖曳檔案**：匯入題目、匯入名單（CSV 模式）、學生繳交作業的頁面可以把檔案放到視窗的任何位置，檢查與選檔案相同；一次放多個只取第一個。可以放入時 macOS 會顯示外框，Windows 只有游標會變。
+- **剪貼簿圖片**：選圖片的選單多一個「貼上剪貼簿的圖片」（Windows 只讀 PNG 格式，剪取工具、瀏覽器與 Office 都會提供）。
+- **存檔後**：提示附「在 Finder 中顯示」或「在檔案總管中顯示」。
+- **系統的書寫功能（macOS）**：考卷作答中（不論從考試頁或題目列表開啟）與考試頁關閉書寫工具、行內預測與自動完成，離開後恢復。其他頁面的書寫工具改完後，結果才交給 Flutter；期間文字若已改變，或文字欄的內容和 Flutter 不同步（例如 VoiceOver 開啟時），就不套用，避免蓋掉使用者的文字。聽寫、「服務」選單與全系統的翻譯，App 無法關閉；Windows 沒有對應的開關。要限制這些請用 SEB。
+- **第二螢幕**：投影全螢幕使用視窗所在的螢幕，先把視窗移到投影機再按 F。Flutter 3.50 stable 沒有正式的多視窗 API，所以沒有獨立的投影視窗。
 
 **macOS**：App Sandbox，權限只有對外連線、使用者選取的檔案、相機、定位；Debug 另有 JIT 與本機伺服器。鑰匙圈用登入鑰匙圈而不是 data protection keychain，因為後者需要 provisioning profile；改用要先有正式簽章，既有登入會失效一次。
 
@@ -5646,4 +5655,4 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 桌面選取的 HEIC 照片會原檔上傳（手機會轉成 JPEG），裡面的拍攝位置不會移除。
 - 上傳與簽章步驟：`docs/runbook-launch.md` §13。
 
-**測試**：`app/test/desktop/`、`app/test/shared/projector/projector_platform_test.dart`、`app/test/features/exam/exam_monitor_test.dart`、`api/test/routes/schoolRegistry.test.ts`、`api/test/routes/auth.schoolSso.test.ts`。
+**測試**：`app/test/desktop/`、`app/macos/RunnerTests/`（選單、拖曳、書寫工具；CI 沒有跑，要在 Mac 上執行）、`app/test/shared/projector/projector_platform_test.dart`、`app/test/features/exam/exam_monitor_test.dart`、`api/test/routes/schoolRegistry.test.ts`、`api/test/routes/auth.schoolSso.test.ts`。

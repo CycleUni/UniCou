@@ -261,6 +261,8 @@ BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build macos --release --dart-define-
    - Mac App Store：在 App Store Connect 的 UniCou 加上 macOS 平台，用 Xcode 封存上傳。上架後填 `APP_STORE_URL`，更新提示才有按鈕。
 3. 發佈前決定要不要改用 data protection keychain（要 provisioning profile；上線後再改，使用者要重新登入一次）。
 
+第一次在 Mac 實機要確認：登入（瀏覽器完成後回到 App）與重開後仍是登入狀態、選單列與快捷鍵、從 Finder 拖曳檔案到匯入題目／匯入名單／繳交作業、存檔後「在 Finder 中顯示」、貼上剪貼簿圖片、關閉再開的視窗位置、投影全螢幕與保持螢幕開啟、書寫工具在討論區改寫後文字正確而在考試頁沒有出現。
+
 ### Windows
 
 GitHub 的 Actions › `windows-app` › Run workflow，artifact `unicou-windows` 是整個資料夾，解壓後執行 `UniCou.exe`。在 Windows 上自己建：Visual Studio 2022 的「使用 C++ 的桌面開發」，之後
