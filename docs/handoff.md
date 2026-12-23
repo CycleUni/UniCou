@@ -68,7 +68,7 @@
 
 ## MCP server（2026-12-23，尚未部署）
 
-讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-guide`。
+讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-single-address`（接在 `docs/mcp-guide`、PR #9 後面；PR #9 單獨合併會寫著舊網址，要一起合併，而且等部署後再合併）。
 
 - 分支 `feat/mcp-server`（PR #73）是三個端點的版本；`feat/mcp-single-endpoint` 接在它後面，改成單一網址、登入後由系統判斷身分。**要等後者合併才部署 `unicou-mcp`**：兩個 Worker 的介面不同，要同一版。
 
