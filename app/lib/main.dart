@@ -25,9 +25,11 @@ import 'core/theme/theme_mode.dart';
 import 'core/theme/web_fonts.dart';
 import 'core/update/last_route.dart';
 import 'features/seb/seb_lock.dart';
-import 'shared/account_center/account_center.dart' show captureAccountCenterReturn;
+import 'shared/account_center/account_center.dart' show captureAccountCenterReturn, relayAccountCenterReturn;
 
 Future<void> main() async {
+  // Web: the window of a sign-in on CycleUni's page only hands its answer to the page that opened it.
+  if (relayAccountCenterReturn()) return;
   AppBinding.ensureInitialized();
   // Release builds keep only the Lucide glyphs the app draws, in every weight's font (see the package docs).
   LucideIcons.forceCompileTimeTreeShaking();

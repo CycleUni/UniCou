@@ -179,7 +179,7 @@ void main() {
       final c = await tapLogoutAll(tester, api);
       expect(find.byKey(const ValueKey('reauth-dialog')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const ValueKey('reauth-email'))).data, 'u1@example.edu');
-      expect(find.byKey(const ValueKey('reauth-google')), findsNothing);
+      expect(find.byKey(const ValueKey('google-button')), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('reauth-password')), 'pw');
       await tester.tap(find.byKey(const ValueKey('reauth-sso')));
       await tester.pumpAndSettle();
@@ -217,7 +217,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
       expect(find.text('透過 Apple 登入'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('reauth-apple')));
+      await tester.tap(find.byKey(const ValueKey('apple-button')));
       await tester.pumpAndSettle();
       expect(c.read(authStateProvider), isA<SignedOut>());
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
@@ -229,7 +229,7 @@ void main() {
         api,
         config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
       );
-      expect(find.byKey(const ValueKey('reauth-apple')), findsNothing);
+      expect(find.byKey(const ValueKey('apple-button')), findsNothing);
       expect(find.byKey(const ValueKey('reauth-none')), findsOneWidget);
     });
 
@@ -248,7 +248,7 @@ void main() {
         config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', googleClientId: 'gid'),
       );
       expect(find.byKey(const ValueKey('reauth-password')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('reauth-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       expect(c.read(authStateProvider), isA<SignedOut>());
     });

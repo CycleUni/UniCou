@@ -5256,6 +5256,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reauthWithGoogle => 'Verify with Google';
 
   @override
+  String get accountWindowBlocked => 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.';
+
+  @override
+  String get accountWindowDone => 'You can close this window now.';
+
+  @override
   String get reauthConfirm => 'Verify';
 
   @override

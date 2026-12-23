@@ -44,20 +44,33 @@ export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).
 
 const idToken = z.string().min(20, 'auth.validation.invalidToken').max(8192, 'auth.validation.invalidToken');
 
-/** POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password). */
-export const reauthBody = z.discriminatedUnion('provider', [
+const accountProof = [
   z.object({ provider: z.literal('google'), credential: idToken, nonce: rawNonce.optional() }),
   z.object({ provider: z.literal('apple'), credential: idToken, nonce: rawNonce.optional() }),
   z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
+] as const;
+
+/**
+ * POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password), or on the web a fresh
+ * sign-in on CycleUni's page (`account_center`: its one-time code, PKCE).
+ */
+export const reauthBody = z.discriminatedUnion('provider', [
+  ...accountProof,
+  z.object({
+    provider: z.literal('account_center'),
+    code: z.string().min(1).max(512),
+    code_verifier: z.string().min(43).max(128),
+    redirect_uri: z.url().max(2048),
+  }),
 ]);
 
 /**
  * POST /auth/rebind: replace the account's Google / Apple identity after a sign-in conflict, proving the account with
- * one of its current sign-in methods (same shapes as /auth/reauth).
+ * one of its current sign-in methods (the shapes of /auth/reauth, without `account_center`).
  */
 export const rebindBody = z.object({
   rebind_token: z.string().min(20).max(4096),
-  proof: reauthBody,
+  proof: z.discriminatedUnion('provider', [...accountProof]),
   client: clientKind,
   device_label: deviceLabel,
 });

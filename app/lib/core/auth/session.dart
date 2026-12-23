@@ -141,6 +141,15 @@ class SessionService {
     'password': ?password,
   }, withClient: false);
 
+  /// The same with a new sign-in on CycleUni's page (web, shared accounts): its one-time code (PKCE).
+  Future<void> reauthenticateAtAccountCenter({required String code, required String verifier, required String redirectUri}) =>
+      _startSession('/auth/reauth', {
+        'provider': 'account_center',
+        'code': code,
+        'code_verifier': verifier,
+        'redirect_uri': redirectUri,
+      }, withClient: false);
+
   /// `POST /auth/rebind`: after a Google / Apple sign-in hit an account linked to another identity of that provider
   /// (409 with `rebind_token`), prove the account with one of its current methods (`google` / `apple` + [credential],
   /// or `sso` + [password]); the identity is switched and a session starts. Errors are AppErrors for the dialog.

@@ -5132,6 +5132,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reauthWithGoogle => '使用 Google 驗證';
 
   @override
+  String get accountWindowBlocked => '瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。';
+
+  @override
+  String get accountWindowDone => '可以關閉這個視窗了。';
+
+  @override
   String get reauthConfirm => '驗證';
 
   @override

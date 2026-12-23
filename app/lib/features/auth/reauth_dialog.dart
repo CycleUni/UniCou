@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/router.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/account_center/account_center.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/sign_in_widgets.dart';
@@ -42,9 +44,12 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
   final _password = TextEditingController();
   bool _busy = false;
   Object? _error;
+  AccountCenterWindow? _window;
+  bool _blocked = false;
 
   @override
   void dispose() {
+    _window?.cancel();
     _password.dispose();
     super.dispose();
   }
@@ -53,6 +58,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     setState(() {
       _busy = true;
       _error = null;
+      _blocked = false;
     });
     try {
       await action();
@@ -66,6 +72,23 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
 
   Future<void> _credential(String provider, IdCredential credential) =>
       _run(() => ref.read(sessionProvider).reauthenticate(provider: provider, credential: credential));
+
+  /// CycleUni's page in its own window (the web with shared accounts), so the action waiting behind this dialog is kept.
+  /// The dialog stays usable meanwhile: that the window was simply closed cannot be told.
+  Future<void> _accountCenter(String center, String? method) async {
+    _window?.cancel();
+    final opened = _window = ref.read(accountCenterWindowProvider)(center, method: method);
+    setState(() {
+      _error = null;
+      _blocked = opened == null;
+    });
+    final back = await opened?.result;
+    if (back == null || !mounted || _busy || _window != opened) return;
+    await _run(
+      () =>
+          ref.read(sessionProvider).reauthenticateAtAccountCenter(code: back.code, verifier: back.verifier, redirectUri: back.redirectUri),
+    );
+  }
 
   Future<void> _sso() {
     if (_password.text.isEmpty) return Future.value();
@@ -85,11 +108,18 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     final me = ref.watch(authStateProvider);
     final email = me is SignedIn ? me.email : '';
     final config = ref.watch(appConfigProvider);
-    final googleReady = googleSignInAvailable(config.googleClientId);
+    // Like the login page: with shared accounts the web signs in on CycleUni's page.
+    final center = config.accountCenterUrl.isNotEmpty && ref.watch(accountCenterRedirectProvider);
+    final googleReady = center ? config.googleClientId.isNotEmpty : googleSignInAvailable(config.googleClientId);
+    final appleReady = center ? config.appleEnabled : appleSignInAvailable(config);
     final m = methods.value;
     final google = googleReady && (m?.providers.contains('google') ?? false);
-    final apple = appleSignInAvailable(config) && (m?.providers.contains('apple') ?? false);
+    final apple = appleReady && (m?.providers.contains('apple') ?? false);
     final sso = m?.hasPassword ?? false;
+    // The password has its field below; the page is for an account without one, or one whose password is not enough.
+    final error = _error;
+    final account = center && (!sso || (error is AppError && error.code == 'auth.errSecondFactorRequired'));
+    final buttons = apple || google || account;
     return UDialog(
       key: const ValueKey('reauth-dialog'),
       title: Text(l10n.reauthTitle),
@@ -106,20 +136,19 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
               const Center(child: USpinner())
             else if (methods.hasError)
               ErrorBanner(error: methods.error, onRetry: () => ref.invalidate(signInMethodsProvider))
-            else if (!apple && !google && !sso)
+            else if (!buttons && !sso)
               Text(key: const ValueKey('reauth-none'), l10n.reauthNoMethod, style: theme.textTheme.bodyMedium)
             else ...[
               ProviderSignInButtons(
                 apple: apple,
                 google: google,
+                account: account,
+                onAccountCenter: center ? (method) => _accountCenter(config.accountCenterUrl, method) : null,
                 busy: _busy,
-                appleKey: const ValueKey('reauth-apple'),
-                googleKey: const ValueKey('reauth-google'),
-                inlineGoogle: googleCredentialInline,
                 onCredential: _credential,
                 onError: (e) => setState(() => _error = e),
               ),
-              if ((apple || google) && sso) const SizedBox(height: 16),
+              if (buttons && sso) const SizedBox(height: 16),
               if (sso) ...[
                 // With shared accounts it is the CycleUni password, not a school one.
                 SsoFormHeading(title: config.accountCenterUrl.isEmpty ? l10n.ssoFormTitle : l10n.accountSignInTitle),
@@ -131,7 +160,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                   controller: _password,
                   enabled: !_busy,
                   obscureText: true,
-                  autofocus: !google,
+                  autofocus: !buttons,
                   textInputAction: TextInputAction.go,
                   autofillHints: const [AutofillHints.password],
                   onSubmitted: (_) => _sso(),
@@ -141,13 +170,14 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
               ],
             ],
             const SizedBox(height: 8),
+            if (_blocked) Text(l10n.accountWindowBlocked, key: const ValueKey('reauth-blocked'), style: theme.textTheme.bodyMedium),
             ErrorBanner(error: _error),
           ],
         ),
       ),
       // Cancel and the password's Verify share the action row (Google verifies from its own button above).
       actions: [
-        if (!methods.isLoading && !apple && !google && !sso)
+        if (!methods.isLoading && !buttons && !sso)
           UButton.quiet(key: const ValueKey('reauth-sign-out'), onPressed: _signOut, label: Text(l10n.signInAgain)),
         UButton.quiet(
           key: const ValueKey('reauth-cancel'),

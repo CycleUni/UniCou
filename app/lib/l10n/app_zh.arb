@@ -3182,6 +3182,8 @@
   "reauthTitle": "確認身分",
   "reauthIntro": "此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。",
   "reauthWithGoogle": "使用 Google 驗證",
+  "accountWindowBlocked": "瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。",
+  "accountWindowDone": "可以關閉這個視窗了。",
   "reauthConfirm": "驗證",
   "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
   "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",

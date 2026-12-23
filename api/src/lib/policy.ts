@@ -35,6 +35,8 @@ export const POLICY = {
   REFRESH_REPLAY_GRACE: 60 * SECOND,
   REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
+  /** /auth/reauth with a sign-in on CycleUni's page: how old that sign-in may be when its code arrives. */
+  REAUTH_CODE_MAX_AGE: 5 * MINUTE,
   /** A ticket is fetched (or handed out with the page's first read) right before the dial; the App asks again when it is stale. */
   WS_TICKET_TTL: 20 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,

@@ -9494,6 +9494,18 @@ abstract class AppLocalizations {
   /// **'使用 Google 驗證'**
   String get reauthWithGoogle;
 
+  /// No description provided for @accountWindowBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。'**
+  String get accountWindowBlocked;
+
+  /// No description provided for @accountWindowDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以關閉這個視窗了。'**
+  String get accountWindowDone;
+
   /// No description provided for @reauthConfirm.
   ///
   /// In zh, this message translates to:
