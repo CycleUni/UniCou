@@ -262,10 +262,8 @@ class FriendMenu extends ConsumerWidget {
     if (await blockWithConfirm(context, ref, userId: friend.userId, name: friend.displayName)) _forget(container);
   }
 
-  void _forget(ProviderContainer container) {
-    container.invalidate(friendsProvider);
-    container.invalidate(friendTimetableProvider(friend.userId));
-  }
+  /// Their week leaves the page with them; asking for it again would only be refused.
+  void _forget(ProviderContainer container) => container.invalidate(friendsProvider);
 }
 
 Future<void> showFriendsSheet(BuildContext context) => showUSheet<void>(context: context, builder: (_) => const _FriendsSheet());

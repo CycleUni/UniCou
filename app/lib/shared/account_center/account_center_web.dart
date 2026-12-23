@@ -81,7 +81,7 @@ AccountCenterWindow? openAccountCenterWindow(String center, {String? method}) {
     channel.close();
     return null;
   }
-  return AccountCenterWindow(result: done.future, cancel: channel.close);
+  return AccountCenterWindow(result: done.future, cancel: () => channel.close());
 }
 
 /// Called first in `main`. In the window of [openAccountCenterWindow], back from CycleUni: hand the answer to the page that
@@ -95,7 +95,7 @@ bool relayAccountCenterReturn() {
   web.window.history.replaceState(null, '', Uri.base.path);
   final language = web.document.documentElement?.getAttribute('lang') ?? '';
   final l10n = lookupAppLocalizations(Locale(language.startsWith('en') ? 'en' : 'zh'));
-  Timer(const Duration(milliseconds: 100), web.window.close);
+  Timer(const Duration(milliseconds: 100), () => web.window.close());
   Timer(const Duration(milliseconds: 600), () => web.document.body?.textContent = l10n.accountWindowDone);
   return true;
 }
