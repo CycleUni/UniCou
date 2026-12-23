@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/routing/keyed_route.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/deferred_part.dart';
 import '../activities/activities_tab.dart';
@@ -20,30 +21,30 @@ import '../stats/item_analysis_page.dart';
 /// The activities tab's pages: the editor, question import, and an activity's staff pages, nested under the course tab `activities`. Every page opens full screen above the course frame
 /// ([rootNavigatorKey]). Paths are part of the deep-link contract (`test/core/routing/route_paths_test.dart`).
 List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'new',
     builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
   ),
   // T-QST-14 question import (before :aid so `import` is never read as an id).
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'import',
     builder: (_, state) => QuestionImportPage(courseId: state.pathParameters['cid']!),
   ),
   // In the frame: the activity detail is a pane of the tab (no app bar of its own).
-  GoRoute(
+  KeyedRoute(
     path: ':aid',
     builder: (_, state) => ActivityRoutePage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
     routes: [
       // T-LIVE-11 review page (staff).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'review',
         builder: (_, state) => ActivityReviewPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
       // M5-F04 exams (staff): grading (T-EXAM-05) and statistics (T-EXAM-06).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'grading',
         builder: (_, state) => GradingPage(
@@ -54,7 +55,7 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
         ),
       ),
       // Open answers grouped by their wording (staff, SDD §22.54).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'clusters',
         builder: (_, state) => ClusterPage(
@@ -65,7 +66,7 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
         ),
       ),
       // Safe Exam Browser settings of the activity (staff).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'seb',
         // Exam security is fetched on first use (Web: its own file).
@@ -76,35 +77,35 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
           builder: (_) => seb_settings.SebSettingsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
         ),
       ),
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'exam-stats',
         builder: (_, state) => ExamStatsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
       // Score correction (SDD §22.58, staff).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'corrections',
         builder: (_, state) => ScoreCorrectionPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
       // Question checkup (SDD §22.35, staff).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'item-analysis',
         builder: (_, state) => ItemAnalysisPage(activityId: state.pathParameters['aid']!),
       ),
       // Answers worth reviewing (SDD §22.55, staff).
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'answer-patterns',
         builder: (_, state) => AnswerPatternsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'monitor',
         builder: (_, state) => ExamMonitorPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'windows',
         builder: (_, state) => ExamWindowsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),

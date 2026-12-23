@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/routing/keyed_route.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../activities/activities_tab.dart';
 import '../courses/course_hub_page.dart';
@@ -12,7 +13,7 @@ import '../stats/stats_tab.dart';
 List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   // A student's Records entries, each its own page above the course frame.
   // D29: coursework grades — the grade card alone (placeholder until released, D28), back to the hub.
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'grades',
     builder: (context, state) => HubEntryPage(
@@ -25,7 +26,7 @@ List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
       ),
     ),
   ),
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'activities',
     builder: (context, state) => HubEntryPage(
@@ -34,7 +35,7 @@ List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
       child: ActivitiesTab(courseId: state.pathParameters['cid']!),
     ),
   ),
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'stats',
     builder: (context, state) => HubEntryPage(

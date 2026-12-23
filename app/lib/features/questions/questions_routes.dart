@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/routing/keyed_route.dart';
 import '../../core/routing/routes.dart';
 import '../activities/question_import_page.dart';
 import 'practice_page.dart';
@@ -21,13 +22,13 @@ StatefulShellBranch questionsBranch(GlobalKey<NavigatorState> rootNavigatorKey) 
       routes: [
         // Before :id, so `import` is never read as a set.
         GoRoute(parentNavigatorKey: rootNavigatorKey, path: 'import', builder: (_, _) => const QuestionImportPage()),
-        GoRoute(
+        KeyedRoute(
           parentNavigatorKey: rootNavigatorKey,
           path: ':id',
           builder: (_, state) =>
               QuestionSetPage(setId: state.pathParameters['id']!, selectAll: state.uri.queryParameters['select'] == 'all'),
           routes: [
-            GoRoute(
+            KeyedRoute(
               parentNavigatorKey: rootNavigatorKey,
               path: 'practice',
               builder: (_, state) => PracticePage(
@@ -36,7 +37,7 @@ StatefulShellBranch questionsBranch(GlobalKey<NavigatorState> rootNavigatorKey) 
                 shuffle: state.uri.queryParameters['shuffle'] == '1',
               ),
             ),
-            GoRoute(
+            KeyedRoute(
               parentNavigatorKey: rootNavigatorKey,
               path: 'edit',
               builder: (_, state) => QuestionEditorPage(setId: state.pathParameters['id']!, itemId: state.uri.queryParameters['item']),

@@ -201,7 +201,8 @@ class CourseShell extends ConsumerWidget {
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
       onDestinationSelected: (i) {
-        shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex);
+        // Not goBranch: the branch remembers where it last was, which can be another course's page.
+        context.go('${Routes.courses}/$courseId/${courseTabs[visible[i]].path}');
         unawaited(ref.read(courseBadgesProvider(courseId).notifier).refreshIfStale());
       },
       destinations: [
