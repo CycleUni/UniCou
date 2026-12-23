@@ -54,7 +54,11 @@ void layoutMatrix(String lang, String role) {
   for (final MapEntry(key: name, value: path) in (data['pages'] as Map<String, dynamic>).entries) {
     testWidgets('$lang $role/$name fits every width and text size', skip: _known.containsKey('$role/$name'), (tester) async {
       final api = await signedInApi({
-        for (final e in recorded.entries) e.key: (_) async => json(e.value as Object),
+        // One page of each list: asked for the next one, this would answer with the same page for ever.
+        for (final e in recorded.entries)
+          e.key: (_) async => json(
+            e.value is Map ? {...e.value as Map, if ((e.value as Map).containsKey('next_cursor')) 'next_cursor': null} : e.value as Object,
+          ),
         for (final k in recorded.keys)
           if (RegExp(r'^GET (/courses/[^/]+/live)$').firstMatch(k)?.group(1) case final live?)
             'POST $live/ticket': (_) async => json({
