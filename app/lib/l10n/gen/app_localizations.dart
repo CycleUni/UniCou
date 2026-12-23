@@ -344,6 +344,18 @@ abstract class AppLocalizations {
   /// **'發生未知錯誤，請稍後再試'**
   String get err_client_errUnknown;
 
+  /// No description provided for @err_client_errDemoReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。'**
+  String get err_client_errDemoReadOnly;
+
+  /// No description provided for @err_client_errDemoNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'示範模式沒有準備這項資料。登入 UniCou 後即可使用。'**
+  String get err_client_errDemoNoData;
+
   /// No description provided for @err_common_errConflict.
   ///
   /// In zh, this message translates to:

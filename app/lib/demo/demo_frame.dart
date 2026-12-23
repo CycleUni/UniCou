@@ -32,10 +32,7 @@ class DemoFrame extends ConsumerWidget {
           ColoredBox(
             color: const Color(0xFF1F3A5F),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 4,
-              ).add(EdgeInsets.only(top: MediaQueryData.fromView(View.of(context)).padding.top)),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4).add(EdgeInsets.only(top: MediaQuery.paddingOf(context).top)),
               child: Text(
                 demoBannerLabels[locale.languageCode] ?? demoBannerLabels['zh']!,
                 textAlign: TextAlign.center,
@@ -54,7 +51,8 @@ class DemoFrame extends ConsumerWidget {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final mq = MediaQueryData.fromView(View.of(context));
+                // From the page, so a change of light / dark or text size while open reaches the App.
+                final mq = MediaQuery.of(context);
                 return MediaQuery(
                   data: mq.copyWith(size: box.biggest, padding: mq.padding.copyWith(top: 0), viewPadding: mq.viewPadding.copyWith(top: 0)),
                   child: child,

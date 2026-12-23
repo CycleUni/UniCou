@@ -136,6 +136,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_client_errUnknown => '發生未知錯誤，請稍後再試';
 
   @override
+  String get err_client_errDemoReadOnly => '示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。';
+
+  @override
+  String get err_client_errDemoNoData => '示範模式沒有準備這項資料。登入 UniCou 後即可使用。';
+
+  @override
   String get err_common_errConflict => '資料已被其他人修改，請重新載入';
 
   @override

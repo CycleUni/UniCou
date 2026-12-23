@@ -48,6 +48,8 @@
   "err_auth_errTurnstileFailed": "人機驗證失敗，請再試一次。",
   "err_client_errNetwork": "目前處於離線狀態，或網路連線不穩定。請檢查網路連線後再試。",
   "err_client_errUnknown": "發生未知錯誤，請稍後再試",
+  "err_client_errDemoReadOnly": "示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。",
+  "err_client_errDemoNoData": "示範模式沒有準備這項資料。登入 UniCou 後即可使用。",
   "err_common_errConflict": "資料已被其他人修改，請重新載入",
   "err_common_errForbidden": "沒有權限執行此操作。",
   "err_common_errForbiddenOrigin": "請求來源不被允許",

@@ -42,6 +42,8 @@
   "err_auth_errTurnstileFailed": "Human verification failed. Please try again.",
   "err_client_errNetwork": "You appear to be offline, or the connection is unstable. Check your connection and try again.",
   "err_client_errUnknown": "An unknown error occurred. Please try again later.",
+  "err_client_errDemoReadOnly": "This does not work in the demo, and nothing is saved. Sign in to UniCou to use it.",
+  "err_client_errDemoNoData": "The demo has no data for this. Sign in to UniCou to use it.",
   "err_common_errConflict": "This data was changed by someone else. Please reload.",
   "err_common_errForbidden": "You do not have permission to perform this action.",
   "err_common_errForbiddenOrigin": "Request origin not allowed",

@@ -13,6 +13,9 @@ class Env {
 
   static const String name = String.fromEnvironment('ENV', defaultValue: 'local');
 
+  /// The help centre's demo build (tool/build_demo.sh, SDD §22.79): documents open in a new tab, never in the page.
+  static const bool demo = bool.fromEnvironment('UC_DEMO');
+
   static const String apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:8787');
 
   static const String turnstileSiteKey = String.fromEnvironment('TURNSTILE_SITE_KEY');

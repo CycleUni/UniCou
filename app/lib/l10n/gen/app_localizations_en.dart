@@ -136,6 +136,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_client_errUnknown => 'An unknown error occurred. Please try again later.';
 
   @override
+  String get err_client_errDemoReadOnly => 'This does not work in the demo, and nothing is saved. Sign in to UniCou to use it.';
+
+  @override
+  String get err_client_errDemoNoData => 'The demo has no data for this. Sign in to UniCou to use it.';
+
+  @override
   String get err_common_errConflict => 'This data was changed by someone else. Please reload.';
 
   @override
