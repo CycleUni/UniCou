@@ -5150,9 +5150,9 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 課程討論：一般成員看不到自己封鎖的人的留言（同一個查詢用 NOT EXISTS 濾掉，不多一次讀取）；老師與助教看得到全部，因為他們負責管理課程。
 - 對方不會收到通知。
 
-**檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）或 `user`（個人）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
+**檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）、`user`（個人）或 `question_set`（分享的題目集，22.82）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
 - 課程內容的檢舉給該課程的老師與助教：`GET /courses/{cid}/reports`（未處理的，最新在前，附留言內容與作者；不顯示檢舉人）、`POST /courses/{cid}/reports/{rid}/resolve`（同一內容的未處理檢舉一起標為已處理，寫稽核紀錄 `report.resolve`）。刪除內容沿用原本的刪留言、隱藏提問。
-- 平台管理者看全部，包含檢舉個人：`GET /admin/reports`、`POST /admin/reports/{rid}/resolve`（只限平台管理者）。
+- 平台管理者看全部，包含檢舉個人：`GET /admin/reports`、`GET /admin/reports/{rid}`（單筆，含題目集全文）、`POST /admin/reports/{rid}/resolve`（只限平台管理者）。
 - 已處理的檢舉在 `REPORT_RETENTION`（180 天）後由每日清理刪除；未處理的保留。
 - 刪除帳號時刪掉他的封鎖（兩個方向）、他送出的檢舉，以及別人對他個人的檢舉。
 
@@ -5352,11 +5352,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
 | `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
-| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress` |
+| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`share`（22.82） |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
 | `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
 | `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
+| `POST`、`DELETE /me/question-sets/{id}/share` | 開啟、關閉分享連結（22.82） |
 
 **圖片**：課程檔案屬於課程，題目集不存圖片。QTI 的圖片略過，並在該題 `warnings` 標 `imageDropped`；選項只有圖片（沒有文字與替代文字）的題目列為錯誤，可用 `skip_invalid` 略過。
 
@@ -5598,9 +5599,49 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | 加入課程 | 開啟加入課程頁，加課碼已填好，由學生自己按加入 |
 | 好友條碼 | 開啟對方的個人頁並帶著條碼，看到是誰之後按一下才加入 |
 | 個人連結 | 開啟個人頁 |
+| 分享的題目集 | 開啟分享的題目集，看過之後由本人按下儲存（§22.82） |
 | 其他 | 說明不是 UniCou 的 QR code，相機繼續掃 |
 
-- **不開啟掃到的網址**：`parseScan` 只認這個站台（主機、連接埠、`<base href>` 路徑）的上述四種連結，並用取出的欄位重新組出 App 內的路徑。其他網站的 `/@name` 或本站的其他頁面都不算。
+- **不開啟掃到的網址**：`parseScan` 只認這個站台（主機、連接埠、`<base href>` 路徑）的上述五種連結，並用取出的欄位重新組出 App 內的路徑。其他網站的 `/@name` 或本站的其他頁面都不算。
 - 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
+
+### 22.82 分享個人題目集（migration 0018_question_set_sharing.sql）
+
+題目集（22.72）的擁有者可以開啟分享，得到一條連結與 QR code。拿到連結且已登入的人可以先看題目，再存一份到自己的題目集。沒有公開目錄，也不能搜尋；`/me/question-sets/{id}` 對別人仍是 404。
+
+| 端點 | 說明 |
+|---|---|
+| `POST /me/question-sets/{id}/share` `{renew?}` | 擁有者開啟分享，回 `{token, shared_at}`。已開啟時回同一條，連點兩次不會讓剛顯示的連結失效；`renew: true` 換新連結，舊的立即失效 |
+| `DELETE /me/question-sets/{id}/share` | 204。關閉分享，連結立即失效 |
+| `POST /shared-question-sets/open` `{token}` | 看題目：`{mine: false, id, title, item_count, updated_at, owner: {id, display_name}, items}`；自己的連結回 `{mine: true, id}`，App 直接開自己的題目集 |
+| `POST /shared-question-sets/save` `{token}` | 201，存成自己的題目集並回中繼資料。可帶 `Idempotency-Key` |
+| `GET /admin/reports/{rid}` | 平台管理者看單筆檢舉；題目集另附 `snapshot`（檢舉當下的文字）與 `items`（目前的題目，已刪除為 null） |
+
+**連結**
+- `token` 是 32 bytes 亂數（256 bits）的 base64url，存在 `question_sets.share_token`（部分唯一索引）。存原文而不是雜湊：擁有者之後要能再打開同一條連結與 QR code，而它能打開的內容就在同一列，雜湊保護不到更多東西。
+- 開關分享不算編輯，`rev` 與 `updated_at` 不變，不會讓編輯中的畫面出現 409。
+- token 錯誤、已關閉、已換新、題目集已刪除、擁有者被停權／停用／刪除、任一方向有封鎖，一律回相同的 404 `qset.errShareNotFound`，看不出原因。合併帳號後連結照常有效。
+- `open` 與 `save` 合計每人每分鐘 30 次，在查詢之前計數，錯誤的連結也算。回應一律 `private, no-store`。考試專用 session 與 MCP 都不能呼叫。
+
+**token 不外流**：API 只從請求本體收 token，不放在網址，所以請求紀錄、指標、Sentry 與路由名稱都不會有它；資料庫錯誤訊息原本就會去除參數。`POST …/share` 不支援 `Idempotency-Key`，因為儲存的回應會留下 token。資料匯出只寫 `shared` 是或否。App 的處理見下方。
+
+**看題目時不含答案**：沒有正解、可接受的答案與迷思概念，只有 `has_answer`。題目集是拿來練習的，先看到答案就失去作用；答案會隨副本一起存下。這不是保密措施，擁有連結的人存一份就看得到答案，App 在開啟分享時會說明。
+
+**副本**
+- 一句 `INSERT … SELECT` 在資料庫內複製，題目不經過 Worker；連結、封鎖、50 份與 5 MB 上限都在同一句判斷，並與建立題目集共用同一把每人的 advisory lock。看題目 2 句、開關分享 2 句、儲存 5 句 SQL（含登入重讀；帶 `Idempotency-Key` 再加 2 句）。
+- 不含擁有者的練習結果與分享狀態。題目 `id` 沿用：它只需要在同一份題目集內唯一，練習結果也是每份各自儲存。
+- 從此各自獨立：擁有者之後的修改不會同步，關閉分享、刪除題目集或帳號也不影響已存的副本。
+
+**檢舉**（22.63）：`POST /reports {kind: "question_set", target_id: 題目集 id}`。只能檢舉別人曾分享過的題目集；`shared_at` 在關閉分享後保留，所以先關閉也躲不掉。檢舉不屬於課程，只給平台管理者。擁有者可以事後修改或刪除，所以檢舉時另存一份純文字（`content_reports.snapshot`，最多 `REPORT_SNAPSHOT_MAX_CHARS` 20,000 字）與擁有者 `owner_id`；清單不附全文。擁有者刪除帳號時一併刪除，已處理的檢舉 180 天後清除。目前後台沒有檢舉的畫面（所有種類都是），只能用 API 查看；要讓內容下架，可停用帳號。
+
+**App**（`features/questions/share_set_dialog.dart`、`shared_set_page.dart`）
+- 題目集頁的「分享」按鈕：開啟分享、QR code（`ProjectorQr`，任何主題都是白底）、複製連結、換新連結、停止分享；後兩者先確認。開啟前就說明誰看得到、副本包含答案、修改不會同步。App 沒有系統分享功能的套件，所以只提供複製與 QR code。
+- 連結是 `<site>/shared-questions?key=<token>`，不放在 `/questions/` 底下，因為那裡的任何名稱都是題目集 `id`。未登入時經過啟動畫面、登入與同意條款後會回到連結。
+- 儲存按鈕在整個頁面使用同一個 `Idempotency-Key`，重試不會多存一份。選單可檢舉題目集與封鎖分享的人。示範站可操作全部流程。
+- token 不外流：分析用的路徑不含查詢字串（`redactPath`），更新後回到的頁面（`last_route`）不記錄這一頁。GA 會替沒有指定網址的事件補上網址列與來源網址，`/login?from=…` 就會帶出 token，所以 `web/analytics.js` 先替所有事件設定去除查詢字串的 `page_location` 與 `page_referrer`；Clarity 的腳本一執行就記下網址，所以等到第一個允許錄製的畫面才載入，而帶有查詢字串的網址一律不算（`isSensitiveLocation`）。加課碼與好友條碼的連結同樣受惠。限制：直接從連結進入時，在這些畫面都不會載入 Clarity；但若先從沒有查詢字串的 `/` 進站，腳本已經載入，之後在站內開啟分享連結時只靠暫停錄製，Clarity 暫停時是否仍會記下網址未能驗證（加課碼與好友條碼原本就是如此）。
+
+**部署**：只加可為空的欄位並放寬 `kind` 的 CHECK，舊版 Worker 不受影響。
+
+**測試**：`api/test/routes/sharedQuestionSets.test.ts`、授權矩陣、`api/test/seb/examSession.test.ts`、`api/test/mcp/scope.test.ts`；`app/test/features/questions/`、`scan/`、`app/test/core/`（路由、登入後返回、分析）、`app/test/demo/`。

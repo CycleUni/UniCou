@@ -85,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_page, findsOneWidget);
     await show(tester, 'https://www.threads.net/@ya.ting');
-    expect(find.text('這不是 UniCou 的點名、加入課程或好友 QR code。'), findsOneWidget);
+    expect(find.text('這不是 UniCou 的點名、加入課程、好友或分享題目集 QR code。'), findsOneWidget);
     expect(cameras.single.released, isFalse);
     await show(tester, site.resolve('courses/join?code=ABC234').toString());
     expect(_page, findsNothing);

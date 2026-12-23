@@ -122,6 +122,14 @@
       "status": 403
     },
     {
+      "code": "auth.errExamSessionEnded",
+      "status": 401
+    },
+    {
+      "code": "auth.errExamSessionScope",
+      "status": 403
+    },
+    {
       "code": "auth.errGoogleAccountMismatch",
       "status": 409
     },
@@ -298,6 +306,10 @@
       "status": 500
     },
     {
+      "code": "common.errLimitReached",
+      "status": 409
+    },
+    {
       "code": "common.errNotFound",
       "status": 404
     },
@@ -371,6 +383,10 @@
     },
     {
       "code": "courses.errSampleHasMembers",
+      "status": 409
+    },
+    {
+      "code": "courses.errStaffLimit",
       "status": 409
     },
     {
@@ -554,6 +570,14 @@
       "status": 400
     },
     {
+      "code": "hw.errFilesExpired",
+      "status": 409
+    },
+    {
+      "code": "hw.errKeepMax",
+      "status": 409
+    },
+    {
       "code": "hw.errNoMaxScore",
       "status": 409
     },
@@ -568,6 +592,50 @@
     {
       "code": "hw.errPastDue",
       "status": 403
+    },
+    {
+      "code": "hw.errRevealClosed",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealLocked",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNoResponse",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNoRevision",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNotGraded",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealOff",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealReleased",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealRemindedRecently",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealResponded",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealStillOpen",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealUngraded",
+      "status": 409
     },
     {
       "code": "learning.errNoCard",
@@ -615,6 +683,14 @@
     },
     {
       "code": "live.errHeld",
+      "status": 409
+    },
+    {
+      "code": "live.errImagesExpired",
+      "status": 409
+    },
+    {
+      "code": "live.errImagesKeepMax",
       "status": 409
     },
     {
@@ -748,6 +824,18 @@
     {
       "code": "qimport.errUnreadable",
       "status": 400
+    },
+    {
+      "code": "qset.errShareNotFound",
+      "status": 404
+    },
+    {
+      "code": "qset.errStorageFull",
+      "status": 409
+    },
+    {
+      "code": "qset.errTooMany",
+      "status": 409
     },
     {
       "code": "review.errNotDue",

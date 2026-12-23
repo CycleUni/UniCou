@@ -112,6 +112,7 @@ const expectedPaths = <String>{
   '/questions/:id/practice',
   '/questions/import',
   '/seb/quit',
+  '/shared-questions',
   '/study',
   '/timetable',
 };

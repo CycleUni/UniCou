@@ -146,6 +146,9 @@ describe('the exam-only session', () => {
       ['GET', '/me/question-sets'],
       ['GET', `/me/question-sets/${other}`],
       ['POST', '/me/question-sets/preview', { csv: 'type,prompt' }],
+      ['POST', `/me/question-sets/${other}/share`, {}],
+      ['POST', '/shared-question-sets/open', { token: 'x' }],
+      ['POST', '/shared-question-sets/save', { token: 'x' }],
     ] as const) {
       const res = await call(method, path, { headers: h, ...(body === undefined ? {} : { body }) });
       expect([method, path, res.status]).toEqual([method, path, 403]);

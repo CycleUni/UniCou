@@ -1280,13 +1280,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanTitle => 'Scan a QR code';
 
   @override
-  String get scanHint => 'Point the camera at a roll-call, course or friend QR code. The right page opens by itself.';
+  String get scanHint => 'Point the camera at a roll-call, course, friend or shared question set QR code. The right page opens by itself.';
 
   @override
   String get scanOpening => 'Opening the camera. Allow it if asked.';
 
   @override
-  String get scanUnknown => 'This is not a UniCou roll-call, course or friend QR code.';
+  String get scanUnknown => 'This is not a UniCou roll-call, course, friend or shared question set QR code.';
 
   @override
   String get scanDenied => 'No permission to use the camera. Allow it in the system or browser settings and try again.';
@@ -10013,6 +10013,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_qset_errTooMany => 'You have reached the question set limit. Delete a set you no longer need first.';
 
   @override
+  String get err_qset_errShareNotFound => 'This share link is not valid, or the set is no longer shared.';
+
+  @override
   String get err_qset_errStorageFull =>
       'Your question sets have used all their storage. Delete sets or questions you no longer need first.';
 
@@ -11586,11 +11589,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetEmpty => 'No question sets yet';
 
   @override
-  String get qsetEmptyHint => 'Import an Excel, CSV or QTI file to practice here. Only you can see your sets.';
+  String get qsetEmptyHint => 'Import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.';
 
   @override
   String get qsetEmptyHintTeacher =>
-      'Import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets.';
+      'Import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.';
 
   @override
   String get qsetImport => 'Import questions';
@@ -11786,6 +11789,71 @@ class AppLocalizationsEn extends AppLocalizations {
   String qsetTooManyAnswers(int max) {
     return 'At most $max accepted answers';
   }
+
+  @override
+  String get qsetShare => 'Share';
+
+  @override
+  String get qsetShared => 'Shared';
+
+  @override
+  String get qsetShareTitle => 'Share set';
+
+  @override
+  String get qsetShareIntro =>
+      'Anyone who has the link or QR code and signs in can see your name and every question, and save a copy that includes the answers.';
+
+  @override
+  String get qsetShareCopies =>
+      'Each copy is independent. Later edits do not reach copies, and saved copies remain after you stop sharing.';
+
+  @override
+  String get qsetShareStart => 'Turn on sharing';
+
+  @override
+  String get qsetShareQr => 'QR code of the link to this set';
+
+  @override
+  String get qsetShareRenew => 'Get a new link';
+
+  @override
+  String get qsetShareRenewConfirm => 'The current link and QR code stop working immediately. Get a new link?';
+
+  @override
+  String get qsetShareRenewed => 'New link created';
+
+  @override
+  String get qsetShareStop => 'Stop sharing';
+
+  @override
+  String get qsetShareStopConfirm =>
+      'The link and QR code stop working immediately, and sharing again creates a new link. Saved copies are not affected.';
+
+  @override
+  String get qsetShareStopped => 'Sharing is off';
+
+  @override
+  String get sharedSetTitle => 'Shared question set';
+
+  @override
+  String sharedSetBy(String name) {
+    return 'Shared by $name';
+  }
+
+  @override
+  String get sharedSetHint => 'Save a copy to practice; the answers come with it. The copy is yours, and neither set changes the other.';
+
+  @override
+  String get sharedSetSave => 'Save to my sets';
+
+  @override
+  String get sharedSetSaved => 'Saved to your sets';
+
+  @override
+  String get sharedSetGoneHint => 'Ask the person who shared it for a new link.';
+
+  @override
+  String get safetyReportSet => 'Report this question set';
 
   @override
   String get qsetAddToCourse => 'Add to a course';

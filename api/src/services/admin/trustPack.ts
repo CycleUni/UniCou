@@ -162,8 +162,8 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       enabled: set(env.CLARITY_PROJECT_ID),
       purpose: t('網頁版操作錄製與熱點分析', 'Session recording and heatmap analysis for the web app'),
       data: t(
-        'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本仍會載入，送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
-        'The app asks Clarity to pause session recording on every page with content (only the blank splash screen is excepted). The script still loads and sends event names and whether the user is signed in and their role, and Clarity also collects browser information and cookies on its own. The actual effect of pausing is determined by Microsoft\u2019s script and has not been verified by this project.',
+        'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本只在空白的啟動畫面載入，載入後仍會送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
+        'The app asks Clarity to pause session recording on every page with content (only the blank splash screen is excepted). The script is loaded only on that blank screen; once loaded, it still sends event names and whether the user is signed in and their role, and Clarity also collects browser information and cookies on its own. The actual effect of pausing is determined by Microsoft\u2019s script and has not been verified by this project.',
       ),
       source: t(
         'app/web/analytics.js、app/lib/core/analytics/analytics.dart（isSensitivePath）',

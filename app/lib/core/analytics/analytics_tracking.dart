@@ -13,16 +13,17 @@ final analyticsTrackingProvider = Provider<void>((ref) {
   final router = ref.watch(routerProvider);
   String? last;
   void onRoute() {
-    final path = redactPath(router.routerDelegate.currentConfiguration.uri.toString());
+    final uri = router.routerDelegate.currentConfiguration.uri;
+    analytics.setSensitive(sensitive: isSensitiveLocation(uri));
+    final path = redactPath(uri.toString());
     if (path == last) return;
     last = path;
-    analytics.setSensitive(sensitive: isSensitivePath(path));
     analytics.pageView(path);
   }
 
   router.routerDelegate.addListener(onRoute);
   // A deep link may already be on a sensitive page before the first route notification.
-  analytics.setSensitive(sensitive: isSensitivePath(redactPath(router.routerDelegate.currentConfiguration.uri.toString())));
+  analytics.setSensitive(sensitive: isSensitiveLocation(router.routerDelegate.currentConfiguration.uri));
   ref.onDispose(() => router.routerDelegate.removeListener(onRoute));
   ref.listen(authStateProvider, (_, next) {
     if (next is SignedIn) analytics.setUser(signedIn: true, role: next.role.name);

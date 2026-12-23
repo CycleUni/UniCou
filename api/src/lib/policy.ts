@@ -666,6 +666,8 @@ export const POLICY = {
   QUEUE_DEDUPE_TTL: 7 * DAY,
   /** Open reports one list shows (course staff, platform admins). */
   REPORTS_LIST_MAX: 200,
+  /** Text of a reported question set kept with the report (SDD §22.82), characters. */
+  REPORT_SNAPSHOT_MAX_CHARS: 20_000,
   /** Handled reports are deleted after this. */
   REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
