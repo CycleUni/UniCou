@@ -462,7 +462,9 @@ describe('shared question sets: reports', () => {
     items?: unknown;
   }
   const rowsOf = async (h: H, id: string) =>
-    (await (await call('GET', '/admin/reports', { headers: h })).json<{ results: Row[] }>()).results.filter((r) => r.target_id === id);
+    (await (await call('GET', '/admin/reports?kind=question_set&limit=100', { headers: h })).json<{ results: Row[] }>()).results.filter(
+      (r) => r.target_id === id,
+    );
 
   it('a platform admin sees whose set it is and its questions as they were, even after an edit or a deletion', async () => {
     const { owner, id, token, other } = await shared();
@@ -501,6 +503,52 @@ describe('shared question sets: reports', () => {
 
     expect((await call('POST', `/admin/reports/${rows[0]?.id}/resolve`, { headers: h })).status).toBe(204);
     expect(await rowsOf(h, id)).toEqual([]);
+  });
+
+  it('a platform admin turns the link of a reported set off: audited, once, and only for a reported set', async () => {
+    const { owner, id, token, other } = await shared();
+    const reader = await person();
+    expect((await save(reader.h, token)).status).toBe(201);
+    expect((await report(other.h, id)).status).toBe(204);
+    const adminUser = await createUser({ role: 'admin' });
+    const h = await bearer(adminUser);
+    const rid = String((await rowsOf(h, id))[0]?.id);
+    const before = await get(owner.h, id);
+
+    expect((await call('DELETE', `/admin/reports/${rid}/share`, { headers: other.h })).status).toBe(403);
+    expect((await open(other.h, token)).status).toBe(200);
+    // Twice is fine, and counts once.
+    for (let i = 0; i < 2; i++) expect((await call('DELETE', `/admin/reports/${rid}/share`, { headers: h })).status).toBe(204);
+    expect(await errCode(await open(other.h, token))).toBe('qset.errShareNotFound');
+    expect(await errCode(await save(other.h, token))).toBe('qset.errShareNotFound');
+    // The set itself and the copy somebody saved are untouched.
+    expect(await get(owner.h, id)).toEqual({ ...before, share: null });
+    expect(await list(reader.h)).toHaveLength(1);
+    const audits = await d1
+      .prepare(`SELECT actor_id, target_type, details_json FROM audit_events WHERE action = 'admin.question_set_unshare' AND target_id = ?`)
+      .bind(id)
+      .all<{ details_json: string }>();
+    expect(audits.results).toEqual([
+      { actor_id: adminUser.id, target_type: 'question_set', details_json: JSON.stringify({ report_id: rid }) },
+    ]);
+    // The report stays open until it is marked handled.
+    expect((await rowsOf(h, id))[0]).toMatchObject({ target: { shared: false, removed: false } });
+
+    // The owner may share again: a new link, the old one stays dead.
+    const again = await share(owner.h, id);
+    expect(again).not.toBe(token);
+    expect((await open(other.h, token)).status).toBe(404);
+
+    // A deleted set, a report of something else and no report at all.
+    await call('DELETE', `${SETS}/${id}`, { headers: owner.h });
+    expect((await call('DELETE', `/admin/reports/${rid}/share`, { headers: h })).status).toBe(404);
+    await call('POST', '/reports', { headers: other.h, body: { kind: 'user', target_id: owner.u.id, reason: 'spam' } });
+    const row = await d1
+      .prepare(`SELECT id FROM content_reports WHERE kind = 'user' AND target_id = ?`)
+      .bind(owner.u.id)
+      .first<{ id: string }>();
+    expect((await call('DELETE', `/admin/reports/${row?.id}/share`, { headers: h })).status).toBe(404);
+    expect((await call('DELETE', `/admin/reports/${uuidv7()}/share`, { headers: h })).status).toBe(404);
   });
 
   it('is not for a set that was never shared, one’s own, or none', async () => {

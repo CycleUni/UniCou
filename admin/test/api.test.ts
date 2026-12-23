@@ -14,7 +14,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   assign = vi.fn();
-  vi.stubGlobal('location', { assign, pathname: '/admin/users/' });
+  vi.stubGlobal('location', { assign, pathname: '/admin/reports/detail/', search: '?id=r1' });
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
   sessionStorage.clear();
@@ -154,7 +154,7 @@ describe('api(): second factor and redirects', () => {
   it('with a shared account two-step verification happens on the account centre: redirect to sign-in with ?passkey=1', async () => {
     fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorRequired', { via: 'account_center' }));
     void api('GET', '/admin/overview');
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?passkey=1&next=%2Fadmin%2Fusers%2F'));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?passkey=1&next=%2Fadmin%2Freports%2Fdetail%2F%3Fid%3Dr1'));
     expect(passSecondFactor).not.toHaveBeenCalled();
   });
 
@@ -171,7 +171,7 @@ describe('api(): second factor and redirects', () => {
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/account/?enrol=1'));
 
     assign.mockClear();
-    vi.stubGlobal('location', { assign, pathname: '/account/' });
+    vi.stubGlobal('location', { assign, pathname: '/account/', search: '' });
     fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorEnrolRequired'));
     await expect(api('GET', '/admin/overview')).rejects.toMatchObject({ code: 'auth.errSecondFactorEnrolRequired' });
     expect(assign).not.toHaveBeenCalled();
@@ -180,7 +180,7 @@ describe('api(): second factor and redirects', () => {
   it('a recent sign-in required goes to ?reauth=1; sign-in endpoints never redirect to themselves', async () => {
     fetchMock.mockResolvedValueOnce(fail(401, 'auth.errRecentSignInRequired'));
     void api('POST', '/me/passkeys');
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?reauth=1&next=%2Fadmin%2Fusers%2F'));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?reauth=1&next=%2Fadmin%2Freports%2Fdetail%2F%3Fid%3Dr1'));
 
     assign.mockClear();
     fetchMock.mockResolvedValueOnce(fail(401, 'auth.errInvalidCredentials'));

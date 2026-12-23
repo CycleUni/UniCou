@@ -172,3 +172,125 @@ describe('reports', () => {
     expect(left.results.map((r) => r.kind)).toEqual(['user']);
   });
 });
+
+describe('reports in the admin console', () => {
+  interface Row {
+    id: string;
+    kind: string;
+    target_id: string;
+    status: string;
+    created_at: number;
+    target: unknown;
+  }
+  interface ListPage {
+    results: Row[];
+    next_cursor: string | null;
+  }
+  const read = async (h: Record<string, string>, path: string) => {
+    const res = await call('GET', path, { headers: h });
+    expect(res.status, path).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    return res;
+  };
+  const listOf = async (h: Record<string, string>, query = '') => (await read(h, `/admin/reports${query}`)).json<ListPage>();
+  const report = async (h: Record<string, string>, body: Record<string, unknown>) => {
+    expect((await call('POST', '/reports', { headers: h, body: { reason: 'spam', ...body } })).status).toBe(204);
+  };
+
+  it('filters by state and kind, pages, cuts long replies, and never says who reported in the list', async () => {
+    const s = await course();
+    const admin = await createUser({ role: 'admin' });
+    const h = await bearer(admin);
+    const long = '長'.repeat(POLICY.REPORT_EXCERPT_CHARS + 50);
+    const made = await call('POST', `/discussions/${s.topicId}/replies`, { headers: s.b.h, body: { body: long } });
+    const longId = (await made.json<{ id: string }>()).id;
+    const qid = uuidv7();
+    await report(s.a.h, { kind: 'reply', target_id: s.replyId, note: 'rude' });
+    await report(s.a.h, { kind: 'reply', target_id: longId });
+    await report(s.a.h, { kind: 'question', target_id: qid, course_id: s.cid });
+    await report(s.a.h, { kind: 'user', target_id: s.b.u.id });
+    const ours = new Set([s.replyId, longId, qid, s.b.u.id]);
+
+    const all: Row[] = [];
+    let cursor: string | null = '';
+    while (cursor !== null) {
+      const page: ListPage = await listOf(h, `?limit=1${cursor === '' ? '' : `&cursor=${cursor}`}`);
+      expect(page.results.length).toBeLessThanOrEqual(1);
+      all.push(...page.results);
+      cursor = page.next_cursor;
+    }
+    expect(new Set(all.map((r) => r.id)).size).toBe(all.length);
+    expect(all.map((r) => r.created_at)).toEqual(all.map((r) => r.created_at).sort((x, y) => y - x));
+    const rows = all.filter((r) => ours.has(r.target_id));
+    expect(rows).toHaveLength(4);
+    const by = (id: string) => rows.find((r) => r.target_id === id);
+    const author = { id: s.b.u.id, display_name: `User ${s.b.u.id.slice(-4)}` };
+    expect(by(s.replyId)).toMatchObject({
+      note: 'rude',
+      status: 'open',
+      course: { id: s.cid, title: 'Ethics' },
+      resolved_by: null,
+      target: { topic_id: s.topicId, body: '不好聽的話', removed: false, author },
+    });
+    expect(by(longId)).toMatchObject({ target: { body: long.slice(0, POLICY.REPORT_EXCERPT_CHARS) } });
+    // The wall is anonymous: nothing about the question or its author.
+    expect(by(qid)).toMatchObject({ kind: 'question', course: { title: 'Ethics' }, target: null });
+    expect(by(s.b.u.id)).toMatchObject({ course: null, target: { display_name: author.display_name, username: s.b.username } });
+    for (const absent of [s.a.u.id, s.a.u.email, s.b.u.email, 'reporter']) expect(JSON.stringify(rows)).not.toContain(absent);
+
+    expect((await listOf(h, '?kind=user&limit=100')).results.every((r) => r.kind === 'user')).toBe(true);
+    for (const bad of ['?status=all', '?kind=course', '?cursor=x'])
+      expect((await call('GET', `/admin/reports${bad}`, { headers: h })).status).toBe(400);
+  });
+
+  it('one report names who made it and who handled it, without addresses; every read is audited', async () => {
+    const s = await course();
+    const admin = await createUser({ role: 'admin' });
+    const h = await bearer(admin);
+    await report(s.a.h, { kind: 'reply', target_id: s.replyId });
+    const row = (await listOf(h, '?kind=reply&limit=100')).results.find((r) => r.target_id === s.replyId);
+    const path = `/admin/reports/${row?.id}`;
+    const opened = await (await read(h, path)).json<Record<string, unknown>>();
+    expect(opened).toMatchObject({
+      reporter: { id: s.a.u.id, display_name: `User ${s.a.u.id.slice(-4)}` },
+      person: { id: s.b.u.id, username: s.b.username, suspended: false },
+      topic_title: '心得',
+      target: { body: '不好聽的話' },
+      snapshot: null,
+      items: null,
+      resolved_by: null,
+    });
+    for (const email of [s.a.u.email, s.b.u.email]) expect(JSON.stringify(opened)).not.toContain(email);
+
+    await d1.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(s.b.u.id).run();
+    const at = Date.now();
+    expect((await call('POST', `${path}/resolve`, { headers: h })).status).toBe(204);
+    const handled = await (await read(h, path)).json<{ resolved_at: number }>();
+    expect(handled).toMatchObject({ status: 'resolved', resolved_by: { id: admin.id }, person: { suspended: true } });
+    expect(handled.resolved_at).toBeGreaterThanOrEqual(at);
+    // A deleted account keeps its row under a placeholder name: there is nobody to open any more.
+    await d1.prepare('UPDATE users SET deleted_at = ? WHERE id = ?').bind(at, s.b.u.id).run();
+    expect(await (await read(h, path)).json()).toMatchObject({ person: null, target: { body: '不好聽的話' } });
+    expect((await listOf(h, '?kind=reply&limit=100')).results.map((r) => r.id)).not.toContain(row?.id);
+    expect((await listOf(h, '?status=resolved&kind=reply&limit=100')).results.map((r) => r.id)).toContain(row?.id);
+
+    const audits = await d1
+      .prepare(
+        `SELECT actor_id, course_id, target_type, details_json FROM audit_events WHERE action = 'admin.report_view' AND target_id = ?`,
+      )
+      .bind(row?.id)
+      .all();
+    const entry = { actor_id: admin.id, course_id: s.cid, target_type: 'report', details_json: '{"kind":"reply"}' };
+    expect(audits.results).toEqual([entry, entry, entry]);
+  });
+
+  it('the overview counts open reports for platform admins only', async () => {
+    const h = await bearer(await createUser({ role: 'admin' }));
+    const count = async () => (await (await call('GET', '/admin/overview', { headers: h })).json<{ open_reports: number }>()).open_reports;
+    const a = await person();
+    const b = await person();
+    const before = await count();
+    await report(a.h, { kind: 'user', target_id: b.u.id });
+    expect(await count()).toBe(before + 1);
+  });
+});

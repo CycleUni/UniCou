@@ -162,7 +162,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   }
   // SDD §22.39: with shared accounts the console wants a sign-in with more than a password: back to the sign-in page, which says so.
   if (err.code === 'auth.errSecondFactorRequired' && err.extra.via === 'account_center') {
-    location.assign(loginUrl(`?passkey=1&next=${encodeURIComponent(location.pathname)}`));
+    location.assign(loginUrl(`?passkey=1&next=${encodeURIComponent(location.pathname + location.search)}`));
     return new Promise<T>(() => undefined);
   }
   // SDD §22.16: the admin API wants two-step verification (once per sign-in) and this admin has a passkey: ask, then retry
@@ -176,7 +176,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     return new Promise<T>(() => undefined);
   }
   if (err.code === 'auth.errRecentSignInRequired') {
-    location.assign(loginUrl(`?reauth=1&next=${encodeURIComponent(location.pathname)}`));
+    location.assign(loginUrl(`?reauth=1&next=${encodeURIComponent(location.pathname + location.search)}`));
     return new Promise<T>(() => undefined);
   }
   throw err;
@@ -310,5 +310,55 @@ export interface Overview {
   last_7d: { activities: number; attendance_sessions: number; new_users: number };
   /** Teacher applications waiting (a school admin: only those naming their school). */
   pending_teachers: number;
+  /** Reports waiting (SDD §22.63); null for a school admin, who does not see reports. */
+  open_reports: number | null;
   generated_at: number;
 }
+
+export type ReportKind = 'reply' | 'question' | 'user' | 'question_set';
+export type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'other';
+type Person = { id: string | null; display_name: string | null };
+
+interface ReportBase {
+  id: string;
+  target_id: string;
+  course: { id: string; title: string | null } | null;
+  reason: ReportReason;
+  note: string | null;
+  status: 'open' | 'resolved';
+  created_at: number;
+  resolved_at: number | null;
+  resolved_by: Person | null;
+}
+
+/** What was reported, as it is now (`GET /admin/reports`). A null target: the content is gone, or a class question (its wall is anonymous). */
+export type ReportTarget =
+  | { kind: 'reply'; target: { topic_id: string; body: string; removed: boolean; author: Person } | null }
+  | { kind: 'question'; target: null }
+  | { kind: 'user'; target: { display_name: string; username: string | null } | null }
+  | { kind: 'question_set'; target: { title: string | null; item_count: number; shared: boolean; removed: boolean; owner: Person } };
+
+/** A row of `GET /admin/reports`: a reply is cut short and who reported is left out. */
+export type AdminReport = ReportBase & ReportTarget;
+
+export interface ReportedItem {
+  id: string;
+  type: 'single' | 'multi' | 'text';
+  prompt: string;
+  options: { label: string; is_correct: boolean; misconception: string | null }[];
+  correct_text: string | null;
+  tags: string[];
+  chapter: string | null;
+}
+
+/** `GET /admin/reports/{rid}`: everything, with who reported. The API writes each read to the audit log. */
+export type AdminReportDetail = AdminReport & {
+  reporter: Person;
+  /** The account behind the content; null for a class question and once the account is gone. */
+  person: { id: string; display_name: string; username: string | null; suspended: boolean } | null;
+  topic_title: string | null;
+  /** A question set's text when it was reported. */
+  snapshot: string | null;
+  /** A question set's questions now; null once it is deleted. */
+  items: ReportedItem[] | null;
+};

@@ -49,21 +49,27 @@ export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_s
 /** The top tier: platform settings, and who may be a platform admin. */
 export const isSuper = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
 
-/** The menu's count of waiting teacher applications (`pending_teachers` of the overview); hidden at zero. */
-function showPendingTeachers(n: number): void {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-count="pending-teachers"]')) {
-    el.textContent = n > 99 ? '99+' : String(n);
-    el.hidden = n <= 0;
-    el.setAttribute('aria-label', t('{n} 筆待審', { n }));
-  }
+/** The menu's counts of waiting teacher applications and open reports, both from the overview; hidden at zero. */
+function showCounts(o: Overview): void {
+  const show = (key: string, n: number, label: string) => {
+    for (const el of document.querySelectorAll<HTMLElement>(`[data-count="${key}"]`)) {
+      el.textContent = n > 99 ? '99+' : String(n);
+      el.hidden = n <= 0;
+      el.setAttribute('aria-label', label);
+    }
+  };
+  const teachers = o.pending_teachers ?? 0;
+  const reports = o.open_reports ?? 0;
+  show('pending-teachers', teachers, t('{n} 筆待審', { n: teachers }));
+  show('open-reports', reports, t('{n} 筆未處理', { n: reports }));
 }
 
-/** Reads the count again (after approving or rejecting, which also drops the GET cache). Failures keep what is shown. */
-export async function refreshPendingTeachers(): Promise<void> {
+/** Reads the counts again (after handling something, which also drops the GET cache). Failures keep what is shown. */
+export async function refreshCounts(): Promise<void> {
   try {
     const o = await api<Overview>('GET', '/admin/overview');
     remember('/admin/overview', o);
-    showPendingTeachers(o.pending_teachers ?? 0);
+    showCounts(o);
   } catch {
     // Not worth an error toast: the count is a hint.
   }
@@ -110,13 +116,10 @@ export async function bootstrap(): Promise<Me> {
     if (a.pathname.replace(/\/$/, '') === here || (a.pathname !== `${BASE}/` && here.startsWith(a.pathname.replace(/\/$/, '')))) a.setAttribute('aria-current', 'page');
   }
   labelCells();
-  // The waiting teacher applications, from the (cached) overview: shown beside 教師審核 on every page.
+  // What is waiting, from the (cached) overview: shown beside 教師審核 and 檢舉 on every page.
   // (A school admin without a school gets 403 on every /admin call: nothing to count.)
   if (isPlatform(me) || me.school)
-    void cachedGet<Overview>('/admin/overview').then(
-      (o) => showPendingTeachers(o.pending_teachers ?? 0),
-      () => undefined,
-    );
+    void cachedGet<Overview>('/admin/overview').then(showCounts, () => undefined);
   document.body.dataset.state = 'ready';
   return me;
 }

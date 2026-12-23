@@ -132,6 +132,8 @@ describe('the allowlist', () => {
      GET /admin/stats/alerts/export
      GET /admin/reports
      GET /admin/reports/{id}
+     POST /admin/reports/{id}/resolve
+     DELETE /admin/reports/{id}/share
      GET /me/question-sets/{id}
      POST /me/question-sets/{id}/share
      DELETE /me/question-sets/{id}/share

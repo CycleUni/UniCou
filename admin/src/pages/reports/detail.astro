@@ -1,0 +1,90 @@
+---
+import Layout from '../../layouts/Layout.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Layout title="檢舉詳情">
+  <div id="deny" class="alert bad" hidden>檢舉僅限平台管理員查看。</div>
+  <div id="wrap" hidden>
+    <p><a href={`${base}/reports/`}>← 回檢舉列表</a></p>
+    <p id="loading" class="muted">載入中…</p>
+    <div id="failed" class="alert bad" role="alert" hidden>
+      <p id="failed-text"></p>
+      <button id="retry" class="btn small" type="button">重試</button>
+    </div>
+    <div id="box" class="card" hidden>
+      <div id="report"></div>
+      <div class="row mt-16">
+        <button id="resolve" class="btn primary" type="button">標記為已處理</button>
+        <button id="unshare" class="btn danger" type="button">關閉分享連結</button>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { api, BASE, type AdminReportDetail } from '../../lib/api';
+  import { t } from '../../lib/i18n';
+  import { canStopShare, reportDetail } from '../../lib/reports';
+  import { bootstrap, isPlatform, refreshCounts } from '../../lib/shell';
+  import { $, clear, confirmDialog, errText, guarded, toast } from '../../lib/ui';
+
+  const me = await bootstrap();
+  const id = new URLSearchParams(location.search).get('id') ?? '';
+  const path = `/admin/reports/${encodeURIComponent(id)}`;
+  const resolve = $<HTMLButtonElement>('#resolve');
+  const unshare = $<HTMLButtonElement>('#unshare');
+  let report: AdminReportDetail;
+
+  function render(r: AdminReportDetail) {
+    report = r;
+    const host = $('#report');
+    clear(host);
+    host.append(reportDetail(r));
+    resolve.hidden = r.status !== 'open';
+    unshare.hidden = !canStopShare(r);
+    $('#box').hidden = false;
+  }
+
+  async function load() {
+    $('#failed').hidden = true;
+    $('#loading').hidden = false;
+    try {
+      render(await api<AdminReportDetail>('GET', path));
+    } catch (e) {
+      $('#box').hidden = true;
+      $('#failed-text').textContent = errText(e);
+      $('#failed').hidden = false;
+    } finally {
+      $('#loading').hidden = true;
+    }
+  }
+
+  resolve.addEventListener('click', async () => {
+    if (!(await confirmDialog(t('標記為已處理？同一內容的其他未處理檢舉也會一起標記。這不會刪除內容。'), t('標記為已處理')))) return;
+    await guarded(resolve, async () => {
+      await api('POST', `${path}/resolve`);
+      toast(t('已標記為已處理'));
+      void refreshCounts();
+      // Read again rather than assumed: course staff may have handled it first, and then it is their name and time.
+      await load();
+    });
+  });
+  unshare.addEventListener('click', async () => {
+    const ok = await confirmDialog(t('關閉這份題目集的分享連結？連結會立即失效。別人已存的副本會保留，擁有者也可以再次分享（會是新的連結）。'), t('關閉分享連結'));
+    if (!ok) return;
+    await guarded(unshare, async () => {
+      await api('DELETE', `${path}/share`);
+      if (report.kind === 'question_set') render({ ...report, target: { ...report.target, shared: false } });
+      toast(t('已關閉分享連結'));
+    });
+  });
+  $('#retry').addEventListener('click', () => void load());
+
+  if (!isPlatform(me)) $('#deny').hidden = false;
+  else if (!id) location.replace(`${BASE}/reports/`);
+  else {
+    $('#wrap').hidden = false;
+    void load();
+  }
+</script>
