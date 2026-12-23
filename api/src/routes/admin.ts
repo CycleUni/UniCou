@@ -69,7 +69,7 @@ import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } f
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
-import { listAllReports, resolveReport } from '../services/safety/safety';
+import { getReport, listAllReports, resolveReport } from '../services/safety/safety';
 import { reportParam } from '../schemas/safety';
 
 /** A school admin without a school has no data to see: refuse every /admin/* request (403 admin.errNoSchool). */
@@ -297,6 +297,11 @@ export const adminRoutes = new Hono<AppEnv>()
   .get('/reports', requirePlatformAdmin(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAllReports(c.env));
+  })
+  // One report with everything reported: a question set's text when it was reported and its questions now (SDD §22.82).
+  .get('/reports/:rid', requirePlatformAdmin(), validate('param', reportParam), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getReport(c.env, c.req.valid('param').rid));
   })
   .post(
     '/reports/:rid/resolve',

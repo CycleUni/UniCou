@@ -23,6 +23,7 @@ import {
   courses,
   createDb,
   calendarFeeds,
+  contentReports,
   deviceTokens,
   examItemAssignments,
   examMonitorEvents,
@@ -239,7 +240,9 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(exportJobs).set({ requestedBy: me }).where(eq(exportJobs.requestedBy, other)),
     db.update(personalTimetableEntries).set({ userId: me }).where(eq(personalTimetableEntries.userId, other)),
     // Own question sets with their results (§22.72); together they may pass the caps, which only stops additions.
+    // Their share links keep working, and reports of them follow the owner (§22.82).
     db.update(questionSets).set({ ownerId: me }).where(eq(questionSets.ownerId, other)),
+    db.update(contentReports).set({ ownerId: me }).where(eq(contentReports.ownerId, other)),
     // Review dates are derived from the answers, which move; the other account's progress and reminder hour go.
     db.delete(reviewStates).where(eq(reviewStates.userId, other)),
     db.delete(studyReminders).where(eq(studyReminders.userId, other)),

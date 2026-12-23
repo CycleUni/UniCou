@@ -826,6 +826,10 @@
       "status": 400
     },
     {
+      "code": "qset.errShareNotFound",
+      "status": 404
+    },
+    {
       "code": "qset.errStorageFull",
       "status": 409
     },

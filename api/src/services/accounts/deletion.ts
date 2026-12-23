@@ -169,10 +169,16 @@ export async function deleteAccount(
     db.delete(userIdentities).where(eq(userIdentities.userId, userId)),
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
     db.delete(userBlocks).where(or(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, userId))),
-    // The reports they made, and reports of them as a person (moot once the account is gone).
+    // The reports they made, and reports of them as a person or of their question sets, text included (moot once the account is gone).
     db
       .delete(contentReports)
-      .where(or(eq(contentReports.reporterId, userId), and(eq(contentReports.kind, 'user'), eq(contentReports.targetId, userId)))),
+      .where(
+        or(
+          eq(contentReports.reporterId, userId),
+          eq(contentReports.ownerId, userId),
+          and(eq(contentReports.kind, 'user'), eq(contentReports.targetId, userId)),
+        ),
+      ),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
     db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
     db.delete(questionSets).where(eq(questionSets.ownerId, userId)),

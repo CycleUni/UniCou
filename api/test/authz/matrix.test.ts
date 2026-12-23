@@ -584,6 +584,11 @@ export const ROUTES: Row[] = [
   { method: 'PATCH', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 }, body: () => ({ rev: 0, title: 'x' }) },
   { method: 'DELETE', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
   { method: 'PUT', path: '/api/v1/me/question-sets/:iid/progress', expect: { ...all(404), anon: 401 }, body: () => ({ items: {} }) },
+  { method: 'POST', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 }, body: () => ({}) },
+  { method: 'DELETE', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 } },
+  // Behind a share link (§22.82): anyone signed in, with a token; a wrong one is 404 for everybody (test/routes/sharedQuestionSets.test.ts).
+  { method: 'POST', path: '/api/v1/shared-question-sets/open', expect: { ...all(404), anon: 401 }, body: () => ({ token: 'x' }) },
+  { method: 'POST', path: '/api/v1/shared-question-sets/save', expect: { ...all(404), anon: 401 }, body: () => ({ token: 'x' }) },
   // The course role is checked first (a student of it: 403), then the set is not found.
   {
     method: 'POST',
@@ -853,6 +858,7 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/reports', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/reports/:rid', expect: { ...adminOnly, admin: 404 } },
   { method: 'POST', path: '/api/v1/admin/reports/:rid/resolve', expect: { ...adminOnly, admin: 404 } },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
   // site notice (SDD §22.50.2): behaviour in test/routes/siteNotice.test.ts
@@ -1382,6 +1388,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
   'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
   'GET /api/v1/admin/reports': platformOnly,
+  'GET /api/v1/admin/reports/:rid': platformOnly,
   'POST /api/v1/admin/reports/:rid/resolve': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
   'GET /api/v1/admin/site-notice': platformOnly,

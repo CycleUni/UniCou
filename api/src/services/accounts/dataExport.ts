@@ -412,6 +412,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       updated_at: questionSets.updatedAt,
       questions: questionSets.itemsJson,
       progress: questionSets.progressJson,
+      // Whether it is shared; the link itself is a secret and stays out of files.
+      shared: sql<number>`${questionSets.shareToken} IS NOT NULL`,
     })
     .from(questionSets)
     .where(eq(questionSets.ownerId, userId))
@@ -504,7 +506,12 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     personal_timetable: timetable,
     study_exams: studyDates,
     review_progress: review,
-    question_sets: sets.map((q) => ({ ...q, created_at: q.created_at.getTime(), updated_at: q.updated_at.getTime() })),
+    question_sets: sets.map((q) => ({
+      ...q,
+      shared: Boolean(q.shared),
+      created_at: q.created_at.getTime(),
+      updated_at: q.updated_at.getTime(),
+    })),
     terms_accepted: consents,
     teacher_applications: applications,
     courses: memberships.map(({ history_enabled, course_deleted_at, ...m }) => ({

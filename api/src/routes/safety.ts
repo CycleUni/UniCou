@@ -1,7 +1,7 @@
 /**
  * Reporting and blocking (SDD §22.63; App Store Guideline 1.2).
  *  /me/blocks: the people I blocked; block and unblock.
- *  /reports: report a discussion reply, a class Q&A question or a person.
+ *  /reports: report a discussion reply, a class Q&A question, a person or a shared question set.
  *  /courses/{cid}/reports: the course's open reports for its staff, and marking one handled.
  * Platform admins see every report under /admin/reports (routes/admin.ts).
  */

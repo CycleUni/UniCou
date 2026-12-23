@@ -3,22 +3,26 @@
  *  - Anyone can report a discussion reply or a class Q&A question in a course they can see, or a person. Course
  *    content goes to that course's staff, who already moderate it (they delete replies and questions); every
  *    report also reaches platform admins, who handle reports of people.
+ *  - A question set can be reported by whoever saw it behind its share link (SDD §22.82); that report goes to platform
+ *    admins, with the text as it was, since the owner can edit or delete the set.
  *  - Blocking someone ends any friendship between you, stops their friend requests and their view of your profile,
  *    and hides their discussion replies from you. Course staff still see every reply in their course, and the
  *    blocked person is not told.
  */
-import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users, runBatch } from '../../db';
+import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import type { SetItem } from '../../schemas/questionSets';
 import { audit, type RequestMeta } from '../admin/audit';
 import { loadVisibleCourseAccess } from '../courses/membership';
 
-export type ReportKind = 'reply' | 'question' | 'user';
+export type ReportKind = 'reply' | 'question' | 'user' | 'question_set';
 export type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'other';
 
 /** An account people can reach (the same rule as friends): not deleted, banned, switched off or unclaimed. */
@@ -98,6 +102,38 @@ export interface ReportInput {
   note?: string | undefined;
 }
 
+/** What a report of a question set keeps with it. */
+interface SetEvidence {
+  ownerId: string;
+  snapshot: string;
+}
+
+/** The set as plain text for whoever handles the report, cut at REPORT_SNAPSHOT_MAX_CHARS. */
+function setText(title: string, items: readonly SetItem[]): string {
+  const lines = [title];
+  for (const [i, it] of items.entries()) {
+    lines.push(`${i + 1}. ${it.prompt}`);
+    if (it.chapter !== null || it.tags.length > 0) lines.push(`  [${[it.chapter, ...it.tags].filter((v) => v !== null).join(', ')}]`);
+    for (const o of it.options) lines.push(`  - ${o.label}${o.misconception === null ? '' : ` (${o.misconception})`}`);
+    if (it.correct_text !== null) lines.push(`  = ${it.correct_text.replaceAll('\n', ' / ')}`);
+  }
+  return lines.join('\n').slice(0, POLICY.REPORT_SNAPSHOT_MAX_CHARS);
+}
+
+/**
+ * Somebody else's set that has been shared: its id is only ever shown behind the link. One whose link was turned off since can
+ * still be reported, so turning it off is no way out.
+ */
+async function reportedSet(env: Env, reporterId: string, setId: string): Promise<SetEvidence> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ ownerId: questionSets.ownerId, title: questionSets.title, items: questionSets.itemsJson })
+    .from(questionSets)
+    .where(and(eq(questionSets.id, setId), isNotNull(questionSets.sharedAt), ne(questionSets.ownerId, reporterId)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return { ownerId: row.ownerId, snapshot: setText(row.title, row.items) };
+}
+
 /** The course a report belongs to, after checking the reporter can see what they report. */
 async function reportCourse(env: Env, reporterId: string, input: ReportInput): Promise<string | null> {
   if (input.kind === 'user') {
@@ -123,7 +159,8 @@ async function reportCourse(env: Env, reporterId: string, input: ReportInput): P
 
 /** POST /reports. Reporting the same thing twice keeps the first report. */
 export async function createReport(env: Env, reporterId: string, input: ReportInput): Promise<void> {
-  const courseId = await reportCourse(env, reporterId, input);
+  const set = input.kind === 'question_set' ? await reportedSet(env, reporterId, input.target_id) : null;
+  const courseId = set === null ? await reportCourse(env, reporterId, input) : null;
   await createDb(env.UNICOU_DB)
     .insert(cr)
     .values({
@@ -134,6 +171,8 @@ export async function createReport(env: Env, reporterId: string, input: ReportIn
       courseId,
       reason: input.reason,
       note: input.note?.trim() || null,
+      ownerId: set?.ownerId ?? null,
+      snapshot: set?.snapshot ?? null,
       createdAt: capped('reports', now(), reporterId, { sub: input.target_id }),
     })
     .onConflictDoNothing();
@@ -149,14 +188,18 @@ const reportCols = {
   status: cr.status,
   created_at: cr.createdAt,
   resolved_at: cr.resolvedAt,
+  owner_id: cr.ownerId,
 };
 
-/** What a reply report points at, for the people who handle it: the reply's text and author. */
-async function withTargets<T extends { kind: ReportKind; target_id: string }>(env: Env, rows: T[]) {
+/** What a report points at, for the people who handle it: a reply's text and author, a person, a question set and its owner. */
+async function withTargets<T extends { kind: ReportKind; target_id: string; owner_id: string | null }>(env: Env, reports: T[]) {
+  const rows = reports.map(({ owner_id: _, ...r }) => r);
+  const ownerOf = new Map(reports.map((r) => [r.target_id, r.owner_id]));
+  const setIds = rows.filter((r) => r.kind === 'question_set').map((r) => r.target_id);
   const replyIds = rows.filter((r) => r.kind === 'reply').map((r) => r.target_id);
-  const userIds = rows.filter((r) => r.kind === 'user').map((r) => r.target_id);
+  const userIds = reports.flatMap((r) => (r.kind === 'user' ? [r.target_id] : r.owner_id === null ? [] : [r.owner_id]));
   const db = createDb(env.UNICOU_DB);
-  const [replies, people] = await Promise.all([
+  const [replies, people, sets] = await Promise.all([
     replyIds.length === 0
       ? []
       : db
@@ -174,9 +217,33 @@ async function withTargets<T extends { kind: ReportKind; target_id: string }>(en
     userIds.length === 0
       ? []
       : db.select({ id: users.id, name: users.displayName, username: users.username }).from(users).where(inArray(users.id, userIds)),
+    setIds.length === 0
+      ? []
+      : db
+          .select({
+            id: questionSets.id,
+            title: questionSets.title,
+            item_count: questionSets.itemCount,
+            shared: sql<number>`${questionSets.shareToken} IS NOT NULL`,
+          })
+          .from(questionSets)
+          .where(inArray(questionSets.id, setIds)),
   ]);
   const replyById = new Map(replies.map((r) => [r.id, r]));
   const userById = new Map(people.map((u) => [u.id, u]));
+  const setById = new Map(sets.map((s) => [s.id, s]));
+  const setTarget = (id: string) => {
+    const s = setById.get(id);
+    const ownerId = ownerOf.get(id) ?? null;
+    return {
+      title: s?.title ?? null,
+      item_count: s?.item_count ?? 0,
+      /** Whether the link works now. */
+      shared: Boolean(s?.shared),
+      removed: s === undefined,
+      owner: { id: ownerId, display_name: userById.get(ownerId ?? '')?.name ?? null },
+    };
+  };
   return rows.map((r) => {
     const reply = r.kind === 'reply' ? replyById.get(r.target_id) : undefined;
     const person = r.kind === 'user' ? userById.get(r.target_id) : undefined;
@@ -192,7 +259,9 @@ async function withTargets<T extends { kind: ReportKind; target_id: string }>(en
             }
           : person !== undefined
             ? { display_name: person.name, username: person.username }
-            : null,
+            : r.kind === 'question_set'
+              ? setTarget(r.target_id)
+              : null,
     };
   });
 }
@@ -217,6 +286,23 @@ export async function listAllReports(env: Env) {
     .orderBy(desc(cr.createdAt))
     .limit(POLICY.REPORTS_LIST_MAX);
   return { results: await withTargets(env, rows) };
+}
+
+/**
+ * GET /admin/reports/{rid} (platform admins): one report. For a question set also `snapshot`, its text when it was reported, and
+ * `items`, its questions now (null once deleted); the list leaves both out because a set can be large.
+ */
+export async function getReport(env: Env, reportId: string) {
+  const db = createDb(env.UNICOU_DB);
+  const [row] = await db
+    .select({ ...reportCols, snapshot: cr.snapshot, items: questionSets.itemsJson })
+    .from(cr)
+    .leftJoin(questionSets, and(eq(cr.kind, 'question_set'), eq(questionSets.id, cr.targetId)))
+    .where(eq(cr.id, reportId))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  const [report] = await withTargets(env, [row]);
+  return report;
 }
 
 /**
