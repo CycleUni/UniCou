@@ -306,6 +306,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// One key per answer attempt, reused on every retry; a changed answer gets a new one.
   String? _key;
 
+  /// The first read of my answers: an exam's own view takes it over with [_rest] instead of reading both again.
+  Future<MyResponse>? _mineRead;
+
   /// Seen as a scored exam once (M5-F04): stays on the exam paper through settling.
   bool _isExam = false;
 
@@ -378,7 +381,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           _groupKnown = true;
         }
       });
-      if (a.revealed) await _fetchStats();
+      if (a.revealed && !a.isExam) await _fetchStats();
     } on Object catch (e) {
       // SDD §22.32.5: only an exam asks for a newer App; its own paper view shows the notice.
       final update = e is AppError && e.code == appUpdateRequiredCode;
@@ -388,7 +391,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   Future<void> _fetchMine() async {
     try {
-      final res = await _repo.myResponse(_aid);
+      final res = await (_mineRead = _repo.myResponse(_aid));
       if (!mounted) return;
       setState(() {
         if (res.answerMode == 'group') {
@@ -908,7 +911,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final rest = _rest;
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
-    if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
+    if (_isExam) {
+      return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid, paper: rest, mine: _mineRead);
+    }
     final kind = live?.kind ?? rest?.kind;
     if (kind != null && !knownActivityKinds.contains(kind)) {
       return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());

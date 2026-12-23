@@ -135,9 +135,13 @@ String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
 /// time is up), revising when allowed, and — once settled and revealed — the score, the key and each
 /// item's explanation.
 class ExamAnswerView extends ConsumerStatefulWidget {
-  const ExamAnswerView({super.key, required this.courseId, required this.activityId});
+  const ExamAnswerView({super.key, required this.courseId, required this.activityId, this.paper, this.mine});
   final String courseId;
   final String activityId;
+
+  /// The paper and my answers as the page around this one just read them (null: this view reads them itself).
+  final Activity? paper;
+  final Future<MyResponse>? mine;
 
   @override
   ConsumerState<ExamAnswerView> createState() => _ExamAnswerViewState();
@@ -147,6 +151,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   final Map<String, _Input> _inputs = {};
   Activity? _exam;
   Object? _loadError;
+  bool _handedOver = false;
   MySubmission? _submission;
   final Map<String, MyAnswer> _mine = {};
 
@@ -268,10 +273,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   Future<void> _load({bool initial = false}) async {
     try {
-      final a = await _repo.get(_aid);
+      // What the page read to learn that this is an exam serves the first load.
+      final paper = _handedOver ? null : widget.paper;
+      final myRead = _handedOver ? null : widget.mine;
+      _handedOver = true;
+      final a = paper ?? await _repo.get(_aid);
       MyResponse? mine;
       try {
-        mine = await _repo.myResponse(_aid);
+        mine = await (myRead ?? _repo.myResponse(_aid));
       } on Object {
         // The paper itself still shows; answers come with the next refresh.
       }

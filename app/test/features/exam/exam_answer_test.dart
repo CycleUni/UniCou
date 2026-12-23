@@ -85,6 +85,19 @@ class _FlakyStore extends ExamDraftStore {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('a paper that is over is read once, with my answers', (tester) async {
+    final api = await studentApi(
+      const {},
+      exam: examJson(student: true, status: 'closed', items: _studentItems, mySubmission: submissionJson()),
+    );
+    await openLive(tester, api, const []);
+    await tester.pumpAndSettle();
+    expect(find.text('說明理由'), findsOneWidget);
+    expect(api.calls('GET', '/activities/q1'), hasLength(1));
+    expect(api.calls('GET', '/activities/q1/my-response'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a numeric item shows my version from my paper, not the pushed template, and hands in a number (P1-6)', (tester) async {
     Map<String, dynamic>? sent;
     final api = await studentApi(

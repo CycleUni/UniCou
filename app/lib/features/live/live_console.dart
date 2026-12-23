@@ -573,7 +573,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     super.dispose();
   }
 
-  Future<void> _refreshAll() async {
+  Future<void> _refreshAll({bool again = false}) async {
     try {
       final results = await Future.wait([_repo.get(_aid), _repo.stats(_aid)]);
       if (!mounted) return;
@@ -583,6 +583,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _anonymous = _activity!.anonymous;
         _loadError = null;
       });
+      // Opened or reset while this was being read: read the new run.
+      final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
+      if (!again && live != null && live.runNo > _activity!.runNo) return await _refreshAll(again: true);
       await Future.wait([_answers.now(), _others.now()]);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -658,7 +661,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
     // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
     if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
-    if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
+    // The first live state of a page just opened is no change: only another run, or a question opened since it was read.
+    if (prev == null ? a != null && (a.runNo != next.runNo || !a.isLive) : prev.runNo != next.runNo) {
       // Replayed / reset: a new run starts empty.
       _refreshAll();
     }
