@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/attendance/check_in_page.dart';
+import 'package:unicou_app/features/attendance/scan_camera.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/home/home_labels.dart';
 import 'package:unicou_app/features/home/home_models.dart';
@@ -52,6 +53,8 @@ class _SignedInAs extends AuthController {
   @override
   AuthState build() => SignedIn(userId: 'u1', role: GlobalRole.teacher, displayName: name);
 }
+
+ScanCamera _noCamera() => throw UnsupportedError('not opened here');
 
 void main() {
   group('header', () {
@@ -201,10 +204,12 @@ void main() {
               homeProvider.overrideWith(() => _FixedHome(s)),
               clockProvider.overrideWithValue(() => mondayMorning),
               authStateProvider.overrideWith(() => _SignedInAs('王大明老師')),
+              attendanceCameraProvider.overrideWithValue(const AttendanceCamera(available: true, autoStart: true, open: _noCamera)),
             ],
           );
           expect(tester.takeException(), isNull);
-          // The greeting gives way to the date, the bell and the account button on a line this narrow.
+          expect(find.byKey(const ValueKey('home-scan')), findsOneWidget);
+          // The greeting gives way to the date, the buttons and the account button on a line this narrow.
           expect(find.byKey(const ValueKey('home-greeting')), findsNothing);
           expect(find.byKey(const ValueKey('account-button')), findsOneWidget);
         }

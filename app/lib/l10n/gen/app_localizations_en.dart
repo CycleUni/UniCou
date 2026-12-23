@@ -1277,6 +1277,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attScanNotCheckIn => 'This is not a UniCou roll-call QR';
 
   @override
+  String get scanTitle => 'Scan a QR code';
+
+  @override
+  String get scanHint => 'Point the camera at a roll-call, course or friend QR code. The right page opens by itself.';
+
+  @override
+  String get scanOpening => 'Opening the camera. Allow it if asked.';
+
+  @override
+  String get scanUnknown => 'This is not a UniCou roll-call, course or friend QR code.';
+
+  @override
+  String get scanDenied => 'No permission to use the camera. Allow it in the system or browser settings and try again.';
+
+  @override
+  String get scanBusy => 'Another app or tab is using the camera. Close it and try again.';
+
+  @override
+  String get scanUnavailable => 'The camera cannot be used.';
+
+  @override
   String get attCameraLabel => 'Camera view';
 
   @override

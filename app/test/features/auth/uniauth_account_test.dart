@@ -122,8 +122,22 @@ void main() {
     expect(sent.single, {'default_student_no': 'B11002'});
   });
 
-  testWidgets('profile: an admin has nothing to save here (the name is in the account center), so no save button', (tester) async {
-    final me = meJson(role: 'admin', name: '管理者'); // no student number field
+  testWidgets('profile: an admin can take a course too, so their student number is saved here', (tester) async {
+    await bootApp(
+      tester,
+      await signedInApi(
+        {},
+        me: meJson(role: 'admin', name: '管理者'),
+      ),
+      location: '/me/profile',
+      config: uniauth,
+    );
+    expect(find.byKey(const ValueKey('profile-student-no')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-save')), findsOneWidget);
+  });
+
+  testWidgets('profile: a global ta has nothing to save here (the name is in the account center), so no save button', (tester) async {
+    final me = meJson(role: 'ta', name: '助教'); // joins no course: no student number field
     final api = await signedInApi({}, me: me);
     await bootApp(tester, api, location: '/me/profile', config: uniauth);
     expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);

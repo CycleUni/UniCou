@@ -1257,6 +1257,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attScanNotCheckIn => '這不是 UniCou 的點名 QR';
 
   @override
+  String get scanTitle => '掃描 QR code';
+
+  @override
+  String get scanHint => '對準點名、加入課程或好友的 QR code，會自動開啟對應的頁面。';
+
+  @override
+  String get scanOpening => '正在開啟相機。系統詢問時請允許使用相機。';
+
+  @override
+  String get scanUnknown => '這不是 UniCou 的點名、加入課程或好友 QR code。';
+
+  @override
+  String get scanDenied => '未取得相機權限。請在系統或瀏覽器設定中允許使用相機後再試一次。';
+
+  @override
+  String get scanBusy => '相機正由其他 App 或分頁使用。請關閉後再試一次。';
+
+  @override
+  String get scanUnavailable => '無法使用相機。';
+
+  @override
   String get attCameraLabel => '相機畫面';
 
   @override
