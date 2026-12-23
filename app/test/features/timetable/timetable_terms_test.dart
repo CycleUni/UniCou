@@ -10,7 +10,6 @@ import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/timetable/timetable_terms.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
-import '../../a11y/accessibility_test.dart' show expectAccessible;
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
@@ -390,7 +389,13 @@ void main() {
         final notice = tester.getRect(_key('timetable-next-notice'));
         expect(bar.left >= 0 && bar.right <= size.width && notice.right <= size.width, isTrue);
         // Phone: the wide layouts' navigation rail has its own contrast.
-        if (scale == 1 && size.width < 600) await expectAccessible(tester);
+        if (scale == 1 && size.width < 600) {
+          // The contrast check counts pixels: the test font draws English as solid squares, but Linux has no Chinese font and
+          // draws hairline boxes, whose colour is not the text's. The colours are the same in both languages.
+          if (language == LanguagePref.en) await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        }
         await tester.tap(_key('timetable-term'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
