@@ -4,11 +4,20 @@
 
 ## 現況
 
-- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已推送（PR 75）、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
+- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已合併（PR 75）並於 2026-12-23 部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
 - 已併入 `origin/main` 到 PR 76（App 通行密鑰登入）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
 - **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
-- CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。
-- UniCou-About：分支 `chore/demo-on-app`（接在 PR 7 之後），移除內嵌的舊示範 App。
+- 分支 `feat/merge-remaining-2026-12-23`：把 PR 75 之後剩下的分支收成一次部署。內容：
+  - 其他畫面跟著 WebSocket 更新（名單、分組、題目、簽到、匯出、好友、統計；SDD §9.4.6），匯出不再每 3 秒查詢，改為等通知加每分鐘一次的保底讀取（最多 10 次）。
+  - 網頁第一個畫面只等常用字型，少下載約 6 MB（§22.64）；`app/tool/subset_cjk_font.py` 重建常用字型。
+  - 題目列表與課堂畫面顯示「幾人作答」而不是答案筆數；課堂報告算入同儕互評的人。
+  - 課表標題就是學期選單（§22.75）；CycleUni 登入按鈕使用 CycleUni 標誌。
+  - MCP server（PR 73）的程式。合併只部署 `unicou`；`unicou-mcp` 還沒部署，見下面「MCP server」。
+  - `CLAUDE.md`。
+- PR 70（`postgres` 3→4）單獨留著：本機測試通過，但這個驅動程式在真的 Hyperdrive 上的行為本機驗不到。
+- CycleUni 首頁（PR 28）已合併上線；UniCou-About 的舊示範 App 已移除、刪除帳號說明頁已加入（PR 7、PR 1 已合併）。
+- UniCou-About PR 9（MCP 說明）要等 `mcp.unicou.app` 上線才能合併。
+- UniAuth PR 30 收了其餘 PR 與相依套件更新；PR 7（信件樣式）和 `main` 的現行版本重複，未收。
 
 ### 這批做了什麼
 
@@ -70,7 +79,7 @@
 
 讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-single-address`（接在 `docs/mcp-guide`、PR #9 後面；PR #9 單獨合併會寫著舊網址，要一起合併，而且等部署後再合併）。
 
-- 分支 `feat/mcp-server`（PR #73）是三個端點的版本；`feat/mcp-single-endpoint` 接在它後面，改成單一網址、登入後由系統判斷身分。**要等後者合併才部署 `unicou-mcp`**：兩個 Worker 的介面不同，要同一版。
+- `main` 上的 API 端（PR 77 併入）是三個端點的舊版介面；分支 `feat/mcp-single-endpoint` 改成單一網址、登入後由系統判斷身分。**要等這個分支合併、`unicou` 部署完，才部署 `unicou-mcp`**：兩個 Worker 的介面不同，要同一版。
 
 尚未完成或未驗證：
 

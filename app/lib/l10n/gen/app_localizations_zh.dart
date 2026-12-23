@@ -3171,6 +3171,24 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get rosterLiveStale => '名單有更新，點此重新載入';
+
+  @override
+  String rosterLiveAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count 位新成員');
+    return '$_temp0';
+  }
+
+  @override
+  String rosterLiveRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count 位成員已離開');
+    return '$_temp0';
+  }
+
+  @override
+  String get rosterLiveChanged => '名單已更新';
+
+  @override
   String get hwFilesStale => '已重新繳交，重新載入以取得檔案';
 
   @override
@@ -4088,6 +4106,27 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String gradingSynced(int n) {
+    return '已同步其他老師的批改（$n 筆）';
+  }
+
+  @override
+  String gradingTheirs(String score) {
+    return '有人剛把這題改為 $score，你的修改尚未儲存';
+  }
+
+  @override
+  String get gradingTheirsCleared => '未評分';
+
+  @override
+  String get gradingTheirsUse => '改用對方的分數';
+
+  @override
+  String gradingTheirsAnnounce(int n) {
+    return '$n 題的分數已被其他老師修改，你的修改保留中';
+  }
+
+  @override
   String get gradingNothing => '這份考卷沒有需要人工批改的問答題';
 
   @override
@@ -4649,6 +4688,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingsSaved => '已儲存上課時間';
+
+  @override
+  String get meetingsStale => '上課時間已被他人更新。直接儲存會蓋掉對方的修改。';
+
+  @override
+  String get meetingsStaleReload => '載入最新並放棄我的修改';
+
+  @override
+  String get liveListUpdated => '清單已更新';
 
   @override
   String get meetingWeekday => '星期';

@@ -46,6 +46,7 @@ import { itemShare } from '../stats/applicable';
 import { notAuditor } from '../roster/counted';
 import { membershipOf } from '../roster/members';
 import { notifyCourseStudents } from '../notify/inbox';
+import { notifyCourseChanged } from '../live/liveClient';
 
 export interface GradeScheme extends GradeConfig {
   visible_to_students: boolean;
@@ -124,6 +125,8 @@ export async function putScheme(
       dedupeKey: `grade_published:scheme:${courseId}:${written.rev}`,
       actorId,
     });
+  // Weights and "students see their grade" change what both tables show (docs/02-SDD.md 9.4.5).
+  await notifyCourseChanged(env, courseId, { scope: 'grades', audience: 'both', rev: written.rev });
   return { ...config, visible_to_students: input.visible_to_students, rev: written.rev, updated_at: t };
 }
 

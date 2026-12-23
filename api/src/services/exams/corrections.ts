@@ -53,6 +53,8 @@ import { withStudentTitles } from '../activities/titles';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueueDeliveries } from '../notify/push';
 import { bumpStatsRev } from '../roster/members';
+import { notifyContent } from '../live/liveClient';
+import { staffGradingTarget, studentScoreTargets } from './liveExams';
 import { activeWindows, isPending } from './windows';
 
 type Item = FullActivity['items'][number];
@@ -646,5 +648,16 @@ async function write(
     id,
     correction.changes.filter((c) => c.total_before !== c.total_after).map((c) => c.user_id),
   );
+  // Staff read the rows, statistics and history again; every student the correction touched is told (their own corrections
+  // card changes even when the total does not), once the exam shows scores.
+  await notifyContent(env, r.course_id, 'course.changed', [
+    ...staffGradingTarget(r.course_id, activityId),
+    ...studentScoreTargets(
+      r.course_id,
+      activityId,
+      r.revealed === 1,
+      correction.changes.map((c) => c.user_id),
+    ),
+  ]);
   return { correction, replayed: false };
 }

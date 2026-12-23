@@ -35,6 +35,7 @@ import { now } from '../../lib/time';
 import { XlsxWriter } from '../../lib/xlsx';
 import { XlsxReadError, isZip, readXlsxRows } from '../../lib/xlsxRead';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { notifyCourseChanged } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { bankMatches, checkImport, type ImportCheck } from './importChecks';
 import { readQti, type ImportNote, type QtiImage, type QtiQuestion } from './qti/read';
@@ -827,6 +828,7 @@ export async function commitQuestionImport(
     }
     throw e;
   }
+  await notifyCourseChanged(env, courseId, { scope: 'activities', audience: 'staff' });
   return { result, replayed: false };
 }
 

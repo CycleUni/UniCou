@@ -72,6 +72,7 @@ class ContentEvent {
     'message.open',
     'assignment.changed',
     'submission.changed',
+    'grade.changed',
   };
 
   final String type;

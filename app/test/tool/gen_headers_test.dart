@@ -70,6 +70,7 @@ void main() {
       '/assets/AssetManifest.bin',
       '/assets/AssetManifest.bin.json',
       '/assets/FontManifest.json',
+      '/assets/DeferredFontManifest.json',
     ]) {
       expect(h, contains('$p\n  Cache-Control: no-cache'), reason: p);
     }

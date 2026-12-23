@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -24,6 +26,7 @@ Future<void> main() async {
   final app = await demoApp(demoBackendFor(query), query: query, staticFile: _staticFile);
   await cjkFont;
   runApp(app);
+  if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(loadDeferredWebFonts()));
 }
 
 /// One of the demo's own files under its `<base href>`: the only thing it ever fetches itself.

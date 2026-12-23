@@ -5,6 +5,7 @@
  * until the other side accepts it. Accepted friends see each other's week unless it is set to private;
  * a public timetable is visible to anyone with the link. Nobody can be searched by name or e-mail.
  */
+import { notifyFriendsChanged } from '../live/liveClient';
 import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { createDb, friendships as f, users, writtenRows, type Database } from '../../db';
 import { read, readTogether, runRead } from '../../db/read';
@@ -163,6 +164,7 @@ export async function requestFriend(
     if (existing.status === 'accepted') throw new AppError('friends.errAlreadyFriends');
     if (existing.requestedBy === userId) return { status: 'pending', user };
     await db.update(f).set({ status: 'accepted', acceptedAt: t }).where(pairWhere(userId, target.id));
+    await notifyFriendsChanged(env, target.id);
     return { status: 'accepted', user };
   }
   if (input.username !== undefined && !target.open) throw new AppError('friends.errRequestsClosed');
@@ -173,6 +175,7 @@ export async function requestFriend(
   if (n >= POLICY.FRIENDS_MAX) throw new AppError('friends.errTooMany');
   const p = pair(userId, target.id);
   await db.insert(f).values({ userLo: p.lo, userHi: p.hi, requestedBy: userId, status: 'pending', createdAt: t }).onConflictDoNothing();
+  await notifyFriendsChanged(env, target.id);
   return { status: 'pending', user };
 }
 
@@ -183,11 +186,13 @@ export async function acceptFriend(env: Env, userId: string, other: string): Pro
     .set({ status: 'accepted', acceptedAt: now() })
     .where(and(pairWhere(userId, other), eq(f.status, 'pending'), eq(f.requestedBy, other)));
   if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
+  await notifyFriendsChanged(env, other);
 }
 
 /** DELETE /me/friends/{uid}: unfriend, decline their request or cancel yours. Idempotent. */
 export async function removeFriend(env: Env, userId: string, other: string): Promise<void> {
-  await createDb(env.UNICOU_DB).delete(f).where(pairWhere(userId, other));
+  const res = await createDb(env.UNICOU_DB).delete(f).where(pairWhere(userId, other));
+  if (writtenRows(res) > 0) await notifyFriendsChanged(env, other);
 }
 
 /** How [viewer] stands with [other]. */

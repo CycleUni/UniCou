@@ -10,10 +10,11 @@ import 'web_fonts.dart';
 class AppTypography {
   const AppTypography._();
 
-  /// CJK glyphs on the web (assets/fonts, SIL OFL, loaded by [loadWebCjkFont]). SDD §7.1: the web build never
-  /// fetches fonts from gstatic, so Chinese text needs a font shipped with the app. Regular (full) plus a Bold
-  /// subset (~5.4k common characters); characters outside the Bold subset fall back to a missing glyph in bold
-  /// text. iOS and Android do not ship it: the family is unknown there and the system CJK font takes over.
+  /// CJK glyphs on the web (assets/fonts, SIL OFL, loaded by [loadWebCjkFont] and [loadDeferredWebFonts]). SDD
+  /// §7.1: the web build never fetches fonts from gstatic, so Chinese text needs a font shipped with the app. The
+  /// common characters come first, before the first frame; the full Regular follows after it. Bold has only the
+  /// common characters, so a rare one in bold text renders in the full Regular. iOS and Android do not ship
+  /// either: the families are unknown there and the system CJK font takes over.
   static const cjkFallback = [webCjkFontFamily, webCjkFullFontFamily];
 
   /// Heading family: Noto Serif TC Bold subset (~4.8k glyphs), on every platform. Characters outside it fall

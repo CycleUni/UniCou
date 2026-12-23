@@ -16,6 +16,7 @@ import { setCourseArchived } from '../courses/lifecycle';
 import { lockCourse, staffBatch, staffGuard } from '../roster/capacity';
 import { membershipOf } from '../roster/members';
 import { kickMember } from '../roster/teachers';
+import { notifyRosterChanged } from '../live/liveClient';
 import { auditInsert, type RequestMeta } from './audit';
 
 interface CourseRow {
@@ -170,5 +171,6 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
   await bumpMemberCourseLists(env, cid);
   // A promoted TA's open sockets still carry the TA role.
   if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
+  await notifyRosterChanged(env, cid);
   return getAdminCourse(env, cid, null);
 }

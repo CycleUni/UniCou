@@ -19,6 +19,10 @@
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
+  // Workers Builds runs `wrangler preview` for pull-request branches, which stops without a `previews` block. Empty on purpose:
+  // a preview gets none of the bindings above (no database, storage, queues or Durable Objects), so it never touches
+  // production data, and with preview_urls off nobody can reach it. It only shows that the Worker builds and uploads.
+  "previews": {},
   // Custom Domain: Cloudflare creates the proxied DNS record and the certificate on deploy (the zone must hold no A/AAAA/CNAME for
   // the name). The help centre (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and
   // unicou.app/about/*; a route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.

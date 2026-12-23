@@ -7,6 +7,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { renewInvites } from '../accounts/invitations';
 import { audit, type RequestMeta } from '../admin/audit';
+import { notifyRosterChanged } from '../live/liveClient';
 import { membershipOf } from './members';
 
 /** Active members (students and TAs) still waiting to claim an invitation that has an end. */
@@ -44,6 +45,7 @@ export async function renewCourseInvites(env: Env, courseId: string, actorId: st
   if (userId !== undefined && results.length === 0) throw new AppError('roster.errInviteNotPending');
   const ids = results.map((r) => r.id);
   const r = await renewInvites(env, ids);
+  if (r.renewed.length > 0) await notifyRosterChanged(env, courseId);
   await audit(env, {
     actorId,
     courseId,

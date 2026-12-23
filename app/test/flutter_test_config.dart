@@ -29,6 +29,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   liveChangedDelay = () => Duration.zero;
   // Waits of retries and polls are exact here.
   retryJitter = () => 0;
+  liveMinInterval = (_) => Duration.zero; // a test of the wait itself sets it back
   await preloadSebGateParts();
   await preloadDeferredRoutes();
   await testMain();

@@ -18,6 +18,7 @@ import '../../shared/auth/account_pages.dart';
 import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/passkey_offer.dart';
 import '../../shared/auth/sign_in_widgets.dart';
+import '../../shared/brand/cycleuni_mark.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
@@ -385,7 +386,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
               // The keyboard is where iOS suggests the passkey, so it opens with the form.
               if (shared) _emailFocus.requestFocus();
             },
-            icon: AppIcons.landmark,
+            icon: shared ? null : AppIcons.landmark,
+            mark: shared ? const CycleUniMark.icon() : null,
             label: Text(shared ? l10n.accountSignInTitle : l10n.ssoSignIn),
             expand: true,
           ),

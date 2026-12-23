@@ -17,7 +17,7 @@ import { now } from '../../lib/time';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
-import { liveStub } from '../live/liveClient';
+import { liveStub, notifyRosterChanged } from '../live/liveClient';
 import { lockCourse, staffBatch, staffGuard } from './capacity';
 import { membershipOf } from './members';
 
@@ -93,6 +93,7 @@ export async function addTeacher(
     await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
     // A promoted TA's open sockets still carry the TA role: make them reconnect as a teacher.
     if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
+    await notifyRosterChanged(env, cid);
   }
   const { results } = await listStaff(env, cid);
   const teacher = results.find((r) => r.user_id === user.id);
@@ -126,7 +127,7 @@ export async function removeTeacher(
     auditInsert(db, { actorId: actor.id, courseId: cid, action: 'course.teacher_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
   await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
-  await kickMember(env, cid, userId, 4003);
+  await notifyRosterChanged(env, cid, { users: [userId], kick: [userId] });
 }
 
 export async function kickMember(env: Env, cid: string, userId: string, code: 4001 | 4003): Promise<void> {

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_announce.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -151,6 +153,11 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _history.reload());
+    // Another teacher made, edited or deleted a sheet or a schedule (docs/02-SDD.md 9.4.6): the list is read once.
+    listenCourseChanged(ref, widget.courseId, 'attendance', () {
+      _history.reload();
+      announceListUpdated(context);
+    }, active: () => mounted);
     final current = live.openAttendance;
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));

@@ -567,6 +567,12 @@ class DemoWorld {
       final id = row['id'] as String;
       final item = items[id];
       if (row['status'] == 'closed' && row['response_count'] == 0) row['response_count'] = 24;
+      // People, as the server counts them; response_count has a row per question or criterion.
+      row['submission_count'] = switch (id) {
+        peerId => 25,
+        DemoBackend.examId => 28,
+        _ => row['response_count'],
+      };
       _activities[id] = {
         ...row,
         'course_id': cid,

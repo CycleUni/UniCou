@@ -390,6 +390,9 @@ void main() {
         expect(bar.left >= 0 && bar.right <= size.width && notice.right <= size.width, isTrue);
         // Phone: the wide layouts' navigation rail has its own contrast.
         if (scale == 1 && size.width < 600) {
+          // The week opens scrolled to the coming class: at the top no class is cut off by the head.
+          await tester.drag(_key('timetable-week-scroll'), const Offset(0, 600));
+          await tester.pumpAndSettle();
           // The contrast check counts pixels: the test font draws English as solid squares, but Linux has no Chinese font and
           // draws hairline boxes, whose colour is not the text's. The colours are the same in both languages.
           if (language == LanguagePref.en) await expectLater(tester, meetsGuideline(textContrastGuideline));
@@ -399,6 +402,9 @@ void main() {
         await tester.tap(_key('timetable-term'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        // The list opens at the title, also on a wide page.
+        final option = tester.getRect(find.text(language == LanguagePref.en ? 'Earlier terms' : '以前的學期'));
+        expect(option.left - bar.left, inInclusiveRange(-8, 48));
       });
     }
   }
@@ -407,7 +413,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await _open(tester, [_now1151]);
     final said = tester.getSemantics(_key('timetable-term')).getSemanticsData();
-    expect(said.label, matches(RegExp(r'課表學期\s+115-1（本學期）')));
+    expect(said.label, matches(RegExp(r'課表學期,\s+115-1（本學期）')));
     expect(said.flagsCollection.isButton, isTrue);
     handle.dispose();
   });

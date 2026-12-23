@@ -107,7 +107,7 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
       UButton(
         key: const ValueKey('account-center-button'),
         onPressed: widget.busy ? null : () => go(null),
-        icon: AppIcons.landmark,
+        mark: const CycleUniMark.icon(),
         label: Text(l10n.accountSignInTitle),
         busy: widget.busy,
         expand: true,

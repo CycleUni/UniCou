@@ -2,6 +2,7 @@
 import type { Env } from '../../env';
 import type { CourseLive } from '../../durable-objects/live/CourseLive';
 import { liveObjectName } from '../../durable-objects/live/CourseLive';
+import { userLiveName } from '../../durable-objects/live/UserLive';
 import type { HomeHintSpec } from '../../durable-objects/live/homeHints';
 import type { ContentTarget, ContentType, CourseChangedScope, RpcResult } from '../../durable-objects/live/protocol';
 import { POLICY } from '../../lib/policy';
@@ -61,14 +62,36 @@ export function unwrap<T>(r: RpcResult<T>): T {
   throw new AppError(code, r.extra ? { extra: r.extra } : {});
 }
 
-/** Best-effort notification; a failed push must never fail the write that triggered it. */
-export async function notifyRosterChanged(env: Env, courseId: string): Promise<void> {
+/**
+ * What a roster write tells the course's sockets (SDD 9.4.4), in ONE DO call. Staff always hear `roster` (rows, staff, TAs); `groups`
+ * adds a `groups` hint for everyone (students see groups); `users` are members whose own standing changed (removed, audit flag):
+ * each gets a `roster` hint on their own sockets; `kick` closes the sockets of members the write removed, after their hint.
+ * A bulk removal over LIVE_ROSTER_USER_HINT_MAX only closes the sockets. Best effort: a failed push never fails the write.
+ */
+export async function notifyRosterChanged(
+  env: Env,
+  courseId: string,
+  o: { groups?: boolean; users?: readonly string[]; kick?: readonly string[] } = {},
+): Promise<void> {
   try {
-    unwrap(await liveStub(env, courseId).rosterChanged({ courseId }));
+    const own = (o.users ?? []).slice(0, POLICY.LIVE_ROSTER_USER_HINT_MAX);
+    const batches: ContentTarget[][] = [
+      [
+        ...changedTargets(courseId, { scope: 'roster', audience: 'staff' }),
+        ...own.flatMap((u) => changedTargets(courseId, { scope: 'roster', audience: `user:${u}` })),
+      ],
+    ];
+    if (o.groups === true) batches.push(changedTargets(courseId, { scope: 'groups', audience: 'both' }));
+    const kick = o.kick !== undefined && o.kick.length > 0 ? { userIds: [...o.kick], code: 4003 as const } : undefined;
+    unwrap(await liveStub(env, courseId).rosterChanged({ courseId, batches, ...(kick === undefined ? {} : { kick }) }));
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'live.roster_notify_failed', course_id: courseId, err: String(e) }));
   }
 }
+
+/** The groups (their members or names) of a course changed: staff and students both see groups, so both hear one `groups` hint. */
+export const notifyGroupsChanged = (env: Env, courseId: string): Promise<void> =>
+  notifyCourseChanged(env, courseId, { scope: 'groups', audience: 'both' });
 
 const clip = (text: string, n: number = POLICY.LIVE_HINT_TITLE_MAX) => Array.from(text).slice(0, n).join('');
 
@@ -198,5 +221,17 @@ export async function doneUnitIds(env: Env, courseId: string, userId: string, un
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'live.done_query_failed', course_id: courseId, err: String(e) }));
     return new Set();
+  }
+}
+
+/**
+ * Tell one person's Home socket that their friends list changed (a request arrived, was accepted or withdrawn; SDD 9.4.6): one
+ * UserLive request, nothing when no Home is open. Best effort, never fails the write.
+ */
+export async function notifyFriendsChanged(env: Env, userId: string): Promise<void> {
+  try {
+    await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).friendsChanged();
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'live.friends_notify_failed', err: String(e) }));
   }
 }
