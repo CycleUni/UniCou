@@ -5,6 +5,7 @@ import 'core/activity/activity_monitor.dart';
 import 'core/analytics/analytics_tracking.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
+import 'core/layout/ios_fold.dart';
 import 'core/platform/desktop_shell.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
@@ -55,7 +56,10 @@ class UniCouApp extends ConsumerWidget {
       // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
       // above the Navigator's Overlay, so provide one here whose OverlayEntry reads the latest child
       // through an InheritedWidget instead of closing over `initialEntries` on first mount.
-      builder: (context, child) => PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
+      // SDD §22.84: where an iPhone or iPad folds, which Flutter's iOS engine does not say.
+      builder: (context, child) => IosFold(
+        child: PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
+      ),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       // D54: follow the system unless the user pinned light / dark on this device.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/selection_gate.dart';
@@ -21,8 +23,11 @@ class _CapturedOverlayTheme {
   final ThemeData theme;
   final MediaQueryData media;
 
-  Widget wrap(BuildContext overlayContext, Widget child) {
-    final live = MediaQuery.of(overlayContext);
+  // The live values are read inside a Builder: on a half-open foldable the route puts the overlay on one side of the
+  // fold and hands down the insets of that side, which the route's own context does not know.
+  Widget wrap(Widget child) => Builder(builder: (context) => _wrap(MediaQuery.of(context), child));
+
+  Widget _wrap(MediaQueryData live, Widget child) {
     return Theme(
       data: theme,
       child: MediaQuery(
@@ -41,6 +46,15 @@ class _CapturedOverlayTheme {
   }
 }
 
+/// Where an overlay opened from [opener] belongs when a fold or hinge cuts the screen in two: the side the opener is on
+/// (a detail pane right of the fold keeps its dialogs there), and the upper half of a device standing half open, away
+/// from the keyboard. No effect on other screens.
+Offset? _sideOf(BuildContext opener) {
+  final box = opener.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+  return Offset(math.max(0, box.localToGlobal(Offset.zero).dx) + 1, 0);
+}
+
 /// Opens a UniCou dialog (usually a [UDialog]) over a dimmed page; tapping outside dismisses it when
 /// [barrierDismissible].
 Future<T?> showUDialog<T>({
@@ -55,11 +69,12 @@ Future<T?> showUDialog<T>({
     showGeneralDialog<T>(
       context: context,
       useRootNavigator: useRootNavigator,
+      anchorPoint: _sideOf(context),
       barrierDismissible: barrierDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: c.ink.withValues(alpha: 0.45),
       transitionDuration: _motion(context, 160),
-      pageBuilder: (ctx, _, _) => captured.wrap(ctx, _Surface(child: Builder(builder: builder))),
+      pageBuilder: (_, _, _) => captured.wrap(_Surface(child: Builder(builder: builder))),
       transitionBuilder: (ctx, anim, _, child) {
         final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
         return FadeTransition(
@@ -115,9 +130,10 @@ class UDialog extends StatelessWidget {
     if (body != null && scrollable) body = Flexible(child: SingleChildScrollView(child: body));
     if (body != null && !scrollable) body = Flexible(child: body);
     return Padding(
-      // Lifts above the keyboard; at least 16 from each screen edge.
-      padding: mq.viewInsets + const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Center(
+      // Lifts above the keyboard.
+      padding: mq.viewInsets,
+      child: CustomSingleChildLayout(
+        delegate: _DialogLayout(mq.padding),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth, minWidth: 280),
           child: Semantics(
@@ -167,6 +183,32 @@ class UDialog extends StatelessWidget {
   }
 }
 
+/// Centres a dialog at least 16 from the sides and 24 from the top and bottom; one that would reach a camera cutout, the
+/// status bar or the home bar ([safe]) keeps clear of it as well.
+class _DialogLayout extends SingleChildLayoutDelegate {
+  _DialogLayout(this.safe);
+
+  final EdgeInsets safe;
+
+  EdgeInsets get _edge =>
+      EdgeInsets.fromLTRB(math.max(16, safe.left), math.max(24, safe.top), math.max(16, safe.right), math.max(24, safe.bottom));
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen().deflate(_edge);
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final e = _edge;
+    return Offset(
+      ((size.width - child.width) / 2).clamp(e.left, math.max(e.left, size.width - e.right - child.width)),
+      ((size.height - child.height) / 2).clamp(e.top, math.max(e.top, size.height - e.bottom - child.height)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_DialogLayout old) => old.safe != safe;
+}
+
 /// Slides a sheet up from the bottom (choices, details on a phone): a strip of paper torn off a pad, square,
 /// its top edge torn. [builder] gives the sheet's content; the sheet adds the paper and the safe-area padding.
 /// Swipe it down or tap outside to close it.
@@ -182,12 +224,12 @@ Future<T?> showUSheet<T>({
     showGeneralDialog<T>(
       context: context,
       useRootNavigator: useRootNavigator,
+      anchorPoint: _sideOf(context),
       barrierDismissible: isDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: c.ink.withValues(alpha: 0.4),
       transitionDuration: _motion(context, 220),
-      pageBuilder: (ctx, _, _) => captured.wrap(
-        ctx,
+      pageBuilder: (_, _, _) => captured.wrap(
         _Surface(
           child: _Sheet(child: Builder(builder: builder)),
         ),
@@ -220,38 +262,41 @@ class _SheetState extends State<_Sheet> {
     final c = context.appColors;
     final mq = MediaQuery.of(context);
     final w = context.ui.lineWidth;
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 640, maxHeight: mq.size.height * 0.9),
-          child: GestureDetector(
-            // Swipe the sheet down to close it: a fast flick, or a deliberate drag past 96 dp
-            // (D54; the sheet itself does not follow the finger, so scrollable content keeps
-            // its own gesture until the drag is clearly a dismissal).
-            onVerticalDragStart: (_) => _dragged = 0,
-            onVerticalDragUpdate: (d) => _dragged += d.delta.dy,
-            onVerticalDragEnd: (d) {
-              if ((d.primaryVelocity ?? 0) > 400 || _dragged > 96) Navigator.of(context).maybePop();
-              _dragged = 0;
-            },
-            child: CustomPaint(
-              painter: _TornPaper(fill: c.raised, edge: c.lineStrong, width: w),
-              child: Padding(
-                padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
-                // The sheet sits at the bottom, far from the status bar: drop the top inset, or a SafeArea in the
-                // content would push it down by the status bar's height. The bottom inset is kept (home bar).
-                // Read the insets inside the SafeArea (a Builder), which has already taken the bottom one: reading
-                // them from this widget's context would hand the home-bar inset back and pad the bottom twice.
-                child: SafeArea(
-                  top: false,
-                  child: Builder(
-                    builder: (inner) => MediaQuery.removePadding(
-                      context: inner,
-                      removeTop: true,
-                      // D54: the sheet is its own route for screen readers, like UDialog.
-                      child: Semantics(scopesRoute: true, namesRoute: true, explicitChildNodes: true, child: widget.child),
+    return LayoutBuilder(
+      // Its own room, not the window's: half of it on a half-open foldable.
+      builder: (context, room) => Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 640, maxHeight: room.maxHeight * 0.9),
+            child: GestureDetector(
+              // Swipe the sheet down to close it: a fast flick, or a deliberate drag past 96 dp
+              // (D54; the sheet itself does not follow the finger, so scrollable content keeps
+              // its own gesture until the drag is clearly a dismissal).
+              onVerticalDragStart: (_) => _dragged = 0,
+              onVerticalDragUpdate: (d) => _dragged += d.delta.dy,
+              onVerticalDragEnd: (d) {
+                if ((d.primaryVelocity ?? 0) > 400 || _dragged > 96) Navigator.of(context).maybePop();
+                _dragged = 0;
+              },
+              child: CustomPaint(
+                painter: _TornPaper(fill: c.raised, edge: c.lineStrong, width: w),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
+                  // The sheet sits at the bottom, far from the status bar: drop the top inset, or a SafeArea in the
+                  // content would push it down by the status bar's height. The bottom inset is kept (home bar).
+                  // Read the insets inside the SafeArea (a Builder), which has already taken the bottom one: reading
+                  // them from this widget's context would hand the home-bar inset back and pad the bottom twice.
+                  child: SafeArea(
+                    top: false,
+                    child: Builder(
+                      builder: (inner) => MediaQuery.removePadding(
+                        context: inner,
+                        removeTop: true,
+                        // D54: the sheet is its own route for screen readers, like UDialog.
+                        child: Semantics(scopesRoute: true, namesRoute: true, explicitChildNodes: true, child: widget.child),
+                      ),
                     ),
                   ),
                 ),

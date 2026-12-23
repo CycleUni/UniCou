@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/platform/keep_awake.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/shared/projector/projector_platform.dart';
 import 'package:unicou_app/shared/projector/projector_platform_stub.dart';
@@ -73,6 +74,7 @@ void main() {
 
     setUp(() {
       log.clear();
+      KeepAwake.instance.reset();
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'SystemChrome.setEnabledSystemUIMode') log.add('ui:${call.arguments}');

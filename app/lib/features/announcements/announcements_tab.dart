@@ -227,7 +227,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     );
 
     Widget? detail;
-    if (twoPanes && _selectedId != null) {
+    if (_selectedId != null) {
       final a = _paged.items.where((x) => x.id == _selectedId).firstOrNull;
       if (a != null) {
         detail = SingleChildScrollView(
@@ -253,6 +253,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
         builder: (context, _) => ListDetail(
           list: list,
           detail: detail,
+          onCloseDetail: () => setState(() => _selectedId = null),
           placeholder: EmptyView(icon: AppIcons.megaphone, message: l10n.annPickOne),
         ),
       ),

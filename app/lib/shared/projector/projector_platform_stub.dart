@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/platform/keep_awake.dart';
 import 'projector_platform_base.dart';
 
 ProjectorPlatform createProjectorPlatform() => NativeProjectorPlatform();
@@ -93,11 +94,5 @@ class NativeProjectorPlatform implements ProjectorPlatform {
     }
   }
 
-  Future<void> _keepAwake(bool on) async {
-    try {
-      await _channel.invokeMethod<void>('keepAwake', on);
-    } on Object {
-      // No runner support (tests, an old build): the screen may sleep, nothing else.
-    }
-  }
+  Future<void> _keepAwake(bool on) => on ? KeepAwake.instance.hold(this) : KeepAwake.instance.release(this);
 }
