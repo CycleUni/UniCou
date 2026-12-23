@@ -6,7 +6,8 @@
  * The time-driven jobs (DUE_JOBS: live sweeper, scheduled attendance, scheduled play) have no cron: the JobAlarm DO's
  * alarm runs them when something is due (durable-objects/JobAlarm.ts). Every cron run wakes the database, so only what has
  * to happen at a given hour stays hourly: the study reminders at the hour each student chose, the paged roster syncs, and the
- * reconcile of that alarm (cheap once the database is awake). Housekeeping runs once a day.
+ * reconcile of that alarm (cheap once the database is awake). An hour in which none of them can have work is skipped before
+ * the database is touched (jobs/hourly.ts). Housekeeping runs once a day.
  */
 import type { Env } from '../env';
 import { jobAlarmStub, quietEnv } from '../lib/jobAlarm';

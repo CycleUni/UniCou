@@ -677,6 +677,8 @@ export const POLICY = {
   CRON_BATCH_LIMIT: 200,
   /** Hourly cron lock lease ttl. runAlone renews it during the run, so this bounds takeover delay after a crash, not run length. */
   HOURLY_JOB_LOCK_TTL: 15 * MINUTE,
+  /** Longest the hourly jobs stay asleep when nothing says they have work (jobs/hourly.ts). */
+  HOURLY_IDLE_MAX: 6 * HOUR,
   /** Daily cron lock lease ttl, renewed during the run like the hourly one (cleanup itself budgets CLEANUP_BUDGET). */
   DAILY_JOB_LOCK_TTL: 15 * MINUTE,
   /** The daily cleanup stops starting new rounds after this long (each round deletes up to CRON_BATCH_LIMIT rows per step). */
