@@ -1,10 +1,13 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/realtime/live/feedback.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
+import 'package:unicou_app/features/live/class_feedback.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/widgets/action_bar.dart';
 import 'package:unicou_app/shared/widgets/empty_view.dart';
 
 import '../../layout/layout_matrix.dart' show loadLayoutFonts;
@@ -41,6 +44,47 @@ void main() {
     expect(find.byType(Icon), findsNothing);
     await show(tester, row(['是', '否']));
     expect(find.byType(Icon), findsWidgets);
+  });
+
+  testWidgets('a word a little too long for its segment gets smaller letters, not a break', (tester) async {
+    await show(
+      tester,
+      SizedBox(
+        width: 290,
+        child: USegmented<int>(
+          expand: true,
+          segments: [
+            for (final (i, l) in ['Off', 'Standard', 'Full', 'Strict'].indexed) USegment(value: i, label: l),
+          ],
+          selected: 0,
+          onChanged: (_) {},
+        ),
+      ),
+    );
+    final p = tester.renderObject<RenderParagraph>(find.text('Standard'));
+    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 8)), hasLength(1));
+  });
+
+  testWidgets('the projected feedback labels keep their words whole', (tester) async {
+    await show(
+      tester,
+      Localizations(
+        locale: const Locale('en'),
+        delegates: AppLocalizations.localizationsDelegates,
+        child: const FeedbackRows(feedback: LiveFeedback(open: true), big: true),
+      ),
+      size: const Size(1440, 900),
+    );
+    await tester.pumpAndSettle();
+    final p = tester.renderObject<RenderParagraph>(find.text('I do not understand'));
+    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 19)), hasLength(1));
+  });
+
+  testWidgets('four secondary actions go two to a row on a phone', (tester) async {
+    await show(tester, ActionBar(secondary: [for (var i = 0; i < 4; i++) SizedBox(key: ValueKey(i), width: 100, height: 40)]));
+    double y(int i) => tester.getTopLeft(find.byKey(ValueKey(i))).dy;
+    expect(y(0), y(1));
+    expect(y(2), greaterThan(y(1)));
   });
 
   testWidgets('a text and its action share a line, and stack when the text is large', (tester) async {

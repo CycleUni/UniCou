@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
@@ -53,15 +55,16 @@ class USegmented<T> extends StatelessWidget {
       final fill = expand ?? constraints.hasTightWidth;
       final c = context.appColors;
       final lw = context.ui.lineWidth;
-      final text = Theme.of(context).textTheme.labelLarge!;
+      var text = Theme.of(context).textTheme.labelLarge!;
       // Shrink-wrapped segments still share one width (the widest label, check slot included),
       // so segments never differ in width and selection never shifts the row. The width is
       // capped by the available space so a narrow parent squeezes labels instead of overflowing.
       double? cellWidth;
       // Equal narrow cells (four English labels on a phone): without its icon a word stays whole instead of breaking.
       var icons = true;
-      if (fill && segments.isNotEmpty && constraints.maxWidth.isFinite) {
-        final room = (constraints.maxWidth - lw * (segments.length - 1)) / segments.length - 16;
+      var longestWord = 0.0;
+      final room = (constraints.maxWidth - lw * (segments.length - 1)) / math.max(1, segments.length) - (fill ? 16 : 24);
+      if (segments.isNotEmpty && constraints.maxWidth.isFinite) {
         for (final word in {for (final s in segments) ...s.label.split(' ')}) {
           final painter = TextPainter(
             text: TextSpan(text: word, style: text),
@@ -69,9 +72,12 @@ class USegmented<T> extends StatelessWidget {
             textScaler: MediaQuery.textScalerOf(context),
           )..layout();
           // CJK breaks between any two characters, so only a word of another script can be cut.
-          if (RegExp(r'^[\x21-\u024F]+$').hasMatch(word) && painter.width + AppIconSize.sm + AppSpacing.sm > room) icons = false;
+          if (RegExp(r'^[\x21-\u024F]+$').hasMatch(word)) longestWord = math.max(longestWord, painter.width);
           painter.dispose();
         }
+        if (longestWord + AppIconSize.sm + AppSpacing.sm > room) icons = false;
+        // Still a few pixels too wide without the icon: slightly smaller letters, not "Standar-d".
+        if (longestWord >= room && room > 0) text = text.copyWith(fontSize: text.fontSize! * math.max(0.8, (room - 1) / longestWord));
       }
       if (!fill && segments.isNotEmpty) {
         var widest = 0.0;
