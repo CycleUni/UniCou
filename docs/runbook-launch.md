@@ -85,13 +85,13 @@ npx wrangler secret put SECRET_KEY
 - [ ] M1-B03：`npx playwright test smoke/auth-refresh.spec.ts`
 - [ ] M3-B07（上線前、還沒有真實使用者時）：`node loadtest/seed.mjs --remote`，暫時把 `TURNSTILE_SECRET` 換成測試 secret（見 `loadtest/lib.js`），再跑 `loadtest/login-300.js`（單一 IP、不可關限流）、`answer-300.js`、`checkin-300.js`、`settle-burst.js`，記錄 p95／p99 與 `settle_ms`；結束後 `node loadtest/seed.mjs --remote --cleanup` 並換回正式 `TURNSTILE_SECRET`
 
-## 6. 管理員 passkey 與 workers.dev
+## 6. 管理員兩步驟驗證與 workers.dev
 
-本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 不接受只用密碼的登入），`"local"` 要本地通行密鑰，`"uniauth"` 接受通行密鑰、Google、Apple、學校（判斷只在 `api/src/middleware/secondFactor.ts`）。
+本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同：`"1"`＝管理後台需要兩步驟驗證，以通行密鑰、Google、Apple 或學校帳號登入都算，只用密碼不算（判斷只在 `api/src/middleware/secondFactor.ts`，SDD §22.16）。
 
-`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
+`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 目前是 `"0"`（正式環境），管理員都準備好後再改為 `"1"`；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），開啟後的行為由 `passkeys.test.ts` 與 `uniauthCutover.test.ts` 測試。
 
-- [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
+- [ ] 用 Google、Apple 或學校帳號登入的管理員不必另外設定。只用密碼的第一位管理員：先登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時，沒有連結 Google／Apple 的管理員刪不掉最後一把，但裝置遺失仍會鎖死；連結 Google 或 Apple 就多一條路
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `對 Neon 資料庫執行 `DELETE FROM user_passkeys WHERE user_id = '<id>'`（`psql` 直連字串）` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] `wrangler.jsonc` 的 `workers_dev` 已是 `false`（`*.workers.dev` 不經過 WAF／Edge 快取），所以管理員 passkey 一律在 `unicou.app` 註冊；passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊
 
@@ -212,7 +212,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 **什麼時候回滾**：UniAuth 長時間無法恢復（超過可接受的寬限時數，沒有人能重新登入），或切換後大量使用者無法登入且短時間修不好。只是短暫故障時先調大 `UNIAUTH_CHECK_GRACE_HOURS`。
 
-**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰時），重新部署；管理員註冊本地通行密鑰後再改回 `"1"`。資料庫不需要回滾（UniAuth 相關只新增欄位與資料表，舊版 Worker 也能執行）。
+**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰，也不用 Google／Apple 登入時），重新部署；管理員能以 Google／Apple 登入，或註冊本地通行密鑰後，再改回 `"1"`。資料庫不需要回滾（UniAuth 相關只新增欄位與資料表，舊版 Worker 也能執行）。
 
 **資料影響**：
 
