@@ -3866,6 +3866,42 @@ abstract class AppLocalizations {
   /// **'下載'**
   String get uploadDownload;
 
+  /// No description provided for @uploadPasteImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上剪貼簿的圖片'**
+  String get uploadPasteImage;
+
+  /// No description provided for @uploadPasteNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪貼簿裡沒有圖片'**
+  String get uploadPasteNone;
+
+  /// No description provided for @showInFinder.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 Finder 中顯示'**
+  String get showInFinder;
+
+  /// No description provided for @showInExplorer.
+  ///
+  /// In zh, this message translates to:
+  /// **'在檔案總管中顯示'**
+  String get showInExplorer;
+
+  /// No description provided for @dropHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可以把檔案拖曳到這個視窗'**
+  String get dropHint;
+
+  /// No description provided for @dropWrongType.
+  ///
+  /// In zh, this message translates to:
+  /// **'這裡只能放入這些檔案：{types}'**
+  String dropWrongType(String types);
+
   /// No description provided for @uploadSaved.
   ///
   /// In zh, this message translates to:

@@ -17,10 +17,12 @@ String decodeCsv(Uint8List bytes) {
   return text.startsWith('﻿') ? text.substring(1) : text;
 }
 
+const csvFileExtensions = {'csv', 'txt'};
+
 /// Opens the platform picker for one .csv file; null when cancelled. Overridden in tests.
 final csvPickerProvider = Provider<Future<PickedCsv?> Function()>(
   (ref) => () async {
-    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'txt']);
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: csvFileExtensions.toList());
     if (files.isEmpty) return null;
     final f = files.first;
     return PickedCsv(f.name, decodeCsv(await f.readAsBytes()));

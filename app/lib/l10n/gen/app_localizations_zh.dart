@@ -1993,6 +1993,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get uploadDownload => '下載';
 
   @override
+  String get uploadPasteImage => '貼上剪貼簿的圖片';
+
+  @override
+  String get uploadPasteNone => '剪貼簿裡沒有圖片';
+
+  @override
+  String get showInFinder => '在 Finder 中顯示';
+
+  @override
+  String get showInExplorer => '在檔案總管中顯示';
+
+  @override
+  String get dropHint => '也可以把檔案拖曳到這個視窗';
+
+  @override
+  String dropWrongType(String types) {
+    return '這裡只能放入這些檔案：$types';
+  }
+
+  @override
   String uploadSaved(String name) {
     return '已下載 $name';
   }

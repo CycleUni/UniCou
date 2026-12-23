@@ -33,6 +33,12 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="VOq-y0-SEH"/>
+                            <menuItem title="Settings…" keyEquivalent="," identifier="settings" id="uSe-tt-ing">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uSe-tt-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="uSe-pa-rat"/>
                             <menuItem title="Services" id="NMo-om-nkz">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Services" systemMenu="services" id="hz9-B4-Xy5"/>
@@ -118,6 +124,43 @@
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="View" id="HyV-fh-RgO">
                         <items>
+                            <menuItem title="Home" keyEquivalent="1" identifier="home" id="uHo-me-pag">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uHo-me-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Courses" keyEquivalent="2" identifier="courses" id="uCo-ur-ses">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uCo-ur-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Questions" keyEquivalent="3" identifier="questions" id="uQu-es-tns">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uQu-es-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Timetable" keyEquivalent="4" identifier="timetable" id="uTi-me-tab">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uTi-me-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Notifications" keyEquivalent="5" identifier="notifications" id="uNo-ti-fic">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uNo-ti-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="uVi-ew-sp1"/>
+                            <menuItem title="Back" keyEquivalent="[" identifier="back" id="uBa-ck-pag">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uBa-ck-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Refresh" keyEquivalent="r" identifier="refresh" id="uRe-fr-esh">
+                                <connections>
+                                    <action selector="runUniCouCommand:" target="-1" id="uRe-fr-act"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="uVi-ew-sp2"/>
                             <menuItem title="Enter Full Screen" keyEquivalent="f" id="4J7-dP-txa">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>

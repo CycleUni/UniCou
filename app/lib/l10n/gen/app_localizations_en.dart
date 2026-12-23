@@ -2032,6 +2032,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uploadDownload => 'Download';
 
   @override
+  String get uploadPasteImage => 'Paste image from clipboard';
+
+  @override
+  String get uploadPasteNone => 'There is no image on the clipboard';
+
+  @override
+  String get showInFinder => 'Show in Finder';
+
+  @override
+  String get showInExplorer => 'Show in File Explorer';
+
+  @override
+  String get dropHint => 'You can also drop the file on this window';
+
+  @override
+  String dropWrongType(String types) {
+    return 'Only these files can be dropped here: $types';
+  }
+
+  @override
   String uploadSaved(String name) {
     return 'Downloaded $name';
   }

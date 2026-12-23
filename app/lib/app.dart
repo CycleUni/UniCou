@@ -5,6 +5,7 @@ import 'core/activity/activity_monitor.dart';
 import 'core/analytics/analytics_tracking.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
+import 'core/platform/desktop_shell.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
@@ -39,6 +40,8 @@ class UniCouApp extends ConsumerWidget {
     ref.listen(outboxProvider, (_, _) {});
     // SDD §22.79: Google Play's in-app updates, and the page to come back to after one.
     ref.listen(appUpdatesProvider, (_, _) {});
+    // SDD §22.83: the desktop apps' menu commands, dropped files and Finder / Explorer.
+    ref.watch(desktopShellProvider);
     // Web analytics (GA4 / Clarity, like UniBooks): page views and the signed-in user.
     ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(
