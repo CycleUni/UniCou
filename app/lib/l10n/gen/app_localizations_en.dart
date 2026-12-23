@@ -5291,10 +5291,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
 
   @override
-  String get usernameFirstHint => 'You can set it here the first time; to change it later, use the CycleUni account center.';
+  String get usernameFirstHint => 'You can set it here only once.';
 
   @override
-  String get profileUsernameInAccountCenter => 'Change your username in the CycleUni account center.';
+  String get profileNamesInAccountCenter => 'Change your name and username in the CycleUni account center.';
 
   @override
   String get profileNameInAccountCenter => 'Change your name in the CycleUni account center.';

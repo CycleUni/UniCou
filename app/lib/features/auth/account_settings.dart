@@ -93,6 +93,17 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
+          // Said once for the page: the name below, and the username under it once there is one, are read-only here.
+          if (center.isNotEmpty) ...[
+            UObjectRow(
+              key: const ValueKey('profile-account-center'),
+              leading: const Icon(AppIcons.circleUser),
+              title: Text(l10n.accountCenterManage),
+              subtitle: Text(widget.me.username == null ? l10n.profileNameInAccountCenter : l10n.profileNamesInAccountCenter),
+              onTap: () => openAccountPage(context, ref, center),
+            ),
+            const SizedBox(height: 16),
+          ],
           UTextField(
             key: const ValueKey('profile-name'),
             controller: _name,
@@ -100,19 +111,8 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
             readOnly: center.isNotEmpty,
             autofillHints: const [AutofillHints.name],
             label: l10n.fieldDisplayName,
-            helper: center.isEmpty ? null : l10n.profileNameInAccountCenter,
             error: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
           ),
-          if (center.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: UButton.quiet(
-                key: const ValueKey('profile-name-center'),
-                label: Text(l10n.accountCenterManage),
-                compact: true,
-                onPressed: () => openAccountPage(context, ref, center),
-              ),
-            ),
           if (_showStudentNo) ...[
             const SizedBox(height: 8),
             UTextField(
@@ -378,7 +378,11 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.showTitle) ...[Text(l10n.usernameTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
+          // With an account center it is one more line of the profile above; its label is enough.
+          if (widget.showTitle && center.isEmpty) ...[
+            Text(l10n.usernameTitle, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+          ],
           UTextField(
             key: const ValueKey('username-field'),
             controller: _name,
@@ -393,7 +397,7 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
             helper: center.isEmpty
                 ? l10n.usernameHelper
                 : managed
-                ? l10n.profileUsernameInAccountCenter
+                ? null // said once, above the name (ProfileSettings)
                 : l10n.usernameFirstHint,
             error: fieldError,
             onChanged: (_) => setState(() {
@@ -402,16 +406,6 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
             onSubmitted: (_) => _save(),
           ),
           if (fieldError == null) ErrorBanner(error: _error),
-          if (managed)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: UButton.quiet(
-                key: const ValueKey('username-center'),
-                label: Text(l10n.accountCenterManage),
-                compact: true,
-                onPressed: () => openAccountPage(context, ref, center),
-              ),
-            ),
           if (link != null) ...[
             const SizedBox(height: 12),
             UObjectRow(

@@ -9569,14 +9569,14 @@ abstract class AppLocalizations {
   /// No description provided for @usernameFirstHint.
   ///
   /// In zh, this message translates to:
-  /// **'第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。'**
+  /// **'只能在這裡設定一次。'**
   String get usernameFirstHint;
 
-  /// No description provided for @profileUsernameInAccountCenter.
+  /// No description provided for @profileNamesInAccountCenter.
   ///
   /// In zh, this message translates to:
-  /// **'使用者名稱請至 CycleUni 帳號中心修改。'**
-  String get profileUsernameInAccountCenter;
+  /// **'姓名和使用者名稱請至 CycleUni 帳號中心修改。'**
+  String get profileNamesInAccountCenter;
 
   /// No description provided for @profileNameInAccountCenter.
   ///
