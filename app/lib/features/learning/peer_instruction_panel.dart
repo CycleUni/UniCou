@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/reload_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -29,6 +30,7 @@ class PeerInstructionPanel extends ConsumerStatefulWidget {
     required this.discussionEndsAt,
     required this.offsetMs,
     required this.revision,
+    required this.answers,
   });
 
   final String courseId;
@@ -37,8 +39,11 @@ class PeerInstructionPanel extends ConsumerStatefulWidget {
   final int? discussionEndsAt;
   final int offsetMs;
 
-  /// Changes whenever the answers or the live state moved: the report is read again.
+  /// Changes whenever the live state moved: the report is read again at once.
   final Object revision;
+
+  /// Changes whenever the answers did: read again too, at most every few seconds.
+  final Object answers;
 
   @override
   ConsumerState<PeerInstructionPanel> createState() => _PeerInstructionPanelState();
@@ -48,9 +53,8 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   LearningReport? _report;
   Object? _error;
   bool _busy = false;
-  bool _loading = false;
   Object? _loadError;
-  bool _dirty = false;
+  late final _reload = ReloadGate(_load);
   int _seconds = 120;
 
   String get _aid => widget.activity.id;
@@ -59,37 +63,36 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _reload.now();
+  }
+
+  @override
+  void dispose() {
+    _reload.dispose();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(PeerInstructionPanel old) {
     super.didUpdateWidget(old);
-    if (old.revision != widget.revision) _load();
+    if (old.revision != widget.revision) {
+      _reload.now();
+    } else if (old.answers != widget.answers) {
+      _reload.poke();
+    }
   }
 
-  /// Coalesced: at most one request in flight, one more queued.
   Future<void> _load() async {
-    if (_loading) {
-      _dirty = true;
-      return;
-    }
-    _loading = true;
     try {
-      do {
-        _dirty = false;
-        final r = await _repo.report(_aid);
-        if (!mounted) return;
-        setState(() {
-          _report = r;
-          _loadError = null;
-        });
-      } while (_dirty && mounted);
+      final r = await _repo.report(_aid);
+      if (!mounted) return;
+      setState(() {
+        _report = r;
+        _loadError = null;
+      });
     } on Object catch (e) {
       // Keep the last report; the next change retries. Without one, a button does.
       if (mounted) setState(() => _loadError = e);
-    } finally {
-      _loading = false;
     }
   }
 
@@ -100,7 +103,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
     });
     try {
       await call();
-      await _load();
+      await _reload.now();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -191,7 +194,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   @override
   Widget build(BuildContext context) {
     final r = _report;
-    if (r == null) return ErrorBanner(error: _loadError, onRetry: _load);
+    if (r == null) return ErrorBanner(error: _loadError, onRetry: _reload.now);
     if (!r.supported) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
@@ -272,7 +275,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
                   style: text.titleLarge,
                   onDone: () {
                     setState(() {});
-                    _load();
+                    _reload.now();
                   },
                 ),
                 UButton.secondary(

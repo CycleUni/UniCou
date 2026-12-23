@@ -738,6 +738,8 @@ class _ProjectorBars extends StatelessWidget {
     final label = isOther ? o.label : (optionText(o.label, at) ?? '');
     final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
+    // A phone has no room for the words beside the option: the mark alone.
+    final words = MediaQuery.sizeOf(context).width >= 600;
     const gap = EdgeInsets.only(bottom: _rowGap);
     return TableRow(
       children: [
@@ -786,12 +788,20 @@ class _ProjectorBars extends StatelessWidget {
                     ],
                     if (correct) ...[
                       if (hasLabel || o.mediaFileId != null) const SizedBox(width: 12),
-                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$at'), color: c.success, size: 28),
-                      const SizedBox(width: 6),
-                      Text(
-                        l10n.liveCorrectAnswer,
-                        style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
+                      Icon(
+                        AppIcons.circleCheck,
+                        key: ValueKey('correct-$at'),
+                        color: c.success,
+                        size: 28,
+                        semanticLabel: words ? null : l10n.liveCorrectAnswer,
                       ),
+                      if (words) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          l10n.liveCorrectAnswer,
+                          style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
+                        ),
+                      ],
                     ],
                   ],
                 ),

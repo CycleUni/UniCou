@@ -75,55 +75,55 @@ class CheckInPage extends ConsumerWidget {
       label: Text(l10n.myAttendance),
     );
     // White paper page: the course shows as text, not as a color wash.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LiveBanner(courseId: courseId, state: live),
-        // Kept above the sheet: it must still say what happened once the sheet is gone.
-        OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        Expanded(
-          child: ColoredBox(
-            color: context.appColors.card,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: sheet == null
-                      ? (live.synced
-                            ? EmptyView(
-                                key: const ValueKey('no-open-attendance'),
-                                icon: AppIcons.calendarCheck,
-                                kind: EmptyKind.ended,
-                                message: l10n.attNoneOpen,
-                                // S-ATT-03: nothing to sign — the history is the useful thing here.
-                                action: UButton.secondary(
-                                  key: const ValueKey('my-attendance'),
-                                  onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                                  icon: AppIcons.history,
-                                  label: Text(l10n.myAttendance),
-                                ),
-                              )
-                            : const ULoading())
-                      : _CheckInCard(
-                          key: ValueKey('checkin-${sheet.id}'),
-                          courseId: courseId,
-                          sheet: sheet,
-                          offsetMs: live.offsetMs,
-                          autoSubmit: autoSheetId == sheet.id,
-                          linkCode: autoSheetId == sheet.id ? linkCode : null,
-                          linkExpiresAt: linkExpiresAt,
-                        ),
-                ),
-                if (sheet != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Center(child: history),
-                  ),
-              ],
+    return UHeadBody(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LiveBanner(courseId: courseId, state: live),
+          // Kept above the sheet: it must still say what happened once the sheet is gone.
+          OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+        ],
+      ),
+      body: ColoredBox(
+        color: context.appColors.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: sheet == null
+                  ? (live.synced
+                        ? EmptyView(
+                            key: const ValueKey('no-open-attendance'),
+                            icon: AppIcons.calendarCheck,
+                            kind: EmptyKind.ended,
+                            message: l10n.attNoneOpen,
+                            // S-ATT-03: nothing to sign — the history is the useful thing here.
+                            action: UButton.secondary(
+                              key: const ValueKey('my-attendance'),
+                              onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                              icon: AppIcons.history,
+                              label: Text(l10n.myAttendance),
+                            ),
+                          )
+                        : const ULoading())
+                  : _CheckInCard(
+                      key: ValueKey('checkin-${sheet.id}'),
+                      courseId: courseId,
+                      sheet: sheet,
+                      offsetMs: live.offsetMs,
+                      autoSubmit: autoSheetId == sheet.id,
+                      linkCode: autoSheetId == sheet.id ? linkCode : null,
+                      linkExpiresAt: linkExpiresAt,
+                    ),
             ),
-          ),
+            if (sheet != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Center(child: history),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -682,7 +682,12 @@ class _LiveTag extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Flexible(
-                child: Text(l10n.attLiveTag, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick)),
+                child: Text(
+                  l10n.attLiveTag,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick),
+                ),
               ),
             ],
           ),

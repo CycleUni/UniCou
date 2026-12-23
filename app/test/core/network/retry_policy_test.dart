@@ -198,7 +198,7 @@ void main() {
 
   // Without it Riverpod falls back to its own ten quick retries of every failure.
   test('every app entry point sets the policy', () {
-    for (final f in ['lib/main.dart', 'lib/main_demo.dart']) {
+    for (final f in ['lib/main.dart', 'lib/demo/demo_app.dart']) {
       expect(File(f).readAsStringSync(), contains('retry: appRetry'), reason: f);
     }
   });

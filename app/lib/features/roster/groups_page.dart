@@ -195,7 +195,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${g.name}（${l10n.groupMemberCount(g.members.length)}）',
+                                      l10n.labelWithNote(g.name, l10n.groupMemberCount(g.members.length)),
                                       style: Theme.of(context).textTheme.titleMedium,
                                     ),
                                   ),
@@ -237,7 +237,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${l10n.groupUngrouped}（${l10n.groupMemberCount(v.ungrouped!.length)}）',
+                                l10n.labelWithNote(l10n.groupUngrouped, l10n.groupMemberCount(v.ungrouped!.length)),
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               const SizedBox(height: 8),

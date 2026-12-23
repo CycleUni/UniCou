@@ -62,6 +62,7 @@ class AppTheme {
     final base = ThemeData(
       colorScheme: _scheme(p, c, b),
       useMaterial3: true,
+      fontFamily: AppTypography.debugSans,
       fontFamilyFallback: cjkFallback,
       visualDensity: VisualDensity.standard,
     );

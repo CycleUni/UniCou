@@ -254,6 +254,8 @@
   },
   "cancel": "取消",
   "confirm": "確定",
+  "labelWithNote": "{label}（{note}）",
+  "@labelWithNote": { "placeholders": { "label": { "type": "String" }, "note": { "type": "String" } } },
   "save": "儲存",
   "delete": "刪除",
   "rename": "重新命名",

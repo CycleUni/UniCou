@@ -333,95 +333,91 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
     final theme = Theme.of(context);
     final s = widget.sheet;
     final counts = s.counts ?? _restCounts ?? const {};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        UObjectCard(
-          key: const ValueKey('live-sheet'),
-          margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
-                  PaperTag(attModeLabel(l10n, s.mode)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (s.isOpen)
-                Wrap(
-                  spacing: 24,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('${l10n.attClosesIn} ', style: theme.textTheme.bodyMedium),
-                        Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
-                      ],
-                    ),
-                    Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
-                  ],
-                )
-              else
-                Text(l10n.attPhaseSettling, key: const ValueKey('settling'), style: theme.textTheme.bodyLarge),
-              const SizedBox(height: 12),
+    return UHeadBody(
+      head: UObjectCard(
+        key: const ValueKey('live-sheet'),
+        margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
+                PaperTag(attModeLabel(l10n, s.mode)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (s.isOpen)
               Wrap(
-                key: const ValueKey('live-counts'),
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 24,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  StatusCountTag(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
-                  StatusCountTag(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
-                  StatusCountTag(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
-                  StatusCountTag(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
-                  StatusCountTag(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('${l10n.attClosesIn} ', style: theme.textTheme.bodyMedium),
+                      Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
+                    ],
+                  ),
+                  Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
                 ],
-              ),
-              if (s.isOpen && _showOnHome != null)
-                ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: [
-                  if (s.isOpen)
-                    UButton(
-                      key: const ValueKey('close-attendance'),
-                      onPressed: _close,
-                      icon: AppIcons.circleStop,
-                      label: Text(l10n.attClose),
-                    ),
-                  if (s.mode == 'gps')
-                    UButton.secondary(
-                      key: const ValueKey('live-gps-map'),
-                      onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
-                      icon: AppIcons.map,
-                      label: Text(l10n.gpsMap),
-                    ),
-                  if (s.isOpen && s.codeRequired)
-                    UButton.secondary(
-                      key: const ValueKey('show-code'),
-                      onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
-                      icon: AppIcons.hash,
-                      label: Text(l10n.attShowCode),
-                    ),
-                ],
-              ),
-              ErrorBanner(error: _error),
-            ],
-          ),
+              )
+            else
+              Text(l10n.attPhaseSettling, key: const ValueKey('settling'), style: theme.textTheme.bodyLarge),
+            const SizedBox(height: 12),
+            Wrap(
+              key: const ValueKey('live-counts'),
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                StatusCountTag(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
+                StatusCountTag(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
+                StatusCountTag(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
+                StatusCountTag(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
+                StatusCountTag(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
+              ],
+            ),
+            if (s.isOpen && _showOnHome != null)
+              ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (s.isOpen)
+                  UButton(
+                    key: const ValueKey('close-attendance'),
+                    onPressed: _close,
+                    icon: AppIcons.circleStop,
+                    label: Text(l10n.attClose),
+                  ),
+                if (s.mode == 'gps')
+                  UButton.secondary(
+                    key: const ValueKey('live-gps-map'),
+                    onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
+                    icon: AppIcons.map,
+                    label: Text(l10n.gpsMap),
+                  ),
+                if (s.isOpen && s.codeRequired)
+                  UButton.secondary(
+                    key: const ValueKey('show-code'),
+                    onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
+                    icon: AppIcons.hash,
+                    label: Text(l10n.attShowCode),
+                  ),
+              ],
+            ),
+            ErrorBanner(error: _error),
+          ],
         ),
-        Expanded(
-          child: RecordsList(
-            key: ValueKey('records-${s.id}'),
-            courseId: widget.courseId,
-            attendanceId: s.id,
-            onCounts: (c) => setState(() => _restCounts = c),
-          ),
-        ),
-      ],
+      ),
+      body: RecordsList(
+        key: ValueKey('records-${s.id}'),
+        courseId: widget.courseId,
+        attendanceId: s.id,
+        onCounts: (c) => setState(() => _restCounts = c),
+      ),
     );
   }
 }

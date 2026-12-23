@@ -306,8 +306,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     final l10n = AppLocalizations.of(context);
     final local = _parsed(r).error;
     final server = _serverErrors[r.responseId];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         SizedBox(
           width: 120,

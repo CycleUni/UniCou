@@ -1,0 +1,107 @@
+// The layout matrix: every recorded page × language × width × text size, with real content and real fonts; any RenderFlex
+// overflow or exception fails. The data are what the local API answered (`node scripts/e2e/screens.mjs --record`), so a
+// page shows what a class would show. One boot per page and language; the sizes are then changed on the running page.
+//
+// Ran as four files (one per language and role) so that `flutter test` spreads them over its workers.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
+import 'package:unicou_app/core/theme/typography.dart';
+import 'package:unicou_app/core/theme/web_fonts.dart';
+import 'package:unicou_app/core/time/clock.dart';
+
+import '../helpers/fake_api.dart';
+
+/// Phone (small, usual), tablet, desktop; the second height is tall, so lists build what is below the fold.
+const _sizes = [Size(320, 568), Size(390, 844), Size(768, 1024), Size(1440, 900), Size(320, 4000), Size(768, 4000)];
+const _scales = [1.0, 1.5, 2.0];
+
+/// Known problems, `<role>/<page>` → why it is skipped. Remove an entry with its fix; keep this empty otherwise.
+const _known = <String, String>{};
+
+/// The default test font draws every letter as a full square, which makes English twice as wide as it is.
+Future<void> loadLayoutFonts() async {
+  Future<ByteData> file(String name) async => ByteData.sublistView(await File('assets/fonts/$name').readAsBytes());
+  final regular = await file('NotoSansTC-Regular.otf'), bold = await file('NotoSansTC-Bold.otf');
+  for (final family in ['Roboto', webCjkFontFamily, webCjkFullFontFamily]) {
+    await (FontLoader(family)
+          ..addFont(Future.value(regular))
+          ..addFont(Future.value(bold)))
+        .load();
+  }
+  AppTypography.debugSans = 'Roboto';
+  await (FontLoader(AppTypography.serif)..addFont(file('NotoSerifTC-Bold.otf'))).load();
+}
+
+/// The first lines of a layout error, with the widget and the place in lib/ that caused it.
+String _brief(FlutterErrorDetails d) {
+  final all = d.toString();
+  final where = RegExp(r'\S+:file:///\S*?/(lib/\S+)').firstMatch(all) ?? RegExp(r'(lib/[\w/]+\.dart:\d+)').firstMatch(all);
+  return '${d.exceptionAsString().split('\n').first} [${where?.group(1) ?? 'unknown place'}]';
+}
+
+void layoutMatrix(String lang, String role) {
+  final data = jsonDecode(File('test/fixtures/layout/$lang-$role.json').readAsStringSync()) as Map<String, dynamic>;
+  final recorded = Map<String, dynamic>.from(data['routes'] as Map);
+  final now = DateTime.fromMillisecondsSinceEpoch(data['recorded_at'] as int);
+  final snapshot = data['snapshot'] as Map<String, dynamic>?;
+  setUpAll(loadLayoutFonts);
+
+  for (final MapEntry(key: name, value: path) in (data['pages'] as Map<String, dynamic>).entries) {
+    testWidgets('$lang $role/$name fits every width and text size', skip: _known.containsKey('$role/$name'), (tester) async {
+      final api = await signedInApi({
+        for (final e in recorded.entries) e.key: (_) async => json(e.value as Object),
+        for (final k in recorded.keys)
+          if (RegExp(r'^GET (/courses/[^/]+/live)$').firstMatch(k)?.group(1) case final live?)
+            'POST $live/ticket': (_) async => json({
+              'ticket': 't',
+              'expires_in': 60,
+              'protocols': ['unicou.v1', 'ticket.t'],
+            }),
+      }, me: recorded['GET /me'] as Map<String, dynamic>);
+      api.language = lang == 'en' ? LanguagePref.en : LanguagePref.zhTw;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final found = <String>{};
+      var at = '';
+      final original = FlutterError.onError;
+      FlutterError.onError = (d) => found.add('$at: ${_brief(d)}');
+      try {
+        await bootApp(
+          tester,
+          api,
+          location: path as String,
+          size: _sizes.first,
+          extra: [clockProvider.overrideWithValue(() => now)],
+          settle: false,
+        );
+        for (final c in api.live.connections) {
+          if (!c.uri.path.contains('/courses/') || snapshot == null) continue;
+          c
+            ..open()
+            ..push('snapshot', seq: 1, ts: now.millisecondsSinceEpoch, data: snapshot);
+        }
+        await pumpFrames(tester);
+        for (final size in _sizes) {
+          for (final scale in _scales) {
+            at = '${size.width.toInt()}×${size.height.toInt()} @$scale';
+            tester.view.physicalSize = size * tester.view.devicePixelRatio;
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+        }
+        at = 'closing';
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 5));
+      } finally {
+        FlutterError.onError = original;
+      }
+      expect(found, isEmpty, reason: 'layout problems on $path:\n${found.join('\n')}\n');
+    });
+  }
+}

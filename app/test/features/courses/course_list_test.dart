@@ -77,8 +77,11 @@ void main() {
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('course-setup')), findsOneWidget);
     expect(find.byKey(const ValueKey('join-code-value')), findsOneWidget);
+    final loads = api.calls('GET', '/courses/c1').length;
     await tester.tap(find.byKey(const ValueKey('setup-skip')));
     await pumpFrames(tester);
+    // Read again: students may have joined during the setup.
+    expect(api.calls('GET', '/courses/c1'), hasLength(loads + 1));
     expect(currentPath(c), '/courses/c1/live');
   });
 

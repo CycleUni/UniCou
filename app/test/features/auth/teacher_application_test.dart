@@ -266,7 +266,7 @@ void main() {
       PushMessage m(String r) => PushMessage(data: {'v': '1', 'type': 'teacher_application', 'route': r});
       expect(pushRoute(m('/me')), '/me');
       expect(pushRoute(m('/me/profile')), '/me/profile');
-      expect(pushRoute(m('/meow')), isNull);
+      expect(pushRoute(m('/meow')), '/update', reason: 'a page this version does not know');
       expect(pushRoute(m('/me/../admin')), isNull);
       expect(pushRoute(m('//evil.example/me')), isNull);
       expect(pushAllowedByPrefs(const NotifyPrefs(teacherApplication: false), 'teacher_application'), isFalse);

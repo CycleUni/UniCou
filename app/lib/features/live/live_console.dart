@@ -11,6 +11,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/realtime/reload_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -529,11 +530,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// Busy per action (`stop`, `extend`, `reveal`, …), never one lock for the whole console:
   /// one slow call must not freeze the other controls (or page turns) of this entity.
   final Set<String> _busy = {};
-  bool _loadingResponses = false;
-  bool _responsesDirty = false;
+  late final _answers = ReloadGate(_loadResponses);
 
   /// T-QST-13: the "Other" texts per single-choice item that offers it, every page of that item.
   Map<String, List<String>> _otherTexts = const {};
+  late final _others = ReloadGate(_loadOtherTexts);
   bool _loadingOther = false;
   bool _otherDirty = false;
 
@@ -552,6 +553,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
   }
 
+  @override
+  void dispose() {
+    _answers.dispose();
+    _others.dispose();
+    super.dispose();
+  }
+
   Future<void> _refreshAll() async {
     try {
       final results = await Future.wait([_repo.get(_aid), _repo.stats(_aid)]);
@@ -562,38 +570,28 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _anonymous = _activity!.anonymous;
         _loadError = null;
       });
-      await Future.wait([_loadResponses(), _loadOtherTexts()]);
+      await Future.wait([_answers.now(), _others.now()]);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
     }
   }
 
-  /// Coalesced: at most one request in flight, one more queued.
   Future<void> _loadResponses() async {
-    if (_loadingResponses) {
-      _responsesDirty = true;
-      return;
-    }
-    _loadingResponses = true;
     try {
-      do {
-        _responsesDirty = false;
-        final page = await _repo.responses(_aid);
-        if (!mounted) return;
-        setState(() {
-          _responses = page.items;
-          _anonymous = page.anonymous;
-        });
-      } while (_responsesDirty && mounted);
+      final page = await _repo.responses(_aid);
+      if (!mounted) return;
+      setState(() {
+        _responses = page.items;
+        _anonymous = page.anonymous;
+      });
     } on Object {
       // Keep the last list; the next stats change retries.
-    } finally {
-      _loadingResponses = false;
     }
   }
 
   /// T-QST-13: the "Other" texts of every item that offers it, item by item and page by page (the answer list
-  /// above is one page across all items). Coalesced like [_loadResponses].
+  /// above is one page across all items). At most one read in flight, one more queued;
+  /// after a change, [_others] spaces them out.
   Future<void> _loadOtherTexts() async {
     if (_loadingOther) {
       _otherDirty = true;
@@ -643,10 +641,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
     final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
     if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null) || otherMoved) {
-      _loadResponses();
+      _answers.poke();
     }
     // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
-    if (otherMoved || (prev?.stats == null) != (next.stats == null)) _loadOtherTexts();
+    if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
     if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
       // Replayed / reset: a new run starts empty.
       _refreshAll();
@@ -1149,14 +1147,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             phase: phase,
             discussionEndsAt: liveAct?.discussionEndsAt,
             offsetMs: liveState.offsetMs,
-            revision: (
-              phase,
-              a.revealed,
-              liveAct?.discussionEndsAt,
-              liveAct?.confidence,
-              stats?.answeredCount,
-              identityHashCode(liveAct?.stats),
-            ),
+            revision: (phase, a.revealed, liveAct?.discussionEndsAt, liveAct?.confidence),
+            answers: (stats?.answeredCount, identityHashCode(liveAct?.stats)),
           ),
       ],
     );

@@ -244,104 +244,104 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
     final theme = Theme.of(context);
     return UPage(
       title: Text(l10n.exportTitle),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _Labeled(
-                  label: l10n.exportKind,
-                  child: USegmented<String>(
-                    key: const ValueKey('export-kind'),
-                    segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
-                    selected: _kind,
-                    onChanged: _creating ? null : _setKind,
-                  ),
-                ),
-                _Labeled(
-                  label: l10n.exportFormat,
-                  child: USegmented<String>(
-                    key: const ValueKey('export-format'),
-                    segments: [
-                      USegment(value: 'csv', label: l10n.exportFormatCsv),
-                      USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
-                    ],
-                    selected: _format,
-                    onChanged: _creating ? null : _setFormat,
-                  ),
-                ),
-                UButton(
-                  key: const ValueKey('export-create'),
-                  onPressed: _creating ? null : () => _create(),
-                  icon: AppIcons.download,
-                  label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
-                ),
-                if (layoutKinds.contains(_kind))
-                  UButton.secondary(
-                    key: const ValueKey('export-layout'),
-                    onPressed: _creating ? null : _createWithLayout,
-                    label: Text(l10n.layoutTitle),
-                  ),
-                UButton.secondary(
-                  key: const ValueKey('export-gradebook'),
-                  onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
-                  icon: AppIcons.fileUp,
-                  label: Text(l10n.gbTitle),
-                ),
-              ],
-            ),
-          ),
-          if (_error != null)
+      body: UHeadBody(
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ErrorBanner(error: _error),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-            child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
-          ),
-          if (_poll.stopped)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: UpdatesStopped(
-                onRetry: () {
-                  _poll.retry();
-                  setState(() {});
-                },
-              ),
-            ),
-          Expanded(
-            child: ColoredBox(
-              color: context.appColors.paper,
-              child: PagedListView<ExportJob>(
-                controller: _history,
-                padding: EdgeInsets.zero,
-                // D22: the first export is created from the empty state, with the kind/format chosen above.
-                empty: EmptyView(
-                  key: const ValueKey('exports-empty'),
-                  icon: AppIcons.history,
-                  message: l10n.exportEmpty,
-                  action: UButton(
-                    key: const ValueKey('exports-empty-create'),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _Labeled(
+                    label: l10n.exportKind,
+                    child: USegmented<String>(
+                      key: const ValueKey('export-kind'),
+                      segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
+                      selected: _kind,
+                      onChanged: _creating ? null : _setKind,
+                    ),
+                  ),
+                  _Labeled(
+                    label: l10n.exportFormat,
+                    child: USegmented<String>(
+                      key: const ValueKey('export-format'),
+                      segments: [
+                        USegment(value: 'csv', label: l10n.exportFormatCsv),
+                        USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
+                      ],
+                      selected: _format,
+                      onChanged: _creating ? null : _setFormat,
+                    ),
+                  ),
+                  UButton(
+                    key: const ValueKey('export-create'),
                     onPressed: _creating ? null : () => _create(),
                     icon: AppIcons.download,
                     label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
                   ),
-                ),
-                itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
+                  if (layoutKinds.contains(_kind))
+                    UButton.secondary(
+                      key: const ValueKey('export-layout'),
+                      onPressed: _creating ? null : _createWithLayout,
+                      label: Text(l10n.layoutTitle),
+                    ),
+                  UButton.secondary(
+                    key: const ValueKey('export-gradebook'),
+                    onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
+                    icon: AppIcons.fileUp,
+                    label: Text(l10n.gbTitle),
+                  ),
+                ],
               ),
             ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _error),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+              child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
+            ),
+            if (_poll.stopped)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: UpdatesStopped(
+                  onRetry: () {
+                    _poll.retry();
+                    setState(() {});
+                  },
+                ),
+              ),
+          ],
+        ),
+        body: ColoredBox(
+          color: context.appColors.paper,
+          child: PagedListView<ExportJob>(
+            controller: _history,
+            padding: EdgeInsets.zero,
+            // D22: the first export is created from the empty state, with the kind/format chosen above.
+            empty: EmptyView(
+              key: const ValueKey('exports-empty'),
+              icon: AppIcons.history,
+              message: l10n.exportEmpty,
+              action: UButton(
+                key: const ValueKey('exports-empty-create'),
+                onPressed: _creating ? null : () => _create(),
+                icon: AppIcons.download,
+                label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
+              ),
+            ),
+            itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
           ),
-        ],
+        ),
       ),
     );
   }

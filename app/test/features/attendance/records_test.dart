@@ -154,6 +154,22 @@ void main() {
     expect(find.text('已匯出'), findsOneWidget);
   });
 
+  testWidgets('summary on a phone: a long name wraps, so the counts are on screen', (tester) async {
+    final api = await signedInApi({
+      ...attendanceRoutes(),
+      'GET /courses/c1/attendance/summary': (o) async => json({
+        'closed_sessions': 4,
+        'results': [
+          {...summaryRow('u1', 1, onTime: 4), 'display_name': 'Alexandria Montgomery-Featherstone'},
+        ],
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance/summary');
+    expect(find.byKey(const ValueKey('summary-table')), findsOneWidget);
+    expect(tester.getRect(find.text('準時')).right, lessThan(390));
+    expect(tester.getRect(find.text('遲到')).right, lessThan(390));
+  });
+
   testWidgets('summary empty state before any sheet has closed', (tester) async {
     final api = await signedInApi({
       ...attendanceRoutes(),

@@ -182,7 +182,16 @@ class DesktopSidebar extends StatelessWidget {
                       const SizedBox(width: 10),
                       // The wordmark keeps its serif face, independent of the sans title ladder:
                       // it used to borrow titleLarge, so retitling that rung silently rebranded it.
-                      Text('UniCou', style: AppTypography.serifStyle(18, p.ink, height: 1.35).copyWith(fontWeight: FontWeight.w800)),
+                      // Large text: the wordmark fills the sidebar and no more.
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'UniCou',
+                            style: AppTypography.serifStyle(18, p.ink, height: 1.35).copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

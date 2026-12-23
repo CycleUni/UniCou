@@ -26,7 +26,12 @@ class CourseSetupPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final course = ref.watch(courseProvider(courseId));
-    void done() => context.go(Routes.course(courseId));
+    void done() {
+      // Students may have joined while this page was open: the course page must not say that there are none.
+      ref.invalidate(courseProvider(courseId));
+      context.go(Routes.course(courseId));
+    }
+
     return UPage(
       title: Text(l10n.courseSetupTitle),
       automaticallyImplyLeading: false,

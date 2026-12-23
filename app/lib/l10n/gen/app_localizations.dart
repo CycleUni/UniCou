@@ -1496,6 +1496,12 @@ abstract class AppLocalizations {
   /// **'確定'**
   String get confirm;
 
+  /// No description provided for @labelWithNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}（{note}）'**
+  String labelWithNote(String label, String note);
+
   /// No description provided for @save.
   ///
   /// In zh, this message translates to:

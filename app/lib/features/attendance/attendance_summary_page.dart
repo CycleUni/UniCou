@@ -115,7 +115,11 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                 for (final r in _sorted(s.rows))
                   URowData(
                     cells: [
-                      Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
+                      // Phones: a long name wraps, so the counts stay in sight.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: WindowSize.of(context).isCompact ? 120 : double.infinity),
+                        child: Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
+                      ),
                       Text('${r.onTime}'),
                       Text('${r.late}'),
                       Text('${r.absent}'),

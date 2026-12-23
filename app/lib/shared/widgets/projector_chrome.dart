@@ -176,28 +176,39 @@ class ProjectorTopBar extends ConsumerWidget {
             ),
           ] else
             const Spacer(),
-          // Capped, so a narrow (portrait) screen ellipsizes the badge instead of overflowing the strip.
+          // Narrow (portrait) screens: the badge is cut short, then all of it shrinks, instead of overflowing the strip.
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-            child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.68),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                    child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+                  ),
+                  if (sync.failed && sync.retry != null)
+                    UIconButton(
+                      key: const ValueKey('projector-retry'),
+                      tooltip: AppLocalizations.of(context).retry,
+                      icon: AppIcons.rotateCcw,
+                      color: c.brick,
+                      onPressed: sync.retry,
+                    ),
+                  if (onFullscreen != null)
+                    UIconButton(
+                      key: const ValueKey('projector-fullscreen'),
+                      tooltip: AppLocalizations.of(context).projectorFullscreen,
+                      icon: AppIcons.maximize,
+                      color: c.muted,
+                      onPressed: onFullscreen,
+                    ),
+                  if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                ],
+              ),
+            ),
           ),
-          if (sync.failed && sync.retry != null)
-            UIconButton(
-              key: const ValueKey('projector-retry'),
-              tooltip: AppLocalizations.of(context).retry,
-              icon: AppIcons.rotateCcw,
-              color: c.brick,
-              onPressed: sync.retry,
-            ),
-          if (onFullscreen != null)
-            UIconButton(
-              key: const ValueKey('projector-fullscreen'),
-              tooltip: AppLocalizations.of(context).projectorFullscreen,
-              icon: AppIcons.maximize,
-              color: c.muted,
-              onPressed: onFullscreen,
-            ),
-          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
         ],
       ),
     );

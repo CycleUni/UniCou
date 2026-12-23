@@ -238,6 +238,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('after the hand-in no draft goes out, and a refused one is not sent again', (tester) async {
+    final api = await studentApi({
+      'POST /activities/q1/submission': (o) async => json(receipt()),
+      'PUT /activities/q1/draft': (o) async => FakeResponse.error(409, 'live.errClosed'),
+    });
+    await openLive(tester, api, [liveExam()]);
+    int sent() => api.calls('PUT', '/activities/q1/draft').length;
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為');
+    await tester.pump(const Duration(seconds: 100));
+    expect(sent(), 1);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為 1+1=2');
+    await tapKey(tester, 'exam-submit');
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
+    final before = sent();
+    await tester.pump(const Duration(seconds: 100));
+    expect(sent(), before);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('cancelling the confirmation sends nothing; unanswered items are counted', (tester) async {
     final api = await studentApi(const {});
     await openLive(tester, api, [liveExam()]);

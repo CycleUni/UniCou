@@ -156,7 +156,7 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
   }
 
   String _periodText(AppLocalizations l, ClassPeriod p, {required bool start}) =>
-      '${periodName(l, p.label)}（${start ? p.startTime : p.endTime}）';
+      l.labelWithNote(periodName(l, p.label), start ? p.startTime : p.endTime);
 
   /// The collapsed field: the same period and time on one line, without the wide brackets, so a phone-width
   /// half-row still shows the time rather than wrapping it away.

@@ -207,7 +207,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       userId: _draftUser,
       activityId: _aid,
       snapshot: _draftSnapshot,
-      upload: (d, seq) => repo.saveDraft(_aid, seq, d.answers),
+      upload: (d, seq) async {
+        // Handed in and not touched since: the server has more than a draft.
+        if (!_dirty) return;
+        try {
+          await repo.saveDraft(_aid, seq, d.answers);
+        } on AppError catch (e) {
+          // The paper is over: asking again every interval would get the same answer until the page is left.
+          if (e.code != 'live.errClosed' && e.code != 'live.errAlreadyAnswered') rethrow;
+        }
+      },
     )..startUpload();
     _load(initial: true);
   }

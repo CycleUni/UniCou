@@ -36,7 +36,7 @@ final pushServiceProvider = Provider<PushService>((ref) {
 });
 
 /// The in-app route of a push, or null when it names none (or something that is not a path). A page this version does
-/// not know opens the "please update" page ([Routes.updateNeeded], SDD §22.79). Known are Only course pages
+/// not know opens the "please update" page ([Routes.updateNeeded], SDD §22.79). Known are the course pages
 /// (`/courses/…`), the review page (`/study`, SDD §22.52), the notification center
 /// (`/notifications`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
 /// another host or a path escaping it.

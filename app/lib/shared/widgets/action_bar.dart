@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/breakpoints.dart';
 
 /// A page's action buttons. Wide windows: one wrapping row, as before. Phones: the [primary] action full width
-/// and the [secondary] ones sharing the next row in equal parts (wrapping left a ragged second line).
+/// and the [secondary] ones sharing the next row in equal parts (wrapping left a ragged second line); more than three go
+/// two to a row, since a quarter of a phone shrinks a label until nobody can read it.
 class ActionBar extends StatelessWidget {
   const ActionBar({super.key, this.primary, this.secondary = const [], this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 8)});
 
@@ -21,6 +22,7 @@ class ActionBar extends StatelessWidget {
         child: Wrap(spacing: 8, runSpacing: 8, children: [?primary, ...secondary]),
       );
     }
+    final perRow = secondary.length > 3 ? 2 : secondary.length;
     return Padding(
       padding: padding,
       child: Column(
@@ -28,17 +30,19 @@ class ActionBar extends StatelessWidget {
         children: [
           if (primary != null) SizedBox(height: 48, child: primary),
           if (primary != null && secondary.isNotEmpty) const SizedBox(height: 8),
-          if (secondary.isNotEmpty)
+          for (var start = 0; start < secondary.length; start += perRow) ...[
+            if (start > 0) const SizedBox(height: 8),
             Row(
               children: [
-                for (var i = 0; i < secondary.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
+                for (var i = start; i < start + perRow; i++) ...[
+                  if (i > start) const SizedBox(width: 8),
                   Expanded(
-                    child: FittedBox(fit: BoxFit.scaleDown, child: secondary[i]),
+                    child: i < secondary.length ? FittedBox(fit: BoxFit.scaleDown, child: secondary[i]) : const SizedBox.shrink(),
                   ),
                 ],
               ],
             ),
+          ],
         ],
       ),
     );

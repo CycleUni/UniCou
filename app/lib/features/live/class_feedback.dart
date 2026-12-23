@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -310,44 +311,58 @@ class FeedbackRows extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
       color: c.inkSoft,
     );
-    return Column(
-      children: [
-        for (final choice in feedbackChoices)
-          Padding(
-            key: ValueKey('feedback-row-$choice'),
-            padding: EdgeInsets.symmetric(vertical: big ? 10 : 4),
-            child: Row(
-              children: [
-                Icon(feedbackIcon(choice), size: big ? 36 : 18, color: feedbackColor(c, choice)),
-                SizedBox(width: big ? 16 : 8),
-                SizedBox(
-                  width: big ? 160 : 64,
-                  child: Text(feedbackLabel(l10n, choice), style: labelStyle),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressTrack(
-                      value: feedback.responders == 0 ? 0 : feedback.count(choice) / feedback.responders,
-                      color: feedbackColor(c, choice),
-                      track: c.line,
-                      height: big ? 16 : 6,
+    // As wide as the longest label, up to a third of the row: a fixed width cut English words in two.
+    var widest = big ? 160.0 : 64.0;
+    for (final choice in feedbackChoices) {
+      final painter = TextPainter(
+        text: TextSpan(text: feedbackLabel(l10n, choice), style: labelStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      widest = math.max(widest, painter.width.ceilToDouble());
+      painter.dispose();
+    }
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        children: [
+          for (final choice in feedbackChoices)
+            Padding(
+              key: ValueKey('feedback-row-$choice'),
+              padding: EdgeInsets.symmetric(vertical: big ? 10 : 4),
+              child: Row(
+                children: [
+                  Icon(feedbackIcon(choice), size: big ? 36 : 18, color: feedbackColor(c, choice)),
+                  SizedBox(width: big ? 16 : 8),
+                  SizedBox(
+                    width: math.min(widest, math.max(box.maxWidth / 3, big ? 160 : 64)),
+                    child: Text(feedbackLabel(l10n, choice), style: labelStyle),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressTrack(
+                        value: feedback.responders == 0 ? 0 : feedback.count(choice) / feedback.responders,
+                        color: feedbackColor(c, choice),
+                        // As on the other projector bars: `line` is pure white there and an empty bar would look full.
+                        track: big ? c.rule.withValues(alpha: 0.6) : c.line,
+                        height: big ? 16 : 6,
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(width: big ? 16 : 8),
-                SizedBox(
-                  width: big ? 180 : 72,
-                  child: Text(
-                    l10n.feedbackShare(feedback.count(choice), feedback.share(choice)),
-                    textAlign: TextAlign.end,
-                    style: valueStyle,
+                  SizedBox(width: big ? 16 : 8),
+                  SizedBox(
+                    width: big ? 180 : 72,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(l10n.feedbackShare(feedback.count(choice), feedback.share(choice)), style: valueStyle),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -474,9 +489,9 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
               children: [
                 Icon(AppIcons.messageCircleHeart, size: 18, color: c.inkSoft),
                 const SizedBox(width: 8),
-                Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall),
-                const SizedBox(width: 12),
-                if (f.open)
+                if (f.open) ...[
+                  Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: UTappable(
                       key: const ValueKey('feedback-expand'),
@@ -493,9 +508,9 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                         ],
                       ),
                     ),
-                  )
-                else
-                  const Spacer(),
+                  ),
+                ] else
+                  Expanded(child: Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall)),
                 if (!archived && live.pulse.endsAt == null)
                   UButton.quiet(
                     key: const ValueKey('pulse-start'),
