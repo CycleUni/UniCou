@@ -5371,4 +5371,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - `MIN_APP_VERSION`（`GET /config`，啟動時本來就會讀）高於目前版本時，開啟 App 先看到「這個版本已停止支援」：Android 執行 Play 的全螢幕更新（不行就開商店頁），iOS 開 App Store（`APP_STORE_URL`，有上架編號後填入 `wrangler.jsonc`），網頁重新載入。可以「先繼續使用」，以免有人在上課或考試前被擋住；伺服器真正拒絕的仍回 426。
 - 這個版本不認得的頁面（連結、通知）顯示「請更新 UniCou」與更新、回首頁按鈕；不認得的活動種類顯示同樣的說明與按鈕，教師端不會用題目編輯器開啟；不認得的題型維持 22.53.4 的說明。
 
+**示範站（`/demo/`）**：真的 App（`lib/main_demo.dart`）接上頁面裡的假資料，教師與學生（`?as=student`）兩種身分、中英文（`?lang=zh|en`）都能走完每一頁。
+
+- 資料：`demo_fixtures.dart` 是錄下的一門課（英文對照在 `demo_english.dart`），其餘由 `DemoWorld` 產生；點名、即時題、批改由 `DemoBackend` 演出。學期跟著日曆，課程有學期制、自訂日期、無期限、學校名單、下學期與封存各一。題目集、公告、討論、好友、課表等在記憶體裡可以修改，重新整理就還原。
+- 做不到的動作（上傳、建立課程、寄出邀請……）列在 `DemoWorld.refused`，回 403 `client.errDemoReadOnly`；沒準備的讀取回 404 `client.errDemoNoData`。兩者只在用戶端，伺服器沒有這兩個代碼。App 新增端點時 `test/demo/demo_endpoints_test.dart` 會失敗，要在兩張表擇一加入。登出留在示範站，不會到登入頁。
+- 不連外：沒有 API、WebSocket、分析、推播與 service worker；設定存在記憶體，不碰正式 App 的 localStorage。文件一律開新分頁，匯入範本複製到 `/demo/templates/`。CSP 的來源寫成 `<SITE_ORIGIN>/demo/`（本機為 `wrangler dev` 的兩個位址），連同站的 `/api` 也連不到；網站換網域時要一起改 `SITE_ORIGIN`，否則示範站會是空白。只有同源的說明中心可以用 iframe 放它，`noindex`。
+- 快取同 App：檔名沒有雜湊，進入點每次重新驗證，`canvaskit`、`assets`、`icons` 保存七天。`run_worker_first` 只有 `/api/*`，所以示範站不執行 Worker。
+- 粗體字型子集缺「饋」等字時，引擎會向 `fonts.gstatic.com` 要字型，被 CSP 擋下後字就不見（正式 App 也是）。Regular 檔另外登記成 `NotoSansTC Full` 放在備援字型最後，不多下載。
+- 檢查：`test/demo/`（禁止真的連線，走完 `pages.json` 每一頁）；建置後 `node app/tool/check_demo.mjs` 用 Chrome 走同一份清單，有任何 `/demo/` 以外的請求、CSP 違規或主控台錯誤就失敗。
+
 **測試**：`test/core/theme/page_ground_test.dart`、`test/core/update/`、`test/core/push/push_service_test.dart`、`test/features/live/hotspot_test.dart`。Play 的對話框、背景下載與重新啟動只能用 Play 安裝的版本驗證（內部測試軌道放兩個版本）。

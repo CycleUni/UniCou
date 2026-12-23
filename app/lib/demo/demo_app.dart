@@ -13,12 +13,12 @@ import '../core/network/api_client.dart';
 import '../core/network/providers.dart';
 import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
-import '../core/push/push_service.dart';
 import '../core/realtime/live_controller.dart';
 import '../core/routing/router.dart';
 import '../core/routing/routes.dart';
 import '../features/timetable/calendar_feed.dart';
 import '../l10n/gen/app_localizations.dart';
+import '../shared/ui/ui.dart';
 import 'demo_backend.dart';
 import 'demo_frame.dart';
 
@@ -70,11 +70,7 @@ class DemoSession extends SessionService {
   @override
   Future<void> logout() async {
     _ref.read(routerProvider).go(Routes.home);
-    final messenger = _ref.read(rootMessengerKeyProvider).currentState;
-    if (messenger == null) return;
-    final l10n = AppLocalizations.of(messenger.context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(ErrorCodeMapper.message(l10n, 'client.errDemoReadOnly'))));
+    final context = _ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+    if (context != null) showToast(context, ErrorCodeMapper.message(AppLocalizations.of(context), 'client.errDemoReadOnly'));
   }
 }

@@ -95,6 +95,9 @@ for (const policy of [true, false]) {
     await page.goto(`${origin}/demo/?lang=${lang}${as === 'student' ? '&as=student' : ''}#/home`);
     await page.waitForSelector('#splash', { state: 'detached', timeout: 60000 });
     for (const p of [...pages.both, ...pages[as]]) {
+      // By way of Home, as the Dart walk: two pages of one route in a row keep the first one's state.
+      await page.evaluate(() => (location.hash = '#/home'));
+      await page.waitForTimeout(350);
       at = p;
       await page.evaluate((h) => (location.hash = h), `#${p}`);
       await page.waitForTimeout(policy ? 500 : 350);
