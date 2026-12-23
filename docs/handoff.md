@@ -1,11 +1,54 @@
 # 交接：目前進度與未完成項目
 
-> 最後更新：2026-12-11 04:15（併入更正沙盒與 QTI 之後）。接手的人（或代理）先讀這份，再看下面列的文件。
+> 最後更新：2026-12-23。接手的人（或代理）先讀這份，再看下面列的文件。
 
 ## 現況
 
-- UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4275、App 1203 + 17 golden）。
-- UniAuth 分支 `feat/unicou-integration-2026-12`：領先 `origin/main` 8 個 commit，**尚未推送**。必須比 UniCou 先部署。
+- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**尚未推送、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）。
+- 本機 `main` 領先 `origin/main` 2 個 commit（帳號頁白畫面修正、草稿依使用者分開），也還沒推送；這個分支已經包含它們。
+- CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。
+- UniCou-About：分支 `chore/demo-on-app`（接在 PR 7 之後），移除內嵌的舊示範 App。
+
+### 這批做了什麼
+
+| 項目 | SDD |
+|---|---|
+| 課程日期（學期、自訂範圍、無限期；一年沒活動自動封存）、課表分學期 | §22.71、§22.75 |
+| 題目頁：錯題複習、匯入練習、老師題目集加入課程 | §22.72、§22.74 |
+| 人數與數量上限（每課教師含助教 20 人等） | §22.73 |
+| 個資與資安 | §22.76 |
+| 請求、資料庫、Durable Object 用量 | §22.77 |
+| 自動重試上限、簽到頁自動開後鏡頭 | §22.78 |
+| 網頁外框顏色、App 更新、示範站 `/demo/` | §22.79 |
+
+### 部署順序與注意
+
+1. **UniCou → CycleUni 首頁 → UniCou-About**。首頁與 About 先上會連到還不存在的 `/demo/`。
+2. migration 必須跑在 Hyperdrive 用的同一個 Neon 資料庫（`unicou`）。
+3. **上線後不能退回舊版 Worker**：課堂作答在 Durable Object 裡的主鍵改了（§22.77），舊程式讀不了轉換後的資料。挑沒有課的時段部署，之後只往前修。
+4. 外部監測改查 `/api/v1/config`，不要每分鐘查 `/health`（資料庫會無法休眠）。
+
+### 等專案擁有者決定（這批）
+
+1. 檔案容量：現在每人每課 2 GB、每課 30 GB，R2 免費額度全站只有 10 GB。建議 200 MB、1 GB，再加全站 9 GB。
+2. `TEACHER_REVIEW="0"`：任何人都能自稱老師，並用 Email 查到姓名。給學校用之前建議開啟審核。
+3. `ADMIN_PASSKEY_REQUIRED="0"`：所有管理員登記通行密鑰後改為 `"1"`。
+4. 學校使用時是否關閉 GA／Clarity；關懷訊息的推播是否改成不顯示內容。
+5. UniCou-About 的隱私權政策有幾處與實作不符（清單在 `docs/security-privacy.md`）。
+6. UniAuth 的錯誤日誌會記下 Email 與完整網址，要另外修。
+
+### 這批還沒驗證
+
+- Google Play 更新對話框、背景下載、更新後回到原頁：要在內部測試軌道放兩個版本。
+- 真手機的後鏡頭掃碼（含 iOS Safari）、推播、真實 GPS、SEB。
+- 正式環境的 CPU 時間與實際用量。
+
+### 已知小問題
+
+- 練習中途關掉分頁，該輪進度不保留。
+- 從頭像開帳號頁時網址不變。
+- 網頁上可選取的長文字（公告、留言）螢幕報讀軟體讀不到，研判是 Flutter 引擎限制。
+- 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
 
 ## 該看哪些文件
 
@@ -15,16 +58,17 @@
 | 開發順序與已完成清單 | `docs/development-order.md` |
 | P0 各項任務細節（T0–T12） | `docs/07-agent-task-specs-p0.md` |
 | 即時互動新功能任務細節（L1–L5） | `docs/08-agent-task-specs-live.md` |
-| 系統設計；本次新增的在 §22.35–§22.58 | `docs/02-SDD.md` |
+| 系統設計；2026-12-22 這批在 §22.71–§22.79 | `docs/02-SDD.md` |
 | SEB（考試鎖定） | `docs/05-seb-api.md` |
 | 上線步驟（§10 是切換到 UniAuth） | `docs/runbook-launch.md` |
+| 用量、額度、何時升級付費 | `docs/database.md`「成本與免費方案」 |
+| 個資與資安（給老師與學校看的依據、待辦） | `docs/security-privacy.md` |
+| 瀏覽器自動化測試怎麼跑 | `scripts/e2e/README.md` |
 | UniAuth RPC 契約 | UniAuth repo `docs/02-rpc-api.md` |
 
 `docs/06`～`08` 由另一個工具（Muse）撰寫與修改，它常改到舊版本；合併它的修改時用三方合併，不要直接覆蓋。06 裡的「狀態」欄沒有同步本分支進度，以 `docs/development-order.md` 和本檔為準。
 
-## 進行中
-
-`agent/ordering`（P1-31 排序診斷題，migration 0001_init.sql、§22.59）、`agent/early-warning`（P1-28 早期預警，0139、§22.60）、`agent/feedback-first`（P1-26 回饋先行，0140、§22.61）。下一個可用的 migration 號碼是 0141，SDD 下一節 §22.62。
+> 以下是 2026-12-11 的清單，之後沒有逐項更新；做之前先對照 `docs/development-order.md` 與程式碼。
 
 ## 尚未開始
 
@@ -54,7 +98,7 @@
 | P2-11 商標、網域、上架 | 專案擁有者辦理 |
 | 手機掃 QR 開 App | 正式網域、Apple／Android 簽章 |
 
-## 等專案擁有者決定
+## 等專案擁有者決定（12-11 之前）
 
 1. 錯題複習的每日提醒目前預設關閉，要不要改成預設開啟？
 2. 舊帳號的課表可見性要不要也改成只有自己看得到？
