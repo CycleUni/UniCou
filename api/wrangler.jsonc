@@ -100,6 +100,9 @@
     // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
+    // docs/11-mcp-server.md: "1" = AI tools can connect through the MCP server (Worker unicou-mcp, the McpGateway entrypoint; needs
+    // AUTH_BACKEND "uniauth"). Anything else: every connection stops working at once and none can be made.
+    "MCP_ENABLED": "1",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "357464662760-3t6quh8pseaglvhkju42m4mbaqvb9266.apps.googleusercontent.com",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart

@@ -6,6 +6,7 @@
  *    revocation in one query, so bans, demotions, sign-out and "log out everywhere" take effect immediately.
  *    D1 failure → 503 (never a spurious 401).
  *  - An exam-only session (docs/05-seb-api.md §4.2) gets 403 auth.errExamSessionScope outside its exam's calls.
+ *  - A request made for an AI tool (docs/11-mcp-server.md §3) gets 403 common.errForbidden outside its scopes' calls.
  *  - Until the current POLICY.TERMS_VERSION is accepted (migration 0001), 403 auth.errTermsRequired except on
  *    routes that pass `pendingTerms` (GET /me, POST /me/terms, DELETE /me, sign-out, re-auth).
  */
@@ -17,6 +18,7 @@ import { AppError } from '../lib/errors';
 import { JwtError, verifyJwt } from '../lib/jwt';
 import type { UiLocale } from '../lib/localeText';
 import { POLICY } from '../lib/policy';
+import { mcpEnabled, mcpOfClaim, mcpQueryAllowed, mcpScopeAllows, type McpAccess } from '../mcp/scope';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
 import { type AdminScope, type GlobalRole, loadAuthSession } from '../services/accounts/users';
@@ -34,6 +36,8 @@ export interface AccessExtra {
   tv: number;
   /** An exam-only session (Safe Exam Browser sign-in): the exam, its course and the end. */
   exam?: ExamClaim;
+  /** Minted by the MCP gateway for one call: which MCP server, and the scopes that apply. */
+  mcp?: McpAccess;
 }
 
 export interface AuthContext {
@@ -52,6 +56,8 @@ export interface AuthContext {
   via: 'bearer' | 'cookie';
   /** Set for an exam-only session: everything but that exam's calls answers 403 auth.errExamSessionScope. */
   exam: ExamScope | null;
+  /** Set for a request made for an AI tool: only the calls of its scopes, and only in courses where the role fits the server. */
+  mcp: McpAccess | null;
   /** The current terms are accepted; false only on routes that let such an account through (`pendingTerms`). */
   termsAccepted: boolean;
 }
@@ -131,6 +137,14 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
       (examScopeOpenBook(exam, c.req.method, path) && (await loadSettings(c.env, exam.activityId))?.options.open_book === true);
     if (!allowed) throw new AppError('auth.errExamSessionScope');
   }
+  let mcp: McpAccess | null = null;
+  if (claims.mcp !== undefined) {
+    mcp = mcpOfClaim(claims.mcp);
+    const path = c.req.path.replace(/^\/api\/v1(?=\/)/, '');
+    if (mcp === null || !mcpEnabled(c.env) || !mcpScopeAllows(mcp.scopes, c.req.method, path) || !mcpQueryAllowed(c.req.query())) {
+      throw new AppError('common.errForbidden');
+    }
+  }
   if (!user.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
   const ctx: AuthContext = {
     userId: user.id,
@@ -144,6 +158,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     homeLiveUntil: user.homeLiveUntil,
     via: found.via,
     exam,
+    mcp,
     termsAccepted: user.termsAccepted,
   };
   if (session.first !== null) c.set('first', session.first);

@@ -1,0 +1,623 @@
+import { d1 } from '../pg';
+/** The McpGateway entrypoint (docs/11-mcp-server.md §2, §3): opening, checking, renewing and calling, and who is refused. */
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { env as testBindings } from 'cloudflare:workers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Env } from '../../src/env';
+import { McpGateway as WrappedGateway } from '../../src/index';
+import { signJwt, verifyJwt } from '../../src/lib/jwt';
+import { POLICY } from '../../src/lib/policy';
+import { nowSeconds, setClock } from '../../src/lib/time';
+import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
+import { MCP_GRANT_TTL, MCP_SCOPES, type McpCallInput, type McpGatewayRpc, type McpKind } from '../../src/mcp/contract';
+import { McpGateway } from '../../src/mcp/gateway';
+import { MCP_ALLOWED } from '../../src/mcp/scope';
+import { signTicket, type TicketExtra } from '../../src/mcp/ticket';
+import { call, errCode, testEnv } from '../helpers/app';
+import { addMember, bearer, createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
+
+const ok = <T>(data: T) => Promise.resolve({ ok: true as const, data });
+const HOUR = 3_600_000;
+
+const au = (u: { id: string; email: string }, over: Partial<UniAuthUser> = {}): UniAuthUser => ({
+  id: u.id,
+  email: u.email,
+  emailVerified: true,
+  username: null,
+  displayName: 'Ua Person',
+  givenName: null,
+  familyName: null,
+  avatarUrl: null,
+  locale: 'en',
+  tokenVersion: 3,
+  profileVersion: 1,
+  hasPassword: true,
+  passkeyRequired: false,
+  ...over,
+});
+
+type Stub = Partial<Record<keyof UniAuthRpc, unknown>>;
+const mcpEnv = (rpc: Stub = {}, over: Partial<Env> = {}): Env =>
+  testEnv({ AUTH_BACKEND: 'uniauth', MCP_ENABLED: '1', UNICOU_AUTH: rpc as unknown as UniAuthRpc, ...over });
+
+/** One RPC on a gateway of its own, with its background work finished. */
+async function rpc<T>(e: Env, fn: (g: McpGatewayRpc) => Promise<T>): Promise<T> {
+  const ctx = createExecutionContext();
+  const r = await fn(new McpGateway(ctx, e));
+  await waitOnExecutionContext(ctx);
+  return r;
+}
+
+const redeemBody = (kind: McpKind, scopes: readonly string[] = MCP_SCOPES[kind]) => ({
+  code: 'one-time-code',
+  codeVerifier: 'v'.repeat(43),
+  redirectUri: 'https://mcp.unicou.app/callback',
+  kind,
+  scopes: [...scopes],
+  clientName: 'Test client',
+  clientIp: '203.0.113.7',
+});
+
+interface SignIn {
+  user?: Partial<UniAuthUser>;
+  consentsRequired?: string[];
+  ctx?: { authTime: number; amr: string[]; passkeyAt?: number };
+  env?: Partial<Env>;
+}
+const redeem = (u: { id: string; email: string }, kind: McpKind, s: SignIn = {}, scopes?: readonly string[]) =>
+  rpc(
+    mcpEnv(
+      {
+        exchangeCode: () =>
+          ok({ user: au(u, s.user), consentsRequired: s.consentsRequired ?? [], ctx: s.ctx ?? { authTime: Date.now(), amr: ['pwd'] } }),
+      },
+      s.env,
+    ),
+    (g) => g.redeem(redeemBody(kind, scopes)),
+  );
+
+/** A ticket without the sign-in. */
+const ticketFor = (u: { id: string }, kind: McpKind, over: Partial<TicketExtra> = {}, exp = nowSeconds() + 3600) =>
+  signTicket(
+    testEnv(),
+    u.id,
+    {
+      kind,
+      gid: crypto.randomUUID(),
+      scopes: [...MCP_SCOPES[kind]],
+      tv: 0,
+      at: nowSeconds(),
+      st: nowSeconds(),
+      ua: { authTokenVersion: 3, authCheckedAt: Date.now() },
+      ...over,
+    },
+    exp,
+  );
+
+const via = async (u: { id: string }, kind: McpKind, input: Partial<McpCallInput> & { path: string }, e = mcpEnv()) => {
+  const ticket = await ticketFor(u, kind);
+  return rpc(e, (g) => g.call(ticket, { scopes: [...MCP_SCOPES[kind]], method: 'GET', ...input }));
+};
+const status = async (...a: Parameters<typeof via>) => {
+  const r = await via(...a);
+  return r.ok ? r.data.status : r.code;
+};
+
+const question = { items: [{ type: 'single', prompt: '1+1?', options: [{ label: '2', is_correct: true }, { label: '3' }] }] };
+async function classroom() {
+  const teacher = await createUser({ role: 'teacher' });
+  const ta = await createUser();
+  const student = await createUser();
+  const cid = await createCourse(teacher);
+  await addMember(cid, ta, 'ta');
+  await addMember(cid, student, 'student', 1);
+  const headers = await bearer(teacher);
+  const make = async (path: string, body: unknown) => {
+    const res = await call('POST', `/courses/${cid}/${path}`, { headers, body });
+    expect(res.status, await res.clone().text()).toBe(201);
+    return (await res.json<{ id: string }>()).id;
+  };
+  return {
+    cid,
+    teacher,
+    ta,
+    student,
+    aid: await make('activities', question),
+    exam: await make('activities', { items: question.items.map((i) => ({ ...i, points: 10 })), kind: 'exam', title: 'Midterm' }),
+    hid: await make('assignments', { title: 'Essay', status: 'published' }),
+    nid: await make('announcements', { title: 'Hello', body: 'World' }),
+  };
+}
+
+let restore: (() => void) | undefined;
+const at = (ms: number) => {
+  restore?.();
+  restore = setClock(() => ms);
+};
+afterEach(() => {
+  restore?.();
+  restore = undefined;
+  vi.restoreAllMocks();
+});
+
+describe('settings', () => {
+  it('on only with MCP_ENABLED "1" and CycleUni accounts', async () => {
+    const of = (over: Partial<Env>) => rpc(mcpEnv({}, over), (g) => g.settings());
+    expect(await of({ ADMIN_PASSKEY_REQUIRED: '1' })).toEqual({ enabled: true, adminPasskeyRequired: true });
+    expect(await of({ MCP_ENABLED: '0' })).toEqual({ enabled: false, adminPasskeyRequired: false });
+    expect(await of({ MCP_ENABLED: 'true' })).toMatchObject({ enabled: false });
+    expect(await of({ AUTH_BACKEND: 'local' })).toMatchObject({ enabled: false });
+  });
+
+  it('the entrypoint the Worker exports (wrapped by Sentry) answers, and never throws', async () => {
+    const ctx = createExecutionContext();
+    const g = new WrappedGateway(ctx, mcpEnv());
+    expect(await g.settings()).toMatchObject({ enabled: true });
+    expect(await g.check('garbage')).toEqual({ ok: false, code: 'revoked' });
+    await waitOnExecutionContext(ctx);
+  });
+
+  it('has no other method the MCP server could call', () => {
+    expect(Object.getOwnPropertyNames(McpGateway.prototype).sort()).toEqual([
+      'call',
+      'check',
+      'constructor',
+      'redeem',
+      'renew',
+      'settings',
+    ]);
+  });
+});
+
+describe('redeem', () => {
+  it('opens a student connection: a ticket, no session, an audit entry', async () => {
+    const u = await createUser();
+    const signedInAt = Date.now() - 2 * HOUR;
+    const r = await redeem(u, 'student', { ctx: { authTime: signedInAt, amr: ['pwd'] } }, ['student:read']);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en' });
+    expect(Math.abs(r.data.expiresAt - nowSeconds() - MCP_GRANT_TTL.student)).toBeLessThan(30);
+    const t = await verifyJwt<TicketExtra>(testBindings.SECRET_KEY, 'mcp', r.data.ticket);
+    // auth_time is seconds, though UniAuth says milliseconds.
+    expect(t).toMatchObject({ sub: u.id, kind: 'student', scopes: ['student:read'], tv: 0, at: Math.floor(signedInAt / 1000) });
+    expect(t.ua.authTokenVersion).toBe(3);
+    expect(t.exp).toBe(r.data.expiresAt);
+    expect(await d1.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ?').bind(u.id).first()).toEqual({ n: 0 });
+    const entry = await d1
+      .prepare("SELECT target_id, details_json, ip FROM audit_events WHERE actor_id = ? AND action = 'auth.mcp_connect'")
+      .bind(u.id)
+      .first<{ target_id: string; details_json: string; ip: string }>();
+    expect(entry).toMatchObject({ target_id: t.gid, ip: '203.0.113.7' });
+    expect(JSON.parse(entry?.details_json ?? '')).toEqual({ kind: 'student', scopes: ['student:read'], client: 'Test client' });
+    expect(await rpc(mcpEnv(), (g) => g.check(r.data.ticket))).toEqual({ ok: true, data: { userId: u.id } });
+  });
+
+  it('teacher: a teacher, an admin, or whoever owns or assists a course that still exists', async () => {
+    expect(await redeem(await createUser({ role: 'teacher' }), 'teacher')).toMatchObject({ ok: true });
+    expect(await redeem(await createUser({ role: 'admin' }), 'teacher')).toMatchObject({ ok: true });
+    const c = await classroom();
+    expect(await redeem(c.ta, 'teacher')).toMatchObject({ ok: true });
+    expect(await redeem(c.student, 'teacher')).toEqual({ ok: false, code: 'role_not_allowed' });
+    await d1.prepare('UPDATE courses SET deleted_at = 1 WHERE id = ?').bind(c.cid).run();
+    expect(await redeem(c.ta, 'teacher')).toEqual({ ok: false, code: 'role_not_allowed' });
+  });
+
+  it('admin: administrators only; a school admin needs a school', async () => {
+    expect(await redeem(await createUser({ role: 'teacher' }), 'admin')).toEqual({ ok: false, code: 'role_not_allowed' });
+    expect(await redeem(await createUser({ role: 'admin', adminScope: 'school' }), 'admin')).toEqual({
+      ok: false,
+      code: 'role_not_allowed',
+    });
+    const schoolId = await createSchool();
+    const r = await redeem(await createUser({ role: 'admin', adminScope: 'school', schoolId }), 'admin');
+    if (!r.ok) throw new Error(r.code);
+    expect(Math.abs(r.data.expiresAt - nowSeconds() - MCP_GRANT_TTL.admin)).toBeLessThan(30);
+  });
+
+  it('admin with ADMIN_PASSKEY_REQUIRED=1: a fresh passkey, which then opens the admin API', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const env = { ADMIN_PASSKEY_REQUIRED: '1' };
+    const old = Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000;
+    expect(await redeem(admin, 'admin', { env })).toEqual({ ok: false, code: 'passkey_required' });
+    // Google is enough for the console (startUniauthSession), not for an AI tool's connection.
+    expect(await redeem(admin, 'admin', { env, ctx: { authTime: Date.now(), amr: ['google'] } })).toEqual({
+      ok: false,
+      code: 'passkey_required',
+    });
+    expect(await redeem(admin, 'admin', { env, ctx: { authTime: old, amr: ['passkey'] } })).toEqual({
+      ok: false,
+      code: 'passkey_required',
+    });
+
+    // One used 10 of its 12 hours ago: the connection ends with it, not after 8 hours.
+    const usedAt = Date.now() - 10 * HOUR;
+    const r = await redeem(admin, 'admin', { env, ctx: { authTime: usedAt, amr: ['passkey'] } });
+    if (!r.ok) throw new Error(r.code);
+    expect(r.data.expiresAt).toBe(Math.floor((usedAt + POLICY.SECOND_FACTOR_TTL) / 1000));
+    const input = { scopes: ['admin:read'], method: 'GET' as const, path: '/admin/overview' };
+    expect(await rpc(mcpEnv({}, env), (g) => g.call(r.data.ticket, input))).toMatchObject({ ok: true, data: { status: 200 } });
+    // A ticket of another connection has no passkey behind it.
+    expect(await status(admin, 'admin', { path: '/admin/overview' }, mcpEnv({}, env))).toBe(403);
+  });
+
+  it('refuses banned, deactivated and unconfirmed accounts, and terms not accepted', async () => {
+    expect(await redeem(await createUser({ banned: true }), 'student')).toEqual({ ok: false, code: 'account_disabled' });
+    expect(await redeem(await createUser({ active: false }), 'student')).toEqual({ ok: false, code: 'account_disabled' });
+    const u = await createUser();
+    expect(await redeem(u, 'student', { user: { emailVerified: false } })).toEqual({ ok: false, code: 'account_disabled' });
+    expect(await redeem(u, 'student', { consentsRequired: ['terms'] })).toEqual({ ok: false, code: 'terms_required' });
+    // Accepted at CycleUni during this very sign-in.
+    const fresh = await createUser({ termsAccepted: false });
+    expect(await redeem(fresh, 'student')).toMatchObject({ ok: true });
+  });
+
+  it('names a bad code and an outage; what is wrong with the request is refused before the code is spent', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const exchangeCode = vi.fn(() => Promise.resolve({ ok: false as const, code: 'auth.errInvalidCode' }));
+    const e = mcpEnv({ exchangeCode });
+    expect(await rpc(e, (g) => g.redeem(redeemBody('student')))).toEqual({ ok: false, code: 'invalid_code' });
+    expect(exchangeCode).toHaveBeenCalledTimes(1);
+
+    const refused = async (over: object, code: string, env = e) => {
+      expect(await rpc(env, (g) => g.redeem({ ...redeemBody('student'), ...over }))).toEqual({ ok: false, code });
+    };
+    await refused({ scopes: ['teacher:read'] }, 'forbidden');
+    await refused({ scopes: ['student:read', 'admin:audit'] }, 'forbidden');
+    await refused({ scopes: [] }, 'forbidden');
+    await refused({ kind: 'root' }, 'forbidden');
+    await refused({ extra: 1 }, 'forbidden');
+    await refused({ code: '' }, 'invalid_code');
+    await refused({}, 'disabled', mcpEnv({ exchangeCode }, { MCP_ENABLED: '0' }));
+    await refused({}, 'disabled', mcpEnv({ exchangeCode }, { AUTH_BACKEND: 'local' }));
+    expect(exchangeCode).toHaveBeenCalledTimes(1);
+
+    await refused({}, 'unavailable', mcpEnv({ exchangeCode: () => Promise.reject(new Error('net')) }));
+  });
+});
+
+describe('the ticket', () => {
+  it('forged, changed, expired or of another type: revoked, for every method', async () => {
+    const u = await createUser();
+    const good = await ticketFor(u, 'student');
+    const [h = '', p = '', s = ''] = good.split('.');
+    const claims = JSON.parse(atob(p.replaceAll('-', '+').replaceAll('_', '/'))) as object;
+    const encode = (o: object) => btoa(JSON.stringify(o)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const extra = { kind: 'student', gid: 'g', scopes: ['student:read'], tv: 0, at: 1, st: 1, ua: {} };
+    const bad: unknown[] = [
+      'garbage',
+      '',
+      null,
+      `${h}.${encode({ ...claims, kind: 'admin' })}.${s}`,
+      `${h}.${encode({ ...claims, exp: 9_999_999_999 })}.${s}`,
+      await ticketFor(u, 'student', {}, nowSeconds() - 1),
+      await signJwt('another-secret-0123456789abcdef-0123456789', 'mcp', u.id, extra, { ttlSeconds: 60 }),
+      await signJwt(testBindings.SECRET_KEY, 'access', u.id, extra, { ttlSeconds: 60 }),
+      await signJwt(testBindings.SECRET_KEY, 'refresh', u.id, extra, { ttlSeconds: 60 }),
+    ];
+    const no = { ok: false, code: 'revoked' };
+    expect(await rpc(mcpEnv(), (g) => g.check(good))).toMatchObject({ ok: true });
+    for (const t of bad as string[]) {
+      expect(await rpc(mcpEnv(), (g) => g.check(t))).toEqual(no);
+      expect(await rpc(mcpEnv(), (g) => g.renew(t))).toEqual(no);
+      expect(await rpc(mcpEnv(), (g) => g.call(t, { scopes: ['student:read'], method: 'GET', path: '/courses' }))).toEqual(no);
+    }
+  });
+
+  it('is no access token', async () => {
+    const res = await call('GET', '/courses', { headers: { Authorization: `Bearer ${await ticketFor(await createUser(), 'student')}` } });
+    expect(res.status).toBe(401);
+  });
+
+  it('ends at once: ban, deactivation, deletion, sign-out everywhere, the switch; an admin also when demoted', async () => {
+    const both = async (u: TestUser, kind: McpKind, path: string, e = mcpEnv()) => {
+      const ticket = await ticketFor(u, kind);
+      const c = await rpc(e, (g) => g.check(ticket));
+      return [c.ok ? 'ok' : c.code, await status(u, kind, { path }, e)];
+    };
+    const set = (u: TestUser, sql: string) => d1.prepare(`UPDATE users SET ${sql} WHERE id = ?`).bind(u.id).run();
+    const student = () => createUser();
+    let u = await student();
+    expect(await both(u, 'student', '/courses')).toEqual(['ok', 200]);
+    expect(await both(u, 'student', '/courses', mcpEnv({}, { MCP_ENABLED: '0' }))).toEqual(['disabled', 'disabled']);
+    await set(u, 'token_version = token_version + 1');
+    expect(await both(u, 'student', '/courses')).toEqual(['revoked', 'revoked']);
+    await set((u = await student()), 'is_banned = 1');
+    expect(await both(u, 'student', '/courses')).toEqual(['account_disabled', 'account_disabled']);
+    await set((u = await student()), 'is_active = 0');
+    expect(await both(u, 'student', '/courses')).toEqual(['account_disabled', 'account_disabled']);
+    await set((u = await student()), 'deleted_at = 1');
+    expect(await both(u, 'student', '/courses')).toEqual(['account_disabled', 'revoked']);
+    await set((u = await createUser({ role: 'admin' })), "role = 'teacher'");
+    expect(await both(u, 'admin', '/admin/overview')).toEqual(['role_not_allowed', 403]);
+  });
+});
+
+describe('renew', () => {
+  const checked = (over: Record<string, unknown> = {}) =>
+    vi.fn(() => ok({ status: 'ok', tokenVersion: 3, consentsOutdated: false, ...over }));
+
+  it('asks UniAuth, keeps the end and the connection id, and stamps the answer', async () => {
+    const u = await createUser();
+    const exp = nowSeconds() + 5000;
+    const ticket = await ticketFor(u, 'teacher', { gid: 'grant-1', ua: { authTokenVersion: 3, authCheckedAt: 1 } }, exp);
+    const checkSession = checked({ user: au(u, { displayName: 'New Name' }) });
+    const r = await rpc(mcpEnv({ checkSession }), (g) => g.renew(ticket));
+    if (!r.ok) throw new Error(r.code);
+    expect(checkSession).toHaveBeenCalledWith({ userId: u.id });
+    expect(r.data).toMatchObject({ userId: u.id, displayName: 'New Name', expiresAt: exp });
+    const t = await verifyJwt<TicketExtra>(testBindings.SECRET_KEY, 'mcp', r.data.ticket);
+    expect(t).toMatchObject({ gid: 'grant-1', exp, kind: 'teacher', scopes: MCP_SCOPES.teacher });
+    expect(t.ua.authCheckedAt).toBeGreaterThan(1);
+  });
+
+  it('a password change, a lock or a deletion there ends it; an outage only past the grace period', async () => {
+    for (const m of ['warn', 'log'] as const) vi.spyOn(console, m).mockImplementation(() => undefined);
+    const u = await createUser();
+    const renew = async (checkSession: unknown, over: Partial<TicketExtra> = {}, kind: McpKind = 'student') => {
+      const ticket = await ticketFor(u, kind, over);
+      const r = await rpc(mcpEnv({ checkSession }), (g) => g.renew(ticket));
+      return r.ok ? 'ok' : r.code;
+    };
+    expect(await renew(checked())).toBe('ok');
+    expect(await renew(checked({ tokenVersion: 4 }))).toBe('revoked');
+    expect(await renew(checked({ status: 'locked' }))).toBe('account_disabled');
+    expect(await renew(checked({ status: 'deleted' }))).toBe('account_disabled');
+    const down = () => Promise.reject(new Error('net'));
+    expect(await renew(down)).toBe('ok');
+    expect(await renew(down, { ua: { authTokenVersion: 3, authCheckedAt: Date.now() - 7 * HOUR } })).toBe('unavailable');
+    const admin = checked();
+    expect(await renew(admin, {}, 'admin')).toBe('revoked');
+    expect(admin).not.toHaveBeenCalled();
+  });
+});
+
+describe('call', () => {
+  it('needs the scope in the ticket and in the token presented now', async () => {
+    const c = await classroom();
+    const path = `/courses/${c.cid}/members`;
+    const all = [...MCP_SCOPES.teacher];
+    const narrow = await ticketFor(c.teacher, 'teacher', { scopes: ['teacher:read'] });
+    const wide = await ticketFor(c.teacher, 'teacher');
+    const of = (ticket: string, scopes: string[]) => rpc(mcpEnv(), (g) => g.call(ticket, { scopes, method: 'GET', path }));
+    expect(await of(wide, all)).toMatchObject({ ok: true, data: { status: 200 } });
+    expect(await of(narrow, all)).toEqual({ ok: false, code: 'forbidden' });
+    expect(await of(wide, ['teacher:read'])).toEqual({ ok: false, code: 'forbidden' });
+    expect(await of(wide, ['admin:people'])).toEqual({ ok: false, code: 'forbidden' });
+  });
+
+  it('refuses odd paths, the live ticket and friends queries, and malformed input', async () => {
+    const c = await classroom();
+    const q = (over: Partial<McpCallInput> & { path: string }) => status(c.teacher, 'teacher', over);
+    const course = `/courses/${c.cid}`;
+    for (const path of [
+      `${course}?open=true`,
+      `${course}#x`,
+      `${course}/../../me`,
+      `//courses`,
+      `/courses/%2e%2e/me`,
+      `/courses\\x`,
+      'courses',
+      '/me',
+      `${course}/live/ticket`,
+    ]) {
+      expect(await q({ path }), path).toBe('forbidden');
+    }
+    expect(await q({ path: course, query: { open: 'true' } })).toBe('forbidden');
+    expect(await status(c.student, 'student', { path: '/me/timetable', query: { friends: '1' } })).toBe('forbidden');
+    expect(await status(c.student, 'student', { path: '/me/timetable' })).toBe(200);
+    expect(await q({ path: course, method: 'DELETE' as 'GET' })).toBe('forbidden');
+    expect(await q({ path: course, idempotencyKey: 'not-a-uuid' })).toBe('forbidden');
+    expect(await q({ path: course, clientIp: '1.2.3.4, evil' })).toBe('forbidden');
+  });
+
+  it('passes the API’s own answer on: data, query, 403, 404 and validation errors', async () => {
+    const c = await classroom();
+    const list = await via(c.teacher, 'teacher', { path: `/courses/${c.cid}/activities`, query: { kind: 'exam' } });
+    expect(list).toMatchObject({ ok: true, data: { status: 200, body: { results: [{ id: c.exam }] } } });
+    expect(await status(await createUser({ role: 'teacher' }), 'teacher', { path: `/courses/${c.cid}` })).toBe(404);
+    const bad = await via(c.teacher, 'teacher', { path: `/courses/${c.cid}/activities`, query: { limit: 'x' } });
+    expect(bad).toMatchObject({ ok: true, data: { status: 400, body: { error: { code: 'common.errValidation' } } } });
+  });
+
+  it('an answer that is too big comes back as 413, not in part', async () => {
+    const c = await classroom();
+    // Three bytes a character: 100 of these are well past the cap.
+    await d1
+      .prepare(
+        `INSERT INTO assignments (id, course_id, title, body, status, created_by, created_at, updated_at)
+         SELECT gen_random_uuid()::text, ?, 'Big', repeat('文', 3000), 'published', ?, 1, 1 FROM generate_series(1, 100)`,
+      )
+      .bind(c.cid, c.teacher.id)
+      .run();
+    expect(await via(c.teacher, 'teacher', { path: `/courses/${c.cid}/assignments` })).toMatchObject({
+      ok: true,
+      data: { status: 413, body: { error: { code: 'common.errPayloadTooLarge' } } },
+    });
+  });
+
+  it('writes drafts only: questions and assignments, whatever status is asked; no exam, no peer review', async () => {
+    const c = await classroom();
+    const post = (path: string, body: Record<string, unknown>, over: Partial<McpCallInput> = {}) =>
+      via(c.ta, 'teacher', { method: 'POST', path: `/courses/${c.cid}/${path}`, body, ...over });
+    for (const body of [question, { ...question, status: 'ready' }, { ...question, kind: 'set', status: 'ready', open_at: 1 }]) {
+      expect(await post('activities', body)).toMatchObject({ ok: true, data: { status: 201, body: { status: 'draft' } } });
+    }
+    expect(await post('activities', { ...question, kind: 'exam', title: 'Final' })).toEqual({ ok: false, code: 'forbidden' });
+    expect(await post('activities', { kind: 'peer', peer: {} })).toEqual({ ok: false, code: 'forbidden' });
+
+    const key = crypto.randomUUID();
+    const hw = () => post('assignments', { title: 'HW', status: 'published' }, { idempotencyKey: key });
+    const first = await hw();
+    expect(first).toMatchObject({ ok: true, data: { status: 201, body: { status: 'draft' } } });
+    expect(await hw()).toEqual(first);
+    const entry = await d1
+      .prepare('SELECT ua FROM audit_events WHERE course_id = ? AND actor_id = ? ORDER BY id DESC LIMIT 1')
+      .bind(c.cid, c.ta.id)
+      .first();
+    expect(entry).toEqual({ ua: 'UniCou-MCP/teacher' });
+  });
+
+  it('a student writes down an exam date of their own', async () => {
+    const u = await createUser();
+    const body = { title: 'Midterm', exam_at: Date.now() + 86_400_000 };
+    expect(await status(u, 'student', { method: 'POST', path: '/me/study-exams', body })).toBe(201);
+    expect(await via(u, 'student', { path: '/me/study-plan' })).toMatchObject({
+      ok: true,
+      data: { status: 200, body: { events: [{ title: 'Midterm' }] } },
+    });
+  });
+});
+
+describe('the role in each course', () => {
+  /** Every allowlisted call about one course, with this classroom's ids. */
+  const rows = (kind: 'student' | 'teacher', c: Awaited<ReturnType<typeof classroom>>) =>
+    MCP_SCOPES[kind]
+      .flatMap((s) => MCP_ALLOWED[s])
+      .filter(([, path]) => path.includes('{id}'))
+      .map(([method, path]) => {
+        const id = path.startsWith('/courses')
+          ? c.cid
+          : path.startsWith('/assignments')
+            ? c.hid
+            : path.startsWith('/announcements')
+              ? c.nid
+              : path.endsWith('/exam-stats')
+                ? c.exam
+                : c.aid;
+        return { method, path: path.replace('{id}', id), body: { ...question, title: 'T' } };
+      });
+
+  it('the teacher server: owner and TA pass every route, a student of the course none (their open questions least of all)', async () => {
+    const c = await classroom();
+    expect((await call('POST', `/activities/${c.aid}/open`, { headers: await bearer(c.teacher) })).status).toBe(200);
+    // Any member may read it in the App…
+    expect((await call('GET', `/activities/${c.aid}`, { headers: await bearer(c.student) })).status).toBe(200);
+    for (const r of rows('teacher', c)) {
+      expect.soft([r.path, await status(c.student, 'teacher', r)]).toEqual([r.path, 403]);
+      const seen = await status(c.ta, 'teacher', r);
+      // 409: allowed, but these two only have figures once the run is closed.
+      const fine = /\/(exam-stats|item-analysis)$/.test(r.path) ? [409] : [200, 201, 202];
+      expect.soft(fine, `${r.method} ${r.path}: ${seen}`).toContain(seen);
+    }
+  });
+
+  it('the student server: students only, not the course’s teacher or TA', async () => {
+    const c = await classroom();
+    await d1.prepare('UPDATE courses SET student_history_enabled = 1 WHERE id = ?').bind(c.cid).run();
+    for (const r of rows('student', c)) {
+      expect.soft([r.path, await status(c.teacher, 'student', r)]).toEqual([r.path, 403]);
+      expect.soft([r.path, await status(c.ta, 'student', r)]).toEqual([r.path, 403]);
+      // The grade stays hidden until the course shows it.
+      expect.soft([r.path, await status(c.student, 'student', r)]).toEqual([r.path, r.path.endsWith('/me/grade') ? 403 : 200]);
+    }
+  });
+
+  it('a TA who is a student elsewhere works only in the course they assist', async () => {
+    const mine = await classroom();
+    const other = await classroom();
+    await addMember(other.cid, mine.ta, 'student', 2);
+    expect(await status(mine.ta, 'teacher', { path: `/activities/${mine.aid}` })).toBe(200);
+    expect(await status(mine.ta, 'teacher', { path: `/activities/${other.aid}` })).toBe(403);
+    expect(await status(mine.ta, 'student', { path: `/courses/${other.cid}` })).toBe(200);
+    const third = await classroom();
+    expect(await status(mine.ta, 'teacher', { path: `/activities/${third.aid}` })).toBe(404);
+  });
+
+  it('nothing the student server answers holds a question, open or not', async () => {
+    const c = await classroom();
+    const secret = 'SECRET-PROMPT';
+    await d1.prepare('UPDATE courses SET student_history_enabled = 1 WHERE id = ?').bind(c.cid).run();
+    await d1.prepare('UPDATE activity_items SET prompt = ? WHERE activity_id IN (?, ?)').bind(secret, c.aid, c.exam).run();
+    await d1.prepare('UPDATE activities SET title = ? WHERE id IN (?, ?)').bind(secret, c.aid, c.exam).run();
+    const headers = await bearer(c.teacher);
+    for (const id of [c.aid, c.exam]) expect((await call('POST', `/activities/${id}/open`, { headers })).status).toBe(200);
+    const hidden = await call('POST', `/courses/${c.cid}/assignments`, { headers, body: { title: secret } });
+    expect(hidden.status).toBe(201);
+    const paths = ['/courses', '/me/timetable', '/me/study-plan', ...rows('student', c).map((r) => r.path)];
+    for (const path of paths) {
+      const r = await via(c.student, 'student', { path });
+      expect(r.ok, path).toBe(true);
+      expect(JSON.stringify(r), path).not.toContain(secret);
+    }
+  });
+});
+
+describe('administrators', () => {
+  it('every admin row answers for a platform admin; a school admin sees one school and no audit log', async () => {
+    const [own, foreign] = [await createSchool(), await createSchool()];
+    const teacherAt = (schoolId: string) => createUser({ role: 'teacher', schoolId });
+    const [mine, theirs] = [await teacherAt(own), await teacherAt(foreign)];
+    const [ownCourse, foreignCourse] = [await createCourse(mine), await createCourse(theirs)];
+    const platform = await createUser({ role: 'admin' });
+    const school = await createUser({ role: 'admin', adminScope: 'school', schoolId: own });
+    for (const [method, path] of MCP_SCOPES.admin.flatMap((s) => MCP_ALLOWED[s])) {
+      const p = path.replace('{id}', ownCourse);
+      expect.soft([p, await status(platform, 'admin', { method, path: p })]).toEqual([p, 200]);
+      expect.soft([p, await status(school, 'admin', { method, path: p })]).toEqual([p, p === '/admin/audit' ? 403 : 200]);
+    }
+    expect(await status(school, 'admin', { path: `/admin/courses/${foreignCourse}` })).toBe(404);
+    const users = JSON.stringify(await via(school, 'admin', { path: '/admin/users' }));
+    expect(users).toContain(mine.id);
+    expect(users).not.toContain(theirs.id);
+    expect(await status(school, 'admin', { path: '/admin/stats/engagement', query: { school_id: foreign } })).toBe(403);
+  });
+});
+
+/** The second layer: what the API does with such an access token when the gateway's own checks are not there. */
+describe('an access token with the mcp claim, without the gateway', () => {
+  const token = async (u: { id: string }, mcp: unknown) => ({
+    Authorization: `Bearer ${await signJwt(testBindings.SECRET_KEY, 'access', u.id, { auth_time: nowSeconds(), fam: crypto.randomUUID(), tv: 0, mcp }, { ttlSeconds: 60 })}`,
+  });
+
+  it('reaches its scopes’ calls and nothing else', async () => {
+    const c = await classroom();
+    const headers = await token(c.teacher, { kind: 'teacher', scopes: ['teacher:read'] });
+    expect((await call('GET', `/activities/${c.aid}`, { headers })).status).toBe(200);
+    for (const [method, path] of [
+      ['GET', '/me'],
+      ['GET', `/courses/${c.cid}?open=true`],
+      ['HEAD', `/courses/${c.cid}`],
+      ['GET', `/courses/${c.cid}/members`],
+      ['POST', `/courses/${c.cid}/activities`],
+      ['POST', `/activities/${c.aid}/open`],
+      ['DELETE', `/activities/${c.aid}`],
+      ['POST', `/courses/${c.cid}/live/ticket`],
+      ['POST', '/auth/logout-all'],
+    ] as const) {
+      const res = await call(method, path, { headers, ...(method === 'POST' ? { body: {} } : {}) });
+      expect.soft([method, path, res.status]).toEqual([method, path, 403]);
+    }
+    const student = await token(c.student, { kind: 'teacher', scopes: ['teacher:read'] });
+    expect((await call('GET', `/activities/${c.aid}`, { headers: student })).status).toBe(403);
+  });
+
+  it('a claim we do not write, or MCP switched off: 403', async () => {
+    const u = await createUser();
+    const good = { kind: 'student', scopes: ['student:read'] };
+    expect((await call('GET', '/courses', { headers: await token(u, good) })).status).toBe(200);
+    for (const bad of [null, {}, { kind: 'student', scopes: ['student:read', 'admin:read'] }, { kind: 'x', scopes: ['student:read'] }]) {
+      const res = await call('GET', '/courses', { headers: await token(u, bad) });
+      expect([res.status, await errCode(res)]).toEqual([403, 'common.errForbidden']);
+    }
+    const off = await call('GET', '/courses', { headers: await token(u, good), env: testEnv({ MCP_ENABLED: '0' }) });
+    expect(off.status).toBe(403);
+  });
+
+  it('an ordinary session is not touched by any of it, MCP on or off', async () => {
+    const c = await classroom();
+    for (const MCP_ENABLED of ['1', '0']) {
+      const env = testEnv({ MCP_ENABLED });
+      const get = async (u: { id: string }, path: string) => (await call('GET', path, { headers: await bearer(u), env })).status;
+      expect(await get(c.teacher, '/me')).toBe(200);
+      expect(await get(c.teacher, `/courses/${c.cid}/members`)).toBe(200);
+      expect(await get(c.student, `/courses/${c.cid}?open=true`)).toBe(200);
+    }
+  });
+
+  it('a call token is short: the gateway’s own expires after a minute', async () => {
+    const u = await createUser();
+    const headers = await token(u, { kind: 'student', scopes: ['student:read'] });
+    at(Date.now() + 61_000);
+    expect((await call('GET', '/courses', { headers })).status).toBe(401);
+  });
+});

@@ -73,6 +73,20 @@
 - 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
 - 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
 
+## MCP server（2026-12-23，分支 `feat/mcp-server`，已開 PR #73、尚未部署）
+
+讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-guide`。
+
+尚未完成或未驗證：
+
+- 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
+- UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
+- 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
+- 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
+- 管理員用 MCP 搜尋使用者時一律不回 Email（後台要另外按顯示，每次都記稽核，SDD §22.76）
+- 管理員的 MCP 連線在 `ADMIN_PASSKEY_REQUIRED="1"` 時只收通行密鑰，比後台嚴格（後台也收 Google、Apple、學校登入）；要不要放寬由負責人決定
+
 ## App 的通行密鑰登入（2026-12-23）
 
 - UniCou 分支 `feat/app-passkey-sign-in`；UniAuth 分支 `feat/unicou-app-passkeys`（**先部署**）。做法見 SDD §22.39「App 的通行密鑰登入」。

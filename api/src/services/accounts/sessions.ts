@@ -23,6 +23,7 @@ import { now, nowSeconds } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
+import type { UniAuthSessionCheck } from '../../lib/uniauth';
 import { deleteAccountOfUniauth } from './uniauthDeletion';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
 import { findUserById, type UserRow } from './users';
@@ -469,21 +470,26 @@ async function confirmWithUniauth(
     );
     throw verdict.reason === 'locked' ? new AppError('auth.errAccountDisabled') : revoked();
   }
-  const check = verdict.check;
+  return { stamp: verdict.stamp, changed: await applySessionCheck(env, mirror, verdict.check) };
+}
+
+/**
+ * Copy what UniAuth said about a confirmed session (name, address, new terms) into the account; true when something changed.
+ * Best effort: a stale mirror must not end a session UniAuth just confirmed.
+ */
+export async function applySessionCheck(env: Env, mirror: UserRow, check: UniAuthSessionCheck | null): Promise<boolean> {
+  if (check?.user === undefined) return false;
   let changed = false;
-  if (check?.user !== undefined) {
-    // Best effort: a stale mirror must not end a session UniAuth just confirmed.
-    try {
-      changed = await refreshMirror(env, mirror, check.user);
-      if (check.consentsOutdated) {
-        await forgetConsent(env, row.user_id);
-        changed = true;
-      }
-    } catch (e) {
-      log('warn', { msg: 'uniauth.mirror_refresh_failed', err: e instanceof Error ? e.message : String(e) });
+  try {
+    changed = await refreshMirror(env, mirror, check.user);
+    if (check.consentsOutdated) {
+      await forgetConsent(env, mirror.id);
+      changed = true;
     }
+  } catch (e) {
+    log('warn', { msg: 'uniauth.mirror_refresh_failed', err: e instanceof Error ? e.message : String(e) });
   }
-  return { stamp: verdict.stamp, changed };
+  return changed;
 }
 
 /** Revoke the family of a presented refresh token (native logout body). Invalid tokens are ignored. */
