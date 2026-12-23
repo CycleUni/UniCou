@@ -498,7 +498,8 @@ describe('tokens', () => {
   it('are limited per person', async () => {
     const { tokens } = await connect(['student']);
     let last: Response | undefined;
-    for (let i = 0; i < 70 && last?.status !== 429; i++) last = await rpc(tokens.access_token, 'ping');
+    // The count starts again on the minute, so a run across that moment may get two full allowances of 60 first.
+    for (let i = 0; i < 125 && last?.status !== 429; i++) last = await rpc(tokens.access_token, 'ping');
     expect(last?.status).toBe(429);
     expect(last?.headers.get('Retry-After')).toBe('60');
   });
