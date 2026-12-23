@@ -1669,7 +1669,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMarkCorrect => '設為正確答案';
 
   @override
-  String get actOptionsSingleHint => '點選圓圈標記正確答案（可不設正確答案）';
+  String get actOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
 
   @override
   String get actOptionsMultiHint => '勾選所有正確答案（可不設正確答案）';

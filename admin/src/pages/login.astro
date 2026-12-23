@@ -14,7 +14,7 @@ import Layout from '../layouts/Layout.astro';
   <p class="muted login-note">限網站管理員與校方管理者使用。</p>
   <div id="msg" class="alert bad" hidden></div>
   <div id="center-box" hidden>
-    <button id="center-go" class="btn primary block" type="button">用 CycleUni 帳號登入（通行密鑰）</button>
+    <button id="center-go" class="btn primary block" type="button">用 CycleUni 帳號登入</button>
     <div class="or"><span>或</span></div>
   </div>
   <form id="form" class="login-form" novalidate>
@@ -45,7 +45,7 @@ import Layout from '../layouts/Layout.astro';
   const show = (t: string, err?: unknown) => showErrorBanner(msg, t, err);
   if (params.get('denied')) show(t('此帳號沒有後台權限。'));
   if (params.get('reauth')) show(t('為了安全，請重新輸入密碼以繼續。'));
-  if (params.get('passkey')) show(t('後台需要通行密鑰：請按「用 CycleUni 帳號登入」，並在登入頁使用通行密鑰。'));
+  if (params.get('passkey')) show(t('後台不接受只用密碼登入：請改用 Google，或按「用 CycleUni 帳號登入」後以 Google、Apple 或通行密鑰登入。'));
 
   declare global {
     interface Window {

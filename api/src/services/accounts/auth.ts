@@ -12,7 +12,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import type { UniAuthUser } from '../../lib/uniauth';
+import type { UniAuthExchange, UniAuthUser } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
@@ -208,6 +208,8 @@ export async function appleSignIn(
     credential: string;
     nonce?: string | undefined;
     name?: string | undefined;
+    givenName?: string | undefined;
+    familyName?: string | undefined;
     client: ClientKind;
     deviceLabel?: string | undefined;
     createAccount?: boolean;
@@ -620,7 +622,7 @@ export async function reauthenticate(
   const session = await issueSession(env, user.id, user.token_version, kind, {
     ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
   });
-  // UniAuth mode: the passkey was used when the session was opened at the account center; the new session keeps that.
+  // UniAuth mode: the session was opened with something other than a password; the new session keeps that.
   const passkeyAt = authTokenVersion === undefined ? null : await secondFactorVerifiedAt(env, auth.familyId, user.id);
   if (passkeyAt !== null) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, passkeyAt);
   await runBatch(db, [
@@ -670,6 +672,7 @@ export async function startUniauthSession(
   input: { client: ClientKind; deviceLabel?: string | undefined },
   meta: RequestMeta,
   created = false,
+  ctx?: UniAuthExchange['ctx'],
 ): Promise<SessionResult & { created: boolean }> {
   assertUsable(user); // bans and local deactivation stay UniCou's
   const session = await issueSession(env, user.id, user.token_version, input.client, {
@@ -684,6 +687,10 @@ export async function startUniauthSession(
     details: { client: input.client, method, via: 'uniauth' },
     ...meta,
   });
+  // What the admin API may ask for (middleware/secondFactor.ts): a sign-in with anything but a password alone. UniAuth names the
+  // methods in `amr` and gives the session's sign-in time, never later than the method itself, so this lapses early, never late.
+  const provenAt = ctx?.passkeyAt ?? (ctx?.amr.some((m) => m !== 'pwd') ? ctx.authTime : undefined);
+  if (provenAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, provenAt);
   return { session, user, created };
 }
 
@@ -694,6 +701,8 @@ async function uniauthIdToken(
     credential: string;
     nonce?: string | undefined;
     name?: string | undefined;
+    givenName?: string | undefined;
+    familyName?: string | undefined;
     client: ClientKind;
     deviceLabel?: string | undefined;
   },
@@ -701,7 +710,15 @@ async function uniauthIdToken(
 ): Promise<SessionResult & { created: boolean }> {
   const res = unwrapAuth(
     await callAuth(
-      () => env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
+      () =>
+        env.UNICOU_AUTH.signInWithIdToken({
+          provider,
+          credential: input.credential,
+          nonce: input.nonce,
+          name: input.name,
+          givenName: input.givenName,
+          familyName: input.familyName,
+        }),
       { name: 'signInWithIdToken' },
     ),
   );
@@ -709,13 +726,12 @@ async function uniauthIdToken(
   const mirrored = await mirrorUser(env, res.user);
   await syncConsent(env, mirrored.id, res.consentsRequired);
   const user = await applySchoolIdentity(env, mirrored, res.ctx);
-  return startUniauthSession(env, user, res.user, provider, input, meta, !existed);
+  return startUniauthSession(env, user, res.user, provider, input, meta, !existed, res.ctx);
 }
 
 /**
  * POST /auth/uniauth/exchange: the browser signed in on CycleUni's own page and came back with a one-time code (PKCE).
- * It is the only way to bring a passkey along: when UniAuth says one was used, the session counts as having passed the
- * admin second factor from that moment.
+ * It is the only way to bring a passkey along.
  */
 export async function uniauthCodeSignIn(
   env: Env,
@@ -723,10 +739,5 @@ export async function uniauthCodeSignIn(
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
   const { res, user, created } = await redeemUniauthCode(env, input);
-  const result = await startUniauthSession(env, user, res.user, 'account_center', input, meta, created);
-  // UniAuth names a passkey in `amr` and gives the session's sign-in time (it sends no `passkeyAt`); that time is never later
-  // than the passkey, so the second factor can only lapse early, never late.
-  const passkeyAt = res.ctx?.passkeyAt ?? (res.ctx?.amr.includes('passkey') ? res.ctx.authTime : undefined);
-  if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: result.session.familyId }, passkeyAt);
-  return result;
+  return startUniauthSession(env, user, res.user, 'account_center', input, meta, created, res.ctx);
 }

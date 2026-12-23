@@ -1,6 +1,6 @@
 /**
  * Shared CycleUni accounts (API with AUTH_BACKEND=uniauth, SDD §22.39): signing in on CycleUni's own page, which is
- * where the passkey lives. Authorization code + PKCE; the account centre sends the browser back to /admin/login/ and
+ * where a passkey, Google, Apple or a school signs in. Authorization code + PKCE; the account centre sends the browser back to /admin/login/ and
  * the code is exchanged at POST /auth/uniauth/exchange. `/admin/login/` must be a registered redirect URI there.
  */
 import { api, API_BASE, loginUrl, type Me } from './api';
@@ -34,7 +34,7 @@ export async function goToAccountCenter(center: string, next: string | null): Pr
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
-    // Ask for a fresh sign-in: an old session there would not carry a passkey that counts.
+    // Ask for a fresh sign-in: an old session there may be past the console's 12 hours.
     prompt: 'login',
   });
   location.assign(`${center}authorize?${query.toString()}`);

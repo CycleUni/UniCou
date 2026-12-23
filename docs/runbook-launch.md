@@ -87,7 +87,7 @@ npx wrangler secret put SECRET_KEY
 
 ## 6. 管理員 passkey 與 workers.dev
 
-本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行密鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
+本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 不接受只用密碼的登入），`"local"` 要本地通行密鑰，`"uniauth"` 接受通行密鑰、Google、Apple、學校（判斷只在 `api/src/middleware/secondFactor.ts`）。
 
 `ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
 
@@ -196,8 +196,8 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
 2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`對 Neon 的 `unicou` 資料庫執行（直連字串，例如 `psql "$DATABASE_URL"`）：`UPDATE users SET role = 'admin', admin_scope = 'super' WHERE email = '<email>';`（第一位用 `super`；之後的平台管理員由超級管理員在後台授予）`
-3. 每位管理員到帳號中心新增**至少兩把**通行密鑰
-4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行密鑰登入，確認進得了後台
+3. 每位管理員到帳號中心新增通行密鑰（建議至少兩把），或連結 Google／Apple；只有密碼的管理員在第 5 步之後進不了後台
+4. 每位管理員在 `/admin/login/` 用 Google，或按「用 CycleUni 帳號登入」以 Google、Apple 或通行密鑰登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
 6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 

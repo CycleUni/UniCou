@@ -1698,7 +1698,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actMarkCorrect => 'Mark as correct';
 
   @override
-  String get actOptionsSingleHint => 'Select the circle to mark the correct answer (optional)';
+  String get actOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';
 
   @override
   String get actOptionsMultiHint => 'Tick every correct answer (optional)';

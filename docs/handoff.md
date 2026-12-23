@@ -5,7 +5,8 @@
 ## 現況
 
 - 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**尚未推送、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）。
-- 本機 `main` 領先 `origin/main` 2 個 commit（帳號頁白畫面修正、草稿依使用者分開），也還沒推送；這個分支已經包含它們。
+- 已併入 `origin/main` 到 PR 74（帳號修正與 FedCM）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
+- **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
 - CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。
 - UniCou-About：分支 `chore/demo-on-app`（接在 PR 7 之後），移除內嵌的舊示範 App。
 
@@ -25,8 +26,9 @@
 
 1. **UniCou → CycleUni 首頁 → UniCou-About**。首頁與 About 先上會連到還不存在的 `/demo/`。
 2. migration 必須跑在 Hyperdrive 用的同一個 Neon 資料庫（`unicou`）。
-3. **上線後不能退回舊版 Worker**：課堂作答在 Durable Object 裡的主鍵改了（§22.77），舊程式讀不了轉換後的資料。挑沒有課的時段部署，之後只往前修。
-4. 外部監測改查 `/api/v1/config`，不要每分鐘查 `/health`（資料庫會無法休眠）。
+3. 自動部署會先用 Workers Builds 的建置變數 `DATABASE_URL` 跑 migration，再部署程式；合併前確認它指向 `unicou`（README「遷移連到哪個資料庫」）。
+4. **上線後不能退回舊版 Worker**：課堂作答在 Durable Object 裡的主鍵改了（§22.77），舊程式讀不了轉換後的資料。挑沒有課的時段部署，之後只往前修。
+5. 外部監測改查 `/api/v1/config`，不要每分鐘查 `/health`（資料庫會無法休眠）。
 
 ### 等專案擁有者決定（這批）
 
@@ -50,6 +52,19 @@
 - 網頁上可選取的長文字（公告、留言）螢幕報讀軟體讀不到，研判是 Flutter 引擎限制。
 - 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
 - 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
+
+## 帳號修正與 FedCM（2026-12-22，PR 74 已於 2026-12-23 合併）
+
+- **合併到 `main` 就會由 Workers Builds 自動部署，UniAuth 還會先跑遷移**，所以下面「部署前」的事要在合併前做完，而且先合併 UniAuth。
+- UniCou 分支 `fix/account-names-and-deletion`；UniAuth 分支 `feat/account-center-names`。**UniAuth 先部署**，UniCou 靠它的 `deletion` 欄位與 FedCM 端點。
+- 內容：Apple 的姓與名分開傳；在 UniAuth 刪除帳號時 UniCou 一定同步刪除（事件遺失時由下次 refresh 補做，SDD §22.39）；登入頁用瀏覽器視窗顯示 CycleUni 登入狀態（SDD §22.39、UniAuth `docs/02-rpc-api.md` §4.5）。
+- UniAuth 的第 5 個 migration（顯示名稱改由姓與名組成）會用姓與名覆寫舊的顯示名稱，不留備份：部署前先在 Neon 建還原點。
+- UniAuth 的第 6 個 migration 只加使用者清單的索引。
+- **部署前**：正式環境的管理員帳號要先綁 Google、Apple 或學校帳號，或建立通行密鑰。只有密碼的管理員部署後進不了 UniAuth 後台。UniCou 後台要 `ADMIN_PASSKEY_REQUIRED` 設為 `"1"` 才會擋密碼，目前是 `"0"`。
+- UniAuth 的登入頁、帳號設定頁與後台重新設計過（UniAuth `docs/05-web-design.md`）；平台管理員能看到所有使用者。
+- 部署後要實機確認：Google／Apple／學校／通行密鑰登入，含後台「再次確認身分」的彈出視窗、真正的 Turnstile、UniAuth 登入頁上 Google 的 FedCM 按鈕（本機網域不在 Google 允許清單，沒辦法測）、`curl https://cycleuni.com/.well-known/web-identity`。
+- 未做：UniBooks 的 `SessionCheck` 型別還沒有 `deletion`（選填，不影響功能，但 UniAuth 的 `check:contract` 會回報）；UniBooks 也只收到 Apple 的全名。
+- 已知限制：刪除事件遺失、而那個人在 UniCou 又沒有任何還有效的登入時，要手動處理。
 
 ## 該看哪些文件
 
@@ -124,7 +139,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
 3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/admin/login/`、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
-5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。
+5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。設成 `"1"` 後後台不接受只用密碼的登入，通行密鑰、Google、Apple、學校帳號都可以（目前是 `"0"`，密碼仍可登入）。
 
 ## 做事規則
 

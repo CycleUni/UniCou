@@ -42,7 +42,13 @@ Future<IdCredential?> platformAppleCredential(AppConfig config, String languageC
     );
     final token = c.identityToken;
     if (token == null || token.isEmpty) throw StateError('Apple returned no identity token');
-    return IdCredential(token, nonce: nonce.raw, name: appleDisplayName(c.givenName, c.familyName));
+    return IdCredential(
+      token,
+      nonce: nonce.raw,
+      name: appleDisplayName(c.givenName, c.familyName),
+      givenName: c.givenName,
+      familyName: c.familyName,
+    );
   } on SignInWithAppleAuthorizationException catch (e) {
     if (e.code == AuthorizationErrorCode.canceled) return null;
     rethrow;

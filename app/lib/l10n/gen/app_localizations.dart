@@ -3269,7 +3269,7 @@ abstract class AppLocalizations {
   /// No description provided for @actOptionsSingleHint.
   ///
   /// In zh, this message translates to:
-  /// **'點選圓圈標記正確答案（可不設正確答案）'**
+  /// **'勾選方框標記正確答案（可不設正確答案）'**
   String get actOptionsSingleHint;
 
   /// No description provided for @actOptionsMultiHint.
