@@ -1,0 +1,98 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="檢舉">
+  <div id="deny" class="alert bad" hidden>檢舉僅限平台管理員查看。</div>
+  <div id="wrap" hidden>
+    <p class="muted">檢舉人只在單筆檢舉中顯示，每次打開都會寫入稽核紀錄。</p>
+    <form id="filters" class="filters">
+      <label class="f">狀態
+        <select name="status">
+          <option value="open">未處理</option>
+          <option value="resolved" data-i18n="已處理#檢舉">已處理</option>
+        </select>
+      </label>
+      <label class="f">類型
+        <select name="kind">
+          <option value="">全部</option>
+          <option value="reply">討論留言</option>
+          <option value="question">課堂問答提問</option>
+          <option value="user">個人</option>
+          <option value="question_set">分享的題目集</option>
+        </select>
+      </label>
+    </form>
+    <div id="failed" class="alert bad" hidden>
+      <p>無法載入檢舉。</p>
+      <button id="retry" class="btn small" type="button">重試</button>
+    </div>
+    <div class="table-wrap">
+      <table class="reports">
+        <caption class="sr-only">檢舉清單</caption>
+        <thead><tr><th scope="col">類型</th><th scope="col">被檢舉的內容</th><th scope="col">理由</th><th scope="col">課程</th><th scope="col">檢舉時間</th><th scope="col">狀態</th><th scope="col"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="loading" class="empty">載入中…</div>
+      <div id="empty" class="empty" hidden>沒有符合的檢舉</div>
+    </div>
+    <button id="more" class="btn more" hidden>載入更多</button>
+  </div>
+</Layout>
+
+<script>
+  import { api, qs, type AdminReport, type Page } from '../../lib/api';
+  import { reportRow } from '../../lib/reports';
+  import { bootstrap, isPlatform } from '../../lib/shell';
+  import { $, clear, pager } from '../../lib/ui';
+
+  const me = await bootstrap();
+  if (!isPlatform(me)) {
+    $('#deny').hidden = false;
+  } else {
+    $('#wrap').hidden = false;
+    const form = $<HTMLFormElement>('#filters');
+    const rows = $('#rows');
+    const failed = $('#failed');
+    const loading = $('#loading');
+    const more = $<HTMLButtonElement>('#more');
+    let latest = 0;
+
+    const list = pager<AdminReport>(
+      async (cursor) => {
+        const mine = ++latest;
+        const f = new FormData(form);
+        failed.hidden = true;
+        try {
+          return await api<Page<AdminReport>>('GET', `/admin/reports${qs({ status: String(f.get('status')), kind: String(f.get('kind')), cursor, limit: 30 })}`);
+        } catch (e) {
+          // Rows of the filter chosen before must not pass for the answer to this one.
+          if (mine === latest) {
+            failed.hidden = false;
+            if (cursor === undefined) {
+              clear(rows);
+              $('#empty').hidden = true;
+              more.hidden = true;
+            }
+          }
+          throw e;
+        } finally {
+          if (mine === latest) loading.hidden = true;
+        }
+      },
+      (data, reset) => {
+        if (reset) clear(rows);
+        rows.append(...data.map(reportRow));
+      },
+      more,
+      $('#empty'),
+    );
+    $('#retry').addEventListener('click', () => void list.reload());
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void list.reload();
+    });
+    for (const sel of form.querySelectorAll('select')) sel.addEventListener('change', () => void list.reload());
+    void list.reload();
+  }
+</script>

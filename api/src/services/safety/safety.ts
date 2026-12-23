@@ -9,7 +9,7 @@
  *    and hides their discussion replies from you. Course staff still see every reply in their course, and the
  *    blocked person is not told.
  */
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users, runBatch } from '../../db';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
@@ -178,131 +178,51 @@ export async function createReport(env: Env, reporterId: string, input: ReportIn
     .onConflictDoNothing();
 }
 
-const reportCols = {
-  id: cr.id,
-  kind: cr.kind,
-  target_id: cr.targetId,
-  course_id: cr.courseId,
-  reason: cr.reason,
-  note: cr.note,
-  status: cr.status,
-  created_at: cr.createdAt,
-  resolved_at: cr.resolvedAt,
-  owner_id: cr.ownerId,
-};
-
-/** What a report points at, for the people who handle it: a reply's text and author, a person, a question set and its owner. */
-async function withTargets<T extends { kind: ReportKind; target_id: string; owner_id: string | null }>(env: Env, reports: T[]) {
-  const rows = reports.map(({ owner_id: _, ...r }) => r);
-  const ownerOf = new Map(reports.map((r) => [r.target_id, r.owner_id]));
-  const setIds = rows.filter((r) => r.kind === 'question_set').map((r) => r.target_id);
-  const replyIds = rows.filter((r) => r.kind === 'reply').map((r) => r.target_id);
-  const userIds = reports.flatMap((r) => (r.kind === 'user' ? [r.target_id] : r.owner_id === null ? [] : [r.owner_id]));
-  const db = createDb(env.UNICOU_DB);
-  const [replies, people, sets] = await Promise.all([
-    replyIds.length === 0
-      ? []
-      : db
-          .select({
-            id: discussionReplies.id,
-            topic_id: discussionReplies.topicId,
-            body: discussionReplies.body,
-            deleted: discussionReplies.deletedAt,
-            author_id: discussionReplies.authorId,
-            author_name: users.displayName,
-          })
-          .from(discussionReplies)
-          .leftJoin(users, eq(users.id, discussionReplies.authorId))
-          .where(inArray(discussionReplies.id, replyIds)),
-    userIds.length === 0
-      ? []
-      : db.select({ id: users.id, name: users.displayName, username: users.username }).from(users).where(inArray(users.id, userIds)),
-    setIds.length === 0
-      ? []
-      : db
-          .select({
-            id: questionSets.id,
-            title: questionSets.title,
-            item_count: questionSets.itemCount,
-            shared: sql<number>`${questionSets.shareToken} IS NOT NULL`,
-          })
-          .from(questionSets)
-          .where(inArray(questionSets.id, setIds)),
-  ]);
-  const replyById = new Map(replies.map((r) => [r.id, r]));
-  const userById = new Map(people.map((u) => [u.id, u]));
-  const setById = new Map(sets.map((s) => [s.id, s]));
-  const setTarget = (id: string) => {
-    const s = setById.get(id);
-    const ownerId = ownerOf.get(id) ?? null;
-    return {
-      title: s?.title ?? null,
-      item_count: s?.item_count ?? 0,
-      /** Whether the link works now. */
-      shared: Boolean(s?.shared),
-      removed: s === undefined,
-      owner: { id: ownerId, display_name: userById.get(ownerId ?? '')?.name ?? null },
-    };
-  };
-  return rows.map((r) => {
-    const reply = r.kind === 'reply' ? replyById.get(r.target_id) : undefined;
-    const person = r.kind === 'user' ? userById.get(r.target_id) : undefined;
-    return {
-      ...r,
-      target:
-        reply !== undefined
-          ? {
-              topic_id: reply.topic_id,
-              body: reply.body,
-              removed: reply.deleted !== null,
-              author: { id: reply.author_id, display_name: reply.author_name ?? null },
-            }
-          : person !== undefined
-            ? { display_name: person.name, username: person.username }
-            : r.kind === 'question_set'
-              ? setTarget(r.target_id)
-              : null,
-    };
-  });
-}
-
-/** GET /courses/{cid}/reports (staff): the course's open reports, newest first. Who reported stays hidden. */
+/**
+ * GET /courses/{cid}/reports (staff): the course's open reports, newest first, a reply with its text and author. Who reported stays
+ * hidden, and a class question has no target: its wall is anonymous. Platform admins read reports through adminReports.ts.
+ */
 export async function listCourseReports(env: Env, courseId: string) {
   const rows = await createDb(env.UNICOU_DB)
-    .select(reportCols)
+    .select({
+      report: {
+        id: cr.id,
+        kind: cr.kind,
+        target_id: cr.targetId,
+        course_id: cr.courseId,
+        reason: cr.reason,
+        note: cr.note,
+        status: cr.status,
+        created_at: cr.createdAt,
+        resolved_at: cr.resolvedAt,
+      },
+      reply_id: discussionReplies.id,
+      topic_id: discussionReplies.topicId,
+      body: discussionReplies.body,
+      deleted: discussionReplies.deletedAt,
+      author_id: discussionReplies.authorId,
+      author_name: users.displayName,
+    })
     .from(cr)
+    .leftJoin(discussionReplies, and(eq(cr.kind, 'reply'), eq(discussionReplies.id, cr.targetId)))
+    .leftJoin(users, eq(users.id, discussionReplies.authorId))
     .where(and(eq(cr.courseId, courseId), eq(cr.status, 'open')))
     .orderBy(desc(cr.createdAt))
     .limit(POLICY.REPORTS_LIST_MAX);
-  return { results: await withTargets(env, rows) };
-}
-
-/** GET /admin/reports (platform admins): every open report, newest first. */
-export async function listAllReports(env: Env) {
-  const rows = await createDb(env.UNICOU_DB)
-    .select(reportCols)
-    .from(cr)
-    .where(eq(cr.status, 'open'))
-    .orderBy(desc(cr.createdAt))
-    .limit(POLICY.REPORTS_LIST_MAX);
-  return { results: await withTargets(env, rows) };
-}
-
-/**
- * GET /admin/reports/{rid} (platform admins): one report. For a question set also `snapshot`, its text when it was reported, and
- * `items`, its questions now (null once deleted); the list leaves both out because a set can be large.
- */
-export async function getReport(env: Env, reportId: string) {
-  const db = createDb(env.UNICOU_DB);
-  const [row] = await db
-    .select({ ...reportCols, snapshot: cr.snapshot, items: questionSets.itemsJson })
-    .from(cr)
-    .leftJoin(questionSets, and(eq(cr.kind, 'question_set'), eq(questionSets.id, cr.targetId)))
-    .where(eq(cr.id, reportId))
-    .limit(1);
-  if (row === undefined) throw new AppError('common.errNotFound');
-  const [report] = await withTargets(env, [row]);
-  return report;
+  return {
+    results: rows.map((r) => ({
+      ...r.report,
+      target:
+        r.reply_id === null
+          ? null
+          : {
+              topic_id: r.topic_id,
+              body: r.body,
+              removed: r.deleted !== null,
+              author: { id: r.author_id, display_name: r.author_name },
+            },
+    })),
+  };
 }
 
 /**

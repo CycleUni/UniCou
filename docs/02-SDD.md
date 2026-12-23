@@ -1202,6 +1202,10 @@ erDiagram
 | GET | `/admin/teacher-applications?status=&school_id=&no_school=&q=&cursor=&limit=` | A（school admin 只看申請自己學校者） | R | — | C-AUTH-10（22.33） |
 | POST | `/admin/teacher-applications/{appId}/approve` | A＋近期登入 | 30/min（與 `/admin/users` 共用） | 已結案 409 | C-AUTH-10、T-AUTH-01（22.33） |
 | POST | `/admin/teacher-applications/{appId}/reject` | A＋近期登入（body `{reason}`） | 30/min（同上） | 已結案 409 | C-AUTH-10（22.33） |
+| GET | `/admin/reports?status=&kind=&cursor=&limit=` | A（僅平台） | R | — | 檢舉（22.63） |
+| GET | `/admin/reports/{rid}` | A（僅平台；寫稽核 `admin.report_view`） | R | — | 檢舉（22.63、22.82） |
+| POST | `/admin/reports/{rid}/resolve` | A（僅平台） | 30/min（與 `/admin/users` 共用） | 天然冪等 | 檢舉（22.63） |
+| DELETE | `/admin/reports/{rid}/share` | A（僅平台）＋近期登入 | 30/min（同上） | 天然冪等 | 關閉被檢舉題目集的分享（22.63、22.82） |
 | GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
 | GET | `/admin/settings/periods` | A | R | — | 學校預設節次表（22.10） |
 | PUT | `/admin/settings/periods` | A（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
@@ -5152,13 +5156,27 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）、`user`（個人）或 `question_set`（分享的題目集，22.82）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
 - 課程內容的檢舉給該課程的老師與助教：`GET /courses/{cid}/reports`（未處理的，最新在前，附留言內容與作者；不顯示檢舉人）、`POST /courses/{cid}/reports/{rid}/resolve`（同一內容的未處理檢舉一起標為已處理，寫稽核紀錄 `report.resolve`）。刪除內容沿用原本的刪留言、隱藏提問。
-- 平台管理者看全部，包含檢舉個人：`GET /admin/reports`、`GET /admin/reports/{rid}`（單筆，含題目集全文）、`POST /admin/reports/{rid}/resolve`（只限平台管理者）。
+- 平台管理者看全部，包含檢舉個人（只限平台管理者，校方 403；一律 `private, no-store`；不回 Email）：
+  - `GET /admin/reports?status=&kind=&cursor=&limit=`：`status` 是 `open`（預設）或 `resolved`，可再選一種 `kind`，新到舊，游標分頁。每筆有理由、補充說明、課程、內容所屬的人與處理者；留言只給前 `REPORT_EXCERPT_CHARS`（200）字，不含檢舉人。一句 SQL。
+  - `GET /admin/reports/{rid}`：單筆全文，加上檢舉人 `reporter`、內容所屬帳號 `person`（含是否停權或停用；帳號已刪除為 null）、討論主題；題目集另附 `snapshot` 與 `items`（22.82）。一句 SQL，另寫一筆稽核 `admin.report_view`，因為會看到檢舉人是誰。
+  - `POST /admin/reports/{rid}/resolve`：同一內容的未處理檢舉一起標為已處理，稽核 `report.resolve`。
+  - `DELETE /admin/reports/{rid}/share`（要近期登入）：關閉被檢舉題目集的分享連結，稽核 `admin.question_set_unshare`（`{report_id}`）。只能經由檢舉找到題目集，管理者不能任意翻看別人的題目集。可重複呼叫，只記一次；題目集已刪除或檢舉的不是題目集回 404。已存的副本不受影響，擁有者可以再次分享（新的連結）。
+  - 課堂提問沒有內容也沒有提問者（`target`、`person` 為 null）：問答牆是匿名的（D-05），資料只在 Durable Object。
+  - `GET /admin/overview` 多 `open_reports`（未處理筆數；校方為 null）。
 - 已處理的檢舉在 `REPORT_RETENTION`（180 天）後由每日清理刪除；未處理的保留。
 - 刪除帳號時刪掉他的封鎖（兩個方向）、他送出的檢舉，以及別人對他個人的檢舉。
 
 **App**：討論留言（別人的、非老師）右側選單「檢舉這則留言」「封鎖」；課堂問答別人的提問有檢舉按鈕；個人頁右上選單「檢舉這個人」「封鎖」，封鎖後顯示「你已封鎖這個人」與「解除封鎖」；隱私設定有「已封鎖的人」清單；課程討論分頁（老師與助教）有「檢舉」按鈕，打開時才讀取，不增加分頁本身的請求。
 
-**測試**：`api/test/routes/safety.test.ts`、`api/test/authz/matrix.test.ts`（新路由）、`app/test/features/safety/safety_test.dart`。
+**後台**（`admin/src/pages/reports/`、`lib/reports.ts`）：「檢舉」只給平台管理者，校方看不到選單，直接輸入網址也只會看到說明、不送請求。
+- `/reports/` 列表：預設未處理，可選狀態與類型。`/reports/detail/?id=`：單筆內容、檢舉人、課程與帳號連結，按鈕是「標記為已處理」與「關閉分享連結」，都先確認。標記後重讀這一筆，因為課程的教師或助教可能已先處理，處理者與時間要以資料庫為準。
+- 「查看帳號」開 `/users/?id=<uuid>`，以 id 搜尋；停權與停用在使用者頁處理。
+- 選單的未處理筆數取自每頁本來就會讀（並快取）的總覽，不另外請求，也不輪詢。檢舉資料不進 `sessionStorage`。
+- 使用者寫的文字一律只成為文字節點，不當 HTML；`user-text` 另外隔離文字方向控制字元。
+- 需要重新登入時，`next` 帶查詢字串，登入後回到同一筆。
+- 後台不能刪除留言、隱藏提問或刪除題目集；前兩者由課程的教師與助教在 App 處理。
+
+**測試**：`api/test/routes/safety.test.ts`、`api/test/routes/sharedQuestionSets.test.ts`（關閉被檢舉題目集的分享）、`api/test/authz/matrix.test.ts`（新路由）、`admin/test/reports.test.ts`、`admin/test/shell.test.ts`、`app/test/features/safety/safety_test.dart`。
 
 ### 22.64 上架打包與安裝大小（不需 migration）
 
@@ -5634,7 +5652,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 不含擁有者的練習結果與分享狀態。題目 `id` 沿用：它只需要在同一份題目集內唯一，練習結果也是每份各自儲存。
 - 從此各自獨立：擁有者之後的修改不會同步，關閉分享、刪除題目集或帳號也不影響已存的副本。
 
-**檢舉**（22.63）：`POST /reports {kind: "question_set", target_id: 題目集 id}`。只能檢舉別人曾分享過的題目集；`shared_at` 在關閉分享後保留，所以先關閉也躲不掉。檢舉不屬於課程，只給平台管理者。擁有者可以事後修改或刪除，所以檢舉時另存一份純文字（`content_reports.snapshot`，最多 `REPORT_SNAPSHOT_MAX_CHARS` 20,000 字）與擁有者 `owner_id`；清單不附全文。擁有者刪除帳號時一併刪除，已處理的檢舉 180 天後清除。目前後台沒有檢舉的畫面（所有種類都是），只能用 API 查看；要讓內容下架，可停用帳號。
+**檢舉**（22.63）：`POST /reports {kind: "question_set", target_id: 題目集 id}`。只能檢舉別人曾分享過的題目集；`shared_at` 在關閉分享後保留，所以先關閉也躲不掉。檢舉不屬於課程，只給平台管理者。擁有者可以事後修改或刪除，所以檢舉時另存一份純文字（`content_reports.snapshot`，最多 `REPORT_SNAPSHOT_MAX_CHARS` 20,000 字）與擁有者 `owner_id`；清單不附全文。擁有者刪除帳號時一併刪除，已處理的檢舉 180 天後清除。平台管理者在後台的「檢舉」看全文，並可關閉分享連結（22.63）；擁有者可以再次分享，要完全阻止需停用帳號。
 
 **App**（`features/questions/share_set_dialog.dart`、`shared_set_page.dart`）
 - 題目集頁的「分享」按鈕：開啟分享、QR code（`ProjectorQr`，任何主題都是白底）、複製連結、換新連結、停止分享；後兩者先確認。開啟前就說明誰看得到、副本包含答案、修改不會同步。App 沒有系統分享功能的套件，所以只提供複製與 QR code。

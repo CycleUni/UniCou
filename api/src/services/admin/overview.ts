@@ -4,7 +4,7 @@
  * school, as in platformStats; pending teacher applications by the school they name); null counts the whole platform.
  */
 import { and, type Column, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
-import { activities, attendanceSessions, courses, createDb, guests, teacherApplications, users, runBatch } from '../../db';
+import { activities, attendanceSessions, contentReports, courses, createDb, guests, teacherApplications, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 
@@ -24,7 +24,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
     schoolId === null ? undefined : inArray(col, db.select({ id: users.id }).from(users).where(eq(users.schoolId, schoolId)));
   const courseHere = (col: Column) =>
     schoolId === null ? undefined : inArray(col, db.select({ id: courses.id }).from(courses).where(ownedHere(courses.ownerId)));
-  const [roles, banned, courseRows, acts, att, newUsers, pending] = await runBatch(db, [
+  const [roles, banned, courseRows, acts, att, newUsers, pending, reports] = await runBatch(db, [
     db
       .select({ role: users.role, admin_scope: users.adminScope, n: count })
       .from(users)
@@ -58,6 +58,11 @@ export async function adminOverview(env: Env, schoolId: string | null) {
       .select({ n: count })
       .from(teacherApplications)
       .where(and(eq(teacherApplications.status, 'pending'), schoolId === null ? undefined : eq(teacherApplications.schoolId, schoolId))),
+    // Reports waiting (SDD §22.63): platform admins only, so a school admin's query reads none.
+    db
+      .select({ n: count })
+      .from(contentReports)
+      .where(schoolId === null ? eq(contentReports.status, 'open') : sql`false`),
   ]);
   const n = (r: { n: number }[]): number => r[0]?.n ?? 0;
   const out = { total: 0, student: 0, ta: 0, teacher: 0, school_admin: 0, admin: 0, banned: n(banned) };
@@ -70,6 +75,8 @@ export async function adminOverview(env: Env, schoolId: string | null) {
   return {
     users: out,
     pending_teachers: n(pending),
+    /** Null for a school admin: reports are not theirs to see. */
+    open_reports: schoolId === null ? n(reports) : null,
     courses: { active: c.active ?? 0, archived: c.archived ?? 0 },
     last_7d: { activities: n(acts), attendance_sessions: n(att), new_users: n(newUsers) },
     generated_at: now(),

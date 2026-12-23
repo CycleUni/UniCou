@@ -286,3 +286,16 @@ table[aria-busy='true'] { opacity: 0.6; }
   white-space: nowrap;
   font-family: monospace;
 }
+
+/* reports (lib/reports.ts): text users wrote keeps its line breaks, wraps anywhere and cannot reorder what is around it */
+.user-text { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.quoted { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); max-height: 60vh; overflow-y: auto; }
+bdi { overflow-wrap: anywhere; }
+.reported-items { padding-left: 24px; }
+.reported-items > li { margin-bottom: 12px; }
+.reported-items ul { margin: 4px 0; padding-left: 20px; }
+.reported-items .sub { color: var(--muted); font-size: 12px; }
+#failed p { margin: 0 0 8px; }
+@media (min-width: 641px) { table.reports { min-width: 920px; } table.reports .excerpt { max-width: 32ch; } }
+@media (max-width: 640px) { table.reports td > div { min-width: 0; } }

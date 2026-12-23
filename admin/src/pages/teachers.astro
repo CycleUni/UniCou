@@ -38,7 +38,7 @@ import Layout from '../layouts/Layout.astro';
 <script>
   import { api, ApiError, cachedGet, qs, type AdminSchool, type AdminTeacherApplication, type Page } from '../lib/api';
   import { t, type Msg } from '../lib/i18n';
-  import { bootstrap, isPlatform, refreshPendingTeachers } from '../lib/shell';
+  import { bootstrap, isPlatform, refreshCounts } from '../lib/shell';
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, pager, roleLabel, toast } from '../lib/ui';
 
   type App = AdminTeacherApplication;
@@ -112,7 +112,7 @@ import Layout from '../layouts/Layout.astro';
       } catch (e) {
         if (e instanceof ApiError && (e.code === 'admin.errApplicationClosed' || e.code === 'common.errNotFound')) {
           void list.reload();
-          void refreshPendingTeachers();
+          void refreshCounts();
         }
         throw e;
       }
@@ -126,7 +126,7 @@ import Layout from '../layouts/Layout.astro';
       const res = await api<App & { promoted: boolean }>('POST', `/admin/teacher-applications/${a.id}/approve`);
       toast(res.promoted ? t('已核准，對方已成為教師') : t('已核准（對方原本就是教師）'));
       void list.reload();
-      void refreshPendingTeachers();
+      void refreshCounts();
     });
   }
 
@@ -187,7 +187,7 @@ import Layout from '../layouts/Layout.astro';
       await api('POST', `/admin/teacher-applications/${a.id}/reject`, { reason });
       toast(t('已退回'));
       void list.reload();
-      void refreshPendingTeachers();
+      void refreshCounts();
     });
   }
 
@@ -230,5 +230,5 @@ import Layout from '../layouts/Layout.astro';
   for (const sel of form.querySelectorAll('select')) sel.addEventListener('change', () => void list.reload());
   void list.reload();
   // Keep the count in the menu honest even when this page opened from a stale cache.
-  void refreshPendingTeachers();
+  void refreshCounts();
 </script>

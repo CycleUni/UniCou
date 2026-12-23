@@ -860,6 +860,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/reports', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/reports/:rid', expect: { ...adminOnly, admin: 404 } },
   { method: 'POST', path: '/api/v1/admin/reports/:rid/resolve', expect: { ...adminOnly, admin: 404 } },
+  { method: 'DELETE', path: '/api/v1/admin/reports/:rid/share', expect: { ...adminOnly, admin: 404 } },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
   // site notice (SDD §22.50.2): behaviour in test/routes/siteNotice.test.ts
   { method: 'GET', path: '/api/v1/admin/site-notice', expect: adminOnly },
@@ -1390,6 +1391,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/reports': platformOnly,
   'GET /api/v1/admin/reports/:rid': platformOnly,
   'POST /api/v1/admin/reports/:rid/resolve': platformOnly,
+  'DELETE /api/v1/admin/reports/:rid/share': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
   'GET /api/v1/admin/site-notice': platformOnly,
   'PUT /api/v1/admin/site-notice': platformOnly,
