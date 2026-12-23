@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/exam/exam_draft_store.dart';
 import '../../features/outbox/pending_send.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/passkey_offer.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
@@ -119,6 +120,16 @@ class SessionService {
   /// `POST /auth/apple` (SDD §22.15): an Apple identity token, its nonce and, on the first authorization, the name.
   /// Like Google: creates the account on first use or signs into / links the one with that address.
   Future<void> appleSignIn({required IdCredential credential}) => _startSession('/auth/apple', credential.toBody());
+
+  /// `POST /auth/passkey/options` (AUTH_BACKEND=uniauth): a challenge any CycleUni passkey may answer, once, within 10 minutes.
+  Future<PasskeyChallenge> passkeyChallenge() => apiCall(() async {
+    final data = (await _api.dio.post<Map<String, dynamic>>('/auth/passkey/options')).data!;
+    return (id: data['challenge_id'] as String, options: Map<String, dynamic>.from(data['options'] as Map));
+  });
+
+  /// `POST /auth/passkey`: the passkey's answer to [passkeyChallenge]. iOS / Android only; the web signs in on CycleUni's page.
+  Future<void> passkeySignIn({required String challengeId, required Map<String, dynamic> response}) =>
+      _startSession('/auth/passkey', {'challenge_id': challengeId, 'response': response});
 
   /// `POST /auth/sso/exchange` (SDD §22.20): the one-time code the school sign-in handed back to the app, with this
   /// run's PKCE verifier. Native only; on the web the callback itself sets the session cookies.
