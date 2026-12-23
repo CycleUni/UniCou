@@ -195,6 +195,6 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 - commit 不加 `Co-Authored-By`。
 - 回覆用繁體中文。
 - 同時最多三個子代理，各自獨立 worktree。
-- 不接任何 LLM。帳號身分功能放在 UniAuth。不改 UniCou-App、UniCou-Admin、UniBooks。
+- 專案本身不呼叫任何 AI API；作業系統內建的功能（含 Apple Intelligence）可以支援，考試作答時關閉。帳號身分功能放在 UniAuth。不改 UniCou-App、UniCou-Admin、UniBooks。
 - 合併後在乾淨的 worktree 跑 CI 同樣的檢查（本機 `.dev.vars` 會掩蓋問題）。
 - 推送、部署前先問。
