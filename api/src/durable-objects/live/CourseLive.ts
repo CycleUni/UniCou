@@ -736,7 +736,10 @@ export class CourseLive extends DurableObject<Env> {
     // DDL and column pragmas only when the storage was last migrated by other code (schemaVersion.ts).
     const migrate = !schemaIsCurrent(ctx.storage.sql);
     this.store = new Store(ctx.storage.sql);
-    if (migrate) ctx.storage.transactionSync(() => { this.store.init(); });
+    if (migrate)
+      ctx.storage.transactionSync(() => {
+        this.store.init();
+      });
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql, migrate); // SDD §22.18
     this.pulse = new PulseStore(ctx.storage.sql, migrate); // SDD §22.57
@@ -1835,7 +1838,7 @@ export class CourseLive extends DurableObject<Env> {
       if (c.kind !== 'quick' || item === undefined || (item.type !== 'single' && item.type !== 'multi'))
         return fail('live.errKindMismatch');
       c = { ...c, items: [{ ...item, options: item.options.map((o) => ({ ...o, is_correct: key.includes(o.id) })) }] };
-      this.store.regradeAnswers(item.id, u.run_no, (json) =>
+      this.store.regradeAnswers(u.unit_id, item.id, u.run_no, (json) =>
         choiceCorrectness((JSON.parse(json) as { options?: string[] }).options ?? [], key),
       );
     }
@@ -1890,7 +1893,7 @@ export class CourseLive extends DurableObject<Env> {
     if (c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') return fail('live.errKindMismatch');
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
-    const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
+    const existing = who === null ? null : this.store.answer(input.activityId, input.itemId, u.run_no, rk);
     // SDD §22.57.2: held for the teacher's decision (answers already on the way still arrive, as at a close).
     if (c.held_at !== undefined && u.phase === 'open' && t > c.held_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('live.errHeld');
     // SDD §22.49: nobody votes during the discussion; after it, everyone may vote once more (not once they saw the key).
@@ -2158,7 +2161,7 @@ export class CourseLive extends DurableObject<Env> {
         const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
         return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
       }
-      accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(a.itemId, u.run_no, rk) });
+      accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(u.unit_id, a.itemId, u.run_no, rk) });
     }
     if (who === null) return fail('live.errNoGroup');
     const subId = sub?.id ?? uuidv7();
@@ -2626,7 +2629,7 @@ export class CourseLive extends DurableObject<Env> {
         answerJson: verdict.answerJson,
         isCorrect: verdict.isCorrect,
         score: item === undefined ? null : scoreAnswerJson(item, verdict.answerJson, rule),
-        existing: this.store.answer(a.itemId, u.run_no, rk),
+        existing: this.store.answer(u.unit_id, a.itemId, u.run_no, rk),
       });
     }
     const subId = sub?.id ?? uuidv7();
@@ -2849,7 +2852,7 @@ export class CourseLive extends DurableObject<Env> {
           assigned_json: sub?.assigned_json ?? null,
         });
         for (const r of rows) {
-          const existing = this.store.answer(r.itemId, u.run_no, rk);
+          const existing = this.store.answer(u.unit_id, r.itemId, u.run_no, rk);
           this.store.upsertAnswer({
             item_id: r.itemId,
             run_no: u.run_no,

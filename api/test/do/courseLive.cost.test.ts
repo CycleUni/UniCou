@@ -180,10 +180,9 @@ describe('CourseLive storage cost paths', () => {
     });
   });
 
-  it('one person costs few rows: written once, and again when the unit is purged', async () => {
+  it('one person costs one row a table, and one more when the unit is purged', async () => {
     const lc = await liveCourse(0);
     await runInDurableObject(lc.stub, (_i, state) => {
-      const store = new Store(state.storage.sql);
       const written = (sql: string, ...args: SqlStorageValue[]) => state.storage.sql.exec(sql, ...args).rowsWritten;
       const values = (r: object) => Object.values(r) as SqlStorageValue[];
       const insert = (table: string, r: object) =>
@@ -198,13 +197,12 @@ describe('CourseLive storage cost paths', () => {
       expect({
         checkin: insert('live_checkins', checkin({ user_id: 'u1' })),
         submission: insert('live_submissions', sub),
-        // The answer and its (activity_id, lseq) index entry.
         answer: insert('live_answers', answer({ item_id: 'i1', respondent_key: 'u:u1' })),
         idem: insert('idem', idem),
         meta: insert('meta', { k: 'x', v: '1' }),
-      }).toEqual({ checkin: 1, submission: 1, answer: 2, idem: 1, meta: 1 });
-      store.deleteUnitData('act-1');
-      expect(store.answers('act-1', 1)).toEqual([]);
+      }).toEqual({ checkin: 1, submission: 1, answer: 1, idem: 1, meta: 1 });
+      const purge = (table: string) => written(`DELETE FROM ${table} WHERE activity_id = 'act-1'`);
+      expect([purge('live_answers'), purge('live_submissions')]).toEqual([1, 1]);
     });
   });
 
@@ -223,13 +221,18 @@ describe('CourseLive storage cost paths', () => {
         answer({ item_id: 'i1', respondent_key: 'u:u1', score: 2.5 }),
         answer({ item_id: 'i1', respondent_key: 'u:u2', lseq: 2 }),
       ];
-      for (const r of before) store.upsertAnswer(r);
+      for (const r of before)
+        sql.exec(
+          `INSERT INTO live_answers (${Object.keys(r).join(', ')}) VALUES (${Object.keys(r)
+            .map(() => '?')
+            .join(', ')})`,
+          ...(Object.values(r) as SqlStorageValue[]),
+        );
       store.setMeta('kept', 'yes');
       store.init();
       const made = sql.exec<{ sql: string }>(`SELECT sql FROM sqlite_master WHERE name = 'live_answers'`).one().sql;
       expect(made).toContain('WITHOUT ROWID');
-      expect(sql.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%_rowid' OR name = 'ix_la_sub'`).toArray()).toEqual([]);
-      expect(sql.exec(`SELECT name FROM sqlite_master WHERE name = 'ix_la_lseq'`).toArray()).toHaveLength(1);
+      expect(sql.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%_rowid' OR name LIKE 'ix_la_%'`).toArray()).toEqual([]);
       expect(store.answers('act-1', 1)).toEqual([before[0], { ...before[1], score: null }]);
       expect(store.meta('kept')).toBe('yes');
       // Running it again changes nothing.

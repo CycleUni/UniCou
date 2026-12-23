@@ -6,8 +6,8 @@ import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
  * Everything needed to resume after eviction lives here — nothing load-bearing is kept in memory.
  *
  * Rows written are the scarcest free allowance (100,000 a day; every index entry and every delete counts), so the tables
- * written per person are WITHOUT ROWID (one row, not a row plus its key index) and carry no index but the one a read of
- * one activity needs: a unit's rows are few, and sorting them on read is free by comparison (SDD §22.77).
+ * written per person are WITHOUT ROWID (one row, not a row plus its key index), keyed by their unit first, and carry no
+ * other index: a unit's rows are few, and sorting them on read is free by comparison (SDD §22.77).
  */
 
 export const SCHEMA = `
@@ -82,9 +82,8 @@ CREATE TABLE IF NOT EXISTS live_answers (
   is_correct INTEGER,
   submitted_at INTEGER NOT NULL,
   rev INTEGER NOT NULL,
-  PRIMARY KEY (item_id, run_no, respondent_key)
+  PRIMARY KEY (activity_id, run_no, respondent_key, item_id)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS ix_la_lseq ON live_answers (activity_id, lseq);
 CREATE TABLE IF NOT EXISTS status_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   unit_id TEXT NOT NULL,
@@ -491,10 +490,16 @@ export class Store {
     );
   }
 
-  answer(itemId: string, runNo: number, respondentKey: string): AnswerRow | null {
+  answer(activityId: string, itemId: string, runNo: number, respondentKey: string): AnswerRow | null {
     return (
       this.sql
-        .exec<AnswerRow>(`SELECT * FROM live_answers WHERE item_id = ? AND run_no = ? AND respondent_key = ?`, itemId, runNo, respondentKey)
+        .exec<AnswerRow>(
+          `SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? AND respondent_key = ? AND item_id = ?`,
+          activityId,
+          runNo,
+          respondentKey,
+          itemId,
+        )
         .toArray()[0] ?? null
     );
   }
@@ -529,21 +534,23 @@ export class Store {
   }
 
   /** Re-marks every answer to [itemId] in this run against a new key (a quick question's key set later). */
-  regradeAnswers(itemId: string, runNo: number, grade: (answerJson: string) => number | null): void {
+  regradeAnswers(activityId: string, itemId: string, runNo: number, grade: (answerJson: string) => number | null): void {
     const rows = this.sql
       .exec<{ respondent_key: string; answer_json: string }>(
-        `SELECT respondent_key, answer_json FROM live_answers WHERE item_id = ? AND run_no = ?`,
-        itemId,
+        `SELECT respondent_key, answer_json FROM live_answers WHERE activity_id = ? AND run_no = ? AND item_id = ?`,
+        activityId,
         runNo,
+        itemId,
       )
       .toArray();
     for (const r of rows) {
       this.sql.exec(
-        `UPDATE live_answers SET is_correct = ? WHERE item_id = ? AND run_no = ? AND respondent_key = ?`,
+        `UPDATE live_answers SET is_correct = ? WHERE activity_id = ? AND run_no = ? AND respondent_key = ? AND item_id = ?`,
         grade(r.answer_json),
-        itemId,
+        activityId,
         runNo,
         r.respondent_key,
+        itemId,
       );
     }
   }
@@ -591,7 +598,7 @@ export class Store {
   }
 
   upsertAnswer(r: AnswerRow): void {
-    this.upsert('live_answers', r, ['item_id', 'run_no', 'respondent_key']);
+    this.upsert('live_answers', r, ['activity_id', 'run_no', 'respondent_key', 'item_id']);
   }
 
   activityTotals(activityId: string): { count: number; revSum: number; subCount: number } {
