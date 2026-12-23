@@ -9,18 +9,16 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { BY_ACTIVITY, getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { peerResultsQuery, peerReviewBody, peerTargetsBody } from '../schemas/peer';
-import { activityCourseId } from '../services/courses/membership';
 import { peerResults, setPeerTargets, submitPeerReview } from '../services/peer/peer';
 
 const aidParam = z.object({ aid: uuid });
-const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
 export const peerRoutes = new Hono<AppEnv>()

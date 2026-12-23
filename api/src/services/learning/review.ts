@@ -8,7 +8,8 @@
  * proof. Add a new reason to withhold a question there.
  */
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses } from '../../db';
+import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
+import { read, runRead, type Read } from '../../db/read';
 import { reviewStates } from '../../db/review';
 import type { Env } from '../../env';
 import { choiceCorrectness } from '../../durable-objects/live/policies/acceptAnswer';
@@ -34,8 +35,8 @@ import { afterReview, firstSchedule, type ReviewReason } from './schedule';
  *  - not while the student still has a make-up period of it ahead;
  *  - in a course they are an active student of, which shows itself and its history to students and is not archived.
  */
-function eligibleAnswers(env: Env, userId: string, at: number, only: { courseId?: string | undefined; itemId?: string } = {}) {
-  return createDb(env.UNICOU_DB)
+function eligibleAnswers(db: Database, userId: string, at: number, only: { courseId?: string | undefined; itemId?: string } = {}) {
+  return db
     .select({
       item_id: responses.itemId,
       activity_id: activities.id,
@@ -91,28 +92,30 @@ function eligibleAnswers(env: Env, userId: string, at: number, only: { courseId?
 type Answer = Awaited<ReturnType<typeof eligibleAnswers>>[number];
 export type ReviewEntry = Answer & { reason: ReviewReason; step: number; due_at: number | null };
 
-/** The student's stored progress, keyed `item:run`. */
-async function reviewProgress(env: Env, userId: string) {
-  const rows = await createDb(env.UNICOU_DB).select().from(reviewStates).where(eq(reviewStates.userId, userId));
-  return new Map(rows.map((r) => [`${r.itemId}:${r.runNo}`, { step: r.step, due_at: r.dueAt }]));
+/** Every question in the student's review book, with where it stands (`review_states`, keyed `item:run`). */
+function entriesRead(db: Database, userId: string, only: { courseId?: string | undefined; itemId?: string } = {}): Read<ReviewEntry[]> {
+  const states = db.select().from(reviewStates).where(eq(reviewStates.userId, userId));
+  return read([eligibleAnswers(db, userId, now(), only), states], ([rows, stored]) => {
+    const progress = new Map(stored.map((r) => [`${r.itemId}:${r.runNo}`, { step: r.step, due_at: r.dueAt }]));
+    return rows.flatMap((r) => {
+      const first = firstSchedule({
+        correct: r.is_correct === 1,
+        confidence: parseAnswer(r.answer_json).confidence,
+        submitted_at: r.submitted_at,
+      });
+      if (first === null) return [];
+      return [{ ...r, ...first, ...progress.get(`${r.item_id}:${r.run_no}`) }];
+    });
+  });
 }
 
-/** Every question in the student's review book, with where it stands. */
-export async function reviewEntries(
+export function reviewEntries(
   env: Env,
   userId: string,
   only: { courseId?: string | undefined; itemId?: string } = {},
 ): Promise<ReviewEntry[]> {
-  const [rows, progress] = await Promise.all([eligibleAnswers(env, userId, now(), only), reviewProgress(env, userId)]);
-  return rows.flatMap((r) => {
-    const first = firstSchedule({
-      correct: r.is_correct === 1,
-      confidence: parseAnswer(r.answer_json).confidence,
-      submitted_at: r.submitted_at,
-    });
-    if (first === null) return [];
-    return [{ ...r, ...first, ...progress.get(`${r.item_id}:${r.run_no}`) }];
-  });
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, entriesRead(db, userId, only));
 }
 
 const isDue = (e: ReviewEntry, at: number) => e.due_at !== null && e.due_at <= at;
@@ -191,8 +194,9 @@ function reviewCountsOf(all: ReviewEntry[], at: number) {
 }
 
 /** Only the counts of the review queue: what Home's card shows, without presenting any question. */
-export async function reviewCounts(env: Env, userId: string) {
-  return reviewCountsOf(await reviewEntries(env, userId, {}), now()).counts;
+export function reviewCountsRead(db: Database, userId: string) {
+  const entries = entriesRead(db, userId);
+  return { statements: entries.statements, of: (rows: readonly unknown[]) => reviewCountsOf(entries.of(rows), now()).counts };
 }
 
 /** A review session: what is due now, without any key. */

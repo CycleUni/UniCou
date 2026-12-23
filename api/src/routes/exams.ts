@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
-import { getCourse, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { BY_ACTIVITY, getCourse, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -21,7 +21,6 @@ import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/exa
 import { APP_HEADER } from '../services/exams/appVersion';
 import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
 import { getActivityRow } from '../services/activities/activities';
-import { activityCourseId } from '../services/courses/membership';
 import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
@@ -37,9 +36,9 @@ const ridParam = z.object({ rid: uuid });
 const itemParam = z.object({ aid: uuid, iid: uuid });
 const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`exam-stats/${c.req.param('aid') ?? ''}`)(c, next);
 const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`item-analysis/${c.req.param('aid') ?? ''}`)(c, next);
-const byActivity = requireCourseRole(STAFF, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
-const asStudent = requireCourseRole(['student'], (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
-const asMember = requireCourseRole(MEMBER, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const byActivity = requireCourseRole(STAFF, BY_ACTIVITY);
+const asStudent = requireCourseRole(['student'], BY_ACTIVITY);
+const asMember = requireCourseRole(MEMBER, BY_ACTIVITY);
 
 async function activityRow(c: Context<AppEnv>) {
   const r = await getActivityRow(c.env, c.req.param('aid') ?? '');

@@ -12,7 +12,8 @@
  *    join_code); strip them before cached() and read them live for the viewers allowed to see them.
  */
 import { inArray, sql } from 'drizzle-orm';
-import { cacheVersions, createDb } from '../db';
+import { cacheVersions, createDb, type Database } from '../db';
+import { read, runRead, type Read } from '../db/read';
 import type { Env } from '../env';
 import { INTERNAL_CACHE_ORIGIN } from './edgeCache';
 import { listTable } from './sql';
@@ -42,6 +43,26 @@ export async function getVersion(env: Env, ns: string): Promise<string> {
   return version;
 }
 
+/** The versions of `namespaces`, to ride another statement; `cached()` then finds them read (as new as this request). */
+export function versionsRead(db: Database, namespaces: readonly string[]): Read<void> {
+  const rows = db
+    .select({ ns: cacheVersions.ns, version: cacheVersions.version })
+    .from(cacheVersions)
+    .where(inArray(cacheVersions.ns, [...namespaces]));
+  return read([rows], ([found]) => {
+    const until = now() + VERSION_MEMO_MS;
+    for (const ns of namespaces) memo.set(ns, { version: String(found.find((r) => r.ns === ns)?.version ?? 0), until });
+  });
+}
+
+/** Reads several versions in one statement when this isolate does not know them all; a failure is left to `cached()`. */
+export async function primeVersions(env: Env, namespaces: readonly string[]): Promise<void> {
+  const t = now();
+  if (namespaces.every((ns) => (memo.get(ns)?.until ?? 0) > t)) return;
+  const db = createDb(env.UNICOU_DB);
+  await runRead(db, versionsRead(db, namespaces)).catch(() => undefined);
+}
+
 /** Bump every namespace in `namespaces` (duplicates are fine). Empty = nothing to do. */
 export async function bumpVersions(env: Env, namespaces: readonly string[]): Promise<void> {
   const list = [...new Set(namespaces)];
@@ -63,11 +84,12 @@ function entryRequest(ns: string, version: string, key: string): Request {
   return new Request(`${INTERNAL_CACHE_ORIGIN}/rt/${encodeURIComponent(ns)}/${version}/${encodeURIComponent(key)}`);
 }
 
-export async function cached<T>(env: Env, ns: string, key: string, ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
-  let entry: Request;
+/**
+ * The entry, or `compute()` and store it. A cache failure never fails the request.
+ */
+async function readThrough<T>(entry: Request, ns: string, ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
   let cache: Cache;
   try {
-    entry = entryRequest(ns, await getVersion(env, ns), key);
     cache = caches.default;
     const hit = await cache.match(entry);
     if (hit) return await hit.json();
@@ -87,4 +109,24 @@ export async function cached<T>(env: Env, ns: string, key: string, ttlSeconds: n
     console.warn(JSON.stringify({ level: 'warn', msg: 'cache write failed', ns, err: String(e) }));
   }
   return value;
+}
+
+export async function cached<T>(env: Env, ns: string, key: string, ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
+  let version: string;
+  try {
+    version = await getVersion(env, ns);
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'cache read failed', ns, err: String(e) }));
+    return compute();
+  }
+  return readThrough(entryRequest(ns, version, key), ns, ttlSeconds, compute);
+}
+
+/**
+ * Content that never changes under its key, because `key` names the revision of everything in it (SDD §22.77). There is
+ * nothing to invalidate: the caller reads the current ids and revisions from the database first, with the authorisation,
+ * so an edit asks for another key and a deleted row for none. The entry must be the same for everyone who may read it.
+ */
+export function cachedRevision<T>(ns: string, key: string, ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
+  return readThrough(entryRequest(ns, 'fixed', key), ns, ttlSeconds, compute);
 }

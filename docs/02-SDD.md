@@ -182,7 +182,7 @@ flowchart LR
 | Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
-| Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。每次 cron 都會叫醒資料庫，所以其他都改成每日 |
+| Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。沒有事要做的那一小時不碰資料庫（22.77）；其他工作都是每日 |
 | Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
 | Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
@@ -1550,7 +1550,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 - **退避**：轉存或驗證失敗 → `next_retry_at = now + min(LIVE_FLUSH_BACKOFF_MAX, 1 秒 × 2^attempts) ± 20%`（1、2、4…上限 5 分鐘），掛在 alarm 多工表（10.5）。自封存起超過 `LIVE_FLUSH_FAILED_AFTER`（5 分鐘）→ `flush_failed`、Sentry、`LIVE_METRICS` 告警、推送 `activity.settle_delayed` 給 staff；重試永不停止。
 - **status outbox**：每次轉移在同一個 DO 交易內寫入 `status_outbox`（目標狀態與允許的前一狀態），再嘗試 `UPDATE … SET status=? , status_changed_at=? WHERE id=? AND status IN (<前一狀態>)`；成功、或 D1 已在目標或更後的狀態 → 刪除該筆；失敗 → 下次 alarm 重試。D1 狀態因此可能短暫落後 DO，但不會超前（`closed` 例外：它只能由驗證語句寫入）。
 - **開放是同步的**：`openActivity` 先在 DO 寫入 `open`，再以條件式 UPDATE 寫 D1（`ready/scheduled/closed → open`，同時寫 `opened_at`、`ends_at`、`hard_close_at`）；D1 失敗 → DO 撤回本地 `open` 並回 503，教師可重試；成功才推送 `activity.opened`。DO 在兩步之間重啟 → 本地已是 `open`，由 outbox 補寫 D1。
-- **時間驅動工作的計時器**（`durable-objects/JobAlarm.ts`）：sweeper、排程點名、排程活動不再掛每分鐘 cron，改由單例 DO 的 alarm 執行。alarm 設在下次可能有事的時間（`jobs/nextDue.ts` 一次查詢），沒有到期工作就不設 alarm（閒置時 0 請求、0 寫入、0 查詢）。alarm 觸發時先查下次到期；還沒到就只重設 alarm，到了才跑三個工作，跑完再查一次並重設。工作留下待辦（積壓、失敗、等待中的點名單）→ 一分鐘後再跑。平台對同一個 DO 一次只跑一個 alarm，因此三個工作不需 JobLock。會產生到期工作的寫入要喚醒它（只在把 alarm 提前時寫入）：CourseLive 的開放、關閉、改期限類 RPC 由 `services/live/liveClient.ts` 統一喚醒；排程、補考時段、課程刪除與封存由 `middleware/jobsWake.ts` 在路由後喚醒。執行中收到的喚醒先記在記憶體，重設時套用。每小時 `17 * * * *` cron 重算一次當保險（遺失的喚醒、平台放棄重試的 alarm）。
+- **時間驅動工作的計時器**（`durable-objects/JobAlarm.ts`）：sweeper、排程點名、排程活動不再掛每分鐘 cron，改由單例 DO 的 alarm 執行。alarm 設在下次可能有事的時間（`jobs/nextDue.ts` 一次查詢），沒有到期工作就不設 alarm（閒置時 0 請求、0 寫入、0 查詢）。alarm 觸發時先查下次到期；還沒到就只重設 alarm，到了才跑三個工作，跑完再查一次並重設。工作留下待辦（積壓、失敗、等待中的點名單）→ 一分鐘後再跑。平台對同一個 DO 一次只跑一個 alarm，因此三個工作不需 JobLock。會產生到期工作的寫入要喚醒它（只在把 alarm 提前時寫入）：CourseLive 的開放、關閉、改期限類 RPC 由 `services/live/liveClient.ts` 統一喚醒；排程、補考時段、課程刪除與封存由 `middleware/jobsWake.ts` 在路由後喚醒。執行中收到的喚醒先記在記憶體，重設時套用。`17 * * * *` cron 執行時重算一次當保險（遺失的喚醒、平台放棄重試的 alarm）；沒有事的時段最多 6 小時執行一次，喚醒失敗會記在 KV，下一個整點就補跑（22.77）。
 - **Sweeper**（`jobs/liveSweeper.ts`，由 JobAlarm 在到期時執行，每次最多 `CRON_BATCH_LIMIT`）：
   1. `ix_act_unsettled`／`ix_att_unsettled`：`closing`／`flushing`／`flush_failed` 且 `status_changed_at < now − LIVE_SWEEP_STUCK_AFTER`（2 分鐘）。
   2. `ix_act_hard_cap`：`open` 且 `hard_close_at < now`（D1 的閒置期限可能落後：DO 若仍未到期，settle 回傳目前期限，sweeper 寫回 D1，之後不再重複喚醒）；以及 `open` 且 `ends_at + LIVE_SUBMIT_GRACE_MS + LIVE_SWEEP_STUCK_AFTER < now`；點名單 `open` 且 `closes_at` 同理。
@@ -1839,6 +1839,7 @@ stateDiagram-v2
 |---|---|---|
 | `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`bumpVersion(env, courseNs(cid))`） |
 | `user-courses:<uid>` | 我的課程清單（含節次表與上課時段） | 加入／退選／課程可見性變更／上課時段或課程節次表變更（22.10） |
+| `announcements:<cid>`（鍵是修訂號，沒有版本號） | 已發布公告的內文與附件清單，1 小時 | 不需要：鍵含每則公告的 id 與 `rev`，改了就是另一個鍵（22.77） |
 | `school-periods` | 只有版本號，沒有項目 | 學校預設節次表變更（`PUT`／`DELETE /admin/settings/periods`） |
 
 - **版本號在 D1 `cache_versions`**（`ns` → 整數，沒有列＝0）。`bumpVersions(env, [...])` 不論幾個 namespace 都是一句 upsert（每 500 個一句），所以名單匯入 1000 位學生、或課程異動要讓所有成員的「我的課程」失效，都只寫一次；不再每人一次 KV 寫入（KV 免費額度一天 1000 次寫入，一次匯入就用完）。
@@ -5357,6 +5358,35 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **匯出**：公式防護加上全形 `＝＋－＠` 與換行。
 
 **測試**：`authz/matrix.test.ts` 的「student personal data sweep」以學生、被移除的學生與訪客讀取每一條 GET，確認沒有同學的 email 或學號，且只有六個公開端點可被共用快取。新增 GET 路由會自動納入。其他：`db/queryErrors`、`lib/photoLocation`、`lib/sentry`、`routes/uploads`、`routes/admin`、`jobs/cleanup`。
+
+### 22.77 降低資料庫、Durable Object 與排程用量（不需 migration）
+
+目標是在免費方案上撐最多的人。用量、額度與升級時機見 `docs/database.md`「成本與免費方案」。
+
+**登入檢查順便讀**（`middleware/firstRead.ts`、`db/read.ts`、`middleware/auth.ts`）：每個請求本來就要一句確認帳號與登入狀態。現在路徑指到的課程身分、SEB 設定、點名單，以及路由自己的讀取（`signedInWith`）都合在同一句。
+
+- 每個請求仍然重新讀登入狀態、角色與課程身分，沒有跨請求記憶，所以撤銷登入、移除成員、隱藏課程在下一個請求就生效。
+- 檢查的順序與錯誤碼不變。路由的資料先讀出來，但檢查沒過就不使用。
+- 沒有預先讀到的資源，守門程式自己查詢；`sebGate` 不會因此放行。
+
+**公告內文放 Cache API**（`services/announcements/announcements.ts`、`lib/cache.ts` 的 `cachedRevision`）：
+
+- 先授權。每次都從資料庫讀公告的 id、標題、`rev`、作者名字、已讀與未讀數，再用 `id.rev` 清單的雜湊當鍵找內文。
+- 編輯、刪除、發布、作者改名都立即生效。只有附件資訊在 `rev` 沒變時被改動，最多晚 1 小時。快取裡只有內文與附件清單，沒有已讀狀態、姓名或依角色不同的內容。
+- 讀內文時 `rev` 已經變了就不存。快取失敗就讀資料庫。
+
+**不快取**：答案與正解、未開放或排程中的內容、每位學生各自的抽題、已讀狀態、姓名學號。題目與活動定義也不快取：App 上課時的題目由 WebSocket 送來，`GET /activities/{id}` 很少呼叫，而且合併後只剩 2 句，快取省不到多少，卻多了洩漏正解的風險。
+
+**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。**不能回滾到這版之前**：舊程式用舊主鍵寫入，已轉換的課程會拒絕所有作答，出問題要往前修（`runbook-launch.md`「回滾後的 Durable Object 與 Queue」）。結算與統計改成掃描該活動的列，讀取列數變多，但寫入額度緊得多（數字見 `database.md`）。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。
+
+**每小時排程**（`jobs/hourly.ts`）：每次執行後把「下次可能有事的時間」存進 JobAlarm，時間沒到就不碰資料庫。
+
+- 會產生工作的寫入（作業期限、加入課程、提醒設定、名單來源）會清掉這個時間，清單在 `middleware/jobsWake.ts` 的 `HOURLY_WORK_ROUTES`。
+- 清除失敗就在 KV 記一筆，下一個整點補跑。無法判斷時照常執行。
+- 沒有任何通知時最多睡 6 小時（`HOURLY_IDLE_MAX`）。例如名單同步剛加入的學生，作業到期提醒最多可能晚 6 小時。JobAlarm 的對帳也在這裡：平台放棄的 alarm、或沒有錯誤就遺失的喚醒，原本 1 小時內補上，現在最多 6 小時，會影響排程點名、排程活動與 live sweeper。
+- **新增每小時工作時**，要同時在 `nextHourlyAt` 加上它的時間，並把會產生工作的路由加進 `HOURLY_WORK_ROUTES`。
+
+**測試**：`perf-budget.test.ts`（每個熱門路由的句數上限）、`middleware/firstRead.test.ts`、`routes/announcementsCache.test.ts`、`jobs/hourly.test.ts`、`do/courseLive.cost.test.ts`。
 
 ### 22.78 自動重試的上限與簽到相機（只改 App；不需 migration）
 

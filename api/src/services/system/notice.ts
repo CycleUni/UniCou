@@ -15,8 +15,9 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 
 const KEY = 'site.notice';
 /** Cache namespace: publish and withdraw bump it, so a change shows at once; otherwise every reader shares one copy for 30 s. */
-const CACHE_NS = 'site-notice';
-const CACHE_TTL_S = 30;
+export const NOTICE_NS = 'site-notice';
+/** Publishing and withdrawing bump the version, so the entry itself may live long. */
+const CACHE_TTL_S = 3600;
 
 export interface SiteNotice {
   /** New on every publish, so a banner someone closed comes back when the text changes. */
@@ -39,7 +40,7 @@ export async function storedNotice(env: Env): Promise<SiteNotice | null> {
 /** What the public sees now. */
 export async function activeNotice(env: Env): Promise<SiteNotice | null> {
   // Wrapped: cached() never stores null, and "no notice" is the usual answer. The end time is checked on every read.
-  const { n } = await cached(env, CACHE_NS, 'stored', CACHE_TTL_S, async () => ({ n: await storedNotice(env) }));
+  const { n } = await cached(env, NOTICE_NS, 'stored', CACHE_TTL_S, async () => ({ n: await storedNotice(env) }));
   return n === null || (n.ends_at !== null && n.ends_at <= now()) ? null : n;
 }
 
@@ -64,7 +65,7 @@ export async function publishNotice(env: Env, actorId: string, input: PutSiteNot
       ...meta,
     }),
   ]);
-  await bumpVersion(env, CACHE_NS);
+  await bumpVersion(env, NOTICE_NS);
   // Notification center: the notice also lands in every active, activated human account's inbox in chunks. Still never push (file comment).
   let cursor: string | undefined;
   const CHUNK = 1000;
@@ -112,5 +113,5 @@ export async function withdrawNotice(env: Env, actorId: string, meta: RequestMet
     db.delete(platformSettings).where(eq(platformSettings.key, KEY)),
     auditInsert(db, { actorId, action: 'site_notice.withdraw', targetType: 'site_notice', targetId: current.id, ...meta }),
   ]);
-  await bumpVersion(env, CACHE_NS);
+  await bumpVersion(env, NOTICE_NS);
 }

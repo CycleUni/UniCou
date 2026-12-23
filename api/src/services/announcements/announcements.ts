@@ -19,7 +19,10 @@ import {
   writtenRows,
   type Statement,
 } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
+import { cachedRevision } from '../../lib/cache';
+import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -51,17 +54,18 @@ export interface AttachmentJson {
   size_bytes: number;
 }
 
-/** `SELECT *` as AnnouncementRow (snake_case keys). */
-const announcementCols = {
+/** Everything but what the class shares through the Cache API (`contentOf`): small, and current on every read. */
+const headCols = {
   id: announcements.id,
   course_id: announcements.courseId,
   title: announcements.title,
-  body: announcements.body,
   author_id: announcements.authorId,
   rev: announcements.rev,
   published_at: announcements.publishedAt,
   updated_at: announcements.updatedAt,
 };
+/** `SELECT *` as AnnouncementRow (snake_case keys). */
+const announcementCols = { ...headCols, body: announcements.body };
 
 /** `EXISTS (…read by userId)` as 0/1 (not a boolean column, so it stays a number as in raw SQL). */
 function isReadOf(db: Database, announcementId: SQL | typeof announcements.id, userId: string) {
@@ -84,10 +88,8 @@ function unreadOf(db: Database, userId: string) {
   );
 }
 
-async function attachmentsOf(env: Env, ids: string[]): Promise<Map<string, AttachmentJson[]>> {
-  const out = new Map<string, AttachmentJson[]>();
-  if (ids.length === 0) return out;
-  const results = await createDb(env.UNICOU_DB)
+function attachmentsStmt(db: Database, ids: readonly string[]) {
+  return db
     .select({
       owner_id: attachments.ownerId,
       file_id: files.id,
@@ -99,9 +101,56 @@ async function attachmentsOf(env: Env, ids: string[]): Promise<Map<string, Attac
     .innerJoin(files, eq(files.id, attachments.fileId))
     .where(and(eq(attachments.ownerType, 'announcement'), inList(attachments.ownerId, ids)))
     .orderBy(attachments.sort);
-  for (const { owner_id, ...a } of results) out.set(owner_id, [...(out.get(owner_id) ?? []), a]);
-  return out;
 }
+
+interface Content {
+  body: string;
+  attachments: AttachmentJson[];
+}
+const CONTENT_TTL_S = 3600;
+
+/**
+ * Bodies and attachments of `heads`, by id: the bulk of an announcement, the same for every member of the course, so a
+ * class reads it from the database once per edit and data center (SDD §22.77). The key is the ids and revisions the
+ * caller has just read (after its authorisation), so an edit or a delete shows at once and nothing has to be invalidated.
+ * Nothing of a viewer's own or of a role's is in it: not is_read, not `rev`, no names.
+ */
+async function contentOf(env: Env, heads: readonly { id: string; course_id: string; rev: number }[]): Promise<Record<string, Content>> {
+  const [first] = heads;
+  if (first === undefined) return {};
+  const key = await sha256Hex(heads.map((h) => `${h.id}.${h.rev}`).join());
+  const read = async () => {
+    const db = createDb(env.UNICOU_DB);
+    const ids = heads.map((h) => h.id);
+    const [rows, files] = await runBatch(db, [
+      db
+        .select({ id: announcements.id, rev: announcements.rev, body: announcements.body })
+        .from(announcements)
+        .where(inList(announcements.id, ids)),
+      attachmentsStmt(db, ids),
+    ]);
+    const content: Record<string, Content> = Object.fromEntries(rows.map((r) => [r.id, { body: r.body, attachments: [] }]));
+    for (const { owner_id, ...a } of files) content[owner_id]?.attachments.push(a);
+    // Edited since the caller read the revisions: newer than the key says, so it is shown but not kept.
+    const revs = new Map(rows.map((r) => [r.id, r.rev]));
+    return { content, current: heads.every((h) => revs.get(h.id) === h.rev) };
+  };
+  let edited: Record<string, Content> | undefined;
+  const kept = await cachedRevision(`announcements:${first.course_id}`, key, CONTENT_TTL_S, async () => {
+    const { content, current } = await read();
+    if (current) return content;
+    edited = content;
+    return null;
+  });
+  return kept ?? edited ?? {};
+}
+
+type Head = Omit<AnnouncementRow, 'body'> & { author_name: string | null; is_read: number };
+
+const withContent = (a: Head, content: Record<string, Content>, staff: boolean): AnnouncementJson => {
+  const own = content[a.id];
+  return toJson({ ...a, body: own?.body ?? '' }, own?.attachments ?? [], staff);
+};
 
 function toJson(
   a: AnnouncementRow & { author_name?: string | null; is_read?: number | null },
@@ -152,16 +201,12 @@ async function readOne(env: Env, id: string, viewerId: string, staff: boolean): 
     .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
     .limit(1);
   if (!a) throw new AppError('common.errNotFound');
-  return toJson(a, (await attachmentsOf(env, [id])).get(id) ?? [], staff);
-}
-
-export async function announcementCourseId(env: Env, id: string): Promise<string | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ course_id: announcements.courseId })
-    .from(announcements)
-    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
-    .limit(1);
-  return r?.course_id ?? null;
+  const files = await attachmentsStmt(db, [id]);
+  return toJson(
+    a,
+    files.map(({ owner_id: _owner, ...f }) => f),
+    staff,
+  );
 }
 
 /**
@@ -421,51 +466,67 @@ export async function deleteAnnouncement(env: Env, id: string, actorId: string, 
 }
 
 // ── members ─────────────────────────────────────────────
-/** Newest first; cursor key = published_at. */
-export async function listAnnouncements(
-  env: Env,
+/**
+ * One page of a course's announcements without the bodies, and the viewer's unread count. Newest first; cursor key =
+ * published_at. Rides the sign-in check (routes/announcements.ts): use the answer only after the course role was checked.
+ */
+export function announcementHeadsRead(
+  db: Database,
   courseId: string,
-  viewer: { userId: string; staff: boolean },
+  userId: string,
   q: { cursor?: Cursor | undefined; limit: number },
-): Promise<Page<AnnouncementJson> & { unread_count: number }> {
-  const db = createDb(env.UNICOU_DB);
+): Read<{ heads: Head[]; unread: number }> {
   const n = announcements;
-  const [rows, unread] = await runBatch(db, [
-    db
-      .select({ ...announcementCols, author_name: users.displayName, is_read: isReadOf(db, n.id, viewer.userId) })
-      .from(n)
-      .leftJoin(users, eq(users.id, n.authorId))
-      .where(
-        and(
-          eq(n.courseId, courseId),
-          isNull(n.deletedAt),
-          q.cursor
-            ? or(lt(n.publishedAt, sql`${q.cursor.k}`), and(eq(n.publishedAt, sql`${q.cursor.k}`), lt(n.id, q.cursor.id)))
-            : undefined,
-        ),
-      )
-      .orderBy(desc(n.publishedAt), desc(n.id))
-      .limit(q.limit + 1),
-    db
-      .select({ n: sql<number>`COUNT(*)` })
-      .from(n)
-      .where(and(eq(n.courseId, courseId), isNull(n.deletedAt), unreadOf(db, viewer.userId))),
-  ]);
-  const att = await attachmentsOf(
-    env,
-    rows.slice(0, q.limit).map((r) => r.id),
-  );
-  const page = toPage(
-    rows,
-    q.limit,
-    (r) => r.published_at,
-    (r) => toJson(r, att.get(r.id) ?? [], viewer.staff),
-  );
-  return { ...page, unread_count: unread[0]?.n ?? 0 };
+  const heads = db
+    .select({ ...headCols, author_name: users.displayName, is_read: isReadOf(db, n.id, userId) })
+    .from(n)
+    .leftJoin(users, eq(users.id, n.authorId))
+    .where(
+      and(
+        eq(n.courseId, courseId),
+        isNull(n.deletedAt),
+        q.cursor ? or(lt(n.publishedAt, sql`${q.cursor.k}`), and(eq(n.publishedAt, sql`${q.cursor.k}`), lt(n.id, q.cursor.id))) : undefined,
+      ),
+    )
+    .orderBy(desc(n.publishedAt), desc(n.id))
+    .limit(q.limit + 1);
+  const unread = db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(n)
+    .where(and(eq(n.courseId, courseId), isNull(n.deletedAt), unreadOf(db, userId)));
+  return read([heads, unread], ([rows, [count]]) => ({ heads: rows, unread: count?.n ?? 0 }));
 }
 
-export async function getAnnouncement(env: Env, id: string, viewer: { userId: string; staff: boolean }): Promise<AnnouncementJson> {
-  return readOne(env, id, viewer.userId, viewer.staff);
+export async function listAnnouncements(
+  env: Env,
+  { heads, unread }: { heads: Head[]; unread: number },
+  staff: boolean,
+  limit: number,
+): Promise<Page<AnnouncementJson> & { unread_count: number }> {
+  const content = await contentOf(env, heads.slice(0, limit));
+  const page = toPage(
+    heads,
+    limit,
+    (r) => r.published_at,
+    (r) => withContent(r, content, staff),
+  );
+  return { ...page, unread_count: unread };
+}
+
+/** One announcement without its body; rides the sign-in check like the list. */
+export function announcementHeadRead(db: Database, id: string, userId: string): Read<Head | null> {
+  const head = db
+    .select({ ...headCols, author_name: users.displayName, is_read: isReadOf(db, announcements.id, userId) })
+    .from(announcements)
+    .leftJoin(users, eq(users.id, announcements.authorId))
+    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
+    .limit(1);
+  return read([head], ([[row]]) => row ?? null);
+}
+
+export async function getAnnouncement(env: Env, head: Head | null, staff: boolean): Promise<AnnouncementJson> {
+  if (head === null) throw new AppError('common.errNotFound');
+  return withContent(head, await contentOf(env, [head]), staff);
 }
 
 /** Latest announcements across courses, for db.batch: unread first, then newest (is_read is 0/1). */

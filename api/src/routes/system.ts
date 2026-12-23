@@ -7,6 +7,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
+import { primeVersions } from '../lib/cache';
 import { edgeCached } from '../lib/edgeCache';
 import { configWarnings } from '../lib/envCheck';
 import { AppError, ERROR_CODES } from '../lib/errors';
@@ -20,8 +21,8 @@ import { termCalendars } from '../services/courses/terms';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
 import { missingMigrations, pingD1, pingUniauth } from '../services/system/health';
-import { activeNotice } from '../services/system/notice';
-import { publicSsoSchools } from './schoolSso';
+import { activeNotice, NOTICE_NS } from '../services/system/notice';
+import { publicSsoSchools, SSO_SCHOOLS_NS } from './schoolSso';
 
 export const API_VERSION = 'v1';
 
@@ -155,12 +156,13 @@ export const systemRoutes = new Hono<AppEnv>()
   })
   // The public status page and the App's banner (SDD §22.50.2): up or not, and the platform's notice. Nothing about
   // which dependency failed, versions or settings — those are /health's, for a signed-in platform admin.
-  // Every App launch and resume asks, so the notice is read through the Cache API (30 s, dropped on publish/withdraw):
+  // Every App launch and resume asks, so the notice is read through the Cache API (dropped on publish/withdraw):
   // a version check per isolate every 30 s, not a D1 read per launch. That check doubles as the liveness probe, so
   // a D1 outage shows here within about 30 s.
   .get('/status', async (c) => {
     c.header('Cache-Control', 'public, max-age=30');
     try {
+      await primeVersions(c.env, [NOTICE_NS, SSO_SCHOOLS_NS]);
       // The sign-in page's school buttons ride along: it asks for /config and this, nothing else.
       const [notice, sso_schools] = await Promise.all([activeNotice(c.env), publicSsoSchools(c.env).catch(() => [])]);
       return c.json({ status: 'ok', notice, sso_schools });

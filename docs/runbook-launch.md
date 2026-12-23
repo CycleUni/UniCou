@@ -114,7 +114,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | DLQ 有訊息 | `unicou-push-dlq`／`unicou-export-dlq` 深度 | 待填 | 待填 | 待填 |
 | cron 失敗或停止 | Sentry／Worker 日誌（每分鐘、每小時、每日排程） | 待填 | 待填 | 待填 |
 | Neon 容量／運算時數／連線數，Hyperdrive 每日查詢額度 | Neon 主控台、Cloudflare 儀表板 | 待填 | 待填 | 待填 |
-| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
+| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`）；它會查資料庫，每分鐘探測會讓 Neon 不休眠，間隔見 `database.md`「成本與免費方案」 | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
 
 用量與帳單告警（免費方案超過每日額度時不收費，是請求開始失敗；升級到付費方案的當天要設好）：
@@ -159,7 +159,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 回滾後的 Durable Object 與 Queue
 
 - `wrangler rollback` 只切換 Worker 程式版本：**不會回滾資料庫（Neon）、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
-- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**
+- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**。**已知不能回滾**：SDD 22.77 改了 `live_answers` 的主鍵，回滾到更早的版本後，已轉換的課程無法作答，只能往前修
 - 進行中的即時課堂（`CourseLive`／`UserLive`）在回滾或部署時連線會被切斷，客戶端會重連；避開上課時段
 - Queue：回滾後舊版 consumer 會處理新版已送出的訊息，訊息格式若有變動可能解析失敗並進 DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。回滾後檢查 DLQ 深度；問題修好後再重送。DLQ 訊息的保留期待確認（Cloudflare Queues 有保留期上限）
 - cron 在回滾後以舊版程式執行；`JobLock` 鎖由 Durable Object 持有，回滾不影響鎖狀態

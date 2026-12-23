@@ -1,6 +1,6 @@
 /**
- * requireCourseRole (SDD §6.6): re-reads course_members on every request, so removal or course deletion
- * takes effect immediately. Outsiders get 404 (no existence leak); members with the wrong role get 403.
+ * requireCourseRole (SDD §6.6): course_members is re-read on every request (in the sign-in check's own statement when
+ * the path names the course, middleware/firstRead.ts), so removal or course deletion takes effect immediately. Outsiders get 404 (no existence leak); members with the wrong role get 403.
  * Students never see a course hidden from students (404, T-CRS-06).
  * Mount after requireAuth. Result in c.var.course.
  */
@@ -8,23 +8,35 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { isUuid } from '../lib/ids';
-import { loadVisibleCourseAccess, type CourseAccess, type CourseRole } from '../services/courses/membership';
+import { loadVisibleCourseAccess, type CourseAccess, type CourseResource, type CourseRole } from '../services/courses/membership';
 import { getAuth } from './auth';
 
 export const STAFF: CourseRole[] = ['owner', 'ta'];
 export const MEMBER: CourseRole[] = ['owner', 'ta', 'student'];
 
 type Resolver = (c: Context<AppEnv>) => Promise<string | null> | string | null;
+/** What the course is found by: a resource, and where the request carries its id. */
+type ByResource = { resource: CourseResource; id: (c: Context<AppEnv>) => string | undefined };
 
-const fromParam: Resolver = (c) => c.req.param('cid') ?? null;
+/** `/courses/{cid}…`: the default. */
+const BY_COURSE: ByResource = { resource: 'courses', id: (c) => c.req.param('cid') };
+/** `/activities/{aid}…`: the course the activity belongs to. */
+export const BY_ACTIVITY: ByResource = { resource: 'activities', id: (c) => c.req.param('aid') };
+
+/** The caller's place in the course a resource belongs to: read with the sign-in check when the path starts with it. */
+async function accessBy(c: Context<AppEnv>, resource: CourseResource, id: string): Promise<CourseAccess | null> {
+  const first = c.get('first');
+  if (first?.path.resource === resource && first.path.id === id) return first.access;
+  return loadVisibleCourseAccess(c.env, id, getAuth(c).userId, resource);
+}
 
 export const requireCourseRole =
-  (roles: CourseRole[], resolve: Resolver = fromParam): MiddlewareHandler<AppEnv> =>
+  (roles: CourseRole[], by: ByResource | Resolver = BY_COURSE): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
-    const auth = getAuth(c);
-    const courseId = await resolve(c);
-    if (courseId === null || !isUuid(courseId)) throw new AppError('common.errNotFound');
-    const access = await loadVisibleCourseAccess(c.env, courseId, auth.userId);
+    getAuth(c);
+    const [resource, id] = typeof by === 'function' ? (['courses', await by(c)] as const) : [by.resource, by.id(c) ?? null];
+    if (id === null || !isUuid(id)) throw new AppError('common.errNotFound');
+    const access = await accessBy(c, resource, id);
     if (access === null) throw new AppError('common.errNotFound');
     if (!roles.includes(access.role)) throw new AppError('common.errForbidden');
     c.set('course', access);

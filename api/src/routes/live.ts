@@ -16,10 +16,8 @@ import { getCourse, MEMBER, requireCourseRole } from '../middleware/courseRole';
 import { bindingLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
-import { loadAuthUser } from '../services/accounts/users';
-import { loadVisibleCourseAccess } from '../services/courses/membership';
+import { loadAuthUser, loadCourseDialer } from '../services/accounts/users';
 import { liveStub, unwrap } from '../services/live/liveClient';
-import { findUserById } from '../services/accounts/users';
 import { userLiveName } from '../durable-objects/live/UserLive';
 import { markHomeLive } from '../services/live/homePresence';
 import { uiLocale } from '../lib/localeText';
@@ -109,7 +107,7 @@ export const liveRoutes = new Hono<AppEnv>()
     await bindingLimit(c.env, '30/min', `live-ws:${claims.sub}`);
     // One read of the account: it is checked here and also gives the name the course sees (every dial and redial
     // of every student comes through here).
-    const [user, access] = await Promise.all([findUserById(c.env, claims.sub), loadVisibleCourseAccess(c.env, cid, claims.sub)]);
+    const { user, access } = await loadCourseDialer(c.env, cid, claims.sub);
     if (user === null || user.is_banned || !user.is_active) throw new AppError('common.errForbidden');
     if (claims.tv !== user.token_version) throw new AppError('live.errTicketInvalid');
     if (access === null) throw new AppError('common.errForbidden');
@@ -151,6 +149,6 @@ export const userLiveRoutes = new Hono<AppEnv>()
     if (claims.tv !== user.tokenVersion) throw new AppError('live.errTicketInvalid');
     const internal = new Request('https://user-live.internal/ws', { headers: { Upgrade: 'websocket', 'X-UniCou-User': user.id } });
     const upgraded = await c.env.UNICOU_USER_LIVE.get(c.env.UNICOU_USER_LIVE.idFromName(userLiveName(user.id))).fetch(internal);
-    if (upgraded.status === 101) await markHomeLive(c.env, user.id);
+    if (upgraded.status === 101) await markHomeLive(c.env, user.id, user.homeLiveUntil);
     return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });
   });

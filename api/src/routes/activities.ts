@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
+import { BY_ACTIVITY, getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
@@ -56,7 +56,6 @@ import {
 } from '../services/activities/live';
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
-import { activityCourseId } from '../services/courses/membership';
 import { commitQuestionImport, previewQuestionImport } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
 import { readQuestionFile, sendTemplate } from './questionFile';
@@ -79,14 +78,7 @@ const lockScreenBody = z.object({
     .regex(/^[0-9a-fA-F]{32,512}$/, 'push.validation.tokenInvalid')
     .optional(),
 });
-const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, async (c) => {
-    const activityId = c.req.param('aid') ?? '';
-    const courseId = await activityCourseId(c.env, activityId);
-    // Kept for the handler (answer submission) so it does not look the activity up again.
-    if (courseId !== null) c.set('activityCourse', { activityId, courseId });
-    return courseId;
-  });
+const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
   return {
@@ -363,7 +355,7 @@ export const activityRoutes = new Hono<AppEnv>()
         actorOf(c),
         c.req.valid('json'),
         c.get('idemKey') ?? '',
-        c.get('activityCourse')?.activityId === c.req.valid('param').aid ? c.get('activityCourse')?.courseId : undefined,
+        getCourse(c).courseId,
         c.get('receivedAt'),
       );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');

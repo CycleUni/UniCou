@@ -4,10 +4,14 @@ import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
 /**
  * CourseLive DO storage (SQLite storage API, SDD §8.4). Created idempotently on construction.
  * Everything needed to resume after eviction lives here — nothing load-bearing is kept in memory.
+ *
+ * Rows written are the scarcest free allowance (100,000 a day; every index entry and every delete counts), so the tables
+ * written per person are WITHOUT ROWID (one row, not a row plus its key index), keyed by their unit first, and carry no
+ * other index: a unit's rows are few, and sorting them on read is free by comparison (SDD §22.77).
  */
 
 export const SCHEMA = `
-CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_units (
   unit_id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -49,8 +53,7 @@ CREATE TABLE IF NOT EXISTS live_checkins (
   rev INTEGER NOT NULL,
   mock_location INTEGER,
   PRIMARY KEY (attendance_id, user_id)
-);
-CREATE INDEX IF NOT EXISTS ix_lc_lseq ON live_checkins (attendance_id, lseq);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_submissions (
   activity_id TEXT NOT NULL,
   run_no INTEGER NOT NULL,
@@ -64,8 +67,7 @@ CREATE TABLE IF NOT EXISTS live_submissions (
   submitted_at INTEGER,
   rev INTEGER NOT NULL,
   PRIMARY KEY (activity_id, run_no, respondent_key)
-);
-CREATE INDEX IF NOT EXISTS ix_ls_lseq ON live_submissions (activity_id, lseq);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_answers (
   item_id TEXT NOT NULL,
   run_no INTEGER NOT NULL,
@@ -80,10 +82,8 @@ CREATE TABLE IF NOT EXISTS live_answers (
   is_correct INTEGER,
   submitted_at INTEGER NOT NULL,
   rev INTEGER NOT NULL,
-  PRIMARY KEY (item_id, run_no, respondent_key)
-);
-CREATE INDEX IF NOT EXISTS ix_la_lseq ON live_answers (activity_id, lseq);
-CREATE INDEX IF NOT EXISTS ix_la_sub ON live_answers (activity_id, submitted_at, id);
+  PRIMARY KEY (activity_id, run_no, respondent_key, item_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS status_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   unit_id TEXT NOT NULL,
@@ -102,8 +102,7 @@ CREATE TABLE IF NOT EXISTS idem (
   response_json TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, key)
-);
-CREATE INDEX IF NOT EXISTS ix_idem_exp ON idem (expires_at);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_monitor_away (
   activity_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
@@ -235,6 +234,11 @@ export type OutboxRow = {
   next_at: number;
 };
 
+/** The tables that became WITHOUT ROWID (init converts the ones older code made). */
+const COMPACT_TABLES = ['meta', 'live_checkins', 'live_submissions', 'live_answers', 'idem'] as const;
+/** An open activity's idle deadline moves in steps of at least this, not by one write per answer. */
+const IDLE_STEP_MS = 60_000;
+
 export class Store {
   /** Counter blocks reserved by next(), per key: next value to hand out and the reserved ceiling. */
   private readonly counters = new Map<'lseq' | 'seq', { next: number; ceiling: number }>();
@@ -242,12 +246,44 @@ export class Store {
   constructor(readonly sql: SqlStorage) {}
 
   init(): void {
+    const old = this.setRowidTablesAside();
     this.sql.exec(SCHEMA);
+    this.copyBack(old);
     // DOs created before mock_location existed: CREATE IF NOT EXISTS leaves their table as it was.
     const cols = this.sql.exec<{ name: string }>(`PRAGMA table_info(live_checkins)`).toArray();
     if (!cols.some((c) => c.name === 'mock_location')) this.sql.exec(`ALTER TABLE live_checkins ADD COLUMN mock_location INTEGER`);
     this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
     this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
+  }
+
+  /** Renames the tables older code made with a rowid out of the way; an index would keep its name, so it is dropped first. */
+  private setRowidTablesAside(): string[] {
+    const old = COMPACT_TABLES.filter((t) => {
+      const made = this.sql.exec<{ sql: string }>(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, t).toArray()[0]?.sql;
+      return made !== undefined && !/WITHOUT ROWID/i.test(made);
+    });
+    for (const t of old) {
+      const made = this.sql.exec<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL`,
+        t,
+      );
+      for (const { name } of made.toArray()) this.sql.exec(`DROP INDEX ${name}`);
+      this.sql.exec(`ALTER TABLE ${t} RENAME TO ${t}_rowid`);
+    }
+    return old;
+  }
+
+  /** Moves their rows into the new tables, with any column added since (examStore.ts), and drops them. */
+  private copyBack(old: readonly string[]): void {
+    const columns = (t: string) => this.sql.exec<{ name: string; type: string }>(`PRAGMA table_info(${t})`).toArray();
+    for (const t of old) {
+      const have = new Set(columns(t).map((c) => c.name));
+      const cols = columns(`${t}_rowid`);
+      for (const c of cols) if (!have.has(c.name)) this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c.name} ${c.type}`);
+      const list = cols.map((c) => c.name).join(', ');
+      this.sql.exec(`INSERT INTO ${t} (${list}) SELECT ${list} FROM ${t}_rowid`);
+      this.sql.exec(`DROP TABLE ${t}_rowid`);
+    }
   }
 
   meta(k: string): string | null {
@@ -303,13 +339,16 @@ export class Store {
     );
   }
 
-  /** Moves an open activity's idle deadline later, never earlier; a no-op once it is already past `idleAt`. */
+  /**
+   * Moves an open activity's idle deadline later, never earlier, and only once it lags by IDLE_STEP_MS: a class
+   * answering together costs one row a minute, and the deadline (hours away) comes at most that much early.
+   */
   extendIdle(unitId: string, idleAt: number): void {
     this.sql.exec(
-      `UPDATE live_units SET hard_close_at = ? WHERE unit_id = ? AND kind = 'activity' AND phase = 'open' AND hard_close_at < ?`,
+      `UPDATE live_units SET hard_close_at = ? WHERE unit_id = ? AND kind = 'activity' AND phase = 'open' AND hard_close_at <= ?`,
       idleAt,
       unitId,
-      idleAt,
+      idleAt - IDLE_STEP_MS,
     );
   }
 
@@ -451,18 +490,26 @@ export class Store {
     );
   }
 
-  answer(itemId: string, runNo: number, respondentKey: string): AnswerRow | null {
+  answer(activityId: string, itemId: string, runNo: number, respondentKey: string): AnswerRow | null {
     return (
       this.sql
-        .exec<AnswerRow>(`SELECT * FROM live_answers WHERE item_id = ? AND run_no = ? AND respondent_key = ?`, itemId, runNo, respondentKey)
+        .exec<AnswerRow>(
+          `SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? AND respondent_key = ? AND item_id = ?`,
+          activityId,
+          runNo,
+          respondentKey,
+          itemId,
+        )
         .toArray()[0] ?? null
     );
   }
 
+  /** Oldest first. Sorted here: without an index, ORDER BY makes SQLite count (and bill) every row read twice. */
   answers(activityId: string, runNo: number): AnswerRow[] {
     return this.sql
-      .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`, activityId, runNo)
-      .toArray();
+      .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ?`, activityId, runNo)
+      .toArray()
+      .sort((a, b) => a.submitted_at - b.submitted_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
   /** One respondent's answers in a run (a student's snapshot / own view reads theirs, not the class's). */
@@ -489,21 +536,23 @@ export class Store {
   }
 
   /** Re-marks every answer to [itemId] in this run against a new key (a quick question's key set later). */
-  regradeAnswers(itemId: string, runNo: number, grade: (answerJson: string) => number | null): void {
+  regradeAnswers(activityId: string, itemId: string, runNo: number, grade: (answerJson: string) => number | null): void {
     const rows = this.sql
       .exec<{ respondent_key: string; answer_json: string }>(
-        `SELECT respondent_key, answer_json FROM live_answers WHERE item_id = ? AND run_no = ?`,
-        itemId,
+        `SELECT respondent_key, answer_json FROM live_answers WHERE activity_id = ? AND run_no = ? AND item_id = ?`,
+        activityId,
         runNo,
+        itemId,
       )
       .toArray();
     for (const r of rows) {
       this.sql.exec(
-        `UPDATE live_answers SET is_correct = ? WHERE item_id = ? AND run_no = ? AND respondent_key = ?`,
+        `UPDATE live_answers SET is_correct = ? WHERE activity_id = ? AND run_no = ? AND respondent_key = ? AND item_id = ?`,
         grade(r.answer_json),
-        itemId,
+        activityId,
         runNo,
         r.respondent_key,
+        itemId,
       );
     }
   }
@@ -551,7 +600,7 @@ export class Store {
   }
 
   upsertAnswer(r: AnswerRow): void {
-    this.upsert('live_answers', r, ['item_id', 'run_no', 'respondent_key']);
+    this.upsert('live_answers', r, ['activity_id', 'run_no', 'respondent_key', 'item_id']);
   }
 
   activityTotals(activityId: string): { count: number; revSum: number; subCount: number } {
@@ -590,7 +639,7 @@ export class Store {
     for (const r of rows) this.upsert('live_exam_windows', { ...r }, ['activity_id', 'user_id']);
   }
 
-  // idempotency
+  // idempotency: kept as long as the unit's data (deleteUnit), which is IDEMPOTENCY_TTL after it closed. No sweep of its own.
   idem(userId: string, key: string): { hash: string; response_json: string; unit_id: string } | null {
     return (
       this.sql
@@ -613,10 +662,6 @@ export class Store {
       JSON.stringify(response),
       expiresAt,
     );
-  }
-
-  expireIdem(now: number): void {
-    this.sql.exec(`DELETE FROM idem WHERE expires_at <= ?`, now);
   }
 
   // outbox
