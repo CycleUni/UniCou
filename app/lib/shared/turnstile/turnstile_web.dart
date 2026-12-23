@@ -9,6 +9,9 @@ import '../../core/theme/app_icons.dart';
 
 const _scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
+/// The browser runs the challenge itself.
+bool get platformTurnstileSupported => true;
+
 Completer<void>? _loading;
 
 Future<void> _ensureScript() {

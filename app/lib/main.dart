@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -20,6 +20,7 @@ import 'core/network/retry_policy.dart';
 import 'core/notifications/local_notifier.dart';
 import 'core/notifications/plugin_local_notifier.dart';
 import 'core/platform/app_binding.dart';
+import 'core/platform/capabilities.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
@@ -42,7 +43,8 @@ Future<void> main() async {
   // Web only: the CJK font is an asset there (SDD §7.1), fetched alongside the config and registered before the
   // first frame.
   final cjkFont = kIsWeb ? loadWebCjkFont() : null;
-  systemLanguageOnly = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+  final caps = PlatformCapabilities.current();
+  systemLanguageOnly = caps.isMobileApp;
   final languageStore = SharedPrefsLanguageStore();
   final appearanceStore = SharedPrefsAppearanceStore();
   final (config, language, appearance, deviceId, appHeader) = (
@@ -75,11 +77,12 @@ Future<void> main() async {
           sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: inSafeExamBrowser(), opened: Uri.base, stored: storedSebLock())),
         // C-FBK-01: FCM on iOS / Android, and FCM web in a browser; it disables itself when Firebase is not configured
         // (the Web App: when the FCM_WEB_* defines are empty or the browser cannot show a push).
-        pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
-        // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.
-        if (!kIsWeb) localNotifierProvider.overrideWithValue(PluginLocalNotifier()),
+        // Desktop apps have no push: Firebase is never started there.
+        if (caps.webPush || caps.nativePush) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
+        // C-FBK-02: class reminders as local notifications (iOS / Android). The web and the desktop apps have none.
+        if (caps.localNotifications) localNotifierProvider.overrideWithValue(PluginLocalNotifier()),
         // Pilot: an open question on the lock screen (iOS Live Activity / Android Live Update), off unless built with it.
-        if (!kIsWeb && lockScreenQuestionEnabled) lockScreenPlatformProvider.overrideWithValue(MethodChannelLockScreen()),
+        if (caps.isMobileApp && lockScreenQuestionEnabled) lockScreenPlatformProvider.overrideWithValue(MethodChannelLockScreen()),
       ],
       child: const UniCouApp(),
     ),

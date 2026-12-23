@@ -600,6 +600,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInCancelled => '已取消登入，請重新選擇登入方式';
 
   @override
+  String get signInInBrowser => '請在開啟的瀏覽器頁面完成登入，完成後會自動回到這裡。';
+
+  @override
   String get deleteAccountTitle => '刪除帳號';
 
   @override
@@ -1988,6 +1991,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get uploadDownload => '下載';
+
+  @override
+  String get uploadPasteImage => '貼上剪貼簿的圖片';
+
+  @override
+  String get uploadPasteNone => '剪貼簿裡沒有圖片';
+
+  @override
+  String get showInFinder => '在 Finder 中顯示';
+
+  @override
+  String get showInExplorer => '在檔案總管中顯示';
+
+  @override
+  String get dropHint => '也可以把檔案拖曳到這個視窗';
+
+  @override
+  String dropWrongType(String types) {
+    return '這裡只能放入這些檔案：$types';
+  }
 
   @override
   String uploadSaved(String name) {
@@ -6503,6 +6526,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorGateApp => 'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）';
 
   @override
+  String get examMonitorGateDesktop => '電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）';
+
+  @override
   String get examMonitorGatePicker => '用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄';
 
   @override
@@ -6612,6 +6638,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMonitorDeviceAndroidApp => 'Android App';
+
+  @override
+  String get examMonitorDeviceMacosApp => 'macOS App';
+
+  @override
+  String get examMonitorDeviceWindowsApp => 'Windows App';
 
   @override
   String get examMonitorDeviceUnknown => '—';

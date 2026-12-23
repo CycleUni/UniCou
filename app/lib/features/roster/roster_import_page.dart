@@ -9,6 +9,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/uploads/file_drop_area.dart';
 import 'csv_picker.dart';
 import 'roster_repository.dart';
 
@@ -62,8 +63,10 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     }
   }
 
-  Future<void> _pick() => _guard(() async {
-    final file = await ref.read(csvPickerProvider)();
+  Future<void> _pick() => _load(ref.read(csvPickerProvider));
+
+  Future<void> _load(Future<PickedCsv?> Function() read) => _guard(() async {
+    final file = await read();
     if (file == null) return;
     _fileName = file.name;
     final preview = await _repo.preview(widget.courseId, file.text, emailDomain: _domain.text);
@@ -117,7 +120,13 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 960),
             child: switch (_step) {
-              _Step.pick => _pickStep(l10n),
+              _Step.pick => FileDropArea(
+                extensions: csvFileExtensions,
+                onFile: _busy || _source != _Source.file
+                    ? null
+                    : (file, name) => _load(() async => PickedCsv(name, decodeCsv(await file.readAsBytes()))),
+                child: _pickStep(l10n),
+              ),
               _Step.preview => _previewStep(l10n, _preview!),
               _Step.done => _doneStep(l10n, _result!),
             },
@@ -208,6 +217,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
           : UButton(key: const ValueKey('pick-csv'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
     ),
+    const FileDropHint(),
   ];
 
   Widget _previewStep(AppLocalizations l10n, ImportPreview p) {

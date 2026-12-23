@@ -137,8 +137,58 @@ void main() {
       await p.exit();
     });
 
-    test('desktop does nothing at all', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+      group('$platform', () {
+        var full = false;
+
+        setUp(() {
+          full = false;
+          debugDefaultTargetPlatformOverride = platform;
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+            const MethodChannel('com.cycleuni.unicou/projector'),
+            (call) async {
+              if (call.method == 'isFullscreen') return full;
+              if (call.method == 'setFullscreen') full = call.arguments as bool;
+              log.add('${call.method}:${call.arguments}');
+              return null;
+            },
+          );
+        });
+
+        test('keeps the screen on; only F or the button makes the window full screen, and leaving gives it back', () async {
+          final p = NativeProjectorPlatform();
+          expect(p.canFullscreen, isTrue);
+          expect(p.isMobile, isFalse);
+          await p.enter();
+          expect(log, ['keepAwake:true']);
+          await p.toggleFullscreen();
+          expect(full, isTrue);
+          log.clear();
+          await p.exit();
+          expect(log, ['setFullscreen:false', 'keepAwake:false']);
+        });
+
+        test('a window that was full screen before the page stays so', () async {
+          full = true;
+          final p = NativeProjectorPlatform();
+          await p.enter();
+          await p.exit();
+          expect(log, ['keepAwake:true', 'keepAwake:false']);
+        });
+
+        test('left with the window button meanwhile: F goes full screen again', () async {
+          final p = NativeProjectorPlatform();
+          await p.enter();
+          await p.toggleFullscreen();
+          full = false;
+          await p.toggleFullscreen();
+          expect(full, isTrue);
+        });
+      });
+    }
+
+    test('Linux has no runner: nothing at all', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       final p = NativeProjectorPlatform();
       expect(p.canFullscreen, isFalse);
       await p.enter();

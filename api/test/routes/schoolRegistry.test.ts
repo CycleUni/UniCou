@@ -563,6 +563,53 @@ describe('school sign-in goes through CycleUni', () => {
     },
   );
 
+  it('desktop: CycleUni page without a school, the answer goes to the port of this computer the app listens on', async () => {
+    const user = await createUser();
+    const u = ssoStub(record(), user, 'pwd');
+    const verifier = 'd'.repeat(43);
+    const challenge = await b64(verifier);
+    const begin = async (query: string, env = u.env) => {
+      const res = await call('GET', `/auth/sso/account/start?${query}`, { env, browser: false });
+      return { res, to: new URL(res.headers.get('Location') ?? 'none:') };
+    };
+    const callback = (query: string) => call('GET', `/auth/sso/callback?${query}`, { env: u.env, browser: false });
+
+    const { res, to } = await begin(`code_challenge=${challenge}&port=50123&method=google`);
+    expect(res.status).toBe(302);
+    expect(to.origin + to.pathname).toBe('https://cycleuni.test/account/authorize');
+    expect(Object.fromEntries(to.searchParams)).toMatchObject({
+      client_id: 'unicou',
+      prompt: 'login',
+      method: 'google',
+      redirect_uri: 'http://localhost:8787/api/v1/auth/sso/callback',
+    });
+    expect(to.searchParams.has('school')).toBe(false);
+    const cb = await callback(`code=the-code&state=${to.searchParams.get('state')}`);
+    const back = new URL(cb.headers.get('Location') ?? '');
+    expect(back.origin + back.pathname).toBe('http://127.0.0.1:50123/sso');
+    const done = await call('POST', '/auth/sso/exchange', {
+      body: { code: back.searchParams.get('code'), code_verifier: verifier },
+      env: u.env,
+      browser: false,
+    });
+    expect(done.status, await done.clone().text()).toBe(200);
+
+    // Cancelled on CycleUni's page: the app hears of it at the same address.
+    const second = await begin(`code_challenge=${challenge}&port=50124`);
+    const denied = await callback(`error=access_denied&state=${second.to.searchParams.get('state')}`);
+    expect(denied.headers.get('Location')).toBe('http://127.0.0.1:50124/sso?sso_error=auth.errSchoolSsoFailed');
+
+    // Without a port (macOS): the app's URI scheme, as on iOS.
+    const third = await begin(`code_challenge=${challenge}`);
+    const mac = await callback(`code=the-code&state=${third.to.searchParams.get('state')}`);
+    expect(mac.headers.get('Location')).toMatch(/^com\.cycleuni\.unicou:\/sso\?code=/);
+
+    // Only a port, never an address; and always the app's PKCE challenge.
+    for (const bad of [`code_challenge=${challenge}&port=evil.test`, `code_challenge=${challenge}&port=80`, 'port=50125']) {
+      expect((await begin(bad)).res.status, bad).toBe(400);
+    }
+  });
+
   it('a school the registry does not know has no sign-in, and its provider is no longer configured here', async () => {
     const mine = await createSchool(`Only here ${++seq}`);
     const u = uniauth([]);

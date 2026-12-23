@@ -45,6 +45,12 @@ export const CALLBACK_PATH = '/api/v1/auth/sso/callback';
 /** Where native sign-in lands: the app's private-use URI scheme (RFC 8252 §7.1), its bundle id. */
 export const NATIVE_REDIRECT = 'com.cycleuni.unicou:/sso';
 
+/**
+ * Where a desktop app without a URI scheme of its own (Windows) waits for the answer (RFC 8252 §7.3): only its port comes
+ * from the request, so the browser can be sent nowhere but this computer. The app's PKCE verifier redeems the code.
+ */
+export const loopbackRedirect = (port: number) => `http://127.0.0.1:${port}/sso`;
+
 export type SsoClient = 'web' | 'native';
 
 const enc = new TextEncoder();
@@ -58,12 +64,17 @@ export function safeReturnTo(raw: string | undefined): string {
 
 // ── start ───────────────────────────────────────────────
 export interface StartInput {
-  schoolId: string;
+  /** Null: no school in particular, CycleUni's own sign-in page with every method (AUTH_BACKEND=uniauth only). */
+  schoolId: string | null;
   client: SsoClient;
   /** Web: where to land afterwards. */
   returnTo?: string | undefined;
   /** Native: the app's PKCE challenge (S256) for the hand-off. */
   codeChallenge?: string | undefined;
+  /** Native: answer to this port of the computer instead of the app's URI scheme (loopbackRedirect). */
+  port?: number | undefined;
+  /** Without a school: the method CycleUni's page puts first. */
+  method?: string | undefined;
 }
 
 export async function startSchoolSignIn(
@@ -71,7 +82,9 @@ export async function startSchoolSignIn(
   origin: string,
   input: StartInput,
 ): Promise<{ location: string; binding: string | null }> {
-  const provider = uniauthEnabled(env) ? await accountCenterProvider(env, input.schoolId) : await schoolProvider(env, input.schoolId);
+  const provider = uniauthEnabled(env)
+    ? await accountCenterProvider(env, input.schoolId, input.method)
+    : await schoolProvider(env, input.schoolId);
   if (input.client === 'native' && !/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge ?? '')) {
     throw new AppError('common.errValidation', { extra: { fields: { code_challenge: 'common.validation.invalid_value' } } });
   }
@@ -84,12 +97,12 @@ export async function startSchoolSignIn(
     .insert(ssoFlows)
     .values({
       stateHash: await sha256Hex(state),
-      schoolId: input.schoolId,
+      schoolId: input.schoolId ?? '',
       nonce,
       codeVerifier: verifier,
       client: input.client,
       bindingHash: binding !== null ? await sha256Hex(binding) : (input.codeChallenge ?? ''),
-      returnTo: input.client === 'web' ? safeReturnTo(input.returnTo) : null,
+      returnTo: input.client === 'web' ? safeReturnTo(input.returnTo) : input.port !== undefined ? loopbackRedirect(input.port) : null,
       expiresAt: t + FLOW_TTL_MS,
       createdAt: t,
     });
@@ -109,7 +122,8 @@ interface Provider {
   params: (nonce: string) => Record<string, string>;
 }
 
-async function schoolProvider(env: Env, schoolId: string): Promise<Provider> {
+async function schoolProvider(env: Env, schoolId: string | null): Promise<Provider> {
+  if (schoolId === null) throw new AppError('auth.errSchoolSsoUnavailable');
   const { config } = await loadEnabledSso(env, schoolId);
   return {
     endpoint: config.authorizationEndpoint,
@@ -121,8 +135,16 @@ async function schoolProvider(env: Env, schoolId: string): Promise<Provider> {
   };
 }
 
-/** CycleUni's sign-in page, told to go straight to this school. */
-async function accountCenterProvider(env: Env, schoolId: string): Promise<Provider> {
+/** CycleUni's sign-in page: told to go straight to this school, or without one offering every method. */
+async function accountCenterProvider(env: Env, schoolId: string | null, method?: string): Promise<Provider> {
+  if (schoolId === null) {
+    const center = env.ACCOUNT_CENTER_URL?.trim().replace(/\/+$/, '') ?? '';
+    if (center === '') throw new AppError('auth.errSchoolSsoUnavailable');
+    return {
+      endpoint: `${center}/authorize`,
+      params: () => ({ client_id: 'unicou', prompt: 'login', ...(method !== undefined ? { method } : {}) }),
+    };
+  }
   const [school] = await createDb(env.UNICOU_DB)
     .select({ uniauthId: schools.uniauthId })
     .from(schools)
@@ -149,7 +171,8 @@ export interface CallbackInput {
 }
 
 export type CallbackResult =
-  { client: 'web'; returnTo: string; signIn: SessionResult & { created: boolean } } | { client: 'native'; handoffCode: string };
+  | { client: 'web'; returnTo: string; signIn: SessionResult & { created: boolean } }
+  | { client: 'native'; handoffCode: string; redirect: string };
 
 /** Consume the flow once (atomic): a replayed or expired state finds nothing. */
 async function consumeFlow(env: Env, state: string) {
@@ -167,6 +190,8 @@ export class SchoolSignInError extends Error {
   constructor(
     readonly error: AppError,
     readonly client: SsoClient | null,
+    /** Native: where the app waits. */
+    readonly redirect: string = NATIVE_REDIRECT,
   ) {
     super(error.code, { cause: error });
     this.name = 'SchoolSignInError';
@@ -176,17 +201,22 @@ export class SchoolSignInError extends Error {
 /** Throws SchoolSignInError for every AppError, so the route knows whether to answer the web App or the native app. */
 export async function finishSchoolSignIn(env: Env, origin: string, input: CallbackInput, meta: RequestMeta): Promise<CallbackResult> {
   let client: SsoClient | null = null;
+  let redirect = NATIVE_REDIRECT;
   try {
     if (input.state === undefined || input.state === '') throw new AppError('auth.errSchoolSsoFailed');
     const flow = await consumeFlow(env, input.state);
     if (flow === null) throw new AppError('auth.errSchoolSsoFailed');
     client = flow.client;
+    if (client === 'native') redirect = nativeRedirect(flow);
     return await completeFlow(env, origin, flow, input, meta);
   } catch (e) {
-    if (e instanceof AppError) throw new SchoolSignInError(e, client);
+    if (e instanceof AppError) throw new SchoolSignInError(e, client, redirect);
     throw e;
   }
 }
+
+/** Native flows keep only [loopbackRedirect] in return_to (startSchoolSignIn). */
+const nativeRedirect = (flow: typeof ssoFlows.$inferSelect) => flow.returnTo ?? NATIVE_REDIRECT;
 
 async function completeFlow(
   env: Env,
@@ -217,7 +247,7 @@ async function completeFlow(
     const signIn = await startProviderSession(env, user, { provider: 'school', created, client }, meta);
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
-  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created) };
+  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created), redirect: nativeRedirect(flow) };
 }
 
 /** Native: the one-time code the app trades for its session, bound to the app's PKCE challenge. */
@@ -261,7 +291,11 @@ async function completeViaUniauth(
   }
   const { res, user, created } = await redeemUniauthCode(env, proof);
   const start = { tokenVersion: res.user.tokenVersion, provenAt: provenAt(res.ctx) };
-  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, start) };
+  return {
+    client: 'native',
+    handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, start),
+    redirect: nativeRedirect(flow),
+  };
 }
 
 interface TokenResponse {

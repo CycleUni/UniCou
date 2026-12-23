@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/desktop_shell.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
@@ -31,6 +33,9 @@ Future<PickedFile?> pickUploadFile(BuildContext context, WidgetRef ref, {bool im
   final pick = ref.read(filePickerFnProvider);
   if (!imagesOnly) return pick(PickSource.file);
   final l10n = AppLocalizations.of(context);
+  final shell = ref.read(desktopShellProvider);
+  final toast = UToaster.of(context);
+  var paste = false;
   final source = await showUSheet<PickSource>(
     context: context,
     builder: (context) => SafeArea(
@@ -56,10 +61,32 @@ Future<PickedFile?> pickUploadFile(BuildContext context, WidgetRef ref, {bool im
             title: Text(l10n.uploadPickFile),
             onTap: () => Navigator.of(context).pop(PickSource.file),
           ),
+          if (shell != null)
+            URow(
+              key: const ValueKey('pick-clipboard'),
+              leading: const Icon(AppIcons.clipboardPaste),
+              title: Text(l10n.uploadPasteImage),
+              onTap: () {
+                paste = true;
+                Navigator.of(context).pop();
+              },
+            ),
         ],
       ),
     ),
   );
+  if (paste) {
+    final png = await shell!.clipboardImage();
+    if (png == null) {
+      toast.show(l10n.uploadPasteNone);
+      return null;
+    }
+    return PickedFile(
+      file: XFile.fromData(png, mimeType: 'image/png'),
+      name: 'clipboard.png',
+      size: png.length,
+    );
+  }
   return source == null ? null : pick(source, imagesOnly: true);
 }
 

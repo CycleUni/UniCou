@@ -11,6 +11,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/network/providers.dart' show appUpdateRequiredProvider, AppUpdateSignal;
+import '../../core/platform/desktop_shell.dart';
 import '../../core/platform/device_id.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -201,6 +202,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     super.initState();
     // `ref` is gone by dispose(), where the pending change is still written: everything it needs is held here.
     _draftUser = _userId;
+    _desktop = ref.read(desktopShellProvider);
     final repo = ref.read(examRepositoryProvider);
     _drafts = DraftController(
       store: _store,
@@ -228,11 +230,15 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _drafts.dispose();
     _makeupTimer?.cancel();
     _monitor?.dispose();
+    _desktop?.answering(this, false);
     for (final i in _inputs.values) {
       i.dispose();
     }
     super.dispose();
   }
+
+  /// macOS and Windows: no writing help and no menu commands while the paper can be answered.
+  DesktopShell? _desktop;
 
   /// Proctoring runs exactly while the paper can be answered ([want]); a new run gets a new reporter.
   void _syncMonitor(bool want, int runNo) {
@@ -855,6 +861,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final monitorOn = a.exam?.monitor == true;
     final gate = monitorOn && canEdit && _acked != '$_userId:$runNo';
     final monitoring = monitorOn && canEdit && !gate;
+    _desktop?.answering(this, canEdit);
     // SDD §22.28: the Web asks for full screen on starting to answer and offers it again while it is left.
     final fullscreen = monitorOn && a.exam?.monitorFullscreen == true;
     if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {

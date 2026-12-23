@@ -21,6 +21,9 @@ class PlatformCapabilities {
   /// A phone or tablet app (iOS / Android), not a browser and not a desktop shell.
   bool get isMobileApp => isIos || isAndroid;
 
+  /// A Mac, Windows or Linux app: a resizable window, no push, no Apple / Google sign-in of its own.
+  bool get isDesktop => !isWeb && !isMobileApp && platform != TargetPlatform.fuchsia;
+
   /// `web` / `ios` / `android`: the client name the API and the live socket know. Desktop shells count as `android`
   /// there, as before.
   String get clientName => isWeb ? 'web' : (platform == TargetPlatform.iOS ? 'ios' : 'android');
@@ -41,11 +44,11 @@ class PlatformCapabilities {
   /// Push through the browser (service worker + Web Push) rather than the OS.
   bool get webPush => isWeb;
 
-  /// The OS delivers push (FCM / APNs token).
-  bool get nativePush => !isWeb;
+  /// The OS delivers push (FCM / APNs token). Not on desktop: the API knows no desktop push token.
+  bool get nativePush => isMobileApp;
 
   /// The app asks for notification permission right after sign-in (the browser wants a user gesture instead).
-  bool get pushPromptOnSignIn => !isWeb;
+  bool get pushPromptOnSignIn => isMobileApp;
 
   /// Notifications the app schedules itself (class reminders).
   bool get localNotifications => isMobileApp;
@@ -65,14 +68,20 @@ class PlatformCapabilities {
   /// The page can read SEB's request headers / exam browser state from the browser (`seb_headers_web`).
   bool get sebHeaders => isWeb;
 
-  /// A background tab keeps its socket; native apps drop it after [liveBackgroundGrace] in the background.
-  bool get keepsSocketInBackground => isWeb;
+  /// A background tab or desktop window keeps its socket (a hidden window is still in class); phones drop it after [liveBackgroundGrace] in the background.
+  bool get keepsSocketInBackground => isWeb || isDesktop;
 
   /// Tokens live in secure storage (native) rather than cookies the browser manages.
   bool get nativeTokenStorage => !isWeb;
 
   /// Sign in with Apple / Google run inline from our own button instead of the provider's web button.
   bool get inlineIdProviderButtons => !isWeb;
+
+  /// A page can be shown inside the app (`webview_flutter`: iOS, Android, macOS). Elsewhere it opens in the browser.
+  bool get webView => isMobileApp || (!isWeb && platform == TargetPlatform.macOS);
+
+  /// A browser sign-in answers on a port of this computer, because the app has no URI scheme to be called back on.
+  bool get loopbackSignIn => isDesktop && platform != TargetPlatform.macOS;
 }
 
 final platformCapabilitiesProvider = Provider<PlatformCapabilities>((ref) => PlatformCapabilities.current());

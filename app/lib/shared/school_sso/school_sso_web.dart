@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web/web.dart' as web;
 
+import '../../core/auth/session.dart';
 import '../../core/config/env.dart';
 import '../../core/network/api_base.dart';
 
@@ -11,3 +12,9 @@ Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}
   final start = Uri.parse('${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/${Uri.encodeComponent(schoolId)}/start');
   web.window.location.assign(start.replace(queryParameters: {'return_to': returnTo ?? '/'}).toString());
 }
+
+/// Desktop apps only: the web leaves for CycleUni's page itself (account_center_web.dart).
+Future<bool> signInAtAccountCenter(SessionService session, {String? method}) async => false;
+
+/// The web leaves the page: there is no trip to give up.
+void cancelBrowserTrip() {}
