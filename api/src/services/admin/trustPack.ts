@@ -690,8 +690,8 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
               [
                 t('識別與鑑別', 'Identification and authentication'),
                 t(
-                  `${passwords}；存取權杖網頁 ${minutes(t, POLICY.ACCESS_TTL)}、App ${minutes(t, POLICY.ACCESS_TTL_NATIVE)}效期（每次請求仍即時確認帳號與裝置是否已登出）；管理者可要求 Passkey 第二道驗證（本站：${env.ADMIN_PASSKEY_REQUIRED === '1' ? '已強制' : '未強制'}）。`,
-                  `${passwords}; access tokens last ${minutes(t, POLICY.ACCESS_TTL)} on the web and ${minutes(t, POLICY.ACCESS_TTL_NATIVE)} in the app (every request still checks in real time whether the account and device have signed out); administrators can be required to pass a second passkey verification (this site: ${env.ADMIN_PASSKEY_REQUIRED === '1' ? 'enforced' : 'not enforced'}).`,
+                  `${passwords}；存取權杖網頁 ${minutes(t, POLICY.ACCESS_TTL)}、App ${minutes(t, POLICY.ACCESS_TTL_NATIVE)}效期（每次請求仍即時確認帳號與裝置是否已登出）；可要求管理者以兩步驟驗證登入後台（通行密鑰、Google、Apple 或學校帳號，不接受只用密碼；本站：${env.ADMIN_PASSKEY_REQUIRED === '1' ? '已強制' : '未強制'}）。`,
+                  `${passwords}; access tokens last ${minutes(t, POLICY.ACCESS_TTL)} on the web and ${minutes(t, POLICY.ACCESS_TTL_NATIVE)} in the app (every request still checks in real time whether the account and device have signed out); administrators can be required to use two-step verification for the console (a passkey, Google, Apple or a school account; not a password alone; this site: ${env.ADMIN_PASSKEY_REQUIRED === '1' ? 'enforced' : 'not enforced'}).`,
                 ),
                 t(
                   '一般使用者沒有多因素驗證。啟用 UniAuth 時密碼政策以 UniAuth 為準。',

@@ -42,7 +42,7 @@
 
 1. 檔案容量：現在每人每課 2 GB、每課 30 GB，R2 免費額度全站只有 10 GB。建議 200 MB、1 GB，再加全站 9 GB。
 2. `TEACHER_REVIEW="0"`：任何人都能自稱老師，並用 Email 查到姓名。給學校用之前建議開啟審核。
-3. `ADMIN_PASSKEY_REQUIRED="0"`：所有管理員登記通行密鑰後改為 `"1"`。
+3. `ADMIN_PASSKEY_REQUIRED="0"`：所有管理員都有通行密鑰、Google、Apple 或學校帳號其中一種登入方式後改為 `"1"`（後台兩步驟驗證，不接受只用密碼）。
 4. 學校使用時是否關閉 GA／Clarity；關懷訊息的推播是否改成不顯示內容。
 5. UniCou-About 的隱私權政策有幾處與實作不符（清單在 `docs/security-privacy.md`）。
 6. UniAuth 的錯誤日誌會記下 Email 與完整網址，要另外修。

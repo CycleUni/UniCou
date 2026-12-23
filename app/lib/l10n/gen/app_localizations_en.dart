@@ -106,16 +106,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errPasskeyInvalid => 'Passkey verification failed. Please try again.';
 
   @override
-  String get err_auth_errPasskeyLast => 'Admins must keep at least one passkey';
+  String get err_auth_errPasskeyLast =>
+      'Admins must keep one way to sign in besides a password. Link Google or Apple before removing your last passkey.';
 
   @override
   String get err_auth_errPasskeyLimit => 'You have reached the passkey limit. Delete an unused passkey first.';
 
   @override
-  String get err_auth_errSecondFactorRequired => 'Verify with your passkey to continue';
+  String get err_auth_errSecondFactorRequired =>
+      'Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with your CycleUni account” on the web.';
 
   @override
-  String get err_auth_errSecondFactorEnrolRequired => 'Register a passkey to continue';
+  String get err_auth_errSecondFactorEnrolRequired =>
+      'Two-step verification is required; a password alone is not enough. Add a passkey, or sign in with Google, Apple or your school account.';
 
   @override
   String get err_auth_errSessionExpired => 'Your session has expired. Please sign in again.';

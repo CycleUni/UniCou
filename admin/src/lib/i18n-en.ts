@@ -92,7 +92,7 @@ export const EN = {
   密碼: 'Password',
   或: 'or',
   '此帳號沒有後台權限。': 'This account has no access to the admin console.',
-  '為了安全，請重新輸入密碼以繼續。': 'For your security, enter your password again to continue.',
+  '為了安全，請重新登入以繼續。': 'For your security, sign in again to continue.',
   '無法載入 Google 登入，請改用 Email 與密碼。': 'Google sign-in could not load. Use email and password instead.',
   'Google 登入失敗。': 'Google sign-in failed.',
   '無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。':
@@ -304,16 +304,20 @@ export const EN = {
   '條款已更新，請在 App 中重新同意。': 'The terms have been updated; accept them again in the app.',
   '人機驗證失敗，請重試。': 'The human check failed. Please retry.',
   '為了安全，請重新登入後再執行此操作。': 'For your security, sign in again before doing this.',
-  '請用通行密鑰完成第二道驗證。': 'Confirm with your passkey to continue.',
-  '請先註冊通行密鑰。': 'Register a passkey first.',
+  '需要兩步驟驗證：請用通行密鑰、Google、Apple 或學校帳號，不能只用密碼。':
+    'Two-step verification is required: use a passkey, Google, Apple or your school account. A password alone is not enough.',
+  '需要兩步驟驗證：請新增通行密鑰，或改用 Google、Apple 或學校帳號登入，不能只用密碼。':
+    'Two-step verification is required: add a passkey, or sign in with Google, Apple or your school account. A password alone is not enough.',
   '驗證已過期，請再試一次。': 'The check expired; try again.',
   '通行密鑰驗證失敗。': 'The passkey could not be verified.',
-  '管理員至少要保留一把通行密鑰。': 'Admins keep at least one passkey.',
+  '管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。':
+    'Admins must keep one way to sign in besides a password. Link Google or Apple before removing your last passkey.',
   '通行密鑰已達上限。': 'Too many passkeys.',
   '通行密鑰（Passkey）': 'Passkeys',
-  '使用管理後台前，請先註冊一把通行密鑰作為第二道驗證。': 'Register a passkey as your second sign-in step before using the console.',
-  '登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。':
-    'After your password or Google, the console asks for a passkey (fingerprint, Face ID or security key) once per sign-in, valid for 12 hours.',
+  '管理後台需要兩步驟驗證：請新增通行密鑰，或登出後改用 Google、Apple 或學校帳號登入，不能只用密碼。':
+    'The console requires two-step verification: add a passkey, or sign out and sign in with Google, Apple or your school account. A password alone is not enough.',
+  '新增通行密鑰後，後台會請你用它（指紋、Face ID 或安全金鑰）完成兩步驟驗證，每次登入有效 12 小時。網站規定兩步驟驗證時，用 Google、Apple 或學校帳號登入也算，只用密碼不算。':
+    'Once you add a passkey, the console asks for it (fingerprint, Face ID or security key) as two-step verification; it counts for 12 hours per sign-in. When this site requires two-step verification, signing in with Google, Apple or your school account counts too; a password alone does not.',
   '名稱（例如：我的 MacBook）': 'Name (e.g. my MacBook)',
   新增通行密鑰: 'Add passkey',
   重新命名: 'Rename',
@@ -322,7 +326,8 @@ export const EN = {
   從未使用: 'Never used',
   建立於: 'Created',
   上次使用: 'Last used',
-  '通行密鑰存放在你的 CycleUni 帳號。登入後台可用通行密鑰、Google 或 Apple；每次登入有效 12 小時。': 'Your passkeys are kept in your CycleUni account. Sign in to the console with a passkey, Google or Apple; it counts for 12 hours.',
+  '通行密鑰存放在你的 CycleUni 帳號。用通行密鑰、Google、Apple 或學校帳號登入，就算完成後台的兩步驟驗證，每次登入有效 12 小時；只用密碼不算。':
+    'Your passkeys are kept in your CycleUni account. Signing in with a passkey, Google, Apple or your school account counts as two-step verification for the console, for 12 hours per sign-in; a password alone does not.',
   '此瀏覽器無法在這裡使用 CycleUni 的通行密鑰，請到 CycleUni 帳號頁面新增與使用。': 'This browser cannot use CycleUni passkeys here. Add and use them on the CycleUni account page.',
   '前往 CycleUni 管理通行密鑰': 'Manage passkeys on CycleUni',
   尚未註冊通行密鑰: 'No passkeys yet',
@@ -340,7 +345,8 @@ export const EN = {
     'This account has no password (it was created with Google). Sign in with Google instead.',
   '請到 CycleUni 帳號中心進行這項操作。': 'Do this in the CycleUni account center.',
   '用 CycleUni 帳號登入': 'Sign in with CycleUni',
-  '後台不接受只用密碼登入：請改用 Google，或按「用 CycleUni 帳號登入」後以 Google、Apple 或通行密鑰登入。': 'The console does not accept a password alone: use Google, or choose “Sign in with CycleUni” and sign in there with Google, Apple or a passkey.',
+  '需要兩步驟驗證（每次有效 12 小時）：請按「用 CycleUni 帳號登入」，以通行密鑰、Google、Apple 或學校帳號登入，不能只用密碼。':
+    'Two-step verification is required (it counts for 12 hours): choose “Sign in with CycleUni” and use a passkey, Google, Apple or your school account. A password alone is not enough.',
   '開啟 CycleUni 帳號中心': 'Open the CycleUni account center',
   '開課教師已刪除帳號，課程已封存（學生仍可查看自己的成績）。指派新的開課教師後才能取消封存。': 'The teacher deleted their account, so the course is archived (students can still see their grades). Assign a new teacher before unarchiving it.',
   '新教師的 Email': 'New teacher’s email',

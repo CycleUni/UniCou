@@ -79,10 +79,10 @@
     // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
     "APPLE_CLIENT_IDS": "com.cycleuni.unicou",
     "APPLE_SERVICES_ID": "com.cycleuni.auth",
-    // "1" = the admin API needs a passkey. With "local" accounts (SDD §22.16) every admin registers one in UniCou and
-    // passes it once per sign-in; the enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can
-    // always register the first one. With "uniauth" (SDD §22.39) a password alone is refused: every admin needs
-    // a passkey, Google or Apple on their CycleUni account BEFORE the switch (runbook-launch §6, §10).
+    // "1" = the admin API needs two-step verification: a sign-in with a passkey, Google, Apple or a school account counts,
+    // a password alone does not. With "uniauth" (SDD §22.39) every admin needs one of these on their CycleUni account
+    // BEFORE the switch (runbook-launch §6, §10). With "local" accounts (SDD §22.16) a password followed by a UniCou
+    // passkey counts too; /me/passkeys is outside /admin, so an admin with only a password can still add the first one.
     // Local dev overrides it to "0" in .dev.vars. Emergency lock-out: set "0" and redeploy.
     "ADMIN_PASSKEY_REQUIRED": "0",
     // Teacher applications: "0" = self-service (ticking "I am a teacher" is enough), "1" = an admin reviews them.

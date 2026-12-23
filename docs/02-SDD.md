@@ -2772,14 +2772,27 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **服務條款與隱私權政策同意**（migration 0001，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝改用說明中心的 `/terms`、`/privacy`），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件；登入頁按鈕下方寫「點擊登入即表示你同意我們的服務條款與隱私權政策。」。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
 - **密碼規則**（承襲 UniBooks）：常見密碼、全數字、與 Email／姓名過於相似皆拒絕（`auth.validation.passwordTooCommon|passwordNumeric|passwordTooSimilar`）。啟用與重設連結先讀取、通過檢查後才在同一個 batch 中作廢，密碼被拒或寫入失敗時連結仍可使用。
 
-### 22.16 管理員第二道驗證（Passkey）
+### 22.16 管理員兩步驟驗證（Passkey、Google、Apple、學校；migration 0016_second_factor_method.sql）
 
-承襲 UniBooks 的 passkey（`@simplewebauthn/server` 與 `/browser`），用作管理後台的第二道驗證，綁定在「這次登入的工作階段」（refresh family）上，不改 token 格式。
+**規則**（2026-12-23 使用者決定）：`ADMIN_PASSKEY_REQUIRED="1"` 時，管理後台需要兩步驟驗證，只用密碼不算；用通行密鑰、Google、Apple 或學校帳號登入都算，不再另外詢問。變數沿用舊名，兩種帳號模式意思相同。本節是 `local` 模式，`uniauth` 模式見 22.39。
 
-- 表（migration 0001）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間）。
-- `GET /me/passkeys`、`POST /me/passkeys/register/options|verify`（需最近登入，最多 10 把）、`DELETE /me/passkeys/{id}`（`ADMIN_PASSKEY_REQUIRED=1` 時管理員不能刪最後一把，`auth.errPasskeyLast`）。
+通行密鑰承襲 UniBooks（`@simplewebauthn/server` 與 `/browser`）。結果綁定在「這次登入的工作階段」（refresh family）上，不改 token 格式。
+
+- 表（migration 0001）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間；`method`（migration 0016）：`passkey`＝通過本地通行密鑰，`sign_in`＝登入本身不是用密碼）。
+- `GET /me/passkeys`、`POST /me/passkeys/register/options|verify`（需最近登入，最多 10 把）、`DELETE /me/passkeys/{id}`（`ADMIN_PASSKEY_REQUIRED=1` 時，管理員要先連結 Google 或 Apple（且本站有開放該登入方式）才能刪最後一把，否則 409 `auth.errPasskeyLast`；只連結學校帳號不算，學校隨時可能停用）。
 - `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
-- `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。
+- Google、Apple、學校登入成功時記為 `sign_in`，同樣 12 小時；token 輪替不影響。換綁登入方式時，以 Google／Apple 證明才記，以密碼證明不記。`POST /auth/reauth` 以 Google／Apple 確認會重新記時間；以密碼確認則沿用原本的 `sign_in` 紀錄與時間，本地通行密鑰的紀錄不沿用（要再驗證一次）。
+- `/admin/*` 掛 `requireSecondFactor()`：
+
+  | 登入方式 | `"0"` | `"1"` |
+  | --- | --- | --- |
+  | 密碼，沒有通行密鑰 | 直接進入 | 403 `auth.errSecondFactorEnrolRequired`（後台導向帳號頁：新增通行密鑰，或改用其他方式登入） |
+  | 密碼，有通行密鑰 | 403 `auth.errSecondFactorRequired`（後台跳出通行密鑰驗證並自動重試） | 同左 |
+  | Google／Apple／學校，沒有通行密鑰 | 直接進入 | 直接進入 |
+  | Google／Apple／學校，有通行密鑰 | 403 `auth.errSecondFactorRequired`（同上） | 直接進入 |
+
+  超過 12 小時視同密碼登入。`wrangler.jsonc` 目前是 `"0"`，管理員都準備好後再改為 `"1"`。
+- **測試**：`api/test/routes/passkeys.test.ts`、`auth.google.test.ts`。
 - Relying party 取頁面來源（允許的 Origin 標頭，否則請求本身的 origin）。
 
 ### 22.17 排程點名改為選用（自動開放預設關閉）
@@ -3879,16 +3892,16 @@ App：
 
 除了刪除帳號後的課程處置與指派教師（依資料判斷），以下行為只在 `uniauth` 模式；`local` 不變。RPC 契約見 UniAuth `docs/02-rpc-api.md`。
 
-- **UniAuth 錯誤碼對應**（`unwrapAuth`）：UniCou 有的代碼照傳；`auth.errIdTokenInvalid` → `auth.errInvalidCredentials`、`auth.errInvalidCode` → `auth.errSignInCodeInvalid`、`auth.errAccountRestricted`（UniAuth 制裁中，`extra` 照帶）→ 403 `auth.errAccountDisabled`、`auth.errEmailUnverified` → `auth.errEmailNotVerified`；其餘不認得的代碼 → 503 `common.errUnavailable`。
-- **管理員 passkey**：UniAuth 的 `exchangeCode` 以 `ctx.amr` 含 `passkey` 表示用過 passkey，不帶 `passkeyAt`；UniCou 這時以 `ctx.authTime` 記第二因素時間（不會晚於實際時間，只可能提早失效）。
+- **UniAuth 錯誤碼對應**（`unwrapAuth`）：UniCou 有的代碼照傳；`auth.errIdTokenInvalid` → `auth.errInvalidCredentials`、`auth.errInvalidCode` → `auth.errSignInCodeInvalid`、`auth.errAccountRestricted`（UniAuth 制裁中，`extra` 照帶）→ 403 `auth.errAccountDisabled`、`auth.errEmailUnverified` → `auth.errEmailNotVerified`、`auth.errStaffPasswordSignIn`（CycleUni 員工已有其他登入方式卻用密碼）→ `auth.errSecondFactorRequired`、`auth.errStaffPasskeyRequired`（員工移除最後一種密碼以外的登入方式）→ `auth.errPasskeyLast`；其餘不認得的代碼 → 503 `common.errUnavailable`。
+- **登入方式的證據**：UniAuth 以 `ctx.amr`（`pwd`／`google`／`apple`／`sso`／`passkey`）說明登入方式，不帶 `passkeyAt`；`amr` 有 `pwd` 以外的方式時，UniCou 以 `ctx.authTime` 記兩步驟驗證的時間（不會晚於實際時間，只可能提早失效）。App 的學校登入經交接碼換 session，時間記在 `sso_handoffs.proven_at`（migration 0016）。
 
 - **Email 必須已確認**：UniAuth 允許未確認的帳號登入，任何人都能先用別人的信箱註冊。UniCou 在建立或認領鏡像列之前拒絕 `emailVerified=false`（403 `auth.errEmailNotVerified`）：登入、Google／Apple、換綁、重新驗證、授權碼交換。
 - **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。`deleted` 而且 UniAuth 明說是本人刪除（`deletion: 'account'`）時，另外執行與 `account.deleted` 事件相同的刪除（事件遺失時的補救，`services/accounts/uniauthDeletion.ts`）；刪除失敗回 503、不撤銷，下次 refresh 再試。`deletion` 是 `'merged'`（已併入另一個帳號，資料屬於留下的帳號）、沒有這個欄位（舊版 UniAuth）或不認得的值時只撤銷。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言、使用者名稱（UniAuth 的語言多一個 `zh-HK`，UniCou 沒有港式中文，鏡像存成 `zh-TW`，見 `lib/uniauth.ts` 的 `localeHere`；登入、`PATCH /me` 同樣處理）；`consentsOutdated` 時刪掉本地同意紀錄。
 - **UniAuth 連不上**：fail-open，自 `auth_checked_at`（上次成功查核）起 `UNIAUTH_CHECK_GRACE_HOURS`（預設 6）內照常輪替；超過回 503 `common.errUnavailable`，不發新權杖但也不撤銷 session，UniAuth 恢復後同一個 refresh token 照常輪替（放了一夜的分頁剛好在故障時醒來，不會被登出）。
-- **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後新 session 沿用原本的通行密鑰紀錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行密鑰」的帳號回 403 `auth.errSecondFactorRequired`。
+- **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後以密碼確認的新 session 沿用原本的兩步驟驗證紀錄與時間，以 Google／Apple 確認則重新記錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行密鑰」的帳號回 403 `auth.errSecondFactorRequired`。
 - **授權碼登入**：`POST /auth/uniauth/exchange {code, code_verifier, redirect_uri, client, device_label?}`，回應同登入（新帳號 201）；`local` 模式 404；授權碼無效 400 `auth.errSignInCodeInvalid`。管理後台登入頁的「用 CycleUni 帳號登入」走 `<account_center_url>authorize`（PKCE、`prompt=login`）再呼叫它。
 - **顯示 CycleUni 登入狀態（FedCM，僅網頁）**：登入頁開啟時請瀏覽器顯示目前在 cycleuni.com 登入的帳號，按一下就登入，不離開頁面。UniAuth 是身分提供者（UniAuth `docs/02-rpc-api.md` §4.5），回傳的就是授權碼，走同一個 `POST /auth/uniauth/exchange`。只是多一種選擇：Chrome／Edge 132 以上才有；瀏覽器不支援、沒有人登入、使用者關掉或任何失敗都不顯示錯誤，原本的按鈕（轉址）照常可用。`mediation: required`：一定要使用者按下，登出後不會自動登入。按了別的登入方式或離開頁面就收掉視窗。CSP `connect-src` 由 `ACCOUNT_CENTER_URL` 的來源決定（`app/tool/gen_headers.dart`）。
-- **管理員第二道驗證**（修訂 22.16）：`ADMIN_PASSKEY_REQUIRED="1"` 時，session 必須來自密碼以外的登入（通行密鑰、Google、Apple、學校；`exchangeCode`／`signInWithIdToken` 的 `ctx.amr` 有 `pwd` 以外的方式，以 `ctx.authTime` 計，12 小時內；2026-12-22 使用者決定），否則 403 `auth.errSecondFactorRequired`＋`via: "account_center"`；`"0"` 時不要求。UniCou 本地 passkey 不看，`POST /me/passkeys/register/*`、`DELETE /me/passkeys/{id}`、`/me/second-factor/*` 回 409 `auth.errManagedByAccountCenter`。上線順序與緊急解除見 `runbook-launch.md` §10。
+- **管理員兩步驟驗證**（修訂 22.16）：`ADMIN_PASSKEY_REQUIRED="1"` 時，session 必須來自密碼以外的登入（通行密鑰、Google、Apple、學校；`exchangeCode`、`signInWithIdToken`、`rebind` 的 `ctx.amr` 有 `pwd` 以外的方式，12 小時內；2026-12-22 使用者決定），token 輪替後仍算。只用密碼或超過 12 小時回 403 `auth.errSecondFactorRequired`＋`via: "account_center"`，後台導向登入頁並說明；`"0"` 時不要求。UniCou 本地 passkey 不看，`/me/second-factor/*` 回 409 `auth.errManagedByAccountCenter`；`/me/passkeys*` 轉給 UniAuth。上線順序與緊急解除見 `runbook-launch.md` §10。
 - **姓名與語言以 UniAuth 為準**：`PATCH /me` 的 `locale` 先呼叫 UniAuth 的 `setLocale`，成功才以回傳值寫入鏡像（UniAuth 的 zh-HK 存成 zh-TW）；`display_name` 只能在帳號中心修改，送來新的名字回 409 `auth.errManagedByAccountCenter`，送來原本的名字視為沒改、其餘欄位照常儲存。UniAuth 不認得的帳號（`checkSession` 回 not_found、`setLocale` 回 errNotFound）兩者都只改本地。其他個人設定仍屬 UniCou。`username` 同樣以 UniAuth 為準，但**第一次可以在 UniCou 輸入**：帳號還沒有使用者名稱時，`PATCH /me` 的 `username` 轉給 UniAuth 的 `setInitialUsername`（格式、保留字、重複由它檢查，錯誤 `users.errUsernameTaken`／`users.errUsernameReserved` 原樣傳回），成功後以它回傳的值寫入鏡像；已經有了就只能在帳號中心改或清除，`PATCH /me` 送來不同的值回 409 `auth.errManagedByAccountCenter`（UniAuth 那邊已有、鏡像還沒同步時回 `common.errConflict`，同樣讀作此錯誤）。App 的個人資料頁：沒有時可輸入並儲存，有了之後唯讀並附帳號中心連結。本地另一個帳號已佔用同名時，鏡像保留舊值、不擋登入。
 - **按需同步**：姓名、Email、語言、使用者名稱在帳號中心改了之後，原本要等下次登入或 token 輪替（網頁最久 15 分鐘）才進來。App 開啟帳號頁時呼叫 `POST /me/sync`（每分鐘最多一次；API 端 10 次／分鐘），伺服器向 UniAuth 做一次 `checkSession`，用同一個鏡像函式寫回並回傳最新的 `GET /me`。UniAuth 逾時、不可達、鎖定或不認得該帳號時什麼都不改，仍回 200；`local` 模式直接回傳目前帳號。
 - **條款版本**：收到 `consent.changed`（document `cycleuni` 或 `unicou`）寫入 `uniauth_terms`；有效版本＝`TERMS_VERSION+<最後變更時間>`，所以先前的同意全部失效，使用者照既有流程（403 `auth.errTermsRequired` → `POST /me/terms`，UniCou 轉記到 UniAuth）重新同意。同一版本重送無作用。

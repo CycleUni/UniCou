@@ -104,7 +104,7 @@ function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope
 }
 
 export const adminRoutes = new Hono<AppEnv>()
-  // SDD §22.16: admins pass a passkey once per sign-in session (and must register one when ADMIN_PASSKEY_REQUIRED=1).
+  // SDD §22.16: two-step verification, once per sign-in session (a password alone is refused when ADMIN_PASSKEY_REQUIRED=1).
   .use('*', requireAuth(), requireGlobalRole('admin'), requireSecondFactor(), requireAdminSchool())
   .get('/overview', async (c) => {
     c.header('Cache-Control', 'private, no-store');

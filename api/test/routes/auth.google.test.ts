@@ -322,6 +322,15 @@ describe('POST /auth/google', () => {
     expect((await ok.json<{ access_token: string }>()).access_token).not.toBe(access_token);
   });
 
+  it('an admin signed in with Google needs nothing more when two-step verification is required', async () => {
+    serveCerts();
+    const admin = await createUser({ role: 'admin' });
+    const env = testEnv({ GOOGLE_CLIENT_ID: CLIENT_ID, ADMIN_PASSKEY_REQUIRED: '1' });
+    const res = await signIn(await idToken({ sub: `admin-${uniq()}`, email: admin.email }), 'native', env);
+    const { access_token } = await res.json<{ access_token: string }>();
+    expect((await call('GET', '/admin/overview', { headers: { Authorization: `Bearer ${access_token}` }, env })).status).toBe(200);
+  });
+
   it('reauth with a password on a Google-only account answers 409 auth.errNoPassword', async () => {
     const u = await createUser();
     const res = await call('POST', '/auth/reauth', {
@@ -367,11 +376,11 @@ describe('googleDisplayName', () => {
 
 describe('POST /auth/rebind', () => {
   /** An account linked to Google [oldSub] (and a password when [password]), and the 409 a new Google identity gets. */
-  async function conflict(opts: { password?: string } = {}) {
+  async function conflict(opts: { password?: string; role?: 'admin' } = {}) {
     serveCerts();
     const oldSub = `old-${uniq()}`;
     const newSub = `new-${uniq()}`;
-    const u = await createUser();
+    const u = await createUser(opts.role ? { role: opts.role } : {});
     if (opts.password) {
       const { hash, params } = await hashPassword(opts.password);
       await d1.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
@@ -407,6 +416,28 @@ describe('POST /auth/rebind', () => {
     expect(await subjects(u.id)).toEqual([newSub]);
     // The new Google account now signs in directly.
     expect((await signIn(await idToken({ email: u.email, sub: newSub }), 'native')).status).toBe(200);
+  });
+
+  it('two-step verification: an admin who proves the switch with Google passes, with the password not until confirming with Google', async () => {
+    const env = testEnv({ GOOGLE_CLIENT_ID: CLIENT_ID, ADMIN_PASSKEY_REQUIRED: '1' });
+    const overview = (token: string) => call('GET', '/admin/overview', { headers: { Authorization: `Bearer ${token}` }, env });
+    const tokenOf = async (res: Response) => (await res.json<{ access_token: string }>()).access_token;
+
+    const a = await conflict({ role: 'admin' });
+    const google = { provider: 'google', credential: await idToken({ email: a.u.email, sub: a.oldSub }) };
+    expect((await overview(await tokenOf(await rebind({ rebind_token: a.token, proof: google }, env)))).status).toBe(200);
+
+    const b = await conflict({ role: 'admin', password: 'correct horse battery' });
+    const proof = { provider: 'sso', password: 'correct horse battery' };
+    const session = await tokenOf(await rebind({ rebind_token: b.token, proof }, env));
+    expect(await errCode(await overview(session))).toBe('auth.errSecondFactorEnrolRequired');
+    const confirmed = await call('POST', '/auth/reauth', {
+      body: { provider: 'google', credential: await idToken({ email: b.u.email, sub: b.newSub }) },
+      headers: { Authorization: `Bearer ${session}` },
+      env,
+      browser: false,
+    });
+    expect((await overview(await tokenOf(confirmed))).status).toBe(200);
   });
 
   it('web: the switch signs in with the session cookies, no tokens in the body', async () => {

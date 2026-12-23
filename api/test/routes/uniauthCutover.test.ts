@@ -367,6 +367,64 @@ describe('admin sign-in with CycleUni: anything but a password alone', () => {
     expect((await overview(await res.json<Native>())).status).toBe(200);
   });
 
+  it('a refreshed session keeps it until the time limit, then the console is sent to sign in again', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const exchangeCode = () => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: ['google'] } });
+    const s = await (await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) })).json<Native>();
+    const res = await refresh(s.refresh_token, withAuth({ checkSession: () => check(au(admin)) }));
+    const next = await res.json<Native>();
+    expect((await overview(next)).status).toBe(200);
+    await d1
+      .prepare('UPDATE session_second_factors SET verified_at = ? WHERE user_id = ?')
+      .bind(Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000, admin.id)
+      .run();
+    const late = await overview(next);
+    expect(late.status).toBe(403);
+    expect(await late.json()).toMatchObject({ error: { code: 'auth.errSecondFactorRequired', via: 'account_center' } });
+  });
+
+  it('the Apple button counts; a password followed by a passkey on the CycleUni page counts', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const answer = (amr: string[]) => () => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr } });
+    const apple = await call('POST', '/auth/apple', {
+      body: { credential: 'x'.repeat(40), nonce: 'n'.repeat(32), client: 'native' },
+      env: withAuth({ signInWithIdToken: answer(['apple']) }),
+    });
+    expect((await overview(await apple.json<Native>())).status).toBe(200);
+    const both = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode: answer(['pwd', 'passkey']) }) });
+    expect((await overview(await both.json<Native>())).status).toBe(200);
+  });
+
+  it('confirming with Google makes a password session count; so does a rebind proven with Google, not with a password', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const google = { provider: 'google', credential: 'x'.repeat(40) };
+    const res = await call('POST', '/auth/reauth', {
+      body: google,
+      headers: auth(await signIn(admin)),
+      env: withAuth({ reauthProof: () => ok({ user: au(admin) }) }),
+    });
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+    for (const [proof, amr, status] of [
+      [google, 'google', 200],
+      [{ provider: 'sso', password: 'their-password' }, 'pwd', 403],
+    ] as const) {
+      const rebound = await call('POST', '/auth/rebind', {
+        body: { rebind_token: 'r'.repeat(40), proof, client: 'native' },
+        env: withAuth({ rebind: () => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: [amr] } }) }),
+      });
+      expect((await overview(await rebound.json<Native>())).status).toBe(status);
+    }
+  });
+
+  it('CycleUni refusing a staff password asks for two-step verification, not "unavailable"', async () => {
+    const res = await call('POST', '/auth/login', {
+      body: { email: 'staff@example.com', password: 'whatever-pw', client: 'web', turnstile_token: 't' },
+      env: withAuth({ signInWithPassword: () => refuse('auth.errStaffPasswordSignIn', 403) }),
+    });
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('auth.errSecondFactorRequired');
+  });
+
   it('ADMIN_PASSKEY_REQUIRED=0 asks for nothing, even from an admin with an old UniCou passkey', async () => {
     const admin = await createUser({ role: 'admin' });
     await d1
