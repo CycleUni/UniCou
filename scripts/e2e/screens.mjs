@@ -7,6 +7,7 @@
  * --record also writes what the API answered to app/test/fixtures/layout/<lang>-<role>.json, the data of the widget-test
  * layout matrix (app/test/layout). Run it for a new page, then `flutter test test/layout`.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeBrowser, Person, sleep } from './lib/browser.mjs';
@@ -26,6 +27,12 @@ const dark = process.argv.includes('--dark');
 const record = process.argv.includes('--record');
 const theme = dark ? 'dark' : 'light';
 
+/** A question set with long texts: its title and its file. */
+const SET = {
+  zh: ['行銷管理期中考複習：消費者行為與品牌定位（自行整理）', '題型,題目,選項1,選項2,正解\n單選,下列何者最能說明品牌定位與市場區隔之間的關係？請選出最適當的敘述。,先區隔市場，再選擇目標市場並決定定位,先決定定位，再依定位尋找市場,1\n問答,請用一句話說明品牌聯想。,,,'],
+  en: ['Marketing midterm revision: consumer behaviour and brand positioning (my own notes)', 'type,prompt,option1,option2,correct\nsingle,Which statement best describes how brand positioning and market segmentation relate to each other?,Segment the market first and then choose a target and a position,Decide the position first and then look for a market that suits it,1\ntext,Describe a brand association in one sentence.,,,'],
+};
+
 const account = ['profile', 'privacy', 'security', 'school', 'periods', 'notifications', 'calendar', 'language', 'appearance'];
 const shared = [
   ['home', '/home'],
@@ -35,6 +42,9 @@ const shared = [
   ['me', '/me'],
   ...account.map((s) => [`me-${s}`, `/me/${s}`]),
   ['notifications', '/notifications'],
+  ['questions', '/questions'],
+  ['question-import', '/questions/import'],
+  ['update', '/update'],
 ];
 /** name → path (under the course). */
 const teacherCourse = (i) => [
@@ -139,10 +149,20 @@ try {
     for (const who of ['teacher', 'ta', 'student', 'student2', 'student3']) people[who] = await Person.open(who, { lang, dark });
     const ids = await buildCourse(people, lang);
     await openLive(people, ids, lang);
+    const questionSet = async (who) => {
+      const { id } = await people[who].api('POST', '/me/question-sets', { title: SET[lang][0], csv: SET[lang][1] }, { 'Idempotency-Key': randomUUID() });
+      return [
+        ['questions-sets', '/questions?tab=sets'],
+        ['question-set', `/questions/${id}`],
+        ['question-set-select', `/questions/${id}?select=all`],
+        ['question-practice', `/questions/${id}/practice`],
+        ['question-edit', `/questions/${id}/edit`],
+      ];
+    };
     const course = (list) => list.map(([n, p]) => [`c-${n}`, `/courses/${ids.cid}${p}`]);
     const plan = [
-      [people.teacher, 'teacher', [...shared, ['faq', '/help/teacher'], ...course(teacherCourse(ids))]],
-      [people.student, 'student', [...shared, ['join', '/courses/join'], ['study', '/study'], ...course(studentCourse(ids))]],
+      [people.teacher, 'teacher', [...shared, ...(await questionSet('teacher')), ['faq', '/help/teacher'], ...course(teacherCourse(ids))]],
+      [people.student, 'student', [...shared, ...(await questionSet('student')), ['join', '/courses/join'], ['study', '/study'], ...course(studentCourse(ids))]],
     ];
     const guest = await Person.open('guest', { lang, dark, signIn: false });
     plan.push([guest, 'guest', [['login', '/login']]]);
@@ -159,7 +179,7 @@ try {
         const entry = { lang, theme, role, name, path };
         try {
           await p.go(path);
-          if (p.path() !== path) entry.landed = p.path();
+          if (p.path() !== path.split('?')[0]) entry.landed = p.path();
           for (const [w, h] of sizes) {
             await p.page.setViewportSize({ width: w, height: h });
             await sleep(350);

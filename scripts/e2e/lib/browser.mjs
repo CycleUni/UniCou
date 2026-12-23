@@ -285,6 +285,18 @@ export class Person {
     await until(`switch "${label}" = ${on}`, async () => ((await row.nth(await find()).getAttribute('aria-checked')) === 'true') === on);
   }
 
+  /** Opens the drop-down with this label and takes the option that contains [option]. */
+  async choose(label, option) {
+    await this.button(label, { exact: false });
+    await sleep(400);
+    // The last match: the menu is above the page.
+    const all = this.page.locator('flt-semantics-host').getByRole('button', { name: new RegExp(`^\\s*${esc(option)}`) });
+    const n = await until(`the option "${option}"`, () => all.count(), { timeout: 4000 });
+    const b = await all.nth(n - 1).boundingBox();
+    await this.page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await sleep(300);
+  }
+
   /** Presses the button and answers the file dialog it opens. */
   async upload(what, file) {
     const [chooser] = await Promise.all([this.page.waitForEvent('filechooser', { timeout: 20_000 }), this.button(what)]);

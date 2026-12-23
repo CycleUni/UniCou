@@ -133,10 +133,10 @@ class USegmented<T> extends StatelessWidget {
                         const SizedBox(width: AppSpacing.sm),
                       ],
                       Flexible(
-                        // Two lines before an ellipsis: a long label (peer review beside three others on a phone) stays readable.
+                        // Three lines before an ellipsis: a long label ("Correct the answer key" beside two others on a phone) stays whole.
                         child: Text(
                           seg.label,
-                          maxLines: 2,
+                          maxLines: 3,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: text.tinted(fg),

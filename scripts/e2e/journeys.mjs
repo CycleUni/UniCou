@@ -3,7 +3,9 @@
  * One school day through the real UI: a teacher, a TA and two students, each in a browser of their own. Every step checks
  * what the people see afterwards; a step that fails takes screenshots and the run goes on.
  *
- *   node scripts/e2e/journeys.mjs [--lang zh|en|zh,en] [--until <step>]
+ *   node scripts/e2e/journeys.mjs [--lang zh|en|zh,en] [--until <step>] [--only <regexp>]
+ *
+ * --only runs the steps whose name matches, after the ones every step needs (sign in, course, join).
  *
  * Also a failure: a console error, a request answered 4xx / 5xx, a request to another host. Printed only: the same method +
  * path more than 3 times within 10 s. Exit code 1 if anything failed; details in <E2E_OUT>/journeys-<lang>.json.
@@ -22,10 +24,13 @@ const arg = (name, dflt) => {
   return i > 0 ? process.argv[i + 1] : dflt;
 };
 const TEXT = {
-  zh: { course: '測試日：統計學', q: '平均數又稱為什麼？', a: '算術平均', b: '中位數', note: '週五停課一次', noteBody: '補課時間另行公告。', hw: '第一次作業', topic: '期末考範圍', reply: '請問包含第五章嗎？', written: '因為樣本會變動', feedback: '說明清楚', exam: '小考一', own: '社團練習' },
-  en: { course: 'Test day: Statistics', q: 'What is the mean also called?', a: 'Average', b: 'Median', note: 'No class on Friday', noteBody: 'A make-up class will be announced.', hw: 'Homework one', topic: 'What the final covers', reply: 'Is chapter five included?', written: 'Because samples vary', feedback: 'Well explained', exam: 'Quiz one', own: 'Club practice' },
+  zh: { course: '測試日：統計學', q: '平均數又稱為什麼？', a: '算術平均', b: '中位數', note: '週五停課一次', noteBody: '補課時間另行公告。', hw: '第一次作業', topic: '期末考範圍', reply: '請問包含第五章嗎？', written: '因為樣本會變動', feedback: '說明清楚', exam: '小考一', own: '社團練習', set: '自己的題目', range: '寒假工作坊', open: '讀書會', next: '下學期的課' },
+  en: { course: 'Test day: Statistics', q: 'What is the mean also called?', a: 'Average', b: 'Median', note: 'No class on Friday', noteBody: 'A make-up class will be announced.', hw: 'Homework one', topic: 'What the final covers', reply: 'Is chapter five included?', written: 'Because samples vary', feedback: 'Well explained', exam: 'Quiz one', own: 'Club practice', set: 'My own set', range: 'Winter workshop', open: 'Reading group', next: 'Course of next term' },
 };
 const accountsName = { student: '林同學' }; // api/scripts/seed-local.mjs
+
+const only = arg('only') && new RegExp(arg('only'));
+const always = /^(sign in|course: the teacher creates one and|join):?/;
 
 async function run(lang) {
   const x = TEXT[lang];
@@ -34,7 +39,7 @@ async function run(lang) {
   const s = {}; // what later steps need: the course, codes, ids
   let stop = false;
   const step = async (name, fn) => {
-    if (stop) return;
+    if (stop || (only && !only.test(name) && !always.test(name))) return;
     const t = Date.now();
     try {
       await fn();
@@ -74,9 +79,7 @@ async function run(lang) {
 
     await step('course: the teacher creates one and finishes the set-up', async () => {
       await teacher.go('/courses');
-      await teacher.button(new RegExp(`${teacher.t('courseCreate')}`));
-      await teacher.settle();
-      if (!(await teacher.node(teacher.t('courseFieldTitle'), { role: 'textbox', exact: false }).count())) await teacher.tap(teacher.t('courseCreate'), { nth: 0 });
+      await newCourse(teacher);
       await teacher.type(teacher.t('courseFieldTitle'), x.course);
       await teacher.button(teacher.t('save'));
       await until('the set-up page', () => /^\/courses\/[^/]+\/setup$/.test(teacher.path()));
@@ -310,6 +313,95 @@ async function run(lang) {
       await student.see(student.t('studyRight'), { exact: false });
     });
 
+    await step('question sets: a student imports a file, practises it, and only the missed question comes back', async () => {
+      await student.load('/questions?tab=sets');
+      await student.button(student.t('qsetImport'));
+      await until('the import page', () => student.path() === '/questions/import');
+      await student.upload(student.t('qimpPick'), setFile(lang, x));
+      await student.see(student.t('qimpValid', { n: 2 }), { exact: false });
+      await student.type(student.t('qsetName'), x.set);
+      await student.button(student.t('qimpConfirm', { n: 2 }));
+      await student.button(student.t('qsetOpen'));
+      await student.button(student.t('qsetPracticeAll', { n: 2 }));
+      for (const [prompt, pick, verdict] of [['SET 1', x.a, 'studyRight'], ['SET 2', x.b, 'studyWrong']]) {
+        await student.see(prompt, { exact: false });
+        await student.tap(pick, { exact: false });
+        await student.button(student.t('studyCheck'));
+        await student.see(student.t(verdict), { exact: false });
+        await student.button(student.t(prompt === 'SET 1' ? 'studyNext' : 'qsetFinish'));
+      }
+      await student.see(student.t('qsetResult', { right: 1, scored: 2 }), { exact: false });
+      await student.see(student.t('qsetSaved'), { exact: false });
+      await student.load('/questions?tab=sets'); // from the server, not from memory
+      await student.tap(x.set, { exact: false });
+      await student.button(student.t('qsetPracticeWrong', { n: 1 }));
+      await student.see('SET 2', { exact: false });
+      const sets = await teacher.api('GET', '/me/question-sets');
+      if (JSON.stringify(sets).includes(x.set)) throw new Error('the teacher sees the set of a student');
+    });
+
+    await step('question sets: the teacher uploads one and adds it to the course', async () => {
+      const bank = async () => (await teacher.api('GET', C('/activities?limit=50'))).results.map((r) => r.prompt ?? r.title).filter((t) => /^SET /.test(t)).length;
+      if (await bank()) throw new Error('already in the bank');
+      await teacher.load('/questions');
+      const mine = teacher.node(teacher.t('questionsMine'), { role: 'button' });
+      if (await mine.count()) await teacher.button(teacher.t('questionsMine'));
+      await teacher.button(teacher.t('qsetImport'));
+      await teacher.upload(teacher.t('qimpPick'), setFile(lang, x));
+      await teacher.type(teacher.t('qsetName'), x.set);
+      await teacher.button(teacher.t('qimpConfirm', { n: 2 }));
+      await teacher.button(teacher.t('qsetAddToCourse'));
+      await teacher.see(teacher.t('qsetSelected', { n: 2 }), { exact: false });
+      await teacher.button(teacher.t('qsetAddToCourse'));
+      await teacher.choose(teacher.t('qsetCourse'), x.course);
+      await teacher.button(teacher.t('qsetAdd', { n: 2 }));
+      await teacher.see(teacher.t('qsetAdded', { n: 2, course: x.course }), { exact: false });
+      await teacher.button(teacher.t('qsetOpenBank'));
+      await until('the bank', () => teacher.path() === C('/activities'));
+      await teacher.see('SET 1', { exact: false });
+      if ((await bank()) !== 2) throw new Error(`${await bank()} questions in the bank, not 2`);
+    });
+
+    await step('course dates: one with days of its own, one with no end', async () => {
+      const made = async (title) => (await teacher.api('GET', '/courses?limit=50')).results.find((c) => c.title === title);
+      const create = async (title, mode) => {
+        await teacher.load('/courses');
+        await teacher.settle(); // the buttons move when the account's name arrives
+        await newCourse(teacher);
+        await teacher.type(teacher.t('courseFieldTitle'), title);
+        await teacher.choose(teacher.t('courseDateMode'), teacher.t(mode));
+      };
+      await create(x.range, 'courseDateModeRange');
+      for (const field of ['courseStartDate', 'courseEndDate']) {
+        await teacher.button(teacher.t(field), { exact: false });
+        await teacher.button(teacher.t('confirm')); // the day the picker opens on
+      }
+      await teacher.button(teacher.t('save'));
+      const range = await until('the course with dates', () => made(x.range));
+      if (range.date_mode !== 'range' || !range.starts_at || !(range.ends_at > range.starts_at)) throw new Error(JSON.stringify(range));
+      await create(x.open, 'courseDateModeOpen');
+      await teacher.button(teacher.t('save'));
+      const open = await until('the open course', () => made(x.open));
+      if (open.date_mode !== 'open' || open.ends_at) throw new Error(JSON.stringify(open));
+    });
+
+    await step('timetable: names the current term; a course of the next one is under the next term only', async () => {
+      const { terms } = await teacher.api('GET', '/config');
+      const { region } = await teacher.api('GET', C());
+      const { current, next } = terms.find((t) => t.id === (region ?? 'tw'));
+      const made = await teacher.api('POST', '/courses', { title: x.next, semester: next.code }, { 'Idempotency-Key': randomUUID() });
+      const id = made.id ?? made.course?.id;
+      await teacher.api('PUT', `/courses/${id}/meetings`, { meetings: [{ weekday: 1, period_from: 2, period_to: 3, location: 'N101' }] });
+      await teacher.api('PUT', C('/meetings'), { meetings: [{ weekday: new Date().getDay(), period_from: 2, period_to: 3, location: 'R204' }] });
+      await teacher.load('/timetable');
+      await teacher.see(teacher.t('courseTermCurrent', { term: current.code }), { exact: false });
+      await teacher.see(x.course, { exact: false });
+      if (await teacher.node(x.next, { exact: false }).count()) throw new Error('the next term’s course is in this term');
+      await teacher.choose(teacher.t('timetableTerm'), teacher.t('courseTermNext', { term: next.code }));
+      await teacher.see(x.next, { exact: false });
+      await teacher.gone(x.course, { exact: false });
+    });
+
     await step('settings: language and theme switch at once and survive a reload', async () => {
       const other = lang === 'zh' ? 'en' : 'zh';
       const label = { zh: '繁體中文', en: 'English' };
@@ -383,6 +475,20 @@ async function run(lang) {
     if (failed || problems.length) process.exitCode = 1;
     for (const p of Object.values(people)) await p.close();
   }
+}
+
+/** Two single-choice questions; the first option is right in both. */
+function setFile(lang, x) {
+  const head = lang === 'en' ? 'Type,Question,Option 1,Option 2,Correct answer' : '題型,題目,選項1,選項2,正確答案';
+  const rows = ['SET 1', 'SET 2'].map((q) => `single,${q},${x.a},${x.b},1`);
+  return { name: 'set.csv', mimeType: 'text/csv', buffer: Buffer.from(`\uFEFF${[head, ...rows].join('\n')}`) };
+}
+
+/** The + button, and its "Create course" where it is a menu. */
+async function newCourse(p) {
+  await p.button(new RegExp(p.t('courseCreate')));
+  await p.settle();
+  if (!(await p.node(p.t('courseFieldTitle'), { role: 'textbox', exact: false }).count())) await p.tap(p.t('courseCreate'), { nth: 0 });
 }
 
 async function openSheet(p, code) {

@@ -85,7 +85,7 @@ type Column = 'type' | 'prompt' | 'correct' | 'other' | 'folder' | 'tags';
 const ALIASES: Record<Column, readonly string[]> = {
   type: ['題型', 'type'],
   prompt: ['題目', 'prompt', 'question'],
-  correct: ['正解', '答案', 'correct', 'answer'],
+  correct: ['正解', '正確答案', '標準答案', '答案', 'correct', 'answer', 'correctanswer'],
   other: ['開放其他', '其他', 'allowother', 'other'],
   folder: ['章節', 'chapter', 'folder'],
   tags: ['標籤', 'tags', 'tag'],
