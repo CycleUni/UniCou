@@ -20,6 +20,8 @@ analyzer:
     - android/**
     - ios/**
     - web/**
+    - windows/**
+    - macos/**
 
 linter:
   rules:

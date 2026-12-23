@@ -1,0 +1,4 @@
+/* Permission prompts (Info.plist usage descriptions), English. */
+"NSLocationUsageDescription" = "Used once at GPS check-in to confirm you are near the classroom.";
+"NSLocationWhenInUseUsageDescription" = "Used once at GPS check-in to confirm you are near the classroom.";
+"NSCameraUsageDescription" = "Used to scan roll-call, course and friend QR codes.";
