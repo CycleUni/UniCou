@@ -63,6 +63,7 @@ function rowStatements(cid: string) {
     del('seb_logins', sql`activity_id IN ${a}`),
     del('seb_exemptions', sql`activity_id IN ${a}`),
     del('seb_settings', sql`activity_id IN ${a}`),
+    del('activity_image_retention', sql`activity_id IN ${a}`),
     del('live_activity_devices', sql`activity_id IN ${a}`),
     del('slide_questions', sql`activity_id IN ${a} OR deck_id IN ${decks}`),
     // Public-play guests (and their synthetic accounts); nothing of theirs is left once the activities' answers are gone.

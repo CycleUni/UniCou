@@ -44,11 +44,11 @@ describe('errorHandler / notFound (SDD §9.1)', () => {
     expect(devBody.error.code).toBe('common.errInternal');
     expect(devBody.error.stack).toContain('secret internals');
 
-    // ENVIRONMENT=development alone is not enough: the stack needs EXPOSE_STACK=1.
-    const quiet = await harness().request('/boom', {}, testEnv({ ENVIRONMENT: 'development' }));
+    // ENVIRONMENT=development alone is not enough: the stack needs EXPOSE_STACK=1 (a local .dev.vars may set it: unset here).
+    const quiet = await harness().request('/boom', {}, testEnv({ ENVIRONMENT: 'development', EXPOSE_STACK: undefined }));
     expect(JSON.stringify(await quiet.json())).not.toContain('secret internals');
 
-    const prod = await harness().request('/boom', {}, testEnv({ ENVIRONMENT: 'production' }));
+    const prod = await harness().request('/boom', {}, testEnv({ ENVIRONMENT: 'production', EXPOSE_STACK: undefined }));
     const prodBody = await prod.json<ErrBody>();
     expect(prodBody.error.code).toBe('common.errInternal');
     expect(JSON.stringify(prodBody)).not.toContain('secret internals');

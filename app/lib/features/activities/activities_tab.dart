@@ -43,8 +43,9 @@ class ActivityRoutePage extends ConsumerWidget {
       courseId: courseId,
       loading: const UPage(body: ULoading()),
       builder: (role) => role.isStaff
-          ? ActivityEditorPage(courseId: courseId, activityId: activityId)
-          : StudentActivityPage(courseId: courseId, activityId: activityId),
+          // Keyed: from one question's address to another's (a link, the browser's back) is a new page, not the old state.
+          ? ActivityEditorPage(key: ValueKey(activityId), courseId: courseId, activityId: activityId)
+          : StudentActivityPage(key: ValueKey(activityId), courseId: courseId, activityId: activityId),
     );
   }
 }

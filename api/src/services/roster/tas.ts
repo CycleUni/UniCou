@@ -7,6 +7,7 @@
  *    student and admin accounts are refused with tas.errNotEligible (a student account cannot hold a
  *    staff seat; admins have no course rights by design). The owner cannot invite themselves.
  *  - Already an active TA → 200 (idempotent). A removed TA is re-activated.
+ *  - At most COURSE_STAFF_MAX staff per course, teachers and pending invitations included (409 courses.errStaffLimit, SDD §22.73).
  *  - Removal flips course_members.status to `removed` (history kept) and closes the TA's live sockets.
  */
 import { and, eq, sql } from 'drizzle-orm';
@@ -21,6 +22,7 @@ import { normaliseEmail, findUserByEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { liveStub } from '../live/liveClient';
+import { assertStaffRoom, lockCourse, staffBatch, staffGuard } from './capacity';
 import { membershipOf } from './members';
 
 interface TaRow {
@@ -80,6 +82,7 @@ export async function addTa(
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
+    await assertStaffRoom(db, cid);
     const activated = new Set<string>();
     const id = await inviteId(env, email, input.display_name ?? placeholderName(email), activated);
     const t = now();
@@ -114,7 +117,9 @@ export async function addTa(
     throw new AppError('tas.errNotEligible');
   } else {
     const t = now();
-    await runBatch(db, [
+    await staffBatch(db, [
+      lockCourse(cid),
+      staffGuard(cid, user.id),
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'ta', joinedVia: 'invite', status: 'active', createdAt: t })

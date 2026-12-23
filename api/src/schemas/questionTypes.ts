@@ -118,7 +118,10 @@ export const orderingInput = z
         .max(POLICY.ORDERING_STEPS_MAX, STEP_COUNT)
         // Two cards reading the same could not be told apart, yet only one of them would be in the right place.
         .refine((v) => new Set(v.map((x) => x.text)).size === v.length, 'activities.validation.orderingDuplicate'),
-      interchangeable: z.array(z.number(BAD_GROUP).int(BAD_GROUP).min(0, BAD_GROUP), BAD_GROUP).default([]),
+      interchangeable: z
+        .array(z.number(BAD_GROUP).int(BAD_GROUP).min(0, BAD_GROUP), BAD_GROUP)
+        .max(POLICY.ORDERING_STEPS_MAX, BAD_GROUP)
+        .default([]),
       shown: z.array(z.string().max(16)).max(POLICY.ORDERING_STEPS_MAX).optional(),
     },
     STEP_COUNT,

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { POLICY } from '../lib/policy';
-import { studentNo, uuid } from './common';
+import { isoDate, studentNo, uuid } from './common';
 import { periodTable } from './periods';
-import { REGION_IDS } from '../services/courses/terms';
+import { DATE_MODES, REGION_IDS, type DateMode } from '../services/courses/terms';
 
 const title = z.string().trim().min(1, 'courses.validation.titleRequired').max(100, 'courses.validation.titleTooLong');
 /**
@@ -14,12 +14,50 @@ const semester = z.string().trim().min(1, 'courses.validation.semesterInvalid').
 const region = z.enum(REGION_IDS, { error: 'courses.validation.regionInvalid' });
 const description = z.string().max(2000, 'courses.validation.descriptionTooLong');
 
-export const createCourseBody = z.object({
-  title,
-  region: region.optional(),
-  semester: semester.optional(),
-  description: description.optional(),
-});
+/**
+ * SDD §22.71: how the course's dates are set. Absent = `term` (older Apps). `range` takes both dates (the end is the last
+ * day), `open` an optional start; the service checks them against today in the region's time zone.
+ */
+const courseDate = isoDate('courses.validation.dateInvalid').nullable().optional();
+const dates = {
+  date_mode: z.enum(DATE_MODES, { error: 'courses.validation.dateModeInvalid' }).optional(),
+  start_date: courseDate,
+  end_date: courseDate,
+};
+interface DatesBody {
+  date_mode?: DateMode | undefined;
+  semester?: string | undefined;
+  start_date?: string | null | undefined;
+  end_date?: string | null | undefined;
+}
+/** Each mode takes its own fields only. */
+function checkDateFields(b: DatesBody, ctx: z.RefinementCtx): void {
+  const mode = b.date_mode ?? 'term';
+  const issue = (field: string, message: string) => {
+    ctx.addIssue({ code: 'custom', message, path: [field] });
+  };
+  const start = b.start_date ?? null;
+  const end = b.end_date ?? null;
+  if (mode === 'range') {
+    if (start === null) issue('start_date', 'courses.validation.dateRequired');
+    if (end === null) issue('end_date', 'courses.validation.dateRequired');
+    if (start !== null && end !== null && end < start) issue('end_date', 'courses.validation.dateOrder');
+  } else {
+    if (mode === 'term' && start !== null) issue('start_date', 'courses.validation.dateNotForMode');
+    if (end !== null) issue('end_date', 'courses.validation.dateNotForMode');
+  }
+  if (mode !== 'term' && b.semester !== undefined) issue('semester', 'courses.validation.dateNotForMode');
+}
+
+export const createCourseBody = z
+  .object({
+    title,
+    region: region.optional(),
+    semester: semester.optional(),
+    ...dates,
+    description: description.optional(),
+  })
+  .superRefine(checkDateFields);
 
 export const updateCourseBody = z
   .object({
@@ -27,6 +65,8 @@ export const updateCourseBody = z
     title: title.optional(),
     region: region.optional(),
     semester: semester.optional(),
+    /** SDD §22.71: `date_mode` comes with every change of the dates, and with all of that mode's dates. */
+    ...dates,
     description: description.nullable().optional(),
     /** T-CRS-06 */
     visible_to_students: z.boolean().optional(),
@@ -38,11 +78,13 @@ export const updateCourseBody = z
       b.title !== undefined ||
       b.region !== undefined ||
       b.semester !== undefined ||
+      b.date_mode !== undefined ||
       b.description !== undefined ||
       b.visible_to_students !== undefined ||
       b.student_history_enabled !== undefined,
     { error: 'common.validation.nothingToUpdate' },
-  );
+  )
+  .superRefine(checkDateFields);
 
 export const joinBody = z.object({
   code: z
@@ -61,12 +103,15 @@ export const updateFolderBody = z
   .refine((b) => b.name !== undefined || b.sort !== undefined, { error: 'common.validation.nothingToUpdate' });
 
 /** POST /courses/{cid}/copy (SDD §22.34): the new course. An omitted description is taken from the source. */
-export const copyCourseBody = z.strictObject({
-  title,
-  region: region.optional(),
-  semester: semester.optional(),
-  description: description.optional(),
-});
+export const copyCourseBody = z
+  .strictObject({
+    title,
+    region: region.optional(),
+    semester: semester.optional(),
+    ...dates,
+    description: description.optional(),
+  })
+  .superRefine(checkDateFields);
 
 /** T-CRS-07: copy activities from another course the caller is staff of (or the same course). */
 /** T-CRS-07 (SDD §22.31): activities per copy (was 50 before pictures were copied along). */

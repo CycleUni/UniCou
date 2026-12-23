@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
+import '../ui/surfaces.dart';
 
 /// Why a list or page has nothing to show (D22). The kind decides the icon disc's color and the default
 /// icon, so the four states read differently at a glance and never share one gray inbox:
@@ -57,7 +58,7 @@ class EmptyView extends StatelessWidget {
     final c = context.appColors;
     final (disc, onDisc) = _disc(c);
     return Center(
-      child: Padding(
+      child: UFitScroll(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),

@@ -60,7 +60,7 @@ export const passkeyRoutes = new Hono<AppEnv>()
     }),
   )
   // AUTH_BACKEND=uniauth: the passkeys are kept at UniAuth (like UniBooks) and these routes proxy to it. The second step
-  // below stays refused there: a UniCou passkey must not pass the admin gate, the passkey of the CycleUni sign-in does.
+  // below stays refused there: a UniCou passkey must not pass the admin gate, only the CycleUni sign-in does.
   .post('/passkeys/register/options', requireAuth(), requireRecentSignIn(), platformRateLimit('passkey', '10/min'), noBody(), async (c) => {
     if (uniauthEnabled(c.env)) return c.json(await uniauthPasskeyRegistrationOptions(c, getAuth(c).userId));
     const user = await findUserById(c.env, getAuth(c).userId);

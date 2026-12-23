@@ -37,12 +37,12 @@ class Harness {
 }
 
 void main() {
-  test('backoff ceiling doubles from 0.5 s to a 30 s cap, with full jitter', () {
+  test('backoff ceiling doubles from 2 s to a 30 s cap, with full jitter', () {
     final r = Random(7);
     for (var attempt = 1; attempt <= 10; attempt++) {
-      final ceiling = min(30000, 500 * pow(2, attempt - 1));
+      final ceiling = min(30000, 2000 * pow(2, attempt - 1));
       final ms = backoffDelay(attempt, r).inMilliseconds;
-      expect(ms, inInclusiveRange(250, ceiling));
+      expect(ms, inInclusiveRange(1000, ceiling));
     }
     final spread = {for (var i = 0; i < 50; i++) backoffDelay(6, r).inMilliseconds};
     expect(spread.length, greaterThan(10), reason: 'full jitter spreads over the whole range');
@@ -326,6 +326,20 @@ void main() {
       t.flushMicrotasks();
       expect(h.socket.status.value, LiveStatus.reconnecting);
       h.ticketError = null;
+      t.elapse(const Duration(seconds: 2));
+      expect(h.connector.connections, hasLength(1));
+    });
+  });
+
+  test('a throttled ticket request waits as long as the server asks', () {
+    fakeAsync((t) {
+      final h = Harness(
+        ticketError: const AppError(code: 'common.errTooManyRequests', status: 429, retryAfter: Duration(seconds: 12)),
+      )..socket.start();
+      t.flushMicrotasks();
+      h.ticketError = null;
+      t.elapse(const Duration(seconds: 11));
+      expect(h.connector.connections, isEmpty);
       t.elapse(const Duration(seconds: 1));
       expect(h.connector.connections, hasLength(1));
     });
@@ -350,6 +364,7 @@ void main() {
       h.connector.last.open();
       t.flushMicrotasks();
       h.socket.setView('projector');
+      h.socket.setView('projector'); // known already: not sent again
       h.connector.last.push('resync');
       t.flushMicrotasks();
       expect(h.connector.last.sentTypes, ['hello', 'view', 'hello']);

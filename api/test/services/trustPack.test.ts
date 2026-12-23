@@ -30,7 +30,7 @@ const enabled = (e: Env) =>
 describe('review pack', () => {
   it('lists only what this deployment turns on', () => {
     // Cloudflare hosts everything; the Web App always loads Google's sign-in script.
-    expect(enabled(withVars({}))).toEqual(['Cloudflare', 'Google Identity Services 腳本']);
+    expect(enabled(withVars({}))).toEqual(['Cloudflare', 'Neon', 'Google Identity Services 腳本']);
     const on = enabled(
       withVars({
         AUTH_BACKEND: 'uniauth',
@@ -44,6 +44,21 @@ describe('review pack', () => {
       }),
     );
     expect(on).toHaveLength(processors(withVars({})).length);
+  });
+
+  it('describes the storage and deletion this version has (SDD §22.76)', () => {
+    for (const locale of ['zh-TW', 'en'] as const) {
+      const html = renderReviewPack(withVars({}), 0, locale);
+      expect(html).not.toMatch(/\bD1\b|Time Travel|軟刪除|soft delete/);
+      expect(html).toContain('Neon');
+      const text = retentionRows(locale)
+        .map((r) => r.retention)
+        .join('\n');
+      expect(text).toContain(String(POLICY.HW_FILE_RETENTION_DAYS));
+    }
+    // Passwords are UniAuth's when it is on.
+    expect(renderReviewPack(withVars({ AUTH_BACKEND: 'uniauth' }), 0)).not.toContain('PBKDF2');
+    expect(renderReviewPack(withVars({}), 0)).toContain('PBKDF2');
   });
 
   it('names every third-party host the server code calls', () => {

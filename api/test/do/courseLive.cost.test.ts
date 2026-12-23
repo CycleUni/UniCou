@@ -163,15 +163,81 @@ describe('CourseLive storage cost paths', () => {
       store.init();
       store.insertUnit(unit({ unit_id: 'act-1', kind: 'activity' }));
       store.insertUnit(unit({ unit_id: 'sheet-1', kind: 'attendance' }));
-      store.extendIdle('act-1', 2_000);
-      expect(store.unit('act-1')?.hard_close_at).toBe(2_000);
-      store.extendIdle('act-1', 1_500);
-      expect(store.unit('act-1')?.hard_close_at).toBe(2_000);
+      store.extendIdle('act-1', 100_000);
+      expect(store.unit('act-1')?.hard_close_at).toBe(100_000);
+      store.extendIdle('act-1', 90_000);
+      expect(store.unit('act-1')?.hard_close_at).toBe(100_000);
+      // Less than a minute later: not worth a row.
+      store.extendIdle('act-1', 159_999);
+      expect(store.unit('act-1')?.hard_close_at).toBe(100_000);
+      store.extendIdle('act-1', 160_000);
+      expect(store.unit('act-1')?.hard_close_at).toBe(160_000);
       store.patchUnit('act-1', { phase: 'closing' });
-      store.extendIdle('act-1', 3_000);
-      expect(store.unit('act-1')?.hard_close_at).toBe(2_000);
-      store.extendIdle('sheet-1', 3_000);
+      store.extendIdle('act-1', 900_000);
+      expect(store.unit('act-1')?.hard_close_at).toBe(160_000);
+      store.extendIdle('sheet-1', 900_000);
       expect(store.unit('sheet-1')?.hard_close_at).toBe(1_000);
+    });
+  });
+
+  it('one person costs one row a table, and one more when the unit is purged', async () => {
+    const lc = await liveCourse(0);
+    await runInDurableObject(lc.stub, (_i, state) => {
+      const written = (sql: string, ...args: SqlStorageValue[]) => state.storage.sql.exec(sql, ...args).rowsWritten;
+      const values = (r: object) => Object.values(r) as SqlStorageValue[];
+      const insert = (table: string, r: object) =>
+        written(
+          `INSERT INTO ${table} (${Object.keys(r).join(', ')}) VALUES (${Object.keys(r)
+            .map(() => '?')
+            .join(', ')})`,
+          ...values(r),
+        );
+      const idem = { user_id: 'u1', key: 'k', unit_id: 'act-1', hash: 'h', response_json: '{}', expires_at: 1 };
+      const sub = { activity_id: 'act-1', run_no: 1, respondent_key: 'u:u1', id: 's', lseq: 1, user_id: 'u1', status: 'submitted', rev: 1 };
+      expect({
+        checkin: insert('live_checkins', checkin({ user_id: 'u1' })),
+        submission: insert('live_submissions', sub),
+        answer: insert('live_answers', answer({ item_id: 'i1', respondent_key: 'u:u1' })),
+        idem: insert('idem', idem),
+        meta: insert('meta', { k: 'x', v: '1' }),
+      }).toEqual({ checkin: 1, submission: 1, answer: 1, idem: 1, meta: 1 });
+      const purge = (table: string) => written(`DELETE FROM ${table} WHERE activity_id = 'act-1'`);
+      expect([purge('live_answers'), purge('live_submissions')]).toEqual([1, 1]);
+    });
+  });
+
+  it('converts the rowid tables of an object older code made, rows and added columns included', async () => {
+    const lc = await liveCourse(0);
+    await runInDurableObject(lc.stub, (_i, state) => {
+      const { sql } = state.storage;
+      sql.exec(`DROP TABLE live_answers`);
+      sql.exec(`CREATE TABLE live_answers (item_id TEXT NOT NULL, run_no INTEGER NOT NULL, respondent_key TEXT NOT NULL, activity_id TEXT NOT NULL,
+        id TEXT NOT NULL, submission_id TEXT NOT NULL, lseq INTEGER NOT NULL, user_id TEXT NOT NULL, group_id TEXT, answer_json TEXT NOT NULL,
+        is_correct INTEGER, submitted_at INTEGER NOT NULL, rev INTEGER NOT NULL, score REAL, PRIMARY KEY (item_id, run_no, respondent_key))`);
+      sql.exec(`CREATE INDEX ix_la_lseq ON live_answers (activity_id, lseq)`);
+      sql.exec(`CREATE INDEX ix_la_sub ON live_answers (activity_id, submitted_at, id)`);
+      const store = new Store(sql);
+      const before = [
+        answer({ item_id: 'i1', respondent_key: 'u:u1', score: 2.5 }),
+        answer({ item_id: 'i1', respondent_key: 'u:u2', lseq: 2 }),
+      ];
+      for (const r of before)
+        sql.exec(
+          `INSERT INTO live_answers (${Object.keys(r).join(', ')}) VALUES (${Object.keys(r)
+            .map(() => '?')
+            .join(', ')})`,
+          ...(Object.values(r) as SqlStorageValue[]),
+        );
+      store.setMeta('kept', 'yes');
+      store.init();
+      const made = sql.exec<{ sql: string }>(`SELECT sql FROM sqlite_master WHERE name = 'live_answers'`).one().sql;
+      expect(made).toContain('WITHOUT ROWID');
+      expect(sql.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%_rowid' OR name LIKE 'ix_la_%'`).toArray()).toEqual([]);
+      expect(store.answers('act-1', 1)).toEqual([before[0], { ...before[1], score: null }]);
+      expect(store.meta('kept')).toBe('yes');
+      // Running it again changes nothing.
+      store.init();
+      expect(store.answers('act-1', 1)).toHaveLength(2);
     });
   });
 });

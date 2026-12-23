@@ -24,8 +24,8 @@ import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
 import { applySchoolIdentity } from './schoolIdentity';
 import { assertEmailVerified, mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
+import { recordSecondFactor, secondFactorOf } from './passkeys';
 import { passkeyResult } from './uniauthPasskeys';
-import { recordSecondFactor, secondFactorVerifiedAt } from './passkeys';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -385,6 +385,8 @@ export async function startProviderSession(
     details: { client: how.client, method: how.provider },
     ...meta,
   });
+  // Not a password: counts as two-step verification when the admin API requires it (middleware/secondFactor.ts).
+  await recordSecondFactor(env, session, { at: now(), method: 'sign_in' });
   return { session, user, created: how.created };
 }
 
@@ -482,7 +484,7 @@ export async function rebindIdentity(
     const mirrored = await mirrorUser(env, au.user);
     await syncConsent(env, mirrored.id, au.consentsRequired);
     const applied = await applySchoolIdentity(env, mirrored, au.ctx);
-    const { session, user } = await startUniauthSession(env, applied, au.user, 'rebind', input, meta);
+    const { session, user } = await startUniauthSession(env, applied, au.user, 'rebind', input, meta, false, provenAt(au.ctx));
     return { session, user };
   }
   let claims: RebindClaims & { sub: string };
@@ -545,6 +547,8 @@ export async function rebindIdentity(
     details: { client: input.client, method: provider },
     ...meta,
   });
+  // Proven with the password, it is a password sign-in; the new identity counts from its next sign-in on.
+  if (input.proof.provider !== 'sso') await recordSecondFactor(env, session, { at: now(), method: 'sign_in' });
   return { session, user: fresh };
 }
 
@@ -600,6 +604,34 @@ function uniauthProof(p: ReauthInput) {
     : { type: p.provider, credential: p.credential, ...(p.nonce === undefined ? {} : { nonce: p.nonce }) };
 }
 
+/** A new sign-in on CycleUni's own page (`account_center`): its one-time code, redeemed with PKCE. */
+export interface AccountCenterProof {
+  provider: 'account_center';
+  code: string;
+  code_verifier: string;
+  redirect_uri: string;
+}
+
+/**
+ * The code of a fresh sign-in on CycleUni's page proves the account when it is this one's. Nothing is written for another
+ * account. UniAuth's word on when it was signed in is checked here: the browser chooses what it asks UniAuth for.
+ */
+async function proveWithUniauthCode(env: Env, user: UserRow, input: AccountCenterProof, guard: { fail: () => Promise<unknown> }) {
+  const { user: au, ctx } = unwrapAuth(
+    await callAuth(
+      () => env.UNICOU_AUTH.exchangeCode({ code: input.code, codeVerifier: input.code_verifier, redirectUri: input.redirect_uri }),
+      { name: 'exchangeCode' },
+    ),
+  );
+  if (au.id !== user.id) {
+    await guard.fail();
+    throw new AppError('auth.errReauthWrongAccount');
+  }
+  assertEmailVerified(au);
+  if (ctx === undefined || now() - ctx.authTime > POLICY.REAUTH_CODE_MAX_AGE) throw new AppError('auth.errSignInCodeInvalid');
+  return { tokenVersion: au.tokenVersion, proven: provenAt(ctx) };
+}
+
 /**
  * POST /auth/reauth: prove again, with any of this account's sign-in methods, that it is its owner. The session in
  * use is replaced by a new one whose auth_time is now, so actions behind requireRecentSignIn work for a while.
@@ -608,7 +640,7 @@ function uniauthProof(p: ReauthInput) {
 export async function reauthenticate(
   env: Env,
   auth: { userId: string; familyId: string },
-  input: ReauthInput,
+  input: ReauthInput | AccountCenterProof,
   meta: RequestMeta,
 ): Promise<SessionResult> {
   const guard = outcomeGuard(env, 'reauth-fail', POLICY.REAUTH_FAIL_LIMIT, auth.userId);
@@ -617,16 +649,25 @@ export async function reauthenticate(
   if (user === null) throw new AppError('common.errUnauthorized');
   assertUsable(user);
   let authTokenVersion: number | undefined;
-  if (uniauthEnabled(env)) authTokenVersion = await proveWithUniauth(env, user, input, guard);
+  // When something other than a password proved it. CycleUni's page also takes a password, so there UniAuth says.
+  let proven = input.provider === 'google' || input.provider === 'apple' ? now() : undefined;
+  if (input.provider === 'account_center') {
+    if (!uniauthEnabled(env)) throw new AppError('auth.errSignInCodeInvalid');
+    ({ tokenVersion: authTokenVersion, proven } = await proveWithUniauthCode(env, user, input, guard));
+  } else if (uniauthEnabled(env)) authTokenVersion = await proveWithUniauth(env, user, input, guard);
   else await proveAccountOwner(env, user, input, guard);
   const kind = (await familyClientKind(env, auth.familyId)) ?? 'native';
   const db = createDb(env.UNICOU_DB);
   const session = await issueSession(env, user.id, user.token_version, kind, {
     ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
   });
-  // UniAuth mode: the session was opened with something other than a password; the new session keeps that.
-  const passkeyAt = authTokenVersion === undefined ? null : await secondFactorVerifiedAt(env, auth.familyId, user.id);
-  if (passkeyAt !== null) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, passkeyAt);
+  // Anything but a password proves the session anew. After a password it keeps what it was opened with, at its old time; a local
+  // passkey step is not kept (it is asked again in the new session).
+  if (proven !== undefined) await recordSecondFactor(env, session, { at: proven, method: 'sign_in' });
+  else {
+    const before = await secondFactorOf(env, auth.familyId, user.id);
+    if (before !== null && (uniauthEnabled(env) || before.method === 'sign_in')) await recordSecondFactor(env, session, before);
+  }
   await runBatch(db, [
     revokeFamilyUpdate(db, auth.familyId),
     auditInsert(db, {
@@ -666,6 +707,15 @@ export async function redeemUniauthCode(env: Env, input: { code: string; codeVer
   return { res, user: await applySchoolIdentity(env, mirrored, res.ctx), created: !existed };
 }
 
+/**
+ * When a sign-in through UniAuth was proven with something other than a password (passkey, Google, Apple, school), else
+ * undefined. UniAuth names the methods in `amr` and gives the session's sign-in time, never later than the method itself,
+ * so this lapses early, never late.
+ */
+export const provenAt = (ctx: UniAuthExchange['ctx']): number | undefined =>
+  ctx?.passkeyAt ?? (ctx?.amr.some((m) => m !== 'pwd') ? ctx.authTime : undefined);
+
+/** [proven]: see provenAt; what the admin API may ask for (middleware/secondFactor.ts). */
 export async function startUniauthSession(
   env: Env,
   user: UserRow,
@@ -674,7 +724,7 @@ export async function startUniauthSession(
   input: { client: ClientKind; deviceLabel?: string | undefined },
   meta: RequestMeta,
   created = false,
-  ctx?: UniAuthExchange['ctx'],
+  proven?: number,
 ): Promise<SessionResult & { created: boolean }> {
   assertUsable(user); // bans and local deactivation stay UniCou's
   const session = await issueSession(env, user.id, user.token_version, input.client, {
@@ -689,10 +739,7 @@ export async function startUniauthSession(
     details: { client: input.client, method, via: 'uniauth' },
     ...meta,
   });
-  // What the admin API may ask for (middleware/secondFactor.ts): a sign-in with anything but a password alone. UniAuth names the
-  // methods in `amr` and gives the session's sign-in time, never later than the method itself, so this lapses early, never late.
-  const provenAt = ctx?.passkeyAt ?? (ctx?.amr.some((m) => m !== 'pwd') ? ctx.authTime : undefined);
-  if (provenAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, provenAt);
+  if (proven !== undefined) await recordSecondFactor(env, session, { at: proven, method: 'sign_in' });
   return { session, user, created };
 }
 
@@ -728,7 +775,7 @@ async function uniauthIdToken(
   const mirrored = await mirrorUser(env, res.user);
   await syncConsent(env, mirrored.id, res.consentsRequired);
   const user = await applySchoolIdentity(env, mirrored, res.ctx);
-  return startUniauthSession(env, user, res.user, provider, input, meta, !existed, res.ctx);
+  return startUniauthSession(env, user, res.user, provider, input, meta, !existed, provenAt(res.ctx));
 }
 
 /**
@@ -773,7 +820,7 @@ export async function passkeySignIn(
   const mirrored = await mirrorUser(env, res.user);
   await syncConsent(env, mirrored.id, res.consentsRequired);
   const user = await applySchoolIdentity(env, mirrored, res.ctx);
-  return startUniauthSession(env, user, res.user, 'passkey', input, meta, !existed, res.ctx);
+  return startUniauthSession(env, user, res.user, 'passkey', input, meta, !existed, provenAt(res.ctx));
 }
 
 /**
@@ -786,5 +833,5 @@ export async function uniauthCodeSignIn(
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
   const { res, user, created } = await redeemUniauthCode(env, input);
-  return startUniauthSession(env, user, res.user, 'account_center', input, meta, created, res.ctx);
+  return startUniauthSession(env, user, res.user, 'account_center', input, meta, created, provenAt(res.ctx));
 }

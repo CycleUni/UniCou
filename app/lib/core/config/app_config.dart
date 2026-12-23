@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../time/region_terms.dart';
 import 'env.dart';
 
 /// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once before `runApp`.
@@ -16,6 +17,9 @@ class AppConfig {
     this.joinCodeLength = 6,
     this.rosterMax = 1000,
     this.assignmentAttachMax = 20,
+    this.courseIdleDays = 365,
+    this.courseRangeMaxDays = 1096,
+    this.terms = const [],
     this.attOnTimeMinDefault = 3,
     this.attLateMinDefault = 5,
     this.attWindowMaxMin = 180,
@@ -58,6 +62,12 @@ class AppConfig {
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 1000),
       assignmentAttachMax: policyInt('ASSIGNMENT_ATTACH_MAX', 20),
+      courseIdleDays: policyInt('COURSE_IDLE_DAYS', 0),
+      courseRangeMaxDays: policyInt('COURSE_RANGE_MAX_DAYS', 1096),
+      terms: [
+        if (j['terms'] is List)
+          for (final r in j['terms'] as List) RegionTerms.fromJson(Map<String, dynamic>.from(r as Map)),
+      ],
       attOnTimeMinDefault: policyInt('ATT_ON_TIME_MIN_DEFAULT', 3),
       attLateMinDefault: policyInt('ATT_LATE_MIN_DEFAULT', 5),
       attWindowMaxMin: policyInt('ATT_WINDOW_MAX_MIN', 180),
@@ -109,6 +119,14 @@ class AppConfig {
 
   /// Brief attachments of one assignment (SDD §22.62).
   final int assignmentAttachMax;
+
+  /// SDD §22.71: days without activity before a course with no end is archived (0: the server only knows terms), and how
+  /// far from today, and how long, dates picked by hand may be.
+  final int courseIdleDays;
+  final int courseRangeMaxDays;
+
+  /// SDD §22.75: every region's current and next term when the config was read; empty from an older server.
+  final List<RegionTerms> terms;
 
   /// D-09 time window defaults and the GPS radius range (D-03), from the backend policy.
   final int attOnTimeMinDefault;

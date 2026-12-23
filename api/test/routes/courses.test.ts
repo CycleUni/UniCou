@@ -273,7 +273,7 @@ describe('GET /courses/{cid} cache contents', () => {
     await addMember(course.id, s, 'student', 1);
     const get = async (u: { id: string }) =>
       (await call('GET', `/courses/${course.id}`, { headers: await bearer(u) })).json<Record<string, unknown>>();
-    const staffOnly = ['join_code', 'join_code_enabled', 'rev', 'updated_at', 'student_count'];
+    const staffOnly = ['join_code', 'join_code_enabled', 'rev', 'updated_at', 'student_count', 'school_managed'];
     // The student read populates the shared entry; the staff read then hits it.
     const studentBody = await get(s);
     for (const k of staffOnly) expect(studentBody).not.toHaveProperty(k);
@@ -284,14 +284,14 @@ describe('GET /courses/{cid} cache contents', () => {
     // The entry itself: no staff-only field, and none of the fields no JSON carries.
     const env = testEnv();
     const ns = courseNs(course.id);
-    const key = `detail7:${await schoolPeriodsRev(env)}`;
+    const key = `detail8:${await schoolPeriodsRev(env)}`;
     const entry = new Request(
       `${INTERNAL_CACHE_ORIGIN}/rt/${encodeURIComponent(ns)}/${await getVersion(env, ns)}/${encodeURIComponent(key)}`,
     );
     const hit = await caches.default.match(entry);
     if (hit === undefined) throw new Error('course detail cache entry missing');
     const cachedRow = (JSON.parse(await hit.text()) as { row: Record<string, unknown> }).row;
-    for (const k of [...staffOnly, 'owner_id', 'periods_json', 'school_periods_json']) expect(cachedRow).not.toHaveProperty(k);
+    for (const k of [...staffOnly, 'owner_id', 'school_id', 'periods_json', 'school_periods_json']) expect(cachedRow).not.toHaveProperty(k);
     expect(Object.values(cachedRow)).not.toContain(course.join_code);
     // Disabling the code is reflected for staff at once (read live, not from the cache).
     expect((await call('DELETE', `/courses/${course.id}/join-code`, { headers: await bearer(t) })).status).toBe(204);

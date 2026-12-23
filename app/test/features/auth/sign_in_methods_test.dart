@@ -14,7 +14,7 @@ void main() {
       location: '/login',
       config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', googleClientId: 'cid.apps.googleusercontent.com'),
     );
-    expect(find.byKey(const ValueKey('fake-google')), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('sso-open')));
     await tester.pumpAndSettle();

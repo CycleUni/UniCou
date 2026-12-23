@@ -1,37 +1,53 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import 'learning_repository.dart';
 import 'student_rounds.dart';
 
 /// How often each confidence level turned out right, over the whole course (staff).
-Future<void> showCourseCalibration(BuildContext context, WidgetRef ref, String courseId) =>
-    _show(context, AppLocalizations.of(context).learnClassTitle, ref.read(learningRepositoryProvider).course(courseId), mine: false);
+Future<void> showCourseCalibration(BuildContext context, WidgetRef ref, String courseId) {
+  final repo = ref.read(learningRepositoryProvider);
+  return _show(context, AppLocalizations.of(context).learnClassTitle, () => repo.course(courseId), mine: false);
+}
 
 /// The student's own, with what to look at again.
-Future<void> showMyCalibration(BuildContext context, WidgetRef ref, String courseId) =>
-    _show(context, AppLocalizations.of(context).learnMine, ref.read(learningRepositoryProvider).mine(courseId), mine: true);
+Future<void> showMyCalibration(BuildContext context, WidgetRef ref, String courseId) {
+  final repo = ref.read(learningRepositoryProvider);
+  return _show(context, AppLocalizations.of(context).learnMine, () => repo.mine(courseId), mine: true);
+}
 
-Future<void> _show(BuildContext context, String title, Future<Calibration> load, {required bool mine}) => showUDialog<void>(
-  context: context,
-  builder: (context) => UDialog(
-    title: Text(title),
-    scrollable: true,
-    content: FutureBuilder<Calibration>(
-      future: load,
-      builder: (context, s) {
-        if (s.hasError) return Text(ErrorCodeMapper.describe(context, s.error!));
-        final data = s.data;
-        return data == null ? const ULoading() : CalibrationView(data: data, mine: mine);
-      },
+Future<void> _show(BuildContext context, String title, Future<Calibration> Function() read, {required bool mine}) {
+  var load = read();
+  return showUDialog<void>(
+    context: context,
+    builder: (context) => UDialog(
+      title: Text(title),
+      scrollable: true,
+      content: StatefulBuilder(
+        builder: (context, setState) => FutureBuilder<Calibration>(
+          future: load,
+          builder: (context, s) {
+            if (s.connectionState != ConnectionState.done) return const ULoading();
+            if (s.hasError) {
+              return ErrorBanner(
+                error: s.error,
+                onRetry: () => setState(() {
+                  load = read();
+                }),
+              );
+            }
+            return CalibrationView(data: s.requireData, mine: mine);
+          },
+        ),
+      ),
+      actions: [UButton.secondary(onPressed: () => Navigator.of(context).pop(), label: Text(AppLocalizations.of(context).liveDone))],
     ),
-    actions: [UButton.secondary(onPressed: () => Navigator.of(context).pop(), label: Text(AppLocalizations.of(context).liveDone))],
-  ),
-);
+  );
+}
 
 class CalibrationView extends StatelessWidget {
   const CalibrationView({super.key, required this.data, required this.mine});

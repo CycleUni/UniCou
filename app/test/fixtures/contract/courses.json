@@ -40,7 +40,8 @@
       "is_sample": true,
       "starts_at": 1750000000001,
       "ends_at": 1760000000002,
-      "region": "tw"
+      "region": "tw",
+      "date_mode": "range"
     }
   ]
 }

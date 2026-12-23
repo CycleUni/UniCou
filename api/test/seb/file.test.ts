@@ -13,7 +13,7 @@ const SAMPLE = parsePlist(
 
 const enc = new TextEncoder();
 const pipe = async (b: Uint8Array, s: CompressionStream | DecompressionStream) =>
-  new Uint8Array(await new Response(new Blob([b as unknown as ArrayBuffer]).stream().pipeThrough(s)).arrayBuffer());
+  new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(s)).arrayBuffer());
 
 /** PBKDF2-HMAC-SHA1, 10 000 rounds, 32 bytes: what SEB for Windows (Rfc2898DeriveBytes) and RNCryptor use. */
 async function derive(password: string, salt: Uint8Array): Promise<ArrayBuffer> {

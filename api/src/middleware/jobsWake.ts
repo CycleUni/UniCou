@@ -8,7 +8,7 @@
  */
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { wakeJobsLater } from '../lib/jobAlarm';
+import { wakeHourlyLater, wakeJobsLater } from '../lib/jobAlarm';
 
 /** [method, path under API_PREFIX], as the routes register them. */
 export const JOB_WAKE_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DELETE', string])[] = [
@@ -25,8 +25,23 @@ export const JOB_WAKE_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DE
   ['POST', '/courses/:cid/archive'],
 ];
 
+/** Writes that can make work for the hourly jobs (jobs/hourly.ts): deadlines and who is in class, study reminders, roster syncs. */
+export const HOURLY_WORK_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DELETE', string])[] = [
+  ['POST', '/courses/:cid/assignments'],
+  ['PATCH', '/assignments/:hid'],
+  ['POST', '/courses/join'],
+  ['PUT', '/me/study-reminder'],
+  ['PATCH', '/me'],
+  ['PUT', '/admin/schools/:schoolId/roster-source'],
+];
+
+export const hourlyWork = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  await next();
+  if (c.res.status < 400) wakeHourlyLater(c.env);
+};
+
 export const jobsWake = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await next();
-  // Off the response path (waitUntil inside wakeJobsLater); a lost wake is reconciled hourly.
+  // Off the response path (waitUntil inside wakeJobsLater); a wake that failed is noted in KV and reconciled at the next hour (lib/jobAlarm.ts).
   if (c.res.status < 400) wakeJobsLater(c.env);
 };

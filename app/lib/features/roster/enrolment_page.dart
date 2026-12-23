@@ -7,6 +7,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/error_view.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -109,7 +110,14 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
       body: d == null
           ? (_loadError == null
                 ? const ULoading()
-                : Padding(padding: const EdgeInsets.all(16), child: Text(ErrorCodeMapper.describe(context, _loadError!))))
+                : ErrorView(
+                    error: _loadError!,
+                    describe: ErrorCodeMapper.describe,
+                    onRetry: () {
+                      setState(() => _loadError = null);
+                      _load();
+                    },
+                  ))
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),

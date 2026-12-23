@@ -129,6 +129,8 @@ export const slideFileRoutes = new Hono<AppEnv>().get(
   async (c) => {
     const p = c.req.valid('param');
     const viewer = await presentedViewer(c.env.SECRET_KEY, presentedAccessToken(c));
-    return servePage(c.env, p.deckId, p.page, c.req.valid('query').t, viewer);
+    return servePage(c.env, p.deckId, p.page, c.req.valid('query').t, viewer, (job) => {
+      c.executionCtx.waitUntil(job);
+    });
   },
 );

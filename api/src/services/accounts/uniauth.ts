@@ -35,6 +35,10 @@ const ALIASES: Record<string, ErrorCode> = {
   'auth.errAccountRestricted': 'auth.errAccountDisabled',
   // A Google / Apple token whose address the provider has not confirmed.
   'auth.errEmailUnverified': 'auth.errEmailNotVerified',
+  // CycleUni staff with Google, Apple or a school linked: a password alone is refused there.
+  'auth.errStaffPasswordSignIn': 'auth.errSecondFactorRequired',
+  // ... and they keep one way in that is not a password.
+  'auth.errStaffPasskeyRequired': 'auth.errPasskeyLast',
 };
 
 /** The data of a successful RPC, or the AppError for its error code (unknown codes: 503 unavailable). */

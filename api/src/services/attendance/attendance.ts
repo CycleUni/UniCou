@@ -20,6 +20,7 @@ import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -29,74 +30,10 @@ import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
 import { bumpStatsRev } from '../roster/members';
+import { attendanceStmt, toRow, type AttendanceRow } from './row';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 const SETTLING = ['closing', 'flushing', 'flush_failed'];
-
-export interface AttendanceRow {
-  id: string;
-  course_id: string;
-  class_session_id: string | null;
-  title: string;
-  mode: 'manual' | 'quick' | 'gps';
-  status: 'scheduled' | 'open' | 'closing' | 'flushing' | 'flush_failed' | 'closed' | 'cancelled';
-  on_time_min: number;
-  late_min: number;
-  record_late: number;
-  code_required: number;
-  center_lat: number | null;
-  center_lng: number | null;
-  center_accuracy_m: number | null;
-  radius_m: number;
-  scheduled_open_at: number | null;
-  opened_at: number | null;
-  closes_at: number | null;
-  closed_at: number | null;
-  close_reason: string | null;
-  status_changed_at: number;
-  flushed_at: number | null;
-  record_count: number;
-  schedule_id: string | null;
-  coords_purged_at: number | null;
-  show_on_home: number;
-  rev: number;
-  created_by: string;
-  created_at: number;
-}
-
-/** A drizzle attendance_sessions row in the original snake_case, 0/1 shape. */
-function toRow(r: typeof attendanceSessions.$inferSelect): AttendanceRow {
-  return {
-    id: r.id,
-    course_id: r.courseId,
-    class_session_id: r.classSessionId,
-    title: r.title,
-    mode: r.mode,
-    status: r.status,
-    on_time_min: r.onTimeMin,
-    late_min: r.lateMin,
-    record_late: r.recordLate ? 1 : 0,
-    code_required: r.codeRequired ? 1 : 0,
-    center_lat: r.centerLat,
-    center_lng: r.centerLng,
-    center_accuracy_m: r.centerAccuracyM,
-    radius_m: r.radiusM,
-    scheduled_open_at: r.scheduledOpenAt,
-    opened_at: r.openedAt,
-    closes_at: r.closesAt,
-    closed_at: r.closedAt,
-    close_reason: r.closeReason,
-    status_changed_at: r.statusChangedAt,
-    flushed_at: r.flushedAt,
-    record_count: r.recordCount,
-    schedule_id: r.scheduleId,
-    coords_purged_at: r.coordsPurgedAt,
-    show_on_home: r.showOnHome ? 1 : 0,
-    rev: r.rev,
-    created_by: r.createdBy,
-    created_at: r.createdAt,
-  };
-}
 
 const activeStudents = (courseId: string) =>
   and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
@@ -173,16 +110,8 @@ export function openSheets(db: Database, courseIds: readonly string[], staffCour
 }
 
 export async function getAttendance(env: Env, id: string): Promise<AttendanceRow | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select()
-    .from(attendanceSessions)
-    .where(and(eq(attendanceSessions.id, id), isNull(attendanceSessions.deletedAt)))
-    .limit(1);
+  const [r] = await attendanceStmt(createDb(env.UNICOU_DB), id);
   return r ? toRow(r) : null;
-}
-
-export async function attendanceCourseId(env: Env, id: string): Promise<string | null> {
-  return (await getAttendance(env, id))?.course_id ?? null;
 }
 
 async function mustGet(env: Env, id: string): Promise<AttendanceRow> {
@@ -289,7 +218,7 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
     flushedAt: manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
     showOnHome: input.show_on_home,
     createdBy: actorId,
-    createdAt: t,
+    createdAt: capped('attendance_sessions', t, courseId),
   });
   // Whole class starts as absent, rev 0 (SDD §10.3.8).
   const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));

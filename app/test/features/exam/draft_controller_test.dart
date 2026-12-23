@@ -129,6 +129,9 @@ void main() {
     await tester.pump(const Duration(seconds: 24)); // failed: tried again, with a newer seq
     expect(sent.last, ('one', 5001));
     fail = false;
+    // Failed twice in a row: one interval is left out.
+    await tester.pump(const Duration(seconds: 24));
+    expect(sent.last, ('one', 5001));
     await tester.pump(const Duration(seconds: 24));
     expect(sent.last, ('one', 5002));
     final count = sent.length;
@@ -152,6 +155,21 @@ void main() {
     c.didChangeAppLifecycleState(AppLifecycleState.paused); // backgrounding forces an immediate upload
     await tester.pump();
     expect(sent.last, ('four', 11000));
+    c.dispose();
+  });
+
+  testWidgets('failed uploads come less and less often, never closer than the interval, and do not end', (tester) async {
+    var tries = 0;
+    final c = make(_Store(), upload: (d, seq) async => throw StateError('${tries++}'));
+    c.startUpload();
+    c.changed();
+    final at = <int>[];
+    for (var tick = 1; tick <= 25; tick++) {
+      final before = tries;
+      await tester.pump(c.uploadEvery);
+      if (tries > before) at.add(tick);
+    }
+    expect(at, [1, 2, 4, 7, 11, 16, 21]);
     c.dispose();
   });
 

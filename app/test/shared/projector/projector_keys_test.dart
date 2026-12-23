@@ -40,7 +40,7 @@ void main() {
     );
 
     /// The shell is the second route, so Esc has something to pop back to.
-    Future<void> open(WidgetTester tester, Widget child) async {
+    Future<void> open(WidgetTester tester, Widget child, {Size size = const Size(1280, 720)}) async {
       await pumpApp(
         tester,
         Builder(
@@ -50,7 +50,7 @@ void main() {
             label: const Text('open'),
           ),
         ),
-        size: const Size(1280, 720),
+        size: size,
         overrides: [projectorPlatformProvider.overrideWithValue(FakePlatform())],
       );
       await tester.tap(find.byKey(const ValueKey('open')));
@@ -166,6 +166,15 @@ void main() {
       await tester.pump(ProjectorShell.hintDuration + const Duration(milliseconds: 100));
       expect(find.byKey(const ValueKey('projector-hint')), findsNothing);
       expect(tester.getRect(find.byKey(const ValueKey('projector-close'))), before, reason: 'the hint is an overlay');
+    });
+
+    testWidgets('on a phone the hint is below the page, never over it', (tester) async {
+      await open(tester, page(), size: const Size(360, 740));
+      final child = tester.widget<ProjectorShell>(find.byType(ProjectorShell)).child;
+      expect(
+        tester.getRect(find.byWidget(child)).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('projector-hint'))).top),
+      );
     });
 
     testWidgets('a used key dismisses the hint early', (tester) async {

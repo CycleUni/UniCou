@@ -10,10 +10,11 @@
  * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, folders, itemOptions, type Database, runBatch, type Statement } from '../../db';
+import { activities, activityItems, courses, createDb, folders, itemOptions, type Database, runBatch, type Statement } from '../../db';
 import { inList, jsonCol, jsonIndex, jsonLookup, jsonRows } from '../../lib/sql';
 import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
@@ -58,7 +59,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): State
         sql`SELECT ${jsonCol('m', 'n')}, ${c.targetCid}, ${jsonCol('m', 'f')}, a.kind, a.title,
                    CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${c.t}, NULL, NULL, NULL, NULL,
-                   1, CASE WHEN a.kind = 'quick' THEN NULL ELSE a.settings_json END, 0, ${c.actorId}, ${c.t}, ${c.t}, NULL, 0, NULL,
+                   1, CASE WHEN a.kind = 'quick' THEN NULL ELSE a.settings_json END, 0, ${c.actorId}, ${capped('activities', c.t, c.targetCid, { extra: part.length })}, ${c.t}, NULL, 0, NULL,
                    a.tags_json, NULL, NULL, NULL, a.title_kind, a.title_arg
               FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY ${jsonIndex('m')}`,
@@ -108,7 +109,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     isNull(activities.deletedAt),
     inList(activities.id, input.activity_ids),
   );
-  const [actsRes, itemsRes, optsRes] = await runBatch(db, [
+  const [actsRes, itemsRes, optsRes, [target]] = await runBatch(db, [
     db.select({ id: activities.id }).from(activities).where(inSource),
     db
       .select({
@@ -128,6 +129,10 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       .innerJoin(activities, eq(activities.id, activityItems.activityId))
       .where(inSource)
       .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
+    db
+      .select({ have: capCount('activities', targetCid) })
+      .from(courses)
+      .where(eq(courses.id, targetCid)),
   ]);
   const found = new Set(actsRes.map((r) => r.id));
   const missing = input.activity_ids.filter((id) => !found.has(id));
@@ -135,6 +140,9 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     throw new AppError('common.errValidation', {
       extra: { fields: { activity_ids: 'courses.validation.copyActivityNotFound' }, missing },
     });
+
+  // Before any file is copied.
+  assertCap('activities', target?.have ?? 0, input.activity_ids.length);
 
   // Old → new ids, in request order so the copies list in the same order as selected.
   const actMap = input.activity_ids.map((o) => ({ o, n: uuidv7() }));

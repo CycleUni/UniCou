@@ -9,8 +9,8 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/forms/form_validation.dart';
 import '../../shared/ui/ui.dart';
+import 'course_date_fields.dart';
 import 'course_models.dart';
-import 'course_terms.dart';
 import 'courses_repository.dart';
 
 /// Create (no [existing]) or edit a course (T-CRS-01/02). Resolves to the saved course, or null if cancelled.
@@ -30,9 +30,7 @@ class _CourseFormDialog extends ConsumerStatefulWidget {
 class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   late final _title = TextEditingController(text: widget.existing?.title);
 
-  /// null = the teacher's calendar and its current term (a new course) / the course's own (editing).
-  String? _region;
-  String? _semester;
+  late final _dates = CourseDatesDraft(widget.existing?.dates);
   late final _description = TextEditingController(text: widget.existing?.description);
   bool _busy = false;
   Object? _error;
@@ -55,7 +53,7 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
 
   Future<void> _save() async {
     // D51: validate on submit; the title error then clears as it is typed.
-    if (!_validation.attempt(_title.text.trim().isNotEmpty)) {
+    if (!_validation.attempt(_title.text.trim().isNotEmpty && _dates.valid)) {
       setState(() {});
       return;
     }
@@ -66,11 +64,12 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
     final repo = ref.read(coursesRepositoryProvider);
     try {
       final existing = widget.existing;
+      final moved = _dates.region != null && _dates.region != existing?.region;
       final saved = existing == null
           ? await repo.create(
               title: _title.text.trim(),
-              region: _region,
-              semester: _semester,
+              region: _dates.region,
+              dates: _dates.dates,
               description: _description.text,
               idempotencyKey: _createKey.value,
             )
@@ -78,9 +77,12 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
               existing.id,
               rev: existing.rev,
               title: _title.text.trim(),
-              // Sent only when moved: a course of an earlier term (or a school's) keeps its own.
-              region: _region == existing.region ? null : _region,
-              semester: _region == existing.region && _semester == existing.semester ? null : _semester,
+              // Sent only when moved: a course of an earlier term (or a school's) keeps its own. Days belong to a region,
+              // so another region sends them again.
+              region: moved ? _dates.region : null,
+              dates: moved || _dates.dates != existing.dates
+                  ? _dates.dates.toBody(leavesDates: existing.dateMode != CourseDateMode.term)
+                  : const {},
               description: _description.text,
             );
       if (existing == null) _createKey.rotate();
@@ -115,19 +117,15 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
                 error: _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ?? err('title'),
                 onChanged: (_) => setState(() {}),
               ),
-              CourseTermFields(
-                region: _region,
-                semester: _semester,
+              CourseDateFields(
+                draft: _dates,
+                onChanged: () => setState(() {}),
                 ownRegion: widget.existing?.region,
-                own: widget.existing?.semester,
-                onChanged: _busy
-                    ? null
-                    : (r, t) => setState(() {
-                        _region = r;
-                        _semester = t;
-                      }),
-                regionError: err('region'),
-                error: err('semester'),
+                ownSemester: widget.existing?.semester,
+                managed: widget.existing?.schoolManaged ?? false,
+                enabled: !_busy,
+                error: _error,
+                validate: _validation.show,
               ),
               UTextField(
                 key: const ValueKey('course-description'),

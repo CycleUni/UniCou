@@ -10,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
+import '../../shared/widgets/user_menu.dart';
 import '../auth/teacher_application.dart';
 import '../outbox/outbox_notices.dart';
 import '../study/study_home_card.dart';
@@ -68,12 +69,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     final Widget body;
     if (home.hasValue) {
       body = _HomeContent(summary: home.requireValue, refreshFailed: home.hasError, onExpired: _onExpired);
-    } else if (home.hasError) {
-      body = FillScrollable(
-        child: ErrorView(error: home.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(homeProvider)),
-      );
     } else {
-      body = const HomeSkeleton();
+      // Without the header there is still a way to the account page (and to signing out).
+      final gutter = WindowSize.of(context).isCompact ? 16.0 : 24.0;
+      body = Stack(
+        children: [
+          Positioned.fill(
+            child: home.hasError
+                ? FillScrollable(
+                    child: ErrorView(error: home.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(homeProvider)),
+                  )
+                : const HomeSkeleton(),
+          ),
+          PositionedDirectional(top: 16, end: gutter, child: const AccountButton(compact: true)),
+        ],
+      );
     }
     // No app bar: the greeting header at the top of the scroll view names the page (see HomeHeader).
     return UPage(

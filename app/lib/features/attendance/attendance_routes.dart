@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/routing/keyed_route.dart';
 import '../attendance/attendance_code_page.dart';
 import '../attendance/attendance_records_page.dart';
 import '../attendance/attendance_schedules_page.dart';
@@ -13,7 +14,7 @@ import '../attendance/my_attendance_page.dart';
 /// ([rootNavigatorKey]). Paths are part of the deep-link contract (`test/core/routing/route_paths_test.dart`).
 List<RouteBase> attendanceRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   // One-tap entry from Home (students): straight to the check-in, above the shell.
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'check-in',
     builder: (_, state) => CheckInRoutePage(
@@ -23,22 +24,22 @@ List<RouteBase> attendanceRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => 
       linkExpiresAt: int.tryParse(state.uri.queryParameters['exp'] ?? ''),
     ),
   ),
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'summary',
     builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
   ),
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'schedules',
     builder: (_, state) => AttendanceSchedulesPage(courseId: state.pathParameters['cid']!),
   ),
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'mine',
     builder: (_, state) => MyAttendancePage(courseId: state.pathParameters['cid']!),
   ),
-  GoRoute(
+  KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: ':atid',
     builder: (_, state) => AttendanceRecordsPage(
@@ -47,13 +48,13 @@ List<RouteBase> attendanceRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => 
       mode: state.uri.queryParameters['mode'],
     ),
     routes: [
-      GoRoute(
+      KeyedRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'map',
         builder: (_, state) => GpsMapPage(courseId: state.pathParameters['cid']!, attendanceId: state.pathParameters['atid']!),
       ),
       // Full screen for the projector: above the course shell.
-      GoRoute(
+      KeyedRoute(
         path: 'code',
         parentNavigatorKey: rootNavigatorKey,
         builder: (_, state) => AttendanceCodePage(courseId: state.pathParameters['cid']!, attendanceId: state.pathParameters['atid']!),

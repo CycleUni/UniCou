@@ -59,11 +59,14 @@ export function bumpStatsRev(db: Database, courseId: string) {
     .where(eq(courses.id, courseId));
 }
 
-export async function activeStudentCount(env: Env, courseId: string): Promise<number> {
-  const [row] = await createDb(env.UNICOU_DB)
+export const activeStudentCountStmt = (db: Database, courseId: string) =>
+  db
     .select({ n: sql<number>`COUNT(*)` })
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
+
+export async function activeStudentCount(env: Env, courseId: string): Promise<number> {
+  const [row] = await activeStudentCountStmt(createDb(env.UNICOU_DB), courseId);
   return row?.n ?? 0;
 }
 

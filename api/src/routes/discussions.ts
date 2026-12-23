@@ -21,7 +21,6 @@ import {
   listTopics,
   sendMessage,
   setMessagesOpen,
-  topicCourseId,
   updateTopic,
 } from '../services/discussions/discussions';
 import { requestMeta } from './helpers';
@@ -42,7 +41,7 @@ const updateBody = z
 const didParam = z.object({ did: uuid });
 const replyParam = z.object({ did: uuid, replyId: uuid });
 const byTopic = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => topicCourseId(c.env, c.req.param('did') ?? ''));
+  requireCourseRole(roles, { resource: 'discussions', id: (c) => c.req.param('did') });
 const viewer = (c: Parameters<typeof getAuth>[0]) => ({ userId: getAuth(c).userId, staff: isStaff(getCourse(c).role) });
 
 export const courseDiscussionRoutes = new Hono<AppEnv>()

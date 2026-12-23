@@ -287,7 +287,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errPasskeyLast.
   ///
   /// In zh, this message translates to:
-  /// **'管理員須至少保留一把通行密鑰'**
+  /// **'管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。'**
   String get err_auth_errPasskeyLast;
 
   /// No description provided for @err_auth_errPasskeyLimit.
@@ -299,13 +299,13 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errSecondFactorRequired.
   ///
   /// In zh, this message translates to:
-  /// **'請先以通行密鑰完成驗證'**
+  /// **'需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。'**
   String get err_auth_errSecondFactorRequired;
 
   /// No description provided for @err_auth_errSecondFactorEnrolRequired.
   ///
   /// In zh, this message translates to:
-  /// **'請先註冊通行密鑰'**
+  /// **'需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。'**
   String get err_auth_errSecondFactorEnrolRequired;
 
   /// No description provided for @err_auth_errSessionExpired.
@@ -344,6 +344,18 @@ abstract class AppLocalizations {
   /// **'發生未知錯誤，請稍後再試'**
   String get err_client_errUnknown;
 
+  /// No description provided for @err_client_errDemoReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。'**
+  String get err_client_errDemoReadOnly;
+
+  /// No description provided for @err_client_errDemoNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'示範模式沒有準備這項資料。登入 UniCou 後即可使用。'**
+  String get err_client_errDemoNoData;
+
   /// No description provided for @err_common_errConflict.
   ///
   /// In zh, this message translates to:
@@ -379,6 +391,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'系統發生錯誤，請稍後再試'**
   String get err_common_errInternal;
+
+  /// No description provided for @err_common_errLimitReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'數量已達上限，無法再新增'**
+  String get err_common_errLimitReached;
 
   /// No description provided for @err_common_errNotFound.
   ///
@@ -452,10 +470,16 @@ abstract class AppLocalizations {
   /// **'課程人數已達上限'**
   String get err_courses_errRosterFull;
 
+  /// No description provided for @err_courses_errStaffLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的教師與助教人數已達上限（含尚未接受的邀請）'**
+  String get err_courses_errStaffLimit;
+
   /// No description provided for @err_courses_errTermCourseLimit.
   ///
   /// In zh, this message translates to:
-  /// **'這學期可建立的課程數已達上限'**
+  /// **'這段期間可建立的課程數已達上限'**
   String get err_courses_errTermCourseLimit;
 
   /// No description provided for @err_export_errExpired.
@@ -1016,6 +1040,60 @@ abstract class AppLocalizations {
   /// **'學期制不正確'**
   String get v_courses_validation_regionInvalid;
 
+  /// No description provided for @v_courses_validation_dateModeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請重新選擇課程期間'**
+  String get v_courses_validation_dateModeInvalid;
+
+  /// No description provided for @v_courses_validation_dateModeManaged.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校管理的課程只能依學期'**
+  String get v_courses_validation_dateModeManaged;
+
+  /// No description provided for @v_courses_validation_dateNotForMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'這種課程期間不需要這個欄位'**
+  String get v_courses_validation_dateNotForMode;
+
+  /// No description provided for @v_courses_validation_dateInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期不正確'**
+  String get v_courses_validation_dateInvalid;
+
+  /// No description provided for @v_courses_validation_dateRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇日期'**
+  String get v_courses_validation_dateRequired;
+
+  /// No description provided for @v_courses_validation_dateOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期不能早於開始日期'**
+  String get v_courses_validation_dateOrder;
+
+  /// No description provided for @v_courses_validation_dateEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期不能早於今天'**
+  String get v_courses_validation_dateEnded;
+
+  /// No description provided for @v_courses_validation_dateTooFar.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期離今天太遠，最多 3 年'**
+  String get v_courses_validation_dateTooFar;
+
+  /// No description provided for @v_courses_validation_dateTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程期間最長 3 年'**
+  String get v_courses_validation_dateTooLong;
+
   /// No description provided for @v_hw_validation_titleRequired.
   ///
   /// In zh, this message translates to:
@@ -1400,6 +1478,12 @@ abstract class AppLocalizations {
   /// **'登出'**
   String get logout;
 
+  /// No description provided for @demoStartOver.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除示範資料並重新開始'**
+  String get demoStartOver;
+
   /// No description provided for @logoutAll.
   ///
   /// In zh, this message translates to:
@@ -1417,6 +1501,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'確定'**
   String get confirm;
+
+  /// No description provided for @labelWithNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}（{note}）'**
+  String labelWithNote(String label, String note);
 
   /// No description provided for @save.
   ///
@@ -1517,7 +1607,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseTermNextHint.
   ///
   /// In zh, this message translates to:
-  /// **'下學期的課程要到該學期開始才會出現在課表上'**
+  /// **'學期開始前，可在課表切換到下學期查看'**
   String get courseTermNextHint;
 
   /// No description provided for @courseTermNone.
@@ -1525,6 +1615,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未分學期'**
   String get courseTermNone;
+
+  /// No description provided for @courseDateMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程期間'**
+  String get courseDateMode;
+
+  /// No description provided for @courseDateModeTerm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期'**
+  String get courseDateModeTerm;
+
+  /// No description provided for @courseDateModeRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂日期'**
+  String get courseDateModeRange;
+
+  /// No description provided for @courseDateModeOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'無限期'**
+  String get courseDateModeOpen;
+
+  /// No description provided for @courseStartDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期'**
+  String get courseStartDate;
+
+  /// No description provided for @courseStartDateOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期（選填）'**
+  String get courseStartDateOptional;
+
+  /// No description provided for @courseEndDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期'**
+  String get courseEndDate;
+
+  /// No description provided for @courseEndDateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'含結束當天'**
+  String get courseEndDateHint;
+
+  /// No description provided for @courseOpenHintYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'一年沒有活動會自動封存'**
+  String get courseOpenHintYear;
+
+  /// No description provided for @courseOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天沒有活動會自動封存'**
+  String courseOpenHint(int days);
+
+  /// No description provided for @courseDatesFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} 起，無限期'**
+  String courseDatesFrom(String date);
+
+  /// No description provided for @courseRegionDateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期以這個地區的時間計算'**
+  String get courseRegionDateHint;
 
   /// No description provided for @courseFieldRegion.
   ///
@@ -2336,18 +2498,6 @@ abstract class AppLocalizations {
   /// **'掃描投影 QR'**
   String get attScanButton;
 
-  /// No description provided for @attScanTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'掃描點名 QR'**
-  String get attScanTitle;
-
-  /// No description provided for @attScanHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'將投影上的 QR 對準方框'**
-  String get attScanHint;
-
   /// No description provided for @attScanOtherSheet.
   ///
   /// In zh, this message translates to:
@@ -2359,6 +2509,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這不是 UniCou 的點名 QR'**
   String get attScanNotCheckIn;
+
+  /// No description provided for @attCameraLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'相機畫面'**
+  String get attCameraLabel;
+
+  /// No description provided for @attCameraHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'將相機對準投影上的 QR，也可以直接在下方輸入點名碼。'**
+  String get attCameraHint;
+
+  /// No description provided for @attCameraOpening.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在開啟相機。系統詢問時請允許使用相機，也可以直接在下方輸入點名碼。'**
+  String get attCameraOpening;
+
+  /// No description provided for @attCameraClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉相機'**
+  String get attCameraClose;
+
+  /// No description provided for @attCameraDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'未取得相機權限。請輸入點名碼，或在系統或瀏覽器設定中允許使用相機後再掃描。'**
+  String get attCameraDenied;
+
+  /// No description provided for @attCameraBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'相機正由其他 App 或分頁使用。請輸入點名碼，或關閉後再掃描。'**
+  String get attCameraBusy;
+
+  /// No description provided for @attCameraUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法使用相機，請輸入點名碼。'**
+  String get attCameraUnavailable;
 
   /// No description provided for @attProjectorClosed.
   ///
@@ -3077,7 +3269,7 @@ abstract class AppLocalizations {
   /// No description provided for @actOptionsSingleHint.
   ///
   /// In zh, this message translates to:
-  /// **'點選圓圈標記正確答案（可不設正確答案）'**
+  /// **'勾選方框標記正確答案（可不設正確答案）'**
   String get actOptionsSingleHint;
 
   /// No description provided for @actOptionsMultiHint.
@@ -3703,6 +3895,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更多選項'**
   String get hwMoreOptions;
+
+  /// No description provided for @actImagesExpireOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生拍照作答的圖片保存至 {date}，到期後會刪除圖片（文字與成績保留）'**
+  String actImagesExpireOn(String date);
+
+  /// No description provided for @actImagesExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生拍照作答的圖片已超過保存期限而刪除（文字與成績保留）'**
+  String get actImagesExpired;
+
+  /// No description provided for @actKeepImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片延長保存一年'**
+  String get actKeepImages;
+
+  /// No description provided for @mediaExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片已超過保存期限而刪除'**
+  String get mediaExpired;
+
+  /// No description provided for @err_live_errImagesExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍照作答的圖片已超過保存期限而刪除，無法再延長'**
+  String get err_live_errImagesExpired;
+
+  /// No description provided for @err_live_errImagesKeepMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍照作答的圖片已延長到最長保存期限（結束後兩年），無法再延長'**
+  String get err_live_errImagesKeepMax;
 
   /// No description provided for @hwKeepFiles.
   ///
@@ -7532,12 +7760,6 @@ abstract class AppLocalizations {
   /// **'課表'**
   String get navTimetable;
 
-  /// Top-level navigation destination
-  ///
-  /// In zh, this message translates to:
-  /// **'帳號'**
-  String get navAccount;
-
   /// No description provided for @homeTitle.
   ///
   /// In zh, this message translates to:
@@ -7783,6 +8005,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'尚無好友'**
   String get friendsNone;
+
+  /// No description provided for @friendsViewProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看個人頁面'**
+  String get friendsViewProfile;
 
   /// No description provided for @friendsRemove.
   ///
@@ -8335,6 +8563,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你的課程尚未設定上課時間'**
   String get timetableEmptyStudent;
+
+  /// No description provided for @timetableTerm.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表學期'**
+  String get timetableTerm;
+
+  /// No description provided for @timetableThisTerm.
+  ///
+  /// In zh, this message translates to:
+  /// **'本學期'**
+  String get timetableThisTerm;
+
+  /// No description provided for @timetableEarlierTerms.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前的學期'**
+  String get timetableEarlierTerms;
+
+  /// No description provided for @timetableNextNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'下學期 {term} 的課表'**
+  String timetableNextNotice(String term);
+
+  /// No description provided for @timetableTermEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個學期的課程沒有上課時間'**
+  String get timetableTermEmpty;
+
+  /// No description provided for @timetableEarlierEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前的學期沒有課程'**
+  String get timetableEarlierEmpty;
 
   /// No description provided for @timetableDayEmpty.
   ///
@@ -9266,6 +9530,18 @@ abstract class AppLocalizations {
   /// **'使用 Google 驗證'**
   String get reauthWithGoogle;
 
+  /// No description provided for @accountWindowBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。'**
+  String get accountWindowBlocked;
+
+  /// No description provided for @accountWindowDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以關閉這個視窗了。'**
+  String get accountWindowDone;
+
   /// No description provided for @reauthConfirm.
   ///
   /// In zh, this message translates to:
@@ -9341,14 +9617,14 @@ abstract class AppLocalizations {
   /// No description provided for @usernameFirstHint.
   ///
   /// In zh, this message translates to:
-  /// **'第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。'**
+  /// **'只能在這裡設定一次。'**
   String get usernameFirstHint;
 
-  /// No description provided for @profileUsernameInAccountCenter.
+  /// No description provided for @profileNamesInAccountCenter.
   ///
   /// In zh, this message translates to:
-  /// **'使用者名稱請至 CycleUni 帳號中心修改。'**
-  String get profileUsernameInAccountCenter;
+  /// **'姓名和使用者名稱請至 CycleUni 帳號中心修改。'**
+  String get profileNamesInAccountCenter;
 
   /// No description provided for @profileNameInAccountCenter.
   ///
@@ -12536,6 +12812,78 @@ abstract class AppLocalizations {
   /// **'如何更新'**
   String get appUpdateShow;
 
+  /// No description provided for @updateNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新'**
+  String get updateNow;
+
+  /// No description provided for @updateNeededTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'請更新 UniCou'**
+  String get updateNeededTitle;
+
+  /// No description provided for @updateNeededMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的版本還不支援這個頁面，請更新 UniCou。'**
+  String get updateNeededMessage;
+
+  /// No description provided for @updateNeededWebMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的版本還不支援這個頁面，請重新整理。'**
+  String get updateNeededWebMessage;
+
+  /// No description provided for @updateNeededHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新後仍看到這個畫面，表示連結可能有誤。'**
+  String get updateNeededHint;
+
+  /// No description provided for @updateGoHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'回首頁'**
+  String get updateGoHome;
+
+  /// No description provided for @updateRequiredMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個版本已停止支援，請更新 UniCou。'**
+  String get updateRequiredMessage;
+
+  /// No description provided for @updateRequiredWebMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個版本已停止支援，請重新整理。'**
+  String get updateRequiredWebMessage;
+
+  /// No description provided for @updateContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'先繼續使用'**
+  String get updateContinue;
+
+  /// No description provided for @updateReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'新版本已下載完成'**
+  String get updateReady;
+
+  /// No description provided for @updateRestart.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新啟動'**
+  String get updateRestart;
+
+  /// No description provided for @actKindNeedsUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。'**
+  String get actKindNeedsUpdate;
+
   /// No description provided for @examMakeupTag.
   ///
   /// In zh, this message translates to:
@@ -14123,7 +14471,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebTemplateEncryptionNotKept.
   ///
   /// In zh, this message translates to:
-  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。'**
+  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「額外限制（選用）」設定監考密碼。'**
   String get sebTemplateEncryptionNotKept;
 
   /// No description provided for @sebOptOpenBook.
@@ -17378,6 +17726,60 @@ abstract class AppLocalizations {
   /// **'考試日期數量已達上限，請先刪除部分項目。'**
   String get err_review_errTooManyExams;
 
+  /// No description provided for @err_qset_errTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集數量已達上限，請先刪除不需要的題目集。'**
+  String get err_qset_errTooMany;
+
+  /// No description provided for @err_qset_errStorageFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集的總容量已滿，請先刪除不需要的題目集或題目。'**
+  String get err_qset_errStorageFull;
+
+  /// No description provided for @v_qset_validation_duplicateItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目重複，請重新整理後再試'**
+  String get v_qset_validation_duplicateItem;
+
+  /// No description provided for @v_qset_validation_itemIds.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇這份題目集裡的題目'**
+  String get v_qset_validation_itemIds;
+
+  /// No description provided for @v_qset_validation_items.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目格式不正確'**
+  String get v_qset_validation_items;
+
+  /// No description provided for @v_qset_validation_optionId.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項資料不正確，請重新整理後再試'**
+  String get v_qset_validation_optionId;
+
+  /// No description provided for @v_qset_validation_progress.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習結果格式不正確'**
+  String get v_qset_validation_progress;
+
+  /// No description provided for @v_qset_validation_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱需為 1 到 100 個字'**
+  String get v_qset_validation_title;
+
+  /// No description provided for @v_qset_validation_tooManyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份題目集最多 200 題'**
+  String get v_qset_validation_tooManyItems;
+
   /// No description provided for @v_review_validation_examTitle.
   ///
   /// In zh, this message translates to:
@@ -19987,6 +20389,456 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。'**
   String get notifyPushEnabledHint;
+
+  /// No description provided for @autoUpdateStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止自動更新。'**
+  String get autoUpdateStopped;
+
+  /// No description provided for @courseTermsLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法載入學期選項。'**
+  String get courseTermsLoadFailed;
+
+  /// No description provided for @navQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get navQuestions;
+
+  /// No description provided for @questionsReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題複習'**
+  String get questionsReview;
+
+  /// No description provided for @questionsMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的題目'**
+  String get questionsMine;
+
+  /// No description provided for @qsetEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有題目集'**
+  String get qsetEmpty;
+
+  /// No description provided for @qsetEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。'**
+  String get qsetEmptyHint;
+
+  /// No description provided for @qsetEmptyHintTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。'**
+  String get qsetEmptyHintTeacher;
+
+  /// No description provided for @qsetImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入題目'**
+  String get qsetImport;
+
+  /// No description provided for @qsetNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增空白題目集'**
+  String get qsetNew;
+
+  /// No description provided for @qsetName.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集名稱'**
+  String get qsetName;
+
+  /// No description provided for @qsetNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入名稱'**
+  String get qsetNameRequired;
+
+  /// No description provided for @qsetRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新命名題目集'**
+  String get qsetRename;
+
+  /// No description provided for @qsetMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」的更多操作'**
+  String qsetMenu(String title);
+
+  /// No description provided for @qsetCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題'**
+  String qsetCount(int n);
+
+  /// No description provided for @qsetUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新於 {date}'**
+  String qsetUpdated(String date);
+
+  /// No description provided for @qsetDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除題目集'**
+  String get qsetDeleteTitle;
+
+  /// No description provided for @qsetDeleteMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'將刪除「{title}」與練習結果，無法復原。已加入課程的題目不受影響。'**
+  String qsetDeleteMessage(String title);
+
+  /// No description provided for @qsetDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除題目集'**
+  String get qsetDeleted;
+
+  /// No description provided for @qsetImportLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。'**
+  String qsetImportLimits(int max);
+
+  /// No description provided for @qsetImportQtiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。'**
+  String get qsetImportQtiHint;
+
+  /// No description provided for @qsetOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟題目集'**
+  String get qsetOpen;
+
+  /// No description provided for @qsetEmptyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題目集沒有題目'**
+  String get qsetEmptyItems;
+
+  /// No description provided for @qsetAddQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增題目'**
+  String get qsetAddQuestion;
+
+  /// No description provided for @qsetEditQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯題目'**
+  String get qsetEditQuestion;
+
+  /// No description provided for @qsetEditQuestionAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯第 {n} 題'**
+  String qsetEditQuestionAt(int n);
+
+  /// No description provided for @qsetDeleteQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除題目'**
+  String get qsetDeleteQuestion;
+
+  /// No description provided for @qsetDeleteQuestionMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'將從題目集刪除此題與其練習結果，無法復原。'**
+  String get qsetDeleteQuestionMessage;
+
+  /// No description provided for @qsetFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份題目集最多 {max} 題'**
+  String qsetFull(int max);
+
+  /// No description provided for @qsetConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。'**
+  String get qsetConflict;
+
+  /// No description provided for @qsetReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新載入'**
+  String get qsetReload;
+
+  /// No description provided for @qsetPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習'**
+  String get qsetPractice;
+
+  /// No description provided for @qsetPracticeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部（{n}）'**
+  String qsetPracticeAll(int n);
+
+  /// No description provided for @qsetPracticeWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯的（{n}）'**
+  String qsetPracticeWrong(int n);
+
+  /// No description provided for @qsetShuffle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隨機順序'**
+  String get qsetShuffle;
+
+  /// No description provided for @qsetStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始練習'**
+  String get qsetStart;
+
+  /// No description provided for @qsetLastRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次答對'**
+  String get qsetLastRight;
+
+  /// No description provided for @qsetLastWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次答錯'**
+  String get qsetLastWrong;
+
+  /// No description provided for @qsetNoKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'無標準答案'**
+  String get qsetNoKey;
+
+  /// No description provided for @qsetAccepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'可接受的答案：{answers}'**
+  String qsetAccepted(String answers);
+
+  /// No description provided for @qsetYourAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的答案'**
+  String get qsetYourAnswer;
+
+  /// No description provided for @qsetUnscored.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題沒有標準答案，不計對錯。'**
+  String get qsetUnscored;
+
+  /// No description provided for @qsetSelfAssess.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題沒有標準答案，請自行判斷是否答對。'**
+  String get qsetSelfAssess;
+
+  /// No description provided for @qsetIWasRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'我答對了'**
+  String get qsetIWasRight;
+
+  /// No description provided for @qsetIWasWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'我答錯了'**
+  String get qsetIWasWrong;
+
+  /// No description provided for @qsetSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過'**
+  String get qsetSkip;
+
+  /// No description provided for @qsetFinish.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成練習'**
+  String get qsetFinish;
+
+  /// No description provided for @qsetEndPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束練習'**
+  String get qsetEndPractice;
+
+  /// No description provided for @qsetProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {i} 題，共 {n} 題'**
+  String qsetProgress(int i, int n);
+
+  /// No description provided for @qsetResultTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習完成'**
+  String get qsetResultTitle;
+
+  /// No description provided for @qsetResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {right} 題，共 {scored} 題計分'**
+  String qsetResult(int right, int scored);
+
+  /// No description provided for @qsetResultNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'此次沒有計分的題目'**
+  String get qsetResultNone;
+
+  /// No description provided for @qsetSaving.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在儲存練習結果'**
+  String get qsetSaving;
+
+  /// No description provided for @qsetSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習結果已儲存'**
+  String get qsetSaved;
+
+  /// No description provided for @qsetSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習結果未能儲存'**
+  String get qsetSaveFailed;
+
+  /// No description provided for @qsetPracticeWrongAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'再練答錯的題目'**
+  String get qsetPracticeWrongAgain;
+
+  /// No description provided for @qsetBackToSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回題目集'**
+  String get qsetBackToSet;
+
+  /// No description provided for @qsetCorrectAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'可接受的答案'**
+  String get qsetCorrectAnswers;
+
+  /// No description provided for @qsetCorrectAnswersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個答案，不分大小寫；留白則練習時自行判斷對錯。'**
+  String get qsetCorrectAnswersHint;
+
+  /// No description provided for @qsetCorrectOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {letter} 為正確答案'**
+  String qsetCorrectOption(String letter);
+
+  /// No description provided for @qsetRemoveOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除選項 {letter}'**
+  String qsetRemoveOption(String letter);
+
+  /// No description provided for @qsetTooManyAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 個可接受的答案'**
+  String qsetTooManyAnswers(int max);
+
+  /// No description provided for @qsetAddToCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入課程'**
+  String get qsetAddToCourse;
+
+  /// No description provided for @qsetSelectQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇題目'**
+  String get qsetSelectQuestions;
+
+  /// No description provided for @qsetSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選 {n} 題'**
+  String qsetSelected(int n);
+
+  /// No description provided for @qsetSelectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選'**
+  String get qsetSelectAll;
+
+  /// No description provided for @qsetSelectNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消全選'**
+  String get qsetSelectNone;
+
+  /// No description provided for @qsetCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程'**
+  String get qsetCourse;
+
+  /// No description provided for @qsetChapterNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不指定章節'**
+  String get qsetChapterNone;
+
+  /// No description provided for @qsetChapterLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法載入章節，仍可加入但不指定章節。'**
+  String get qsetChapterLoadFailed;
+
+  /// No description provided for @qsetAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入 {n} 題'**
+  String qsetAdd(int n);
+
+  /// No description provided for @qsetAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已將 {n} 題加入「{course}」'**
+  String qsetAdded(int n, String course);
+
+  /// No description provided for @qsetKeysDropped.
+  ///
+  /// In zh, this message translates to:
+  /// **'其中 {n} 題問答題的可接受答案未帶入，只有考卷能設定問答題的答案。'**
+  String qsetKeysDropped(int n);
+
+  /// No description provided for @qsetOpenBank.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往課程題庫'**
+  String get qsetOpenBank;
+
+  /// No description provided for @qsetNoneMissed.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有答錯的題目'**
+  String get qsetNoneMissed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

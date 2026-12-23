@@ -1,7 +1,9 @@
 import '../../core/realtime/live_ticket.dart';
 import '../periods/period_models.dart';
+import 'course_dates.dart';
 
 export '../periods/period_models.dart' show hhmmOf, minuteOfDay;
+export 'course_dates.dart';
 
 /// Course-level role (SDD §6.6). `owner` and `ta` are staff.
 enum CourseRole { owner, ta, student }
@@ -100,6 +102,7 @@ class CourseSummary {
     this.startsAt,
     this.endsAt,
     this.region,
+    this.dateMode = CourseDateMode.term,
   });
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
@@ -117,6 +120,7 @@ class CourseSummary {
     startsAt: (j['starts_at'] as num?)?.toInt(),
     endsAt: (j['ends_at'] as num?)?.toInt(),
     region: j['region'] as String?,
+    dateMode: courseDateModeFromWire(j['date_mode']),
   );
 
   final String id;
@@ -125,12 +129,18 @@ class CourseSummary {
   final CourseRole role;
   final int createdAt;
 
-  /// SDD §22.62: when the course's term begins and ends (ms); null = its semester names no term.
+  /// SDD §22.62: when the course begins and ends (ms), by its term or its own dates; null = no such bound.
   final int? startsAt;
   final int? endsAt;
 
   /// SDD §22.62: the term calendar its semester is written in (tw, us, …); null = none.
   final String? region;
+
+  /// SDD §22.71.
+  final CourseDateMode dateMode;
+
+  /// The term's name, or the days in the course's region.
+  CourseDates get dates => CourseDates.of(mode: dateMode, semester: semester, region: region, startsAt: startsAt, endsAt: endsAt);
 
   /// Whether the course is on the timetable at [nowMs]: only inside its term (one that has not begun, or has ended, is
   /// left out; the daily run archives an ended one).
@@ -177,6 +187,10 @@ class CourseDetail {
     this.isPrimary = false,
     this.isSample = false,
     this.region,
+    this.startsAt,
+    this.endsAt,
+    this.dateMode = CourseDateMode.term,
+    this.schoolManaged = false,
     this.badges,
     this.liveTicket,
     this.myStudentNo,
@@ -189,6 +203,10 @@ class CourseDetail {
     title: j['title'] as String,
     semester: j['semester'] as String?,
     region: j['region'] as String?,
+    startsAt: (j['starts_at'] as num?)?.toInt(),
+    endsAt: (j['ends_at'] as num?)?.toInt(),
+    dateMode: courseDateModeFromWire(j['date_mode']),
+    schoolManaged: j['school_managed'] == true,
     description: j['description'] as String?,
     role: courseRoleFromWire(j['role'] as String?),
     rev: (j['rev'] as num?)?.toInt() ?? 0,
@@ -216,6 +234,17 @@ class CourseDetail {
 
   /// SDD §22.62: the term calendar its semester is written in; null = none.
   final String? region;
+  final int? startsAt;
+  final int? endsAt;
+
+  /// SDD §22.71.
+  final CourseDateMode dateMode;
+
+  /// The term's name, or the days in the course's region.
+  CourseDates get dates => CourseDates.of(mode: dateMode, semester: semester, region: region, startsAt: startsAt, endsAt: endsAt);
+
+  /// Staff only: made by the school's roster sync, so its dates follow the term.
+  final bool schoolManaged;
   final String? description;
   final CourseRole role;
   final int rev;

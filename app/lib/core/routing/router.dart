@@ -10,14 +10,17 @@ import '../../features/friends/friends_routes.dart';
 import '../../features/home/home_routes.dart';
 import '../../features/notifications/notifications_routes.dart';
 import '../../features/onboarding/onboarding_routes.dart';
+import '../../features/questions/questions_routes.dart';
 import '../../features/seb/exam_browser.dart';
 import '../../features/seb/seb_lock.dart';
 import '../../features/seb/seb_routes.dart';
 import '../../features/study/study_routes.dart';
 import '../../features/timetable/timetable_routes.dart';
+import '../../shared/widgets/update_views.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
 import '../layout/selection_gate.dart';
+import '../update/last_route.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'routes.dart';
@@ -45,7 +48,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final auth = ref.read(authStateProvider);
       final exam = auth is SignedIn ? auth.examSession : null;
-      return sebLockRedirect(ref.read(sebLockProvider), state.uri) ??
+      final to =
+          sebLockRedirect(ref.read(sebLockProvider), state.uri) ??
           redirectFor(
             auth,
             state.uri,
@@ -54,19 +58,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             examBrowser: ref.read(examBrowserProvider),
             examOpenBook: exam != null && ref.read(openBookExamsProvider).contains(exam.activityId),
           );
+      if (auth is! SignedIn) return to;
+      // Started again by an update: the page it was on instead of Home (SDD §22.79). Its own rules run on the way.
+      return ref.read(routeRestoreProvider).landing(auth, home: state.uri.path == Routes.splash && to == Routes.home) ?? to;
     },
+    // A link to a page this version does not have.
+    errorBuilder: (_, _) => const UpdateNeededPage(),
     routes: [
       ...authRoutes(),
       ...sebRoutes(),
       teacherFaqRoute,
+      accountRoute,
       studyRoute,
       notificationsRoute,
       profileRoute,
-      // Top level (SDD §16.5): Home / Courses / Timetable / Account, each branch keeping its own state.
+      // Top level (SDD §16.5): Home / Courses / Questions / Timetable, each branch keeping its own state.
       StatefulShellRoute(
         navigatorContainerBuilder: selectionGatedBranches,
         builder: (context, state, shell) => AppShell(shell: shell),
-        branches: [homeBranch(), coursesBranch(rootNavigatorKey), timetableBranch(), accountBranch()],
+        branches: [homeBranch(), coursesBranch(rootNavigatorKey), questionsBranch(rootNavigatorKey), timetableBranch()],
       ),
     ],
   );

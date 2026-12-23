@@ -50,6 +50,9 @@ class SessionService {
 
   final Ref _ref;
 
+  /// The demo has nobody to sign out: its "sign out" starts over with fresh sample data, and is named so.
+  bool get startsOver => false;
+
   ApiClient get _api => _ref.read(apiClientProvider);
   TokenStore get _store => _ref.read(tokenStoreProvider);
   AuthController get _auth => _ref.read(authStateProvider.notifier);
@@ -148,6 +151,15 @@ class SessionService {
     ...?credential?.toBody(withName: false),
     'password': ?password,
   }, withClient: false);
+
+  /// The same with a new sign-in on CycleUni's page (web, shared accounts): its one-time code (PKCE).
+  Future<void> reauthenticateAtAccountCenter({required String code, required String verifier, required String redirectUri}) =>
+      _startSession('/auth/reauth', {
+        'provider': 'account_center',
+        'code': code,
+        'code_verifier': verifier,
+        'redirect_uri': redirectUri,
+      }, withClient: false);
 
   /// `POST /auth/rebind`: after a Google / Apple sign-in hit an account linked to another identity of that provider
   /// (409 with `rebind_token`), prove the account with one of its current methods (`google` / `apple` + [credential],

@@ -12,7 +12,6 @@ import { noBody, validate } from '../middleware/validate';
 import { idempotentCreate } from '../middleware/idempotentCreate';
 import { params, uuid } from '../schemas/common';
 import {
-  assignmentCourseId,
   createAssignment,
   deleteAssignment,
   gradeSubmission,
@@ -68,7 +67,7 @@ const gradeBody = z
   })
   .strict();
 export const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => assignmentCourseId(c.env, c.req.param('hid') ?? ''));
+  requireCourseRole(roles, { resource: 'assignments', id: (c) => c.req.param('hid') });
 
 export const courseAssignmentRoutes = new Hono<AppEnv>()
   .get('/:cid/assignments', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {

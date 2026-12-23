@@ -6,7 +6,7 @@ import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
 import type { UniAuthRpc } from './lib/uniauth';
-import type { AttendanceRow } from './services/attendance/attendance';
+import type { FirstRows } from './services/accounts/users';
 import type { CourseAccess } from './services/courses/membership';
 import type { Guest } from './services/public/public';
 
@@ -92,8 +92,8 @@ export interface Env {
   /** Sign in with Apple on the web: the Services ID (public; Apple JS client id, also an accepted audience). */
   APPLE_SERVICES_ID?: string;
   /**
-   * '1' = the admin API needs a passkey. Local accounts: every admin registers one in UniCou and passes it per session
-   * (SDD §22.16). AUTH_BACKEND=uniauth: the session must have been signed in with a CycleUni passkey (SDD §22.39).
+   * '1' = the admin API needs two-step verification: a sign-in with a passkey, Google, Apple or a school, not a password
+   * alone (SDD §22.16, §22.39). Local accounts: a password followed by the admin's UniCou passkey counts too.
    */
   ADMIN_PASSKEY_REQUIRED?: string;
   /** '0': a student who applies becomes a teacher at once (no review). Anything else: an admin reviews (the default). */
@@ -139,10 +139,10 @@ export interface AppVariables {
   receivedAt?: number;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
-  /** The activity's course, as the route's course resolver read it: lets the handler skip a second lookup. */
-  activityCourse?: { activityId: string; courseId: string };
-  /** The attendance session row the route's course resolver read: lets check-in skip a second read. */
-  attendanceRow?: AttendanceRow;
+  /** Read in the sign-in check's statement for the course the path names (middleware/firstRead.ts). */
+  first?: FirstRows;
+  /** The route's own read that rode the sign-in check (middleware/auth.ts signedInWith). */
+  own?: () => unknown;
   /** Set by errorHandler so the observe middleware can log/measure the error code. */
   errorCode?: string;
 }

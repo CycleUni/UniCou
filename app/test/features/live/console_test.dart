@@ -83,6 +83,8 @@ void main() {
     expect(find.text('2 票 · 67%'), findsOneWidget);
     expect(find.text('1 票 · 33%'), findsOneWidget);
     expect(find.text('答對 2 人（67%）'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3)); // the list follows within ReloadGate's gap
+    await tester.pumpAndSettle();
     expect(find.text('學生乙'), findsOneWidget);
     expect(find.text('作答名單（3）'), findsOneWidget);
 

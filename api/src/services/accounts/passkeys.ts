@@ -1,8 +1,9 @@
 /**
  * Passkeys as a second factor (SDD §22.16; ported from UniBooks services/accounts/passkeys.ts). A user registers
  * WebAuthn credentials; a sign-in session (refresh family) that answers a passkey challenge is marked as having passed
- * the second step for POLICY.SECOND_FACTOR_TTL. The admin API asks for it (middleware/secondFactor.ts): from any admin
- * who has a passkey, and from every admin when ADMIN_PASSKEY_REQUIRED=1.
+ * the second step for POLICY.SECOND_FACTOR_TTL. The admin API asks for it (middleware/secondFactor.ts) from any admin who
+ * has a passkey. With ADMIN_PASSKEY_REQUIRED=1 every admin needs two-step verification, and a session signed in with
+ * Google, Apple or a school counts like one that passed a passkey.
  *
  * The relying party is the page's origin (the Origin header when it is an allowed origin, else the request's own):
  * App, Admin and API share one origin in production.
@@ -25,6 +26,8 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
+import { appleAudiences } from './apple';
+import { listIdentities } from './identities';
 
 /** Swappable in tests: real WebAuthn responses need a real authenticator. */
 export const webauthn = { verifyRegistrationResponse, verifyAuthenticationResponse };
@@ -190,35 +193,45 @@ export async function verifySecondFactor(
     db.update(userPasskeys).set({ counter: result.authenticationInfo.newCounter, lastUsedAt: t }).where(eq(userPasskeys.id, pk.id)),
     db
       .insert(sessionSecondFactors)
-      .values({ familyId: auth.familyId, userId: auth.userId, verifiedAt: t })
-      .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt: t } }),
+      .values({ familyId: auth.familyId, userId: auth.userId, verifiedAt: t, method: 'passkey' })
+      .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt: t, method: 'passkey' } }),
   ]);
   await audit(env, { actorId: auth.userId, action: 'auth.second_factor', targetType: 'refresh_family', targetId: auth.familyId, ...meta });
   return { verified_until: t + POLICY.SECOND_FACTOR_TTL };
 }
 
-/** When this sign-in session passed the passkey step (ms), or null. */
-export async function secondFactorVerifiedAt(env: Env, familyId: string, userId: string): Promise<number | null> {
+/** `passkey`: the local passkey step. `sign_in`: the session was opened with something other than a password. */
+export interface SecondFactor {
+  at: number;
+  method: 'passkey' | 'sign_in';
+}
+
+/** How and when (ms) this sign-in session met two-step verification, or null. */
+export async function secondFactorOf(env: Env, familyId: string, userId: string): Promise<SecondFactor | null> {
   const [row] = await createDb(env.UNICOU_DB)
-    .select({ at: sessionSecondFactors.verifiedAt })
+    .select({ at: sessionSecondFactors.verifiedAt, method: sessionSecondFactors.method })
     .from(sessionSecondFactors)
     .where(and(eq(sessionSecondFactors.familyId, familyId), eq(sessionSecondFactors.userId, userId)))
     .limit(1);
-  return row?.at ?? null;
+  return row ?? null;
 }
 
 /**
- * The one reading of ADMIN_PASSKEY_REQUIRED: the admin API needs a passkey. What counts as one depends on who owns the
- * accounts, which middleware/secondFactor.ts decides.
+ * The one reading of ADMIN_PASSKEY_REQUIRED: the admin API needs two-step verification, so not a password alone. The
+ * name is older than the rule: passkey, Google, Apple and school all count (middleware/secondFactor.ts).
  */
-export const adminPasskeyRequired = (env: Env): boolean => env.ADMIN_PASSKEY_REQUIRED === '1';
+export const adminTwoStepRequired = (env: Env): boolean => env.ADMIN_PASSKEY_REQUIRED === '1';
 
-/** Mark a session as having passed the passkey step at [verifiedAt] (ms). */
-export async function recordSecondFactor(env: Env, session: { userId: string; familyId: string }, verifiedAt: number): Promise<void> {
+/** Record how a session met two-step verification. */
+export async function recordSecondFactor(
+  env: Env,
+  session: { userId: string; familyId: string },
+  { at, method }: SecondFactor,
+): Promise<void> {
   await createDb(env.UNICOU_DB)
     .insert(sessionSecondFactors)
-    .values({ familyId: session.familyId, userId: session.userId, verifiedAt })
-    .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt } });
+    .values({ familyId: session.familyId, userId: session.userId, verifiedAt: at, method })
+    .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt: at, method } });
 }
 
 /** Rename a passkey of this user (404 when it is not theirs). */
@@ -240,10 +253,25 @@ export async function renamePasskey(
   return { id, name: trimmed };
 }
 
-/** Remove a passkey; an admin who must have one keeps the last (ADMIN_PASSKEY_REQUIRED). */
+/** The account can also sign in with Google or Apple, and this deployment offers it. */
+async function hasProviderSignIn(env: Env, userId: string): Promise<boolean> {
+  const linked = (await listIdentities(env, userId)).map((i) => i.provider);
+  return (linked.includes('google') && !!env.GOOGLE_CLIENT_ID?.trim()) || (linked.includes('apple') && appleAudiences(env).length > 0);
+}
+
+/**
+ * Remove a passkey. With ADMIN_PASSKEY_REQUIRED=1 an admin keeps one way in that is not a password: the last passkey goes
+ * only when Google or Apple is linked. (A school sign-in does not free it: the school can switch that off at any time.)
+ */
 export async function deletePasskey(env: Env, user: { id: string; role: string }, id: string, meta: RequestMeta): Promise<void> {
-  const n = await countPasskeys(env, user.id);
-  if (n <= 1 && user.role === 'admin' && adminPasskeyRequired(env)) throw new AppError('auth.errPasskeyLast');
+  if (
+    user.role === 'admin' &&
+    adminTwoStepRequired(env) &&
+    (await countPasskeys(env, user.id)) <= 1 &&
+    !(await hasProviderSignIn(env, user.id))
+  ) {
+    throw new AppError('auth.errPasskeyLast');
+  }
   await createDb(env.UNICOU_DB)
     .delete(userPasskeys)
     .where(and(eq(userPasskeys.id, id), eq(userPasskeys.userId, user.id)));

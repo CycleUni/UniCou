@@ -78,4 +78,54 @@ void main() {
     expect(find.text('資料庫管理系統'), findsOneWidget);
     expect(fetched, 1);
   });
+
+  for (final width in [390.0, 1280.0]) {
+    testWidgets('a friend has a menu in the place of "+": removing asks first, then my own week is back ($width)', (tester) async {
+      var friends = [
+        {'user_id': friendId, 'display_name': '林同學', 'username': 'lin', 'since': 0},
+      ];
+      final removed = <String>[];
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'GET /me/timetable': (o) async => json({'periods': periodTable(), 'entries': <Object>[]}),
+        'GET /me/friends': (o) async => json({'friends': friends, 'incoming': <Object>[], 'outgoing': <Object>[]}),
+        'GET /me/friends/$friendId/timetable': (o) async =>
+            json({'user_id': friendId, 'display_name': '林同學', 'periods': periodTable(), 'courses': <Object>[], 'entries': <Object>[]}),
+        'DELETE /me/friends/$friendId': (o) async {
+          removed.add(o.path);
+          friends = [];
+          return json(const <String, Object>{}, 204);
+        },
+      });
+      await bootApp(
+        tester,
+        api,
+        location: '/timetable',
+        size: Size(width, 900),
+        extra: [clockProvider.overrideWithValue(() => mondayMorning)],
+      );
+      Finder key(String k) => find.byKey(ValueKey(k));
+      expect(key('friend-menu'), findsNothing);
+      await tester.tap(key('friend-chip-$friendId'));
+      await tester.pumpAndSettle();
+      expect(key('timetable-add-personal'), findsNothing);
+
+      await tester.tap(key('friend-menu'));
+      await tester.pumpAndSettle();
+      for (final item in ['profile', 'add', 'report', 'remove', 'block']) {
+        expect(key('friend-menu-$item'), findsOneWidget, reason: item);
+      }
+      await tester.tap(key('friend-menu-remove'));
+      await tester.pumpAndSettle();
+      expect(removed, isEmpty);
+      expect(find.textContaining('確定刪除「林同學」'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(removed, hasLength(1));
+      expect(key('friend-chip-$friendId'), findsNothing);
+      expect(key('friend-menu'), findsNothing);
+      expect(key('timetable-add-personal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

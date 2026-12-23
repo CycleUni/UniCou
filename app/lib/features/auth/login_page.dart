@@ -300,7 +300,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     // are its web pages.
     final shared = config.accountCenterUrl.isNotEmpty;
     // Shared accounts on the web: sign in on CycleUni's own page (full-page redirect), whatever method the account has.
-    if (shared && accountCenterRedirectSupported) {
+    if (shared && ref.watch(accountCenterRedirectProvider)) {
       return FormCard(
         title: l10n.loginTitle,
         children: [
@@ -309,33 +309,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
             const SizedBox(height: 12),
           ],
-          if (config.appleEnabled) ...[
-            UButton.secondary(
-              key: const ValueKey('apple-button'),
-              onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl, method: 'apple'),
-              icon: AppIcons.apple,
-              label: Text(l10n.appleSignIn),
-              expand: true,
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (config.googleClientId.isNotEmpty) ...[
-            UButton.secondary(
-              key: const ValueKey('google-button'),
-              onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl, method: 'google'),
-              icon: AppIcons.google,
-              label: Text(l10n.googleSignIn),
-              expand: true,
-            ),
-            const SizedBox(height: 12),
-          ],
-          UButton(
-            key: const ValueKey('account-center-button'),
-            onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl),
-            icon: AppIcons.landmark,
-            label: Text(l10n.accountSignInTitle),
+          ProviderSignInButtons(
+            apple: config.appleEnabled,
+            google: config.googleClientId.isNotEmpty,
             busy: _busy,
-            expand: true,
+            onAccountCenter: (method) => _goAccountCenter(config.accountCenterUrl, method: method),
+            onCredential: _credential,
+            onError: _failed,
           ),
           if (config.registerUrl.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -373,14 +353,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
         ],
         // Apple and Google first when configured; without them the school SSO form is the only way and is open.
-        ProviderSignInButtons(
-          apple: apple,
-          google: google,
-          busy: _busy,
-          appleKey: const ValueKey('apple-button'),
-          onCredential: _credential,
-          onError: _failed,
-        ),
+        ProviderSignInButtons(apple: apple, google: google, busy: _busy, onCredential: _credential, onError: _failed),
         for (final school in schools) ...[
           if (apple || google || school != schools.first) const SizedBox(height: 12),
           UButton.secondary(

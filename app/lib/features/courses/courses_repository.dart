@@ -46,16 +46,16 @@ class CoursesRepository {
     return TermChoices.fromJson(res.data!);
   });
 
-  /// [region]/[semester] null = the server's default (the teacher's calendar and its current term).
+  /// [region]/[dates] null = the server's default (the teacher's calendar and its current term).
   /// [idempotencyKey]: the form's key (D30), reused on a manual retry so it cannot create twice.
-  Future<CourseDetail> create({required String title, String? region, String? semester, String? description, String? idempotencyKey}) =>
+  Future<CourseDetail> create({required String title, String? region, CourseDates? dates, String? description, String? idempotencyKey}) =>
       apiCall(() async {
         final res = await _api.dio.post<Map<String, dynamic>>(
           '/courses',
           data: {
             'title': title,
             'region': ?region,
-            if (semester != null && semester.isNotEmpty) 'semester': semester,
+            ...?dates?.toBody(),
             if (description != null && description.isNotEmpty) 'description': description,
           },
           options: idempotentCreateOptions(idempotencyKey),
@@ -80,7 +80,7 @@ class CoursesRepository {
     required int rev,
     required String title,
     String? region,
-    String? semester,
+    Map<String, Object?> dates = const {},
     String? description,
   }) => apiCall(() async {
     final res = await _api.dio.patch<Map<String, dynamic>>(
@@ -88,9 +88,9 @@ class CoursesRepository {
       data: {
         'rev': rev,
         'title': title,
-        // SDD §22.62: only a move to another term or calendar is sent; the course's own term stays as it is.
+        // SDD §22.62: only a move to other dates or another calendar is sent; the course's own stay as they are.
         'region': ?region,
-        if (semester != null && semester.isNotEmpty) 'semester': semester,
+        ...dates,
         'description': (description == null || description.isEmpty) ? null : description,
       },
     );
@@ -156,17 +156,18 @@ class CoursesRepository {
     return CourseDetail.fromJson(res.data!);
   });
 
-  /// SDD §22.34: copy the course into a new one (primary teacher). Resend with the same [key], title and semester
+  /// SDD §22.34: copy the course into a new one (primary teacher). Resend with the same [key], title and [dates]
   /// until the step has a result: after a 202, and after a timeout.
-  Future<CourseCopyStep> copyCourse(String cid, {required String key, required String title, String semester = ''}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/copy',
-      data: {'title': title, if (semester.isNotEmpty) 'semester': semester},
-      // One request copies up to 100 files / 200 MB: longer than the usual 20 s.
-      options: Options(extra: {idempotencyKey: key}, receiveTimeout: const Duration(seconds: 90)),
-    );
-    return CourseCopyStep.fromJson(res.data!);
-  });
+  Future<CourseCopyStep> copyCourse(String cid, {required String key, required String title, Map<String, Object?> dates = const {}}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/copy',
+          data: {'title': title, ...dates},
+          // One request copies up to 100 files / 200 MB: longer than the usual 20 s.
+          options: Options(extra: {idempotencyKey: key}, receiveTimeout: const Duration(seconds: 90)),
+        );
+        return CourseCopyStep.fromJson(res.data!);
+      });
 
   /// T-CRS-07: copies [activityIds] of [sourceCourseId] into [cid] as drafts; returns the new activity ids.
   Future<List<String>> copyActivities(String cid, {required String sourceCourseId, required List<String> activityIds, String? folderId}) =>
@@ -249,10 +250,12 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
   return ref.watch(coursesRepositoryProvider).list();
 }, retry: noRetry);
 
-final archivedCoursesProvider = FutureProvider<List<CourseSummary>>(
-  (ref) => ref.watch(coursesRepositoryProvider).listArchived(),
-  retry: noRetry,
-);
+/// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
+final archivedCoursesProvider = FutureProvider<List<CourseSummary>>((ref) {
+  final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  if (userId == null) return const <CourseSummary>[];
+  return ref.watch(coursesRepositoryProvider).listArchived();
+}, retry: noRetry);
 
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.

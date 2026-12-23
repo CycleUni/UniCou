@@ -17,12 +17,13 @@ Map<String, dynamic> feedJson({String? url, bool assignments = false, int? fetch
   'last_fetched_at': fetched,
 };
 
-/// A backend keeping one feed: POST makes / resets it, PATCH changes the option, DELETE turns it off.
+/// A backend keeping one feed: POST makes / resets it, PATCH changes the option, DELETE turns it off. As in the real
+/// one only POST answers with the link (the server keeps its hash).
 Routes feedRoutes(List<String> log) {
   Map<String, dynamic> state = feedJson();
   var n = 0;
   return {
-    'GET /me/calendar-feed': (o) async => json(state),
+    'GET /me/calendar-feed': (o) async => json({...state, 'url': null}),
     'POST /me/calendar-feed': (o) async {
       log.add('POST ${bodyOf(o)}');
       state = feedJson(url: n++ == 0 ? url1 : url2, assignments: state['include_assignments'] == true);
@@ -31,7 +32,7 @@ Routes feedRoutes(List<String> log) {
     'PATCH /me/calendar-feed': (o) async {
       log.add('PATCH ${bodyOf(o)}');
       state = {...state, 'include_assignments': bodyOf(o)['include_assignments']};
-      return json(state);
+      return json({...state, 'url': null});
     },
     'DELETE /me/calendar-feed': (o) async {
       log.add('DELETE');
@@ -93,6 +94,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(log.last, 'PATCH {include_assignments: true}');
     expect(tester.widget<USwitchRow>(assignments).value, isTrue);
+    expect(find.text(url1), findsOneWidget, reason: 'the link stays on screen');
+    expect(api.calls('GET', '/me/calendar-feed'), hasLength(1), reason: 'answers are used, not read again');
 
     await tester.ensureVisible(find.byKey(const ValueKey('calendar-feed-reset')));
     await tester.tap(find.byKey(const ValueKey('calendar-feed-reset')));
@@ -109,6 +112,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(log.last, 'DELETE');
     expect(find.byKey(const ValueKey('calendar-feed-enable')), findsOneWidget);
+  });
+
+  testWidgets('a failed read is asked once, then only by the button', (tester) async {
+    var ok = false;
+    final api = await signedInApi({
+      ...feedRoutes([]),
+      'GET /me/calendar-feed': (o) async => ok ? json(feedJson()) : FakeResponse.error(503, 'common.errUnavailable'),
+    });
+    await bootApp(tester, api, location: '/me/calendar');
+    await tester.pump(const Duration(minutes: 5));
+    expect(api.calls('GET', '/me/calendar-feed'), hasLength(1));
+    final retry = find.byKey(const ValueKey('error-banner-retry'));
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/me/calendar-feed'), hasLength(2));
+    ok = true;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('calendar-feed-enable')), findsOneWidget);
+    expect(retry, findsNothing);
   });
 
   testWidgets('no calendar app: a toast says to copy the link', (tester) async {

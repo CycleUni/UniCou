@@ -295,121 +295,121 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
           icon: AppIcons.trash2,
         ),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Brief(assignment: a, maxBodyLines: 4),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (stored == 'draft')
-                      UButton(
-                        key: const ValueKey('hw-publish'),
-                        onPressed: _busy.contains('status') ? null : () => _setStatus('published'),
-                        icon: AppIcons.send,
-                        label: Text(l10n.hwPublish),
-                      ),
-                    if (a.status == 'published')
-                      UButton.secondary(
-                        key: const ValueKey('hw-close'),
-                        onPressed: _busy.contains('status') ? null : () => _setStatus('closed'),
-                        icon: AppIcons.lock,
-                        label: Text(l10n.hwClose),
-                      ),
-                    if (stored != 'draft')
-                      a.scoresReleased
-                          ? UButton.secondary(
-                              key: const ValueKey('hw-unrelease'),
-                              onPressed: _busy.contains('release') ? null : () => _setReleased(false),
-                              icon: AppIcons.eyeOff,
-                              label: Text(l10n.hwUnrelease),
-                            )
-                          : UButton.secondary(
-                              key: const ValueKey('hw-release'),
-                              onPressed: _busy.contains('release') ? null : () => _setReleased(true),
-                              icon: AppIcons.eye,
-                              label: Text(l10n.hwRelease),
-                            ),
-                    if (stored != 'draft' && a.filesExpireAt != null && !a.filesExpired)
-                      UMenuButton<String>(
-                        key: const ValueKey('hw-more'),
-                        tooltip: l10n.hwMoreOptions,
-                        items: [
-                          UMenuItem(key: const ValueKey('hw-keep-files'), value: 'keep', label: l10n.hwKeepFiles, icon: AppIcons.archive),
-                        ],
-                        onSelected: (_) => unawaited(_keepFiles()),
-                      ),
-                    if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
-                      UButton.secondary(
-                        key: const ValueKey('hw-feedback-first'),
-                        onPressed: () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
-                        icon: AppIcons.messageSquareText,
-                        label: Text(a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle),
-                      ),
-                  ],
-                ),
-                if (stored != 'draft') ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
-                    key: const ValueKey('hw-release-state'),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-                if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
-                const SizedBox(height: 8),
-                ListenableBuilder(
-                  listenable: _rows,
-                  builder: (context, _) => Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _rows.done
-                          ? [
-                              l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
-                              l10n.hwGradedCount(
-                                _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
-                                _rows.items.where((r) => r.submitted).length,
+      body: UHeadBody(
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Brief(assignment: a, maxBodyLines: 4),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (stored == 'draft')
+                        UButton(
+                          key: const ValueKey('hw-publish'),
+                          onPressed: _busy.contains('status') ? null : () => _setStatus('published'),
+                          icon: AppIcons.send,
+                          label: Text(l10n.hwPublish),
+                        ),
+                      if (a.status == 'published')
+                        UButton.secondary(
+                          key: const ValueKey('hw-close'),
+                          onPressed: _busy.contains('status') ? null : () => _setStatus('closed'),
+                          icon: AppIcons.lock,
+                          label: Text(l10n.hwClose),
+                        ),
+                      if (stored != 'draft')
+                        a.scoresReleased
+                            ? UButton.secondary(
+                                key: const ValueKey('hw-unrelease'),
+                                onPressed: _busy.contains('release') ? null : () => _setReleased(false),
+                                icon: AppIcons.eyeOff,
+                                label: Text(l10n.hwUnrelease),
+                              )
+                            : UButton.secondary(
+                                key: const ValueKey('hw-release'),
+                                onPressed: _busy.contains('release') ? null : () => _setReleased(true),
+                                icon: AppIcons.eye,
+                                label: Text(l10n.hwRelease),
                               ),
-                            ].join(' · ')
-                          : '',
-                      key: const ValueKey('hw-count'),
-                      style: Theme.of(context).textTheme.titleSmall,
+                      if (stored != 'draft' && a.filesExpireAt != null && !a.filesExpired)
+                        UMenuButton<String>(
+                          key: const ValueKey('hw-more'),
+                          tooltip: l10n.hwMoreOptions,
+                          items: [
+                            UMenuItem(key: const ValueKey('hw-keep-files'), value: 'keep', label: l10n.hwKeepFiles, icon: AppIcons.archive),
+                          ],
+                          onSelected: (_) => unawaited(_keepFiles()),
+                        ),
+                      if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
+                        UButton.secondary(
+                          key: const ValueKey('hw-feedback-first'),
+                          onPressed: () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
+                          icon: AppIcons.messageSquareText,
+                          label: Text(a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle),
+                        ),
+                    ],
+                  ),
+                  if (stored != 'draft') ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
+                      key: const ValueKey('hw-release-state'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                  if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
+                  const SizedBox(height: 8),
+                  ListenableBuilder(
+                    listenable: _rows,
+                    builder: (context, _) => Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _rows.done
+                            ? [
+                                l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
+                                l10n.hwGradedCount(
+                                  _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
+                                  _rows.items.where((r) => r.submitted).length,
+                                ),
+                              ].join(' · ')
+                            : '',
+                        key: const ValueKey('hw-count'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: PagedListView<SubmissionRow>(
-              controller: _rows,
-              // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-              // D22: no submissions can arrive until the roster has students; send the teacher there.
-              empty: EmptyView(
-                key: const ValueKey('hw-no-students'),
-                icon: AppIcons.users,
-                message: l10n.hwNoStudents,
-                hint: l10n.emptyRosterHint,
-                action: UButton(
-                  key: const ValueKey('hw-no-students-roster'),
-                  onPressed: () => context.go('/courses/${widget.courseId}/roster'),
-                  icon: AppIcons.users,
-                  label: Text(l10n.emptyGoRoster),
-                ),
+                ],
               ),
-              itemBuilder: (context, r) =>
-                  _SubmissionTile(row: r, assignment: a, onGrade: _busy.isNotEmpty ? null : () => _grade(r), onReload: _rows.reload),
+            ),
+          ],
+        ),
+        body: PagedListView<SubmissionRow>(
+          controller: _rows,
+          // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+          // D22: no submissions can arrive until the roster has students; send the teacher there.
+          empty: EmptyView(
+            key: const ValueKey('hw-no-students'),
+            icon: AppIcons.users,
+            message: l10n.hwNoStudents,
+            hint: l10n.emptyRosterHint,
+            action: UButton(
+              key: const ValueKey('hw-no-students-roster'),
+              onPressed: () => context.go('/courses/${widget.courseId}/roster'),
+              icon: AppIcons.users,
+              label: Text(l10n.emptyGoRoster),
             ),
           ),
-        ],
+          itemBuilder: (context, r) =>
+              _SubmissionTile(row: r, assignment: a, onGrade: _busy.isNotEmpty ? null : () => _grade(r), onReload: _rows.reload),
+        ),
       ),
     );
   }

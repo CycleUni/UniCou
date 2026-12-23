@@ -20,6 +20,7 @@ import { now } from '../../lib/time';
 import { rosterSourcePage } from '../../schemas/schools';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { chunkByCourse, syncRoster } from './rosterSync';
+import { assertSecretKeepsHost } from './sso';
 
 export const ROSTER_TOKEN_INFO = 'unicou/v1/roster-source-token';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -55,6 +56,7 @@ export async function putRosterSource(
   meta: RequestMeta,
 ): Promise<Row> {
   const existing = await getRosterSource(env, schoolId);
+  if (existing) assertSecretKeepsHost('token', existing.tokenSealed, input.token, existing.url, input.url);
   let sealed = existing?.tokenSealed ?? null;
   if (input.token === null) sealed = null;
   else if (input.token !== undefined) sealed = await sealSecret(requireSecret(env.SECRET_KEY), ROSTER_TOKEN_INFO, input.token);

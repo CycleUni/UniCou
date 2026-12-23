@@ -3,20 +3,21 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/platform/file_saver.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 import '../exam/exam_windows.dart';
 import '../exports/export_models.dart';
-import '../exports/exports_page.dart' show exportPollInterval, exportStatusLabel;
+import '../exports/exports_page.dart' show exportMaxPolls, exportPollDelays, exportStatusLabel;
 import '../exports/exports_repository.dart';
 
 /// T-LIVE-13 reset: asks, then `closed` → `ready` with a new run (earlier runs stay in the review).
@@ -101,11 +102,16 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
   bool _busy = false;
   bool _autoStarted = false;
   Object? _error;
-  Timer? _poll;
+  late final _poll = PollLoop(
+    delays: exportPollDelays,
+    maxPolls: exportMaxPolls,
+    poll: _refresh,
+    onStopped: () => mounted ? setState(() {}) : null,
+  );
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     super.dispose();
   }
 
@@ -119,9 +125,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
       if (!mounted) return;
       setState(() => _job = job);
       if (job.isPending) {
-        _poll = Timer.periodic(exportPollInterval, (_) {
-          if (ref.read(activityMonitorProvider).active.value) _refresh();
-        });
+        _poll.start();
       } else if (job.status == 'done') {
         _autoDownload();
       }
@@ -136,20 +140,16 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
   Future<void> _refresh() async {
     final id = _job?.id;
     if (id == null) return;
-    try {
-      final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
-      if (!mounted) return;
-      for (final j in page.items) {
-        if (j.id == id) {
-          final wasPending = _job?.isPending ?? false;
-          setState(() => _job = j);
-          if (!j.isPending) _poll?.cancel();
-          // D24: a finished export downloads without another tap; the manual button stays as retry.
-          if (wasPending && j.status == 'done') _autoDownload();
-        }
+    final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
+    if (!mounted) return;
+    for (final j in page.items) {
+      if (j.id == id) {
+        final wasPending = _job?.isPending ?? false;
+        setState(() => _job = j);
+        if (!j.isPending) _poll.stop();
+        // D24: a finished export downloads without another tap; the manual button stays as retry.
+        if (wasPending && j.status == 'done') _autoDownload();
       }
-    } on Object {
-      // The next tick tries again.
     }
   }
 
@@ -240,10 +240,17 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
             const SizedBox(height: 16),
             Row(
               children: [
-                if (job.isPending) ...[const USpinner(size: 18, strokeWidth: 2), const SizedBox(width: 12)],
+                if (job.isPending && !_poll.stopped) ...[const USpinner(size: 18, strokeWidth: 2), const SizedBox(width: 12)],
                 Expanded(child: Text(exportStatusLabel(l10n, job.status), key: const ValueKey('export-status'))),
               ],
             ),
+            if (_poll.stopped)
+              UpdatesStopped(
+                onRetry: () {
+                  _poll.retry();
+                  setState(() {});
+                },
+              ),
             if (job.status == 'failed' && job.errorCode != null) Text(ErrorCodeMapper.message(l10n, job.errorCode!)),
           ],
           ErrorBanner(error: _error),

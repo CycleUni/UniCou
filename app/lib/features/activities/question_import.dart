@@ -175,13 +175,18 @@ class QuestionImportRepository {
   /// The file goes as raw bytes (a Uint8List, not a stream): a request replayed after a token refresh sends it again.
   Options _fileOptions(PickedSheet f) => Options(contentType: f.mime);
 
+  /// A course's bank, or ([cid] null) the person's own question sets (SDD §22.72): the same template and preview.
+  static String _base(String? cid) => cid == null ? '/me/question-sets' : '/courses/$cid/question-imports';
+
   /// The template (`format` csv / xlsx, `lang` zh / en): the site's static file first (no Worker run); the API route
   /// answers the same bytes where the static file is not served (an older deploy, a dev server without assets).
-  Future<Uint8List> template(String cid, {String format = 'xlsx', String lang = 'zh'}) => apiCall(() async {
+  Future<Uint8List> template(String? cid, {String format = 'xlsx', String lang = 'zh'}) => apiCall(() async {
     final name = lang == 'en' ? 'question-import-template-en.$format' : 'question-import-template.$format';
     final origin = _api.dio.options.baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
     try {
-      final res = await Dio().get<List<int>>('$origin/templates/$name', options: Options(responseType: ResponseType.bytes));
+      // The API client's transport without its headers.
+      final plain = Dio()..httpClientAdapter = _api.dio.httpClientAdapter;
+      final res = await plain.get<List<int>>('$origin/templates/$name', options: Options(responseType: ResponseType.bytes));
       final bytes = res.data;
       // A single-page-app fallback answers 200 with index.html for a missing file: only the real file is used.
       if (bytes != null && bytes.isNotEmpty && _looksLikeTemplate(bytes, format)) return Uint8List.fromList(bytes);
@@ -189,7 +194,7 @@ class QuestionImportRepository {
       // Fall through to the API route.
     }
     final res = await _api.dio.get<List<int>>(
-      '/courses/$cid/question-imports/template',
+      '${_base(cid)}/template',
       queryParameters: {'format': format, 'lang': lang},
       options: Options(responseType: ResponseType.bytes),
     );
@@ -200,12 +205,8 @@ class QuestionImportRepository {
   static bool _looksLikeTemplate(List<int> b, String format) =>
       format == 'xlsx' ? b.length > 2 && b[0] == 0x50 && b[1] == 0x4b : !(b.isNotEmpty && b[0] == 0x3c);
 
-  Future<QuestionImportPreview> preview(String cid, PickedSheet f) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/question-imports/preview',
-      data: f.bytes,
-      options: _fileOptions(f),
-    );
+  Future<QuestionImportPreview> preview(String? cid, PickedSheet f) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('${_base(cid)}/preview', data: f.bytes, options: _fileOptions(f));
     return QuestionImportPreview.fromJson(res.data!);
   });
 

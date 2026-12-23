@@ -74,6 +74,7 @@ void main() {
     expect(c.startsAt, 1750000000001);
     expect(c.endsAt, 1760000000002);
     expect(c.region, 'tw');
+    expect(c.dateMode, CourseDateMode.range);
     expect(c.periods.source, PeriodSource.course);
     expect(c.periods.periods.map((p) => p.label), ['A', 'B']);
     final m = c.meetings.single;

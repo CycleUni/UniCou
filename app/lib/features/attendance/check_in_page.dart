@@ -25,15 +25,17 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart';
-import '../friends/friend_scanner.dart';
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
+import '../seb/seb_lock.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
 import 'attendance_scan.dart';
 import 'live_banner.dart';
 import 'location_problem_text.dart';
+import 'scan_camera.dart';
+import 'scan_panel.dart';
 
 /// Online unless connectivity_plus says otherwise. Offline presses still queue in the outbox (D1); the
 /// server judges the check-in by when it arrives.
@@ -73,55 +75,55 @@ class CheckInPage extends ConsumerWidget {
       label: Text(l10n.myAttendance),
     );
     // White paper page: the course shows as text, not as a color wash.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LiveBanner(courseId: courseId, state: live),
-        // Kept above the sheet: it must still say what happened once the sheet is gone.
-        OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        Expanded(
-          child: ColoredBox(
-            color: context.appColors.card,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: sheet == null
-                      ? (live.synced
-                            ? EmptyView(
-                                key: const ValueKey('no-open-attendance'),
-                                icon: AppIcons.calendarCheck,
-                                kind: EmptyKind.ended,
-                                message: l10n.attNoneOpen,
-                                // S-ATT-03: nothing to sign — the history is the useful thing here.
-                                action: UButton.secondary(
-                                  key: const ValueKey('my-attendance'),
-                                  onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                                  icon: AppIcons.history,
-                                  label: Text(l10n.myAttendance),
-                                ),
-                              )
-                            : const ULoading())
-                      : _CheckInCard(
-                          key: ValueKey('checkin-${sheet.id}'),
-                          courseId: courseId,
-                          sheet: sheet,
-                          offsetMs: live.offsetMs,
-                          autoSubmit: autoSheetId == sheet.id,
-                          linkCode: autoSheetId == sheet.id ? linkCode : null,
-                          linkExpiresAt: linkExpiresAt,
-                        ),
-                ),
-                if (sheet != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Center(child: history),
-                  ),
-              ],
+    return UHeadBody(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LiveBanner(courseId: courseId, state: live),
+          // Kept above the sheet: it must still say what happened once the sheet is gone.
+          OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+        ],
+      ),
+      body: ColoredBox(
+        color: context.appColors.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: sheet == null
+                  ? (live.synced
+                        ? EmptyView(
+                            key: const ValueKey('no-open-attendance'),
+                            icon: AppIcons.calendarCheck,
+                            kind: EmptyKind.ended,
+                            message: l10n.attNoneOpen,
+                            // S-ATT-03: nothing to sign — the history is the useful thing here.
+                            action: UButton.secondary(
+                              key: const ValueKey('my-attendance'),
+                              onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                              icon: AppIcons.history,
+                              label: Text(l10n.myAttendance),
+                            ),
+                          )
+                        : const ULoading())
+                  : _CheckInCard(
+                      key: ValueKey('checkin-${sheet.id}'),
+                      courseId: courseId,
+                      sheet: sheet,
+                      offsetMs: live.offsetMs,
+                      autoSubmit: autoSheetId == sheet.id,
+                      linkCode: autoSheetId == sheet.id ? linkCode : null,
+                      linkExpiresAt: linkExpiresAt,
+                    ),
             ),
-          ),
+            if (sheet != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Center(child: history),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -179,8 +181,18 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   /// The QR's code was already too old when the page opened (a slow load or sign-in): say so, type the new one.
   bool _linkExpired = false;
 
-  /// Why the last in-app scan gave no code for this sheet; cleared by the next scan.
+  /// Why the last in-app scan gave no code for this sheet, or why there is no camera; cleared by the next scan.
   String? _scanProblem;
+
+  /// The camera is wanted: from the start on a phone or tablet, else from the button. It is on while [_scanning] too.
+  bool _wantCamera = false;
+
+  /// Without the camera the number pad is up on arrival.
+  bool _typeFirst = true;
+
+  /// The last QR handled: it is read again in every frame. And the one whose code the server refused.
+  String? _lastScan;
+  String? _refusedScan;
 
   /// One key (and the position it was sent with) per check-in attempt, reused on every retry so a resend
   /// can never record twice or mismatch its body hash.
@@ -190,6 +202,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   @override
   void initState() {
     super.initState();
+    _wantCamera = ref.read(attendanceCameraProvider).autoStart && !ref.read(cameraTroubleProvider);
+    _typeFirst = !_wantCamera;
     final s = widget.sheet;
     // One tap from Home, or one scan of the projector's QR: nothing to type, so that was the check-in.
     if (!widget.autoSubmit || !s.isOpen || (s.mine?.checkedIn ?? false)) return;
@@ -202,6 +216,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
         return;
       }
       _code.text = code;
+      // That was the scan.
+      _wantCamera = false;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _submit();
@@ -226,10 +242,49 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     if (full && !_busy) _submit();
   }
 
-  /// T-ATT-05: read the projector's QR in the app; a code for this sheet fills the cells and sends itself.
-  Future<void> _scan() async {
-    final raw = await ref.read(attendanceScannerProvider)(context);
-    if (raw == null || !mounted) return;
+  /// Whether the camera is on: only while there is a rotating code to read and nothing in its way.
+  bool _scanning(BuildContext context, {required bool done, required bool pending}) {
+    final s = widget.sheet;
+    if (!_wantCamera || _busy || done || pending || !s.isOpen || !s.codeRequired) return false;
+    if (!ref.watch(attendanceCameraProvider).available) return false;
+    // A paper is being written on this device (the router keeps this page away then; the camera stays off regardless).
+    final auth = ref.watch(authStateProvider);
+    if ((auth is SignedIn && auth.examSession != null) || ref.watch(sebLockProvider) != null) return false;
+    // Covered by another page, or on a tab that is not shown.
+    return TickerMode.valuesOf(context).enabled;
+  }
+
+  void _openCamera() {
+    _codeFocus.unfocus();
+    setState(() {
+      _wantCamera = true;
+      _lastScan = null;
+      _linkExpired = false;
+      _scanProblem = null;
+    });
+  }
+
+  /// Back to typing.
+  void _closeCamera([CameraProblem? problem]) {
+    final l10n = AppLocalizations.of(context);
+    if (problem != null) ref.read(cameraTroubleProvider.notifier).set(true);
+    setState(() {
+      _wantCamera = false;
+      _scanProblem = switch (problem) {
+        null => null,
+        CameraProblem.denied => l10n.attCameraDenied,
+        CameraProblem.busy => l10n.attCameraBusy,
+        CameraProblem.unavailable => l10n.attCameraUnavailable,
+      };
+    });
+    _codeFocus.requestFocus();
+  }
+
+  /// T-ATT-05: a QR in view; a code for this sheet fills the cells and sends itself, anything else says why not and
+  /// the camera goes on.
+  void _onScan(String raw) {
+    if (_busy || raw == _lastScan) return;
+    _lastScan = raw;
     final l10n = AppLocalizations.of(context);
     final r = parseAttendanceScan(raw, courseId: widget.courseId, sheetId: widget.sheet.id, digits: _digits);
     setState(() {
@@ -237,18 +292,20 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       _scanProblem = switch (r) {
         ScannedOtherSheet() => l10n.attScanOtherSheet,
         ScannedNotCheckIn() => l10n.attScanNotCheckIn,
-        // An expired code is not sent: it would only count against the student's failed tries.
+        // An expired or refused code is not sent: it would only count against the student's failed tries.
         ScannedCode(:final expiresAt) when DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= expiresAt => l10n.qrCodeExpired,
+        ScannedCode() when raw == _refusedScan => l10n.qrCodeExpired,
         ScannedCode() => null,
       };
     });
     if (r is ScannedCode && _scanProblem == null) {
       _code.text = r.code;
-      if (!_busy) await _submit();
+      _submit(scanned: raw);
     }
   }
 
-  Future<void> _submit() async {
+  /// [scanned]: the QR the code came from.
+  Future<void> _submit({String? scanned}) async {
     if (_busy) return;
     // Already pressed and waiting: that one goes, not a second request with a newer code.
     if (ref.read(outboxProvider)[widget.sheet.id]?.pending ?? false) {
@@ -260,6 +317,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     final code = s.codeRequired ? _code.text.trim() : null;
     setState(() {
       _busy = true;
+      // The camera is let go; after a failure the button opens it again.
+      _wantCamera = false;
       _error = null;
       _locationProblem = null;
     });
@@ -308,7 +367,9 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
         // the digits so the button can send them again.
         if (e is AppError && e.code == _codeInvalid) {
           _code.clear();
-          _codeFocus.requestFocus();
+          _refusedScan = scanned;
+          // Who scanned scans again: no keyboard over the button.
+          if (scanned == null) _codeFocus.requestFocus();
         }
       }
     } finally {
@@ -346,6 +407,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     final digits = ref.watch(appConfigProvider).attCodeDigits;
     final codeOk = !s.codeRequired || RegExp('^\\d{$digits}\$').hasMatch(_code.text);
     final open = s.isOpen;
+    final camera = ref.watch(attendanceCameraProvider);
+    final scanning = _scanning(context, done: done, pending: pending);
     final fieldError = ErrorCodeMapper.fieldError(l10n, _error, 'code');
     final courseTitle = ref.watch(courseProvider(widget.courseId)).value?.title;
     final sheetTitle = s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title;
@@ -360,20 +423,19 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
               if (courseTitle != null && courseTitle.isNotEmpty)
                 Text(courseTitle, style: theme.textTheme.labelLarge?.copyWith(color: c.muted, letterSpacing: 0.5)),
               const SizedBox(height: 2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              // Side by side; under each other when they do not fit.
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 10,
                 children: [
                   Text(l10n.attCheckIn, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        sheetTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      sheetTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
                     ),
                   ),
                 ],
@@ -398,6 +460,16 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                   ),
                 )
               else ...[
+                if (scanning) ...[
+                  ScanPanel(
+                    open: camera.open,
+                    onCode: _onScan,
+                    onStarted: () => ref.read(cameraTroubleProvider.notifier).set(false),
+                    onProblem: _closeCamera,
+                    onClose: _closeCamera,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
                 const SizedBox(height: 20),
                 if (s.codeRequired) ...[
@@ -415,12 +487,20 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                     child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   ),
                   const SizedBox(height: 4),
-                  _CodeBoxes(controller: _code, focusNode: _codeFocus, length: digits, locked: _busy, onChanged: _onCodeChanged),
-                  if (ref.watch(scanAvailableProvider)) ...[
+                  _CodeBoxes(
+                    controller: _code,
+                    focusNode: _codeFocus,
+                    length: digits,
+                    locked: _busy,
+                    // The camera reads it: no keyboard over the picture until the cells are tapped.
+                    autofocus: _typeFirst,
+                    onChanged: _onCodeChanged,
+                  ),
+                  if (camera.available && !scanning) ...[
                     const SizedBox(height: 12),
                     UButton.secondary(
                       key: const ValueKey('att-scan'),
-                      onPressed: _busy ? null : _scan,
+                      onPressed: _busy || pending ? null : _openCamera,
                       icon: AppIcons.scanQrCode,
                       label: Text(l10n.attScanButton),
                     ),
@@ -428,10 +508,13 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                   if (_scanProblem != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _scanProblem!,
-                        key: const ValueKey('att-scan-problem'),
-                        style: TextStyle(color: c.onCautionContainer),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _scanProblem!,
+                          key: const ValueKey('att-scan-problem'),
+                          style: TextStyle(color: c.onCautionContainer),
+                        ),
                       ),
                     ),
                   if (fieldError != null)
@@ -598,7 +681,14 @@ class _LiveTag extends StatelessWidget {
                 child: const SizedBox(width: 8, height: 8),
               ),
               const SizedBox(width: 6),
-              Text(l10n.attLiveTag, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick)),
+              Flexible(
+                child: Text(
+                  l10n.attLiveTag,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick),
+                ),
+              ),
             ],
           ),
         ),
@@ -608,14 +698,15 @@ class _LiveTag extends StatelessWidget {
 }
 
 /// One underlined digit cell per code digit (serif numerals, 2px underline: accent on the cell being typed,
-/// ink on the rest) over an invisible text field that does the real input. It takes focus on arrival so the
-/// number pad is up at once. Cells grow with the text size and shrink a digit to fit, never clip it.
+/// ink on the rest) over an invisible text field that does the real input. It takes focus on arrival (unless
+/// the camera is on) so the number pad is up at once. Cells grow with the text size and shrink a digit to fit, never clip it.
 class _CodeBoxes extends StatelessWidget {
   const _CodeBoxes({
     required this.controller,
     required this.focusNode,
     required this.length,
     required this.locked,
+    required this.autofocus,
     required this.onChanged,
   });
   final TextEditingController controller;
@@ -624,6 +715,7 @@ class _CodeBoxes extends StatelessWidget {
 
   /// While a code is being sent: the field keeps focus (and the keyboard) but ignores edits.
   final bool locked;
+  final bool autofocus;
   final VoidCallback onChanged;
 
   @override
@@ -678,7 +770,7 @@ class _CodeBoxes extends StatelessWidget {
                 key: const ValueKey('attend-code'),
                 controller: controller,
                 focusNode: focusNode,
-                autofocus: true,
+                autofocus: autofocus,
                 dense: true,
                 showCounter: false,
                 keyboardType: TextInputType.number,

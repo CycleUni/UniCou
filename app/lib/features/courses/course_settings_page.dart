@@ -136,7 +136,8 @@ class _CourseInfoCard extends ConsumerWidget {
             ],
           ),
           Text(course.title, style: theme.textTheme.titleLarge),
-          if (course.semester != null && course.semester!.isNotEmpty) Text(course.semester!, style: theme.textTheme.bodyMedium),
+          if (course.dates.text(l10n) case final dates?)
+            Text(dates, key: const ValueKey('course-dates'), style: theme.textTheme.bodyMedium),
           if (course.description != null && course.description!.isNotEmpty) ...[const SizedBox(height: 8), Text(course.description!)],
         ],
       ),

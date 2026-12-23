@@ -3,12 +3,11 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/env.dart';
-import '../../l10n/gen/app_localizations.dart';
 import '../auth/id_credential.dart';
-import '../ui/ui.dart';
 
+/// Google's own button is the web's; here a button of ours starts [platformGoogleCredential].
 Widget platformGoogleButton(String clientId, {required ValueChanged<IdCredential> onCredential, required ValueChanged<Object> onError}) =>
-    _NativeGoogleButton(clientId: clientId, onCredential: onCredential, onError: onError);
+    const SizedBox.shrink();
 
 Future<void>? _initialized;
 
@@ -36,52 +35,5 @@ Future<IdCredential?> platformGoogleCredential(String clientId) async {
     // Closing the account chooser is not an error.
     if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return null;
     rethrow;
-  }
-}
-
-class _NativeGoogleButton extends StatefulWidget {
-  const _NativeGoogleButton({required this.clientId, required this.onCredential, required this.onError});
-  final String clientId;
-  final ValueChanged<IdCredential> onCredential;
-  final ValueChanged<Object> onError;
-
-  @override
-  State<_NativeGoogleButton> createState() => _NativeGoogleButtonState();
-}
-
-class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
-  bool _busy = false;
-
-  Future<void> _signIn() async {
-    setState(() => _busy = true);
-    try {
-      final token = await platformGoogleCredential(widget.clientId);
-      if (token != null) widget.onCredential(token);
-    } on Object catch (e) {
-      widget.onError(e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return SizedBox(
-      width: 320,
-      child: UButton.secondary(
-        key: const ValueKey('google-button'),
-        onPressed: _signIn,
-        busy: _busy,
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-            const SizedBox(width: 8),
-            Flexible(child: Text(l10n.googleSignIn)),
-          ],
-        ),
-      ),
-    );
   }
 }

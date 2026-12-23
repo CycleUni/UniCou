@@ -156,6 +156,21 @@ describe('QTI import', () => {
     for (const f of files.results) expect((await env.UNICOU_R2_FILES.head(f.r2_key))?.size).toBe(PNG.byteLength);
   });
 
+  it('an import over the cap is refused before its pictures are stored (SDD §22.73)', async () => {
+    const { cid, headers } = await setup();
+    const policy = POLICY as unknown as { COURSE_ACTIVITIES_MAX: number };
+    const saved = policy.COURSE_ACTIVITIES_MAX;
+    policy.COURSE_ACTIVITIES_MAX = 4;
+    try {
+      const zip = pack(FIVE, { 'media/a.png': PNG });
+      const res = await request('POST', `/courses/${cid}/question-imports?status=draft`, headers, zip, 'application/zip');
+      expect(await res.json()).toEqual({ error: { code: 'common.errLimitReached', what: 'activities', max: 4 } });
+    } finally {
+      policy.COURSE_ACTIVITIES_MAX = saved;
+    }
+    expect(await d1.prepare('SELECT COUNT(*) AS n FROM files WHERE course_id = ?').bind(cid).first('n')).toBe(0);
+  });
+
   it('reports what it cannot import, and imports the rest only when asked to', async () => {
     const { cid, headers } = await setup();
     const zip = pack([

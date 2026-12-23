@@ -1,14 +1,19 @@
 /** User lookups shared by auth middleware and account services. */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
-import { createDb, refreshTokens, users, type Database } from '../../db';
+import { createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { AppEnv, Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uiLocale, type UiLocale } from '../../lib/localeText';
-import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
+import type { FirstRead } from '../../middleware/firstRead';
+import { attendanceStmt, toRow, type AttendanceRow } from '../attendance/row';
+import { accessStmt, visibleAccess, type CourseAccess } from '../courses/membership';
+import { settingsOf, settingsStmt, type SebSettings } from '../seb/settings';
+import { defaultPeriodsSql, parsePeriods, type Period, resolvePeriods } from '../periods/periods';
 import { effectiveAttendanceDefaults } from './prefs';
 import { effectiveTermsVersion } from './termsVersion';
-import { teacherApplicationState } from './teacherApplications';
+import { teacherApplicationRead } from './teacherApplications';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
@@ -46,26 +51,67 @@ export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | nul
   return (await readAuthUser(env, id, null))?.user ?? null;
 }
 
-/**
- * The per-request re-read plus whether the access token's refresh family has been revoked (sign-out of this device),
- * in ONE query: every authenticated request pays one database round trip, not two.
- * A family is revoked once any of its refresh rows carries revoked_at; a family with no rows at all is not.
- */
-export async function loadAuthSession(env: Env, id: string, familyId: string): Promise<{ user: AuthUser; familyRevoked: boolean } | null> {
-  const found = await readAuthUser(env, id, familyId);
-  return found === null ? null : { user: found.user, familyRevoked: found.familyRevoked };
+/** What else the per-request re-read brought back, for the guards behind it (middleware/firstRead.ts). */
+export interface FirstRows {
+  path: FirstRead;
+  access: CourseAccess | null;
+  /** The check-in session itself, when the path names one. */
+  attendance: AttendanceRow | null;
+  /** The activity's SEB settings; undefined when they were not asked for. */
+  seb: SebSettings | null | undefined;
 }
 
-async function readAuthUser(env: Env, id: string, familyId: string | null): Promise<{ user: AuthUser; familyRevoked: boolean } | null> {
+/** A route's own read of the signed-in user, sent in the same statement as the sign-in check (middleware/auth.ts signedInWith). */
+export type OwnRead = (db: Database, userId: string) => Read<unknown> | undefined;
+
+export interface AuthSession {
+  user: AuthUser;
+  familyRevoked: boolean;
+  first: FirstRows | null;
+  /** What `own` read; undefined without one. Made on use, so a refused sign-in never gets to it. */
+  own: (() => unknown) | undefined;
+}
+
+/**
+ * The per-request re-read plus whether the access token's refresh family has been revoked (sign-out of this device),
+ * and what the path's guards need (`path`, and the route's `own` read), in ONE statement: every authenticated request pays one round trip.
+ * A family is revoked once any of its refresh rows carries revoked_at; a family with no rows at all is not.
+ */
+export async function loadAuthSession(
+  env: Env,
+  id: string,
+  familyId: string,
+  path: FirstRead | null = null,
+  own?: OwnRead,
+): Promise<AuthSession | null> {
+  return readAuthUser(env, id, familyId, path, own);
+}
+
+function firstRowsRead(db: Database, path: FirstRead, userId: string): Read<FirstRows> {
+  const access = read([accessStmt(db, path.resource, path.id, userId)], ([[row]]) => visibleAccess(row, userId));
+  const sheet =
+    path.resource === 'attendance' ? read([attendanceStmt(db, path.id)], ([[row]]) => (row ? toRow(row) : null)) : read([], () => null);
+  const seb = path.seb ? read([settingsStmt(db, path.id)], ([[row]]) => (row ? settingsOf(row) : null)) : read([], () => undefined);
+  const all = readTogether({ access, attendance: sheet, seb });
+  return { statements: all.statements, of: (rows) => ({ path, ...all.of(rows) }) };
+}
+
+async function readAuthUser(
+  env: Env,
+  id: string,
+  familyId: string | null,
+  path: FirstRead | null = null,
+  own?: OwnRead,
+): Promise<AuthSession | null> {
   const familyRevoked =
     familyId === null
       ? sql<boolean>`0`.mapWith(Boolean)
       : sql<boolean>`EXISTS (SELECT 1 FROM ${refreshTokens} WHERE ${refreshTokens.familyId} = ${familyId} AND ${refreshTokens.revokedAt} IS NOT NULL)`.mapWith(
           Boolean,
         );
-  let row;
   try {
-    [row] = await createDb(env.UNICOU_DB)
+    const db = createDb(env.UNICOU_DB);
+    const account = db
       .select({
         id: users.id,
         role: users.role,
@@ -82,12 +128,25 @@ async function readAuthUser(env: Env, id: string, familyId: string | null): Prom
       .from(users)
       .where(and(eq(users.id, id), isNull(users.deletedAt)))
       .limit(1);
+    const parts = {
+      account: read([account], ([[row]]) => row),
+      first: path === null ? read([], () => null) : firstRowsRead(db, path, id),
+    };
+    const riding = own?.(db, id);
+    const base = readTogether(parts);
+    const rows = await runBatch(db, [...base.statements, ...(riding?.statements ?? [])]);
+    const { account: row, first } = base.of(rows);
+    if (row === undefined) return null;
+    const { termsAcceptedAt: at, familyRevoked: revoked, ...rest } = row;
+    return {
+      user: { ...rest, termsAccepted: at !== null },
+      familyRevoked: revoked,
+      first,
+      own: riding && (() => riding.of(rows.slice(base.statements.length))),
+    };
   } catch (e) {
     throw new AppError('common.errUnavailable', { cause: e });
   }
-  if (row === undefined) return null;
-  const { termsAcceptedAt: at, familyRevoked: revoked, ...rest } = row;
-  return { user: { ...rest, termsAccepted: at !== null }, familyRevoked: revoked };
 }
 
 /**
@@ -186,17 +245,31 @@ export function toUserRow<T extends { is_active: boolean; is_banned: boolean }>(
   return { ...r, is_active: r.is_active ? 1 : 0, is_banned: r.is_banned ? 1 : 0 };
 }
 
-async function findUserWhere(db: Database, where: ReturnType<typeof eq>): Promise<UserRow | null> {
-  const [row] = await db
+const userWhere = (db: Database, where: ReturnType<typeof eq>) =>
+  db
     .select(userRowCols)
     .from(users)
     .where(and(where, isNull(users.deletedAt)))
     .limit(1);
+
+async function findUserWhere(db: Database, where: ReturnType<typeof eq>): Promise<UserRow | null> {
+  const [row] = await userWhere(db, where);
   return row ? toUserRow(row) : null;
 }
 
 export async function findUserByEmail(env: Env, email: string): Promise<UserRow | null> {
   return findUserWhere(createDb(env.UNICOU_DB), eq(users.email, normaliseEmail(email)));
+}
+
+/** Who dials a course's live channel: the account and their place in the course, in one statement (every dial and redial). */
+export async function loadCourseDialer(env: Env, courseId: string, userId: string) {
+  const db = createDb(env.UNICOU_DB);
+  try {
+    const [[user], [member]] = await runBatch(db, [userWhere(db, eq(users.id, userId)), accessStmt(db, 'courses', courseId, userId)]);
+    return { user: user ? toUserRow(user) : null, access: visibleAccess(member, userId) };
+  } catch (e) {
+    throw new AppError('common.errUnavailable', { cause: e });
+  }
 }
 
 export async function findUserById(env: Env, id: string): Promise<UserRow | null> {
@@ -268,10 +341,40 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
   };
 }
 
-/** GET /me and friends: the profile plus the user's teacher application state (SDD §22.33). */
+/** GET /me and friends: the profile plus the user's teacher application state (SDD §22.33), made from the account row. */
+function profileRead(db: Database, userId: string) {
+  const school = db
+    .select({ name: schools.name, value_json: sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})` })
+    .from(users)
+    .leftJoin(schools, eq(schools.id, users.schoolId))
+    .where(eq(users.id, userId));
+  const table = read([school], ([[row]]) => ({ periods: parsePeriods(row?.value_json), name: row?.name ?? null }));
+  const both = readTogether({ table, application: teacherApplicationRead(db, userId) });
+  return {
+    statements: both.statements,
+    of: (rows: readonly unknown[]) => {
+      const found = both.of(rows);
+      return (u: UserRow) => ({ ...toMe(u, found.table.periods, found.table.name), teacher_application: found.application(u.role) });
+    },
+  };
+}
+
 export async function loadMe(env: Env, u: UserRow) {
-  const [school, application] = await Promise.all([readSchoolTable(env, u.school_id), teacherApplicationState(env, u.id, u.role)]);
-  return { ...toMe(u, school.periods, school.name), teacher_application: application };
+  const db = createDb(env.UNICOU_DB);
+  return (await runRead(db, profileRead(db, u.id)))(u);
+}
+
+/** The whole of GET /me in one read; null if the account is gone. */
+export function meRead(db: Database, userId: string) {
+  const user = read([userWhere(db, eq(users.id, userId))], ([[row]]) => (row ? toUserRow(row) : null));
+  const both = readTogether({ user, profile: profileRead(db, userId) });
+  return {
+    statements: both.statements,
+    of: (rows: readonly unknown[]) => {
+      const found = both.of(rows);
+      return found.user === null ? null : found.profile(found.user);
+    },
+  };
 }
 
 /** The closed tips of an account (users.dismissed_hints_json); a damaged value reads as none. */

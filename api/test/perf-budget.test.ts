@@ -37,30 +37,50 @@ describe('statements per request', () => {
     const sheet = await openSheet(lc);
     const runs: [string, () => Promise<Response>, number][] = [
       ['GET /status', () => call('GET', '/status'), 4],
-      ['GET /me', () => call('GET', '/me', { headers }), 4],
-      // has_unread and friend_requests ride the merged home batch, and the nearest-exam countdown
-      // takes its locale from the auth re-read: neither adds a statement, so Home stays at 13.
-      ['GET /me/home', () => call('GET', '/me/home', { headers }), 13],
-      ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 5],
+      // What needs only the signed-in user rides the sign-in check (middleware/auth.ts signedInWith).
+      ['GET /me', () => call('GET', '/me', { headers }), 1],
+      // Sign-in with everything no course decides, the course list (not cached yet), what the courses decide.
+      ['GET /me/home', () => call('GET', '/me/home', { headers }), 3],
+      ['GET /me/home (again)', () => call('GET', '/me/home', { headers }), 2],
+      ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 1],
+      ['GET /notifications/unread-count', () => call('GET', '/notifications/unread-count', { headers }), 1],
       ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],
-      ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 5],
-      // auth, the sheet (course resolver, reused by the handler), course membership: no fourth read.
-      ['POST /attendance/{id}/check-in', () => checkIn(lc, student, sheet.id), 3],
+      ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 3],
+      ['GET /courses/{cid}?open=true (again)', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 2],
+      ['POST /courses/{cid}/live/ticket', () => call('POST', `/courses/${lc.cid}/live/ticket`, { headers }), 1],
+      ['GET /courses/{cid}/live', () => call('GET', `/courses/${lc.cid}/live`, { headers }), 1],
+      // The sheet and the course membership come with the sign-in check (middleware/firstRead.ts).
+      ['POST /attendance/{id}/check-in', () => checkIn(lc, student, sheet.id), 1],
     ];
     for (const [name, send, budget] of runs) {
       const n = await counted(name, send);
       expect.soft({ name, status: n.status }).toEqual({ name, status: 200 });
       expect.soft({ name, statements: Math.min(n.statements, budget) }).toEqual({ name, statements: n.statements });
     }
-    // Opened after the loop: an open question adds a read to GET /me/home. Statements: auth, SEB settings (sebGate),
-    // the activity's course (resolver, reused by the handler), course membership.
+    // Opened after the loop: an open question adds a read to GET /me/home. One statement: sign-in, SEB settings (sebGate)
+    // and course membership.
     const q = await createQuestion(lc);
     await playQuestion(lc, q);
     // Background work of opening it (waitUntil) must be over before the answer's statements are counted.
     await new Promise((r) => setTimeout(r, 500));
     const n = await counted('POST /activities/{id}/responses', () => answer(student, q, { options: [opt(q, 'B')] }));
     expect.soft(n.status).toBe(200);
-    expect.soft(n.statements).toBeLessThanOrEqual(4);
+    expect.soft(n.statements).toBe(1);
+    const read = await counted('GET /activities/{id}', () => call('GET', `/activities/${q.id}`, { headers }));
+    expect.soft(read).toMatchObject({ status: 200, statements: 2 });
+  });
+
+  it('announcements: the first reader of a revision pays for the bodies, the rest of the class one statement', async () => {
+    const lc = await liveCourse(2);
+    const [first = lc.teacher, second = lc.teacher] = lc.students;
+    const list = `/courses/${lc.cid}/announcements`;
+    const { id } = await (await call('POST', list, { body: { title: 'A', body: 'B' }, headers: lc.staffHeaders })).json<{ id: string }>();
+    const get = async (path: string, user: { id: string }) => {
+      const headers = await bearer(user);
+      return (await counted(`GET ${path === list ? 'announcements' : 'announcement'}`, () => call('GET', path, { headers }))).statements;
+    };
+    expect([await get(list, first), await get(list, second), await get(list, first)]).toEqual([2, 1, 1]);
+    expect([await get(`/announcements/${id}`, first), await get(`/announcements/${id}`, second)]).toEqual([1, 1]); // the same key
   });
 
   it('a create with an Idempotency-Key costs two statements more than without, a replay only the claim and the read', async () => {
@@ -72,7 +92,7 @@ describe('statements per request', () => {
     const replay = await counted('POST assignment + key (replay)', () => call('POST', url, { body: { title: 'B' }, headers: key }));
     expect(first.statements).toBe(plain.statements + 2);
     expect(replay.status).toBe(201);
-    // auth, course role, claim (conflict), stored row
-    expect(replay.statements).toBeLessThanOrEqual(5);
+    // auth with the course role, claim (conflict), stored row
+    expect(replay.statements).toBeLessThanOrEqual(3);
   });
 });

@@ -105,7 +105,7 @@ void main() {
     final api = FakeApi({...routes(), 'POST /auth/google': (o) => google.future});
     await bootApp(tester, api, location: '/login', config: shared, extra: on(TargetPlatform.iOS));
     expect(system.offering, isTrue);
-    await tester.tap(find.byKey(const ValueKey('fake-google')));
+    await tester.tap(find.byKey(const ValueKey('google-button')));
     await tester.pump();
     expect(system.offering, isFalse);
     google.complete(FakeResponse.error(401, 'auth.errInvalidCredentials'));

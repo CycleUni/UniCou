@@ -1,9 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
-
-import '../../l10n/gen/app_localizations.dart';
-import '../friends/friend_scanner.dart';
-
 /// What a QR read on the check-in screen held (SDD §22.51.2).
 sealed class AttendanceScan {
   const AttendanceScan();
@@ -42,12 +36,4 @@ AttendanceScan parseAttendanceScan(String raw, {required String courseId, requir
   final exp = int.tryParse(q['exp'] ?? '');
   if (code == null || exp == null || !RegExp('^\\d{$digits}\$').hasMatch(code)) return const ScannedNotCheckIn();
   return ScannedCode(code, exp);
-}
-
-/// Opens the camera for the projector's QR and returns its text, or null when closed (tests override it).
-final attendanceScannerProvider = Provider<FriendScanner>((ref) => _openAttendanceScanner);
-
-Future<String?> _openAttendanceScanner(BuildContext context) {
-  final l10n = AppLocalizations.of(context);
-  return openQrScanner(context, title: l10n.attScanTitle, hint: l10n.attScanHint);
 }

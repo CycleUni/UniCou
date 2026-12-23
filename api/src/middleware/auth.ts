@@ -10,6 +10,8 @@
  *    routes that pass `pendingTerms` (GET /me, POST /me/terms, DELETE /me, sign-out, re-auth).
  */
 import type { Context, MiddlewareHandler } from 'hono';
+import type { Database } from '../db';
+import type { Read } from '../db/read';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { JwtError, verifyJwt } from '../lib/jwt';
@@ -21,6 +23,7 @@ import { type AdminScope, type GlobalRole, loadAuthSession } from '../services/a
 import { recordActivity } from '../services/admin/activity';
 import { examOfClaim, examScopeAllows, examScopeOpenBook, type ExamClaim, type ExamScope } from '../services/seb/examScope';
 import { loadSettings } from '../services/seb/settings';
+import { firstReadOf } from './firstRead';
 
 export interface AccessExtra {
   /** Epoch seconds of the interactive sign-in that started this session (requireRecentSignIn). */
@@ -49,6 +52,8 @@ export interface AuthContext {
   via: 'bearer' | 'cookie';
   /** Set for an exam-only session: everything but that exam's calls answers 403 auth.errExamSessionScope. */
   exam: ExamScope | null;
+  /** The current terms are accepted; false only on routes that let such an account through (`pendingTerms`). */
+  termsAccepted: boolean;
 }
 
 function extractToken(c: Context<AppEnv>): { token: string; via: AuthContext['via'] } | null {
@@ -79,9 +84,20 @@ export interface AuthOptions {
    * re-auth): everything else answers 403 auth.errTermsRequired until they do.
    */
   pendingTerms?: boolean;
+  /** The route's own first read, sent in the sign-in check's statement: use `signedInWith`. */
+  own?: RouteRead;
 }
 
+/** What a route reads with the sign-in check; undefined: nothing for this request. */
+type RouteRead<T = unknown> = (db: Database, userId: string, c: Context<AppEnv>) => Read<T> | undefined;
+
 async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise<AuthContext | null> {
+  // Checked once per request: a guard in front of the route (middleware/sebGate.ts) may have asked already.
+  const checked = c.get('auth');
+  if (checked !== undefined) {
+    if (!checked.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
+    return checked;
+  }
   const found = extractToken(c);
   if (found === null) return null;
   let claims;
@@ -92,8 +108,15 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     if (e instanceof JwtError) throw new AppError('common.errUnauthorized');
     throw e;
   }
-  // One query: the user row and whether this device's refresh family was revoked.
-  const session = await loadAuthSession(c.env, claims.sub, claims.fam);
+  // One query: the user row, whether this device's refresh family was revoked, and what the path's guards need.
+  const { own } = opts;
+  const session = await loadAuthSession(
+    c.env,
+    claims.sub,
+    claims.fam,
+    firstReadOf(c.req.method, c.req.path),
+    own && ((db, userId) => own(db, userId, c)),
+  );
   if (session === null) throw new AppError('common.errUnauthorized');
   const { user } = session;
   if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
@@ -121,7 +144,10 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     homeLiveUntil: user.homeLiveUntil,
     via: found.via,
     exam,
+    termsAccepted: user.termsAccepted,
   };
+  if (session.first !== null) c.set('first', session.first);
+  if (session.own !== undefined) c.set('own', session.own);
   c.set('userId', ctx.userId);
   c.set('auth', ctx);
   // Active-user analytics (UniBooks' ACTIVITY_EVENTS): throttled, best effort, never fails the request.
@@ -141,6 +167,21 @@ export const requireAuth =
     if ((await authenticate(c, opts)) === null) throw new AppError('common.errUnauthorized');
     await next();
   };
+
+/**
+ * requireAuth plus a read of the signed-in user in the same statement: `guard` is the middleware, `of(c)` the answer
+ * (made only once the sign-in was accepted; the course role is the caller's to check first). For routes that would otherwise read right after signing in.
+ */
+export function signedInWith<T>(own: RouteRead<T>, opts: AuthOptions = {}) {
+  return {
+    guard: requireAuth({ ...opts, own }),
+    of: (c: Context<AppEnv>): T => {
+      const made = c.get('own');
+      if (made === undefined) throw new AppError('common.errUnauthorized');
+      return made() as T;
+    },
+  };
+}
 
 export function getAuth(c: Context<AppEnv>): AuthContext {
   const a = c.get('auth');

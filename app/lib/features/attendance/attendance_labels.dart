@@ -115,7 +115,9 @@ class StatusCountTag extends StatelessWidget {
                 child: const SizedBox.square(dimension: 12),
               ),
               const SizedBox(width: 8),
-              Text('$label ${value ?? '–'}', style: Theme.of(context).textTheme.labelLarge!.copyWith(color: c.ink)),
+              Flexible(
+                child: Text('$label ${value ?? '–'}', style: Theme.of(context).textTheme.labelLarge!.copyWith(color: c.ink)),
+              ),
             ],
           ),
         ),

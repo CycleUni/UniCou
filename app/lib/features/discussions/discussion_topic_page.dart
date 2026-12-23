@@ -161,7 +161,10 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
                     _TopicHead(topic: t),
-                    SectionHeading('${l10n.discRepliesHeading}（${t.replies.length}）', padding: const EdgeInsets.fromLTRB(16, 20, 16, 12)),
+                    SectionHeading(
+                      l10n.labelWithNote(l10n.discRepliesHeading, '${t.replies.length}'),
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                    ),
                     if (t.replies.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(24),

@@ -480,7 +480,7 @@ class _TimelineRow extends StatelessWidget {
                       Icon(AppIcons.check, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
                       const SizedBox(width: 4),
                     ],
-                    PaperTag(range, variant: finished ? PaperTagVariant.muted : PaperTagVariant.normal),
+                    _fitted(context, PaperTag(range, variant: finished ? PaperTagVariant.muted : PaperTagVariant.normal)),
                   ],
                 ),
               ],
@@ -493,6 +493,12 @@ class _TimelineRow extends StatelessWidget {
 }
 
 // ─── To-do ────────────────────────────────────────────────────────────────────────────────────────
+
+/// Large text on a small phone: the time shrinks instead of pushing the title off the card.
+Widget _fitted(BuildContext context, Widget tag) => ConstrainedBox(
+  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+  child: FittedBox(fit: BoxFit.scaleDown, child: tag),
+);
 
 /// Assignments to hand in (students) or to review (staff). Callers leave it out when empty.
 class HomeTodoSection extends ConsumerWidget {
@@ -588,7 +594,7 @@ class _TodoRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Align(alignment: Alignment.topRight, child: chip),
+            Align(alignment: Alignment.topRight, child: _fitted(context, chip)),
           ],
         ),
       ),

@@ -1,24 +1,44 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, bumpVersions, cached } from '../../lib/cache';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { now } from '../../lib/time';
+import { DAY, now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
 import { capacityGuard, isCapacityExceeded, lockCourse } from '../roster/capacity';
-import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from '../roster/members';
+import {
+  activeStudentCount,
+  activeStudentCountStmt,
+  bumpStatsRev,
+  isUniqueViolation,
+  membershipOf,
+  studentNoHeld,
+  upsertStudent,
+} from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
-import { DEFAULT_REGION, REGION_IDS, isRegion, isTermCode, selectableTerms, termOf, type RegionId, type Term } from './terms';
+import {
+  DEFAULT_REGION,
+  REGION_IDS,
+  dayStart,
+  isRegion,
+  isTermCode,
+  selectableTerms,
+  termOf,
+  type DateMode,
+  type RegionId,
+  type Term,
+} from './terms';
 import { notifyCourseStaff } from '../notify/inbox';
 
 export const courseNs = (cid: string) => `course:${cid}`;
@@ -50,6 +70,10 @@ interface CourseRow {
   term_region: string | null;
   term_starts_at: number | null;
   term_ends_at: number | null;
+  /** SDD §22.71: whether those bounds are a term's, picked by hand, or an open course's (no end). */
+  date_mode: DateMode;
+  /** School-managed (roster sync); not part of the JSON. */
+  school_id: string | null;
   rev: number;
   created_at: number;
   updated_at: number;
@@ -76,7 +100,7 @@ export function timetableOf(coursePeriodsJson: string | null, schoolPeriodsJson:
 /**
  * What the shared course-detail cache may hold: only the fields every member's JSON carries.
  * Staff-only fields (join_code, join_code_enabled, rev, updated_at) and fields no JSON carries
- * (owner_id, periods_json, school_periods_json) never enter the cache; staff reads fetch the
+ * (owner_id, school_id, periods_json, school_periods_json) never enter the cache; staff reads fetch the
  * staff-only fields live (getCourseDetail). Allowlisted field by field, so a column added to
  * CourseRow later stays out of the cache until it is added here on purpose.
  */
@@ -88,6 +112,7 @@ type CachedCourseRow = Pick<
   | 'term_region'
   | 'term_starts_at'
   | 'term_ends_at'
+  | 'date_mode'
   | 'description'
   | 'visible_to_students'
   | 'student_history_enabled'
@@ -107,6 +132,7 @@ function toCachedCourseView(view: { row: CourseViewRow } & Timetable): { row: Ca
       term_region: r.term_region,
       term_starts_at: r.term_starts_at,
       term_ends_at: r.term_ends_at,
+      date_mode: r.date_mode,
       description: r.description,
       visible_to_students: r.visible_to_students,
       student_history_enabled: r.student_history_enabled,
@@ -129,6 +155,8 @@ function courseBaseJson(row: CachedCourseRow, role: CourseRole, { periods, meeti
     region: row.term_region,
     starts_at: row.term_starts_at,
     ends_at: row.term_ends_at,
+    /** SDD §22.71. */
+    date_mode: row.date_mode,
     description: row.description,
     role,
     visible_to_students: row.visible_to_students === 1,
@@ -151,6 +179,8 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, timetable: Ti
     join_code: row.join_code_enabled === 1 ? row.join_code : null,
     join_code_enabled: row.join_code_enabled === 1,
     updated_at: row.updated_at,
+    /** SDD §22.75: made by the school's roster sync, so its dates follow the term (22.71). */
+    school_managed: row.school_id !== null,
   };
 }
 
@@ -171,6 +201,8 @@ const courseCols = {
   term_region: courses.termRegion,
   term_starts_at: courses.termStartsAt,
   term_ends_at: courses.termEndsAt,
+  date_mode: courses.dateMode,
+  school_id: courses.schoolId,
   rev: courses.rev,
   created_at: courses.createdAt,
   updated_at: courses.updatedAt,
@@ -247,6 +279,8 @@ export interface MyCourse {
   region: string | null;
   starts_at: number | null;
   ends_at: number | null;
+  /** SDD §22.71: `term`, `range` (dates picked by hand) or `open` (no end). */
+  date_mode: DateMode;
   created_at: number;
   role: CourseRole;
   visible_to_students: boolean;
@@ -267,9 +301,9 @@ export interface MyCourse {
  */
 export async function listMyCourses(env: Env, userId: string, opts: { archived?: boolean } = {}): Promise<MyCourse[]> {
   const archived = opts.archived === true;
-  // Cache key 'list7:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at, owner_name
-  // and the term (SDD §22.62).
-  return cached(env, userCoursesNs(userId), await timetableKey(env, `list7:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
+  // Cache key 'list8:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at, owner_name
+  // the term (SDD §22.62) and date_mode (SDD §22.71).
+  return cached(env, userCoursesNs(userId), await timetableKey(env, `list8:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
     const db = createDb(env.UNICOU_DB);
     const filter = and(
       eq(courseMembers.userId, userId),
@@ -288,6 +322,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
           region: courses.termRegion,
           starts_at: courses.termStartsAt,
           ends_at: courses.termEndsAt,
+          date_mode: courses.dateMode,
           created_at: courses.createdAt,
           role: courseMembers.courseRole,
           visible_to_students: courses.visibleToStudents,
@@ -302,8 +337,13 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
         .leftJoin(users, and(eq(users.id, courses.ownerId), isNull(users.deletedAt)))
         .leftJoin(schools, eq(schools.id, users.schoolId))
         .where(filter)
-        // Archived courses by term, newest first (no term last), then by when they were archived (SDD §22.62).
-        .orderBy(...(archived ? [desc(courses.termStartsAt), desc(courses.archivedAt)] : []), desc(courses.createdAt), desc(courses.id)),
+        // Archived courses by term, newest first, those of no term last (one run, so the App shows one heading), then by
+        // when they were archived (SDD §22.62). Postgres puts NULLs first in a descending order unless told otherwise.
+        .orderBy(
+          ...(archived ? [sql`${courses.semester} IS NULL`, sql`${courses.termStartsAt} DESC NULLS LAST`, desc(courses.archivedAt)] : []),
+          desc(courses.createdAt),
+          desc(courses.id),
+        ),
       db
         .select(meetingCols)
         .from(courseMeetings)
@@ -349,6 +389,26 @@ export async function checkTermQuota(env: Env, ownerId: string, region: RegionId
     throw new AppError('courses.errTermCourseLimit', { extra: { max: POLICY.COURSES_PER_TERM_MAX } });
 }
 
+/**
+ * The same limit for courses in no term (SDD §22.71): those with dates picked by hand or no end that [ownerId] created in
+ * the last year, deleted ones included. Asked when a course is created as one or becomes one.
+ */
+async function checkDatedQuota(env: Env, ownerId: string, at: number): Promise<void> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courses)
+    .where(
+      and(
+        eq(courses.ownerId, ownerId),
+        gt(courses.createdAt, at - POLICY.COURSE_IDLE_DAYS * DAY),
+        ne(courses.dateMode, 'term'),
+        isNull(courses.schoolId),
+      ),
+    );
+  if ((row?.n ?? 0) >= POLICY.COURSES_PER_TERM_MAX)
+    throw new AppError('courses.errTermCourseLimit', { extra: { max: POLICY.COURSES_PER_TERM_MAX } });
+}
+
 /** The term calendar for [userId]'s next course: their last pick, else their school's, else the platform default. */
 export async function regionOf(env: Env, userId: string): Promise<{ region: RegionId; own: string | null; school: string | null }> {
   const [row] = await createDb(env.UNICOU_DB)
@@ -370,25 +430,70 @@ export async function termChoices(env: Env, userId: string) {
   return { region, regions: REGION_IDS.map((id) => ({ id, ...selectableTerms(id, t) })) };
 }
 
+/** What a request says about a course's dates (schemas/courses.ts has checked which fields go with which mode). */
+export interface DatesInput {
+  region?: RegionId | undefined;
+  semester?: string | undefined;
+  /** SDD §22.71; absent = `term` for a new course. */
+  date_mode?: DateMode | undefined;
+  start_date?: string | null | undefined;
+  end_date?: string | null | undefined;
+}
+
 /**
- * A teacher's new course (create, copy, sample): its region (theirs unless another is picked) and term (the current one
- * unless another is picked), checked against the quota. [remember]: the pick differs from their saved one, so it is saved.
+ * A teacher's new course (create, copy, sample): the columns of its dates, in its region (theirs unless another is
+ * picked): a term (the current one unless another is picked), dates picked by hand, or no end; checked against the quota.
+ * [remember]: the region differs from their saved one, so it is saved.
  */
-export async function newCourseTerm(
-  env: Env,
-  ownerId: string,
-  input: { region?: RegionId | undefined; semester?: string | undefined },
-  at: number,
-): Promise<{ region: RegionId; term: Term; remember: boolean }> {
+export async function newCourseDates(env: Env, ownerId: string, input: DatesInput, at: number) {
   const mine = await regionOf(env, ownerId);
   const region = input.region ?? mine.region;
-  const term = checkSelectableTerm(region, input.semester ?? selectableTerms(region, at).current.code, at);
-  await checkTermQuota(env, ownerId, region, term.code);
-  return { region, term, remember: input.region !== undefined && input.region !== mine.own };
+  const mode = input.date_mode ?? 'term';
+  const remember = input.region !== undefined && input.region !== mine.own;
+  if (mode === 'term') {
+    const term = checkSelectableTerm(region, input.semester ?? selectableTerms(region, at).current.code, at);
+    await checkTermQuota(env, ownerId, region, term.code);
+    return { region, columns: termColumns(region, term), remember };
+  }
+  const columns = datedColumns(mode, region, input);
+  checkDates(columns, at);
+  await checkDatedQuota(env, ownerId, at);
+  return { region, columns, remember };
+}
+
+/** The columns of dates picked by hand (`range`) or of a course with no end (`open`): local midnights in [region]. */
+function datedColumns(mode: 'range' | 'open', region: RegionId, input: DatesInput) {
+  const { start_date: start, end_date: end } = input;
+  return {
+    dateMode: mode,
+    semester: null,
+    termRegion: region,
+    termStartsAt: start == null ? null : dayStart(region, start),
+    termEndsAt: end == null ? null : dayStart(region, end, 1),
+    autoArchive: true,
+  };
+}
+
+/** Dates picked by hand: not over yet, within COURSE_RANGE_MAX_DAYS of today, and no longer than that. */
+function checkDates(c: { termStartsAt: number | null; termEndsAt: number | null }, at: number): void {
+  const max = POLICY.COURSE_RANGE_MAX_DAYS * DAY;
+  const { termStartsAt: start, termEndsAt: end } = c;
+  const refuse = (field: string, key: string) => {
+    throw new AppError('common.errValidation', {
+      extra: { fields: { [field]: key }, max_days: POLICY.COURSE_RANGE_MAX_DAYS },
+    });
+  };
+  if (end !== null && end <= at) refuse('end_date', 'courses.validation.dateEnded');
+  if (start !== null && Math.abs(start - at) > max) refuse('start_date', 'courses.validation.dateTooFar');
+  if (end !== null && end - at > max) refuse('end_date', 'courses.validation.dateTooFar');
+  // Whole days, so that a daylight saving change inside the range does not matter.
+  if (start !== null && end !== null && Math.round((end - start) / DAY) > POLICY.COURSE_RANGE_MAX_DAYS)
+    refuse('end_date', 'courses.validation.dateTooLong');
 }
 
 /** The columns a course's term sets (create, copy, edit); a new term turns the automatic archive back on. */
 export const termColumns = (region: RegionId | null, term: Term | null) => ({
+  dateMode: 'term' as const,
   semester: term?.code ?? null,
   termRegion: region,
   termStartsAt: term?.starts_at ?? null,
@@ -415,7 +520,7 @@ async function schoolRegionOf(env: Env, schoolId: string): Promise<RegionId | nu
 export async function createCourse(
   env: Env,
   ownerId: string,
-  input: { title: string; region?: RegionId | undefined; semester?: string | undefined; description?: string | undefined },
+  input: { title: string; description?: string | undefined } & DatesInput,
   meta: RequestMeta,
   /** A school-managed course made by the roster sync (SDD §22.20): its key, and who ran the sync. */
   managed?: { schoolId: string; externalKey: string; actorId: string },
@@ -425,10 +530,9 @@ export async function createCourse(
   const t = now();
   // School-managed courses keep the school's term string, read in the school's region, and are not counted against the
   // teacher; a string the region doesn't read names no term (never hidden, never archived).
-  const picked = managed === undefined ? await newCourseTerm(env, ownerId, input, t) : null;
+  const picked = managed === undefined ? await newCourseDates(env, ownerId, input, t) : null;
   const schoolRegion = managed === undefined ? null : await schoolRegionOf(env, managed.schoolId);
-  const term =
-    picked !== null ? termColumns(picked.region, picked.term) : managedTermColumns(schoolRegion ?? DEFAULT_REGION, input.semester);
+  const dates = picked?.columns ?? managedTermColumns(schoolRegion ?? DEFAULT_REGION, input.semester);
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
@@ -437,7 +541,7 @@ export async function createCourse(
           id,
           ownerId,
           title: input.title,
-          ...term,
+          ...dates,
           description: input.description ?? null,
           joinCode: code,
           schoolId: managed?.schoolId ?? null,
@@ -471,10 +575,10 @@ export async function createCourse(
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
 export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
-  // Cache key 'detail7:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`,
+  // Cache key 'detail8:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`,
   // and no staff-only field (toCachedCourseView). detail6 entries held the raw row (join_code included); the new key
   // orphans them unread, and they expire with their 300 s TTL.
-  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail7'), CACHE_TTL_S, async () => {
+  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail8'), CACHE_TTL_S, async () => {
     const view = await loadCourseView(env, cid);
     return view === null ? null : toCachedCourseView(view);
   });
@@ -483,16 +587,21 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
   if (role === 'student') return base;
   // Staff only, read live (never cached): the join code fields, rev and updated_at, plus student_count —
   // an empty course shows the "share the join code" prompt until the first student joins.
-  const [staff] = await createDb(env.UNICOU_DB)
-    .select({
-      rev: courses.rev,
-      join_code: courses.joinCode,
-      join_code_enabled: courses.joinCodeEnabled,
-      updated_at: courses.updatedAt,
-    })
-    .from(courses)
-    .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
-    .limit(1);
+  const db = createDb(env.UNICOU_DB);
+  const [[staff], [students]] = await runBatch(db, [
+    db
+      .select({
+        rev: courses.rev,
+        join_code: courses.joinCode,
+        join_code_enabled: courses.joinCodeEnabled,
+        updated_at: courses.updatedAt,
+        school_id: courses.schoolId,
+      })
+      .from(courses)
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
+      .limit(1),
+    activeStudentCountStmt(db, cid),
+  ]);
   if (staff === undefined) throw new AppError('common.errNotFound');
   return {
     ...base,
@@ -500,8 +609,41 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
     join_code: staff.join_code_enabled ? staff.join_code : null,
     join_code_enabled: staff.join_code_enabled,
     updated_at: staff.updated_at,
-    student_count: await activeStudentCount(env, cid),
+    school_managed: staff.school_id !== null,
+    student_count: students?.n ?? 0,
   };
+}
+
+/**
+ * The date columns an edit changes ({} = none), checked like a new course's and within the quota of where it moves.
+ * Saving the dates it already has is no move: a course of an earlier term, or whose own dates are over, can keep them.
+ */
+async function movedDates(env: Env, before: CourseRow, input: DatesInput, at: number): Promise<Partial<typeof courses.$inferInsert>> {
+  const region = input.region ?? (isRegion(before.term_region) ? before.term_region : DEFAULT_REGION);
+  const newRegion = input.region !== undefined && input.region !== before.term_region;
+  // A term without a mode is an older App's edit: it moves the course to that term, whatever its dates were.
+  const mode = input.date_mode ?? (input.semester !== undefined ? 'term' : before.date_mode);
+  if (mode === 'term') {
+    const switched = before.date_mode !== 'term';
+    if (!switched && !newRegion && (input.semester === undefined || input.semester === before.semester)) return {};
+    const semester = input.semester ?? (switched ? selectableTerms(region, at).current.code : before.semester);
+    const term = checkSelectableTerm(region, semester ?? '', at);
+    await checkTermQuota(env, before.owner_id, region, term.code);
+    return termColumns(region, term);
+  }
+  if (input.date_mode === undefined) {
+    if (!newRegion) return {};
+    // Dates are days of a region: another region needs them again.
+    throw new AppError('common.errValidation', { extra: { fields: { date_mode: 'courses.validation.dateModeInvalid' } } });
+  }
+  if (before.school_id !== null)
+    throw new AppError('common.errValidation', { extra: { fields: { date_mode: 'courses.validation.dateModeManaged' } } });
+  const next = datedColumns(mode, region, input);
+  if (mode === before.date_mode && !newRegion && next.termStartsAt === before.term_starts_at && next.termEndsAt === before.term_ends_at)
+    return {};
+  checkDates(next, at);
+  if (before.date_mode === 'term') await checkDatedQuota(env, before.owner_id, at);
+  return next;
 }
 
 export async function updateCourse(
@@ -511,12 +653,10 @@ export async function updateCourse(
   input: {
     rev: number;
     title?: string | undefined;
-    region?: RegionId | undefined;
-    semester?: string | undefined;
     description?: string | null | undefined;
     visible_to_students?: boolean | undefined;
     student_history_enabled?: boolean | undefined;
-  },
+  } & DatesInput,
   actorId?: string,
   meta: RequestMeta = {},
 ) {
@@ -527,20 +667,7 @@ export async function updateCourse(
   if (input.student_history_enabled !== undefined) set.studentHistoryEnabled = input.student_history_enabled;
   const db = createDb(env.UNICOU_DB);
   const before = await readCourse(env, cid);
-  // Moving the course to another term or region (SDD §22.62): only to the current or the next term of the region, within
-  // that term's quota. Saving the term it already has is no move (a course of an earlier term can keep it).
-  if (before !== null) {
-    const region = input.region ?? (isRegion(before.term_region) ? before.term_region : DEFAULT_REGION);
-    const semester = input.semester ?? before.semester;
-    const moved =
-      (input.region !== undefined && input.region !== before.term_region) ||
-      (input.semester !== undefined && input.semester !== before.semester);
-    if (moved) {
-      const term = checkSelectableTerm(region, semester ?? '', now());
-      await checkTermQuota(env, before.owner_id, region, term.code);
-      Object.assign(set, termColumns(region, term));
-    }
-  }
+  if (before !== null) Object.assign(set, await movedDates(env, before, input, now()));
   const [updated] = await db
     .update(courses)
     .set({ ...set, rev: sql`${courses.rev} + 1`, updatedAt: now() })
@@ -831,7 +958,12 @@ export async function joinByCode(
   if (existing?.status === 'active') return { course_id: course.id, already_member: true };
   if ((await activeStudentCount(env, course.id)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
 
-  const [profile] = await db.select({ default_student_no: users.defaultStudentNo }).from(users).where(eq(users.id, user.id)).limit(1);
+  const [profile] = await db
+    .select({ default_student_no: users.defaultStudentNo, joined: capCount('joined_courses', user.id) })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+  assertCap('joined_courses', profile?.joined ?? 0, 1);
   const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
   // A teacher taking a course need not have a student number.
   if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
@@ -940,7 +1072,7 @@ export async function createFolder(env: Env, cid: string, input: { name: string;
       sort:
         input.sort ??
         sql`(SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${cid} AND ${folders.deletedAt} IS NULL)`,
-      createdAt: now(),
+      createdAt: capped('folders', now(), cid),
     })
     .returning(folderCols);
   if (!row) throw new AppError('common.errInternal');

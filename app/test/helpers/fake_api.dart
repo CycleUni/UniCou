@@ -21,6 +21,7 @@ import 'package:unicou_app/core/platform/location.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/attendance/attendance_repository.dart' show GeoPoint;
+import 'package:unicou_app/features/attendance/scan_camera.dart';
 import 'package:unicou_app/features/auth/reauth_dialog.dart';
 import 'package:unicou_app/shared/apple/apple_sign_in.dart';
 import 'package:unicou_app/shared/auth/id_credential.dart';
@@ -126,6 +127,7 @@ class FakeApi {
     locationServiceProvider.overrideWithValue(location),
     fileSaverProvider.overrideWithValue((name, bytes, mime) async => saved.add((name: name, bytes: bytes, mime: mime))),
     deviceIdProvider.overrideWithValue('device-1'),
+    attendanceCameraProvider.overrideWithValue(attendanceCamera),
     openLegalDocumentProvider.overrideWithValue((context, url, title) => opened.add((url, title))),
   ];
 
@@ -137,6 +139,9 @@ class FakeApi {
   // ignore: close_sinks — lives as long as the test.
   final connectivity = StreamController<List<ConnectivityResult>>.broadcast();
   final location = FakeLocation();
+
+  /// None: tests run as Android, where check-in would open the camera. Those about it set a fake one.
+  AttendanceCamera attendanceCamera = AttendanceCamera.none;
   final saved = <({String name, Uint8List bytes, String mime})>[];
 
   LanguagePref language = LanguagePref.zhTw;
@@ -178,6 +183,7 @@ Future<ProviderContainer> bootApp(
   addTearDown(tester.view.resetPhysicalSize);
   await tester.pumpWidget(
     ProviderScope(
+      retry: appRetry,
       overrides: [
         ...api.overrides(config: config, turnstile: turnstile),
         ...extra,
@@ -202,6 +208,9 @@ Future<void> pumpFrames(WidgetTester tester, [int n = 10]) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
 }
+
+/// The page in front when it was opened over another one (`push`), which [currentPath] does not show.
+String topPath(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.last.matchedLocation;
 
 String currentPath(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.uri.toString();
 
