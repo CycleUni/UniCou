@@ -2,13 +2,14 @@ import { DurableObject } from 'cloudflare:workers';
 
 /**
  * Where the OAuth library keeps grants, tokens (hashes only) and pending consents, in place of the KV namespace it expects.
- * KV allows 1,000 writes a day for the WHOLE account on Workers Free, and UniAuth counts failed sign-ins there. The consent page
- * writes before anyone has signed in, so one address could have used that up in minutes and disturbed signing in everywhere.
+ * KV allows 1,000 writes a day for the WHOLE account on Workers Free, and UniAuth counts failed sign-ins there. Starting
+ * a connection writes before anyone has signed in, so one address could have used that up in minutes and disturbed signing in everywhere.
  * One SQLite object also makes codes and consent handles really single use: KV is eventually consistent.
  */
 
 /**
- * Written before sign-in: a consent page shown, a redirect to CycleUni (two per connection), and the last good copy of a client's
+ * Mostly written before anyone has signed in: a redirect to CycleUni, a consent page shown, a second redirect for administrators (two or
+ * three per connection), and the last good copy of a client's
  * metadata document (the library carries on when that one is refused).
  */
 const ANONYMOUS_PREFIXES = ['transaction:', 'cimd:'];

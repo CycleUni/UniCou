@@ -1,7 +1,7 @@
 import { html, raw } from 'hono/html';
 import type { ConsentDescription } from '@cloudflare/workers-oauth-provider';
 import { MCP_SCOPES, type McpKind } from '../../api/src/mcp/contract';
-import { CONSENT, errorText, LINKS, SCOPES, SERVER_NAMES, type Locale, type PageError } from './i18n';
+import { CONSENT, errorText, LINKS, ROLES, SCOPES, type Locale, type PageError } from './i18n';
 
 const UNICOU_URL = 'https://unicou.app';
 
@@ -15,6 +15,7 @@ main{max-width:560px;margin:0 auto;padding:32px 16px 48px}
 .brand{margin:0 0 24px;font-weight:600;color:var(--accent-ink)}
 h1{margin:0 0 20px;font-size:24px;line-height:1.35}
 h2,legend{margin:0;padding:0;font-size:16px;font-weight:600}
+h2{margin:0 0 12px}
 p{margin:0 0 16px}
 dl,fieldset{margin:0 0 20px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 dl>div{padding:12px 16px}
@@ -28,6 +29,7 @@ legend{float:left;width:100%;padding:12px 16px}
 .scope span{display:block}
 .name{font-weight:600}
 .scope .name .hint{display:inline;font-weight:400}
+.note{clear:both;margin:0;padding:0 16px 12px;font-size:14px;color:var(--soft)}
 .detail{font-size:14px;color:var(--soft)}
 .tag{font-size:14px;color:var(--on-brick)}
 .hint{font-size:14px;color:var(--muted)}
@@ -94,32 +96,43 @@ function destination(about: ConsentDescription): string {
 
 export function consentPage(p: {
   locale: Locale;
-  kind: McpKind;
+  /** The roles of the person: only their scopes are offered. */
+  kinds: readonly McpKind[];
+  /** The name of the account that signed in. */
+  account: string;
   about: ConsentDescription;
   requested: readonly string[];
   handle: string;
   headers: Headers;
 }): Promise<Response> {
-  const { locale, kind, about } = p;
+  const { locale, kinds, about } = p;
   const t = CONSENT[locale];
   const app = plainName(about.clientName);
   const fill = (text: string) => text.split('{app}').join(app);
 
-  const scopes = MCP_SCOPES[kind].map((scope, i) => {
-    const { label, detail, students } = SCOPES[scope];
-    const required = i === 0;
-    // Notifying a whole class is never ticked for the person, only pointed out.
-    const announce = scope === 'teacher:announce';
-    const checked = required || (p.requested.includes(scope) && !announce);
-    return html`<label class="scope">
-      <input type="checkbox" name="scope" value="${scope}" ${checked ? raw('checked') : ''} ${required ? raw('disabled') : ''} />
-      <span>
-        <span class="name">${label[locale]}${required ? html` <span class="hint">(${t.required})</span>` : ''}</span>
-        <span class="detail">${detail[locale]}</span>
-        ${students ? html`<span class="tag">${t.personal}</span>` : ''}
-        ${announce && p.requested.includes(scope) ? html`<span class="tag">${t.requested}</span>` : ''}
-      </span>
-    </label>`;
+  const groups = kinds.map((kind) => {
+    const scopes = MCP_SCOPES[kind].map((scope, i) => {
+      const { label, detail, students } = SCOPES[scope];
+      const asked = p.requested.includes(scope);
+      // What a role is good for comes with the role. An administrator who is something else too decides about that part.
+      const required = i === 0 && (kind !== 'admin' || kinds.length === 1);
+      // Never ticked for the person, only pointed out: notifying a whole class, and everything of an administrator.
+      const careful = !required && (kind === 'admin' || scope === 'teacher:announce');
+      const checked = required || (asked && !careful);
+      return html`<label class="scope">
+        <input type="checkbox" name="scope" value="${scope}" ${checked ? raw('checked') : ''} ${required ? raw('disabled') : ''} />
+        <span>
+          <span class="name">${label[locale]}${required ? html` <span class="hint">(${t.required})</span>` : ''}</span>
+          <span class="detail">${detail[locale]}</span>
+          ${students ? html`<span class="tag">${t.personal}</span>` : ''}
+          ${careful && asked ? html`<span class="tag">${t.requested}</span>` : ''}
+        </span>
+      </label>`;
+    });
+    return html`<fieldset>
+      <legend>${ROLES[kind][locale]}</legend>
+      ${kind === 'admin' ? html`<p class="note">${t.admin}</p>` : ''} ${scopes}
+    </fieldset>`;
   });
 
   const body = html`<h1>${fill(t.heading)}</h1>
@@ -130,8 +143,8 @@ export function consentPage(p: {
         <dd class="hint">${about.clientDomain ? `${about.clientDomain} (${t.verified})` : t.unverified}</dd>
       </div>
       <div>
-        <dt>${t.server}</dt>
-        <dd>${SERVER_NAMES[kind][locale]}</dd>
+        <dt>${t.account}</dt>
+        <dd>${plainName(p.account)}</dd>
       </div>
       <div>
         <dt>${t.returns}</dt>
@@ -141,12 +154,9 @@ export function consentPage(p: {
     ${about.redirectIsLoopback ? html`<p class="warn">${t.loopback}</p>` : ''}
     <form method="post" action="/authorize">
       <input type="hidden" name="handle" value="${p.handle}" />
-      <fieldset>
-        <legend>${t.scopes}</legend>
-        ${scopes}
-      </fieldset>
+      <h2>${t.scopes}</h2>
+      ${groups}
       <p>${fill(t.notice)}</p>
-      <p class="hint">${t.next}</p>
       <div class="actions">
         <button class="primary" type="submit" name="action" value="approve">${t.approve}</button>
         <button type="submit" name="action" value="deny">${t.deny}</button>
@@ -160,9 +170,9 @@ export function errorPage(
   locale: Locale,
   code: PageError,
   status: number,
-  extra: { kind?: McpKind; back?: string; headers?: Headers } = {},
+  extra: { back?: string; headers?: Headers } = {},
 ): Promise<Response> {
-  const { title, body } = errorText(code, locale, extra.kind);
+  const { title, body } = errorText(code, locale);
   const terms = code === 'terms_required';
   const content = html`<h1>${title}</h1>
     <p>${body}</p>

@@ -11,6 +11,7 @@ export default defineConfig({
         // A developer's .dev.vars would otherwise win over wrangler.jsonc: the production values, pinned.
         bindings: {
           PUBLIC_ORIGIN: 'https://mcp.unicou.app',
+          RESOURCE_URL: 'https://unicou.app/mcp',
           ACCOUNT_AUTHORIZE_URL: 'https://cycleuni.com/account/authorize',
           GUIDE_URL: 'https://unicou.app/about/guide/mcp',
           DCR_ENABLED: '0',

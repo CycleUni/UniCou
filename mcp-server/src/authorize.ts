@@ -5,22 +5,42 @@ import {
   type AuthRequest,
   type OAuthHelpers,
 } from '@cloudflare/workers-oauth-provider';
-import { MCP_SCOPES, type McpKind } from '../../api/src/mcp/contract';
-import { kindOf, type Env } from './env';
+import { hasAdminScope, kindOfScope, MCP_SCOPES, type McpErrorCode, type McpKind, type McpScope } from '../../api/src/mcp/contract';
+import type { Env } from './env';
 import { ask, log } from './gateway';
-import { localeOf } from './i18n';
+import { localeOf, type Locale } from './i18n';
 import { oauth, type Props } from './oauth';
 import { StoreFull } from './store';
 import { consentPage, errorPage, plainName } from './pages';
 
-/** What waits in the store (encrypted) while the person signs in at CycleUni. */
-interface Upstream {
-  verifier: string;
-}
+/**
+ * What waits in the store (encrypted) while the person is at CycleUni.
+ * `identify`: nobody has agreed to anything; the callback can only show the consent page.
+ * `confirm`: admin scopes were approved, and the same person signs in once more; the request's scopes are the approved ones.
+ */
+type Upstream = { verifier: string } & ({ step: 'identify' } | { step: 'confirm'; userId: string; kinds: McpKind[] });
 
-/** The scopes of this server among `wanted`, always with the first one: nothing works without it. */
-function scopesOf(kind: McpKind, wanted: readonly string[]): string[] {
-  return MCP_SCOPES[kind].filter((scope, i) => i === 0 || wanted.includes(scope));
+/** Who the consent page was made for. */
+interface SignedIn {
+  identity: string;
+  userId: string;
+  kinds: McpKind[];
+  /** As the page showed it. Not looked up again: that may fetch the client's metadata document, and fail after the consent is spent. */
+  clientName: string;
+}
+/** The library stores the whole request with the consent and gives it back, so this is encrypted, single use and bound to the browser. */
+type ConsentRequest = AuthRequest & { signedIn?: SignedIn };
+
+/**
+ * What the person may approve of `wanted`. The basic scope of a role comes with the role; the admin one only when some admin scope
+ * was ticked, or when the person is nothing but an administrator.
+ */
+export function approvable(kinds: readonly McpKind[], wanted: readonly string[]): McpScope[] {
+  return kinds.flatMap((kind) => {
+    const ticked = MCP_SCOPES[kind].filter((scope, i) => i > 0 && wanted.includes(scope));
+    const base = MCP_SCOPES[kind][0];
+    return kind !== 'admin' || ticked.length > 0 || wanted.includes(base) || kinds.length === 1 ? [base, ...ticked] : [];
+  });
 }
 
 function redirect(location: string, headers = new Headers()): Response {
@@ -80,30 +100,79 @@ export async function flow(
   }
 }
 
-/** GET /authorize: the consent page. */
-export async function showConsent(request: Request, env: Env, helpers: OAuthHelpers): Promise<Response> {
+/** Off to CycleUni. */
+async function toCycleUni(
+  env: Env,
+  helpers: OAuthHelpers,
+  authRequest: AuthRequest,
+  next: { step: 'identify' } | { step: 'confirm'; userId: string; kinds: McpKind[]; passkey: boolean },
+  headers = new Headers(),
+): Promise<Response> {
+  const { verifier, challenge } = await pkce();
+  const data: Upstream =
+    next.step === 'identify' ? { step: 'identify', verifier } : { step: 'confirm', verifier, userId: next.userId, kinds: next.kinds };
+  const upstream = await helpers.beginUpstream(authRequest, { data, headers });
+  const to = new URL(env.ACCOUNT_AUTHORIZE_URL);
+  to.searchParams.set('client_id', env.UNIAUTH_CLIENT_ID);
+  to.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
+  to.searchParams.set('state', upstream.state);
+  to.searchParams.set('code_challenge', challenge);
+  to.searchParams.set('code_challenge_method', 'S256');
+  if (next.step === 'confirm') {
+    to.searchParams.set('prompt', 'login');
+    if (next.passkey) to.searchParams.set('require', 'passkey');
+  }
+  return redirect(to.href, upstream.headers);
+}
+
+/**
+ * GET /authorize: first who it is, since that decides what there is to agree to.
+ * The library's advice is consent before the redirect, so that a client can never get a code from somebody's open CycleUni session
+ * unseen. Here that holds because `identify` ends at the consent page, always: no code exists before the person agreed.
+ */
+export async function startSignIn(request: Request, env: Env, helpers: OAuthHelpers): Promise<Response> {
   const locale = localeOf(request);
   const authRequest = await helpers.parseAuthRequest(request);
   const state = await settings(env);
   if (state.error) return errorPage(locale, state.error, 503);
 
-  const kind = kindOf(env.PUBLIC_ORIGIN, authRequest.resource);
-  if (!kind) return redirect(authorizationErrorRedirect(authRequest, 'invalid_target', 'resource must name one UniCou server'));
+  if (authRequest.resource !== env.RESOURCE_URL) {
+    return redirect(authorizationErrorRedirect(authRequest, 'invalid_target', `resource must be ${env.RESOURCE_URL}`));
+  }
   // The library lets confidential clients go without PKCE; we ask it of everyone.
   if (!authRequest.codeChallenge || authRequest.codeChallengeMethod !== 'S256') {
     return redirect(authorizationErrorRedirect(authRequest, 'invalid_request', 'PKCE with S256 is required'));
   }
-
-  const requested = scopesOf(kind, authRequest.scope);
-  // Kept as asked: it is not on the page, and the client expects to see it granted.
-  if (kind !== 'admin' && authRequest.scope.includes('offline_access')) requested.push('offline_access');
-  const limited: AuthRequest = { ...authRequest, scope: requested };
-  const about = await helpers.describeConsent(limited);
-  const { handle, headers } = await helpers.beginConsent(limited);
-  return consentPage({ locale, kind, about, requested, handle, headers });
+  return toCycleUni(env, helpers, authRequest, { step: 'identify' });
 }
 
-/** POST /authorize: the person agreed or not. Which request it is comes from the stored one, never from the form. */
+/** GET /callback: back from CycleUni, to the consent page or, when that is behind us, to the AI app. */
+export async function finishSignIn(request: Request, env: Env, helpers: OAuthHelpers): Promise<Response> {
+  const locale = localeOf(request);
+  const { request: authRequest, data, headers } = await helpers.finishUpstream<Upstream>(request);
+  const back = authorizationErrorRedirect(authRequest, 'access_denied');
+  const params = new URL(request.url).searchParams;
+  const code = params.get('code');
+  if (params.has('error') || !code) return redirect(back, headers);
+
+  // Before the code is spent: this may fetch the client's metadata document, and fail.
+  const about = await helpers.describeConsent(authRequest);
+  const clientName = plainName(about.clientName);
+  const signedIn = await ask(env.API.signIn({ code, codeVerifier: data.verifier, redirectUri: `${env.PUBLIC_ORIGIN}/callback` }));
+  if (!signedIn.ok) return refused(locale, signedIn.code, back, headers);
+  const { identity, userId, kinds, displayName } = signedIn.data;
+
+  if (data.step === 'confirm') {
+    if (userId !== data.userId) return errorPage(locale, 'other_account', 403, { back, headers });
+    return connect(request, env, helpers, authRequest, { identity, userId, kinds: data.kinds, clientName }, headers);
+  }
+  const consent: ConsentRequest = { ...authRequest, signedIn: { identity, userId, kinds, clientName } };
+  const { handle, headers: forPage } = await helpers.beginConsent(consent);
+  for (const cookie of headers.getSetCookie()) forPage.append('Set-Cookie', cookie);
+  return consentPage({ locale, kinds, account: displayName, about, requested: authRequest.scope, handle, headers: forPage });
+}
+
+/** POST /authorize: the person agreed or not. Which request and whose it is comes from the store, never from the form. */
 export async function decideConsent(request: Request, env: Env, helpers: OAuthHelpers): Promise<Response> {
   const locale = localeOf(request);
   let form: FormData;
@@ -122,71 +191,51 @@ export async function decideConsent(request: Request, env: Env, helpers: OAuthHe
 
   const state = await settings(env);
   if (state.error) return errorPage(locale, state.error, 503);
-  const approved = await helpers.approveConsent(request, handle);
-  const kind = kindOf(env.PUBLIC_ORIGIN, approved.request.resource);
-  if (!kind) return errorPage(locale, 'invalid_request', 400);
+  const { request: stored, headers } = await helpers.approveConsent(request, handle);
+  const { signedIn, ...authRequest } = stored as ConsentRequest;
+  if (!signedIn) return errorPage(locale, 'invalid_request', 400, { headers });
 
   const ticked = form.getAll('scope').filter((v) => typeof v === 'string');
-  const scope = scopesOf(kind, ticked);
-  if (approved.request.scope.includes('offline_access')) scope.push('offline_access');
-
-  const { verifier, challenge } = await pkce();
-  const upstream = await helpers.beginUpstream(
-    { ...approved.request, scope },
-    { data: { verifier } satisfies Upstream, headers: approved.headers },
-  );
-  const to = new URL(env.ACCOUNT_AUTHORIZE_URL);
-  to.searchParams.set('client_id', env.UNIAUTH_CLIENT_ID);
-  to.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/callback`);
-  to.searchParams.set('state', upstream.state);
-  to.searchParams.set('code_challenge', challenge);
-  to.searchParams.set('code_challenge_method', 'S256');
-  if (kind === 'admin') {
-    to.searchParams.set('prompt', 'login');
-    if (state.adminPasskeyRequired) to.searchParams.set('require', 'passkey');
-  }
-  return redirect(to.href, upstream.headers);
+  const scopes = approvable(signedIn.kinds, ticked);
+  const admin = hasAdminScope(scopes);
+  // Kept as asked: it is not on the page, and the client expects to see it granted. Admin scopes come without a refresh token.
+  const offline = !admin && authRequest.scope.includes('offline_access') ? ['offline_access'] : [];
+  const approved: AuthRequest = { ...authRequest, scope: [...scopes, ...offline] };
+  if (!admin) return connect(request, env, helpers, approved, signedIn, headers);
+  const { userId, kinds } = signedIn;
+  return toCycleUni(env, helpers, approved, { step: 'confirm', userId, kinds, passkey: state.adminPasskeyRequired }, headers);
 }
 
-/** GET /callback: back from CycleUni. */
-export async function finishSignIn(request: Request, env: Env, helpers: OAuthHelpers): Promise<Response> {
-  const locale = localeOf(request);
-  const { request: authRequest, data, headers } = await helpers.finishUpstream<Upstream>(request);
-  const denied = authorizationErrorRedirect(authRequest, 'access_denied');
-  const params = new URL(request.url).searchParams;
-  const code = params.get('code');
-  if (params.has('error') || !code) return redirect(denied, headers);
+/** Everything is approved: open the connection, and give the AI app its code. */
+async function connect(
+  request: Request,
+  env: Env,
+  helpers: OAuthHelpers,
+  approved: AuthRequest,
+  { identity, userId, kinds, clientName }: SignedIn,
+  headers: Headers,
+): Promise<Response> {
+  const back = authorizationErrorRedirect(approved, 'access_denied');
+  const scopes = approvable(kinds, approved.scope);
+  const clientIp = request.headers.get('CF-Connecting-IP') ?? undefined;
+  const opened = await ask(env.API.open({ identity, scopes, clientName, clientIp }));
+  if (!opened.ok) return refused(localeOf(request), opened.code, back, headers);
 
-  const kind = kindOf(env.PUBLIC_ORIGIN, authRequest.resource);
-  if (!kind) return errorPage(locale, 'invalid_request', 400, { headers });
-  // Before the code is spent: this may fetch the client's metadata document, and fail.
-  const clientName = plainName((await helpers.describeConsent(authRequest)).clientName);
-
-  const opened = await ask(
-    env.API.redeem({
-      code,
-      codeVerifier: data.verifier,
-      redirectUri: `${env.PUBLIC_ORIGIN}/callback`,
-      kind,
-      scopes: scopesOf(kind, authRequest.scope),
-      clientName,
-      clientIp: request.headers.get('CF-Connecting-IP') ?? undefined,
-    }),
-  );
-  if (!opened.ok) {
-    log({ event: 'connect_refused', kind, code: opened.code });
-    const status = opened.code === 'unavailable' || opened.code === 'disabled' ? 503 : opened.code === 'invalid_code' ? 400 : 403;
-    return errorPage(locale, opened.code, status, { kind, back: denied, headers });
-  }
-
-  const { ticket, userId, locale: userLocale, expiresAt } = opened.data;
+  const { ticket, locale, expiresAt } = opened.data;
+  const roles = [...new Set(scopes.map(kindOfScope))];
   const { redirectTo } = await helpers.completeAuthorization({
-    request: authRequest,
+    request: approved,
     userId,
-    metadata: { kind },
-    scope: authRequest.scope,
-    props: { ticket, kind, userId, locale: userLocale, expiresAt } satisfies Props,
+    metadata: { roles },
+    scope: approved.scope,
+    props: { ticket, kinds, admin: hasAdminScope(scopes), userId, locale, expiresAt } satisfies Props,
   });
-  log({ event: 'connected', kind });
+  log({ event: 'connected', roles: roles.join(' ') });
   return redirect(redirectTo, headers);
+}
+
+function refused(locale: Locale, code: McpErrorCode, back: string, headers: Headers): Promise<Response> {
+  log({ event: 'connect_refused', code });
+  const status = code === 'unavailable' || code === 'disabled' ? 503 : code === 'invalid_code' ? 400 : 403;
+  return errorPage(locale, code, status, { back, headers });
 }

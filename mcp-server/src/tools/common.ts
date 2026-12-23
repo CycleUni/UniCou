@@ -1,4 +1,4 @@
-/** Shapes that the student and the teacher server share. */
+/** Shapes that several tool files share. */
 import { pick, row, rows, type Row } from './shape';
 
 const meetings = (value: unknown) =>

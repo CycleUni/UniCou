@@ -9,10 +9,11 @@ export function localeOf(request: Request): Locale {
   return first.toLowerCase() === 'zh' ? 'zh-TW' : 'en';
 }
 
-export const SERVER_NAMES: Record<McpKind, Text> = {
-  student: { 'zh-TW': 'UniCou 學生', en: 'UniCou for students' },
-  teacher: { 'zh-TW': 'UniCou 教師', en: 'UniCou for teachers' },
-  admin: { 'zh-TW': 'UniCou 管理員', en: 'UniCou for administrators' },
+/** Above each group of permissions on the consent page. */
+export const ROLES: Record<McpKind, Text> = {
+  student: { 'zh-TW': '你修的課', en: 'Courses you take' },
+  teacher: { 'zh-TW': '你教的課與擔任助教的課', en: 'Courses you teach or assist' },
+  admin: { 'zh-TW': '管理員', en: 'Administrator' },
 };
 
 /** `students`: the scope hands over personal data of other people; the consent page says so. */
@@ -100,7 +101,7 @@ export const CONSENT = {
     app: 'AI 工具',
     verified: '網域已確認',
     unverified: '未驗證：這個名稱由對方自己填寫',
-    server: '連接到',
+    account: '你的帳號',
     returns: '完成後回到',
     loopback: '完成後會回到這台電腦上的程式。只有在你剛才自己從那個程式開始連接時才繼續。',
     scopes: '允許它做什麼',
@@ -108,7 +109,7 @@ export const CONSENT = {
     requested: '這個工具要求了這一項',
     personal: '包含其他人的個人資料',
     notice: '你勾選的資料會送到「{app}」，並依它自己的政策處理，UniCou 無法控制。包含他人個人資料時，請先確認你的學校允許。',
-    next: '下一步會用 CycleUni 帳號登入。',
+    admin: '勾選任何一項，下一步要再登入一次，而且整個連線最長 8 小時。',
     approve: '同意並繼續',
     deny: '取消',
   },
@@ -118,7 +119,7 @@ export const CONSENT = {
     app: 'AI app',
     verified: 'domain confirmed',
     unverified: 'Not verified: the app chose this name itself',
-    server: 'Connects to',
+    account: 'Your account',
     returns: 'Returns to',
     loopback:
       'You will be sent back to a program on this computer. Continue only if you just started connecting from that program yourself.',
@@ -128,13 +129,13 @@ export const CONSENT = {
     personal: 'Includes other people’s personal data',
     notice:
       'The data you tick is sent to “{app}” and handled under its own policy, which UniCou does not control. Where it includes other people’s personal data, check that your school allows this first.',
-    next: 'Next you sign in with your CycleUni account.',
+    admin: 'If you tick any of these, you sign in once more next, and the whole connection lasts at most 8 hours.',
     approve: 'Agree and continue',
     deny: 'Cancel',
   },
 } satisfies Record<Locale, Record<string, string>>;
 
-export type PageError = McpErrorCode | 'invalid_request' | 'client_unreachable' | 'rate_limited' | 'internal';
+export type PageError = McpErrorCode | 'other_account' | 'invalid_request' | 'client_unreachable' | 'rate_limited' | 'internal';
 
 const ERRORS: Record<PageError, { title: Text; body: Text }> = {
   disabled: {
@@ -145,10 +146,16 @@ const ERRORS: Record<PageError, { title: Text; body: Text }> = {
     title: { 'zh-TW': '登入已過期', en: 'The sign-in expired' },
     body: { 'zh-TW': '請回到 AI 工具重新連接一次。', en: 'Go back to the AI app and connect again.' },
   },
-  // Replaced by ROLE_ERRORS where the server is known.
   role_not_allowed: {
-    title: { 'zh-TW': '這個帳號不能使用', en: 'This account cannot be used here' },
-    body: { 'zh-TW': '請改用符合身分的帳號。', en: 'Use an account with the right role.' },
+    title: { 'zh-TW': '你的身分剛才有變動', en: 'Your role has just changed' },
+    body: { 'zh-TW': '請回到 AI 工具重新連接一次。', en: 'Go back to the AI app and connect again.' },
+  },
+  other_account: {
+    title: { 'zh-TW': '兩次登入的帳號不同', en: 'You signed in with another account' },
+    body: {
+      'zh-TW': '再次登入時要用同一個帳號。請回到 AI 工具重新連接一次。',
+      en: 'The second sign-in must use the same account. Go back to the AI app and connect again.',
+    },
   },
   terms_required: {
     title: { 'zh-TW': '請先同意 UniCou 條款', en: 'Accept the UniCou terms first' },
@@ -204,21 +211,9 @@ const ERRORS: Record<PageError, { title: Text; body: Text }> = {
   },
 };
 
-const ROLE_ERRORS: Partial<Record<McpKind, Text>> = {
-  teacher: {
-    'zh-TW': '你登入的帳號沒有任何教授的課程。請改用教師帳號，或改為連接學生端。',
-    en: 'The account you signed in with does not teach any course. Use a teacher account, or connect to the student server instead.',
-  },
-  admin: {
-    'zh-TW': '你登入的帳號不是管理員。請改用管理員帳號，或改為連接教師端或學生端。',
-    en: 'The account you signed in with is not an administrator. Use an administrator account, or connect to the teacher or student server instead.',
-  },
-};
-
-export function errorText(code: PageError, locale: Locale, kind?: McpKind): { title: string; body: string } {
-  const text = ERRORS[code];
-  const role = code === 'role_not_allowed' && kind ? ROLE_ERRORS[kind] : undefined;
-  return { title: text.title[locale], body: (role ?? text.body)[locale] };
+export function errorText(code: PageError, locale: Locale): { title: string; body: string } {
+  const { title, body } = ERRORS[code];
+  return { title: title[locale], body: body[locale] };
 }
 
 export const LINKS = {

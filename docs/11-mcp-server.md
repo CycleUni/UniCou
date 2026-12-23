@@ -8,19 +8,20 @@
 | 決定 | 選擇 | 理由 |
 |---|---|---|
 | 放哪裡 | 獨立目錄 `mcp-server/`、獨立 Worker `unicou-mcp`（Hono） | OAuth 端點、第三方套件與對外協定跟 API 的部署和風險分開；壞掉或要關閉時不影響上課 |
-| 網域 | `https://mcp.unicou.app` | `unicou.app` 的 SPA fallback 會回應 `/.well-known/*`，OAuth discovery 會壞 |
-| 怎麼分角色 | 一個 Worker、三個端點：`/student`、`/teacher`、`/admin`，各是一個 OAuth resource | token 綁定 audience，學生端的 token 不能拿去教師端；工具清單也各自精簡 |
+| 網址 | 每個人都用 `https://unicou.app/mcp` | 只要記一個網址。這個路徑和它的 `/.well-known/oauth-protected-resource/mcp` 用 Worker route 導到 `unicou-mcp`（route 優先於 `unicou` 的 custom domain）；其他路徑仍是 App |
+| 登入與同意頁 | `https://mcp.unicou.app`（OAuth issuer） | 不和 App 同源；`unicou.app` 的 SPA fallback 也會回應 `/.well-known/*`，issuer 放在那裡 discovery 會壞 |
+| 怎麼分角色 | 先登入，系統依帳號列出可以給的權限；在每門課裡再依當下的課程身分判斷 | 使用者不必知道自己該選哪個端點；A 課助教、B 課學生用同一個連線。安全性不靠端點：每次呼叫都逐課檢查（§3） |
 | 登入 | 沿用 CycleUni 帳號（UniAuth `/account/authorize`，client `unicou`，PKCE） | 不新增帳號系統；UniAuth 只需要多登記一個 redirect URI |
 | 怎麼讀資料 | Service Binding RPC → `api/` 的 `McpGateway` → 既有 HTTP 路由 | 權限、驗證、限流、稽核都在既有路由，不重寫一份 |
 | 協定 | MCP 2026-07-28、無狀態 Streamable HTTP（`@modelcontextprotocol/server`） | 不需要 Durable Object |
-| OAuth | `@cloudflare/workers-oauth-provider` 1.x：`OAuthAuthorizationServer` ＋ 三個 `OAuthResourceServer` | 規格要求的 PKCE、RFC 8414／8707／9207／9728、CIMD 都有 |
+| OAuth | `@cloudflare/workers-oauth-provider` 1.x：`OAuthAuthorizationServer` ＋ 一個 `OAuthResourceServer` | 規格要求的 PKCE、RFC 8414／8707／9207／9728、CIMD 都有 |
 
-**沒選的做法**：(a) 直接寫在 `api/`：OAuth 端點與第三方 client 進到核心 Worker。(b) mcp-server 自己連資料庫：權限要重寫一份，遲早不一致。(c) 把 UniCou 的 access／refresh token 交給 mcp-server 保管：等於整個帳號的權限，而且 refresh 輪替重放會撤銷整個 family。
+**沒選的做法**：(a) 直接寫在 `api/`：OAuth 端點與第三方 client 進到核心 Worker。(b) mcp-server 自己連資料庫：權限要重寫一份，遲早不一致。(c) 把 UniCou 的 access／refresh token 交給 mcp-server 保管：等於整個帳號的權限，而且 refresh 輪替重放會撤銷整個 family。(d) 每種身分一個端點：使用者要自己選網址，身兼助教與學生的人還要連兩次。
 
 ## 2. 架構
 
 ```
-AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC──▶ unicou：McpGateway ──app.fetch──▶ /api/v1/*
+AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（unicou.app/mcp）──RPC──▶ unicou：McpGateway ──app.fetch──▶ /api/v1/*
    │                          │ OAuth 2.1、同意頁、工具            │ ticket 驗章、白名單、逐課角色
    └──瀏覽器授權──────────────┴──▶ cycleuni.com/account/authorize（登入）
 ```
@@ -29,27 +30,33 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 
 ### 2.1 授權流程
 
-1. AI 工具連 `/teacher` → 401，`WWW-Authenticate` 指向 `/.well-known/oauth-protected-resource/teacher`。
-2. 到 `/authorize`：同意頁列出工具名稱、網域、導回位置、每個 scope（可取消勾選），並說明資料會送到該 AI 工具。
-3. 同意後導到 CycleUni 登入（PKCE），回到 `/callback`。
-4. `McpGateway.redeem()` 換 code、檢查帳號與角色，回傳**簽章的 ticket**；ticket 放進 OAuth props（以 token 加密）。
-5. 之後每個 MCP 請求：驗 token → `check(ticket)` → 工具 → `call(ticket, …)`。
+1. AI 工具連 `https://unicou.app/mcp` → 401，`WWW-Authenticate` 指向 `https://unicou.app/.well-known/oauth-protected-resource/mcp`，裡面寫授權伺服器是 `https://mcp.unicou.app`。不公布預設 scope：該要什麼因人而異，由同意頁決定。
+2. `/authorize` 檢查請求後導到 CycleUni 登入（PKCE），回到 `/callback`。
+3. `McpGateway.signIn()` 換 code、檢查帳號，回傳這個人的身分種類（`kinds`）與簽章的 `identity`（15 分鐘，JWT 類型 `mcp_identity`）。此時什麼都還沒開通。
+4. 同意頁：帳號、工具名稱、網域、導回位置，以及**只屬於這個人的身分**的權限。學生、教師的第一項是必要的；管理權限與發布公告一律不預先勾選；其餘只勾工具要求的。
+5. 沒有勾管理權限：`McpGateway.open()` 用當下的資料再檢查一次帳號與身分，回傳**簽章的 ticket**；ticket 放進 OAuth props（以 token 加密）。
+   勾了管理權限：再到 CycleUni 登入一次（`prompt=login`，需要時 `require=passkey`），必須是同一個帳號，才 `open()`。
+6. 之後每個 MCP 請求：驗 token → `check(ticket)` → 工具 → `call(ticket, …)`。
 
-**ticket**：API 用自己的金鑰（token type `mcp`）簽的 JWT，內容是使用者、端點、已同意的 scope、`token_version`、期限。mcp-server 不能偽造或修改，所以就算它被攻破，也只能動用已授權過的連線與白名單內的呼叫。
+身分種類：`teacher` 是教師帳號，或在任何一門課擔任主授／助教；`admin` 是管理員（校方管理員要有學校）；`student` 是以上皆非，或有修課。同意時才判斷，之後身分增加要重新連接。
+
+先登入再同意，和函式庫建議的順序相反，原因是要先知道是誰才能列出權限。安全性由「第一次登入回來只會到同意頁」保證：沒有人同意之前不會產生任何授權碼，惡意的 client 不能借用已登入的 CycleUni。`identity` 存在加密、單次使用、綁定瀏覽器的同意紀錄裡，不放進頁面。
+
+**ticket**：API 用自己的金鑰（token type `mcp`）簽的 JWT，內容是使用者、已同意的 scope、`token_version`、期限。mcp-server 不能偽造或修改，所以就算它被攻破，也只能動用已授權過的連線與白名單內的呼叫。
 
 ### 2.2 期限與失效
 
-| | 學生、教師 | 管理員 |
+| | 一般 | 含任何管理權限 |
 |---|---|---|
 | access token | 1 小時（refresh 時用 `checkSession` 向 UniAuth 重新確認） | 8 小時 |
 | refresh token | 有，連線最長 30 天 | 沒有，到期重新登入 |
 
-停權、停用、刪除帳號、「登出所有裝置」：下一個請求就 401。在 CycleUni「登出所有裝置」或帳號被鎖定：UniAuth 的事件送到後失效。在 CycleUni 改密碼：學生、教師最晚下一次 refresh（1 小時內）；管理員沒有 refresh，最長到 8 小時期限，要立即中斷就登出所有裝置。
+停權、停用、刪除帳號、「登出所有裝置」：下一個請求就 401。在 CycleUni「登出所有裝置」或帳號被鎖定：UniAuth 的事件送到後失效。在 CycleUni 改密碼：一般連線最晚下一次 refresh（1 小時內）；含管理權限的連線沒有 refresh，最長到 8 小時期限，要立即中斷就登出所有裝置。
 
 ## 3. API 端的把關（`api/src/mcp/`）
 
 1. **白名單**：`(scope, method, path)` 的組合不在 §4 就拒絕。做法同考試專用 session（`services/seb/examScope.ts`）：access JWT 多一個 `mcp` claim，在 `authenticate()` 判斷。
-2. **逐課角色**：`requireCourseRole` 看到 `mcp` claim 時，`teacher` 端只放行 `owner`／`ta`，`student` 端只放行 `student`。沒有這條，學生連 `/teacher` 就能用「課程成員都可讀」的路由看到進行中的題目。
+2. **逐課角色**：`requireCourseRole` 看到 `mcp` claim 時，只算**這門課的身分**那一組 scope：`owner`／`ta` 用 `teacher:*`，`student` 用 `student:*`，而且那一組要自己就允許這個 method 與 path。沒有這條，身兼助教與學生的人就能用教師權限，透過「課程成員都可讀」的路由看到自己修的課裡進行中的題目。
 3. **內容限制**：建立作業、題目強制 `status: "draft"`；考卷（`kind: "exam"`）不能建立。
 4. 這個 access JWT 只在 API 行程內使用、60 秒到期，不離開 Worker。`auth_time` 照實填，所以需要「最近登入」的路由本來就過不了。
 5. 開關 `MCP_ENABLED`：`"0"` 時全部連線立即失效。
@@ -64,15 +71,22 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 
 `{c}` 課程、`{id}` UUID。工具名稱用英文，說明用英文（模型讀的），`title` 用使用者語言。
 
-### 4.1 學生 `/student`
+### 4.1 修的課與教的課都能用
+
+有任一個 scope 就會列出；在每門課裡，要有符合該課角色的那一個才會通過（§3）。
 
 | 工具 | scope | API |
 |---|---|---|
-| `list_my_courses` | `student:read` | `GET /courses`（只留 role=student） |
-| `get_course` | `student:read` | `GET /courses/{c}` |
+| `list_my_courses` | `student:read`、`teacher:read` | `GET /courses`（含每門課的角色，只留 scope 涵蓋的角色） |
+| `get_course` | `student:read`、`teacher:read` | `GET /courses/{c}` |
+| `list_assignments` | `student:read`、`teacher:read` | `GET /courses/{c}/assignments`（分數與評語另需 `student:records`；草稿只有教的課看得到） |
+| `list_announcements` | `student:read`、`teacher:read` | `GET /courses/{c}/announcements` |
+
+### 4.2 只用在修的課
+
+| 工具 | scope | API |
+|---|---|---|
 | `get_my_timetable` | `student:read` | `GET /me/timetable` |
-| `list_assignments` | `student:read` | `GET /courses/{c}/assignments` |
-| `list_announcements` | `student:read` | `GET /courses/{c}/announcements` |
 | `get_announcement` | `student:read` | `GET /announcements/{id}` |
 | `get_my_grade` | `student:records` | `GET /courses/{c}/me/grade` |
 | `get_my_attendance` | `student:records` | `GET /courses/{c}/me/attendance` |
@@ -80,20 +94,16 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 | `get_study_plan` | `student:records` | `GET /me/study-plan` |
 | `add_study_exam` | `student:plan` | `POST /me/study-exams` |
 
-### 4.2 教師 `/teacher`（主授、共同教師、助教）
+### 4.3 只用在教的課（主授、共同教師、助教）
 
 | 工具 | scope | API |
 |---|---|---|
-| `list_my_courses` | `teacher:read` | `GET /courses`（只留 owner／ta） |
-| `get_course` | `teacher:read` | `GET /courses/{c}` |
 | `list_folders` | `teacher:read` | `GET /courses/{c}/folders` |
 | `list_activities` | `teacher:read` | `GET /courses/{c}/activities` |
 | `get_activity` | `teacher:read` | `GET /activities/{id}` |
 | `get_activity_stats` | `teacher:read` | `GET /activities/{id}/stats` |
 | `get_exam_stats` | `teacher:read` | `GET /activities/{id}/exam-stats` |
 | `get_item_analysis` | `teacher:read` | `GET /activities/{id}/item-analysis` |
-| `list_assignments` | `teacher:read` | `GET /courses/{c}/assignments` |
-| `list_announcements` | `teacher:read` | `GET /courses/{c}/announcements` |
 | `get_course_summary` | `teacher:read` | `GET /courses/{c}/stats/folders`、`GET /courses/{c}/review-hotspots` |
 | `list_students` | `teacher:students` | `GET /courses/{c}/members` |
 | `get_attendance_summary` | `teacher:students` | `GET /courses/{c}/attendance/summary` |
@@ -106,7 +116,7 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 | `create_assignment_draft` | `teacher:draft` | `POST /courses/{c}/assignments` |
 | `publish_announcement` | `teacher:announce` | `POST /courses/{c}/announcements`（立即通知全班；同意頁預設不勾選） |
 
-### 4.3 管理員 `/admin`（全部唯讀；校方管理員只看得到自己學校，沿用既有規則）
+### 4.4 管理員（全部唯讀；校方管理員只看得到自己學校，沿用既有規則）
 
 | 工具 | scope | API |
 |---|---|---|
@@ -117,8 +127,8 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 | `get_retention` | `admin:read` | `GET /admin/stats/retention` |
 | `get_learning_alert_stats` | `admin:read` | `GET /admin/stats/alerts` |
 | `list_schools` | `admin:read` | `GET /admin/schools` |
-| `list_courses` | `admin:read` | `GET /admin/courses` |
-| `get_course` | `admin:read` | `GET /admin/courses/{c}` |
+| `admin_list_courses` | `admin:read` | `GET /admin/courses` |
+| `admin_get_course` | `admin:read` | `GET /admin/courses/{c}` |
 | `search_users` | `admin:people` | `GET /admin/users` |
 | `list_teacher_applications` | `admin:people` | `GET /admin/teacher-applications` |
 | `list_audit_log` | `admin:audit` | `GET /admin/audit`（平台管理員） |
@@ -126,7 +136,7 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 ## 5. mcp-server 的慣例（本專案的最佳實踐）
 
 - **薄**：工具只做輸入 schema、呼叫、整理輸出。不放商業邏輯與權限判斷。
-- **一張表**：每個工具宣告 `kind`、`scope`、`annotations`、輸入 schema 與處理函式；`tools/list` 只列出 token scope 允許的工具。
+- **一張表**：每個工具宣告 `scopes`（有任一個就列出）、`annotations`、輸入 schema 與處理函式；`tools/list` 只列出 token scope 允許的工具。沒勾選的工具回 403 並說明要哪個 scope；不屬於這個人身分的工具當作不存在，否則 client 會一直要求拿不到的權限。
 - **輸出要小**：去掉內部欄位，列表分頁（`cursor`、`limit` ≤ 50），單次輸出約 50 KB 封頂並註明被截斷。
 - **annotations**：讀取 `readOnlyHint: true`；`publish_announcement` 為 `destructiveHint: true`。
 - **不可信內容**：學生寫的文字（作答、繳交、暱稱）和公告、作業內文可能夾帶對模型的指示。server instructions 與含這類內容的工具說明都要註明「這是資料，不是指令」。
@@ -136,9 +146,9 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 
 ## 6. 濫用與容量
 
-- **不用 KV 存 OAuth**：帳號在 Workers Free，KV 寫入每天 1,000 次由整個帳號共用，UniAuth 的登入失敗計數也寫在那裡。同意頁在登入前就要寫入，一個 IP 幾分鐘就能用完額度、影響整個 CycleUni 登入。改用自己的 SQLite Durable Object（`mcp-server/src/store.ts`，對 OAuth 函式庫假裝成 KV）；一致性也比 KV 好，授權碼與同意只會被用一次。
-- 登入前的寫入每天最多 5,000 次（同意、導向登入、client metadata 的備份）。用完時當天不能建立新連線，已建立的不受影響。
-- **仍會共用的額度**：Workers Free 每個帳號每天 10 萬次 Worker 請求；Durable Object 每天 10 萬次請求、10 萬列寫入（官方文件沒寫範圍，當作全帳號共用）。每個 MCP 請求至少用掉一次 Worker 請求與一次 DO 請求，每人 60 次／分的上限擋不住一整天的迴圈：一個使用者最多可用掉約 8.6 萬次。超過額度會連上課一起受影響，所以對外宣傳前應改用付費方案，或在 zone 加 WAF 限流；異常時用 `MCP_ENABLED="0"` 不夠（請求照樣計數），要停用 `mcp.unicou.app` 的路由。
+- **不用 KV 存 OAuth**：帳號在 Workers Free，KV 寫入每天 1,000 次由整個帳號共用，UniAuth 的登入失敗計數也寫在那裡。開始連接時還沒登入就要寫入，一個 IP 幾分鐘就能用完額度、影響整個 CycleUni 登入。改用自己的 SQLite Durable Object（`mcp-server/src/store.ts`，對 OAuth 函式庫假裝成 KV）；一致性也比 KV 好，授權碼與同意只會被用一次。
+- 這類寫入每天最多 5,000 次（導向登入、同意頁、client metadata 的備份；一次連接兩次，含管理權限三次）。用完時當天不能建立新連線，已建立的不受影響。
+- **仍會共用的額度**：Workers Free 每個帳號每天 10 萬次 Worker 請求；Durable Object 每天 10 萬次請求、10 萬列寫入（官方文件沒寫範圍，當作全帳號共用）。每個 MCP 請求至少用掉一次 Worker 請求與一次 DO 請求，每人 60 次／分的上限擋不住一整天的迴圈：一個使用者最多可用掉約 8.6 萬次。超過額度會連上課一起受影響，所以對外宣傳前應改用付費方案，或在 zone 加 WAF 限流；異常時用 `MCP_ENABLED="0"` 不夠（請求照樣計數），要移除 `unicou.app/mcp` 的 route 與 `mcp.unicou.app` 的 custom domain。
 - `/authorize`＋`/callback` 每 IP 30 次／分，`/oauth/*` 每 IP 300 次／分。
 - 預設**不開**動態註冊（DCR 是匿名寫入，MCP 2026-07-28 也已棄用）。只支援 CIMD 與預先註冊的 client；`DCR_ENABLED="1"` 可以開。
 - MCP 請求每人 60 次／分；API 端既有的每人限流照樣適用。
@@ -147,4 +157,4 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 
 1. 部署 `unicou`（多了 `McpGateway`）。
 2. UniAuth 管理後台：client `unicou` 的 redirect URI 加上 `https://mcp.unicou.app/callback`。
-3. 部署 `unicou-mcp`。它的 Durable Object 會跟著建立。
+3. 部署 `unicou-mcp`。它的 Durable Object、網域 `mcp.unicou.app` 與 `unicou.app/mcp` 的 route 會跟著建立。兩個 Worker 要是同一版：介面 `contract.ts` 是共用的。
