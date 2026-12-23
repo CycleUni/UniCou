@@ -141,6 +141,7 @@ abstract final class AppIcons {
   static const IconData link = LucideIcons.link;
   static const IconData qrCode = LucideIcons.qrCode;
   static const IconData scanQrCode = LucideIcons.scanQrCode;
+  static const IconData share2 = LucideIcons.share2;
   static const IconData shieldCheck = LucideIcons.shieldCheck;
 
   // Brand marks for the sign-in buttons (Lucide has no brand logos).

@@ -6,6 +6,7 @@ import 'package:unicou_app/shared/projector/projector_qr.dart';
 void main() {
   final site = Uri.parse('https://unicou.app/');
   const pass = '0b2d6f0e-1111-4222-8333-444455556666.1797648694634.0123456789abcdef0123456789abcdef';
+  const share = '0123456789_abcdefghijklmnopqrstuvwxyz-ABCDE';
   String? at(String raw, [Uri? s]) => switch (parseScan(raw, site: s ?? site)) {
     ScannedPage(:final location) => location,
     ScannedBarePass(:final pass) => 'pass $pass',
@@ -20,6 +21,7 @@ void main() {
       );
       expect(at('${checkInLink(s, 'c1', 'a1')}', s), '/courses/c1/attendance/check-in?sheet=a1');
       expect(at('${joinCourseLink(s, code: 'ABC234')}', s), '/courses/join?code=ABC234');
+      expect(at('${sharedSetLink(s, share)}', s), '/shared-questions?key=$share');
       expect(at('${profileLink(s, 'ya.ting')}', s), '/@ya.ting');
       expect(at('${profileLink(s, 'ya.ting', pass: pass)}', s), '/@ya.ting?pass=$pass');
     }
@@ -32,6 +34,10 @@ void main() {
       'https://unicou.app.evil.example/courses/join?code=ABC234',
       'https://unicou.app:8443/@ya.ting',
       'https://unicou.app/me/security',
+      'https://unicou.app/shared-questions',
+      'https://unicou.app/shared-questions?key=short',
+      'https://unicou.app/shared-questions?key=$share%26x',
+      'https://evil.example/shared-questions?key=$share',
       'https://unicou.app/api/v1/logout',
       'https://unicou.app/x/@ya.ting',
       'https://unicou.app/courses/c1/attendance/check-in',
