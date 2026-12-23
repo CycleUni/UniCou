@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { decideConsent, finishSignIn, flow, startSignIn } from './authorize';
-import type { Env } from './env';
+import type { Env, McpEnv } from './env';
 import { originRefused } from './mcp';
 import { oauth } from './oauth';
 import { kvOn } from './store';
-
-export { OAuthStore } from './store';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -27,16 +25,12 @@ app.use(async (c, next) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
 });
 
-// RESOURCE_URL shares its origin with the App. Only the MCP server answers there, whatever routes are added later.
+// RESOURCE_URL shares its origin with the App: the sign-in pages never answer there, whatever is sent this way.
 app.use(async (c, next) => {
   const { origin, pathname } = new URL(c.req.url);
   if (origin === c.env.PUBLIC_ORIGIN || pathname === '/mcp' || pathname === '/.well-known/oauth-protected-resource/mcp') return next();
   return c.json({ error: 'not_found' }, 404);
 });
-
-app.get('/', (c) => c.redirect(c.env.GUIDE_URL, 302));
-app.get('/health', (c) => c.json({ ok: true }));
-app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
 
 app.get('/authorize', (c) => flow(c.req.raw, c.env, startSignIn));
 app.post('/authorize', (c) => flow(c.req.raw, c.env, decideConsent));
@@ -66,6 +60,7 @@ app.onError((error, c) => {
   return c.json({ error: 'server_error' }, 500);
 });
 
-export default {
-  fetch: (request, env, ctx) => app.fetch(request, { ...env, OAUTH_KV: kvOn(env.OAUTH_STORE) }, ctx),
-} satisfies ExportedHandler<Env>;
+/** The whole MCP server. The `unicou` Worker calls it for the addresses that are its own (api/src/mcp/site.ts). */
+export function serveMcpSite(request: Request, env: McpEnv, ctx: ExecutionContext): Response | Promise<Response> {
+  return app.fetch(request, { ...env, OAUTH_KV: kvOn(env.OAUTH_STORE) }, ctx);
+}

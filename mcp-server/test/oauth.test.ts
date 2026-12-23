@@ -41,7 +41,7 @@ describe('discovery', () => {
   });
 
   it('answers nothing else on the App’s domain', async () => {
-    for (const path of ['/', '/authorize', '/callback', '/oauth/token', '/health', '/.well-known/oauth-authorization-server']) {
+    for (const path of ['/', '/authorize', '/callback', '/oauth/token', '/.well-known/oauth-authorization-server']) {
       expect((await send(`https://unicou.app${path}`)).status, path).toBe(404);
     }
   });
@@ -489,13 +489,11 @@ describe('tokens', () => {
 });
 
 describe('the site', () => {
-  it('has a guide, a health check, and nothing to index', async () => {
-    expect((await send('/')).headers.get('Location')).toBe(env.GUIDE_URL);
-    const health = await send('/health');
-    expect(await health.json()).toEqual({ ok: true });
-    expect(health.headers.get('X-Robots-Tag')).toContain('noindex');
-    expect(health.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    expect(await (await send('/robots.txt')).text()).toContain('Disallow: /');
+  it('tells a browser where the guide is, and has nothing to index', async () => {
+    const nothing = await send('/');
+    expect(nothing.status).toBe(404);
+    expect(nothing.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(nothing.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect((await send(authorizeUrl({}))).status).toBe(400);
     for (const path of ['/student', '/teacher', '/admin']) expect((await send(path)).status).toBe(404);
     const browser = await send(RESOURCE, { headers: { Accept: 'text/html,*/*' } });

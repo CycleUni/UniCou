@@ -196,7 +196,7 @@ flowchart LR
 
 | 類別 | 設定 | 用途 |
 |---|---|---|
-| Static Assets | `assets.directory: "../build/site"`、`binding: "ASSETS"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`、`run_worker_first: ["/api/*"]` | `/` 為 Flutter Web、`/admin/` 為管理後台；`_headers` 由 `scripts/build-site.sh` 合併（App 的 `/*` 規則；`/admin/*` 先移除再設定 Admin 自己的 CSP） |
+| Static Assets | `assets.directory: "../build/site"`、`binding: "ASSETS"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`、`run_worker_first`: `/api/*` 與 MCP server 的路徑（22.80） | `/` 為 Flutter Web、`/admin/` 為管理後台；`_headers` 由 `scripts/build-site.sh` 合併（App 的 `/*` 規則；`/admin/*` 先移除再設定 Admin 自己的 CSP） |
 | Routes | W 階段：`workers_dev: true`；D 階段：Custom Domain `<domain>` | 見 4.1 |
 
 ### 4.3 Vars 與 Secrets
@@ -5578,7 +5578,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 讓使用者用自己的 AI 工具查詢與準備資料。設計、端點、工具與白名單見 [docs/11-mcp-server.md](11-mcp-server.md)；UniCou 本身仍不接任何 LLM。這裡只記 API 端的實作（`api/src/mcp/`）。
 
-- **入口**：`McpGateway`（`src/index.ts` 匯出的 `WorkerEntrypoint`），只能由 Worker `unicou-mcp` 以 Service Binding 呼叫；介面在 `contract.ts`。預期內的拒絕回代碼，不丟例外；其餘錯誤照常記錄並回 `unavailable`。
+- **入口**：`src/index.ts` 先問 `mcp/site.ts`，依主機與路徑決定請求是不是 MCP server 的（`mcp-server/`，同一個 Worker，用到才載入）。它只拿到 `mcpGateway()`（介面在 `contract.ts`）、自己的 Durable Object 與限流，沒有資料庫與金鑰。預期內的拒絕回代碼，不丟例外；其餘錯誤照常記錄並回 `unavailable`。
 - **開關**：Worker var `MCP_ENABLED`，只有 `"1"` 是開，且需要 `AUTH_BACKEND="uniauth"`。關閉時既有連線下一個請求就失效。
 - **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，含管理權限的不能續期。
 - **兩步開通**：`signIn` 換 CycleUni 的 code，回傳帳號目前的身分種類與 `mcp_identity`；使用者同意後 `open` 重查帳號與身分才發 ticket。
@@ -5588,7 +5588,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **管理權限與通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：同意任何 `admin:*` 時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
 - **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP`。
 
-**測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`api/test/mcp/gateway.test.ts`。
+**測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`gateway.test.ts`、`site.test.ts`（主機與路徑的分流，以及一次完整連接）。
 
 ### 22.81 首頁的掃碼按鈕（只改 App；不需 migration）
 
