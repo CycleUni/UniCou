@@ -20,6 +20,7 @@ import {
 import { mcpGateway } from '../../src/mcp/gateway';
 import { MCP_ALLOWED } from '../../src/mcp/scope';
 import { signIdentity, signTicket, type IdentityExtra, type TicketExtra } from '../../src/mcp/ticket';
+import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 
@@ -434,6 +435,16 @@ describe('renew', () => {
 });
 
 describe('call', () => {
+  it('says when new terms have to be accepted first, and goes on once they are', async () => {
+    const u = await createUser({ termsAccepted: false });
+    expect(await status(u, 'student', { path: '/courses' })).toBe('terms_required');
+    await d1
+      .prepare('INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)')
+      .bind(u.id, await currentTermsVersion(mcpEnv()), Date.now())
+      .run();
+    expect(await status(u, 'student', { path: '/courses' })).toBe(200);
+  });
+
   it('needs the scope in the ticket and in the token presented now', async () => {
     const c = await classroom();
     const path = `/courses/${c.cid}/members`;
