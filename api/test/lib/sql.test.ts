@@ -1,13 +1,14 @@
+import { env } from 'cloudflare:workers';
 import { asc, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { asFlag, asNumber } from '../../src/db';
-import { TEST_DATABASE_URL } from '../pg-url';
 import { describe, expect, it } from 'vitest';
 import { users } from '../../src/db/schema';
 import { inList, jsonArrayHas, jsonCol, jsonField, jsonIndex, jsonLookup, jsonRows, jsonValue, notInList } from '../../src/lib/sql';
 
-const db = drizzle(postgres(TEST_DATABASE_URL, { max: 1, fetch_types: false, types: { bigint: asNumber, boolean: asFlag } }));
+// The binding, not TEST_DATABASE_URL: process.env does not reach the Workers runtime, so that would be the default database.
+const db = drizzle(postgres(env.UNICOU_DB.connectionString, { max: 1, fetch_types: false, types: { bigint: asNumber, boolean: asFlag } }));
 const T = 1_790_000_000_000;
 
 describe('inList / notInList (json_each, SDD §12.3)', () => {

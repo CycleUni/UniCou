@@ -6,8 +6,9 @@ import { uuidv7 } from '../lib/ids';
 import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
 import { now, nowSeconds } from '../lib/time';
+import type { UniAuthExchange } from '../lib/uniauth';
 import { audit } from '../services/admin/audit';
-import { assertUsable, passkeyTime, redeemUniauthCode } from '../services/accounts/auth';
+import { assertUsable, redeemUniauthCode } from '../services/accounts/auth';
 import { adminPasskeyRequired, recordSecondFactor } from '../services/accounts/passkeys';
 import { applySessionCheck } from '../services/accounts/sessions';
 import { checkUniauthSession } from '../services/accounts/uniauthSession';
@@ -54,6 +55,14 @@ async function mayConnect(env: Env, kind: McpKind, user: UserRow): Promise<boole
   if (kind === 'teacher') return user.role === 'teacher' || user.role === 'admin' || (await teachesACourse(env, user.id));
   return user.role === 'admin' && (user.admin_scope !== 'school' || user.school_id !== null);
 }
+
+/**
+ * When the CycleUni sign-in used a passkey (ms); undefined without one. Stricter than the console, which also takes Google, Apple
+ * and school sign-ins (startUniauthSession): an administrator's connection is opened with a passkey only. UniAuth gives the
+ * session's sign-in time, never later than the passkey, so this can only lapse early, never late.
+ */
+const passkeyTime = (ctx: UniAuthExchange['ctx']): number | undefined =>
+  ctx?.passkeyAt ?? (ctx?.amr.includes('passkey') ? ctx.authTime : undefined);
 
 /** [scopes] are already known to be this server's. Throws the AppErrors of a CycleUni sign-in. */
 export async function openConnection(

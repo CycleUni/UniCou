@@ -27,6 +27,11 @@ void main() {
     expect(c, contains('frame-src https://challenges.cloudflare.com https://appleid.apple.com'));
   });
 
+  test('ACCOUNT_CENTER_URL lets the browser ask CycleUni who is signed in (FedCM)', () {
+    expect(csp(const {'ACCOUNT_CENTER_URL': 'https://cycleuni.com/account/'}), contains("connect-src 'self' blob: https://cycleuni.com;"));
+    expect(csp(const {}), isNot(contains('cycleuni')));
+  });
+
   test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {
     expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
     expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));

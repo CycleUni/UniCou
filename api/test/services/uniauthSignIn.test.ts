@@ -205,6 +205,17 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(again.status).toBe(200);
   });
 
+  it('Apple: forwards the name whole and in its two parts', async () => {
+    const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-a-1', email: 'a1@example.com' }) } });
+    const names = { name: '王小明', given_name: '小明', family_name: '王' };
+    const res = await call('POST', '/auth/apple', {
+      body: { credential: 'id-token-0123456789-abcdef', nonce: 'n'.repeat(20), ...names, client: 'web' },
+      env: f.env,
+    });
+    expect(res.status).toBe(201);
+    expect(f.sent[0]).toMatchObject({ input: { provider: 'apple', name: '王小明', givenName: '小明', familyName: '王' } });
+  });
+
   it('default stays local: the binding is not called', async () => {
     const f = fakeAuth({ ok: true, data: { user: au() } });
     const res = await call('POST', '/auth/login', { body, env: testEnv({ UNICOU_AUTH: f.rpc }) });

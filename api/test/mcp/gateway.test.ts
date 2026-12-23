@@ -219,6 +219,11 @@ describe('redeem', () => {
     const env = { ADMIN_PASSKEY_REQUIRED: '1' };
     const old = Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000;
     expect(await redeem(admin, 'admin', { env })).toEqual({ ok: false, code: 'passkey_required' });
+    // Google is enough for the console (startUniauthSession), not for an AI tool's connection.
+    expect(await redeem(admin, 'admin', { env, ctx: { authTime: Date.now(), amr: ['google'] } })).toEqual({
+      ok: false,
+      code: 'passkey_required',
+    });
     expect(await redeem(admin, 'admin', { env, ctx: { authTime: old, amr: ['passkey'] } })).toEqual({
       ok: false,
       code: 'passkey_required',
