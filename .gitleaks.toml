@@ -23,3 +23,18 @@ condition = "AND"
 regexTarget = "line"
 paths = ['''^api/wrangler\.jsonc$''']
 regexes = ['''"FCM_WEB_(API|VAPID)_KEY"\s*:''']
+
+[[allowlists]]
+description = "the layout tests' recorded answers of a local test site (scripts/e2e/screens.mjs --record): the Safe Exam Browser config key there is a hash of a made-up exam's settings"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''^app/test/fixtures/layout/[a-z]{2}-teacher\.json$''']
+regexes = ['''"config_key"\s*:''']
+
+[[allowlists]]
+description = "the names of the migration files the health check compares with"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/src/services/system/health\.ts$''']
+regexes = ['''^\d{4}_[a-z_]+\.sql$''']
