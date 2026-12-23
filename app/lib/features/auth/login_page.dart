@@ -18,23 +18,22 @@ import '../../shared/auth/account_pages.dart';
 import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/passkey_offer.dart';
 import '../../shared/auth/sign_in_widgets.dart';
-import '../../shared/brand/cycleuni_mark.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/school_sso/school_sso.dart';
-import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/page_return.dart';
 import '../notice/site_notice.dart';
 import 'rebind_dialog.dart';
 
-/// C-AUTH-01: every sign-in is third-party — Apple, Google and school SSO (SDD §22.15). Apple sits above Google
-/// at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). Schools with their own
-/// sign-in (OAuth 2.0 / OpenID Connect, SDD §22.20) get a button each below them. School SSO is the e-mail /
-/// password form, signed in inline on this page (no redirect). Success needs no navigation: the router redirects on the new auth state (to `from`).
+/// C-AUTH-01: every sign-in is third-party — Apple, Google, the CycleUni account and school SSO (SDD §22.15). Apple sits
+/// above Google at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). The CycleUni
+/// account signs in on CycleUni's own page, in the system's browser from the apps; schools with their own sign-in (OAuth 2.0 /
+/// OpenID Connect, SDD §22.20) get a button each. The e-mail / password form is for a local development server only.
+/// Success needs no navigation: the router redirects on the new auth state (to `from`).
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
@@ -42,10 +41,9 @@ class LoginPage extends ConsumerStatefulWidget {
   ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _emailFocus = FocusNode();
   bool _busy = false;
 
   /// The school whose sign-in is running (its button shows the spinner).
@@ -63,14 +61,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   /// The browser's chooser showing the CycleUni account (web, where the browser has one).
   AccountCenterPrompt? _prompt;
 
-  /// iOS / Android with shared accounts: the person's CycleUni passkeys, suggested by the system.
+  /// iOS / Android with shared accounts: the person's CycleUni passkeys, offered by the system.
   late final PasskeyOffer _passkeys;
 
-  /// Desktop apps: a sign-in page is open in the browser (this page says so and offers to give up).
+  /// The apps: a sign-in page is open in the browser.
   bool _inBrowser = false;
-
-  /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
-  bool _ssoOpen = false;
 
   @override
   void initState() {
@@ -104,14 +99,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
       // Not on top of a message about the attempt that just ended.
       unawaited(_promptAccountCenter());
     }
-    _emailFocus.addListener(() {
-      if (_emailFocus.hasFocus) _offerPasskeys();
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _offerPasskeys());
   }
 
-  /// Offered from the moment the page opens; on iOS again whenever the e-mail field gets the focus, because another
-  /// sign-in (Apple's sheet, a failed attempt) ends the offer.
+  /// Offered once, when the page opens.
   void _offerPasskeys() {
     if (mounted && !_busy && ref.read(appConfigProvider).accountCenterUrl.isNotEmpty) _passkeys.start();
   }
@@ -188,7 +179,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     }
   }
 
-  /// Desktop apps with shared accounts: the same page in the system's browser, while this one waits.
+  /// The apps with shared accounts: the same page in the system's browser, while this one waits.
   Future<void> _browserSignIn(AccountCenterSignIn signIn, String? method) => _inBrowserTrip(() async {
     final done = await signIn(ref.read(sessionProvider), method: method);
     if (!done && mounted) setState(() => _cancelled = true);
@@ -221,28 +212,20 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     _prompt?.cancel();
     _passkeys.stop();
     _stopPageReturn?.call();
-    _emailFocus.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    final token = takeChallengeToken(_submit, (e) => setState(() => _error = e));
-    if (token == null) return;
     setState(() {
       _busy = true;
       _beginAttempt();
     });
     try {
-      await ref.read(sessionProvider).login(email: _email.text.trim(), password: _password.text, turnstileToken: token);
+      await ref.read(sessionProvider).login(email: _email.text.trim(), password: _password.text);
     } on Object catch (e) {
-      if (!mounted) return;
-      // Turnstile tokens are single-use: every failed attempt needs a fresh challenge.
-      setState(() {
-        _error = e;
-        spendChallenge();
-      });
+      if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -323,7 +306,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     await showRebindDialog(context, offer);
   }
 
-  /// While the browser has the sign-in. Windows cannot tell that its page was closed, so there is a way to give up.
+  /// Desktop: the browser has the sign-in, in a window of its own. Windows cannot tell that its page was closed, so there is a way to give up.
   List<Widget> _browserNote(AppLocalizations l10n) => [
     const SizedBox(height: 12),
     Text(l10n.signInInBrowser, key: const ValueKey('sign-in-in-browser'), textAlign: TextAlign.center),
@@ -362,14 +345,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     final apple = appleSignInAvailable(config);
     final schools = ref.watch(ssoSchoolsProvider).value ?? const <SsoSchool>[];
     final thirdParty = google || apple || schools.isNotEmpty;
-    final ssoOpen = _ssoOpen || !thirdParty;
-    // With UniAuth accounts the e-mail / password form signs in to the CycleUni account; sign-up and password reset
-    // are its web pages.
     final shared = config.accountCenterUrl.isNotEmpty;
     // Shared accounts on the web and the desktop apps: sign in on CycleUni's own page (a full-page redirect, or the
     // system's browser), whatever method the account has.
-    final desktop = ref.watch(desktopSignInProvider);
-    if (shared && (desktop != null || ref.watch(accountCenterRedirectProvider))) {
+    final browser = ref.watch(browserSignInProvider);
+    final desktop = ref.watch(platformCapabilitiesProvider).isDesktop;
+    if (shared && (desktop || ref.watch(accountCenterRedirectProvider))) {
       return FormCard(
         title: l10n.loginTitle,
         children: [
@@ -383,11 +364,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             google: config.googleClientId.isNotEmpty,
             busy: _busy,
             onAccountCenter: (method) =>
-                unawaited(desktop != null ? _browserSignIn(desktop, method) : _goAccountCenter(config.accountCenterUrl, method: method)),
+                unawaited(browser != null ? _browserSignIn(browser, method) : _goAccountCenter(config.accountCenterUrl, method: method)),
             onCredential: _credential,
             onError: _failed,
           ),
-          if (_inBrowser) ..._browserNote(l10n),
+          if (_inBrowser && desktop) ..._browserNote(l10n),
           if (config.registerUrl.isNotEmpty) ...[
             const SizedBox(height: 12),
             UButton.quiet(
@@ -400,8 +381,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         ],
       );
     }
-    final canRegister = config.registerUrl.isNotEmpty;
-    final canReset = ssoOpen && config.passwordResetUrl.isNotEmpty;
     return FormCard(
       title: l10n.loginTitle,
       children: [
@@ -423,10 +402,17 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
           const SizedBox(height: 12),
         ],
-        // Apple and Google first when configured; without them the school SSO form is the only way and is open.
-        ProviderSignInButtons(apple: apple, google: google, busy: _busy, onCredential: _credential, onError: _failed),
+        // Phones: Apple's and Google's own sheets, and the CycleUni account in the system's browser.
+        ProviderSignInButtons(
+          apple: apple,
+          google: google,
+          busy: _busy,
+          onAccount: shared && browser != null ? () => unawaited(_browserSignIn(browser, null)) : null,
+          onCredential: _credential,
+          onError: _failed,
+        ),
         for (final school in schools) ...[
-          if (apple || google || school != schools.first) const SizedBox(height: 12),
+          if (apple || google || shared || school != schools.first) const SizedBox(height: 12),
           UButton.secondary(
             key: ValueKey('school-sso-${school.id}'),
             onPressed: _busy ? null : () => _school(school),
@@ -436,8 +422,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             expand: true,
           ),
         ],
-        if (_inBrowser) ..._browserNote(l10n),
-        if (thirdParty && !ssoOpen) ...[
+        if (_inBrowser && desktop) ..._browserNote(l10n),
+        if (config.passwordSignIn && thirdParty) ...[
           const SizedBox(height: 16),
           Row(
             children: [
@@ -450,22 +436,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             ],
           ),
           const SizedBox(height: 12),
-          UButton.secondary(
-            key: const ValueKey('sso-open'),
-            onPressed: () {
-              setState(() => _ssoOpen = true);
-              // The keyboard is where iOS suggests the passkey, so it opens with the form.
-              if (shared) _emailFocus.requestFocus();
-            },
-            icon: shared ? null : AppIcons.landmark,
-            mark: shared ? const CycleUniMark.icon() : null,
-            label: Text(shared ? l10n.accountSignInTitle : l10n.ssoSignIn),
-            expand: true,
-          ),
         ],
-        if (ssoOpen) ...[
-          if (thirdParty) const SizedBox(height: 16),
-          SsoFormHeading(title: shared ? l10n.accountSignInTitle : l10n.ssoFormTitle),
+        if (config.passwordSignIn) ...[
+          SsoFormHeading(title: l10n.ssoFormTitle),
           const SizedBox(height: 12),
           AutofillGroup(
             child: Column(
@@ -473,11 +446,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
                 UTextField(
                   key: const ValueKey('login-email'),
                   controller: _email,
-                  focusNode: _emailFocus,
                   enabled: !_busy,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  // The first is what iOS goes by: it suggests passkeys and saved accounts for a user name only.
                   autofillHints: const [AutofillHints.username, AutofillHints.email],
                   label: l10n.fieldEmail,
                   error: ErrorCodeMapper.fieldError(l10n, _error, 'email'),
@@ -497,35 +468,16 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
               ],
             ),
           ),
-          if (canReset)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: UButton.quiet(
-                key: const ValueKey('go-forgot-password'),
-                onPressed: () => openAccountPage(context, ref, config.passwordResetUrl),
-                label: Text(l10n.forgotPasswordLink),
-              ),
-            ),
           const SizedBox(height: 16),
-          turnstileField(),
-          const SizedBox(height: 12),
-          SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
+          SubmitButton(label: l10n.loginAction, busy: _busy, onPressed: _submit),
         ],
-        if (canRegister) ...[
+        if (config.registerUrl.isNotEmpty) ...[
           const SizedBox(height: 12),
           UButton.quiet(
             key: const ValueKey('go-register'),
             onPressed: () => openAccountPage(context, ref, config.registerUrl),
             label: Text(l10n.registerLink),
             expand: true,
-          ),
-        ],
-        if (canRegister || canReset) ...[
-          const SizedBox(height: 4),
-          Text(
-            l10n.accountPagesHint,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
         const SizedBox(height: 20),

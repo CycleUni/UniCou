@@ -176,7 +176,7 @@ void main() {
       api2,
       location: '/help/teacher',
       size: const Size(390, 3000),
-      config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'bearer', supportEmail: 'help@example.edu'),
+      config: const AppConfig(webAuthMode: 'bearer', supportEmail: 'help@example.edu'),
     );
     expect(find.text('help@example.edu'), findsOneWidget);
   });

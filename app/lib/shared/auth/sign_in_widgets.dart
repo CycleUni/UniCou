@@ -17,6 +17,8 @@ import 'id_credential.dart';
 /// With [onAccountCenter] (the web with shared accounts) they lead to CycleUni's page: it gets `'apple'` / `'google'`, or
 /// null from the third button, the CycleUni account itself ([account]).
 ///
+/// [onAccount] (the phone apps with shared accounts) adds that third button alone; Apple and Google stay the phone's own.
+///
 /// Otherwise each button gets the provider's credential (Apple's sheet, Google's account chooser, on the web Google's own
 /// button; closing one is not an error) and hands it to [onCredential] with `'apple'` / `'google'`. A failure to get one
 /// goes to [onError]; [onCredential] handles the failures of what it does with the credential itself.
@@ -30,6 +32,7 @@ class ProviderSignInButtons extends ConsumerStatefulWidget {
     required this.onError,
     this.account = true,
     this.onAccountCenter,
+    this.onAccount,
   });
 
   final bool apple;
@@ -37,6 +40,7 @@ class ProviderSignInButtons extends ConsumerStatefulWidget {
   final bool account;
   final bool busy;
   final ValueChanged<String?>? onAccountCenter;
+  final VoidCallback? onAccount;
   final Future<void> Function(String provider, IdCredential credential) onCredential;
   final ValueChanged<Object> onError;
 
@@ -103,16 +107,17 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
         label: Text(l10n.googleSignIn),
         expand: true,
       ),
-    if (widget.account)
-      UButton(
-        key: const ValueKey('account-center-button'),
-        onPressed: widget.busy ? null : () => go(null),
-        mark: const CycleUniMark.icon(),
-        label: Text(l10n.accountSignInTitle),
-        busy: widget.busy,
-        expand: true,
-      ),
+    if (widget.account) _accountButton(l10n, () => go(null)),
   ];
+
+  Widget _accountButton(AppLocalizations l10n, VoidCallback go) => UButton(
+    key: const ValueKey('account-center-button'),
+    onPressed: widget.busy ? null : go,
+    mark: const CycleUniMark.icon(),
+    label: Text(l10n.accountSignInTitle),
+    busy: widget.busy,
+    expand: true,
+  );
 
   List<Widget> _here(AppLocalizations l10n) => [
     if (widget.apple)
@@ -146,6 +151,10 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
           onError: widget.onError,
           divider: false,
         ),
+    if (widget.onAccount case final go?)
+      Center(
+        child: SizedBox(width: AppleSignInButton.defaultWidth, child: _accountButton(l10n, go)),
+      ),
   ];
 }
 

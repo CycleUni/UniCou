@@ -6,7 +6,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 | 部分                    | 技術                                                                                                                                                                                                           | 目錄             |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 後端（Worker `unicou`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Turnstile、Analytics Engine、Cache API；目前不寄 Email（邀請以 Google／Apple 登入認領，14 天到期，SDD §6.7） | `api/`（本目錄） |
+| 後端（Worker `unicou`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Analytics Engine、Cache API；目前不寄 Email（邀請以 Google／Apple 登入認領，14 天到期，SDD §6.7） | `api/`（本目錄） |
 | 前端（Static Assets）   | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                                                 | `app/`           |
 
 - 一個 Worker 服務整個站（同 UniBooks）：App 在 `/`、管理後台在 `/admin/`（Static Assets，不經 Worker），API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`（`run_worker_first`）。
@@ -59,7 +59,7 @@ npm run dev                      # http://localhost:8787/api/v1/health
 
 資料庫遷移目前只有一個基準檔 `src/db/migrations/0001_init.sql`：遠端 D1 還沒部署過，早期的增量遷移（第一次的 0001～0021，與之後的 0002～0015）都已合併成它（等於當時全部遷移跑完後的最終結構）。之後的結構變更從 `0002_*.sql` 開始加。以前建過的本機 D1 不用重建（基準檔同名，已套用的不會再跑）。
 
-整站在一個 port：`npm start`（先 `scripts/build-site.sh local` 再 `wrangler dev`，`http://localhost:8787` 的 `/`、`/admin/`、`/api/v1`）。前端熱重載開發時，App 以 `http://localhost:8080` 開啟（與本機 `APP_ORIGINS` 一致）；Turnstile 用測試 key，一定通過。
+整站在一個 port：`npm start`（先 `scripts/build-site.sh local` 再 `wrangler dev`，`http://localhost:8787` 的 `/`、`/admin/`、`/api/v1`）。前端熱重載開發時，App 以 `http://localhost:8080` 開啟（與本機 `APP_ORIGINS` 一致）；登入用 `seed-local.mjs` 建立的 Email 與密碼（只有本機有這個表單）。
 
 ### 本機測試帳號
 
@@ -84,5 +84,5 @@ npm run dev                      # http://localhost:8787/api/v1/health
 ### 設定與部署
 
 - 設定的結構、命名規則、第一次部署與 secrets 見根目錄 [README](../README.md) 的「Cloudflare 設定」。
-- 佔位值：`TODO_TURNSTILE_SITE_KEY`（`wrangler.jsonc`）。正式部署前要換成真實值，換完後 `--strict` 才會通過。Custom Domain（`routes`）是選填，目前為空。
+- Custom Domain（`routes`）是選填，目前為空。
 - Queue consumer 的 binding 等對應 handler 實作時（M1-B09 起）才加入 `wrangler.jsonc`。

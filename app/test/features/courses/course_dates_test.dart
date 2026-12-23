@@ -208,7 +208,7 @@ void main() {
   });
 
   testWidgets('a server that only knows terms (no COURSE_IDLE_DAYS): no choice', (tester) async {
-    await _create(tester, [], config: AppConfig.fromJson(const {'turnstile_site_key': 'k'}));
+    await _create(tester, [], config: AppConfig.fromJson(const {}));
     expect(_key('course-date-mode'), findsNothing);
     expect(_key('course-semester'), findsOneWidget);
   });

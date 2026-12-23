@@ -18,7 +18,6 @@ export const isoDate = (error: string) =>
     .string(error)
     .regex(/^\d{4}-\d{2}-\d{2}$/, error)
     .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), { error });
-export const turnstileToken = z.string().min(1, 'auth.validation.turnstileRequired').max(2048, 'auth.validation.turnstileRequired');
 export const clientKind = z.enum(['web', 'native', 'web_bearer'], 'auth.validation.invalidClient');
 export const deviceLabel = z.string().trim().max(60).optional();
 

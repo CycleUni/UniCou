@@ -23,7 +23,6 @@ describe('sign-up', () => {
         email: `x-${uniq()}@example.edu`,
         password: 'long-enough-password-1',
         display_name: 'X',
-        turnstile_token: 'XXXX.DUMMY.TOKEN.XXXX',
       },
     });
     expect(res.status).toBe(404);

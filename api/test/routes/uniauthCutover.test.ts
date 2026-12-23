@@ -14,6 +14,7 @@ import { call, errCode, testEnv } from '../helpers/app';
 import { createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 
 const HOUR = 3_600_000;
+const ID_TOKEN = 'id-token-0123456789-abcdef';
 
 const au = (u: { id: string; email: string }, over: Partial<UniAuthUser> = {}): UniAuthUser => ({
   id: u.id,
@@ -47,9 +48,9 @@ interface Native {
 }
 
 async function signIn(user: TestUser, over: Partial<UniAuthUser> = {}): Promise<Native> {
-  const e = withAuth({ signInWithPassword: () => ok({ user: au(user, over), consentsRequired: [] }) });
-  const res = await call('POST', '/auth/login', {
-    body: { email: user.email, password: 'whatever-pw', client: 'native', turnstile_token: 't' },
+  const e = withAuth({ signInWithIdToken: () => ok({ user: au(user, over), consentsRequired: [] }) });
+  const res = await call('POST', '/auth/google', {
+    body: { credential: ID_TOKEN, client: 'native' },
     env: e,
   });
   expect(res.status).toBe(200);
@@ -62,10 +63,10 @@ const auth = (s: Native) => ({ Authorization: `Bearer ${s.access_token}` });
 describe('an unconfirmed e-mail address', () => {
   it('cannot sign in, and nothing is created or claimed for it', async () => {
     const e = withAuth({
-      signInWithPassword: () => ok({ user: au({ id: 'ua-unverified', email: 'victim@example.edu' }, { emailVerified: false }) }),
+      signInWithIdToken: () => ok({ user: au({ id: 'ua-unverified', email: 'victim@example.edu' }, { emailVerified: false }) }),
     });
-    const res = await call('POST', '/auth/login', {
-      body: { email: 'victim@example.edu', password: 'whatever-pw', client: 'web', turnstile_token: 't' },
+    const res = await call('POST', '/auth/google', {
+      body: { credential: ID_TOKEN, client: 'web' },
       env: e,
     });
     expect(res.status).toBe(403);
@@ -479,9 +480,9 @@ describe('admin sign-in with CycleUni: anything but a password alone', () => {
   });
 
   it('CycleUni refusing a staff password asks for two-step verification, not "unavailable"', async () => {
-    const res = await call('POST', '/auth/login', {
-      body: { email: 'staff@example.com', password: 'whatever-pw', client: 'web', turnstile_token: 't' },
-      env: withAuth({ signInWithPassword: () => refuse('auth.errStaffPasswordSignIn', 403) }),
+    const res = await call('POST', '/auth/rebind', {
+      body: { rebind_token: 'r'.repeat(40), proof: { provider: 'sso', password: 'their-password' }, client: 'web' },
+      env: withAuth({ rebind: () => refuse('auth.errStaffPasswordSignIn', 403) }),
     });
     expect(res.status).toBe(403);
     expect(await errCode(res)).toBe('auth.errSecondFactorRequired');

@@ -273,17 +273,16 @@ void main() {
   });
 
   group('sign-in and sign-out', () {
-    test('login sends the client kind and turnstile token and stores bearer tokens', () async {
+    test('login sends the client kind and stores bearer tokens', () async {
       final api = FakeApi({
         'POST /auth/login': (o) async {
           final b = bodyOf(o);
           expect(b['client'], 'web_bearer');
-          expect(b['turnstile_token'], 'tt');
           return json({'access_token': 'at', 'refresh_token': 'rt', 'access_expires_at': 1, 'user': meJson(role: 'admin')});
         },
       });
       final c = containerFor(api);
-      await c.read(sessionProvider).login(email: 'a@b.c', password: 'pw', turnstileToken: 'tt');
+      await c.read(sessionProvider).login(email: 'a@b.c', password: 'pw');
       expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.admin);
       expect(api.store.accessToken, 'at');
     });
@@ -292,7 +291,7 @@ void main() {
       final api = FakeApi({'POST /auth/login': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials')});
       final c = containerFor(api);
       c.read(authStateProvider.notifier).set(const SignedOut());
-      final err = await failureOf(c.read(sessionProvider).login(email: 'a@b.c', password: 'x', turnstileToken: 'tt'));
+      final err = await failureOf(c.read(sessionProvider).login(email: 'a@b.c', password: 'x'));
       expect(err, isA<AppError>());
       expect(err!.code, 'auth.errInvalidCredentials');
       expect(c.read(authStateProvider), isA<SignedOut>());

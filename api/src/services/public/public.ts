@@ -16,7 +16,6 @@ import { defaultDisplayNameText, renderDisplayName } from '../../lib/defaultName
 import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { verifyTurnstile } from '../../lib/turnstile';
 import { hitLimit, outcomeGuard, throttled } from '../../middleware/rateLimit';
 import { getActivityFor, loadActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
@@ -121,11 +120,11 @@ async function publicActivityByCode(env: Env, code: string): Promise<string> {
 
 /**
  * POST /public/join. A guest token of the same activity is reused (same device, same answers); otherwise
- * Turnstile is checked and a new guest is created.
+ * a new guest is created, within the caps below (nothing else holds a bot back).
  */
 export async function joinPublic(
   env: Env,
-  input: { code: string; nickname?: string | undefined; turnstile_token?: string | undefined; guest_token?: string | undefined },
+  input: { code: string; nickname?: string | undefined; guest_token?: string | undefined },
   ip: string | undefined,
   /** A guest has no account locale; the request's language is stored and renders the default name. */
   locale: UiLocale = 'zh-TW',
@@ -145,7 +144,6 @@ export async function joinPublic(
     if (g !== null && g.activityId === activityId)
       return { activity_id: activityId, guest_token: input.guest_token, display_name: guestDisplayName(g, locale) };
   }
-  await verifyTurnstile(env, input.turnstile_token, ip);
   // Caps on new guests only (a guest token that is still good returned above): a rate per minute and a total.
   await hitLimit(env, 'public-guests-minute', POLICY.PUBLIC_GUESTS_PER_MINUTE, activityId);
   const [total] = await createDb(env.UNICOU_DB).select({ n: count() }).from(guests).where(eq(guests.activityId, activityId));

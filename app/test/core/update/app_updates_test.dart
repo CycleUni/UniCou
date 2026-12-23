@@ -54,7 +54,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   const newer = PlayUpdateInfo(available: true, flexible: true, immediate: true, versionCode: 7);
-  const old = AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', minAppVersion: '0.2.0');
+  const old = AppConfig(webAuthMode: 'cookie', minAppVersion: '0.2.0');
 
   test('isBelowMinVersion', () {
     expect(isBelowMinVersion('ios/0.1.0+1', '0.2.0'), isTrue);

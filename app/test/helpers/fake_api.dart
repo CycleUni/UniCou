@@ -27,7 +27,6 @@ import 'package:unicou_app/shared/apple/apple_sign_in.dart';
 import 'package:unicou_app/shared/auth/id_credential.dart';
 import 'package:unicou_app/shared/google/google_sign_in_button.dart';
 import 'package:unicou_app/shared/legal/legal_links.dart';
-import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
 import 'fake_adapter.dart';
 import 'fake_live.dart';
@@ -57,7 +56,8 @@ Map<String, dynamic> meJson({String id = 'u1', String role = 'teacher', String n
   'email_verified': true,
 };
 
-const testConfig = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie');
+/// A local development server: UniCou's own accounts, with the password form.
+const testConfig = AppConfig(passwordSignIn: true, webAuthMode: 'cookie');
 
 /// A fake backend wired into the providers the app reads.
 class FakeApi {
@@ -98,8 +98,7 @@ class FakeApi {
       if (r.method == method && r.path == path) r,
   ];
 
-  /// [turnstile] replaces the challenge that answers at once (e.g. one the test answers by hand).
-  List<Override> overrides({AppConfig config = testConfig, TurnstileBuilder? turnstile}) => [
+  List<Override> overrides({AppConfig config = testConfig}) => [
     tokenStoreProvider.overrideWithValue(store),
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
@@ -109,7 +108,6 @@ class FakeApi {
       return client;
     }),
     appConfigSourceProvider.overrideWith(() => AppConfigSource(config)),
-    turnstileBuilderProvider.overrideWithValue(turnstile ?? (siteKey, onToken) => FakeTurnstile(onToken: onToken)),
     googleButtonBuilderProvider.overrideWithValue(
       (clientId, {required onCredential, required onError}) => TextButton(
         key: const ValueKey('fake-google'),
@@ -148,26 +146,6 @@ class FakeApi {
   final languageStore = MemoryLanguageStore();
 }
 
-/// Answers the challenge right away with `turnstile-ok`.
-class FakeTurnstile extends StatefulWidget {
-  const FakeTurnstile({super.key, required this.onToken});
-  final ValueChanged<String?> onToken;
-
-  @override
-  State<FakeTurnstile> createState() => _FakeTurnstileState();
-}
-
-class _FakeTurnstileState extends State<FakeTurnstile> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onToken('turnstile-ok'));
-  }
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(key: ValueKey('fake-turnstile'), width: 300, height: 65);
-}
-
 /// Boots the whole app (router, guards, splash bootstrap) against [api], optionally at [location].
 Future<ProviderContainer> bootApp(
   WidgetTester tester,
@@ -176,7 +154,6 @@ Future<ProviderContainer> bootApp(
   Size size = const Size(390, 844),
   List<Override> extra = const [],
   AppConfig config = testConfig,
-  TurnstileBuilder? turnstile,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
@@ -185,7 +162,7 @@ Future<ProviderContainer> bootApp(
     ProviderScope(
       retry: appRetry,
       overrides: [
-        ...api.overrides(config: config, turnstile: turnstile),
+        ...api.overrides(config: config),
         ...extra,
       ],
       child: const UniCouApp(),

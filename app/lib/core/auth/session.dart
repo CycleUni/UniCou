@@ -113,8 +113,8 @@ class SessionService {
   }
 
   /// `POST /auth/login` (C-AUTH-01). Errors are AppErrors for the form.
-  Future<void> login({required String email, required String password, required String turnstileToken}) =>
-      _startSession('/auth/login', {'email': email, 'password': password, 'turnstile_token': turnstileToken});
+  Future<void> login({required String email, required String password}) =>
+      _startSession('/auth/login', {'email': email, 'password': password});
 
   /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android) and its nonce. Creates
   /// the account on first use (201) or signs into / links the one with that address.

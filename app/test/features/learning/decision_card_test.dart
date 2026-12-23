@@ -5,7 +5,7 @@ import 'package:unicou_app/core/config/app_config.dart';
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
-const _on = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', decisionCardEnabled: true);
+const _on = AppConfig(webAuthMode: 'cookie', decisionCardEnabled: true);
 const _large = Size(1280, 900);
 
 Map<String, Object?> _state({bool held = false}) => {

@@ -11,7 +11,7 @@ void main() {
   /* block */
   "vars": {
     "SITE_ORIGIN": "https://unicou.example.workers.dev/",
-    "TURNSTILE_SITE_KEY": "prod-key",
+    "GOOGLE_CLIENT_ID": "prod-key",
     "ABOUT_BASE": "https://help.example/about/",
     "PRIVACY_URL": "https://help.example/about/privacy",
     "TERMS_URL": "https://help.example/about/terms",
@@ -23,7 +23,7 @@ void main() {
   test('parses JSONC: comments outside strings and trailing commas', () {
     final vars = parseJsonc(jsonc)['vars'] as Map<String, dynamic>;
     expect(vars['NOTE'], 'keeps // inside strings');
-    expect(vars['TURNSTILE_SITE_KEY'], 'prod-key');
+    expect(vars['GOOGLE_CLIENT_ID'], 'prod-key');
   });
 
   test('.dev.vars: later lines win, quotes are stripped', () {
@@ -31,15 +31,14 @@ void main() {
   });
 
   final wranglerVars = parseJsonc(jsonc)['vars'] as Map<String, dynamic>;
-  const devVars = {'SITE_ORIGIN': 'http://localhost:8787', 'TURNSTILE_SITE_KEY': 'test-key'};
+  const devVars = {'SITE_ORIGIN': 'http://localhost:8787', 'GOOGLE_CLIENT_ID': 'test-key'};
 
   test('native production build calls SITE_ORIGIN (no trailing slash)', () {
     expect(defines(wranglerVars: wranglerVars, devVars: devVars, production: true, web: false), {
       'ENV': 'production',
       'ABOUT_BASE': 'https://help.example/about',
       'API_BASE': 'https://unicou.example.workers.dev',
-      'TURNSTILE_SITE_KEY': 'prod-key',
-      'GOOGLE_CLIENT_ID': '',
+      'GOOGLE_CLIENT_ID': 'prod-key',
       'GOOGLE_IOS_CLIENT_ID': '',
       'APPLE_SERVICES_ID': '',
       'APP_STORE_URL': '',

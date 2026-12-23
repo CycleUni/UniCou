@@ -60,11 +60,10 @@ export interface Env {
   APP_ORIGINS: string;
   WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;
-  /** "uniauth": password and Google / Apple sign-in go through UNICOU_AUTH (UniAuth); anything else: UniCou's own. */
+  /** "uniauth": every sign-in goes through UNICOU_AUTH (UniAuth); anything else: UniCou's own, with passwords (development only). */
   AUTH_BACKEND?: string;
   /** AUTH_BACKEND=uniauth: hours a session keeps refreshing while UniAuth cannot be reached (default 6; 0 = none). */
   UNIAUTH_CHECK_GRACE_HOURS?: string;
-  TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
@@ -118,7 +117,6 @@ export interface Env {
   SECRET_KEY?: string;
   /** Only during a SECRET_KEY rotation: the old key, to open secrets sealed under it until they are re-sealed (SDD §22.46). */
   SECRET_KEY_PREVIOUS?: string;
-  TURNSTILE_SECRET?: string;
   FCM_SERVICE_ACCOUNT?: string;
   SENTRY_DSN?: string;
   /** API token with "Account Analytics: Read"; without it the admin console shows no active-user figures. */

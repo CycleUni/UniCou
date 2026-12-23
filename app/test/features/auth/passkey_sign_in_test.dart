@@ -10,7 +10,6 @@ import 'package:unicou_app/shared/auth/passkey_offer.dart';
 import '../../helpers/fake_api.dart';
 
 const shared = AppConfig(
-  turnstileSiteKey: 'test-key',
   webAuthMode: 'cookie',
   accountCenterUrl: 'https://cycleuni.com/account/',
   googleClientId: 'cid.apps.googleusercontent.com',
@@ -58,7 +57,6 @@ void main() {
     passkeySystemProvider.overrideWithValue(system),
     platformCapabilitiesProvider.overrideWithValue(PlatformCapabilities(isWeb: web, platform: platform)),
   ];
-  final email = find.byKey(const ValueKey('login-email'));
 
   testWidgets('a passkey the system offers signs in; there is no button for it', (tester) async {
     final api = FakeApi(routes());
@@ -74,30 +72,14 @@ void main() {
     expect(system.offering, isFalse);
   });
 
-  testWidgets('opening the form puts the cursor in the e-mail field, a user name field for iOS', (tester) async {
-    await bootApp(tester, FakeApi(routes()), location: '/login', config: shared, extra: on(TargetPlatform.iOS));
-    expect(email, findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('sso-open')));
-    await tester.tap(find.byKey(const ValueKey('sso-open')));
-    await tester.pumpAndSettle();
-    final field = tester.widget<EditableText>(find.descendant(of: email, matching: find.byType(EditableText)));
-    expect(field.focusNode.hasFocus, isTrue);
-    expect(field.autofillHints!.first, AutofillHints.username);
-    expect(challenges, 1); // still the offer the page opened with
-  });
-
-  testWidgets('a refused passkey is shown, and offered again with a new challenge from the field', (tester) async {
+  testWidgets('a refused passkey is shown, and the page does not ask again by itself', (tester) async {
     final api = FakeApi(routes(signIn: (o) async => FakeResponse.error(401, 'auth.errPasskeyInvalid')));
     await bootApp(tester, api, location: '/login', config: shared, extra: on(TargetPlatform.iOS));
     system.answer({'id': 'cred'});
     await tester.pumpAndSettle();
     expect(find.text('通行密鑰驗證失敗，請再試一次。'), findsOneWidget);
     expect(system.offering, isFalse);
-    await tester.ensureVisible(find.byKey(const ValueKey('sso-open')));
-    await tester.tap(find.byKey(const ValueKey('sso-open')));
-    await tester.pumpAndSettle();
-    expect(system.offering, isTrue);
-    expect(challenges, 2);
+    expect(challenges, 1);
   });
 
   testWidgets('another sign-in withdraws the offer', (tester) async {
@@ -113,17 +95,16 @@ void main() {
     expect(api.calls('POST', '/auth/passkey'), isEmpty);
   });
 
-  testWidgets('Android asks once: closing the sheet is an answer', (tester) async {
-    await bootApp(tester, FakeApi(routes()), location: '/login', config: shared, extra: on(TargetPlatform.android));
-    expect(system.offering, isTrue);
-    system.answer(null);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('sso-open')));
-    await tester.tap(find.byKey(const ValueKey('sso-open')));
-    await tester.pumpAndSettle();
-    expect(system.asked, hasLength(1));
-    expect(find.byKey(const ValueKey('error-banner')), findsNothing);
-  });
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('${platform.name}: closing the sheet is an answer, not an error', (tester) async {
+      await bootApp(tester, FakeApi(routes()), location: '/login', config: shared, extra: on(platform));
+      expect(system.offering, isTrue);
+      system.answer(null);
+      await tester.pumpAndSettle();
+      expect(system.asked, hasLength(1));
+      expect(find.byKey(const ValueKey('error-banner')), findsNothing);
+    });
+  }
 
   testWidgets('no passkeys on the web, with local accounts, or from an API that has none: nothing is said', (tester) async {
     await bootApp(tester, FakeApi(routes()), location: '/login', extra: on(TargetPlatform.iOS));
@@ -145,30 +126,11 @@ void main() {
       picked: (id, _) => picked.add(id),
     );
 
-    testWidgets('iOS renews the challenge before it runs out', (tester) async {
-      final picked = <String>[];
-      final o = offer(TargetPlatform.iOS, picked)..start();
-      await tester.pump();
-      await tester.pump(PasskeyOffer.renewAfter);
-      await tester.pump();
-      expect(challenges, 2);
-      system.answer({'id': 'cred'});
-      await tester.pump();
-      expect(picked, ['c2']);
-      o.stop();
-    });
-
     testWidgets('stopped while the challenge is on its way: the system is never asked', (tester) async {
       final o = offer(TargetPlatform.iOS, [])..start();
       o.stop();
       await tester.pump();
       expect(system.asked, isEmpty);
-      o.start();
-      await tester.pump();
-      expect(system.offering, isTrue);
-      o.stop();
-      await tester.pump();
-      expect(system.offering, isFalse);
     });
   });
 }

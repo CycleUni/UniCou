@@ -130,9 +130,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errTokenExpired => 'Your session has expired. Please sign in again.';
 
   @override
-  String get err_auth_errTurnstileFailed => 'Human verification failed. Please try again.';
-
-  @override
   String get err_client_errNetwork => 'You appear to be offline, or the connection is unstable. Check your connection and try again.';
 
   @override
@@ -392,9 +389,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_auth_validation_invalidToken => 'This link is invalid or has expired';
 
   @override
-  String get v_auth_validation_turnstileRequired => 'Please complete the bot check';
-
-  @override
   String get v_common_validation_emailTooLong => 'The email is too long';
 
   @override
@@ -587,9 +581,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get validationGeneric => 'Invalid value';
 
   @override
-  String get turnstileUnavailable => 'The bot check is unavailable right now. Please try again later.';
-
-  @override
   String retryInSeconds(int n) {
     return 'Try again in $n s';
   }
@@ -659,9 +650,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errMergeTokenInvalid => 'The merge confirmation expired; link again';
-
-  @override
-  String get ssoSignIn => 'Sign in with school SSO';
 
   @override
   String get ssoFormTitle => 'Account sign-in';
@@ -5342,10 +5330,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get googleSignIn => 'Sign in with Google';
 
   @override
-  String get googleUnavailable => 'Google sign-in could not load. Use your email and password instead.';
+  String get googleUnavailable => 'Google sign-in could not load. Use another way to sign in.';
 
   @override
-  String get err_auth_errGoogleNotConfigured => 'Google sign-in is unavailable right now. Use your email and password instead';
+  String get err_auth_errGoogleNotConfigured => 'Google sign-in is unavailable right now. Use your CycleUni account instead';
 
   @override
   String get err_auth_errGoogleTokenInvalid => 'Google sign-in could not be verified. Please try again';
@@ -5397,13 +5385,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'That is not the account you are signed in with; use a sign-in method linked to this account';
 
   @override
-  String get forgotPasswordLink => 'Forgot password?';
-
-  @override
   String get registerLink => 'Create a CycleUni account';
-
-  @override
-  String get accountPagesHint => 'After finishing on the CycleUni page, return here and sign in with your email and password.';
 
   @override
   String get linkOpenFailed => 'Could not open the page. Check your connection and try again.';
@@ -9397,7 +9379,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dataDialogHosting =>
-      'Data is stored on Cloudflare. Sign-in, bot checks, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.';
+      'Data is stored on Cloudflare. Sign-in, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.';
 
   @override
   String dataDialogAnalytics(String names) {

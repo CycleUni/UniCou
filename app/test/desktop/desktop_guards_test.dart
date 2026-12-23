@@ -18,7 +18,6 @@ import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/google/google_sign_in_button.dart';
 import 'package:unicou_app/shared/legal/open_document_native.dart';
 import 'package:unicou_app/shared/school_sso/school_sso.dart';
-import 'package:unicou_app/shared/turnstile/turnstile.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
@@ -30,7 +29,6 @@ final _windows = TargetPlatformVariant.only(TargetPlatform.windows);
 bool get _onWindows => defaultTargetPlatform == TargetPlatform.windows;
 
 const _shared = AppConfig(
-  turnstileSiteKey: 'k',
   webAuthMode: 'cookie',
   accountCenterUrl: 'https://cycleuni.com/account/',
   googleClientId: 'gid',
@@ -57,7 +55,7 @@ void main() {
         location: '/login',
         config: _shared,
         extra: [
-          desktopSignInProvider.overrideWithValue((session, {method}) {
+          browserSignInProvider.overrideWithValue((session, {method}) {
             methods.add(method);
             return browser.future;
           }),
@@ -66,7 +64,7 @@ void main() {
       return api;
     }
 
-    testWidgets('only buttons that open CycleUni in the browser: no password form, no bot check, no Google of our own', (tester) async {
+    testWidgets('only buttons that open CycleUni in the browser: no password form, no Google of our own', (tester) async {
       final api = await open(tester);
       expect(_key('login-email'), findsNothing);
       expect(_key('fake-google'), findsNothing);
@@ -103,27 +101,8 @@ void main() {
     }, variant: _desktop);
   });
 
-  testWidgets('desktopSignInProvider: the desktop apps only', (tester) async {
-    final c = ProviderContainer();
-    addTearDown(c.dispose);
-    expect(c.read(desktopSignInProvider), isNotNull);
+  testWidgets('the desktop apps have no Google sign-in of their own', (tester) async {
     expect(googleSignInAvailable('gid'), isFalse);
-  }, variant: _desktop);
-
-  testWidgets('phones keep their own sign-in', (tester) async {
-    final c = ProviderContainer();
-    addTearDown(c.dispose);
-    expect(c.read(desktopSignInProvider), isNull);
-  }, variant: TargetPlatformVariant.mobile());
-
-  testWidgets('the bot check needs a web view: Windows says it is unavailable, macOS runs it', (tester) async {
-    expect(TurnstileField.usable('0x4AAA'), !_onWindows);
-    await bootApp(tester, FakeApi({}), location: '/login');
-    expect(find.byType(TurnstileField), findsOneWidget);
-    expect(
-      find.text(AppLocalizations.of(tester.element(find.byType(TurnstileField))).turnstileUnavailable),
-      _onWindows ? findsOneWidget : findsNothing,
-    );
   }, variant: _desktop);
 
   testWidgets('a document opens in the browser where the app has no web view', (tester) async {

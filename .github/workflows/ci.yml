@@ -141,8 +141,6 @@ jobs:
         run: |
           npm ci
           cp .dev.vars.example .dev.vars
-          # Only UniCou's Worker runs here: without this every sign-in asks the missing UniAuth service.
-          echo 'AUTH_BACKEND=local' >> .dev.vars
           PGPASSWORD=dev psql -h 127.0.0.1 -U dev -d postgres -c 'create database unicou_dev'
           node --env-file=.dev.vars scripts/migrate.mjs
           node --env-file=.dev.vars scripts/seed-local.mjs

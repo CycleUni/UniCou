@@ -27,6 +27,9 @@ import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './u
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
+/** UniCou's own e-mail / password sign-in: local development and the automated tests. Production never has it, whatever AUTH_BACKEND says. */
+export const passwordSignInEnabled = (env: Env): boolean => !uniauthEnabled(env) && env.ENVIRONMENT !== 'production';
+
 /** UniAuth codes UniCou has its own name for. */
 const ALIASES: Record<string, ErrorCode> = {
   'auth.errIdTokenInvalid': 'auth.errInvalidCredentials',

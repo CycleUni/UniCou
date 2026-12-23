@@ -5,6 +5,7 @@ import errorCodesFile from '../../error-codes.json';
 import { app } from '../../src/app';
 import type { Env } from '../../src/env';
 import { PUBLIC_POLICY } from '../../src/lib/policy';
+import { configDocument } from '../../src/routes/system';
 import { REGION_IDS, selectableTerms, termCalendars } from '../../src/services/courses/terms';
 import { API, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
@@ -55,16 +56,15 @@ describe('GET /api/v1/health', () => {
 
   it('a platform admin sees production settings that are missing or placeholders; anonymous callers and a healthy config see none', async () => {
     const admin = await createUser({ role: 'admin', adminScope: 'platform' });
-    const prod = (over: Partial<Env>) => testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', ...over });
+    const prod = (over: Partial<Env>) => testEnv({ ENVIRONMENT: 'production', AUTH_BACKEND: 'uniauth', APP_ORIGINS: '', ...over });
     const headers = await bearer(admin);
-    const warned = await get('/health', prod({ TURNSTILE_SITE_KEY: 'TODO_TURNSTILE_SITE_KEY' }), headers);
+    const warned = await get('/health', prod({ AUTH_BACKEND: 'local' }), headers);
     expect(warned.status).toBe(200); // a warning never turns the probe into a failure
     const body = await warned.json<{ status: string; config_warnings: string[] }>();
     expect(body.status).toBe('ok');
     expect(body.config_warnings).toHaveLength(1);
-    expect(body.config_warnings[0]).toContain('TURNSTILE_SITE_KEY');
-    expect(JSON.stringify(body)).not.toContain('TODO_TURNSTILE_SITE_KEY');
-    expect(await (await get('/health', prod({ TURNSTILE_SITE_KEY: 'TODO_X' }))).json()).toEqual({ status: 'ok' });
+    expect(body.config_warnings[0]).toContain('AUTH_BACKEND');
+    expect(await (await get('/health', prod({ AUTH_BACKEND: 'local' }))).json()).toEqual({ status: 'ok' });
     expect(await (await get('/health', prod({}), headers)).json()).not.toHaveProperty('config_warnings');
     expect(await (await get('/health', testEnv(), headers)).json()).not.toHaveProperty('config_warnings');
   });
@@ -110,9 +110,16 @@ describe('GET /api/v1/config', () => {
     const body = await res.json<Record<string, unknown>>();
     expect(body).toMatchObject({ api_version: 'v1', web_auth_mode: 'cookie', min_app_version: '0.0.0' });
     expect(body.policy).toEqual(JSON.parse(JSON.stringify(PUBLIC_POLICY)));
-    expect(typeof body.turnstile_site_key).toBe('string');
+    expect(body).not.toHaveProperty('turnstile_site_key');
     // SDD §22.75: every region's current and next term.
     expect(body.terms).toEqual(REGION_IDS.map((id) => ({ id, ...selectableTerms(id, Date.now()) })));
+  });
+
+  it('offers the password form with local accounts only, and never in production', () => {
+    const offered = (over: Partial<Env>) => configDocument(testEnv(over)).password_sign_in;
+    expect(offered({})).toBe(true);
+    expect(offered({ AUTH_BACKEND: 'uniauth' })).toBe(false);
+    expect(offered({ ENVIRONMENT: 'production' })).toBe(false);
   });
 
   it('never leaks secrets', async () => {

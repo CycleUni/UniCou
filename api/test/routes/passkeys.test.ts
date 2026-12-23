@@ -9,7 +9,6 @@ import { webauthn } from '../../src/services/accounts/passkeys';
 import { findUserById } from '../../src/services/accounts/users';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createUser, type TestUser } from '../helpers/fixtures';
-import { turnstile } from '../helpers/outbound';
 
 const real = { ...webauthn };
 afterEach(() => Object.assign(webauthn, real));
@@ -124,16 +123,9 @@ describe('how the session was signed in (local accounts)', () => {
     return u;
   }
   async function withPassword(u: TestUser): Promise<Tokens> {
-    const t = turnstile(true);
-    try {
-      const res = await call('POST', '/auth/login', {
-        body: { email: u.email, password: PASSWORD, client: 'native', turnstile_token: 't' },
-      });
-      expect(res.status).toBe(200);
-      return await res.json<Tokens>();
-    } finally {
-      t.restore();
-    }
+    const res = await call('POST', '/auth/login', { body: { email: u.email, password: PASSWORD, client: 'native' } });
+    expect(res.status).toBe(200);
+    return res.json<Tokens>();
   }
   /** What the Google, Apple and school routes do once the provider's proof is verified. */
   async function withProvider(u: TestUser, provider: 'google' | 'apple' | 'school'): Promise<Tokens> {

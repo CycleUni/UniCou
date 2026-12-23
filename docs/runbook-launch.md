@@ -4,10 +4,9 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值
-- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
+- [ ] `npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下面的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查
 - [x] `api/wrangler.jsonc`：`routes` 是 Custom Domain `unicou.app`，`SITE_ORIGIN` 是 https://unicou.app（原生 App 呼叫的網址）。說明中心是另一個 Worker，掛在 Workers Route `unicou.app/about*`，同一主機名稱上 Route 先於 Custom Domain 執行；部署後實際打開 https://unicou.app/about/ 與 https://unicou.app/robots.txt 確認各自由正確的 Worker 回應
-- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
 - [ ] `api/wrangler.jsonc`：`SUPPORT_EMAIL` 已填 support@unicou.app（同意條款頁「打不開文件？」會顯示它），上線前確認這個信箱收得到信
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 KV、R2、Queue 與 DLQ；資料庫是 Neon，先依 `database.md` 建好資料庫與 Hyperdrive 設定 `unicou`）
@@ -22,7 +21,6 @@ npx wrangler secret put SECRET_KEY
 ```
 
 - [ ] `SECRET_KEY`（≥ 32 字元）
-- [ ] `TURNSTILE_SECRET`（正式 key）
 - [ ] `SENTRY_DSN`
 - [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
 - [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID`（反轉後的 URL scheme 由建置步驟自動加入 Info.plist）；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client（Play 應用程式簽署金鑰的 SHA-1，見 `app/README.md`「上架打包」）
@@ -83,7 +81,7 @@ npx wrangler secret put SECRET_KEY
 
 - [ ] `curl -fsS $API_URL/api/v1/health` 回 `status: ok`
 - [ ] M1-B03：`npx playwright test smoke/auth-refresh.spec.ts`
-- [ ] M3-B07（上線前、還沒有真實使用者時）：`node loadtest/seed.mjs --remote`，暫時把 `TURNSTILE_SECRET` 換成測試 secret（見 `loadtest/lib.js`），再跑 `loadtest/login-300.js`（單一 IP、不可關限流）、`answer-300.js`、`checkin-300.js`、`settle-burst.js`，記錄 p95／p99 與 `settle_ms`；結束後 `node loadtest/seed.mjs --remote --cleanup` 並換回正式 `TURNSTILE_SECRET`
+- [ ] M3-B07 負載測試：`loadtest/` 的腳本以密碼登入，正式環境沒有密碼登入（SDD §22.86），只能對本機帳號的 Worker 跑（`loadtest/lib.js`）。要量正式環境，得先替腳本改用其他取得登入的方式
 
 ## 6. 管理員兩步驟驗證與 workers.dev
 

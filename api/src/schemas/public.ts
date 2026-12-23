@@ -1,23 +1,17 @@
 /** Public play (questions and quick questions answered by code / QR without signing in). */
 import { z } from 'zod';
 import { POLICY } from '../lib/policy';
-import { turnstileToken, uuid } from './common';
+import { uuid } from './common';
 
 /** PATCH /activities/{aid}/public (staff). */
 export const setPublicBody = z.object({ enabled: z.boolean() });
 
-/** POST /public/join: a fresh guest needs Turnstile; a known guest of the same activity sends its token. */
-export const publicJoinBody = z
-  .object({
-    code: z.string().trim().toUpperCase().max(16),
-    nickname: z.string().trim().max(30, 'public.validation.nicknameTooLong').optional(),
-    turnstile_token: turnstileToken.optional(),
-    guest_token: z.string().min(20).max(200).optional(),
-  })
-  .refine((b) => b.turnstile_token !== undefined || b.guest_token !== undefined, {
-    error: 'auth.validation.turnstileRequired',
-    path: ['turnstile_token'],
-  });
+/** POST /public/join: a known guest of the same activity sends its token. */
+export const publicJoinBody = z.object({
+  code: z.string().trim().toUpperCase().max(16),
+  nickname: z.string().trim().max(30, 'public.validation.nicknameTooLong').optional(),
+  guest_token: z.string().min(20).max(200).optional(),
+});
 
 /** Guests answer choice and text items only (no uploads without an account). */
 export const publicAnswerBody = z.object({

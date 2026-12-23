@@ -6,7 +6,7 @@
  *  2. platformRateLimit / ipRateLimit — Rate Limiting binding per `scope:user|ip` / `scope:ip` (LIMIT_N_PER_MIN).
  *  3. rateLimit / outcomeLimit — RateLimiter DO fixed windows; outcomeLimit counts only failures.
  * Signed-out paths (sign-in, refresh, public join, calendar misses) are counted on bindings only, and anything that
- * still reaches a DO counter does so after Turnstile or a signature check: each DO hit writes a row, and the free
+ * still reaches a DO counter does so after a binding has capped the IP, and a signature check where there is one: each DO hit writes a row, and the free
  * plan's rows-written budget must not be what a flood of anonymous requests spends.
  * Keys use the user id when known, else CF-Connecting-IP (never X-Forwarded-For).
  * 429 body: { error: { code: 'common.errThrottled', wait } } + Retry-After (seconds).

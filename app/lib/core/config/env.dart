@@ -18,8 +18,6 @@ class Env {
 
   static const String apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:8787');
 
-  static const String turnstileSiteKey = String.fromEnvironment('TURNSTILE_SITE_KEY');
-
   /// Google sign-in: the OAuth *web* client id (also the audience native ID tokens are issued for). `/config`
   /// overrides it at run time; empty = no Google button.
   static const String googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');

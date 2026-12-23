@@ -194,7 +194,7 @@ void main() {
       await tapLogoutAll(
         tester,
         api,
-        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/'),
+        config: const AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/'),
       );
       expect(find.descendant(of: find.byKey(const ValueKey('reauth-dialog')), matching: find.text('CycleUni 帳號登入')), findsOneWidget);
       expect(find.byKey(const ValueKey('reauth-password')), findsOneWidget);
@@ -210,11 +210,7 @@ void main() {
           return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
         },
       );
-      final c = await tapLogoutAll(
-        tester,
-        api,
-        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
-      );
+      final c = await tapLogoutAll(tester, api, config: const AppConfig(webAuthMode: 'cookie', appleEnabled: true));
       expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
       expect(find.text('透過 Apple 登入'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('apple-button')));
@@ -224,11 +220,7 @@ void main() {
 
     testWidgets('Apple linked but not offered on this device (Android): no Apple button', (tester) async {
       final api = await staleApi(google: false, sso: false, apple: true);
-      await tapLogoutAll(
-        tester,
-        api,
-        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
-      );
+      await tapLogoutAll(tester, api, config: const AppConfig(webAuthMode: 'cookie', appleEnabled: true));
       expect(find.byKey(const ValueKey('apple-button')), findsNothing);
       expect(find.byKey(const ValueKey('reauth-none')), findsOneWidget);
     });
@@ -245,7 +237,7 @@ void main() {
       final c = await tapLogoutAll(
         tester,
         api,
-        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', googleClientId: 'gid'),
+        config: const AppConfig(webAuthMode: 'cookie', googleClientId: 'gid'),
       );
       expect(find.byKey(const ValueKey('reauth-password')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('google-button')));

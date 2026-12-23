@@ -76,7 +76,6 @@
     "auth.validation.invalidClient",
     "auth.validation.invalidLocale",
     "auth.validation.invalidToken",
-    "auth.validation.turnstileRequired",
     "common.validation.custom",
     "common.validation.duplicateIds",
     "common.validation.emailTooLong",

@@ -9,7 +9,7 @@ import { resetAuthBreaker } from '../../src/lib/uniauthCall';
 
 await d1.exec(`SELECT test_support.restore('test_seed')`);
 
-// No test may reach the network: outbound calls (Turnstile, FCM) must be mocked explicitly.
+// No test may reach the network: outbound calls (Google, FCM) must be mocked explicitly.
 import { setOutboundFetch } from '../../src/lib/http';
 setOutboundFetch((input) =>
   Promise.reject(new Error(`unmocked outbound fetch in test: ${String(input instanceof Request ? input.url : input)}`)),

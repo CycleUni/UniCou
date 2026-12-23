@@ -206,7 +206,7 @@ void main() {
       api,
       location: '/courses/c1/live/q1',
       size: const Size(390, 2400),
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', orderingEnabled: true),
+      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
     );
     for (final chart in ['reversed', 'steps', 'distance']) {
       expect(find.byKey(ValueKey('order-chart-$chart')), findsOneWidget);
@@ -302,7 +302,7 @@ void main() {
       api,
       location: '/courses/c1/activities/new',
       size: const Size(360, 2600),
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', orderingEnabled: true),
+      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
     );
     final type = find.descendant(of: find.byKey(const ValueKey('act-type')), matching: find.text('排序'));
     await tester.ensureVisible(type);

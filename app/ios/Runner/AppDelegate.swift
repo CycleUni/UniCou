@@ -144,8 +144,8 @@ final class ExamProtection: NSObject, FlutterStreamHandler {
   }
 }
 
-/// Sign in with a CycleUni passkey (lib/shared/auth/passkey_offer.dart): offered above the keyboard while the e-mail field
-/// has the focus (iOS 16+). Needs the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
+/// Sign in with a CycleUni passkey (lib/shared/auth/passkey_offer.dart): the system's sheet when
+/// the sign-in page opens, and only if this device has one (iOS 16+). Needs the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
 final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
   private var controller: ASAuthorizationController?
   private var reply: FlutterResult?
@@ -183,7 +183,8 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
     next.presentationContextProvider = self
     controller = next
     reply = result
-    next.performAutoFillAssistedRequests()
+    // No passkey here: it fails at once and shows nothing.
+    next.performRequests(options: .preferImmediatelyAvailableCredentials)
   }
 
   private func cancel() {

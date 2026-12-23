@@ -17,9 +17,3 @@ export function mockOutbound(routes: Record<string, (req: Recorded) => Response 
   });
   return { calls, restore };
 }
-
-export const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-
-export function turnstile(pass = true) {
-  return mockOutbound({ [TURNSTILE_URL]: () => Response.json({ success: pass }) });
-}

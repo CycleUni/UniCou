@@ -12,7 +12,6 @@ import { BASE } from './lib.js';
 const seed = JSON.parse(open(__ENV.SEED || './seed.json'));
 const students = new SharedArray('students', () => seed.students.slice(0, 300));
 const throttled = new Counter('login_429');
-const TURNSTILE = __ENV.TURNSTILE_TOKEN || 'XXXX.DUMMY.TOKEN.XXXX';
 
 export const options = {
   scenarios: { login: { executor: 'per-vu-iterations', vus: 300, iterations: 1, maxDuration: '2m' } },
@@ -26,14 +25,10 @@ export const options = {
 
 export default function () {
   const s = students[__VU - 1];
-  const res = http.post(
-    `${BASE}/auth/login`,
-    JSON.stringify({ email: s.email, password: s.password, client: 'native', turnstile_token: TURNSTILE }),
-    {
-      headers: { 'Content-Type': 'application/json' },
-      tags: { name: 'login' },
-    },
-  );
+  const res = http.post(`${BASE}/auth/login`, JSON.stringify({ email: s.email, password: s.password, client: 'native' }), {
+    headers: { 'Content-Type': 'application/json' },
+    tags: { name: 'login' },
+  });
   if (res.status === 429) throttled.add(1);
   check(res, { 'login 200': (r) => r.status === 200 });
 }

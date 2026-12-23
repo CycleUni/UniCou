@@ -3,7 +3,6 @@
 
 const REQUIRED = {
   SITE_ORIGIN: 'the address of the site (native apps call it)',
-  TURNSTILE_SITE_KEY: 'the Turnstile widget site key (without it nobody can sign in)',
   PRIVACY_URL: 'the published Privacy Policy',
   TERMS_URL: 'the published Terms of Service',
   ABOUT_BASE: 'the help centre the App links to',
