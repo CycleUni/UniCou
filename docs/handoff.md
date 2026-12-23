@@ -1,6 +1,6 @@
 # 交接：目前進度與未完成項目
 
-> 最後更新：2026-12-22（帳號修正與 FedCM）。接手的人（或代理）先讀這份，再看下面列的文件。
+> 最後更新：2026-12-23（App 的通行密鑰登入）。接手的人（或代理）先讀這份，再看下面列的文件。
 
 ## 現況
 
@@ -21,7 +21,15 @@
 - 管理員的 MCP 連線在 `ADMIN_PASSKEY_REQUIRED="1"` 時只收通行密鑰，比後台嚴格（後台也收 Google、Apple、學校登入）；要不要放寬由負責人決定
 - `seb/file.ts` 和它的測試有 2 個 lint 錯誤，main 上就有，和 MCP 無關
 
-## 帳號修正與 FedCM（2026-12-22，已開 PR、尚未部署）
+## App 的通行密鑰登入（2026-12-23）
+
+- UniCou 分支 `feat/app-passkey-sign-in`；UniAuth 分支 `feat/unicou-app-passkeys`（**先部署**）。做法見 SDD §22.39「App 的通行密鑰登入」。
+- **iOS 打包前**：Apple Developer 的 App ID 要開 Associated Domains，否則簽章失敗。
+- **Android 還不會出現通行密鑰**：缺 Play 的應用程式簽署金鑰 SHA-256 指紋，要填到 UniAuth 兩處（UniAuth `docs/04-deployment.md` §10.2）。
+- 未做：在 App 內新增通行密鑰（仍到帳號中心新增）；用通行密鑰「再次確認身分」。
+- 要實機確認：iOS 的鍵盤建議、Android 的系統視窗（`app/README.md`「上傳後要在實機確認」）。
+
+## 帳號修正與 FedCM（2026-12-22，已合併並部署）
 
 - **合併到 `main` 就會由 Workers Builds 自動部署，UniAuth 還會先跑遷移**，所以下面「部署前」的事要在合併前做完，而且先合併 UniAuth。
 - UniCou 分支 `fix/account-names-and-deletion`；UniAuth 分支 `feat/account-center-names`。**UniAuth 先部署**，UniCou 靠它的 `deletion` 欄位與 FedCM 端點。

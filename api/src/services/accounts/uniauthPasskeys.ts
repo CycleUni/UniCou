@@ -35,7 +35,7 @@ const isCeremonyFailure = (code: string): boolean =>
   // UniAuth's own code, compared (not thrown) here, so it is not an entry of ERROR_CODES.
   code === ['auth.err', 'PasskeyFailed'].join('');
 
-function passkeyResult<T>(r: UniAuthResult<T>): T {
+export function passkeyResult<T>(r: UniAuthResult<T>): T {
   return unwrapAuth(!r.ok && isCeremonyFailure(r.code) ? { ...r, code: 'auth.errPasskeyInvalid' } : r);
 }
 

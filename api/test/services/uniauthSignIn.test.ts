@@ -328,3 +328,84 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(await d1.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 1 });
   });
 });
+
+describe('POST /auth/passkey (the apps)', () => {
+  const clientData = (origin: string) => btoa(JSON.stringify({ type: 'webauthn.get', challenge: 'x', origin })).replace(/=+$/, '');
+  const answer = (origin: string) => ({
+    id: 'cred-1',
+    rawId: 'cred-1',
+    type: 'public-key',
+    response: { clientDataJSON: clientData(origin), authenticatorData: 'AA', signature: 'AA', userHandle: 'AA' },
+    clientExtensionResults: {},
+  });
+  const send = (rpc: Partial<UniAuthRpc>, body: unknown, path = '/auth/passkey') =>
+    call('POST', path, { body, env: testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: rpc as unknown as UniAuthRpc }) });
+  const signedIn = (user: UniAuthUser) =>
+    vi.fn(() =>
+      Promise.resolve({ ok: true as const, data: { user, consentsRequired: [], ctx: { authTime: Date.now(), amr: ['passkey'] } } }),
+    );
+
+  it('hands out UniAuth’s challenge', async () => {
+    const passkeyLoginOptions = vi.fn(() =>
+      Promise.resolve({ ok: true as const, data: { challengeId: 'c1', options: { challenge: 'x' } } }),
+    );
+    const res = await send({ passkeyLoginOptions }, undefined, '/auth/passkey/options');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ challenge_id: 'c1', options: { challenge: 'x' } });
+  });
+
+  it('signs in, first visit 201 then 200, and counts as more than a password', async () => {
+    const user = au({ id: 'ua-passkey-1', email: 'pk1@example.com', passkeyRequired: true });
+    const signInWithPasskey = signedIn(user);
+    const response = answer('https://cycleuni.com');
+    const body = { challenge_id: 'c1', response, client: 'native' };
+    const first = await send({ signInWithPasskey }, body);
+    expect(first.status).toBe(201);
+    const session = await first.json<{ user: { id: string }; access_token: string }>();
+    expect(session.user.id).toBe('ua-passkey-1');
+    expect(session.access_token).not.toBe('');
+    expect(signInWithPasskey).toHaveBeenCalledWith({ challengeId: 'c1', response, origin: undefined });
+    expect((await send({ signInWithPasskey }, body)).status).toBe(200);
+    const n = await d1
+      .prepare('SELECT COUNT(*) AS n FROM session_second_factors WHERE user_id = ?')
+      .bind('ua-passkey-1')
+      .first<{ n: number }>();
+    expect(Number(n?.n)).toBe(2);
+  });
+
+  it('names the origin only for an Android app; UniAuth decides whether it is allowed', async () => {
+    const app = `android:apk-key-hash:${'A'.repeat(43)}`;
+    const signInWithPasskey = signedIn(au({ id: 'ua-passkey-2', email: 'pk2@example.com' }));
+    for (const [origin, sent] of [
+      [app, app],
+      ['https://evil.example', undefined],
+    ] as const) {
+      await send({ signInWithPasskey }, { challenge_id: 'c1', response: answer(origin), client: 'native' });
+      expect(signInWithPasskey).toHaveBeenLastCalledWith(expect.objectContaining({ origin: sent }));
+    }
+    const unreadable = answer(app);
+    unreadable.response.clientDataJSON = '%%%';
+    await send({ signInWithPasskey }, { challenge_id: 'c1', response: unreadable, client: 'native' });
+    expect(signInWithPasskey).toHaveBeenLastCalledWith(expect.objectContaining({ origin: undefined }));
+  });
+
+  it('a refused passkey and a spent challenge have UniCou’s codes', async () => {
+    const body = { challenge_id: 'c1', response: answer('https://cycleuni.com'), client: 'native' };
+    for (const [code, shown] of [
+      ['auth.errPasskeyFailed', 'auth.errPasskeyInvalid'],
+      ['auth.errPasskeyChallenge', 'auth.errPasskeyChallenge'],
+    ]) {
+      const signInWithPasskey = vi.fn(() => Promise.resolve({ ok: false as const, code: code as string }));
+      expect(await errCode(await send({ signInWithPasskey }, body))).toBe(shown);
+    }
+  });
+
+  it('is for the apps, and only with UniAuth accounts', async () => {
+    const signInWithPasskey = signedIn(au());
+    const body = { challenge_id: 'c1', response: answer('https://cycleuni.com'), client: 'web' };
+    expect((await send({ signInWithPasskey }, body)).status).toBe(400);
+    expect(signInWithPasskey).not.toHaveBeenCalled();
+    expect((await call('POST', '/auth/passkey', { body: { ...body, client: 'native' } })).status).toBe(404);
+    expect((await call('POST', '/auth/passkey/options')).status).toBe(404);
+  });
+});

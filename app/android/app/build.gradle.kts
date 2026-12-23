@@ -87,6 +87,9 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Passkeys (PasskeySignIn.kt); the second serves Android 13 and older through Play services.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
 }
 
 // Push (C-FBK-01, docs/runbook-push.md): the Google Services plugin turns android/app/google-services.json into the

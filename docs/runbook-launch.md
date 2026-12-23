@@ -201,7 +201,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
 6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 
-注意：在帳號中心開啟「登入一定要通行密鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
+注意：在帳號中心開啟「兩步驟驗證」的帳號，在 App 內用 Email／密碼登入、或用密碼確認身分會被拒絕（`auth.errSecondFactorRequired`）；Google、Apple 與通行密鑰可以直接登入。
 
 ### 緊急解除
 
