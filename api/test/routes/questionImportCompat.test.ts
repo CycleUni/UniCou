@@ -181,13 +181,16 @@ describe('question import: Zuvio single-question sheet compatibility', () => {
     expect(p.rows[0]?.errors).toEqual([{ field: 'type', message: 'qimport.validation.notQuestionFile', detail: 'attendance' }]);
   });
 
-  it.each(['正解', '正確答案', '標準答案', '答案', 'Correct answer', 'correct', 'Answer'])('takes the key from a column named %s', (head) => {
-    const [q] = parse([
-      ['題型', '題目', '選項1', '選項2', head],
-      ['單選', '1+1', '1', '2', '2'],
-    ]).rows;
-    expect(q?.options?.map((o) => o.is_correct)).toEqual([false, true]);
-  });
+  it.each(['正解', '正確答案', '標準答案', '答案', 'Correct answer', 'correct', 'Answer'])(
+    'takes the key from a column named %s',
+    (head) => {
+      const [q] = parse([
+        ['題型', '題目', '選項1', '選項2', head],
+        ['單選', '1+1', '1', '2', '2'],
+      ]).rows;
+      expect(q?.options?.map((o) => o.is_correct)).toEqual([false, true]);
+    },
+  );
 
   it('leaves the native type/prompt header path untouched', () => {
     const p = parse([
