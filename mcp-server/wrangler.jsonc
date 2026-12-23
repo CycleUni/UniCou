@@ -1,5 +1,6 @@
-// UniCou's MCP server (docs/11-mcp-server.md): OAuth and the tools for AI assistants, in a Worker of its own so nothing here can
-// affect a class. It holds no database and no secret: everything it knows about UniCou comes from the API's `McpGateway`.
+// UniCou's MCP server (docs/11-mcp-server.md): OAuth and the tools for AI assistants, in a Worker of its own so a fault or a
+// deploy here cannot break a class. On Workers Free the daily request limits are still shared by the account (docs/11
+// §6). It holds no database and no secret: everything it knows about UniCou comes from the API's `McpGateway`.
 //
 // One configuration, the production one, like api/. Local `wrangler dev` uses it with .dev.vars overriding the vars.
 {

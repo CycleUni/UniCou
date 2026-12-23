@@ -44,7 +44,7 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 | access token | 1 小時（refresh 時用 `checkSession` 向 UniAuth 重新確認） | 8 小時 |
 | refresh token | 有，連線最長 30 天 | 沒有，到期重新登入 |
 
-停權、停用、刪除帳號、「登出所有裝置」：下一個請求就 401。在 CycleUni 改密碼：最晚下一次 refresh（1 小時內）。
+停權、停用、刪除帳號、「登出所有裝置」：下一個請求就 401。在 CycleUni「登出所有裝置」或帳號被鎖定：UniAuth 的事件送到後失效。在 CycleUni 改密碼：學生、教師最晚下一次 refresh（1 小時內）；管理員沒有 refresh，最長到 8 小時期限，要立即中斷就登出所有裝置。
 
 ## 3. API 端的把關（`api/src/mcp/`）
 
@@ -137,7 +137,8 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 ## 6. 濫用與容量
 
 - **不用 KV 存 OAuth**：帳號在 Workers Free，KV 寫入每天 1,000 次由整個帳號共用，UniAuth 的登入失敗計數也寫在那裡。同意頁在登入前就要寫入，一個 IP 幾分鐘就能用完額度、影響整個 CycleUni 登入。改用自己的 SQLite Durable Object（`mcp-server/src/store.ts`，對 OAuth 函式庫假裝成 KV）；一致性也比 KV 好，授權碼與同意只會被用一次。
-- 登入前的寫入每天最多 5,000 次（Durable Object 的每日寫入額度和上課用的共用）。用完時當天不能建立新連線，已建立的不受影響。
+- 登入前的寫入每天最多 5,000 次（同意、導向登入、client metadata 的備份）。用完時當天不能建立新連線，已建立的不受影響。
+- **仍會共用的額度**：Workers Free 每個帳號每天 10 萬次 Worker 請求；Durable Object 每天 10 萬次請求、10 萬列寫入（官方文件沒寫範圍，當作全帳號共用）。每個 MCP 請求至少用掉一次 Worker 請求與一次 DO 請求，每人 60 次／分的上限擋不住一整天的迴圈：一個使用者最多可用掉約 8.6 萬次。超過額度會連上課一起受影響，所以對外宣傳前應改用付費方案，或在 zone 加 WAF 限流；異常時用 `MCP_ENABLED="0"` 不夠（請求照樣計數），要停用 `mcp.unicou.app` 的路由。
 - `/authorize`＋`/callback` 每 IP 30 次／分，`/oauth/*` 每 IP 300 次／分。
 - 預設**不開**動態註冊（DCR 是匿名寫入，MCP 2026-07-28 也已棄用）。只支援 CIMD 與預先註冊的 client；`DCR_ENABLED="1"` 可以開。
 - MCP 請求每人 60 次／分；API 端既有的每人限流照樣適用。

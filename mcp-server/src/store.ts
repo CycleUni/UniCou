@@ -7,8 +7,11 @@ import { DurableObject } from 'cloudflare:workers';
  * One SQLite object also makes codes and consent handles really single use: KV is eventually consistent.
  */
 
-/** Written before sign-in (a consent page shown, a redirect to CycleUni): two per connection. */
-const ANONYMOUS_PREFIX = 'transaction:';
+/**
+ * Written before sign-in: a consent page shown, a redirect to CycleUni (two per connection), and the last good copy of a client's
+ * metadata document (the library carries on when that one is refused).
+ */
+const ANONYMOUS_PREFIXES = ['transaction:', 'cimd:'];
 /**
  * How many of those a day. The free plan's rows written are shared with UniCou's live classes, so a flood must end here: new
  * connections then wait until the next day (UTC), and existing ones go on.
@@ -43,7 +46,7 @@ export class OAuthStore extends DurableObject {
 
   /** False when today's anonymous writes are used up; nothing is stored then. */
   async put(key: string, value: string, expiresAt: number | null): Promise<boolean> {
-    if (key.startsWith(ANONYMOUS_PREFIX) && !this.spendAnonymous()) return false;
+    if (ANONYMOUS_PREFIXES.some((prefix) => key.startsWith(prefix)) && !this.spendAnonymous()) return false;
     this.sql.exec(
       'INSERT INTO entries (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at',
       key,

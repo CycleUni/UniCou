@@ -15,6 +15,7 @@
 
 - 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
 - UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
 - 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
 - 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
 - `api/test/lib/sql.test.ts` 有 2 個測試、`seb/file.ts` 有 2 個 lint 錯誤，main 上就有，和 MCP 無關

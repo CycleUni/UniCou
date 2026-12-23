@@ -236,6 +236,8 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
    - 三種身分各用一個 AI 工具連接一次，並呼叫「我的課程」之類的讀取工具
 5. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
 
+**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時移除 `mcp.unicou.app` 的 custom domain。
+
 **緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
 
 ## 備註

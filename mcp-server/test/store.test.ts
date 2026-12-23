@@ -66,6 +66,7 @@ describe('the store behind the OAuth library', () => {
     await spend(ANONYMOUS_PER_DAY - 1);
     expect((await send(url)).status).toBe(200);
     expect((await send(url)).status).toBe(503);
+    await expect(kv.put('cimd:v2:x', 'v', { expirationTtl: 60 })).rejects.toThrow();
     // Tokens and grants of people who have signed in are not held up.
     await kv.put('token:u:g:t', 'v', { expirationTtl: 60 });
     expect(await kv.get('token:u:g:t')).toBe('v');
