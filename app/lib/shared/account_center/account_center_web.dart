@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:web/web.dart' as web;
 
+import '../../core/config/env.dart';
 import 'account_center.dart';
 
 const _key = 'uc-pkce';
@@ -20,6 +21,7 @@ String _random(int bytes) {
 }
 
 Future<void> goToAccountCenter(String center, {String? method}) async {
+  if (Env.demo) return; // the demo leaves its own folder for nothing
   final verifier = _random(32);
   final state = _random(32);
   final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');

@@ -26,6 +26,20 @@ void main() {
     expect(find.text('Demo mode'), findsNothing);
   });
 
+  testWidgets('without the strip the App has the whole window and its own insets', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialLanguageProvider.overrideWithValue(LanguagePref.zhTw),
+          languageStoreProvider.overrideWithValue(MemoryLanguageStore()),
+        ],
+        child: const DemoFrame(banner: false, child: SizedBox.expand(key: ValueKey('app'))),
+      ),
+    );
+    expect(find.text('示範模式'), findsNothing);
+    expect(tester.getSize(find.byKey(const ValueKey('app'))), tester.view.physicalSize / tester.view.devicePixelRatio);
+  });
+
   test('?banner=0 and its spellings hide the strip; anything else shows it', () {
     for (final v in ['0', 'off', 'false', 'no', 'hide', 'OFF']) {
       expect(showDemoBanner({'banner': v}), isFalse, reason: v);

@@ -111,6 +111,36 @@ for (const policy of [true, false]) {
     await context.close();
   }
 }
+// Opened by address, the way the help centre links to it: no page may still be waiting after three seconds (a spinner
+// keeps drawing, so two pictures differ), with and without the strip.
+const course = '/courses/01a28bda-6bdf-7366-b486-75cb911f5b38';
+const exam = '01a28bef-33bb-759e-929c-4b9f9fd7b804';
+for (const [name, query, to] of [
+  ['home', '', '/home'],
+  ['attendance', '', `${course}/attendance`],
+  ['live', '', `${course}/live`],
+  ['grading', '', `${course}/activities/${exam}/grading?item=01a28bef-33bc-7099-9c65-c5adf0b14468`],
+  ['enrolment', '', `${course}/roster/enrolment`],
+  ['nobanner', '&banner=0', `${course}/live`],
+  ['exam', '&as=student', `${course}/exam/${exam}`],
+]) {
+  for (const lang of ['zh', 'en']) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const bad = (what) => problems.push(`opened ${lang} ${name}: ${what}`);
+    page.on('request', (q) => !/^(blob|data):/.test(q.url()) && !q.url().startsWith(`${origin}/demo/`) && bad(`request ${q.url()}`));
+    page.on('pageerror', (e) => bad(`uncaught ${e.message}`));
+    page.on('console', (m) => m.type() === 'error' && bad(`console ${m.text().slice(0, 300)}`));
+    await page.goto(`${origin}/demo/?lang=${lang}${query}#${to}`);
+    await page.waitForSelector('#splash', { state: 'detached', timeout: 60000 });
+    await page.waitForTimeout(3000);
+    const first = await page.screenshot();
+    await page.waitForTimeout(250);
+    if (!first.equals(await page.screenshot())) bad('still moving after three seconds');
+    if (shots) fs.writeFileSync(path.join(shots, `opened-${lang}-${name}.png`), first);
+    visits++;
+    await page.close();
+  }
+}
 await browser.close();
 server.close();
 const mb = (n) => (n / 1048576).toFixed(1);

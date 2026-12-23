@@ -57,7 +57,7 @@ Future<Widget> demoApp(
       languageStoreProvider.overrideWithValue(MemoryLanguageStore()),
       ...extra,
     ],
-    child: showDemoBanner(query) ? const DemoFrame(child: UniCouApp()) : const UniCouApp(),
+    child: DemoFrame(banner: showDemoBanner(query), child: const UniCouApp()),
   );
 }
 
