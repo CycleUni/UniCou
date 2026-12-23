@@ -64,6 +64,10 @@ flutter:
   # in assets/fonts/NotoSansTC-LICENSE.txt. The Bold file is a subset (~6k chars: Big5 common set + punctuation +
   # app strings), pyftsubset of the upstream Bold.
   assets:
+    # Regular-Common: the Regular cut to the Bold's characters plus every character in lib/ (tool/subset_cjk_font.py),
+    # loaded before the first frame; the full Regular loads after it (lib/core/theme/web_fonts.dart).
+    - path: assets/fonts/NotoSansTC-Regular-Common.otf
+      platforms: [web]
     - path: assets/fonts/NotoSansTC-Regular.otf
       platforms: [web]
     - path: assets/fonts/NotoSansTC-Bold.otf
