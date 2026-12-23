@@ -241,6 +241,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final bigText = MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.5;
     final dayView = compact && (_dayView || bigText);
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
+    final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
     return UPage(
       title: Text(l10n.timetableTitle),
       actions: [
@@ -267,6 +268,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
+        if (friend != null) FriendMenu(friend: friend),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

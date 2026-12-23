@@ -4294,6 +4294,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get friendsNone => '尚無好友';
 
   @override
+  String get friendsViewProfile => '查看個人頁面';
+
+  @override
   String get friendsRemove => '移除好友';
 
   @override

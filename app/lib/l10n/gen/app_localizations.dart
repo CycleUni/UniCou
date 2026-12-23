@@ -7970,6 +7970,12 @@ abstract class AppLocalizations {
   /// **'尚無好友'**
   String get friendsNone;
 
+  /// No description provided for @friendsViewProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看個人頁面'**
+  String get friendsViewProfile;
+
   /// No description provided for @friendsRemove.
   ///
   /// In zh, this message translates to:

@@ -18,6 +18,8 @@ import '../friends/friend_pass.dart';
 import '../friends/friend_scanner.dart';
 import '../friends/friends_repository.dart';
 import '../friends/site_base.dart';
+import '../safety/safety_repository.dart';
+import '../safety/safety_widgets.dart';
 import 'course_colors.dart';
 
 export '../friends/friends_repository.dart';
@@ -183,6 +185,86 @@ class FriendsBar extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+enum _FriendAction { profile, add, report, remove, block }
+
+/// The "more" menu in the header while a friend's week is shown, in the place of "+" (adding a class is for one's own
+/// week): their page, adding another friend, reporting, unfriending and blocking. Once they are no friend any more,
+/// [FriendsBar] goes back to my own week.
+class FriendMenu extends ConsumerWidget {
+  const FriendMenu({super.key, required this.friend});
+  final Friend friend;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final username = friend.username;
+    return UMenuButton<_FriendAction>(
+      key: const ValueKey('friend-menu'),
+      items: [
+        // A page needs a username; someone added by pass may have none.
+        if (username != null)
+          UMenuItem(
+            value: _FriendAction.profile,
+            label: l10n.friendsViewProfile,
+            icon: AppIcons.circleUser,
+            key: const ValueKey('friend-menu-profile'),
+          ),
+        UMenuItem(value: _FriendAction.add, label: l10n.friendsAdd, icon: AppIcons.userPlus, key: const ValueKey('friend-menu-add')),
+        UMenuItem(
+          value: _FriendAction.report,
+          label: l10n.safetyReportUser,
+          icon: AppIcons.flag,
+          key: const ValueKey('friend-menu-report'),
+        ),
+        UMenuItem(
+          value: _FriendAction.remove,
+          label: l10n.friendsRemove,
+          icon: AppIcons.userMinus,
+          destructive: true,
+          key: const ValueKey('friend-menu-remove'),
+        ),
+        UMenuItem(
+          value: _FriendAction.block,
+          label: l10n.safetyBlock,
+          icon: AppIcons.ban,
+          destructive: true,
+          key: const ValueKey('friend-menu-block'),
+        ),
+      ],
+      onSelected: (a) => unawaited(switch (a) {
+        _FriendAction.profile => context.push<void>(Routes.profile(username!)),
+        _FriendAction.add => showFriendsSheet(context),
+        _FriendAction.report => showReportDialog(context, kind: ReportKind.user, targetId: friend.userId),
+        _FriendAction.remove => _remove(context, ref),
+        _FriendAction.block => _block(context, ref),
+      }),
+    );
+  }
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(friend.displayName))) return;
+    try {
+      await container.read(friendsRepositoryProvider).remove(friend.userId);
+    } on Object catch (e) {
+      if (context.mounted) showToast(context, ErrorCodeMapper.describe(context, e));
+      return;
+    }
+    _forget(container);
+  }
+
+  Future<void> _block(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (await blockWithConfirm(context, ref, userId: friend.userId, name: friend.displayName)) _forget(container);
+  }
+
+  void _forget(ProviderContainer container) {
+    container.invalidate(friendsProvider);
+    container.invalidate(friendTimetableProvider(friend.userId));
   }
 }
 

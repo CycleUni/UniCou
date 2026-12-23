@@ -4393,6 +4393,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get friendsNone => 'No friends yet';
 
   @override
+  String get friendsViewProfile => 'View profile';
+
+  @override
   String get friendsRemove => 'Remove friend';
 
   @override

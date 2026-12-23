@@ -1384,6 +1384,7 @@
   "friendsDecline": "Decline",
   "friendsList": "My friends",
   "friendsNone": "No friends yet",
+  "friendsViewProfile": "View profile",
   "friendsRemove": "Remove friend",
   "friendsRemoveConfirm": "You will no longer see each other's timetable. Remove \"{name}\"?",
   "@friendsRemoveConfirm": {

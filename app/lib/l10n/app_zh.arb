@@ -2635,6 +2635,7 @@
   "friendsDecline": "拒絕",
   "friendsList": "我的好友",
   "friendsNone": "尚無好友",
+  "friendsViewProfile": "查看個人頁面",
   "friendsRemove": "移除好友",
   "friendsRemoveConfirm": "刪除後你們將看不到彼此的課表。確定刪除「{name}」？",
   "@friendsRemoveConfirm": {
