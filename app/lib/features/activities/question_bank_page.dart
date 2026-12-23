@@ -424,7 +424,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
               final justSettled = settled[a.id];
               final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
-              final count = settledCount ?? a.responseCount;
+              final count = settledCount ?? a.submissionCount ?? a.responseCount;
               final status = failed
                   ? l10n.actStatusSettleFailed
                   : pending

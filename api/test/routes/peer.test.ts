@@ -355,6 +355,14 @@ describe('inter-group review (T-PEER-03, S-PEER-01)', () => {
       .bind(a.id)
       .first<{ status: string; response_count: number; submission_count: number }>();
     expect(act).toEqual({ status: 'closed', response_count: 12, submission_count: 4 });
+    // Staff see both counts; "n 人作答" in the question bank is the reviewers, not the score rows.
+    const one = await call('GET', `/activities/${a.id}`, { headers: lc.staffHeaders });
+    expect(await one.json()).toMatchObject({ response_count: 12, submission_count: 4 });
+    const list = await call('GET', `/courses/${lc.cid}/activities`, { headers: lc.staffHeaders });
+    expect((await list.json<{ results: { id: string }[] }>()).results.find((i) => i.id === a.id)).toMatchObject({
+      response_count: 12,
+      submission_count: 4,
+    });
     const hist = await d1
       .prepare(`SELECT group_id, opened_at, closed_at FROM peer_targets WHERE activity_id = ? ORDER BY opened_at, group_id`)
       .bind(a.id)

@@ -70,7 +70,7 @@ flutter:
       platforms: [web]
   fonts:
     # Headings (display / headline / title): serif, Bold only. pyftsubset of the upstream Noto Serif TC Bold:
-    # ~4.8k glyphs (first 4200 of Big5 level-1 hanzi + Big5 symbols + ASCII + full-width + every character in
+    # ~4.9k glyphs (first 4200 of Big5 level-1 hanzi + Big5 symbols + ASCII + full-width + every character in
     # lib/ arb/dart), layout features and hinting removed, ~1.4 MB. Anything missing falls back to NotoSansTC (web)
     # or the system CJK font (iOS, Android).
     # Source: github.com/notofonts/noto-cjk Serif/SubsetOTF/TC; license (SIL OFL 1.1) in assets/fonts/NotoSerifTC-LICENSE.txt.

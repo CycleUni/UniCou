@@ -391,6 +391,7 @@ export function toActivityJson(
           show_names: r.show_names === 1,
           rev: r.rev,
           response_count: r.response_count,
+          submission_count: r.submission_count,
           close_reason: r.close_reason,
           scheduled_open_at: r.scheduled_open_at ?? null,
           scheduled_close_at: r.scheduled_close_at ?? null,
@@ -900,6 +901,7 @@ export async function listActivities(
       ...(view.staff
         ? {
             response_count: r.response_count,
+            submission_count: r.submission_count,
             rev: r.rev,
             scheduled_open_at: r.scheduled_open_at,
             scheduled_close_at: r.scheduled_close_at,
