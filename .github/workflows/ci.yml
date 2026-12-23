@@ -173,7 +173,7 @@ jobs:
           cache: true
       - run: flutter pub get
       # Only the files that have golden images: loading all the others takes minutes.
-      - run: flutter test --tags golden $(grep -rl "^@Tags(\['golden'\])" test)
+      - run: grep -rl "^@Tags(\['golden'\])" test | xargs flutter test --tags golden
 
   admin:
     runs-on: ubuntu-latest
