@@ -10415,7 +10415,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get corrQuestion => 'Question';
 
   @override
-  String get corrOpSetKey => 'Correct the answer key';
+  String get corrOpSetKey => 'Change the key';
 
   @override
   String get corrOpAdd => 'Accept more';

@@ -3343,7 +3343,7 @@
   "corrTitle": "Correct scores",
   "corrIntro": "Correct one question after the exam. Preview who changes first; nothing is saved until you apply.",
   "corrQuestion": "Question",
-  "corrOpSetKey": "Correct the answer key",
+  "corrOpSetKey": "Change the key",
   "corrOpAdd": "Accept more",
   "corrOpFullCredit": "Full credit",
   "corrFullCreditHint": "Everyone who submitted and had this question gets full points, blank answers included. Right / wrong marks stay as they were.",
