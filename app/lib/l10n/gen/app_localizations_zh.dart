@@ -106,16 +106,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errPasskeyInvalid => '通行密鑰驗證失敗，請再試一次。';
 
   @override
-  String get err_auth_errPasskeyLast => '管理員須至少保留一把通行密鑰';
+  String get err_auth_errPasskeyLast => '管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。';
 
   @override
   String get err_auth_errPasskeyLimit => '已達通行密鑰數量上限。請先刪除未使用的通行密鑰。';
 
   @override
-  String get err_auth_errSecondFactorRequired => '請先以通行密鑰完成驗證';
+  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請到 CycleUni 登入頁，用通行密鑰、Google、Apple 或學校帳號登入。';
 
   @override
-  String get err_auth_errSecondFactorEnrolRequired => '請先註冊通行密鑰';
+  String get err_auth_errSecondFactorEnrolRequired => '需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。';
 
   @override
   String get err_auth_errSessionExpired => '登入已逾時，請重新登入';
