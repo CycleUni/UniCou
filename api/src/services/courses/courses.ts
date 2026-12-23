@@ -13,7 +13,15 @@ import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
 import { capacityGuard, isCapacityExceeded, lockCourse } from '../roster/capacity';
-import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from '../roster/members';
+import {
+  activeStudentCount,
+  activeStudentCountStmt,
+  bumpStatsRev,
+  isUniqueViolation,
+  membershipOf,
+  studentNoHeld,
+  upsertStudent,
+} from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
@@ -579,17 +587,21 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
   if (role === 'student') return base;
   // Staff only, read live (never cached): the join code fields, rev and updated_at, plus student_count —
   // an empty course shows the "share the join code" prompt until the first student joins.
-  const [staff] = await createDb(env.UNICOU_DB)
-    .select({
-      rev: courses.rev,
-      join_code: courses.joinCode,
-      join_code_enabled: courses.joinCodeEnabled,
-      updated_at: courses.updatedAt,
-      school_id: courses.schoolId,
-    })
-    .from(courses)
-    .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
-    .limit(1);
+  const db = createDb(env.UNICOU_DB);
+  const [[staff], [students]] = await runBatch(db, [
+    db
+      .select({
+        rev: courses.rev,
+        join_code: courses.joinCode,
+        join_code_enabled: courses.joinCodeEnabled,
+        updated_at: courses.updatedAt,
+        school_id: courses.schoolId,
+      })
+      .from(courses)
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
+      .limit(1),
+    activeStudentCountStmt(db, cid),
+  ]);
   if (staff === undefined) throw new AppError('common.errNotFound');
   return {
     ...base,
@@ -598,7 +610,7 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
     join_code_enabled: staff.join_code_enabled,
     updated_at: staff.updated_at,
     school_managed: staff.school_id !== null,
-    student_count: await activeStudentCount(env, cid),
+    student_count: students?.n ?? 0,
   };
 }
 

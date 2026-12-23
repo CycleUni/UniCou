@@ -6,7 +6,7 @@ import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
 import type { UniAuthRpc } from './lib/uniauth';
-import type { AttendanceRow } from './services/attendance/attendance';
+import type { FirstRows } from './services/accounts/users';
 import type { CourseAccess } from './services/courses/membership';
 import type { Guest } from './services/public/public';
 
@@ -139,10 +139,10 @@ export interface AppVariables {
   receivedAt?: number;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
-  /** The activity's course, as the route's course resolver read it: lets the handler skip a second lookup. */
-  activityCourse?: { activityId: string; courseId: string };
-  /** The attendance session row the route's course resolver read: lets check-in skip a second read. */
-  attendanceRow?: AttendanceRow;
+  /** Read in the sign-in check's statement for the course the path names (middleware/firstRead.ts). */
+  first?: FirstRows;
+  /** The route's own read that rode the sign-in check (middleware/auth.ts signedInWith). */
+  own?: () => unknown;
   /** Set by errorHandler so the observe middleware can log/measure the error code. */
   errorCode?: string;
 }

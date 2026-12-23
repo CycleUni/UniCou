@@ -17,6 +17,7 @@
 import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { createDb, schools, teacherApplications, users, type Database, runBatch, writtenRows } from '../../db';
+import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -82,17 +83,24 @@ export function applicationJson(r: AppRow) {
  * pending / approved / rejected (`application.reject_reason` says why; a new one may be submitted). [role] is the
  * account's current global role.
  */
-export async function teacherApplicationState(env: Env, userId: string, role: GlobalRole) {
-  const [row] = await createDb(env.UNICOU_DB)
+export function teacherApplicationRead(db: Database, userId: string) {
+  const latest = db
     .select(appCols)
     .from(teacherApplications)
     .leftJoin(schools, eq(schools.id, teacherApplications.schoolId))
     .where(eq(teacherApplications.userId, userId))
     .orderBy(desc(teacherApplications.createdAt), desc(teacherApplications.id))
     .limit(1);
-  const status: 'none' | Exclude<ApplicationStatus, 'withdrawn'> =
-    row === undefined || row.status === 'withdrawn' || (row.status === 'approved' && role !== 'teacher') ? 'none' : row.status;
-  return { status, application: row === undefined ? null : applicationJson(row) };
+  return read([latest], ([[row]]) => (role: GlobalRole) => {
+    const status: 'none' | Exclude<ApplicationStatus, 'withdrawn'> =
+      row === undefined || row.status === 'withdrawn' || (row.status === 'approved' && role !== 'teacher') ? 'none' : row.status;
+    return { status, application: row === undefined ? null : applicationJson(row) };
+  });
+}
+
+export async function teacherApplicationState(env: Env, userId: string, role: GlobalRole) {
+  const db = createDb(env.UNICOU_DB);
+  return (await runRead(db, teacherApplicationRead(db, userId)))(role);
 }
 
 async function pendingIdOf(db: Database, userId: string): Promise<string | null> {

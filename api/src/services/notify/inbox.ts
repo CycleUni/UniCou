@@ -35,6 +35,7 @@ import {
   type Database,
 } from '../../db';
 import { userLiveName, type NotificationLiveItem } from '../../durable-objects/live/UserLive';
+import { read } from '../../db/read';
 import type { AppEnv, Env } from '../../env';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -511,11 +512,9 @@ export function hasUnreadQuery(db: Database, userId: string) {
     .limit(1);
 }
 
-/** The unread dot on its own (GET /notifications/unread-count and /has-unread). */
-export async function hasUnread(env: Env, userId: string): Promise<{ has_unread: boolean }> {
-  const [row] = await hasUnreadQuery(createDb(env.UNICOU_DB), userId);
-  return { has_unread: (row?.has_unread ?? 0) !== 0 };
-}
+/** The unread dot on its own (GET /notifications/unread-count and /has-unread); rides the sign-in check. */
+export const hasUnreadRead = (db: Database, userId: string) =>
+  read([hasUnreadQuery(db, userId)], ([[row]]) => ({ has_unread: (row?.has_unread ?? 0) !== 0 }));
 
 /** Mark one of the caller's own notifications read; someone else's (or a missing one) is a 404. */
 export async function markNotificationRead(env: Env, userId: string, id: string): Promise<{ ok: true }> {

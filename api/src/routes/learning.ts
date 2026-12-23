@@ -16,12 +16,11 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { BY_ACTIVITY, getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
 import { decisionActionBody, decisionReasonBody, learningSettingsBody, roundsBody } from '../schemas/learning';
-import { activityCourseId } from '../services/courses/membership';
 import { courseCalibration, myCalibration } from '../services/learning/calibration';
 import {
   actOnDecision,
@@ -34,8 +33,7 @@ import {
 import { activityLearningReport, pushTransfer, runRound, saveLearningSettings } from '../services/learning/learning';
 
 const aidParam = z.object({ aid: uuid });
-const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
 
 export const activityLearningRoutes = new Hono<AppEnv>()
   .get('/:aid/learning', requireAuth(), validate('param', aidParam), byActivity(STAFF), async (c) => {

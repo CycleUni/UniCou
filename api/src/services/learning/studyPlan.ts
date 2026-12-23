@@ -4,7 +4,8 @@
  * is not among them: students are not shown it before it opens. Titles and times only, never a question.
  */
 import { and, asc, count, eq, gt, isNull, lt, ne } from 'drizzle-orm';
-import { activities, assignments, courseMembers, courses, createDb, examWindows } from '../../db';
+import { activities, assignments, courseMembers, courses, createDb, examWindows, type Database } from '../../db';
+import { read, runRead } from '../../db/read';
 import { studyExams } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -22,8 +23,7 @@ import { readReminder } from './reminders';
 
 type StudyEvent = PlanEvent & { course_title: string | null };
 
-async function upcoming(env: Env, userId: string, at: number, locale: UiLocale): Promise<StudyEvent[]> {
-  const db = createDb(env.UNICOU_DB);
+function upcomingRead(db: Database, userId: string, at: number) {
   const until = at + POLICY.STUDY_HORIZON;
   /** The caller is an active student of a course that shows itself to students. */
   const myCourse = and(
@@ -35,7 +35,7 @@ async function upcoming(env: Env, userId: string, at: number, locale: UiLocale):
     isNull(courses.deletedAt),
     isNull(courses.archivedAt),
   );
-  const [own, due, makeups] = await Promise.all([
+  const statements = [
     db
       .select({ id: studyExams.id, title: studyExams.title, at: studyExams.examAt })
       .from(studyExams)
@@ -67,7 +67,14 @@ async function upcoming(env: Env, userId: string, at: number, locale: UiLocale):
           lt(examWindows.makeupStartsAt, until),
         ),
       ),
-  ]);
+  ] as const;
+  return read(statements, ([own, due, makeups]) => ({ own, due, makeups }));
+}
+
+type Upcoming = ReturnType<ReturnType<typeof upcomingRead>['of']>;
+
+/** What was read, by date; a make-up's title is the neutral one a student may see (one more statement when there is one). */
+async function eventsOf(db: Database, { own, due, makeups }: Upcoming, locale: UiLocale): Promise<StudyEvent[]> {
   return [
     ...own.map((e) => ({ ...e, kind: 'exam' as const, course_title: null })),
     ...due.map((a) => ({ id: a.id, kind: 'assignment' as const, title: a.title, at: a.at as number, course_title: a.course_title })),
@@ -95,9 +102,10 @@ const startOfToday = (at: number) => Math.floor((at + 8 * 3_600_000) / 86_400_00
 
 async function build(env: Env, userId: string) {
   const at = now();
+  const db = createDb(env.UNICOU_DB);
   const locale = await localeOf(env, userId);
   const [events, busy, reminder] = await Promise.all([
-    upcoming(env, userId, at, locale),
+    runRead(db, upcomingRead(db, userId, at)).then((found) => eventsOf(db, found, locale)),
     timetable(env, userId, at),
     readReminder(env, userId),
   ]);
@@ -105,14 +113,19 @@ async function build(env: Env, userId: string) {
 }
 
 /**
- * The nearest exam date (not an assignment): Home's countdown, without building the plan around it.
- * Home passes the locale its auth re-read already loaded, so the countdown costs no extra statement
- * (test/perf-budget.test.ts pins GET /me/home); other callers let it be read here.
+ * The nearest exam date (not an assignment): Home's countdown, without building the plan around it. The read rides
+ * Home's first statement; the answer is made from it with the locale the sign-in check loaded.
  */
-export async function nearestExam(env: Env, userId: string, locale?: UiLocale) {
+export function nearestExamRead(db: Database, userId: string) {
   const at = now();
-  const e = (await upcoming(env, userId, at, locale ?? (await localeOf(env, userId)))).find((x) => x.kind !== 'assignment');
-  return e === undefined ? null : { ...e, days_left: daysLeft(e.at, at) };
+  const found = upcomingRead(db, userId, at);
+  return {
+    statements: found.statements,
+    of: (rows: readonly unknown[]) => async (locale: UiLocale) => {
+      const e = (await eventsOf(db, found.of(rows), locale)).find((x) => x.kind !== 'assignment');
+      return e === undefined ? null : { ...e, days_left: daysLeft(e.at, at) };
+    },
+  };
 }
 
 export async function studyPlan(env: Env, userId: string) {

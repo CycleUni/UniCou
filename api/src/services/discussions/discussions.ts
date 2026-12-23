@@ -102,15 +102,6 @@ async function topicRow(env: Env, id: string): Promise<TopicRow> {
   return row;
 }
 
-export async function topicCourseId(env: Env, id: string): Promise<string | null> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ course_id: t.courseId })
-    .from(t)
-    .where(and(eq(t.id, id), isNull(t.deletedAt)))
-    .limit(1);
-  return row?.course_id ?? null;
-}
-
 // ── topics ──────────────────────────────────────────────
 /** Newest first; cursor key = created_at. */
 export async function listTopics(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }): Promise<Page<TopicJson>> {
