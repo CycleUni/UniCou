@@ -121,7 +121,7 @@
 - 現況證據：`docs/runbook-launch.md` 有 21 處待填／待確認；`api/wrangler.jsonc` 中 `TURNSTILE_SITE_KEY` 為 TODO、`SITE_ORIGIN` 與 `routes` 為空、`GOOGLE_CLIENT_ID`、`PRIVACY_URL`、`TERMS_URL` 為空。SDD §22.9 待辦含 staging smoke、k6 壓測、推播實機驗證。
 - 要做：
   - [ ] 網域註冊與 routes 設定；`SITE_ORIGIN` 填入正式網址
-  - [ ] Turnstile 正式金鑰、Google 登入 client 設定
+  - [ ] Google 登入 client 設定（Turnstile 已移除，SDD §22.86）
   - [ ] 隱私政策與服務條款文件發布，`PRIVACY_URL`／`TERMS_URL` 填入（個資法告知事項：蒐集目的、GPS 保留 30 天等現行政策要寫明）
   - [ ] D1 還原演練實際執行一次並記錄；R2 備份策略決定並落地
   - [ ] 監控告警門檻與通知對象填入；事故應變角色與聯絡方式填入
