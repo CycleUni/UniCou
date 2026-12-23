@@ -197,6 +197,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | 本機 `npm run deploy`／`npm run migrate:remote` | `api/.dev.vars.neon` 的 `DATABASE_URL`（不進版控） |
 | 線上 Worker 讀寫資料 | Hyperdrive 設定（`api/wrangler.jsonc` 的 `UNICOU_DB`） |
 
+- Workers Builds 的指令是 `cd api && node scripts/migrate.mjs && npx wrangler deploy`。`migrate.mjs` 在 Workers Builds 裡只接受 `main`（看 `WORKERS_CI_BRANCH`），其他分支會在連資料庫前以錯誤結束，不遷移也不部署；所以 PR 上的「Workers Builds: unicou」若有開啟分支建置，會是預期中的紅燈，要消掉就到 Settings → Build → Branch control 關閉 Enable Preview Builds。
 - `DATABASE_URL` 用 Neon 的**直連**字串（主機名稱不含 `-pooler`），結尾的庫名是 `/unicou`。Neon 主控台預設複製到的是 `/neondb`，要自己改掉。
 - 填到別的資料庫時，部署 log 照樣顯示 `applied …` 而且部署成功，但正式資料庫沒有變動（2026-12 發生過，當時填成 `/neondb`）。`neondb` 已在 2026-12-22 刪除，再填成它會讓遷移連線失敗、部署中止；不要重建它。
 - 部署後確認：`curl -s https://unicou.app/api/v1/health` 要回 `{"status":"ok"}`。回 `degraded`（503）時用平台管理員身分呼叫，看 `missing_migrations`；也可以直接在 `unicou` 庫查 `SELECT name, applied_at FROM schema_migrations ORDER BY name`。
