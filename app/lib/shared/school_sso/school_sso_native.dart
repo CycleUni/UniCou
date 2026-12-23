@@ -29,7 +29,8 @@ Future<bool> _signIn(SessionService session, String page, Map<String, String> qu
   );
   if (back == null) return false;
   final error = back['sso_error'];
-  if (error != null) throw AppError(code: error);
+  // An unknown code is shown as it is, and anything on this computer can send one: only what looks like a code of ours.
+  if (error != null) throw AppError(code: RegExp(r'^[A-Za-z]+\.err[A-Za-z]+$').hasMatch(error) ? error : 'auth.errSchoolSsoFailed');
   final code = back['code'];
   if (code == null) throw const AppError(code: 'auth.errSchoolSsoFailed');
   await session.schoolSignIn(code: code, verifier: verifier);

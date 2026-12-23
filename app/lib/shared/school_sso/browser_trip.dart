@@ -79,7 +79,13 @@ class LoopbackTrip {
 
   Future<void> _handle(HttpRequest request) async {
     final query = request.uri.queryParameters;
-    final ours = request.method == 'GET' && request.uri.path == '/sso' && (query.containsKey('code') || query.containsKey('sso_error'));
+    // Browsers say how a request came about: a web page's script or picture asking the port is not the answer.
+    final navigation = (request.headers.value('sec-fetch-mode') ?? 'navigate') == 'navigate';
+    final ours =
+        navigation &&
+        request.method == 'GET' &&
+        request.uri.path == '/sso' &&
+        (query.containsKey('code') || query.containsKey('sso_error'));
     final response = request.response;
     response.headers
       ..set('Cache-Control', 'no-store')
