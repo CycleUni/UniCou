@@ -223,6 +223,21 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 - queue 仍會處理 UniAuth 事件（刪除、鎖定、合併、條款版本）。不想套用時，在 `wrangler.jsonc` 移除該 consumer
 - 因教師刪除帳號而封存的課程維持封存，管理員指派新教師的功能兩種模式都能用
 
+## 12. MCP server（`unicou-mcp`）
+
+設計見 `docs/11-mcp-server.md`。前置條件：`AUTH_BACKEND="uniauth"`、`unicou.app` 在同一個 Cloudflare 帳號。
+
+1. 部署 `unicou`（要含 `McpGateway`；`MCP_ENABLED` 為 `"1"`）。`unicou-mcp` 的 service binding 需要它先存在
+2. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://mcp.unicou.app/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）
+3. 在 `mcp-server/` 執行 `npm ci`、`npm run deploy`。Durable Object 與網域 `mcp.unicou.app` 會一起建立。push `main` 的自動部署**只含 `unicou`**，這個 Worker 要另外部署
+4. 驗證：
+   - `curl -s https://mcp.unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
+   - `curl -si -X POST https://mcp.unicou.app/student` 回 401，`WWW-Authenticate` 帶 `resource_metadata`
+   - 三種身分各用一個 AI 工具連接一次，並呼叫「我的課程」之類的讀取工具
+5. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
+
+**緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
+
 ## 備註
 
 - `*.workers.dev` 主機上 Cache API 不生效（W 階段統計與 `/config` 每次都會重算）；正式網域（D 階段）才有 Edge 快取效果。

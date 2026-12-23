@@ -7,6 +7,18 @@
 - UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4275、App 1203 + 17 golden）。
 - UniAuth 分支 `feat/unicou-integration-2026-12`：領先 `origin/main` 8 個 commit，**尚未推送**。必須比 UniCou 先部署。
 
+## MCP server（2026-12-23，分支 `feat/mcp-server`，尚未推送與部署）
+
+讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-guide`。
+
+尚未完成或未驗證：
+
+- 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
+- UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
+- 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
+- `api/test/lib/sql.test.ts` 有 2 個測試、`seb/file.ts` 有 2 個 lint 錯誤，main 上就有，和 MCP 無關
+
 ## 該看哪些文件
 
 | 要知道什麼 | 文件 |
