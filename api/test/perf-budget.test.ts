@@ -35,6 +35,9 @@ describe('statements per request', () => {
     const [student = lc.teacher] = lc.students;
     const headers = await bearer(student);
     const sheet = await openSheet(lc);
+    // CourseLive tells the students' home pages 250 ms later (HOME_NUDGE_DELAY_MS, waitUntil): three statements of its own, which
+    // on a slow machine fell into the count of whichever request was running.
+    await new Promise((r) => setTimeout(r, 500));
     const runs: [string, () => Promise<Response>, number][] = [
       ['GET /status', () => call('GET', '/status'), 4],
       // What needs only the signed-in user rides the sign-in check (middleware/auth.ts signedInWith).
