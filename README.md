@@ -178,7 +178,7 @@ Web 建置不用自己跑：`scripts/build-site.sh local|production`（`npm star
 
 ## CI 與部署
 
-`.github/workflows/ci.yml` 在每次 push `main` 與 PR 時只做檢查：`api`（lint、typecheck、format、測試、錯誤碼、actionlint）、`app`（format、analyze、測試、錯誤碼翻譯；macOS 跑 golden）、`admin`（astro check、build）、`bundle`（建置整站並 `wrangler deploy --dry-run`）。
+`.github/workflows/ci.yml` 在每次 push `main` 與 PR 時只做檢查：`api`（lint、typecheck、format、測試、錯誤碼、actionlint）、`app`（format、analyze、測試、錯誤碼翻譯；另一個 Ubuntu 工作比對 golden 圖）、`admin`（astro check、build）、`bundle`（建置整站並 `wrangler deploy --dry-run`）。
 
 部署有兩種方式：push `main` 時由 Cloudflare Workers Builds 自動建置並部署，或在本機執行（在 `api/`）：
 

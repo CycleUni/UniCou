@@ -38,7 +38,7 @@ flutter analyze && flutter test
 | `tool/build_demo.sh` | 說明中心「立刻體驗」的示範版（`lib/main_demo.dart`：真的 App 接上頁面裡的示範課程 `lib/demo/`，不連 API、不登入、不送分析，重新整理就重來）建到 `build/demo`，`<base href="/demo/">`；由 `scripts/build-site.sh` 放到 `unicou.app/demo/`。網址參數：`?lang=en` 英文、`?as=student` 學生端、`#/courses/...` 開到某一頁、`?banner=0` 不顯示上方「示範模式」橫條（橫條跟著 App 語言，中文「示範模式」、英文「Demo mode」） |
 | `cd ../api && npm start` | 建置整站（App＋管理後台）並以同一個 Worker 在 `http://localhost:8787` 提供（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
-| `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
+| `tool/goldens.sh` / `tool/goldens.sh --update` | golden 圖的比對／重新產生（在 Docker 的 Ubuntu 裡，與 CI 相同；直接在 macOS 跑 `flutter test --tags golden` 只建畫面、不比對像素） |
 | `flutter test integration_test/attendance_flow_test.dart -d flutter-tester` / `integration_test/live_flow_test.dart` | 對本機 API 的點名／即時題目整合測試（先在後端 `seed-local` 並 `npm run dev`；API 沒開會自動略過）。Flutter 不支援以 Web 裝置跑 integration test，因此不用 `-d chrome` |
 
 本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test（密碼預設 `unicou-local-dev`，僅限本機開發；登入頁的 Cloudflare 驗證元件在本機是測試金鑰，會自動通過），`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。

@@ -1,6 +1,6 @@
 # UniCou CI: checks only, like UniBooks. Deploys run locally with `npm run deploy` in api/.
 #   api      lint, typecheck, format, tests, error codes, workflow lint
-#   app      format, analyze, tests, error-code translations, l10n and API contract checks (goldens on macOS)
+#   app      format, analyze, tests, error-code translations, l10n and API contract checks (golden images in a job of their own)
 #   integration  flutter integration_test against a local API (not required yet)
 #   admin    astro check + vitest + build
 #   secrets  gitleaks over the full git history (no secrets needed)
@@ -158,8 +158,9 @@ jobs:
       - run: flutter test integration_test -d flutter-tester
         working-directory: app
 
+  # The images are Linux ones (app/tool/goldens.sh); the runner's version is fixed because it draws them.
   goldens:
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -171,7 +172,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - run: flutter test --tags golden
+      # Only the files that have golden images: loading all the others takes minutes.
+      - run: flutter test --tags golden $(grep -rl "^@Tags(\['golden'\])" test)
 
   admin:
     runs-on: ubuntu-latest

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +10,10 @@ import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
 
-/// Goldens are rendered on a developer Mac and compared on CI's macOS runner. The two rasterise a few edge
-/// pixels differently (anti-aliasing), so an exact match always failed on CI with diffs of 0.00–0.02 %.
-/// Accept differences up to [goldenTolerance]; real layout changes move far more pixels than that.
+/// Goldens are rendered on Ubuntu, by CI's `goldens` job and by tool/goldens.sh. Other systems draw the edges of text
+/// differently (macOS: 0.02–4.6 % of the pixels), so there the pages are built but not compared.
+/// Two Linux processors may still differ in a few edge pixels: accept up to [goldenTolerance]; a real layout change
+/// moves far more than that.
 const goldenTolerance = 0.005; // 0.5 %
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
@@ -39,6 +41,10 @@ class _TolerantComparator extends LocalFileComparator {
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    if (!Platform.isLinux) {
+      debugPrint('$golden not compared: goldens are Linux images (tool/goldens.sh)');
+      return true;
+    }
     final result = await GoldenFileComparator.compareLists(imageBytes, await getGoldenBytes(golden));
     if (result.passed || result.diffPercent <= tolerance) {
       result.dispose();
@@ -47,5 +53,11 @@ class _TolerantComparator extends LocalFileComparator {
     final error = await generateFailureOutput(result, golden, basedir);
     result.dispose();
     throw FlutterError(error);
+  }
+
+  @override
+  Future<void> update(Uri golden, Uint8List imageBytes) {
+    if (!Platform.isLinux) throw FlutterError('Goldens are Linux images: run tool/goldens.sh --update');
+    return super.update(golden, imageBytes);
   }
 }
