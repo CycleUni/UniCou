@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/retry_policy.dart';
@@ -126,7 +125,6 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
       if (!mounted) return;
       setState(() => _job = job);
       if (job.isPending) {
-        ref.read(activityMonitorProvider); // what the poll's "is anyone there" asks
         _poll.start();
       } else if (job.status == 'done') {
         _autoDownload();

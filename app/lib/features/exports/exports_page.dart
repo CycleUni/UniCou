@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/retry_policy.dart';
@@ -94,7 +93,6 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
   @override
   void initState() {
     super.initState();
-    ref.read(activityMonitorProvider); // what the poll's "is anyone there" asks
     _history.addListener(_syncPolling);
     _history.loadMore();
   }

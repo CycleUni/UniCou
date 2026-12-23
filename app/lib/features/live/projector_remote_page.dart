@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/retry_policy.dart';
@@ -104,6 +103,9 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
   final Set<String> _busy = {};
   Object? _loadError;
   Object? _error;
+
+  /// The question itself could not be read (not an action).
+  Object? _activityError;
   late final _poll = PollLoop(delays: const [remotePollInterval], poll: _sync, onStopped: () => mounted ? setState(() {}) : null);
   StreamSubscription<LiveEnvelope>? _events;
 
@@ -118,7 +120,6 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       if (mounted) _events = ref.read(liveProvider(_cid).notifier).events.listen(_onEvent);
     });
     _load();
-    ref.read(activityMonitorProvider); // what the poll's "is anyone there" asks
     _poll.start();
   }
 
@@ -170,9 +171,10 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       setState(() {
         _activity = a;
         _stats = s;
+        _activityError = null;
       });
     } on Object catch (e) {
-      if (mounted && id == _aid) setState(() => _error = e);
+      if (mounted && id == _aid) setState(() => _activityError = e);
     }
   }
 
@@ -200,6 +202,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
         _activity = null;
         _stats = null;
         _error = null;
+        _activityError = null;
       }
     });
     if (changed) unawaited(_loadActivity());
@@ -363,7 +366,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 children: [
-                  if (a == null && _aid != null && _error == null)
+                  if (a == null && _aid != null && _activityError == null)
                     const ULoading()
                   else if (a != null) ...[
                     Text(
@@ -397,6 +400,13 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                     if (!runs) ...[const SizedBox(height: 12), Text(l10n.remoteConsoleOnly)],
                   ] else if (_aid == null && queue.isEmpty)
                     Text(l10n.remoteNothing, key: const ValueKey('remote-nothing')),
+                  ErrorBanner(
+                    error: _activityError,
+                    onRetry: () {
+                      setState(() => _activityError = null);
+                      _loadActivity();
+                    },
+                  ),
                   ErrorBanner(error: _error),
                   if (_poll.stopped)
                     UpdatesStopped(

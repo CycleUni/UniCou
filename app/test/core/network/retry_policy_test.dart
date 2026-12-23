@@ -10,6 +10,7 @@ import 'package:unicou_app/core/network/api_client.dart';
 import 'package:unicou_app/core/network/retry_policy.dart';
 import 'package:unicou_app/shared/widgets/async_view.dart';
 
+import '../../helpers/fake_api.dart';
 import '../../helpers/pump.dart';
 
 const _network = AppError.network();
@@ -58,6 +59,26 @@ void main() {
     expect(appRetry(0, _network), isNull);
     m.dispose();
     expect(ActivityMonitor.current, isNull);
+  });
+
+  // The whole app watches it from the root: a page without a poll of its own is covered too.
+  testWidgets('the running app stops retrying when it goes offline', (tester) async {
+    final hook = autoRetryAllowed;
+    addTearDown(() => autoRetryAllowed = hook);
+    final api = await signedInApi(const {});
+    final c = await bootApp(tester, api, location: '/me');
+    expect(ActivityMonitor.current, isNotNull);
+    autoRetryAllowed = () => ActivityMonitor.current?.active.value ?? true;
+    var n = 0;
+    final p = FutureProvider<int>((ref) async {
+      n++;
+      throw _network;
+    });
+    api.connectivity.add([ConnectivityResult.none]);
+    await tester.pump();
+    c.listen(p, (_, _) {}, onError: (_, _) {});
+    await tester.pump(const Duration(minutes: 1));
+    expect(n, 1);
   });
 
   group('requests of a provider that always fails', () {

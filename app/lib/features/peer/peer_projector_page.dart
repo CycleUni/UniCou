@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/layout/theme.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
@@ -57,7 +56,6 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       live.setView('projector');
     });
     _refresh();
-    ref.read(activityMonitorProvider); // what the poll's "is anyone there" asks
     _poll.start();
   }
 

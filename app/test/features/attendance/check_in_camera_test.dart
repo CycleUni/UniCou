@@ -319,6 +319,16 @@ void main() {
       final exp = DateTime.now().millisecondsSinceEpoch + 40000;
       return off(t, location: '/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=$exp');
     });
+    testWidgets(
+      'during an exam session',
+      (t) => off(
+        t,
+        me: {
+          ...meJson(id: 's1', role: 'student'),
+          'exam_session': {'activity_id': 'q1', 'course_id': 'c1', 'ends_at': DateTime.now().millisecondsSinceEpoch + 600000},
+        },
+      ),
+    );
     testWidgets('once the sheet closes', (tester) async {
       final cameras = Cameras();
       final api = await _open(tester, cameras);

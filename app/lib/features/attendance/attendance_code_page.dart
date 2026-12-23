@@ -16,6 +16,7 @@ import '../../shared/widgets/projected_code.dart';
 import '../../shared/widgets/projector_chrome.dart';
 import '../friends/site_base.dart';
 import 'attendance_repository.dart';
+import 'check_in_page.dart' show onlineProvider;
 
 /// Projector page for the rotating attendance code (A-04, SDD §10.11). One REST fetch brings the current code and
 /// the next five with the server clock; the page switches to each at its start by itself and fetches again only
@@ -123,6 +124,8 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
     if (slot?.code != _shownCode || second != _shownSecond) setState(() {});
   }
 
+  bool get _online => ref.read(onlineProvider).value ?? true;
+
   void _retry() {
     _failures = 0;
     _nextTryAt = 0;
@@ -130,6 +133,8 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   }
 
   Future<void> _fetch() async {
+    // Offline: no attempt is spent; the next tick after the connection is back asks at once.
+    if (!_online) return;
     if (_closed || _fetching || _failures > attendanceCodeRetryDelays.length || _deviceNow < _nextTryAt) return;
     _fetching = true;
     try {
