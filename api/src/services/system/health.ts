@@ -28,6 +28,8 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0011_notifications.sql',
   '0012_default_names.sql',
   '0013_course_dates.sql',
+  '0014_question_sets.sql',
+  '0015_files_course.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

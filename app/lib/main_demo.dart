@@ -38,6 +38,7 @@ Future<void> main() async {
   await cjkFont;
   runApp(
     ProviderScope(
+      retry: appRetry,
       overrides: [
         appConfigProvider.overrideWithValue(AppConfig.fromJson({...config! as Map<String, dynamic>, 'web_auth_mode': 'bearer'})),
         webAuthModeProvider.overrideWithValue('bearer'),

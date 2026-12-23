@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveEnvelope;
 import '../../core/realtime/live_state.dart';
@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -102,7 +103,10 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
   final Set<String> _busy = {};
   Object? _loadError;
   Object? _error;
-  Timer? _poll;
+
+  /// The question itself could not be read (not an action).
+  Object? _activityError;
+  late final _poll = PollLoop(delays: const [remotePollInterval], poll: _sync, onStopped: () => mounted ? setState(() {}) : null);
   StreamSubscription<LiveEnvelope>? _events;
 
   String get _cid => widget.courseId;
@@ -116,14 +120,12 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       if (mounted) _events = ref.read(liveProvider(_cid).notifier).events.listen(_onEvent);
     });
     _load();
-    _poll = Timer.periodic(remotePollInterval, (_) {
-      if (ref.read(activityMonitorProvider).active.value) _sync();
-    });
+    _poll.start();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     unawaited(_events?.cancel());
     super.dispose();
   }
@@ -169,20 +171,17 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       setState(() {
         _activity = a;
         _stats = s;
+        _activityError = null;
       });
     } on Object catch (e) {
-      if (mounted && id == _aid) setState(() => _error = e);
+      if (mounted && id == _aid) setState(() => _activityError = e);
     }
   }
 
   Future<void> _sync() async {
-    try {
-      final c = await _projector.get(_cid);
-      if (!mounted) return;
-      setState(() => _screens = c.screens);
-    } on Object {
-      // The next tick tries again.
-    }
+    final c = await _projector.get(_cid);
+    if (!mounted) return;
+    setState(() => _screens = c.screens);
   }
 
   void _onEvent(LiveEnvelope e) {
@@ -203,6 +202,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
         _activity = null;
         _stats = null;
         _error = null;
+        _activityError = null;
       }
     });
     if (changed) unawaited(_loadActivity());
@@ -366,7 +366,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 children: [
-                  if (a == null && _aid != null && _error == null)
+                  if (a == null && _aid != null && _activityError == null)
                     const ULoading()
                   else if (a != null) ...[
                     Text(
@@ -400,7 +400,21 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                     if (!runs) ...[const SizedBox(height: 12), Text(l10n.remoteConsoleOnly)],
                   ] else if (_aid == null && queue.isEmpty)
                     Text(l10n.remoteNothing, key: const ValueKey('remote-nothing')),
+                  ErrorBanner(
+                    error: _activityError,
+                    onRetry: () {
+                      setState(() => _activityError = null);
+                      _loadActivity();
+                    },
+                  ),
                   ErrorBanner(error: _error),
+                  if (_poll.stopped)
+                    UpdatesStopped(
+                      onRetry: () {
+                        _poll.retry();
+                        setState(() {});
+                      },
+                    ),
                   if (queue.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     Text(l10n.remoteUpNext, style: theme.textTheme.labelLarge?.copyWith(color: c.muted)),

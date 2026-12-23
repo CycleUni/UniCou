@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -15,6 +15,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/updates_stopped.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import 'export_layout_dialog.dart';
 import 'export_models.dart';
@@ -22,6 +23,19 @@ import 'exports_repository.dart';
 
 /// How often the history is re-read while a job is queued or running (SDD §15: the client polls).
 const exportPollInterval = Duration(seconds: 3);
+
+/// Waits between the reads while an export is being made: small ones are ready in seconds, big ones take minutes. After
+/// [exportMaxPolls] (about ten minutes) the page stops and shows a button.
+const exportPollDelays = [
+  exportPollInterval,
+  exportPollInterval,
+  Duration(seconds: 5),
+  Duration(seconds: 5),
+  Duration(seconds: 10),
+  Duration(seconds: 15),
+  Duration(seconds: 30),
+];
+const exportMaxPolls = 24;
 
 /// Days a finished export stays downloadable (POLICY.EXPORT_RETENTION_DAYS).
 const exportRetentionDays = 7;
@@ -69,8 +83,12 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   /// Serialises automatic downloads so two jobs finishing together do not open two save dialogs at once.
   Future<void> _autoChain = Future<void>.value();
-  Timer? _poll;
-  bool _pollInFlight = false;
+  late final _poll = PollLoop(
+    delays: exportPollDelays,
+    maxPolls: exportMaxPolls,
+    poll: _refreshStatuses,
+    onStopped: () => mounted ? setState(() {}) : null,
+  );
 
   @override
   void initState() {
@@ -81,7 +99,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     _history.dispose();
     super.dispose();
   }
@@ -90,35 +108,24 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   void _syncPolling() {
     if (_anyPending) {
-      _poll ??= Timer.periodic(exportPollInterval, (_) {
-        if (ref.read(activityMonitorProvider).active.value) _refreshStatuses();
-      });
+      _poll.start();
     } else {
-      _poll?.cancel();
-      _poll = null;
+      _poll.stop();
     }
   }
 
   /// No per-job endpoint: re-read the newest page and update the jobs it contains.
   Future<void> _refreshStatuses() async {
-    if (_pollInFlight) return;
-    _pollInFlight = true;
-    try {
-      final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
-      if (!mounted) return;
-      for (final j in page.items) {
-        ExportJob? old;
-        for (final x in _history.items) {
-          if (x.id == j.id) old = x;
-        }
-        if (old == null) continue;
-        _history.replaceWhere((x) => x.id == j.id, j);
-        if (old.isPending && !j.isPending && _autoEligible.contains(j.id)) _onJobFinished(j);
+    final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
+    if (!mounted) return;
+    for (final j in page.items) {
+      ExportJob? old;
+      for (final x in _history.items) {
+        if (x.id == j.id) old = x;
       }
-    } on Object {
-      // Transient: the next tick tries again.
-    } finally {
-      _pollInFlight = false;
+      if (old == null) continue;
+      _history.replaceWhere((x) => x.id == j.id, j);
+      if (old.isPending && !j.isPending && _autoEligible.contains(j.id)) _onJobFinished(j);
     }
   }
 
@@ -172,6 +179,8 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
       // replaceWhere notifies listeners (the list and the poller).
       _history.replaceWhere((j) => j.id == job.id, job);
       _autoEligible.add(job.id);
+      // A new job after the reads had stopped: they start over.
+      if (_poll.stopped && job.isPending) _poll.retry();
       if (job.isPending) {
         toast.showSuccess(l10n.exportCreated);
       } else {
@@ -300,6 +309,16 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
             child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
           ),
+          if (_poll.stopped)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: UpdatesStopped(
+                onRetry: () {
+                  _poll.retry();
+                  setState(() {});
+                },
+              ),
+            ),
           Expanded(
             child: ColoredBox(
               color: context.appColors.paper,

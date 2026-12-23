@@ -49,8 +49,8 @@ abstract final class LiveClose {
 /// Reconnect delay: 0.5 s doubling to 30 s with full jitter (SDD §10.8): a random point between 0.25 s and the
 /// doubling ceiling, so clients that failed together do not retry together. [attempt] starts at 1.
 Duration backoffDelay(int attempt, Random random) {
-  final ceiling = min(30000, 500 * pow(2, max(0, attempt - 1)).toInt());
-  return Duration(milliseconds: max(250, (ceiling * random.nextDouble()).round()));
+  final ceiling = min(30000, 2000 * pow(2, max(0, attempt - 1)).toInt());
+  return Duration(milliseconds: max(1000, (ceiling * random.nextDouble()).round()));
 }
 
 /// The first redial after an open socket drops waits a random 0..[dropSpread]. A deploy or a restarted object
@@ -215,7 +215,7 @@ class LiveSocket {
     } on AppError catch (e) {
       if (gen != _generation) return;
       if (e.status == 403 || e.status == 404) return _terminal(LiveStop.forbidden);
-      return _lost(gen, null);
+      return _lost(gen, null, atLeast: e.retryAfter);
     } on Object {
       if (gen != _generation) return;
       return _lost(gen, null);
@@ -275,7 +275,7 @@ class LiveSocket {
     _events.add(e);
   }
 
-  void _lost(int gen, int? code) {
+  void _lost(int gen, int? code, {Duration? atLeast}) {
     if (gen != _generation || _handled == gen) return;
     _handled = gen;
     _teardown(null);
@@ -314,6 +314,8 @@ class LiveSocket {
     }
     var delay = dropped ? Duration(milliseconds: _random.nextInt(dropSpread.inMilliseconds + 1)) : backoffDelay(_failures, _random);
     if (code == LiveClose.rate && delay < const Duration(seconds: 10)) delay = const Duration(seconds: 10);
+    // The ticket request was answered with a Retry-After.
+    if (atLeast != null && delay < atLeast) delay = atLeast;
     _retry = Timer(delay, _retryDue);
   }
 

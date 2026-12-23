@@ -68,7 +68,7 @@ void main() {
     ]) {
       expect(h, contains('$p\n  Cache-Control: no-cache'), reason: p);
     }
-    for (final p in ['/canvaskit/*', '/assets/*', '/icons/*', '/pdfjs/*']) {
+    for (final p in ['/canvaskit/*', '/assets/*', '/icons/*', '/pdfjs/*', '/zxing/*']) {
       expect(h, contains('$p\n  Cache-Control: public, max-age=604800, stale-while-revalidate=86400'), reason: p);
     }
     // File names carry no content hash, so immutable (or a year-long max-age) would pin stale content.

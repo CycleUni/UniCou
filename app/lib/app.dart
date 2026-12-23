@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/activity/activity_monitor.dart';
 import 'core/analytics/analytics_tracking.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
@@ -27,6 +28,8 @@ class UniCouApp extends ConsumerWidget {
     ref.watch(pushServiceProvider);
     // C-FBK-02: class reminders scheduled on the device, kept in step with the timetable.
     ref.watch(classRemindersProvider);
+    // SDD §22.78: from the start, so that nothing is retried by itself while the app is hidden, offline or idle.
+    ref.watch(activityMonitorProvider);
     // SDD §22.33: a waiting teacher application is re-read on resume; an approval reloads the course list.
     ref.watch(teacherApplicationSyncProvider);
     // SDD §22.47: hand-ins, answers and check-ins still owed to the server are resent from anywhere in the app.

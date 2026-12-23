@@ -49,6 +49,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   Object? _error;
   bool _busy = false;
   bool _loading = false;
+  Object? _loadError;
   bool _dirty = false;
   int _seconds = 120;
 
@@ -79,10 +80,14 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
         _dirty = false;
         final r = await _repo.report(_aid);
         if (!mounted) return;
-        setState(() => _report = r);
+        setState(() {
+          _report = r;
+          _loadError = null;
+        });
       } while (_dirty && mounted);
-    } on Object {
-      // Keep the last report; the next change retries.
+    } on Object catch (e) {
+      // Keep the last report; the next change retries. Without one, a button does.
+      if (mounted) setState(() => _loadError = e);
     } finally {
       _loading = false;
     }
@@ -110,15 +115,24 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
     final suggested = ref.read(appConfigProvider).decisionCardEnabled
         ? _repo.transferSuggestions(_aid).catchError((Object _) => <TransferSuggestion>[])
         : Future.value(<TransferSuggestion>[]);
+    final both = load.then((list) async => (list, await suggested));
     final picked = await showUDialog<String>(
       context: context,
       builder: (context) => UDialog(
         title: Text(l10n.learnTransferPick),
         scrollable: true,
         content: FutureBuilder(
-          future: (load, suggested).wait,
+          future: both,
           builder: (context, s) {
-            if (s.hasError) return Text(ErrorCodeMapper.describe(context, s.error!));
+            if (s.hasError) {
+              return ErrorBanner(
+                error: s.error,
+                onRetry: () {
+                  Navigator.of(context).pop();
+                  _pickTransfer();
+                },
+              );
+            }
             if (!s.hasData) return const ULoading();
             final (list, picks) = s.data!;
             final others = [
@@ -177,7 +191,8 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   @override
   Widget build(BuildContext context) {
     final r = _report;
-    if (r == null || !r.supported) return const SizedBox.shrink();
+    if (r == null) return ErrorBanner(error: _loadError, onRetry: _load);
+    if (!r.supported) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final open = widget.phase == 'open';

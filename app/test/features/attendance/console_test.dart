@@ -366,6 +366,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('show-code')));
     await tester.pumpAndSettle();
     expect(find.textContaining('更新失敗'), findsOneWidget);
+    // The first fetch failed: the page used to be stuck here. The badge's button asks again.
+    api.routes['GET /attendance/a1/code'] = (o) async => json(codeBatchJson('120034'));
+    await tester.tap(find.byKey(const ValueKey('projector-retry')));
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/attendance/a1/code'), hasLength(2));
+    expect(find.textContaining('更新失敗'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

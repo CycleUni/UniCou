@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/api_client.dart' show noRetry;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -21,6 +22,7 @@ import 'create_schedule_dialog.dart';
 /// without a whole-list re-read (a failure restores the previous rows).
 final attendanceSchedulesProvider = AsyncNotifierProvider.autoDispose.family<AttendanceSchedulesNotifier, List<AttendanceSchedule>, String>(
   AttendanceSchedulesNotifier.new,
+  retry: noRetry,
 );
 
 class AttendanceSchedulesNotifier extends AsyncNotifier<List<AttendanceSchedule>> {

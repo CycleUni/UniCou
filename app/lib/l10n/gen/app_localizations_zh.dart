@@ -1237,16 +1237,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attScanButton => '掃描投影 QR';
 
   @override
-  String get attScanTitle => '掃描點名 QR';
-
-  @override
-  String get attScanHint => '將投影上的 QR 對準方框';
-
-  @override
   String get attScanOtherSheet => '這不是這張點名單的 QR，請掃描投影上現在的 QR';
 
   @override
   String get attScanNotCheckIn => '這不是 UniCou 的點名 QR';
+
+  @override
+  String get attCameraLabel => '相機畫面';
+
+  @override
+  String get attCameraHint => '將相機對準投影上的 QR，也可以直接在下方輸入點名碼。';
+
+  @override
+  String get attCameraOpening => '正在開啟相機。系統詢問時請允許使用相機，也可以直接在下方輸入點名碼。';
+
+  @override
+  String get attCameraClose => '關閉相機';
+
+  @override
+  String get attCameraDenied => '未取得相機權限。請輸入點名碼，或在系統或瀏覽器設定中允許使用相機後再掃描。';
+
+  @override
+  String get attCameraBusy => '相機正由其他 App 或分頁使用。請輸入點名碼，或關閉後再掃描。';
+
+  @override
+  String get attCameraUnavailable => '無法使用相機，請輸入點名碼。';
 
   @override
   String get attProjectorClosed => '點名已結束';
@@ -11092,6 +11107,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notifyPushEnabledHint => '關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。';
+
+  @override
+  String get autoUpdateStopped => '已停止自動更新。';
+
+  @override
+  String get courseTermsLoadFailed => '無法載入學期選項。';
 
   @override
   String get navQuestions => '題目';

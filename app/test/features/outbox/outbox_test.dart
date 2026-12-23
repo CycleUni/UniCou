@@ -174,6 +174,30 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('no hand-in is ever dropped: resends slow to one a minute, pause offline and go out when back', (tester) async {
+    final server = _Server();
+    final api = await server.api();
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    int asked() => api.requests.where((r) => r.path == '/activities/q1/my-response').length;
+    await tester.pump(const Duration(minutes: 3));
+    for (var i = 0; i < 5; i++) {
+      final n = asked();
+      await tester.pump(outboxRetryDelays.last);
+      expect(asked(), greaterThan(n), reason: 'still trying');
+    }
+    api.connectivity.add([ConnectivityResult.none]);
+    await tester.pump(outboxRetryDelays.last * 2);
+    final offline = asked();
+    await tester.pump(const Duration(minutes: 30));
+    expect(asked(), offline);
+    server.online = true;
+    api.connectivity.add([ConnectivityResult.wifi]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('too late: the server refuses, the student is told plainly and the answers stay', (tester) async {
     final server = _Server()..onSubmit = () => FakeResponse.error(409, 'live.errTimeUp');
     final api = await server.api();

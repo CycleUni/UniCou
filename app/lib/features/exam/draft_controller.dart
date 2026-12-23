@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
@@ -65,6 +66,10 @@ class DraftController with WidgetsBindingObserver {
   bool _dirty = false;
   bool _remoteDirty = false;
   bool _uploading = false;
+
+  /// Failed uploads in a row, and how many ticks to leave out because of them.
+  int _failures = 0;
+  int _skip = 0;
   bool _disposed = false;
   int _lastSeq = 0;
   int? _lastRemoteSentAt;
@@ -101,7 +106,17 @@ class DraftController with WidgetsBindingObserver {
   /// Starts sending to the server every [uploadEvery] while something changed (exams).
   void startUpload() {
     if (upload == null || _uploadTimer != null || _disposed) return;
-    _uploadTimer = Timer.periodic(uploadEvery, (_) => syncRemote(force: true));
+    _uploadTimer = Timer.periodic(uploadEvery, (_) => _tick());
+  }
+
+  /// From the 2nd failure in a row on only every 2nd, 3rd … 5th tick (two minutes at most apart); the copy on the
+  /// device is complete.
+  void _tick() {
+    if (_skip > 0) {
+      _skip--;
+      return;
+    }
+    syncRemote(force: true);
   }
 
   /// Best effort, never awaited by the paper: sends the current draft if it changed since the last upload.
@@ -121,10 +136,13 @@ class DraftController with WidgetsBindingObserver {
     final seq = _lastSeq = (now > _lastSeq ? now : _lastSeq + 1);
     unawaited(
       send(draft, seq)
+          .then((_) => _failures = _skip = 0)
           .catchError((Object _) {
+            _skip = math.min(_failures++, 4);
             // The server copy is a bonus: try again at the next change without blocking cooldown.
             _remoteDirty = true;
             _lastRemoteSentAt = prevSentAt;
+            return 0;
           })
           .whenComplete(() => _uploading = false),
     );

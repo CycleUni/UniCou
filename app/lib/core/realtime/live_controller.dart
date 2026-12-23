@@ -14,6 +14,7 @@ import '../config/env.dart';
 import '../network/api_base.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
+import '../network/retry_policy.dart';
 import '../platform/capabilities.dart';
 import '../platform/device_id.dart';
 import '../time/clock.dart';
@@ -564,7 +565,7 @@ class LiveController extends Notifier<LiveState> {
     _poll?.cancel();
     // [_polls] can be back at 0 here (a retry or a brief recovery reset it while this poll was in
     // flight); the first wait is the floor, never an index below it.
-    _poll = Timer(livePollDelays[math.max(1, math.min(_polls, livePollDelays.length)) - 1], () {
+    _poll = Timer(withJitter(livePollDelays[math.max(1, math.min(_polls, livePollDelays.length)) - 1]), () {
       _poll = null;
       if (_activity.active.value) unawaited(_pollAndSchedule());
     });

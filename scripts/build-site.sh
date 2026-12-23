@@ -39,6 +39,16 @@ cp "$PDFJS/legacy/build/pdf.min.mjs" "$PDFJS/legacy/build/pdf.worker.min.mjs" "$
 cp -R "$PDFJS/cmaps" "$PDFJS/standard_fonts" "$OUT/pdfjs/"
 # Image decoders and colour conversion only: not the scripting sandbox (quickjs).
 cp "$PDFJS"/wasm/{jbig2,openjpeg,qcms}* "$PDFJS"/wasm/LICENSE_* "$OUT/pdfjs/wasm/"
+# QR decoder for the check-in camera in browsers without their own (SDD §22.78, e.g. iOS Safari): the scanner package's
+# default is a CDN, which the CSP blocks. The added line makes the script fetch its .wasm from here too.
+ZXING="$ROOT/api/node_modules/zxing-wasm"
+mkdir -p "$OUT/zxing"
+cp "$ZXING/dist/reader/zxing_reader.wasm" "$ZXING/LICENSE" "$OUT/zxing/"
+{
+  cat "$ZXING/dist/iife/reader/index.js"
+  echo
+  echo 'ZXingWASM.prepareZXingModule({ overrides: { locateFile: (path) => `/zxing/${path}` } });'
+} > "$OUT/zxing/reader.js"
 
 {
   cat "$ROOT/app/build/site/_headers"

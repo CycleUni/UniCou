@@ -294,9 +294,21 @@
   "courseEndDateHint": "含結束當天",
   "courseOpenHintYear": "一年沒有活動會自動封存",
   "courseOpenHint": "{days} 天沒有活動會自動封存",
-  "@courseOpenHint": {"placeholders": {"days": {"type": "int"}}},
+  "@courseOpenHint": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "courseDatesFrom": "{date} 起，無限期",
-  "@courseDatesFrom": {"placeholders": {"date": {"type": "String"}}},
+  "@courseDatesFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "courseRegionDateHint": "日期以這個地區的時間計算",
   "courseFieldRegion": "學期制",
   "courseRegionOption": "{name}（{code}）",
@@ -524,10 +536,15 @@
   "attCodeRequired": "需要點名碼",
   "attCodeRequiredHint": "學生須輸入投影上每 10 秒更新的 6 位數碼",
   "attScanButton": "掃描投影 QR",
-  "attScanTitle": "掃描點名 QR",
-  "attScanHint": "將投影上的 QR 對準方框",
   "attScanOtherSheet": "這不是這張點名單的 QR，請掃描投影上現在的 QR",
   "attScanNotCheckIn": "這不是 UniCou 的點名 QR",
+  "attCameraLabel": "相機畫面",
+  "attCameraHint": "將相機對準投影上的 QR，也可以直接在下方輸入點名碼。",
+  "attCameraOpening": "正在開啟相機。系統詢問時請允許使用相機，也可以直接在下方輸入點名碼。",
+  "attCameraClose": "關閉相機",
+  "attCameraDenied": "未取得相機權限。請輸入點名碼，或在系統或瀏覽器設定中允許使用相機後再掃描。",
+  "attCameraBusy": "相機正由其他 App 或分頁使用。請輸入點名碼，或關閉後再掃描。",
+  "attCameraUnavailable": "無法使用相機，請輸入點名碼。",
   "attProjectorClosed": "點名已結束",
   "attRadius": "範圍半徑 {n} 公尺",
   "attCreateManual": "建立點名單",
@@ -2758,7 +2775,13 @@
   "timetableThisTerm": "本學期",
   "timetableEarlierTerms": "以前的學期",
   "timetableNextNotice": "下學期 {term} 的課表",
-  "@timetableNextNotice": {"placeholders": {"term": {"type": "String"}}},
+  "@timetableNextNotice": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
   "timetableTermEmpty": "這個學期的課程沒有上課時間",
   "timetableEarlierEmpty": "以前的學期沒有課程",
   "timetableDayEmpty": "當天沒有課程",
@@ -7350,6 +7373,8 @@
   "notificationsEmptyHint": "課程公告、作業與考試通知將顯示於此。",
   "notifyPushEnabled": "推播通知",
   "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。",
+  "autoUpdateStopped": "已停止自動更新。",
+  "courseTermsLoadFailed": "無法載入學期選項。",
   "navQuestions": "題目",
   "questionsReview": "錯題複習",
   "questionsMine": "我的題目",
