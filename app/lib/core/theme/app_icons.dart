@@ -82,6 +82,7 @@ abstract final class AppIcons {
   static const IconData list = LucideIcons.list;
   static const IconData lock = LucideIcons.lock;
   static const IconData lockKeyhole = LucideIcons.lockKeyhole;
+  static const IconData logIn = LucideIcons.logIn;
   static const IconData logOut = LucideIcons.logOut;
   static const IconData mailWarning = LucideIcons.mailWarning;
   static const IconData map = LucideIcons.map;

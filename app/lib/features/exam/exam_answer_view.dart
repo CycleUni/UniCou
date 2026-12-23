@@ -1326,7 +1326,15 @@ class _AnswerBar extends StatelessWidget {
                     );
                   }
                   final at = st.savedAt;
-                  if (at == null) return const SizedBox.shrink();
+                  // Its line is kept from the start: appearing on the first answer, it moved the options under the finger.
+                  if (at == null) {
+                    return ExcludeSemantics(
+                      child: Visibility.maintain(
+                        visible: false,
+                        child: Text(l10n.examDraftSavedAt('00:00'), style: theme.textTheme.labelMedium),
+                      ),
+                    );
+                  }
                   return Semantics(
                     liveRegion: true,
                     child: Text(

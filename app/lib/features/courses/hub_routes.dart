@@ -32,8 +32,15 @@ List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
     builder: (context, state) => HubEntryPage(
       courseId: state.pathParameters['cid']!,
       title: AppLocalizations.of(context).hubActivityResults,
-      child: ActivitiesTab(courseId: state.pathParameters['cid']!),
+      child: ActivitiesTab(courseId: state.pathParameters['cid']!, base: 'hub/activities'),
     ),
+    routes: [
+      KeyedRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: ':aid',
+        builder: (_, state) => ActivityRoutePage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
+      ),
+    ],
   ),
   KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,

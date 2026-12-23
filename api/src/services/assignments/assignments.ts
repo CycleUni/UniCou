@@ -330,6 +330,8 @@ async function notifyAssignment(
       kind: 'grade_published',
       refId: a.id,
       text: { template: 'grade_published', name: a.title },
+      // The kind's own link is an exam's.
+      link: `/courses/${a.course_id}/assignments/${a.id}`,
       dedupeKey: `grade_published:assignment:${a.id}:${a.rev}`,
       actorId,
     });

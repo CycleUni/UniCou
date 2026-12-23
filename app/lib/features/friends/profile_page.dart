@@ -113,7 +113,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           : UIconButton(
               key: const ValueKey('profile-home'),
               tooltip: signedIn ? l10n.navHome : l10n.loginTitle,
-              icon: signedIn ? AppIcons.house : AppIcons.logOut,
+              icon: signedIn ? AppIcons.house : AppIcons.logIn,
               onPressed: () => context.go(signedIn ? Routes.home : Routes.login),
             ),
       body: profile.when(

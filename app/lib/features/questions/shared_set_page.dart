@@ -38,6 +38,7 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
   void _back() => context.canPop() ? context.pop() : context.go(Routes.questionSets);
 
   Future<void> _save() async {
+    if (_saving) return;
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     setState(() => _saving = true);

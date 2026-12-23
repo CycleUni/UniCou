@@ -266,7 +266,13 @@ class _PracticePageState extends ConsumerState<PracticePage> {
               child: UCheckRow(
                 key: ValueKey('qprac-option-${o.id}'),
                 title: MathText(o.label),
-                subtitle: _answered && o.correct ? Text(l10n.studyCorrectOption) : null,
+                subtitle: !_answered
+                    ? null
+                    : o.correct
+                    ? Text(l10n.studyCorrectOption, style: text.labelLarge?.copyWith(color: context.appColors.accent))
+                    : _picked.contains(o.id)
+                    ? Text(l10n.qsetYourAnswer, style: text.labelLarge?.copyWith(color: context.appColors.brick))
+                    : null,
                 value: _picked.contains(o.id),
                 onChanged: _answered
                     ? null

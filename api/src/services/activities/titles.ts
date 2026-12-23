@@ -63,11 +63,13 @@ export async function withStudentTitles<
   T extends { id: string; kind: string; title: string; title_kind?: string | null; title_arg?: string | null },
 >(db: Database, rows: readonly T[], locale: UiLocale = 'zh-TW'): Promise<T[]> {
   const exams = rows.filter((r) => r.kind === 'exam' && !r.title_kind).map((r) => r.id);
-  if (exams.length === 0) return rows.map((r) => ({ ...r, title: renderActivityTitle(r.title, r.title_kind, r.title_arg, locale) }));
-  const items = await db
-    .select({ activity_id: activityItems.activityId, prompt: activityItems.prompt })
-    .from(activityItems)
-    .where(inList(activityItems.activityId, exams));
+  const items =
+    exams.length === 0
+      ? []
+      : await db
+          .select({ activity_id: activityItems.activityId, prompt: activityItems.prompt })
+          .from(activityItems)
+          .where(inList(activityItems.activityId, exams));
   const prompts = new Map<string, string[]>();
   for (const i of items) prompts.set(i.activity_id, [...(prompts.get(i.activity_id) ?? []), i.prompt]);
   return rows.map((r) => ({

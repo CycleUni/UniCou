@@ -116,7 +116,7 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
   if (courseId === null) return '/notifications';
   switch (kind) {
     case 'announcement':
-      return `/courses/${courseId}/announcements`;
+      return refId === null ? `/courses/${courseId}/announcements` : `/courses/${courseId}/announcements/${refId}`;
     case 'assignment_published':
     case 'assignment_due_changed':
     case 'assignment_due_soon':
@@ -133,9 +133,9 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
       return `/courses/${courseId}/stats/alerts`;
     case 'student_no_conflict':
     case 'join_pending':
-      return `/courses/${courseId}/members`;
+      return `/courses/${courseId}/roster`;
     case 'export_done':
-      return `/courses/${courseId}/exports`;
+      return `/courses/${courseId}/stats/exports`;
     case 'site_notice':
       return '/notifications';
   }

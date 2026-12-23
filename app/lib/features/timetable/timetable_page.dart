@@ -778,11 +778,13 @@ class _WeekGridState extends State<_WeekGrid> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(color: d == today ? c.ink : Colors.transparent, borderRadius: BorderRadius.circular(999)),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 8, vertical: 2),
                         // Axis label, not content: never selectable, never I-beam.
                         child: SelectionContainer.disabled(
                           child: Text(
                             compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
+                            maxLines: 1,
+                            softWrap: false,
                             style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.paper : c.inkSoft),
                           ),
                         ),

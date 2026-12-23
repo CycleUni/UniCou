@@ -103,29 +103,35 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                       )
                     : null,
               ),
-              data: (items) => ListView.builder(
-                // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                itemCount: items.length,
-                itemBuilder: (context, i) {
-                  final a = items[i];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: UObjectRow(
-                      key: ValueKey('hw-${a.id}'),
-                      selected: twoPanes && a.id == _selectedId,
-                      leading: Icon(
-                        a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
-                        color: a.mySubmission != null ? context.appColors.accent : null,
+              data: (all) {
+                // A student sees what can still be handed in first.
+                final items = staff
+                    ? all
+                    : [...all.where((a) => a.acceptsSubmissions(now)), ...all.where((a) => !a.acceptsSubmissions(now))];
+                return ListView.builder(
+                  // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                  itemCount: items.length,
+                  itemBuilder: (context, i) {
+                    final a = items[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: UObjectRow(
+                        key: ValueKey('hw-${a.id}'),
+                        selected: twoPanes && a.id == _selectedId,
+                        leading: Icon(
+                          a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
+                          color: a.mySubmission != null ? context.appColors.accent : null,
+                        ),
+                        title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
+                        trailing: HwStatusChip(status: a.status),
+                        onTap: () => _open(a),
                       ),
-                      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
-                      trailing: HwStatusChip(status: a.status),
-                      onTap: () => _open(a),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                );
+              },
             ),
           ),
         ),

@@ -3692,6 +3692,12 @@ abstract class AppLocalizations {
   /// **'作答已結束'**
   String get liveEnded;
 
+  /// No description provided for @liveEndedUnanswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答已結束，未送出答案'**
+  String get liveEndedUnanswered;
+
   /// No description provided for @liveAnonymousNotice.
   ///
   /// In zh, this message translates to:
@@ -4177,6 +4183,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已繳交作業'**
   String get hwSubmitDone;
+
+  /// No description provided for @hwFilesNotAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚有 {count} 個檔案未加入，請確認後再新增'**
+  String hwFilesNotAdded(int count);
 
   /// No description provided for @hwAddFile.
   ///

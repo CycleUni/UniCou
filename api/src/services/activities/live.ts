@@ -43,7 +43,7 @@ import { asksReason } from '../learning/explainSetting';
 import { collectsConfidence } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { imagesExpired } from './imageRetention';
-import { liveStub, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
 import { examMine, myAssigned } from '../exams/exams';
@@ -315,6 +315,9 @@ export async function patchLive(
         dedupeKey: `grade_published:exam:${id}:${fresh.run_no}`,
       });
     await notifyExamReveal(env, r, fresh);
+    // Any other question is on the class's screens as it closed: a key shown (or hidden) afterwards is read again.
+    if (r.kind !== 'exam' && r.revealed !== fresh.revealed)
+      await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'students', id });
     return {
       activity_id: id,
       run_no: fresh.run_no,

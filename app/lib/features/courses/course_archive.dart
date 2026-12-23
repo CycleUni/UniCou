@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,11 +17,12 @@ import 'course_models.dart';
 import 'courses_repository.dart';
 
 /// Archiving moves a course between the lists, Home and the timetable: reload them all.
-void invalidateCourseArchive(WidgetRef ref, String cid) => ref
-  ..invalidate(courseProvider(cid))
-  ..invalidate(coursesProvider)
-  ..invalidate(archivedCoursesProvider)
-  ..invalidate(homeProvider);
+void invalidateCourseArchive(void Function(ProviderOrFamily) invalidate, String cid) {
+  invalidate(courseProvider(cid));
+  invalidate(coursesProvider);
+  invalidate(archivedCoursesProvider);
+  invalidate(homeProvider);
+}
 
 /// Owner: confirm, `POST /courses/{cid}/archive`, back to the course list. Returns whether it was archived.
 Future<bool> archiveCourse(BuildContext context, WidgetRef ref, CourseDetail course) async {
@@ -36,7 +38,7 @@ Future<bool> archiveCourse(BuildContext context, WidgetRef ref, CourseDetail cou
   if (!context.mounted) return true;
   final toast = UToaster.of(context);
   context.go(Routes.courses);
-  invalidateCourseArchive(ref, course.id);
+  invalidateCourseArchive(ref.invalidate, course.id);
   toast.show(l10n.courseArchived);
   return true;
 }
@@ -54,7 +56,7 @@ Future<bool> unarchiveCourse(BuildContext context, WidgetRef ref, CourseDetail c
   await ref.read(coursesRepositoryProvider).unarchive(course.id);
   if (!context.mounted) return true;
   final toast = UToaster.of(context);
-  invalidateCourseArchive(ref, course.id);
+  invalidateCourseArchive(ref.invalidate, course.id);
   // The socket stopped for good when the course was archived (close 4010).
   ref.invalidate(liveProvider(course.id));
   toast.show(l10n.courseUnarchived);
@@ -184,11 +186,13 @@ Future<bool> leaveCourse(BuildContext context, WidgetRef ref, CourseDetail cours
     destructive: true,
   );
   if (!ok || !context.mounted) return false;
-  await ref.read(coursesRepositoryProvider).leave(course.id);
-  if (!context.mounted) return true;
+  // Taken now: the server closes the course to this student at once, and its page can be gone before the answer comes.
+  final router = GoRouter.of(context);
   final toast = UToaster.of(context);
-  context.go(Routes.courses);
-  invalidateCourseArchive(ref, course.id);
+  final container = ProviderScope.containerOf(context, listen: false);
+  await container.read(coursesRepositoryProvider).leave(course.id);
+  router.go(Routes.courses);
+  invalidateCourseArchive(container.invalidate, course.id);
   toast.show(l10n.courseLeft);
   return true;
 }

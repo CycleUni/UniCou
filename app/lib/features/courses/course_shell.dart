@@ -20,6 +20,7 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
+import '../exam/exam_list.dart' show examHandedIn;
 import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import '../roster/member_status.dart' show MyStudentNoBanner;
@@ -122,7 +123,7 @@ class CourseShell extends ConsumerWidget {
     // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
     // the read-only banner shows. `course.deleted` is unchanged.
     ref.listen(courseArchivedLiveProvider, (_, e) {
-      if (e?.courseId == courseId) invalidateCourseArchive(ref, courseId);
+      if (e?.courseId == courseId) invalidateCourseArchive(ref.invalidate, courseId);
     });
     final archived = course.value?.isArchived ?? false;
     // Empty course: the first student joining (roster.changed) takes the "invite students" banner away.
@@ -133,7 +134,10 @@ class CourseShell extends ConsumerWidget {
     final unread = ref.watch(announcementUnreadProvider(courseId));
     // Counts on Assignments (to hand in), Exams (running now) and Discussions (new posts by others).
     final badges = ref.watch(courseBadgesProvider(courseId));
-    final openExams = ref.watch(liveProvider(courseId).select((s) => s.activities.values.where((a) => a.isExam && a.isOpen).length));
+    final openExams = ref.watch(
+      liveProvider(courseId)
+          .select((s) => s.activities.values.where((a) => a.isExam && a.isOpen && !(role == CourseRole.student && examHandedIn(a))).length),
+    );
     // Renewal is refused on an archived course, so there is nothing to remind about there.
     final invitesExpiring = course.value?.isArchived ?? false ? null : badges?.invitesExpiring;
     int? countOf(String path) => switch (path) {
@@ -171,6 +175,7 @@ class CourseShell extends ConsumerWidget {
     if (selected < 0 && compact && hubBranchPaths.contains(courseTabs[current].path)) selected = visible.length - 1;
     final blocked = isStudent && courseTabs[current].staffOnly;
     return AdaptiveScaffold(
+      documentTitle: course.value?.title,
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       // D26: the title carries the viewer's role in this course (teacher / TA / student), so the frame says
       // which side of the course this is without opening a tab.

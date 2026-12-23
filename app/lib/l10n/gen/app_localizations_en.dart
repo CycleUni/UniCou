@@ -1936,6 +1936,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveEnded => 'Answering has ended';
 
   @override
+  String get liveEndedUnanswered => 'Answering has ended. You did not submit an answer';
+
+  @override
   String get liveAnonymousNotice => 'Anonymous: staff cannot see your name';
 
   @override
@@ -2205,6 +2208,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwSubmitDone => 'Assignment submitted';
+
+  @override
+  String hwFilesNotAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count files were', one: '1 file was');
+    return '$_temp0 not added. Check and add again';
+  }
 
   @override
   String get hwAddFile => 'Add file';

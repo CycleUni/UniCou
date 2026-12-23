@@ -1898,6 +1898,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveEnded => '作答已結束';
 
   @override
+  String get liveEndedUnanswered => '作答已結束，未送出答案';
+
+  @override
   String get liveAnonymousNotice => '匿名作答：教師看不到你的姓名';
 
   @override
@@ -2165,6 +2168,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwSubmitDone => '已繳交作業';
+
+  @override
+  String hwFilesNotAdded(int count) {
+    return '尚有 $count 個檔案未加入，請確認後再新增';
+  }
 
   @override
   String get hwAddFile => '新增附件';

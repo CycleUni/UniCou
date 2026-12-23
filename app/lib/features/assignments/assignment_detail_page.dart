@@ -604,8 +604,17 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
   }
 
   Future<void> _pickAndUpload() async {
-    final f = await pickUploadFile(context, ref);
-    if (f != null) await _uploadFile(f);
+    final files = await ref.read(filesPickerFnProvider)();
+    var started = 0;
+    for (final f in files.take(maxSubmissionFiles - _staged.length)) {
+      started++;
+      await _uploadFile(f);
+      // Failed or cancelled: that file is shown with its retry; the ones after it are not started over it.
+      if (!mounted || _upload.file != null) break;
+    }
+    if (!mounted) return;
+    final left = files.length - started;
+    if (left > 0) UToaster.of(context).show(AppLocalizations.of(context).hwFilesNotAdded(left));
   }
 
   Future<void> _uploadFile(PickedFile f) async {
@@ -723,9 +732,12 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                             leading: Icon(AppIcons.clipboardCheck, color: theme.colorScheme.primary),
                             title: Text(l10n.hwSubmitted),
                             subtitle: Text(
-                              mine.submittedAt == null
-                                  ? l10n.hwVersion(mine.version)
-                                  : l10n.hwSubmittedAt(dateTime(mine.submittedAt!), mine.version),
+                              [
+                                if (mine.allFiles.length == 1) ?mine.allFiles.single.name,
+                                mine.submittedAt == null
+                                    ? l10n.hwVersion(mine.version)
+                                    : l10n.hwSubmittedAt(dateTime(mine.submittedAt!), mine.version),
+                              ].join('\n'),
                             ),
                             trailing: mine.allFiles.length == 1
                                 ? UIconButton(

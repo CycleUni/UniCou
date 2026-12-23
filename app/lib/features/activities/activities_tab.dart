@@ -19,14 +19,17 @@ import 'question_bank_page.dart';
 
 /// Course "questions" tab: the question bank for staff, the list of played questions for students.
 class ActivitiesTab extends ConsumerWidget {
-  const ActivitiesTab({super.key, required this.courseId});
+  const ActivitiesTab({super.key, required this.courseId, this.base = 'activities'});
   final String courseId;
+
+  /// The page the list is on, below the course: a result opens under it, so back returns to the list.
+  final String base;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CourseRoleGate(
       courseId: courseId,
-      builder: (role) => role.isStaff ? QuestionBankPage(courseId: courseId) : StudentActivitiesList(courseId: courseId),
+      builder: (role) => role.isStaff ? QuestionBankPage(courseId: courseId) : StudentActivitiesList(courseId: courseId, base: base),
     );
   }
 }
@@ -52,8 +55,9 @@ class ActivityRoutePage extends ConsumerWidget {
 
 /// Questions a student can see: the ones playing, plus closed ones when the course keeps history.
 class StudentActivitiesList extends ConsumerStatefulWidget {
-  const StudentActivitiesList({super.key, required this.courseId});
+  const StudentActivitiesList({super.key, required this.courseId, this.base = 'activities'});
   final String courseId;
+  final String base;
 
   @override
   ConsumerState<StudentActivitiesList> createState() => _StudentActivitiesListState();
@@ -108,9 +112,8 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
           title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
           trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
-          onTap: () => a.status == 'open'
-              ? context.go('/courses/${widget.courseId}/live')
-              : context.push('/courses/${widget.courseId}/activities/${a.id}'),
+          // `go`, not `push`: from a page above the course frame, a pushed page of the frame came up blank.
+          onTap: () => context.go('/courses/${widget.courseId}/${a.status == 'open' ? 'live' : '${widget.base}/${a.id}'}'),
         ),
       ),
     );

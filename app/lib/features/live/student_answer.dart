@@ -127,7 +127,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
           LiveBanner(courseId: widget.courseId, state: live),
           if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
           OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-          TodayExams(courseId: widget.courseId),
+          TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
         ],
       ),
       body: Column(
@@ -456,7 +456,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (marks.keys.any((id) => !_mine.containsKey(id))) _afterClassWide();
   }
 
+  /// Nothing can be sent any more: the inputs show what the server has, not a change that was never sent.
+  void _showSent() {
+    _editing = false;
+    for (final e in _inputs.entries) {
+      final sent = _mine[e.key];
+      sent == null ? e.value.clear() : e.value.fill(sent.answer);
+    }
+  }
+
   void _onLive(LiveActivity? prev, LiveActivity? next) {
+    if (prev != null && prev.isOpen && !(next?.isOpen ?? false) && !_isExam && !_busy) {
+      // A send still waiting in the outbox keeps its answer on screen: it may yet be accepted.
+      if (!(ref.read(outboxProvider)[_aid]?.pending ?? false)) {
+        setState(_showSent);
+        if (_mine.isEmpty && (prev.mine.isNotEmpty || prev.submissionRev > 0)) unawaited(_fetchMine());
+      }
+    }
     if (next == null) {
       if (prev == null) return;
       final done = _usable(ref.read(liveProvider(widget.courseId)).settled[_aid]);
@@ -906,6 +922,18 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // The key shown (or hidden) after the question closed: the live channel no longer holds it.
+    ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['activities']), (_, _) {
+      final s = ref.read(liveProvider(widget.courseId));
+      if (s.changedId['activities'] != _aid || s.activities[_aid] != null || _isExam) return;
+      if (ref.read(courseProvider(widget.courseId)).value?.studentHistoryEnabled != true) return;
+      spreadFetch(() async {
+        if (!mounted) return;
+        await _fetchRest();
+        if (mounted && _rest != null) setState(() => _settledLive = null);
+        if (mounted) await _fetchMine();
+      });
+    });
     ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
     final live = liveState.activities[_aid] ?? _settledLive;
     final rest = _rest;
@@ -1101,7 +1129,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   liveRegion: true,
                   container: true,
                   child: Text(
-                    settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
+                    settlingStatuses.contains(phase) || phase == 'closed'
+                        ? (answered ? l10n.liveEnded : l10n.liveEndedUnanswered)
+                        : actStatusLabel(l10n, phase),
                     key: const ValueKey('activity-closed'),
                     textAlign: TextAlign.center,
                   ),
