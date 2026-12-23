@@ -11282,6 +11282,12 @@ abstract class AppLocalizations {
   /// **'尚無學生傳訊息'**
   String get msgEmptyStaff;
 
+  /// No description provided for @msgEmptyWithStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無訊息'**
+  String get msgEmptyWithStudent;
+
   /// No description provided for @msgAwaiting.
   ///
   /// In zh, this message translates to:

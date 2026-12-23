@@ -6114,6 +6114,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get msgEmptyStaff => '尚無學生傳訊息';
 
   @override
+  String get msgEmptyWithStudent => '尚無訊息';
+
+  @override
   String get msgAwaiting => '待回覆';
 
   @override

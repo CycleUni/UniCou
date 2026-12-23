@@ -1983,6 +1983,7 @@
   "msgClosedBody": "You can write once your teacher turns messages on",
   "msgEmptyStudent": "Ask the teacher here. Messages are visible only to the teacher and TAs.",
   "msgEmptyStaff": "No messages from students yet",
+  "msgEmptyWithStudent": "No messages yet",
   "msgAwaiting": "Awaiting reply",
   "msgHint": "Write a message…",
   "err_discuss_errClosed": "Replies to this topic are closed",

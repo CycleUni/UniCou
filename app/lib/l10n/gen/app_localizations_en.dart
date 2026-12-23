@@ -6261,6 +6261,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get msgEmptyStaff => 'No messages from students yet';
 
   @override
+  String get msgEmptyWithStudent => 'No messages yet';
+
+  @override
   String get msgAwaiting => 'Awaiting reply';
 
   @override

@@ -3772,6 +3772,7 @@
   "msgClosedBody": "教師開啟私訊後才能傳送訊息",
   "msgEmptyStudent": "可在此向教師提問，訊息僅教師與助教可查看",
   "msgEmptyStaff": "尚無學生傳訊息",
+  "msgEmptyWithStudent": "尚無訊息",
   "msgAwaiting": "待回覆",
   "msgHint": "輸入訊息…",
   "err_discuss_errClosed": "這個主題已關閉留言",

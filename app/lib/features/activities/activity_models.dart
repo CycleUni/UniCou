@@ -45,6 +45,9 @@ class ActivityOption {
 }
 
 /// `single` / `multi` / `text` / `image` (T-QST-02～04, T-QST-08).
+/// Whether [title] says nothing [prompt] does not: the server names an untitled question after the start of its prompt.
+bool titleRepeatsPrompt(String title, String prompt) => title.trim().isNotEmpty && prompt.trim().startsWith(title.trim());
+
 class ActivityItem {
   const ActivityItem({
     this.id,

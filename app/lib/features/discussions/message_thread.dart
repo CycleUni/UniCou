@@ -97,11 +97,7 @@ class MessageThreadView extends ConsumerWidget {
                 child: t.messages.isEmpty
                     ? ListView(
                         children: [
-                          EmptyView(
-                            icon: AppIcons.messageCircle,
-                            message: staff ? l10n.msgEmptyStaff : l10n.msgEmptyStudent,
-                            hint: staff ? l10n.emptyMsgStaffHint : null,
-                          ),
+                          EmptyView(icon: AppIcons.messageCircle, message: staff ? l10n.msgEmptyWithStudent : l10n.msgEmptyStudent),
                         ],
                       )
                     : ListView(

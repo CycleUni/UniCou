@@ -61,6 +61,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a question named after the start of its own prompt is not written twice; a title of its own shows', (tester) async {
+    for (final (title, shown) in [('1+1=?', false), ('Warm-up', true)]) {
+      final api = await studentApi();
+      await open(tester, api, [
+        {...liveActivity(), 'title': title},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('answer-prompt')), findsOneWidget);
+      expect(find.text('1+1=?'), findsOneWidget, reason: title);
+      expect(find.text('Warm-up'), shown ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
     final api = await studentApi();
     await open(tester, api);

@@ -998,8 +998,11 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-              const SizedBox(height: 8),
+              // A question saved without a title is named after the start of its prompt, which stands right below.
+              if (isSet || !titleRepeatsPrompt(title, items.first.prompt)) ...[
+                Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 8),
+              ],
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 8,
