@@ -88,6 +88,8 @@
     clearInterval(tick);
     clearTimeout(wait);
     clearTimeout(slow);
+    // The app under it is ready: a tap goes through from now on.
+    el.style.pointerEvents = 'none';
     // The bar is seen full before the splash goes: it runs to the end first, and only then the fade starts.
     var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     fill.style.transition = still ? 'none' : 'width 180ms ease-out';
