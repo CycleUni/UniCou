@@ -78,7 +78,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final length = ref.watch(appConfigProvider).joinCodeLength;
-    // Teachers taking a course need no student number.
+    // Teachers and admins taking a course need no student number.
     final isStudent = _me?.role == GlobalRole.student;
     final error = _error;
     final claim = error is AppError && error.code == _claimInvitation ? error : null;

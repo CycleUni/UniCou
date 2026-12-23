@@ -938,9 +938,9 @@ export async function joinByCode(
   code: string,
   input: { studentNo?: string | undefined; appHeader?: string | undefined } = {},
 ): Promise<{ course_id: string; already_member: boolean }> {
-  // Students and teachers may join as students (a teacher can also take someone else's course);
-  // global ta accounts may not use the student side (C-AUTH-03), and admins are not students either.
-  if (user.role !== 'student' && user.role !== 'teacher') throw new AppError('courses.errNotStudentAccount');
+  // Everyone but a global ta account may join as a student (C-AUTH-03): a teacher or an admin can take someone else's
+  // course. In it they are a student like any other; the global role gives nothing there.
+  if (user.role === 'ta') throw new AppError('courses.errNotStudentAccount');
   const guard = outcomeGuard(env, 'join-code-fail', POLICY.JOIN_CODE_FAIL_LIMIT, user.id);
   await guard.check();
 
@@ -970,7 +970,7 @@ export async function joinByCode(
     .limit(1);
   assertCap('joined_courses', profile?.joined ?? 0, 1);
   const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
-  // A teacher taking a course need not have a student number.
+  // A teacher or an admin taking a course need not have a student number.
   if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
     throw new AppError('common.errValidation', { extra: { fields: { student_no: 'courses.validation.studentNoRequired' } } });
   if (studentNo !== null) {

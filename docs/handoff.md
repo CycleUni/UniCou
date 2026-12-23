@@ -15,7 +15,7 @@
   - MCP server（PR 73）的程式。合併只部署 `unicou`；`unicou-mcp` 還沒部署，見下面「MCP server」。
   - `CLAUDE.md`。
 - PR 70（`postgres` 3→4）單獨留著：本機測試通過，但這個驅動程式在真的 Hyperdrive 上的行為本機驗不到。
-- 分支 `feat/scan-button`：首頁鈴鐺旁的掃碼按鈕，自動判斷點名、加入課程、好友（§22.81）。真手機與 iOS Safari 的相機還沒試。
+- 分支 `feat/scan-button`（PR 78）：管理員也能用加課碼以學生身分加入課程（§6.6）；首頁鈴鐺旁的掃碼按鈕，自動判斷點名、加入課程、好友（§22.81）。真手機與 iOS Safari 的相機還沒試。
 - CycleUni 首頁（PR 28）已合併上線；UniCou-About 的舊示範 App 已移除、刪除帳號說明頁已加入（PR 7、PR 1 已合併）。
 - UniCou-About PR 9（MCP 說明）要等 `mcp.unicou.app` 上線才能合併。
 - UniAuth PR 30 收了其餘 PR 與相依套件更新；PR 7（信件樣式）和 `main` 的現行版本重複，未收。

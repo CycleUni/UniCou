@@ -99,8 +99,16 @@ const SSO_SETTINGS = {
 const courseCreator = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 'allow' } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const ownerOnly = { ...staff, ta: 403 } as const;
-/** Student-side join: students and teachers (a teacher may take another teacher's course); never global ta / admin. */
-const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Student-side join: everyone but a global ta (a teacher or an admin may take someone else's course). */
+const studentAccount = {
+  anon: 401,
+  user: 'allow',
+  cstudent: 'allow',
+  ta: 403,
+  owner: 'allow',
+  otherOwner: 'allow',
+  admin: 'allow',
+} as const;
 /** Older apps' switch to teacher (SDD §22.33): students must apply (409), teachers are a no-op, global ta / admin refused. */
 const becomeTeacher = { anon: 401, user: 409, cstudent: 409, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 /** Teacher application: students apply (`user` already has a pending one), teachers 409, global ta / admin refused. */

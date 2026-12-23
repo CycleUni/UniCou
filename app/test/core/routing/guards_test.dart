@@ -68,7 +68,7 @@ void main() {
     expect(go(ta, '/courses/join'), '/courses');
     expect(go(student, '/courses/join'), isNull);
     expect(go(const SignedIn(userId: 'k', role: GlobalRole.teacher, displayName: 'K'), '/courses/join'), isNull);
-    expect(go(const SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A'), '/courses/join'), '/courses');
+    expect(go(const SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A'), '/courses/join'), isNull);
   });
 
   test('profile links /@username are open signed in and out, and survive the cold start and sign-in', () {

@@ -428,7 +428,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `student` | Google／Apple 登入建立，或教師匯入／加入後以 Google／Apple 認領邀請（T-ROS-02，6.7） | 學生端功能 |
 | `ta` | 教師以 email 邀請不存在的帳號時建立（T-AUTH-02，D-11：email 登入，不造 `ta_` 帳號） | 不可開課、不可使用學生端；只能在被指派的課程擔任 `ta` |
 | `teacher` | 學生提出教師申請（首次登入勾「我是教師」或在設定中申請）並經該校 school admin／平台 admin 核准；或可信來源直接成為教師：學校帳號登入帶教師身分、校方選課名單列為授課教師、admin 改角色（T-AUTH-01，A-07，22.33） | 可開課；可在他人課程擔任 `ta`；可用加課碼以學生身分加入他人課程 |
-| `admin` | 只能由 seed／既有 admin 授予 | 平台維運：審核教師申請、停權、查稽核；**不自動擁有課程權限** |
+| `admin` | 只能由 seed／既有 admin 授予 | 平台維運：審核教師申請、停權、查稽核；**不自動擁有課程權限**；可用加課碼以學生身分加入課程，在該課只有學生權限 |
 
 **課程內角色**（`course_members.course_role`）：`owner`、`ta`、`student`。
 
@@ -1052,7 +1052,7 @@ erDiagram
 | POST | `/courses/{cid}/unarchive` | O | 60/min | 天然冪等 | 取消封存（22.11），回課程物件 |
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
 | DELETE | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（停用） |
-| POST | `/courses/join` | auth（student） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
+| POST | `/courses/join` | auth（全域 `ta` 除外） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
@@ -3836,7 +3836,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 帳號合併（UniAuth `account.merged` 事件） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（admin 不動；稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
 | 刪除學校 | — | 該校申請的 `school_id` 改 NULL，改由平台 admin 審 |
 
-老師以加課碼加入他人課程的行為不變。
+老師以加課碼加入他人課程的行為不變。2026-12-23 起平台與學校管理員也可以，身分同樣是學生；只有全域 `ta` 帳號不行。
 
 **資料保存**（2026-12-09 使用者決定：無用紀錄只保存半年）
 
