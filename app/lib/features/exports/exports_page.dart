@@ -9,6 +9,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -21,21 +22,13 @@ import 'export_layout_dialog.dart';
 import 'export_models.dart';
 import 'exports_repository.dart';
 
-/// How often the history is re-read while a job is queued or running (SDD §15: the client polls).
-const exportPollInterval = Duration(seconds: 3);
+/// The server tells the requester when a job finishes or fails (`course.changed` scope `exports`, docs/02-SDD.md 9.4.6), so nothing
+/// polls any more. This is the one slow safety read while a job is pending, for a hint that was lost (a reconnect, a recycled object).
+const exportSafetyPoll = Duration(seconds: 60);
 
-/// Waits between the reads while an export is being made: small ones are ready in seconds, big ones take minutes. After
-/// [exportMaxPolls] (about ten minutes) the page stops and shows a button.
-const exportPollDelays = [
-  exportPollInterval,
-  exportPollInterval,
-  Duration(seconds: 5),
-  Duration(seconds: 5),
-  Duration(seconds: 10),
-  Duration(seconds: 15),
-  Duration(seconds: 30),
-];
-const exportMaxPolls = 24;
+/// After [exportMaxPolls] of them (about ten minutes) the page stops and shows a button.
+const exportPollDelays = [exportSafetyPoll];
+const exportMaxPolls = 10;
 
 /// Days a finished export stays downloadable (POLICY.EXPORT_RETENTION_DAYS).
 const exportRetentionDays = 7;
@@ -57,7 +50,7 @@ String exportStatusLabel(AppLocalizations l10n, String status) => switch (status
   _ => status,
 };
 
-/// T-GRD-05/06: request an export (kind × csv/xlsx), then poll the download history until it is ready and
+/// T-GRD-05/06: request an export (kind × csv/xlsx), then wait for the server's hint (one slow safety read) until it is ready and
 /// download it (a browser download on Web, a save dialog on native — the shared [fileSaverProvider]).
 class ExportsPage extends ConsumerStatefulWidget {
   const ExportsPage({super.key, required this.courseId});
@@ -240,6 +233,10 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   @override
   Widget build(BuildContext context) {
+    // My job finished or failed: re-read the history once (only while one is pending; the hint comes to the requester only).
+    listenCourseChanged(ref, widget.courseId, 'exports', () {
+      if (_anyPending) _refreshStatuses();
+    }, active: () => mounted);
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return UPage(

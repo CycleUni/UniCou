@@ -188,6 +188,15 @@ export class UserLive extends DurableObject<Env> {
     this.broadcast([this.frame('notification.read', { id, all: id === null }, t)], t);
   }
 
+  /**
+   * Called by the friends service when a request to this user was made, accepted or withdrawn: one `friends.changed` frame (no
+   * data) so an open App re-reads its friends list once. A no-op when no socket is open (the common case), no storage.
+   */
+  friendsChanged(): void {
+    const t = clockNow();
+    this.broadcast([this.frame('friends.changed', {}, t)], t);
+  }
+
   /** Connections are re-authorized periodically (a banned user's socket must not live forever). */
   private expired(ws: WebSocket, t: number): boolean {
     // A bad attachment is already logged and closed by readAttachment; only a valid but stale one closes here.

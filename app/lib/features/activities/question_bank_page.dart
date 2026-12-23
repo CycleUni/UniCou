@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_announce.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -189,6 +191,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final settlements = ref.watch(liveProvider(widget.courseId).select((s) => s.settlements));
     final settled = ref.watch(liveProvider(widget.courseId).select((s) => s.settled));
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
+    // Another teacher added, edited or deleted a question or a folder (docs/02-SDD.md 9.4.6): the list and the folders are read once.
+    listenCourseChanged(ref, widget.courseId, 'activities', () {
+      ref.invalidate(foldersProvider(widget.courseId));
+      _list.reload();
+      announceListUpdated(context);
+    }, active: () => mounted);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.

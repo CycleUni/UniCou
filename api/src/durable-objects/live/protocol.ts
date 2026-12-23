@@ -161,6 +161,10 @@ export const COURSE_CHANGED_SCOPES = [
   'activities',
   'exports',
   'settings',
+  // Batch D: slides, alerts and early warning, the stats tab.
+  'slides',
+  'alerts',
+  'stats',
 ] as const;
 export type CourseChangedScope = (typeof COURSE_CHANGED_SCOPES)[number];
 

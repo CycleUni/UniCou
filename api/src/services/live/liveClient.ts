@@ -2,6 +2,7 @@
 import type { Env } from '../../env';
 import type { CourseLive } from '../../durable-objects/live/CourseLive';
 import { liveObjectName } from '../../durable-objects/live/CourseLive';
+import { userLiveName } from '../../durable-objects/live/UserLive';
 import type { HomeHintSpec } from '../../durable-objects/live/homeHints';
 import type { ContentTarget, ContentType, CourseChangedScope, RpcResult } from '../../durable-objects/live/protocol';
 import { POLICY } from '../../lib/policy';
@@ -220,5 +221,17 @@ export async function doneUnitIds(env: Env, courseId: string, userId: string, un
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'live.done_query_failed', course_id: courseId, err: String(e) }));
     return new Set();
+  }
+}
+
+/**
+ * Tell one person's Home socket that their friends list changed (a request arrived, was accepted or withdrawn; SDD 9.4.6): one
+ * UserLive request, nothing when no Home is open. Best effort, never fails the write.
+ */
+export async function notifyFriendsChanged(env: Env, userId: string): Promise<void> {
+  try {
+    await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).friendsChanged();
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'live.friends_notify_failed', err: String(e) }));
   }
 }

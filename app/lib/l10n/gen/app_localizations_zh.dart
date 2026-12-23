@@ -4690,6 +4690,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingsSaved => '已儲存上課時間';
 
   @override
+  String get meetingsStale => '上課時間已被他人更新。直接儲存會蓋掉對方的修改。';
+
+  @override
+  String get meetingsStaleReload => '載入最新並放棄我的修改';
+
+  @override
+  String get liveListUpdated => '清單已更新';
+
+  @override
   String get meetingWeekday => '星期';
 
   @override
