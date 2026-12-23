@@ -558,7 +558,7 @@
   "actOption": "Option {letter}",
   "actAddOption": "Add option",
   "actMarkCorrect": "Mark as correct",
-  "actOptionsSingleHint": "Select the circle to mark the correct answer (optional)",
+  "actOptionsSingleHint": "Tick the box to mark the correct answer (optional)",
   "actOptionsMultiHint": "Tick every correct answer (optional)",
   "actAnonymous": "Anonymous answers",
   "actAnonymousHint": "Staff cannot see who answered; this cannot be turned off after the question opens",

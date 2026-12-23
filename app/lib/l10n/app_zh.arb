@@ -767,7 +767,7 @@
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
   "actMarkCorrect": "設為正確答案",
-  "actOptionsSingleHint": "點選圓圈標記正確答案（可不設正確答案）",
+  "actOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）",
   "actOptionsMultiHint": "勾選所有正確答案（可不設正確答案）",
   "actAnonymous": "匿名作答",
   "actAnonymousHint": "教師與助教看不到作答者；開放作答後不能改回記名",
