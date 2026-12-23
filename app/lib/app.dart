@@ -8,13 +8,16 @@ import 'core/l10n/locale_sync.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/page_ground.dart';
 import 'core/theme/theme_mode.dart';
+import 'core/update/app_updates.dart';
 import 'features/auth/teacher_application.dart';
 import 'features/notice/site_notice.dart';
 import 'features/outbox/outbox.dart';
 import 'features/timetable/class_reminders.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'shared/ui/ui.dart';
+import 'shared/widgets/update_views.dart';
 
 /// Root widget: router, themes, zh_TW / en localisation (user choice or device language).
 class UniCouApp extends ConsumerWidget {
@@ -34,6 +37,8 @@ class UniCouApp extends ConsumerWidget {
     ref.watch(teacherApplicationSyncProvider);
     // SDD §22.47: hand-ins, answers and check-ins still owed to the server are resent from anywhere in the app.
     ref.listen(outboxProvider, (_, _) {});
+    // SDD §22.79: Google Play's in-app updates, and the page to come back to after one.
+    ref.listen(appUpdatesProvider, (_, _) {});
     // Web analytics (GA4 / Clarity, like UniBooks): page views and the signed-in user.
     ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(
@@ -47,7 +52,7 @@ class UniCouApp extends ConsumerWidget {
       // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
       // above the Navigator's Overlay, so provide one here whose OverlayEntry reads the latest child
       // through an InheritedWidget instead of closing over `initialEntries` on first mount.
-      builder: (context, child) => _RootSelectionOverlay(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       // D54: follow the system unless the user pinned light / dark on this device.
@@ -84,7 +89,9 @@ class _RootSelectionOverlay extends StatefulWidget {
 
 class _RootSelectionOverlayState extends State<_RootSelectionOverlay> {
   late final OverlayEntry _entry = OverlayEntry(
-    builder: (context) => SelectionArea(child: SiteNoticeFrame(child: _RootSelectionScope.of(context))),
+    builder: (context) => SelectionArea(
+      child: SiteNoticeFrame(child: UpdateRequiredGate(child: _RootSelectionScope.of(context))),
+    ),
   );
 
   @override

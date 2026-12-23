@@ -17,7 +17,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/site"
 
 (cd "$ROOT/app" && tool/build_web.sh --mode root --env "$ENV")
-[[ "${SKIP_DEMO:-}" == 1 ]] || (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/)
+if [[ "${SKIP_DEMO:-}" != 1 ]]; then
+  # The demo's policy names its origin (a path needs one): the deployed site's, or `wrangler dev`'s.
+  if [[ "$ENV" == production ]]; then
+    ORIGINS=(--origin "$(sed -n 's/^ *"SITE_ORIGIN": *"\([^"]*\)".*/\1/p' "$ROOT/api/wrangler.jsonc")")
+  else
+    ORIGINS=(--origin http://localhost:8787 --origin http://127.0.0.1:8787)
+  fi
+  (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/ && dart run tool/gen_headers.dart --demo --out build/demo_headers "${ORIGINS[@]}")
+fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
 
@@ -62,13 +70,8 @@ cp "$ZXING/dist/reader/zxing_reader.wasm" "$ZXING/LICENSE" "$OUT/zxing/"
   HASHES="$(cd "$ROOT/admin" && node scripts/csp-script-hashes.mjs)"
   sed -n '/^\/admin\/\*/,$p' "$ROOT/admin/edge/_headers" | tail -n +2 | sed "s|__INLINE_SCRIPT_HASHES__|$HASHES|"
   echo
-  # The demo (no API, nothing but its own files) may be framed by the help centre (unicou.app/about, same origin) and
-  # is never indexed. HSTS, COOP, nosniff, Referrer-Policy and Permissions-Policy stay as the App's.
-  echo '/demo/*'
-  echo '  ! Content-Security-Policy'
-  echo '  ! X-Frame-Options'
-  echo "  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'self'; frame-ancestors 'self'"
-  echo '  X-Robots-Tag: noindex, nofollow'
+  # The demo may load its own files only (app/tool/gen_headers.dart, SDD §22.79).
+  [[ "${SKIP_DEMO:-}" == 1 ]] || cat "$ROOT/app/build/demo_headers"
 } > "$OUT/_headers"
 
 echo "built site for $ENV into $OUT"

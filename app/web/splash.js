@@ -4,6 +4,8 @@
   // The app's saved language (shared_preferences on web: localStorage 'flutter.uc_language' = "system" | "zhTw" | "en",
   // JSON-encoded) wins over the browser language, so the splash matches the screen that follows.
   var zhUi = (function () {
+    // The demo (/demo/) goes by its own address and is Chinese without one; the App's saved language is not its.
+    if (/\/demo\/$/.test(new URL(document.baseURI).pathname)) return !/[?&]lang=en\b/.test(location.search);
     var pref = '';
     try {
       pref = JSON.parse(localStorage.getItem('flutter.uc_language') || '""');

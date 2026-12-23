@@ -12,6 +12,7 @@ import '../auth/session.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../routing/router.dart';
+import '../routing/routes.dart';
 import '../storage/local_store.dart';
 import '../time/clock.dart';
 import 'push_messaging.dart';
@@ -34,19 +35,19 @@ final pushServiceProvider = Provider<PushService>((ref) {
   return s;
 });
 
-/// The in-app route of a push, or null when it is not one the app should open. Only course pages
+/// The in-app route of a push, or null when it names none (or something that is not a path). A page this version does
+/// not know opens the "please update" page ([Routes.updateNeeded], SDD §22.79). Known are Only course pages
 /// (`/courses/…`), the review page (`/study`, SDD §22.52), the notification center
 /// (`/notifications`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
 /// another host or a path escaping it.
 String? pushRoute(PushMessage m) {
   final r = m.route;
-  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications')) {
-    return null;
-  }
+  if (r == null || !r.startsWith('/') || r == '/') return null;
   if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
-  return r;
+  final known = r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications';
+  return known ? r : Routes.updateNeeded;
 }
 
 final _inClassRoute = RegExp(r'^/courses/[^/]+/(exam/[^/]+|live(/.*)?|attendance/check-in)/?$');

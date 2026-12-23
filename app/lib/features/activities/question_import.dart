@@ -184,7 +184,9 @@ class QuestionImportRepository {
     final name = lang == 'en' ? 'question-import-template-en.$format' : 'question-import-template.$format';
     final origin = _api.dio.options.baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
     try {
-      final res = await Dio().get<List<int>>('$origin/templates/$name', options: Options(responseType: ResponseType.bytes));
+      // The API client's transport without its headers.
+      final plain = Dio()..httpClientAdapter = _api.dio.httpClientAdapter;
+      final res = await plain.get<List<int>>('$origin/templates/$name', options: Options(responseType: ResponseType.bytes));
       final bytes = res.data;
       // A single-page-app fallback answers 200 with index.html for a missing file: only the real file is used.
       if (bytes != null && bytes.isNotEmpty && _looksLikeTemplate(bytes, format)) return Uint8List.fromList(bytes);

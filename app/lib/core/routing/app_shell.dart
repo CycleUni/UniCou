@@ -7,6 +7,7 @@ import '../../features/home/home_live.dart';
 import '../../features/home/home_repository.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/page.dart' show UHeadEnd;
+import '../../shared/widgets/update_views.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../layout/adaptive_scaffold.dart';
 import '../theme/app_icons.dart';
@@ -50,22 +51,24 @@ class AppShell extends ConsumerWidget {
     final requests = ref.watch(friendRequestsSeenProvider) ?? ref.watch(homeProvider.select((s) => s.value?.friendRequests ?? 0));
     // The notification center is not a shell branch and has no sidebar entry: the home header's
     // right-aligned bell (with its unread dot) is the only entry, on phone and desktop alike.
-    return AdaptiveScaffold(
-      key: const ValueKey('app-shell'),
-      selectedIndex: shell.currentIndex,
-      // Re-selecting the current destination returns to its first page.
-      onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-      destinations: [
-        for (final d in topDestinations)
-          AdaptiveDestination(
-            icon: d.icon,
-            selectedIcon: d.selectedIcon,
-            label: d.label(l10n),
-            badge: d.path == Routes.timetable ? requests : null,
-          ),
-      ],
-      // The account button of every top-level page, on every window size.
-      body: UHeadEnd(end: const AccountButton(), child: shell),
+    return UpdateReadyBar(
+      child: AdaptiveScaffold(
+        key: const ValueKey('app-shell'),
+        selectedIndex: shell.currentIndex,
+        // Re-selecting the current destination returns to its first page.
+        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        destinations: [
+          for (final d in topDestinations)
+            AdaptiveDestination(
+              icon: d.icon,
+              selectedIcon: d.selectedIcon,
+              label: d.label(l10n),
+              badge: d.path == Routes.timetable ? requests : null,
+            ),
+        ],
+        // The account button of every top-level page, on every window size.
+        body: UHeadEnd(end: const AccountButton(), child: shell),
+      ),
     );
   }
 }

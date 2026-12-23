@@ -211,7 +211,8 @@ flowchart LR
 | `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在本機 `.dev.vars`；production 強制關閉，啟動時檢查） |
 | `TURNSTILE_SITE_KEY` | var | 前端由 `/api/v1/config` 取得；Turnstile widget 的 hostname 白名單需含 workers.dev 與正式網域 |
 | `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
-| `MIN_APP_VERSION` | var | 原生 App 低於此版本即提示更新（`/api/v1/config`） |
+| `MIN_APP_VERSION` | var | App 低於此版本時，啟動先提示更新（`/api/v1/config`，22.79） |
+| `APP_STORE_URL` | var（只有 Flutter 建置讀取） | iOS 更新按鈕開啟的 App Store 頁；空字串＝沒有按鈕（22.79） |
 | `EXAM_MIN_APP_VERSION` | var | 考卷（開啟監控、有抽題組或學生有個別時段）要求的最低 App 版本，比對 `X-UniCou-App` 標頭，低於回 426 `exam.errAppUpdateRequired`；空字串＝不檢查（預設）；`/api/v1/config` 回 `exam_min_app_version`（22.32.5） |
 | `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
 | `TURNSTILE_SECRET` | secret | siteverify |
@@ -3684,7 +3685,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **學生端**：倒數以 `my_ends_at` 為準並顯示「含延長 N 分鐘」（不限時的考卷顯示可在教師結束後繼續作答的分鐘數）；補考中顯示「補考時段」標籤；補考尚未開始時顯示開始時間的卡片，時間到自動重讀；沒有有效時段時顯示「作答時間已結束」（不是錯誤）。只顯示伺服器給的題目，題數顯示每人題數。草稿另存當時的題目 id，還原時只取回目前試卷上、且草稿當時也在試卷上的題目。
 - **即時事件**：`exam.window` 存成每份考卷的序號（教職員頁面據此重讀）；學生自己的一份另更新 `my_ends_at` 與狀態，狀態變成已結束時切到「作答時間已結束」。`activity.updated` 帶的 `my_window`／`my_ends_at`／`ended_reason` 也會套用。
 - **作答監控**：監控頁的重讀改為 1 秒延遲、最長 3 秒、一次只發一個請求（期間有新事件就再讀一次），`monitor.away` 與 `exam.window` 也觸發。手機 App 的 `inactive`（下拉通知、來電橫幅）不算離開，只有 `paused`／`hidden`／`detached` 才算；Web 的視窗失焦仍算。
-- **App 版本**：每個請求（含 Web）帶 `X-UniCou-App: <web|ios|android|macos|windows|linux>/<版本>+<build>`，版本取自套件資訊。426 `exam.errAppUpdateRequired` 時顯示更新對話框（含最低版本）：Web 重新載入，iOS／Android 開啟商店頁。商店網址以 build 參數 `APP_STORE_URL`／`PLAY_STORE_URL` 設定，未設定時只請使用者更新。從活動頁開卷遇到 426 時改由考卷畫面顯示更新卡片。`/config` 的 `exam_min_app_version` 已讀入設定。
+- **App 版本**：每個請求（含 Web）帶 `X-UniCou-App: <web|ios|android|macos|windows|linux>/<版本>+<build>`，版本取自套件資訊。426 `exam.errAppUpdateRequired` 時顯示更新對話框（含最低版本）：Web 重新載入，iOS／Android 開啟商店頁。商店網址：Google Play 由應用程式 id 得出，App Store 用 `APP_STORE_URL`（22.79），未設定時只請使用者更新。從活動頁開卷遇到 426 時改由考卷畫面顯示更新卡片。`/config` 的 `exam_min_app_version` 已讀入設定。
 - **通知設定**：新增「我的考卷補考開始」（`exam_makeup`）開關。
 - **與設計不同之處**：
   1. 補考時段的開始以日期加時間、結束以長度（分鐘）輸入，而不是兩個時間點；長度上限 3 小時與 API 相同。
@@ -5432,3 +5433,26 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **解碼器**：瀏覽器有 `BarcodeDetector` 就用它，否則載入同源的 `/zxing/`（`zxing-wasm` 3.1.6，由 `scripts/build-site.sh` 從 `api/node_modules` 複製，需要時才下載）。套件預設的 CDN 會被 CSP 擋下，CSP 沒有放寬。`flutter run` 沒有 `/zxing/`。套件指定 3.1.8，升級時兩者一起確認。
 
 **測試**：App `test/core/network/retry_policy_test.dart`、`test/features/attendance/check_in_camera_test.dart`、`console_test.dart`、`test/features/timetable/calendar_feed_test.dart`，以及待送匣、草稿、匯出、統計與 `live_socket` 的測試。
+
+### 22.79 網頁外框顏色、App 更新、示範站（不需 migration）
+
+**外框顏色**：瀏覽器與 PWA 的狀態列、導覽列與捲動超出的區域，只有啟動畫面是藍色。`PageGround`（`MaterialApp` 之下）在 Flutter 第一次畫面後，把 `html`、`body` 背景與第一個 `theme-color` 改成目前外觀的紙張色，系統深淺色或使用者固定的外觀改變時跟著改。Flutter 引擎自己會另外加一個 `theme-color`（主色），瀏覽器取第一個，所以不受影響。`manifest.json` 的顏色只用在安裝後的啟動畫面，維持不變。後台的 `theme-color` 改為深淺各一個紙張色。
+
+**App 更新**
+
+- 更新後回到原本的畫面：Google Play 與 App Store 都沒有這個功能（Play 文件：安裝後 App 從主畫面重新開始）。由 App 自己做：iOS、Android 在換頁時把目前路徑（只有路徑與 `tab`，不含其他參數）存在裝置的 session 範圍，登出就清除。下次啟動時，**版本不同**而且在 30 分鐘內才開回那一頁，只用一次；一般冷啟動照常到首頁。連結與通知優先；頁面權限照原本的規則重新檢查。不還原：考試、即時分頁與底下所有頁面、簽到、投影簽到碼、加入課程、登入、SEB 頁面、個人連結。網頁重新載入本來就會停在原網址。
+- Android 用 Google 的 `com.google.android.play:app-update` 2.1.0（最低 API 14），以一個小的 method channel（`PlayUpdates.kt`）呼叫。沒有用第三方套件 `in_app_update`：只需要四個呼叫，少一個要跟著 Flutter 與 Gradle 升級的相依套件。
+- 每次啟動最多問 Play 一次，而且要在首頁、課程、題目、課表其中一頁、沒有未送出的作答時。有新版時由 Play 的對話框詢問，背景下載；完成後在這四頁上方顯示「新版本已下載完成／重新啟動」。課程頁、考試、簽到與對話框都蓋在它上面，不會被打斷。拒絕後同一版本七天內不再問，更新的版本隔天才問。不輪詢，不呼叫自己的伺服器。
+- `MIN_APP_VERSION`（`GET /config`，啟動時本來就會讀）高於目前版本時，開啟 App 先看到「這個版本已停止支援」：Android 執行 Play 的全螢幕更新（不行就開商店頁），iOS 開 App Store（`APP_STORE_URL`，有上架編號後填入 `wrangler.jsonc`），網頁重新載入。可以「先繼續使用」，以免有人在上課或考試前被擋住；伺服器真正拒絕的仍回 426。
+- 這個版本不認得的頁面（連結、通知）顯示「請更新 UniCou」與更新、回首頁按鈕；不認得的活動種類顯示同樣的說明與按鈕，教師端不會用題目編輯器開啟；不認得的題型維持 22.53.4 的說明。
+
+**示範站（`/demo/`）**：真的 App（`lib/main_demo.dart`）接上頁面裡的假資料，教師與學生（`?as=student`）兩種身分、中英文（`?lang=zh|en`）都能走完每一頁。
+
+- 資料：`demo_fixtures.dart` 是錄下的一門課（英文對照在 `demo_english.dart`），其餘由 `DemoWorld` 產生；點名、即時題、批改由 `DemoBackend` 演出。學期跟著日曆，課程有學期制、自訂日期、無期限、學校名單、下學期與封存各一。題目集、公告、討論、好友、課表等在記憶體裡可以修改，重新整理就還原。
+- 做不到的動作（上傳、建立課程、寄出邀請……）列在 `DemoWorld.refused`，回 403 `client.errDemoReadOnly`；沒準備的讀取回 404 `client.errDemoNoData`。兩者只在用戶端，伺服器沒有這兩個代碼。App 新增端點時 `test/demo/demo_endpoints_test.dart` 會失敗，要在兩張表擇一加入。登出留在示範站，不會到登入頁。
+- 不連外：沒有 API、WebSocket、分析、推播與 service worker；設定存在記憶體，不碰正式 App 的 localStorage。文件一律開新分頁，匯入範本複製到 `/demo/templates/`。CSP 的來源寫成 `<SITE_ORIGIN>/demo/`（本機為 `wrangler dev` 的兩個位址），連同站的 `/api` 也連不到；網站換網域時要一起改 `SITE_ORIGIN`，否則示範站會是空白。只有同源的說明中心可以用 iframe 放它，`noindex`。
+- 快取同 App：檔名沒有雜湊，進入點每次重新驗證，`canvaskit`、`assets`、`icons` 保存七天。`run_worker_first` 只有 `/api/*`，所以示範站不執行 Worker。
+- 粗體字型子集缺「饋」等字時，引擎會向 `fonts.gstatic.com` 要字型，被 CSP 擋下後字就不見（正式 App 也是）。Regular 檔另外登記成 `NotoSansTC Full` 放在備援字型最後，不多下載。
+- 檢查：`test/demo/`（禁止真的連線，走完 `pages.json` 每一頁）；建置後 `node app/tool/check_demo.mjs` 用 Chrome 走同一份清單，有任何 `/demo/` 以外的請求、CSP 違規或主控台錯誤就失敗。
+
+**測試**：`test/core/theme/page_ground_test.dart`、`test/core/update/`、`test/core/push/push_service_test.dart`、`test/features/live/hotspot_test.dart`。Play 的對話框、背景下載與重新啟動只能用 Play 安裝的版本驗證（內部測試軌道放兩個版本）。

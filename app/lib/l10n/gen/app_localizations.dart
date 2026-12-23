@@ -344,6 +344,18 @@ abstract class AppLocalizations {
   /// **'發生未知錯誤，請稍後再試'**
   String get err_client_errUnknown;
 
+  /// No description provided for @err_client_errDemoReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。'**
+  String get err_client_errDemoReadOnly;
+
+  /// No description provided for @err_client_errDemoNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'示範模式沒有準備這項資料。登入 UniCou 後即可使用。'**
+  String get err_client_errDemoNoData;
+
   /// No description provided for @err_common_errConflict.
   ///
   /// In zh, this message translates to:
@@ -12733,6 +12745,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'如何更新'**
   String get appUpdateShow;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新'**
+  String get updateNow;
+
+  /// No description provided for @updateNeededTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'請更新 UniCou'**
+  String get updateNeededTitle;
+
+  /// No description provided for @updateNeededMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的版本還不支援這個頁面，請更新 UniCou。'**
+  String get updateNeededMessage;
+
+  /// No description provided for @updateNeededWebMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的版本還不支援這個頁面，請重新整理。'**
+  String get updateNeededWebMessage;
+
+  /// No description provided for @updateNeededHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新後仍看到這個畫面，表示連結可能有誤。'**
+  String get updateNeededHint;
+
+  /// No description provided for @updateGoHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'回首頁'**
+  String get updateGoHome;
+
+  /// No description provided for @updateRequiredMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個版本已停止支援，請更新 UniCou。'**
+  String get updateRequiredMessage;
+
+  /// No description provided for @updateRequiredWebMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個版本已停止支援，請重新整理。'**
+  String get updateRequiredWebMessage;
+
+  /// No description provided for @updateContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'先繼續使用'**
+  String get updateContinue;
+
+  /// No description provided for @updateReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'新版本已下載完成'**
+  String get updateReady;
+
+  /// No description provided for @updateRestart.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新啟動'**
+  String get updateRestart;
+
+  /// No description provided for @actKindNeedsUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。'**
+  String get actKindNeedsUpdate;
 
   /// No description provided for @examMakeupTag.
   ///

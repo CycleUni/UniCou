@@ -55,10 +55,13 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>UniCou</title>
+  <!-- The launch screen's blue; the App's paper colour once it draws (lib/core/theme/page_ground.dart). Keep this the
+       first theme-color tag: the engine adds a second one, and browsers use the first. -->
   <meta name="theme-color" content="#264A7A">
   <link rel="manifest" href="manifest.json">
   <style>
-    /* Launch overlay: brand blue regardless of light/dark. Removed after Flutter's first frame (script below). */
+    /* Launch overlay: brand blue regardless of light/dark. Removed after Flutter's first frame (script below); the page
+       behind it then takes the App's paper colour (lib/core/theme/page_ground.dart). */
     html, body { margin: 0; background: #264A7A; }
     #splash {
       position: fixed; inset: 0; z-index: 2147483647;

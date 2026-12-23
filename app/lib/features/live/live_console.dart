@@ -43,6 +43,7 @@ import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
 import '../question_types/ordering_results.dart';
+import '../question_types/update_needed.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
@@ -1011,6 +1012,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         children: [
           ...widget.scrollHeader,
           SizedBox(height: 320, child: body),
+        ],
+      );
+    }
+    if (a.isUnsupported) {
+      return ListView(
+        children: [
+          ...widget.scrollHeader,
+          const Padding(padding: EdgeInsets.all(16), child: UpdateNeeded.activity()),
         ],
       );
     }

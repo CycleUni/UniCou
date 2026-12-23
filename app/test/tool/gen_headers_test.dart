@@ -74,4 +74,17 @@ void main() {
     // File names carry no content hash, so immutable (or a year-long max-age) would pin stale content.
     expect(h, isNot(contains('immutable')));
   });
+
+  test('the demo loads its own folder only, is not indexed, and keeps nothing for a year', () {
+    final h = demoHeadersFor(['https://unicou.app']);
+    final policy = h.split('\n').singleWhere((l) => l.startsWith('  Content-Security-Policy:'));
+    final sources = RegExp(r'https?://[^\s;]+|wss?:[^\s;]*').allMatches(policy).map((m) => m[0]).toSet();
+    expect(sources, {'https://unicou.app/demo/'});
+    for (final d in policy.split(':').skip(1).join(':').split(';')) {
+      if (d.contains("'self'")) expect(d.trim(), anyOf(startsWith('base-uri'), startsWith('frame-ancestors')));
+    }
+    expect(h, contains('X-Robots-Tag: noindex'));
+    expect(h, contains('/demo/main.dart.wasm\n  Cache-Control: no-cache'));
+    expect(h, isNot(contains('immutable')));
+  });
 }

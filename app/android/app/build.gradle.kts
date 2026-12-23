@@ -87,6 +87,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Google Play in-app updates (PlayUpdates.kt).
+    implementation("com.google.android.play:app-update:2.1.0")
 }
 
 // Push (C-FBK-01, docs/runbook-push.md): the Google Services plugin turns android/app/google-services.json into the

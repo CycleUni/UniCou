@@ -136,6 +136,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_client_errUnknown => 'An unknown error occurred. Please try again later.';
 
   @override
+  String get err_client_errDemoReadOnly => 'This does not work in the demo, and nothing is saved. Sign in to UniCou to use it.';
+
+  @override
+  String get err_client_errDemoNoData => 'The demo has no data for this. Sign in to UniCou to use it.';
+
+  @override
   String get err_common_errConflict => 'This data was changed by someone else. Please reload.';
 
   @override
@@ -7063,6 +7069,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateShow => 'How to update';
+
+  @override
+  String get updateNow => 'Update';
+
+  @override
+  String get updateNeededTitle => 'Please update UniCou';
+
+  @override
+  String get updateNeededMessage => 'This version cannot show this page yet. Please update UniCou.';
+
+  @override
+  String get updateNeededWebMessage => 'This version cannot show this page yet. Please reload.';
+
+  @override
+  String get updateNeededHint => 'If you still see this after updating, the link may be wrong.';
+
+  @override
+  String get updateGoHome => 'Go to Home';
+
+  @override
+  String get updateRequiredMessage => 'This version is no longer supported. Please update UniCou.';
+
+  @override
+  String get updateRequiredWebMessage => 'This version is no longer supported. Please reload.';
+
+  @override
+  String get updateContinue => 'Continue for now';
+
+  @override
+  String get updateReady => 'A new version is ready';
+
+  @override
+  String get updateRestart => 'Restart';
+
+  @override
+  String get actKindNeedsUpdate => 'This is a new kind of activity. Update the app (or reload the web page) to open it.';
 
   @override
   String get examMakeupTag => 'Make-up';

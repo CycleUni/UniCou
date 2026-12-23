@@ -10,6 +10,7 @@
 // and the help centre (ABOUT_BASE; a local build falls back to Env's default), whose pages the App shows in an iframe.
 //
 //   dart run tool/gen_headers.dart --out build/site/_headers [--defines build/dart-defines.json]
+//   dart run tool/gen_headers.dart --demo --out <path> --origin https://unicou.app    # the /demo/* block
 import 'dart:convert';
 import 'dart:io';
 
@@ -132,11 +133,62 @@ String headersFor(Map<String, Object?> defines) => [
   '',
 ].join('\n');
 
+/// The rules of the help centre's demo (SDD §22.79), appended to the App's by scripts/build-site.sh. Everything the page
+/// loads must be one of its own files: the policy names `<origin>/demo/`, not 'self', so not even this site's API is
+/// reachable. The help centre (same origin) may frame it, and no search engine lists it. HSTS, COOP, nosniff,
+/// Referrer-Policy and Permissions-Policy stay as the App's.
+String demoHeadersFor(List<String> origins) {
+  final own = [for (final o in origins) '$o/demo/'].join(' ');
+  final csp = [
+    'default-src $own',
+    "script-src $own 'wasm-unsafe-eval'",
+    'connect-src $own blob: data:',
+    'img-src $own blob: data:',
+    "style-src $own 'unsafe-inline'",
+    'font-src $own',
+    "frame-src 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+  const entry = ['', 'index.html', 'flutter_bootstrap.js', 'main.dart.js', 'main.dart.wasm', 'main.dart.mjs', 'splash.js', 'version.json'];
+  const manifests = ['AssetManifest.json', 'AssetManifest.bin', 'AssetManifest.bin.json', 'FontManifest.json'];
+  return [
+    '/demo/*',
+    '  ! Content-Security-Policy',
+    '  ! X-Frame-Options',
+    '  Content-Security-Policy: $csp',
+    '  X-Robots-Tag: noindex, nofollow',
+    // As the App's: names without a hash revalidate, the big trees are kept for a week.
+    for (final f in entry) ...['/demo/$f', '  Cache-Control: no-cache'],
+    for (final d in ['canvaskit', 'assets', 'icons']) ...[
+      '/demo/$d/*',
+      '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+    ],
+    for (final f in manifests) ...['/demo/assets/$f', '  ! Cache-Control', '  Cache-Control: no-cache'],
+    '',
+  ].join('\n');
+}
+
 void main(List<String> args) {
   final i = args.indexOf('--out');
   if (i < 0 || i + 1 >= args.length) {
     stderr.writeln('usage: dart run tool/gen_headers.dart --out <path> [--defines build/dart-defines.json]');
     exit(64);
+  }
+  if (args.contains('--demo')) {
+    final origins = [
+      for (var k = 0; k + 1 < args.length; k++)
+        if (args[k] == '--origin') Uri.parse(args[k + 1]).origin,
+    ];
+    if (origins.isEmpty) {
+      stderr.writeln('--demo needs --origin <https://site>');
+      exit(64);
+    }
+    File(args[i + 1]).writeAsStringSync(demoHeadersFor(origins));
+    stdout.writeln('wrote ${args[i + 1]}');
+    return;
   }
   final d = args.indexOf('--defines');
   var defines = const <String, Object?>{};

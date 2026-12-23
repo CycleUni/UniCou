@@ -136,6 +136,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_client_errUnknown => '發生未知錯誤，請稍後再試';
 
   @override
+  String get err_client_errDemoReadOnly => '示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。';
+
+  @override
+  String get err_client_errDemoNoData => '示範模式沒有準備這項資料。登入 UniCou 後即可使用。';
+
+  @override
   String get err_common_errConflict => '資料已被其他人修改，請重新載入';
 
   @override
@@ -6900,6 +6906,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appUpdateShow => '如何更新';
+
+  @override
+  String get updateNow => '更新';
+
+  @override
+  String get updateNeededTitle => '請更新 UniCou';
+
+  @override
+  String get updateNeededMessage => '目前的版本還不支援這個頁面，請更新 UniCou。';
+
+  @override
+  String get updateNeededWebMessage => '目前的版本還不支援這個頁面，請重新整理。';
+
+  @override
+  String get updateNeededHint => '更新後仍看到這個畫面，表示連結可能有誤。';
+
+  @override
+  String get updateGoHome => '回首頁';
+
+  @override
+  String get updateRequiredMessage => '這個版本已停止支援，請更新 UniCou。';
+
+  @override
+  String get updateRequiredWebMessage => '這個版本已停止支援，請重新整理。';
+
+  @override
+  String get updateContinue => '先繼續使用';
+
+  @override
+  String get updateReady => '新版本已下載完成';
+
+  @override
+  String get updateRestart => '重新啟動';
+
+  @override
+  String get actKindNeedsUpdate => '這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。';
 
   @override
   String get examMakeupTag => '補考時段';
