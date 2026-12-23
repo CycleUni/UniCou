@@ -49,6 +49,9 @@ class SessionService {
 
   final Ref _ref;
 
+  /// The demo has nobody to sign out: its "sign out" starts over with fresh sample data, and is named so.
+  bool get startsOver => false;
+
   ApiClient get _api => _ref.read(apiClientProvider);
   TokenStore get _store => _ref.read(tokenStoreProvider);
   AuthController get _auth => _ref.read(authStateProvider.notifier);

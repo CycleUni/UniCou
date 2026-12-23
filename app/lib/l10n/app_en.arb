@@ -238,6 +238,7 @@
   "emailNotVerified": "Email not verified",
   "signInAgain": "Sign in again",
   "logout": "Sign out",
+  "demoStartOver": "Clear demo data and start over",
   "logoutAll": "Sign out of all devices",
   "cancel": "Cancel",
   "confirm": "OK",

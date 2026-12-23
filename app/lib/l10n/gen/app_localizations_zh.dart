@@ -707,6 +707,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get logout => '登出';
 
   @override
+  String get demoStartOver => '清除示範資料並重新開始';
+
+  @override
   String get logoutAll => '登出所有裝置';
 
   @override

@@ -244,6 +244,7 @@
   "emailNotVerified": "Email 尚未驗證",
   "signInAgain": "重新登入",
   "logout": "登出",
+  "demoStartOver": "清除示範資料並重新開始",
   "logoutAll": "登出所有裝置",
   "@retryInSeconds": {
     "placeholders": {

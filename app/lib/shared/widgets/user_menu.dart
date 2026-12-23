@@ -75,6 +75,7 @@ class UserMenuButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(authStateProvider);
+    final startsOver = ref.read(sessionProvider).startsOver;
     if (me is! SignedIn) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
@@ -102,8 +103,8 @@ class UserMenuButton extends ConsumerWidget {
         UMenuItem(
           key: const ValueKey('user-menu-logout'),
           value: () => ref.read(sessionProvider).logout(),
-          icon: AppIcons.logOut,
-          label: l10n.logout,
+          icon: startsOver ? AppIcons.rotateCcw : AppIcons.logOut,
+          label: startsOver ? l10n.demoStartOver : l10n.logout,
         ),
       ],
       child: compact

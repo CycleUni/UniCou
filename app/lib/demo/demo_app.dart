@@ -7,20 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../core/auth/session.dart';
 import '../core/config/app_config.dart';
-import '../core/errors/error_code_mapper.dart';
 import '../core/l10n/locale.dart';
 import '../core/network/api_client.dart';
 import '../core/network/providers.dart';
 import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
 import '../core/realtime/live_controller.dart';
-import '../core/routing/router.dart';
-import '../core/routing/routes.dart';
 import '../features/timetable/calendar_feed.dart';
-import '../l10n/gen/app_localizations.dart';
-import '../shared/ui/ui.dart';
 import 'demo_backend.dart';
 import 'demo_frame.dart';
+import 'reload_native.dart' if (dart.library.js_interop) 'reload_web.dart';
 
 /// The demo as the page's query asks for it: `?lang=en` English, `?as=student` the student's side.
 DemoBackend demoBackendFor(Map<String, String> query) => DemoBackend(english: query['lang'] == 'en', student: query['as'] == 'student');
@@ -62,16 +58,21 @@ Future<Widget> demoApp(
   );
 }
 
-/// There is nobody to sign out, and the sign-in page needs other sites (Turnstile, Google, Apple): signing out says so
-/// and goes home. The other ways out ask the server first, which refuses (DemoWorld.refused).
+/// Loads the page again; replaced in tests.
+final reloadDemoProvider = Provider<void Function()>((_) => reloadDemo);
+
+/// There is nobody to sign out, and the sign-in page needs other sites (Turnstile, Google, Apple): signing out loads
+/// the demo again, which is all it takes to drop what was changed (everything lives in memory, main_demo.dart).
 class DemoSession extends SessionService {
   DemoSession(this._ref) : super(_ref);
   final Ref _ref;
 
   @override
-  Future<void> logout() async {
-    _ref.read(routerProvider).go(Routes.home);
-    final context = _ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
-    if (context != null) showToast(context, ErrorCodeMapper.message(AppLocalizations.of(context), 'client.errDemoReadOnly'));
-  }
+  bool get startsOver => true;
+
+  @override
+  Future<void> logout() async => _ref.read(reloadDemoProvider)();
+
+  @override
+  Future<void> logoutAll() => logout();
 }

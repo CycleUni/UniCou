@@ -1478,6 +1478,12 @@ abstract class AppLocalizations {
   /// **'登出'**
   String get logout;
 
+  /// No description provided for @demoStartOver.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除示範資料並重新開始'**
+  String get demoStartOver;
+
   /// No description provided for @logoutAll.
   ///
   /// In zh, this message translates to:

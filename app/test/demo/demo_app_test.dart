@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/app.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
-import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/realtime/live_connection.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/demo/demo_app.dart';
@@ -44,10 +44,10 @@ const notInDemo = {'/courses/:cid/attendance/:atid/code', '/courses/:cid/live/sl
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<(ProviderContainer, DemoBackend)> boot(WidgetTester tester, Map<String, String> query) async {
+  Future<(ProviderContainer, DemoBackend)> boot(WidgetTester tester, Map<String, String> query, {List<Override> extra = const []}) async {
     final backend = demoBackendFor(query);
     late Widget app;
-    await tester.runAsync(() async => app = await demoApp(backend, query: query));
+    await tester.runAsync(() async => app = await demoApp(backend, query: query, extra: extra));
     await tester.pumpWidget(app);
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -120,12 +120,19 @@ void main() {
     }, notInDemo);
   });
 
-  testWidgets('signing out stays in the demo', (tester) async {
-    final (c, _) = await boot(tester, const {});
-    await c.read(sessionProvider).logout();
+  testWidgets('signing out is named for what it does in the demo: load it again', (tester) async {
+    var reloads = 0;
+    final (c, _) = await boot(tester, const {}, extra: [reloadDemoProvider.overrideWithValue(() => reloads++)]);
+    c.read(routerProvider).go('/me');
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('logout')), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('清除示範資料並重新開始'), findsOneWidget);
+    expect(find.text('登出'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('logout')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(reloads, 1);
     expect(c.read(authStateProvider), isA<SignedIn>());
-    expect(find.textContaining('示範模式不能執行'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
   });

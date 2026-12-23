@@ -203,6 +203,7 @@ class _AccountMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final startsOver = ref.read(sessionProvider).startsOver;
     final l10n = AppLocalizations.of(context);
     return ListView(
       key: const ValueKey('account-menu'),
@@ -272,8 +273,8 @@ class _AccountMenu extends ConsumerWidget {
           ),
         URow(
           key: const ValueKey('logout'),
-          leading: const Icon(AppIcons.logOut),
-          title: Text(l10n.logout),
+          leading: Icon(startsOver ? AppIcons.rotateCcw : AppIcons.logOut),
+          title: Text(startsOver ? l10n.demoStartOver : l10n.logout),
           onTap: () => ref.read(sessionProvider).logout(),
         ),
       ],
