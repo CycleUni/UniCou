@@ -8,11 +8,13 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var examProtection: ExamProtection? = null
+    private var passkeySignIn: PasskeySignIn? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Exam papers: FLAG_SECURE and split screen / screenshot / recording reports (SDD §22.68).
         examProtection = ExamProtection(this, flutterEngine.dartExecutor.binaryMessenger)
+        passkeySignIn = PasskeySignIn(this, flutterEngine.dartExecutor.binaryMessenger)
         // The projector pages keep the screen on while they are open (lib/shared/projector).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.cycleuni.unicou/projector")
             .setMethodCallHandler { call, result ->
@@ -55,6 +57,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         examProtection?.dispose()
         examProtection = null
+        passkeySignIn?.cancel()
+        passkeySignIn = null
         super.onDestroy()
     }
 }

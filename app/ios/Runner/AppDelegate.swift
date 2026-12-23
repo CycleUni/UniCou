@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Flutter
 import UIKit
 import UserNotifications
@@ -5,6 +6,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var examProtection: ExamProtection?
+  private var passkeySignIn: PasskeySignIn?
   /// Lock-screen "question open" pilot; kept alive with the engine.
   private var questionLiveActivity: QuestionLiveActivity?
 
@@ -38,6 +40,9 @@ import UserNotifications
     // Exam papers: the app-switcher cover and screenshot / recording reports (SDD §22.68).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouExamProtection") {
       examProtection = ExamProtection(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouPasskeys") {
+      passkeySignIn = PasskeySignIn(messenger: registrar.messenger())
     }
   }
 }
@@ -131,5 +136,99 @@ final class ExamProtection: NSObject, FlutterStreamHandler {
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     sink = nil
     return nil
+  }
+}
+
+/// Sign in with a CycleUni passkey (lib/shared/auth/passkey_offer.dart): offered above the keyboard while the e-mail field
+/// has the focus (iOS 16+). Needs the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
+final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+  private var controller: ASAuthorizationController?
+  private var reply: FlutterResult?
+
+  init(messenger: FlutterBinaryMessenger) {
+    super.init()
+    FlutterMethodChannel(name: "com.cycleuni.unicou/passkeys", binaryMessenger: messenger)
+      .setMethodCallHandler { [weak self] call, result in
+        switch call.method {
+        case "get": self?.get(call.arguments as? String, result)
+        case "cancel":
+          self?.cancel()
+          result(nil)
+        default: result(FlutterMethodNotImplemented)
+        }
+      }
+  }
+
+  /// WebAuthn's request options in, its answer out (both JSON); nil when no passkey was chosen.
+  private func get(_ json: String?, _ result: @escaping FlutterResult) {
+    cancel()
+    guard #available(iOS 16.0, *), let data = json?.data(using: .utf8),
+      let options = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+      let rpId = options["rpId"] as? String,
+      let challenge = (options["challenge"] as? String).flatMap(Self.decode)
+    else {
+      result(nil)
+      return
+    }
+    let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
+      .createCredentialAssertionRequest(challenge: challenge)
+    request.userVerificationPreference = .required
+    let next = ASAuthorizationController(authorizationRequests: [request])
+    next.delegate = self
+    next.presentationContextProvider = self
+    controller = next
+    reply = result
+    next.performAutoFillAssistedRequests()
+  }
+
+  private func cancel() {
+    let old = controller
+    finish(nil)
+    if #available(iOS 16.0, *) { old?.cancel() }
+  }
+
+  private func finish(_ answer: String?) {
+    let reply = self.reply
+    self.reply = nil
+    controller = nil
+    reply?(answer)
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+    guard controller === self.controller else { return }
+    guard let c = authorization.credential as? ASAuthorizationPublicKeyCredentialAssertion else { return finish(nil) }
+    let id = Self.encode(c.credentialID)
+    var response = [
+      "clientDataJSON": Self.encode(c.rawClientDataJSON),
+      "authenticatorData": Self.encode(c.rawAuthenticatorData),
+      "signature": Self.encode(c.signature),
+    ]
+    if let user = c.userID as Data?, !user.isEmpty { response["userHandle"] = Self.encode(user) }
+    let answer: [String: Any] = [
+      "id": id, "rawId": id, "type": "public-key", "response": response, "clientExtensionResults": [String: Any](),
+    ]
+    let data = try? JSONSerialization.data(withJSONObject: answer)
+    finish(data.flatMap { String(data: $0, encoding: .utf8) })
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+    guard controller === self.controller else { return }
+    if (error as? ASAuthorizationError)?.code != .canceled { NSLog("Passkeys not offered: %@", error.localizedDescription) }
+    finish(nil)
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    return windows.first(where: \.isKeyWindow) ?? windows.first ?? ASPresentationAnchor()
+  }
+
+  private static func encode(_ data: Data) -> String {
+    data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
+  }
+
+  private static func decode(_ text: String) -> Data? {
+    let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    return Data(base64Encoded: base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4))
   }
 }

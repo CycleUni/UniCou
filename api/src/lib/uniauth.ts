@@ -88,6 +88,15 @@ export interface UniAuthRpc {
     familyName?: string | undefined;
     clientIp?: string | undefined;
   }): Promise<UniAuthResult<UniAuthExchange>>;
+  /** `origin` as the ceremony will report it; absent = cycleuni.com's own (what iOS reports for an app). */
+  passkeyLoginOptions(input: {
+    origin?: string | undefined;
+  }): Promise<UniAuthResult<{ challengeId: string; options: Record<string, unknown> }>>;
+  signInWithPasskey(input: {
+    challengeId: string;
+    response: unknown;
+    origin?: string | undefined;
+  }): Promise<UniAuthResult<UniAuthExchange>>;
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
   requestPasswordReset(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
