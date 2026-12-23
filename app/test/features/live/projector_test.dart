@@ -48,7 +48,9 @@ void main() {
 
     api.live.last.push('activity.updated', seq: 3, data: updated(revealed: true));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
+    final mark = find.byKey(const ValueKey('correct-0'));
+    expect(find.descendant(of: mark, matching: find.text('正確答案')), findsOneWidget);
+    expect(tester.getRect(mark).bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('bar-track-0'))).top));
 
     await tester.tap(find.byKey(const ValueKey('projector-close')));
     await tester.pumpAndSettle();

@@ -698,8 +698,8 @@ class _ProjectorBars extends StatelessWidget {
   /// would break inside words, and shrunk to fit it could not be read.
   static bool _phone(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
 
-  /// About how tall one row is at the current text scale (a one-line label above the bar when any option has one,
-  /// a picture or the correct-answer mark). Only used to choose the number of columns; layout does the rest.
+  /// About how tall one row is at the current text scale (above the bar a one-line label or a picture when
+  /// any option has one, and the correct-answer mark). Only used to choose the number of columns; layout does the rest.
   static double rowHeight(BuildContext context, List<ActivityOption> options, {required bool showCorrect}) {
     final theme = Theme.of(context);
     final style = theme.textTheme.titleLarge;
@@ -710,7 +710,8 @@ class _ProjectorBars extends StatelessWidget {
       final isOther = o.id == VoteBars.otherId;
       final hasLabel = isOther || (optionText(o.label, i) ?? '').isNotEmpty;
       final correct = showCorrect && o.isCorrect == true;
-      labelRow = math.max(labelRow, o.mediaFileId != null ? 96.0 : (hasLabel || correct ? line : 0.0));
+      final own = (o.mediaFileId != null ? 96.0 : (hasLabel ? line : 0.0)) + (correct ? math.max(28, line) + 4 : 0);
+      labelRow = math.max(labelRow, own);
     }
     return math.max(_letterBox, (labelRow > 0 ? labelRow + 8 : 0) + _barHeight) + _rowGap;
   }
@@ -747,8 +748,6 @@ class _ProjectorBars extends StatelessWidget {
     final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
     final phone = _phone(context);
-    // Upright screens have no room for the words beside the option: the mark alone.
-    final words = MediaQuery.sizeOf(context).width >= 900;
     final count = Text(
       l10n.liveVotes(n, pct),
       key: ValueKey('bar-count-$at'),
@@ -795,7 +794,24 @@ class _ProjectorBars extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (hasLabel || correct || o.mediaFileId != null) ...[
+              // Above the option, so its text keeps the whole width.
+              if (correct) ...[
+                Row(
+                  key: ValueKey('correct-$at'),
+                  children: [
+                    Icon(AppIcons.circleCheck, color: c.success, size: 28),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        l10n.liveCorrectAnswer,
+                        style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+              ],
+              if (hasLabel || o.mediaFileId != null) ...[
                 Row(
                   children: [
                     if (hasLabel)
@@ -805,23 +821,6 @@ class _ProjectorBars extends StatelessWidget {
                     if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),
                       ProjectorMedia(fileId: o.mediaFileId!, maxHeight: 96, maxWidth: 220),
-                    ],
-                    if (correct) ...[
-                      if (hasLabel || o.mediaFileId != null) const SizedBox(width: 12),
-                      Icon(
-                        AppIcons.circleCheck,
-                        key: ValueKey('correct-$at'),
-                        color: c.success,
-                        size: 28,
-                        semanticLabel: words ? null : l10n.liveCorrectAnswer,
-                      ),
-                      if (words) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          l10n.liveCorrectAnswer,
-                          style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
-                        ),
-                      ],
                     ],
                   ],
                 ),
