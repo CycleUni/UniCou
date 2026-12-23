@@ -26,6 +26,7 @@ import { loadEnabledSso, type SchoolSsoConfig, type SsoClaims } from '../schools
 import {
   redeemUniauthCode,
   resolveProviderAccount,
+  provenAt,
   startProviderSession,
   startUniauthSession,
   uniauthCodeSignIn,
@@ -220,7 +221,14 @@ async function completeFlow(
 }
 
 /** Native: the one-time code the app trades for its session, bound to the app's PKCE challenge. */
-async function createHandoff(env: Env, userId: string, bindingHash: string, created: boolean, authTokenVersion?: number): Promise<string> {
+async function createHandoff(
+  env: Env,
+  userId: string,
+  bindingHash: string,
+  created: boolean,
+  /** Through UniAuth: what the session it is traded for will start with. */
+  uniauth?: { tokenVersion: number; provenAt: number | undefined },
+): Promise<string> {
   const code = randomToken();
   const t = now();
   await createDb(env.UNICOU_DB)
@@ -230,7 +238,8 @@ async function createHandoff(env: Env, userId: string, bindingHash: string, crea
       userId,
       bindingHash,
       created,
-      authTokenVersion: authTokenVersion ?? null,
+      authTokenVersion: uniauth?.tokenVersion ?? null,
+      provenAt: uniauth?.provenAt ?? null,
       expiresAt: t + HANDOFF_TTL_MS,
       createdAt: t,
     });
@@ -251,7 +260,8 @@ async function completeViaUniauth(
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
   const { res, user, created } = await redeemUniauthCode(env, proof);
-  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, res.user.tokenVersion) };
+  const start = { tokenVersion: res.user.tokenVersion, provenAt: provenAt(res.ctx) };
+  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, start) };
 }
 
 interface TokenResponse {
@@ -399,7 +409,16 @@ export async function exchangeSchoolHandoff(
   const how = { client: 'native' as const, deviceLabel: input.deviceLabel };
   if (uniauthEnabled(env)) {
     if (row.authTokenVersion === null) throw new AppError('auth.errSchoolHandoffInvalid');
-    return startUniauthSession(env, user, { tokenVersion: row.authTokenVersion }, 'school', how, meta, row.created);
+    return startUniauthSession(
+      env,
+      user,
+      { tokenVersion: row.authTokenVersion },
+      'school',
+      how,
+      meta,
+      row.created,
+      row.provenAt ?? undefined,
+    );
   }
   return startProviderSession(env, user, { provider: 'school', created: row.created, ...how }, meta);
 }

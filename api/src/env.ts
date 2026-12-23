@@ -92,8 +92,8 @@ export interface Env {
   /** Sign in with Apple on the web: the Services ID (public; Apple JS client id, also an accepted audience). */
   APPLE_SERVICES_ID?: string;
   /**
-   * '1' = the admin API needs a passkey. Local accounts: every admin registers one in UniCou and passes it per session
-   * (SDD §22.16). AUTH_BACKEND=uniauth: the session must have been signed in with a CycleUni passkey (SDD §22.39).
+   * '1' = the admin API needs two-step verification: a sign-in with a passkey, Google, Apple or a school, not a password
+   * alone (SDD §22.16, §22.39). Local accounts: a password followed by the admin's UniCou passkey counts too.
    */
   ADMIN_PASSKEY_REQUIRED?: string;
   /** '0': a student who applies becomes a teacher at once (no review). Anything else: an admin reviews (the default). */

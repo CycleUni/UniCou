@@ -419,6 +419,10 @@ export const sessionSecondFactors = pgTable('session_second_factors', {
     .notNull()
     .references(() => users.id),
   verifiedAt: integer('verified_at').notNull(),
+  /** 'passkey': the local passkey step; 'sign_in': the sign-in itself was not with a password (migration 0016). */
+  method: text('method', { enum: ['passkey', 'sign_in'] })
+    .notNull()
+    .default('passkey'),
 });
 
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */
@@ -541,6 +545,8 @@ export const ssoHandoffs = pgTable('sso_handoffs', {
   created: integer('created', { mode: 'boolean' }).notNull().default(false),
   /** School sign-in through UniAuth (migration 0001_init.sql): the token version the session will start with. */
   authTokenVersion: integer('auth_token_version'),
+  /** Through UniAuth: when it was proven with something other than a password, else null (migration 0016). */
+  provenAt: integer('proven_at'),
   expiresAt: integer('expires_at').notNull(),
   consumedAt: integer('consumed_at'),
   createdAt: integer('created_at').notNull(),

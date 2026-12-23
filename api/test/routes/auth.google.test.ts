@@ -322,6 +322,15 @@ describe('POST /auth/google', () => {
     expect((await ok.json<{ access_token: string }>()).access_token).not.toBe(access_token);
   });
 
+  it('an admin signed in with Google needs nothing more when two-step verification is required', async () => {
+    serveCerts();
+    const admin = await createUser({ role: 'admin' });
+    const env = testEnv({ GOOGLE_CLIENT_ID: CLIENT_ID, ADMIN_PASSKEY_REQUIRED: '1' });
+    const res = await signIn(await idToken({ sub: `admin-${uniq()}`, email: admin.email }), 'native', env);
+    const { access_token } = await res.json<{ access_token: string }>();
+    expect((await call('GET', '/admin/overview', { headers: { Authorization: `Bearer ${access_token}` }, env })).status).toBe(200);
+  });
+
   it('reauth with a password on a Google-only account answers 409 auth.errNoPassword', async () => {
     const u = await createUser();
     const res = await call('POST', '/auth/reauth', {
