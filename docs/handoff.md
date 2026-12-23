@@ -5,7 +5,7 @@
 ## 現況
 
 - 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已推送（PR 75）、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
-- 已併入 `origin/main` 到 PR 74（帳號修正與 FedCM）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
+- 已併入 `origin/main` 到 PR 76（App 通行密鑰登入）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
 - **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
 - CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。
 - UniCou-About：分支 `chore/demo-on-app`（接在 PR 7 之後），移除內嵌的舊示範 App。
@@ -66,7 +66,15 @@
 - 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
 - 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
 
-## 帳號修正與 FedCM（2026-12-22，PR 74 已於 2026-12-23 合併）
+## App 的通行密鑰登入（2026-12-23）
+
+- UniCou 分支 `feat/app-passkey-sign-in`；UniAuth 分支 `feat/unicou-app-passkeys`（**先部署**）。做法見 SDD §22.39「App 的通行密鑰登入」。
+- **iOS 打包前**：Apple Developer 的 App ID 要開 Associated Domains，否則簽章失敗。
+- **Android 還不會出現通行密鑰**：缺 Play 的應用程式簽署金鑰 SHA-256 指紋，要填到 UniAuth 兩處（UniAuth `docs/04-deployment.md` §10.2）。
+- 未做：在 App 內新增通行密鑰（仍到帳號中心新增）；用通行密鑰「再次確認身分」。
+- 要實機確認：iOS 的鍵盤建議、Android 的系統視窗（`app/README.md`「上傳後要在實機確認」）。
+
+## 帳號修正與 FedCM（2026-12-22，已合併並部署）
 
 - **合併到 `main` 就會由 Workers Builds 自動部署，UniAuth 還會先跑遷移**，所以下面「部署前」的事要在合併前做完，而且先合併 UniAuth。
 - UniCou 分支 `fix/account-names-and-deletion`；UniAuth 分支 `feat/account-center-names`。**UniAuth 先部署**，UniCou 靠它的 `deletion` 欄位與 FedCM 端點。

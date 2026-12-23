@@ -2103,6 +2103,8 @@ class DemoWorld {
     'DELETE /me',
     'POST /auth/logout-all',
     'POST /auth/reauth',
+    'POST /auth/passkey/options',
+    'POST /auth/passkey',
   };
 
   late final _table = [for (final e in routes.entries) (_pattern(e.key), e.value)];

@@ -7,6 +7,7 @@
 import { callAuth } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userIdentities, users, runBatch } from '../../db';
+import { fromBase64Url } from '../../lib/crypto';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -24,6 +25,7 @@ import { nonceBound } from './nonce';
 import { applySchoolIdentity } from './schoolIdentity';
 import { assertEmailVerified, mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
 import { recordSecondFactor, secondFactorOf } from './passkeys';
+import { passkeyResult } from './uniauthPasskeys';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -777,8 +779,53 @@ async function uniauthIdToken(
 }
 
 /**
+ * The origin an app's passkey ceremony reports, for UniAuth's check of it: an Android app reports its own signing
+ * certificate, which must be registered for UniCou there; iOS reports https://cycleuni.com, which is the default. This only
+ * picks which of the origins UniAuth allows is expected: UniAuth compares it with the signed data and refuses any other.
+ */
+function appPasskeyOrigin(clientDataJSON: string): string | undefined {
+  try {
+    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(clientDataJSON))) as { origin?: unknown } | null;
+    const origin = data?.origin;
+    return typeof origin === 'string' && origin.startsWith('android:apk-key-hash:') ? origin.slice(0, 256) : undefined;
+  } catch {
+    return undefined; // UniAuth refuses what cannot be read
+  }
+}
+
+/** POST /auth/passkey/options: a challenge any passkey of CycleUni may answer (waits 10 minutes, works once). */
+export async function passkeySignInOptions(env: Env) {
+  const r = passkeyResult(await callAuth(() => env.UNICOU_AUTH.passkeyLoginOptions({}), { name: 'passkeyLoginOptions' }));
+  return { challenge_id: r.challengeId, options: r.options };
+}
+
+/** POST /auth/passkey: a passkey alone signs in, also to an account with two-step verification on. */
+export async function passkeySignIn(
+  env: Env,
+  input: {
+    challengeId: string;
+    response: { response: { clientDataJSON: string } };
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+  },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const origin = appPasskeyOrigin(input.response.response.clientDataJSON);
+  const res = passkeyResult(
+    await callAuth(() => env.UNICOU_AUTH.signInWithPasskey({ challengeId: input.challengeId, response: input.response, origin }), {
+      name: 'signInWithPasskey',
+    }),
+  );
+  const existed = (await findUserById(env, res.user.id)) !== null;
+  const mirrored = await mirrorUser(env, res.user);
+  await syncConsent(env, mirrored.id, res.consentsRequired);
+  const user = await applySchoolIdentity(env, mirrored, res.ctx);
+  return startUniauthSession(env, user, res.user, 'passkey', input, meta, !existed, provenAt(res.ctx));
+}
+
+/**
  * POST /auth/uniauth/exchange: the browser signed in on CycleUni's own page and came back with a one-time code (PKCE).
- * It is the only way to bring a passkey along.
+ * On the web it is the only way to bring a passkey along.
  */
 export async function uniauthCodeSignIn(
   env: Env,

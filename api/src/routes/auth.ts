@@ -13,12 +13,23 @@ import {
   googleSignInBody,
   loginBody,
   logoutBody,
+  passkeySignInBody,
   reauthBody,
   rebindBody,
   refreshBody,
   uniauthExchangeBody,
 } from '../schemas/auth';
-import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate, rebindIdentity, uniauthCodeSignIn } from '../services/accounts/auth';
+import {
+  appleSignIn,
+  googleSignIn,
+  login,
+  logoutAll,
+  passkeySignIn,
+  passkeySignInOptions,
+  reauthenticate,
+  rebindIdentity,
+  uniauthCodeSignIn,
+} from '../services/accounts/auth';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { normaliseEmail } from '../services/accounts/users';
@@ -138,6 +149,23 @@ export const authRoutes = new Hono<AppEnv>()
         client: body.client,
         deviceLabel: body.device_label,
       },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user, created ? 201 : 200);
+  })
+
+  // AUTH_BACKEND=uniauth, the iOS / Android apps: sign in with a CycleUni passkey the system offers in the sign-in form. The
+  // web signs in on CycleUni's own page instead, which offers them itself.
+  .post('/passkey/options', ipRateLimit('login', '6000/min'), noBody(), async (c) => {
+    if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
+    return c.json(await passkeySignInOptions(c.env));
+  })
+  .post('/passkey', ipRateLimit('login', '6000/min'), validate('json', passkeySignInBody), async (c) => {
+    if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
+    const body = c.req.valid('json');
+    const { session, user, created } = await passkeySignIn(
+      c.env,
+      { challengeId: body.challenge_id, response: body.response, client: body.client, deviceLabel: body.device_label },
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);

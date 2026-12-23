@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var examProtection: ExamProtection? = null
     private var playUpdates: PlayUpdates? = null
+    private var passkeySignIn: PasskeySignIn? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -16,6 +17,7 @@ class MainActivity : FlutterActivity() {
         examProtection = ExamProtection(this, flutterEngine.dartExecutor.binaryMessenger)
         // Google Play in-app updates (SDD §22.79).
         playUpdates = PlayUpdates(this, flutterEngine.dartExecutor.binaryMessenger)
+        passkeySignIn = PasskeySignIn(this, flutterEngine.dartExecutor.binaryMessenger)
         // The projector pages keep the screen on while they are open (lib/shared/projector).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.cycleuni.unicou/projector")
             .setMethodCallHandler { call, result ->
@@ -60,6 +62,8 @@ class MainActivity : FlutterActivity() {
         examProtection = null
         playUpdates?.dispose()
         playUpdates = null
+        passkeySignIn?.cancel()
+        passkeySignIn = null
         super.onDestroy()
     }
 }
