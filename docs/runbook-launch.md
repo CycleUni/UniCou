@@ -29,7 +29,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
-- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
+- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity）、`CF_WEB_ANALYTICS`（`1`＝Cloudflare 後台已開啟 Web Analytics 自動加入），只影響 Web App 的建置與 CSP
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 

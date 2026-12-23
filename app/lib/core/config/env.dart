@@ -36,6 +36,9 @@ class Env {
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
   static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
 
+  /// Cloudflare adds its own analytics script to the web pages (nothing in the App loads it).
+  static const bool cloudflareAnalytics = String.fromEnvironment('CF_WEB_ANALYTICS') == '1';
+
   /// Web push (FCM web): the Firebase Web app's public config. Empty VAPID key = the Web App has no push.
   static const String fcmProjectId = String.fromEnvironment('FCM_PROJECT_ID');
   static const String fcmWebApiKey = String.fromEnvironment('FCM_WEB_API_KEY');

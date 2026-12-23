@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'browser_title_stub.dart' if (dart.library.js_interop) 'browser_title_web.dart';
+
 /// The browser tab's (and app switcher's) title follows the page in front: "`page` · UniCou".
 ///
 /// Every [UPage] with a text title holds one of these. After each frame in which a page appeared, changed or
@@ -16,6 +18,15 @@ class UDocumentTitle extends StatefulWidget {
   final Widget child;
 
   static const brand = 'UniCou';
+
+  /// For `MaterialApp.onGenerateTitle`: what the tab says already (web/splash.js puts a reloaded page's title back before
+  /// the App starts), so neither start-up nor a rebuild of the App resets it to the brand.
+  static String get current => _last ??= _atStart();
+
+  static String _atStart() {
+    final title = browserTitle() ?? '';
+    return title.isEmpty ? brand : title;
+  }
 
   /// Recomputes the title after the next frame (also called on every location change).
   static void refresh() {
@@ -32,6 +43,7 @@ class UDocumentTitle extends StatefulWidget {
   static bool _scheduled = false;
   static GoRouter? _router;
   static String? _last;
+  static bool _named = false;
 
   static void _apply() {
     _UDocumentTitleState? best;
@@ -48,6 +60,9 @@ class UDocumentTitle extends StatefulWidget {
       }
     }
     final title = best == null ? brand : '${best.widget.title} · $brand';
+    // Nothing has named the tab yet (the session is still being checked): leave it as it is.
+    if (best == null && !_named) return;
+    _named = true;
     if (title == _last) return;
     _last = title;
     SystemChrome.setApplicationSwitcherDescription(ApplicationSwitcherDescription(label: title, primaryColor: best?._primaryColorValue));

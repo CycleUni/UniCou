@@ -5606,3 +5606,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
+
+### 22.85 網址不跳動的啟動與 Cloudflare 網站分析（不需 migration）
+
+重新整理 `/@username` 時，網址、分頁標題與畫面原本都會動好幾次。現在依序只看到啟動畫面、要開的頁面，網址與標題不變。
+
+- **網址**：Static Assets 遇到路徑裡的 `@` 會先 307 轉到 `/%40…`，App 再改回來。`scripts/build-site.sh` 寫出 `_redirects`：`/@* / 200`（代理，不是轉址），直接在原網址回 App。只含靜態檔規則，不會執行 Worker。
+- **畫面**：網頁版在確認登入狀態時保留啟動畫面（`FirstPage.holdLaunchScreen`，最多 5 秒；失敗時立刻放開並顯示重試），第一個頁面直接就位、不滑入；之後的換頁動畫不變。測試 `test/core/routing/first_page_test.dart`。
+- **標題**：`splash.js` 在離開頁面時把標題記在 `sessionStorage`，同一分頁重新整理同一網址時先放回；App 在第一個頁面命名之前不改標題（`UDocumentTitle.current`）。
+- **Cloudflare Web Analytics**：由 Cloudflare 自動加進網頁，原本被 CSP 擋下。var `CF_WEB_ANALYTICS` 為 `1` 時，App 的 `script-src` 只多放行 `https://static.cloudflareinsights.com/beacon.min.js/`；數據送往本站的 `/cdn-cgi/rum`。管理後台與 `/demo/` 的 CSP 維持不放行。它會送出頁面路徑（不含 query 與 `#`，但包含課程 id 與 `/@username`），已列入校方審查文件與課程設定頁的資料說明。

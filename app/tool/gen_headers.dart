@@ -7,6 +7,7 @@
 //   ACCOUNT_CENTER_URL  CycleUni's sign-in in the browser's account chooser (FedCM; the browser holds it to connect-src)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
+//   CF_WEB_ANALYTICS    Cloudflare Web Analytics: the edge adds the script; it reports to /cdn-cgi/rum on this origin
 //   FCM_WEB_VAPID_KEY   Web push: Firebase's token endpoints (the SDK itself is self-hosted)
 // and the help centre (ABOUT_BASE; a local build falls back to Env's default), whose pages the App shows in an iframe.
 //
@@ -24,6 +25,7 @@ List<String> cspFor(Map<String, Object?> defines) {
   final apple = on('APPLE_SERVICES_ID');
   final ga = on('GA_MEASUREMENT_ID');
   final clarity = on('CLARITY_PROJECT_ID');
+  final cloudflare = defines['CF_WEB_ANALYTICS'] == '1';
   final fcmWeb = on('FCM_WEB_VAPID_KEY');
   final center = defines['ACCOUNT_CENTER_URL'] as String? ?? '';
   final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
@@ -38,6 +40,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       if (apple) 'https://appleid.cdn-apple.com',
       if (ga) 'https://www.googletagmanager.com',
       if (clarity) 'https://www.clarity.ms https://*.clarity.ms',
+      if (cloudflare) 'https://static.cloudflareinsights.com/beacon.min.js/',
     ]),
     join([
       'frame-src https://challenges.cloudflare.com',

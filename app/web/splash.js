@@ -15,6 +15,18 @@
     return !/^en/i.test(navigator.language || '');
   })();
   try { document.documentElement.lang = zhUi ? 'zh-Hant-TW' : 'en'; } catch (e) {}
+  // A reload keeps the tab's title: it is put back for the same address in the same tab until the App names the page.
+  try {
+    var was = JSON.parse(sessionStorage.getItem('uc_title') || 'null');
+    var here = decodeURIComponent(location.pathname);
+    if (was && was.path === here && typeof was.title === 'string' && was.title) document.title = was.title;
+    else if (/^\/@[^/]+$/.test(here)) document.title = here.slice(1) + ' · UniCou';
+  } catch (e) {}
+  window.addEventListener('pagehide', function () {
+    try {
+      sessionStorage.setItem('uc_title', JSON.stringify({ path: decodeURIComponent(location.pathname), title: document.title }));
+    } catch (e) {}
+  });
   // Screen readers: Flutter Web draws on a canvas and builds its accessibility tree only after a hidden placeholder
   // is activated. Assistive tech usually finds it by itself; this button (first focusable element, visible only on
   // focus) lets keyboard users turn it on. Nothing is enabled for everyone else (the tree costs performance).

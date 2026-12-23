@@ -171,6 +171,17 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       ),
     },
     {
+      name: 'Cloudflare Web Analytics',
+      hosts: ['static.cloudflareinsights.com'],
+      enabled: env.CF_WEB_ANALYTICS === '1',
+      purpose: t('網頁版流量與載入速度統計', 'Traffic and page-speed statistics for the web app'),
+      data: t(
+        '由 Cloudflare 自動加入網頁的腳本送出：頁面路徑（不含 query 與 #，但路徑中的課程代號、公開個人頁的使用者名稱會照原樣送出）、來源頁、載入時間與瀏覽器類型。腳本不使用 Cookie。管理後台與示範站不載入。',
+        'Sent by a script Cloudflare adds to the page: the page path (without query or fragment, but course ids and usernames of public profiles in the path are sent as they are), referring page, load timings, and browser type. The script uses no cookies. It is not loaded in the admin console or the demo.',
+      ),
+      source: t('api/wrangler.jsonc、app/tool/gen_headers.dart', 'api/wrangler.jsonc, app/tool/gen_headers.dart'),
+    },
+    {
       name: t('Sentry（錯誤回報）', 'Sentry (error reporting)'),
       hosts: [t('SENTRY_DSN 指定的主機', 'The host specified by SENTRY_DSN')],
       enabled: set(env.SENTRY_DSN),
@@ -465,7 +476,7 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
           `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停`,
           `Passwords are hashed with salted PBKDF2-SHA256 (${POLICY.PBKDF2_ITERATIONS} iterations); ${POLICY.LOGIN_FAIL_LIMIT.limit} failed sign-ins for the same account within ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)} suspend further attempts`,
         );
-  const analytics = list.filter((p) => p.enabled && (p.name.startsWith('Google Analytics') || p.name.startsWith('Microsoft Clarity')));
+  const analytics = list.filter((p) => p.enabled && /^(Google Analytics|Microsoft Clarity|Cloudflare Web Analytics)/.test(p.name));
   const joiner = t('、', ', ');
   return [
     {

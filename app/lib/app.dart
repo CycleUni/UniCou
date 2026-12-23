@@ -57,7 +57,7 @@ class UniCouApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       // D54: follow the system unless the user pinned light / dark on this device.
       themeMode: ref.watch(appearanceProvider).themeMode,
-      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+      onGenerateTitle: (_) => UDocumentTitle.current,
       locale: ref.watch(l10n.languageProvider).locale,
       localeListResolutionCallback: (device, _) => l10n.resolveLocale(device),
       supportedLocales: l10n.supportedLocales,

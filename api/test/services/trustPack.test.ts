@@ -18,6 +18,7 @@ const OFF: Partial<Env> = {
   FCM_SERVICE_ACCOUNT: '',
   GA_MEASUREMENT_ID: '',
   CLARITY_PROJECT_ID: '',
+  CF_WEB_ANALYTICS: '',
   SENTRY_DSN: '',
   SUPPORT_EMAIL: '',
 };
@@ -40,6 +41,7 @@ describe('review pack', () => {
         FCM_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'a@b.c', private_key: 'k' }),
         GA_MEASUREMENT_ID: 'G-TEST',
         CLARITY_PROJECT_ID: 'abc',
+        CF_WEB_ANALYTICS: '1',
         SENTRY_DSN: 'https://k@o.ingest.sentry.io/1',
       }),
     );

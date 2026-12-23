@@ -45,6 +45,7 @@ void main() {
       'APP_STORE_URL': '',
       'GA_MEASUREMENT_ID': '',
       'CLARITY_PROJECT_ID': '',
+      'CF_WEB_ANALYTICS': '',
       'FCM_PROJECT_ID': '',
       'FCM_WEB_API_KEY': '',
       'FCM_WEB_APP_ID': '',
