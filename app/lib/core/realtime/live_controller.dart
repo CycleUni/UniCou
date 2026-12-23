@@ -148,6 +148,7 @@ class LiveController extends Notifier<LiveState> {
       helloExtra: () => {'client': _clientName(), 'app_version': '1.0.0', 'device_id': ref.read(deviceIdProvider)},
       canRetry: () => activity.active.value,
     );
+    if (_projectors > 0) _view();
     final sub = socket.events.listen(_apply);
     socket.status.addListener(_syncStatus);
     socket.degraded.addListener(_onDegraded);
@@ -610,8 +611,24 @@ class LiveController extends Notifier<LiveState> {
   /// Every message of the socket, for what [LiveState] does not keep (the projector cursor, SDD §22.51.1).
   Stream<LiveEnvelope> get events => _socket.events;
 
-  /// Staff console / projector view (decides whether projector-only pushes are sent).
-  void setView(String mode) => _socket.setView(mode);
+  /// The projector pages open for this course. One may replace another, and the console below them may be built anew
+  /// (a window dragged across a breakpoint) while they are up: it is the console's view only once the last is gone.
+  int _projectors = 0;
+
+  /// A staff console is shown (decides, with the two below, whether projector-only pushes are sent).
+  void showConsole() => _view();
+
+  void enterProjector() {
+    _projectors++;
+    _view();
+  }
+
+  void leaveProjector() {
+    _projectors--;
+    _view();
+  }
+
+  void _view() => _socket.setView(_projectors > 0 ? 'projector' : 'console');
 
   /// Back (shown, online, input after idle): redial what was held back, poll if degraded. Away: stop polling.
   void _onActivity() {

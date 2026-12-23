@@ -191,8 +191,8 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
     final theme = Theme.of(context);
     final size = MediaQuery.sizeOf(context);
     final insets = projectorSafeInsets(size);
-    // A phone's page is full to the bottom edge (the QR code's text): there the hint gets room of its own.
-    final narrow = size.width < 600;
+    // An upright page is full to the bottom edge (the QR code's text): there the hint gets room of its own.
+    final upright = size.height > size.width;
     final hint = ValueListenableBuilder<bool>(
       valueListenable: _hint,
       builder: (context, show, _) => show
@@ -224,12 +224,12 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
                   ),
                   Expanded(child: widget.empty ?? widget.child),
                   if (widget.bottom != null) Padding(padding: const EdgeInsets.only(top: 12), child: widget.bottom),
-                  if (narrow) Padding(padding: const EdgeInsets.only(top: 8), child: hint),
+                  if (upright) Padding(padding: const EdgeInsets.only(top: 8), child: hint),
                 ],
               ),
             ),
           ),
-          if (!narrow) Positioned(left: insets.left, right: insets.right, bottom: 4, child: hint),
+          if (!upright) Positioned(left: insets.left, right: insets.right, bottom: 4, child: hint),
         ],
       ),
     );
@@ -251,7 +251,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
   }
 }
 
-/// The keys that work, as a small pill at the bottom edge that ignores the pointer (over the page; below it on a phone).
+/// The keys that work, as a small pill at the bottom edge that ignores the pointer (over the page; below it on an upright screen).
 class _ShortcutHint extends StatelessWidget {
   const _ShortcutHint({required this.canStep, required this.scrolls, required this.canFullscreen, required this.mobile});
 

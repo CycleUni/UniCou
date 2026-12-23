@@ -53,7 +53,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
     });
     _refresh();
     _poll.start();
@@ -62,7 +62,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   @override
   void dispose() {
     _poll.stop();
-    _live?.setView('console');
+    _live?.leaveProjector();
     _scroll.dispose();
     super.dispose();
   }

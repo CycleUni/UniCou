@@ -69,7 +69,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
       _fetch();
     });
     _tick = Timer.periodic(_tickEvery, (_) => _onTick());
@@ -79,7 +79,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   void dispose() {
     _tick?.cancel();
     // Back to the console view (no projector-only pushes while nobody projects).
-    _live?.setView('console');
+    _live?.leaveProjector();
     super.dispose();
   }
 

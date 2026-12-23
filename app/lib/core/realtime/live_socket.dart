@@ -189,8 +189,10 @@ class LiveSocket {
     status.value = LiveStatus.reconnecting;
   }
 
-  /// Staff view mode (`console` / `projector`); re-sent after every reconnect.
+  /// Staff view mode (`console` / `projector`); re-sent after every reconnect, never twice on one connection (the
+  /// server keeps it, and closes a connection that sends too much).
   void setView(String mode) {
+    if (_view == mode) return;
     _view = mode;
     if (status.value == LiveStatus.open) _send('view', {'mode': mode});
   }

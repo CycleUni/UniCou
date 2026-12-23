@@ -549,7 +549,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     super.initState();
     _refreshAll();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(liveProvider(widget.courseId).notifier).setView('console');
+      if (mounted) ref.read(liveProvider(widget.courseId).notifier).showConsole();
     });
   }
 

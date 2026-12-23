@@ -364,6 +364,7 @@ void main() {
       h.connector.last.open();
       t.flushMicrotasks();
       h.socket.setView('projector');
+      h.socket.setView('projector'); // known already: not sent again
       h.connector.last.push('resync');
       t.flushMicrotasks();
       expect(h.connector.last.sentTypes, ['hello', 'view', 'hello']);

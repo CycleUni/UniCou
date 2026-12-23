@@ -56,6 +56,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a window dragged to every size stays the projector and tells the server once', (tester) async {
+    final api = await signedInApi(
+      activityRoutes(
+        activity: activityJson(status: 'open'),
+        stats: statsJson(o1: 3, o2: 1),
+      ),
+    );
+    await openProjector(tester, api, liveActivity(withKey: true));
+    Iterable<Object?> views() => api.live.last.sent.where((m) => m['type'] == 'view').map((m) => (m['data'] as Map)['mode']);
+    final before = views().length;
+    for (var i = 0; i < 6; i++) {
+      for (final size in const [Size(360, 740), Size(768, 1024), Size(1440, 900)]) {
+        tester.view.physicalSize = size * tester.view.devicePixelRatio;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    await tester.pumpAndSettle();
+    expect(views().last, 'projector');
+    expect(views().length, before);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('on a phone the count is under its bar and the options keep their size', (tester) async {
+    final api = await signedInApi(
+      activityRoutes(
+        activity: activityJson(status: 'open'),
+        stats: statsJson(o1: 3, o2: 1),
+      ),
+    );
+    await openProjector(tester, api, liveActivity(withKey: true));
+    tester.view.physicalSize = const Size(360, 740) * tester.view.devicePixelRatio;
+    await tester.pumpAndSettle();
+    final track = tester.getRect(find.byKey(const ValueKey('bar-track-0')));
+    expect(track.height, 40, reason: 'not scaled down');
+    expect(tester.getRect(find.byKey(const ValueKey('bar-count-0'))).top, greaterThanOrEqualTo(track.bottom));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quick question: title equal to the prompt and letter-only options are each shown once', (tester) async {
     final quickItem = itemJson(options: [optionJson('o1', 'A', correct: true), optionJson('o2', 'B', correct: false)]);
     final api = await signedInApi(

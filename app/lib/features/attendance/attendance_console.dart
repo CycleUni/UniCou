@@ -63,7 +63,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     super.initState();
     _history.loadMore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(liveProvider(widget.courseId).notifier).setView('console');
+      if (mounted) ref.read(liveProvider(widget.courseId).notifier).showConsole();
     });
   }
 

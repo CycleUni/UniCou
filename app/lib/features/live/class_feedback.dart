@@ -605,7 +605,7 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
     });
     _tick = Timer.periodic(const Duration(seconds: 30), (_) => mounted ? setState(() {}) : null);
   }
@@ -613,7 +613,7 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
   @override
   void dispose() {
     _tick?.cancel();
-    _live?.setView('console');
+    _live?.leaveProjector();
     super.dispose();
   }
 
