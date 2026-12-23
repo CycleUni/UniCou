@@ -119,7 +119,8 @@ export async function buildCourse({ teacher, ta, student, student2, student3 }, 
   await teacher.api('POST', `/activities/${exam.id}/close`, { force: true });
   await closed(exam.id);
   const written = (await teacher.api('GET', `/activities/${exam.id}/responses?view=console&limit=100&item=${ex[1].id}`)).results;
-  if (written[0]?.id) await teacher.api('PATCH', `/responses/${written[0].id}/grade`, { score: 32.5, rev: written[0].rev });
+  await teacher.api('PATCH', `/responses/${written[0].response_id}/grade`, { score: 32.5, rev: written[0].rev });
+  await teacher.api('PATCH', `/activities/${exam.id}/live`, { revealed: true });
 
   // A second exam nobody has taken, and an open text question with answers.
   const exam2 = await make({

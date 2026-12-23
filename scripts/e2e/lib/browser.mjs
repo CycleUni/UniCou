@@ -82,7 +82,7 @@ export class Person {
     p.page = await context.newPage();
     p.page.on('request', (r) => {
       const u = new URL(r.url());
-      if (u.pathname.startsWith('/api/')) p.requests.push({ t: Date.now(), key: `${r.method()} ${u.pathname}`, q: u.search });
+      if (u.pathname.startsWith('/api/') && !r.headers()['x-e2e']) p.requests.push({ t: Date.now(), key: `${r.method()} ${u.pathname}`, q: u.search });
     });
     p.page.on('websocket', (ws) => {
       if (!/\/courses\//.test(ws.url())) return;
@@ -97,13 +97,13 @@ export class Person {
           (j) => (p.recorded.routes[`GET ${path.slice(7)}`] ??= j),
           () => {},
         );
-      if (r.status() >= 400 && !p.fault) p.problems.push(`HTTP ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
+      if (r.status() >= 400 && !p.fault && !r.request().headers()['x-e2e']) {
+        const note = `HTTP ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`;
+        r.json().then((j) => p.problems.push(`${note} ${j.error?.code ?? ''}`), () => p.problems.push(note));
+      }
     });
     p.page.on('console', (m) => {
       if (m.type() !== 'error' || p.fault || /Failed to load resource/.test(m.text())) return;
-      // Flutter engine: the page gets the browser's focus before its first layout (FocusTraversalPolicy._findInitialFocus
-      // reads a size that is not there yet). Once per page load, before anything is shown, and without effect.
-      if (p.loading && /RenderBox was not laid out|^at M /.test(m.text())) return;
       p.problems.push(`console: ${m.text().slice(0, 300)}`);
     });
     p.page.on('pageerror', (e) => p.problems.push(`pageerror: ${String(e).slice(0, 300)}`));
@@ -117,15 +117,18 @@ export class Person {
   t(key, args = {}) {
     const s = arb[this.lang][key];
     if (s === undefined) throw new Error(`no ARB key ${key}`);
-    return s.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
+    // ICU plurals: {n, plural, =1{1 question} other{{n} questions}}.
+    const form = s.replace(/\{(\w+), plural,((?:\s*[=\w]+\{(?:[^{}]|\{\w+\})*\})+)\s*\}/g, (m, k, forms) => {
+      const by = Object.fromEntries([...forms.matchAll(/([=\w]+)\{((?:[^{}]|\{\w+\})*)\}/g)].map((f) => [f[1], f[2]]));
+      return by[`=${args[k]}`] ?? (Number(args[k]) === 1 ? by.one : undefined) ?? by.other;
+    });
+    return form.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
   }
 
   // ── pages ──
   async load(path) {
-    this.loading = true;
     await this.page.goto(path, { waitUntil: 'domcontentloaded' });
     await this.semantics();
-    this.loading = false;
   }
 
   /** Flutter draws on a canvas; its accessibility tree (flt-semantics) is what the tests read and click. */
@@ -189,8 +192,26 @@ export class Person {
     return host.getByLabel(re).or(host.getByRole('button', { name: re })).or(host.getByText(re)).nth(nth);
   }
   async see(what, opts = {}) {
-    await until(`"${what}" on ${this.path()} (${this.who})`, () => this.node(what, opts).count(), { timeout: opts.timeout ?? 15_000 });
-    return this.node(what, opts);
+    // Selectable text is a read-only text area in the tree: it has a value, not a label.
+    const inText = async () => !opts.role && (what instanceof RegExp ? what.test(await this.text()) : (await this.text()).includes(what));
+    await until(`"${what}" on ${this.path()} (${this.who})`, async () => (await this.node(what, opts).count()) || (await inText()) || (!opts.role && (await this.readSelectable(what))), {
+      timeout: opts.timeout ?? 15_000,
+    });
+  }
+  /** The engine gives a selectable text (a read-only text area) its content only while it has the focus: focus each, read it. */
+  async readSelectable(what) {
+    const areas = this.page.locator('flt-semantics-host textarea');
+    for (let i = 0, n = await areas.count(); i < n; i++) {
+      const area = areas.nth(i);
+      let value = await area.inputValue().catch(() => '');
+      const b = value ? null : await area.boundingBox().catch(() => null);
+      if (b) {
+        await this.page.mouse.click(b.x + 10, b.y + b.height / 2);
+        value = await until('its text', () => area.inputValue(), { timeout: 600, every: 50 }).catch(() => '');
+      }
+      if (what instanceof RegExp ? what.test(value) : value.includes(what)) return value;
+    }
+    return null;
   }
   async gone(what, opts = {}) {
     await until(`"${what}" to go (${this.who})`, async () => (await this.node(what, opts).count()) === 0, { timeout: opts.timeout ?? 15_000 });
@@ -237,18 +258,51 @@ export class Person {
   button(what, opts = {}) {
     return this.tap(what, { role: 'button', ...opts });
   }
+  /** Presses the button, and the one of the same name in the dialog that asks whether to go on, if one opens. */
+  async confirmed(what, dialog = what, opts = {}) {
+    const before = await this.dialogs();
+    await this.button(what, opts);
+    const asked = await until('a question', async () => (await this.dialogs()) > before, { timeout: 4000 }).catch(() => false);
+    if (!asked) return;
+    await sleep(300);
+    const n = await this.page.locator('flt-semantics-host').getByRole('button', { name: dialog, exact: true }).count();
+    await this.button(dialog, { nth: Math.max(0, n - 1) });
+  }
+  /** Open questions, told by their Cancel button (dialogs have no role of their own in Flutter's tree). */
+  dialogs() {
+    return this.page.locator('flt-semantics-host').getByRole('button', { name: this.t('cancel'), exact: true }).count();
+  }
 
-  /** Types into the field with this label (or the nth field); asserts that the App's input element took it. */
-  async type(label, value, { nth = 0, clear = true } = {}) {
+  /** Sets the switch or check box of the row with this label. */
+  async toggle(label, on) {
+    const row = this.page.locator('flt-semantics-host [aria-checked]').filter({ visible: true });
+    const find = () =>
+      row.evaluateAll((all, l) => all.findIndex((e) => (e.getAttribute('aria-label') ?? e.textContent).includes(l)), label);
+    const i = await until(`switch "${label}"`, async () => ((await find()) >= 0 ? { at: await find() } : null));
+    if (((await row.nth(i.at).getAttribute('aria-checked')) === 'true') === on) return;
+    const b = await row.nth(i.at).boundingBox();
+    await this.page.mouse.click(b.x + b.width - 40, b.y + b.height / 2);
+    await until(`switch "${label}" = ${on}`, async () => ((await row.nth(await find()).getAttribute('aria-checked')) === 'true') === on);
+  }
+
+  /** Presses the button and answers the file dialog it opens. */
+  async upload(what, file) {
+    const [chooser] = await Promise.all([this.page.waitForEvent('filechooser', { timeout: 20_000 }), this.button(what)]);
+    await chooser.setFiles(file);
+  }
+
+  /** Types into the field with this label (null: the nth field; selectable text counts as a textarea); asserts that the App's input element took it. */
+  async type(label, value, { nth = 0, clear = true, only = 'input, textarea' } = {}) {
     const host = this.page.locator('flt-semantics-host');
     const field =
       label === null
-        ? host.locator('input, textarea').nth(nth)
+        ? host.locator(only).nth(nth)
         : host.getByRole('textbox', { name: label instanceof RegExp ? label : new RegExp(esc(label)) }).nth(nth);
     await until(`field ${label ?? `#${nth}`} on ${this.path()}`, () => field.count());
     await field.scrollIntoViewIfNeeded().catch(() => {});
     const b = await field.boundingBox();
     await this.page.mouse.click(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2);
+    await until('the focus', () => field.evaluate((e) => e === document.activeElement), { timeout: 2000, every: 50 }).catch(() => {});
     await sleep(150);
     if (clear) {
       await this.page.keyboard.press('ControlOrMeta+a');
@@ -261,8 +315,8 @@ export class Person {
   // ── session ──
   async signIn() {
     await this.see(this.t('loginTitle'), { timeout: 30_000 });
-    await this.type(null, accounts[this.who], { nth: 0 });
-    await this.type(null, password, { nth: 1 });
+    await this.type(null, accounts[this.who], { nth: 0, only: 'input' });
+    await this.type(null, password, { nth: 1, only: 'input' });
     await this.page.keyboard.press('Enter');
     await until(`${this.who} signed in`, () => this.path() === '/home', { timeout: 20_000 });
     await this.settle();
@@ -275,7 +329,7 @@ export class Person {
         const csrf = {};
         const res = await fetch(`/api/v1${p}`, {
           method: m,
-          headers: { ...(b === undefined ? {} : { 'Content-Type': 'application/json' }), ...csrf, ...h },
+          headers: { 'X-E2E': '1', ...(b === undefined ? {} : { 'Content-Type': 'application/json' }), ...csrf, ...h },
           body: b === undefined ? undefined : JSON.stringify(b),
         });
         const text = await res.text();

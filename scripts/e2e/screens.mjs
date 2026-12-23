@@ -139,7 +139,6 @@ try {
     for (const who of ['teacher', 'ta', 'student', 'student2', 'student3']) people[who] = await Person.open(who, { lang, dark });
     const ids = await buildCourse(people, lang);
     await openLive(people, ids, lang);
-    await people.teacher.api('POST', `/activities/${ids.exam}/publish`, {}).catch(() => {});
     const course = (list) => list.map(([n, p]) => [`c-${n}`, `/courses/${ids.cid}${p}`]);
     const plan = [
       [people.teacher, 'teacher', [...shared, ['faq', '/help/teacher'], ...course(teacherCourse(ids))]],
