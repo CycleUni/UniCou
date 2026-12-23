@@ -88,15 +88,16 @@ class CalendarFeedNotifier extends AsyncNotifier<CalendarFeed> {
 /// A setting: a failed read shows its retry button at once.
 final calendarFeedProvider = AsyncNotifierProvider<CalendarFeedNotifier, CalendarFeed>(CalendarFeedNotifier.new, retry: noRetry);
 
-/// Google Calendar's "add by URL" page for a `webcal://` feed. Android has no default handler for `webcal:`, so the
+/// Google Calendar's "add by URL" page for a `webcal://` feed. Android and Windows have no default handler for `webcal:`, so the
 /// subscription goes through Google Calendar (its app opens this link, the browser otherwise).
 Uri googleCalendarSubscribeUri(Uri webcal) => Uri.https('calendar.google.com', '/calendar/render', {'cid': webcal.toString()});
 
 /// Opens the feed in the calendar app; overridable in tests. Apple platforms open `webcal://` directly; Android
-/// opens Google Calendar's subscribe page first and tries `webcal://` only when that fails.
+/// and Windows open Google Calendar's subscribe page first and tries `webcal://` only when that fails.
 final openCalendarSubscriptionProvider = Provider<Future<bool> Function(Uri)>(
   (ref) => (uri) async {
-    final candidates = !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? [googleCalendarSubscribeUri(uri), uri] : [uri];
+    final viaGoogle = !kIsWeb && const {TargetPlatform.android, TargetPlatform.windows}.contains(defaultTargetPlatform);
+    final candidates = viaGoogle ? [googleCalendarSubscribeUri(uri), uri] : [uri];
     for (final c in candidates) {
       try {
         if (await launchUrl(c, mode: LaunchMode.externalApplication)) return true;

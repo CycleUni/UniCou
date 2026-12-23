@@ -23,8 +23,8 @@ class TurnstileField extends ConsumerWidget {
 
   static final _siteKeyPattern = RegExp(r'^[A-Za-z0-9_-]{1,100}$');
 
-  /// A site key the challenge can run with; without one the form fails closed.
-  static bool usable(String siteKey) => _siteKeyPattern.hasMatch(siteKey);
+  /// A site key the challenge can run with, on a client that can show it; otherwise the form fails closed.
+  static bool usable(String siteKey) => _siteKeyPattern.hasMatch(siteKey) && platformTurnstileSupported;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

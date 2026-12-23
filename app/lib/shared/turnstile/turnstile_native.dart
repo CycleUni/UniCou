@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/config/env.dart';
+import '../../core/platform/capabilities.dart';
+
+/// Whether the challenge can run here: it needs a web view.
+bool get platformTurnstileSupported => PlatformCapabilities.current().webView;
 
 Widget platformTurnstile(String siteKey, ValueChanged<String?> onToken) => _NativeTurnstile(siteKey: siteKey, onToken: onToken);
 
@@ -21,9 +25,8 @@ class _NativeTurnstileState extends State<_NativeTurnstile> {
   /// itself, so the view takes (almost) no room until the check needs them.
   bool _interactive = false;
 
-  late final WebViewController _controller = WebViewController()
+  late final WebViewController _controller = _transparent(WebViewController())
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
-    ..setBackgroundColor(const Color(0x00000000))
     ..addJavaScriptChannel('UniCou', onMessageReceived: (m) => widget.onToken(m.message.isEmpty ? null : m.message))
     ..addJavaScriptChannel(
       'UniCouView',
@@ -47,6 +50,12 @@ class _NativeTurnstileState extends State<_NativeTurnstile> {
       ),
     )
     ..loadHtmlString(_page(widget.siteKey), baseUrl: Env.apiBase);
+
+  /// macOS web views cannot change their background (the plugin throws).
+  static WebViewController _transparent(WebViewController c) {
+    if (PlatformCapabilities.current().isMobileApp) c.setBackgroundColor(const Color(0x00000000));
+    return c;
+  }
 
   // siteKey is validated by TurnstileField ([A-Za-z0-9_-]), so it is safe to interpolate.
   static String _page(String siteKey) =>

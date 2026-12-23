@@ -604,6 +604,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signInCancelled => 'Sign-in was canceled. Choose a sign-in method to try again.';
 
   @override
+  String get signInInBrowser => 'Finish signing in on the browser page that opened. You will be back here on your own afterwards.';
+
+  @override
   String get deleteAccountTitle => 'Delete account';
 
   @override
@@ -6665,6 +6668,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'App: split screen or side by side with another app, screenshots, screen recording or mirroring (where the system tells the App)';
 
   @override
+  String get examMonitorGateDesktop => 'Desktop app: how often the window loses focus (recorded only, not suspicious)';
+
+  @override
   String get examMonitorGatePicker =>
       'Using UniCou\'s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
 
@@ -6777,6 +6783,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorDeviceAndroidApp => 'Android App';
+
+  @override
+  String get examMonitorDeviceMacosApp => 'macOS App';
+
+  @override
+  String get examMonitorDeviceWindowsApp => 'Windows App';
 
   @override
   String get examMonitorDeviceUnknown => 'Unknown device';

@@ -65,6 +65,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   /// iOS / Android with shared accounts: the person's CycleUni passkeys, suggested by the system.
   late final PasskeyOffer _passkeys;
 
+  /// Desktop apps: a sign-in page is open in the browser (this page says so and offers to give up).
+  bool _inBrowser = false;
+
   /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
   bool _ssoOpen = false;
 
@@ -184,8 +187,36 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     }
   }
 
+  /// Desktop apps with shared accounts: the same page in the system's browser, while this one waits.
+  Future<void> _browserSignIn(AccountCenterSignIn signIn, String? method) => _inBrowserTrip(() async {
+    final done = await signIn(ref.read(sessionProvider), method: method);
+    if (!done && mounted) setState(() => _cancelled = true);
+  });
+
+  Future<void> _inBrowserTrip(Future<void> Function() trip) async {
+    setState(() {
+      _busy = true;
+      _inBrowser = true;
+      _beginAttempt();
+    });
+    try {
+      await trip();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _inBrowser = false;
+          _schoolBusy = null;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
+    if (_inBrowser) cancelBrowserTrip();
     _prompt?.cancel();
     _passkeys.stop();
     _stopPageReturn?.call();
@@ -236,6 +267,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   /// The school's own sign-in (SDD §22.20): the web leaves for the school's page and comes back signed in; the
   /// app runs it in the system's auth browser and exchanges the code it gets back.
   Future<void> _school(SsoSchool school) async {
+    if (ref.read(platformCapabilitiesProvider).isDesktop) {
+      _schoolBusy = school.id;
+      return _inBrowserTrip(() => signInWithSchool(ref, school.id));
+    }
     final from = GoRouterState.of(context).uri.queryParameters['from'];
     setState(() {
       _busy = true;
@@ -287,6 +322,14 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     await showRebindDialog(context, offer);
   }
 
+  /// While the browser has the sign-in. Windows cannot tell that its page was closed, so there is a way to give up.
+  List<Widget> _browserNote(AppLocalizations l10n) => [
+    const SizedBox(height: 12),
+    Text(l10n.signInInBrowser, key: const ValueKey('sign-in-in-browser'), textAlign: TextAlign.center),
+    if (ref.read(platformCapabilitiesProvider).loopbackSignIn)
+      UButton.quiet(key: const ValueKey('sign-in-give-up'), onPressed: cancelBrowserTrip, label: Text(l10n.cancel), expand: true),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -300,8 +343,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     // With UniAuth accounts the e-mail / password form signs in to the CycleUni account; sign-up and password reset
     // are its web pages.
     final shared = config.accountCenterUrl.isNotEmpty;
-    // Shared accounts on the web: sign in on CycleUni's own page (full-page redirect), whatever method the account has.
-    if (shared && ref.watch(accountCenterRedirectProvider)) {
+    // Shared accounts on the web and the desktop apps: sign in on CycleUni's own page (a full-page redirect, or the
+    // system's browser), whatever method the account has.
+    final desktop = ref.watch(desktopSignInProvider);
+    if (shared && (desktop != null || ref.watch(accountCenterRedirectProvider))) {
       return FormCard(
         title: l10n.loginTitle,
         children: [
@@ -314,10 +359,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             apple: config.appleEnabled,
             google: config.googleClientId.isNotEmpty,
             busy: _busy,
-            onAccountCenter: (method) => _goAccountCenter(config.accountCenterUrl, method: method),
+            onAccountCenter: (method) =>
+                unawaited(desktop != null ? _browserSignIn(desktop, method) : _goAccountCenter(config.accountCenterUrl, method: method)),
             onCredential: _credential,
             onError: _failed,
           ),
+          if (_inBrowser) ..._browserNote(l10n),
           if (config.registerUrl.isNotEmpty) ...[
             const SizedBox(height: 12),
             UButton.quiet(
@@ -366,6 +413,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             expand: true,
           ),
         ],
+        if (_inBrowser) ..._browserNote(l10n),
         if (thirdParty && !ssoOpen) ...[
           const SizedBox(height: 16),
           Row(

@@ -32,13 +32,20 @@ void main() {
     });
   }
 
-  test('desktop shell: no camera, no local notifications; names itself for the app header, `android` for the socket', () {
-    final c = caps(TargetPlatform.macOS);
-    expect(c.cameraScan, isFalse);
-    expect(c.localNotifications, isFalse);
-    expect(c.appPlatformName, 'macos');
-    expect(c.clientName, 'android');
-  });
+  for (final p in [TargetPlatform.macOS, TargetPlatform.windows]) {
+    test('$p app: no push, camera or local notifications, keeps its socket; `android` for the socket', () {
+      final c = caps(p);
+      expect(c.isDesktop, isTrue);
+      expect(c.isMobileApp, isFalse);
+      expect(c.nativePush || c.webPush || c.pushPromptOnSignIn || c.cameraScan || c.localNotifications, isFalse);
+      expect(c.keepsSocketInBackground, isTrue);
+      expect(c.nativeTokenStorage, isTrue);
+      expect(c.appPlatformName, p == TargetPlatform.macOS ? 'macos' : 'windows');
+      expect(c.clientName, 'android');
+      expect(c.webView, p == TargetPlatform.macOS);
+      expect(c.loopbackSignIn, p == TargetPlatform.windows);
+    });
+  }
 
   test('appPlatformName keeps its parameters', () {
     expect(appPlatformName(isWeb: true), 'web');

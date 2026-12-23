@@ -1268,6 +1268,12 @@ abstract class AppLocalizations {
   /// **'已取消登入，請重新選擇登入方式'**
   String get signInCancelled;
 
+  /// No description provided for @signInInBrowser.
+  ///
+  /// In zh, this message translates to:
+  /// **'請在開啟的瀏覽器頁面完成登入，完成後會自動回到這裡。'**
+  String get signInInBrowser;
+
   /// No description provided for @deleteAccountTitle.
   ///
   /// In zh, this message translates to:
@@ -11966,6 +11972,12 @@ abstract class AppLocalizations {
   /// **'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）'**
   String get examMonitorGateApp;
 
+  /// No description provided for @examMonitorGateDesktop.
+  ///
+  /// In zh, this message translates to:
+  /// **'電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）'**
+  String get examMonitorGateDesktop;
+
   /// No description provided for @examMonitorGatePicker.
   ///
   /// In zh, this message translates to:
@@ -12181,6 +12193,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Android App'**
   String get examMonitorDeviceAndroidApp;
+
+  /// No description provided for @examMonitorDeviceMacosApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'macOS App'**
+  String get examMonitorDeviceMacosApp;
+
+  /// No description provided for @examMonitorDeviceWindowsApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows App'**
+  String get examMonitorDeviceWindowsApp;
 
   /// No description provided for @examMonitorDeviceUnknown.
   ///

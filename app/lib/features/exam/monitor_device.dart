@@ -45,11 +45,14 @@ MonitorDeviceType monitorDeviceType() {
   return switch (defaultTargetPlatform) {
     TargetPlatform.iOS => (client: 'ios', os: 'ios', browser: null),
     TargetPlatform.android => (client: 'android', os: 'android', browser: null),
+    // The desktop apps: the API has no client of their own for them, so the system tells them apart.
+    TargetPlatform.macOS => (client: 'other', os: 'macos', browser: null),
+    TargetPlatform.windows => (client: 'other', os: 'windows', browser: null),
     _ => (client: 'other', os: 'other', browser: null),
   };
 }
 
-/// "Web · Windows · Chrome", "iOS App", "Android App" in the viewer's locale, rendered from the stored
+/// "Web · Windows · Chrome", "iOS App", "macOS App" in the viewer's locale, rendered from the stored
 /// family codes (the server returns codes, never a label). Client, OS and browser families are product
 /// names, spelled the same in Chinese and English, so the locales differ in the unknown-device fallback
 /// and the list join. An unknown OS or browser family (`other`, or a code this build does not know) is
@@ -75,6 +78,10 @@ String monitorDeviceLabel(AppLocalizations l10n, {String? client, String? os, St
     'ios' => l10n.examMonitorDeviceIosApp,
     'android' => l10n.examMonitorDeviceAndroidApp,
     'web' => [l10n.examMonitorDeviceWeb, ?osNames[os], ?browserNames[browser]].join(' · '),
-    _ => l10n.examMonitorDeviceUnknown,
+    _ => switch (os) {
+      'macos' => l10n.examMonitorDeviceMacosApp,
+      'windows' => l10n.examMonitorDeviceWindowsApp,
+      _ => l10n.examMonitorDeviceUnknown,
+    },
   };
 }

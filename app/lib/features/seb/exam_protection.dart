@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/capabilities.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -19,15 +20,16 @@ class ExamProtectionScope extends InheritedWidget {
 
 /// What the exam monitor records on this device (SDD §22.28 / §22.68), as the notice before the paper and the protection
 /// dialog list it: the Web's clipboard, blurred window and (when the exam asks for it) full screen, the App's split screen,
-/// screenshots and recording.
+/// screenshots and recording, the desktop apps' blurred window.
 List<String> examMonitorLines(AppLocalizations l10n, {required bool fullscreen, bool? web}) {
   final onWeb = web ?? kIsWeb;
+  final onDesktop = !onWeb && PlatformCapabilities.current().isDesktop;
   return [
     l10n.examMonitorGateLeave,
     l10n.examMonitorGateDevices,
     l10n.examMonitorGateDeviceType,
     if (onWeb) ...[l10n.examMonitorGateClipboard, l10n.examMonitorGateBlur, if (fullscreen) l10n.examMonitorGateFullscreen],
-    if (!onWeb) l10n.examMonitorGateApp,
+    if (onDesktop) l10n.examMonitorGateDesktop else if (!onWeb) l10n.examMonitorGateApp,
     l10n.examMonitorGatePicker,
   ];
 }
