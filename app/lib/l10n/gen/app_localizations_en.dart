@@ -2051,6 +2051,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwMoreOptions => 'More options';
 
   @override
+  String actImagesExpireOn(String date) {
+    return 'Students\' photo answers are kept until $date, then deleted (text and marks stay)';
+  }
+
+  @override
+  String get actImagesExpired => 'Students\' photo answers passed their retention period and were deleted (text and marks stay)';
+
+  @override
+  String get actKeepImages => 'Keep photos another year';
+
+  @override
+  String get mediaExpired => 'This photo passed its retention period and was deleted';
+
+  @override
+  String get err_live_errImagesExpired => 'The photo answers were already deleted after their retention period, so they cannot be kept';
+
+  @override
+  String get err_live_errImagesKeepMax =>
+      'The photo answers are already kept for the longest time allowed (two years after the activity closed)';
+
+  @override
   String get hwKeepFiles => 'Keep files another year';
 
   @override

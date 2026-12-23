@@ -1122,6 +1122,13 @@ export const assignmentFileRetention = pgTable('assignment_file_retention', {
   expiredAt: integer('expired_at'),
 });
 
+/** Migration 0017: retention of an activity's photo answers (services/activities/imageRetention.ts). */
+export const activityImageRetention = pgTable('activity_image_retention', {
+  activityId: text('activity_id').primaryKey(),
+  keepUntil: integer('keep_until'),
+  notifiedAt: integer('notified_at'),
+});
+
 export const assignmentSubmissions = pgTable(
   'assignment_submissions',
   {

@@ -3,6 +3,7 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
+import { imageRetentionJson } from './imageRetention';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
@@ -1003,11 +1004,12 @@ export async function getActivityFor(
     if (a.row.kind === 'peer' && view.userId !== undefined)
       return toActivityJson(a, 'student', { locale, peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId, locale) });
   }
-  return toActivityJson(
+  const json = toActivityJson(
     a,
     view.staff ? 'staff' : 'student',
     view.userId === undefined ? {} : { userId: view.userId, locale: await localeOf(env, view.userId) },
   );
+  return view.staff ? { ...json, ...(await imageRetentionJson(env, a.row, a.items)) } : json;
 }
 
 // ── edit (T-QST-06) ─────────────────────────────────────

@@ -835,7 +835,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           else if (mine?.answer.fileId != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: MediaImage(key: ValueKey(_k(index, 'my-image')), fileId: mine!.answer.fileId!, url: mine.answer.fileUrl),
+              child: MediaImage(
+                key: ValueKey(_k(index, 'my-image')),
+                fileId: mine!.answer.fileId!,
+                url: mine.answer.fileUrl,
+                expired: mine.answer.fileExpired,
+              ),
             ),
           const SizedBox(height: 8),
           if (canEdit)

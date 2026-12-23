@@ -903,7 +903,7 @@ class _AnswerWall extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (e.answer.isImage) ...[
-                    MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, height: 200),
+                    MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, expired: e.answer.fileExpired, height: 200),
                     if (e.answer.note != null && e.answer.note!.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(e.answer.note!, style: theme.textTheme.titleMedium),

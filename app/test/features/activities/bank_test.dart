@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/activities/activity_models.dart';
+import 'package:unicou_app/features/activities/media_image.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 const large = Size(1280, 900);
 
@@ -138,6 +141,44 @@ void main() {
     expect(api.calls('DELETE', '/activities/q3'), hasLength(1));
     expect(api.calls('GET', '/courses/c1/activities').length, listCalls + 1);
     expect(find.text('選擇左側題目，或新增一題'), findsOneWidget);
+  });
+
+  testWidgets('photo answers: the date they are deleted, kept another year from the more menu', (tester) async {
+    Map<String, dynamic> closed(Map<String, dynamic> extra) => {...activityJson(status: 'closed'), ...extra};
+    final noon = DateTime(2027, 5, 1, 12).millisecondsSinceEpoch;
+    final later = DateTime(2028, 5, 1, 12).millisecondsSinceEpoch;
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(closed({'images_expire_at': noon, 'images_expired': false})),
+      'GET /activities/q2': (o) async => json(closed({'id': 'q2', 'images_expire_at': noon, 'images_expired': true})),
+      'POST /activities/q1/keep-images': (o) async => json({'images_expire_at': later, 'images_expired': false}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+    await tester.tap(find.byKey(const ValueKey('activity-q1')));
+    await tester.pumpAndSettle();
+    String line() => tester.widget<Text>(find.byKey(const ValueKey('act-images-expiry'))).data!;
+    expect(line(), contains('2027'));
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('act-keep-images')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/keep-images'), hasLength(1));
+    expect(line(), contains('2028'));
+
+    // Already deleted: says so and offers nothing.
+    await tester.tap(find.byKey(const ValueKey('activity-q2')));
+    await tester.pumpAndSettle();
+    expect(line(), contains('已超過保存期限'));
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-keep-images')), findsNothing);
+  });
+
+  testWidgets('an expired photo answer says so and is not requested', (tester) async {
+    final answer = Answer.fromJson(const {'file_id': 'f1', 'note': 'n', 'file_expired': true});
+    expect(answer.fileExpired, isTrue);
+    await pumpApp(tester, MediaImage(fileId: answer.fileId!, url: answer.fileUrl, expired: answer.fileExpired));
+    expect(find.text('圖片已超過保存期限而刪除'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('deleting a live question is refused by the server and explained', (tester) async {

@@ -2012,6 +2012,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwMoreOptions => '更多選項';
 
   @override
+  String actImagesExpireOn(String date) {
+    return '學生拍照作答的圖片保存至 $date，到期後會刪除圖片（文字與成績保留）';
+  }
+
+  @override
+  String get actImagesExpired => '學生拍照作答的圖片已超過保存期限而刪除（文字與成績保留）';
+
+  @override
+  String get actKeepImages => '圖片延長保存一年';
+
+  @override
+  String get mediaExpired => '圖片已超過保存期限而刪除';
+
+  @override
+  String get err_live_errImagesExpired => '拍照作答的圖片已超過保存期限而刪除，無法再延長';
+
+  @override
+  String get err_live_errImagesKeepMax => '拍照作答的圖片已延長到最長保存期限（結束後兩年），無法再延長';
+
+  @override
   String get hwKeepFiles => '延長保存一年';
 
   @override

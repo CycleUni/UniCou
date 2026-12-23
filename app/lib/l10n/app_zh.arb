@@ -972,6 +972,19 @@
   },
   "hwFilesExpired": "繳交的檔案已超過保存期限而刪除（成績與評語保留）",
   "hwMoreOptions": "更多選項",
+  "actImagesExpireOn": "學生拍照作答的圖片保存至 {date}，到期後會刪除圖片（文字與成績保留）",
+  "@actImagesExpireOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "actImagesExpired": "學生拍照作答的圖片已超過保存期限而刪除（文字與成績保留）",
+  "actKeepImages": "圖片延長保存一年",
+  "mediaExpired": "圖片已超過保存期限而刪除",
+  "err_live_errImagesExpired": "拍照作答的圖片已超過保存期限而刪除，無法再延長",
+  "err_live_errImagesKeepMax": "拍照作答的圖片已延長到最長保存期限（結束後兩年），無法再延長",
   "hwKeepFiles": "延長保存一年",
   "err_hw_errFilesExpired": "繳交的檔案已超過保存期限而刪除，無法再延長",
   "err_hw_errKeepMax": "繳交的檔案已延長到最長保存期限（截止後兩年），無法再延長",

@@ -4,7 +4,7 @@
 
 ## 現況
 
-- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**尚未推送、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）。
+- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已推送（PR 75）、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
 - 已併入 `origin/main` 到 PR 74（帳號修正與 FedCM）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
 - **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
 - CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。
@@ -44,7 +44,7 @@
 
 ### 等專案擁有者決定（這批）
 
-1. 拍照作答的圖片要不要也只存一年（作業檔已是一年、可延長；配額決定不縮小，用量變大再升級，見 `docs/database.md`「檔案容量」）。
+1. 隱私權政策（UniCou-About `docs/privacy.md`）與 Play 資料安全表單，補上「作業檔與拍照作答的圖片保存一年，老師可延長到兩年」（SDD §12.6、§12.7）。
 2. `TEACHER_REVIEW="0"`：任何人都能自稱老師，並用 Email 查到姓名。給學校用之前建議開啟審核。
 3. `ADMIN_PASSKEY_REQUIRED="0"`：所有管理員都有通行密鑰、Google、Apple 或學校帳號其中一種登入方式後改為 `"1"`（後台兩步驟驗證，不接受只用密碼）。
 4. 學校使用時是否關閉 GA／Clarity；關懷訊息的推播是否改成不顯示內容。

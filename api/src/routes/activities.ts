@@ -60,6 +60,7 @@ import { commitQuestionImport, previewQuestionImport } from '../services/activit
 import { requestMeta } from './helpers';
 import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
+import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
@@ -271,6 +272,15 @@ export const activityRoutes = new Hono<AppEnv>()
       await deleteActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:aid/keep-images',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities', '60/min'),
+    noBody(),
+    async (c) => c.json(await keepImages(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c))),
   )
   .post(
     '/:aid/duplicate',

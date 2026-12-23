@@ -2015,6 +2015,7 @@ class DemoWorld {
     'POST /activities/:id/close',
     'POST /activities/:id/reset',
     'POST /activities/:id/duplicate',
+    'POST /activities/:id/keep-images',
     'PUT /activities/:id/schedule',
     'DELETE /activities/:id/schedule',
     'PUT /activities/:id/misconceptions',

@@ -232,6 +232,8 @@ class Activity {
     this.myEndsAt,
     this.endedReason,
     this.resultsPending = false,
+    this.imagesExpireAt,
+    this.imagesExpired = false,
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -273,6 +275,8 @@ class Activity {
       myEndsAt: _intOrNull(j['my_ends_at']),
       endedReason: j['ended_reason'] as String?,
       resultsPending: j['results_pending'] == true,
+      imagesExpireAt: _intOrNull(j['images_expire_at']),
+      imagesExpired: j['images_expired'] == true,
       tags: j['tags'] is List
           ? [
               for (final t in j['tags'] as List<dynamic>)
@@ -349,6 +353,10 @@ class Activity {
   /// Student copy of an ended exam: results are not out yet.
   final bool resultsPending;
 
+  /// Staff, a closed activity that takes photo answers: when the pictures are deleted, and whether they are (SDD §12.6).
+  final int? imagesExpireAt;
+  final bool imagesExpired;
+
   /// My time is over while the exam itself still runs (extension phase or make-up of others).
   bool get timeUpForMe => endedReason == 'time_up';
 
@@ -375,7 +383,10 @@ class Activity {
   ActivityItem? get item => items.isEmpty ? null : items.first;
 
   /// Live flags from `PATCH /live` results and `activity.*` events.
+  Activity withImagesKept(int until) => copyWith(imagesExpireAt: until);
+
   Activity copyWith({
+    int? imagesExpireAt,
     String? status,
     bool? allowRevise,
     bool? revealed,
@@ -422,6 +433,8 @@ class Activity {
     myEndsAt: myEndsAt,
     endedReason: endedReason,
     resultsPending: resultsPending,
+    imagesExpireAt: imagesExpireAt ?? this.imagesExpireAt,
+    imagesExpired: imagesExpired,
   );
 }
 
@@ -580,6 +593,7 @@ class Answer {
     this.fileId,
     this.note,
     this.fileUrl,
+    this.fileExpired = false,
     this.other,
     this.point,
     this.number,
@@ -596,6 +610,7 @@ class Answer {
       fileId: j['file_id'] as String?,
       note: j['note'] as String?,
       fileUrl: j['file_url'] as String?,
+      fileExpired: j['file_expired'] == true,
       other: j['other'] as String?,
       number: _doubleOrNull(j['number']),
       vars: j['vars'] is Map ? Map<String, num>.from(j['vars'] as Map) : const {},
@@ -615,6 +630,9 @@ class Answer {
 
   /// 5-minute signed `/api/v1/files/{fid}?t=…` for the viewer (output only).
   final String? fileUrl;
+
+  /// The picture passed its retention period and was deleted (SDD §12.6); the note stays.
+  final bool fileExpired;
 
   bool get isImage => fileId != null;
 

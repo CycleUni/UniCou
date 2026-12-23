@@ -686,6 +686,14 @@
       "status": 409
     },
     {
+      "code": "live.errImagesExpired",
+      "status": 409
+    },
+    {
+      "code": "live.errImagesKeepMax",
+      "status": 409
+    },
+    {
       "code": "live.errInvalidAnswer",
       "status": 400
     },

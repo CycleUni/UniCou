@@ -3896,6 +3896,42 @@ abstract class AppLocalizations {
   /// **'更多選項'**
   String get hwMoreOptions;
 
+  /// No description provided for @actImagesExpireOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生拍照作答的圖片保存至 {date}，到期後會刪除圖片（文字與成績保留）'**
+  String actImagesExpireOn(String date);
+
+  /// No description provided for @actImagesExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生拍照作答的圖片已超過保存期限而刪除（文字與成績保留）'**
+  String get actImagesExpired;
+
+  /// No description provided for @actKeepImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片延長保存一年'**
+  String get actKeepImages;
+
+  /// No description provided for @mediaExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片已超過保存期限而刪除'**
+  String get mediaExpired;
+
+  /// No description provided for @err_live_errImagesExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍照作答的圖片已超過保存期限而刪除，無法再延長'**
+  String get err_live_errImagesExpired;
+
+  /// No description provided for @err_live_errImagesKeepMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍照作答的圖片已延長到最長保存期限（結束後兩年），無法再延長'**
+  String get err_live_errImagesKeepMax;
+
   /// No description provided for @hwKeepFiles.
   ///
   /// In zh, this message translates to:

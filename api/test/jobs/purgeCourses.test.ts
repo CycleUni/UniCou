@@ -43,6 +43,11 @@ async function seed(lc: LiveCourse): Promise<Seeded> {
   await drainAlarms(lc.stub);
   const media = await file(lc, 'item_media', 'committed', lc.teacher.id);
   const answerImage = await file(lc, 'answer_image');
+  // Some of these tests run the cleanup a year ahead: the picture must outlive its own retention (as the homework files below).
+  await db
+    .prepare(`UPDATE files SET committed_at = ? WHERE id = ?`)
+    .bind(t + 3650 * 86_400_000, answerImage.id)
+    .run();
   await db.prepare(`UPDATE activity_items SET media_file_id = ? WHERE activity_id = ?`).bind(media.id, q.id).run();
   // Attendance with a record.
   const sheet = await openSheet(lc);

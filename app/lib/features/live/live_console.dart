@@ -1544,7 +1544,13 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
                 if (prefix.isNotEmpty) Text(prefix),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: MediaImage(key: ValueKey('resp-image-${r.id}'), fileId: r.answer.fileId!, url: r.answer.fileUrl, height: 96),
+                  child: MediaImage(
+                    key: ValueKey('resp-image-${r.id}'),
+                    fileId: r.answer.fileId!,
+                    url: r.answer.fileUrl,
+                    expired: r.answer.fileExpired,
+                    height: 96,
+                  ),
                 ),
                 if (summary.isNotEmpty) Text(summary),
               ],

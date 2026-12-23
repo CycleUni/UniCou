@@ -215,6 +215,9 @@ export const ERROR_CODES = {
 
   'live.errBadMessage': 400,
   'live.errStillOpen': 409,
+  /** Photo answers already removed / already kept for the longest time allowed (SDD §12.6). */
+  'live.errImagesExpired': 409,
+  'live.errImagesKeepMax': 409,
   'live.errSettling': 409,
   'live.errNotEditable': 409,
   'live.errNotOpenable': 409,

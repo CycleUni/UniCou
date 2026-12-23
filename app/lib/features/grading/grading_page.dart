@@ -293,7 +293,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          MediaImage(key: ValueKey('grade-image-${r.responseId}'), fileId: a.fileId!, url: a.fileUrl, height: 120),
+          MediaImage(key: ValueKey('grade-image-${r.responseId}'), fileId: a.fileId!, url: a.fileUrl, expired: a.fileExpired, height: 120),
           if (a.note != null && a.note!.isNotEmpty) Text(a.note!),
         ],
       );

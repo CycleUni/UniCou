@@ -721,7 +721,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             else if ((mine?.answer.fileId ?? input.fileId) != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: MediaImage(fileId: mine?.answer.fileId ?? input.fileId!, url: mine?.answer.fileUrl),
+                child: MediaImage(
+                  fileId: mine?.answer.fileId ?? input.fileId!,
+                  url: mine?.answer.fileUrl,
+                  expired: mine?.answer.fileExpired ?? false,
+                ),
               ),
             const SizedBox(height: 8),
             if (canEdit)

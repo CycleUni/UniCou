@@ -57,6 +57,7 @@ import { purgeSlides } from '../services/slides/slides';
 import { resealSecrets } from '../services/schools/reseal';
 import { sebEvents } from '../db/seb';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
+import { expireAnswerImages, noticeExpiringImages } from '../services/activities/imageRetention';
 import { expireSubmissionFiles, noticeExpiringFiles } from '../services/assignments/fileRetention';
 import { purgeDeletedCourses } from './purgeCourses';
 
@@ -125,6 +126,9 @@ export interface CleanupReport {
   hwFilesExpired: number;
   /** Assignments whose staff were told their files expire soon. */
   hwFilesNoticed: number;
+  /** Photo answers removed past their retention, and activities whose staff were told (SDD §12.6). */
+  answerImagesExpired: number;
+  answerImagesNoticed: number;
   coursesPurged: number;
   /** Stored objects those courses held, deleted from R2. */
   courseObjectsDeleted: number;
@@ -389,6 +393,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const hwExpired = await safe('hwFilesExpire', () => expireSubmissionFiles(env), { assignments: 0, files: 0, backlog: false });
   if (hwExpired.backlog) backlog = true;
   const hwNotice = await safe('hwFilesNotice', () => noticeExpiringFiles(env), { assignments: 0, pushed: 0 });
+  const images = await safe('answerImagesExpire', () => expireAnswerImages(env), { files: 0, backlog: false });
+  if (images.backlog) backlog = true;
+  const imagesNotice = await safe('answerImagesNotice', () => noticeExpiringImages(env), { activities: 0, pushed: 0 });
   // The deleted courses go whole (rows, files, objects); what they leave for the steps above is nothing.
   const purged = await safe('purgeCourses', () => purgeDeletedCourses(env), { courses: 0, objects: 0, backlog: false });
   if (purged.backlog) backlog = true;
@@ -427,6 +434,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     hwFilesExpiredAssignments: hwExpired.assignments,
     hwFilesExpired: hwExpired.files,
     hwFilesNoticed: hwNotice.assignments,
+    answerImagesExpired: images.files,
+    answerImagesNoticed: imagesNotice.activities,
     coursesPurged: purged.courses,
     courseObjectsDeleted: purged.objects,
     secretsResealed: resealed,

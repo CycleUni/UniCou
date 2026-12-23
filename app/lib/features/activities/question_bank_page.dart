@@ -18,6 +18,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
@@ -592,6 +593,11 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     widget.onDuplicated(copy);
   });
 
+  Future<void> _keepImages(Activity a) => _run(() async {
+    final until = await ref.read(activitiesRepositoryProvider).keepImages(a.id);
+    if (mounted) setState(() => _activity = _activity?.withImagesKept(until));
+  });
+
   Future<void> _reset(Activity a) async {
     final reset = await confirmResetActivity(context, ref, a.id);
     if (reset == null || !mounted) return;
@@ -718,6 +724,13 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                               icon: AppIcons.copy,
                               label: l10n.actDuplicate,
                             ),
+                            if (a.imagesExpireAt != null && !a.imagesExpired)
+                              UMenuItem(
+                                key: const ValueKey('act-keep-images'),
+                                value: () => _keepImages(a),
+                                icon: AppIcons.archive,
+                                label: l10n.actKeepImages,
+                              ),
                             if (a.status == 'closed')
                               UMenuItem(
                                 key: const ValueKey('act-reset'),
@@ -738,6 +751,15 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                           ],
                   ),
                 ],
+              ),
+            ),
+          if (a?.imagesExpireAt case final at?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(dateTime(at).split(' ').first),
+                key: const ValueKey('act-images-expiry'),
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
           if (_error != null)
