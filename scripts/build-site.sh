@@ -72,13 +72,6 @@ cp "$ZXING/dist/reader/zxing_reader.wasm" "$ZXING/LICENSE" "$OUT/zxing/"
   echo
   # The demo may load its own files only (app/tool/gen_headers.dart, SDD §22.79).
   [[ "${SKIP_DEMO:-}" == 1 ]] || cat "$ROOT/app/build/demo_headers"
-  # The MCP server's sign-in and consent pages have a host of their own (docs/11-mcp-server.md §2), but static files answer on every
-  # host of the Worker. There they must stay dead text: a page of the App that ran on that host could read and press those pages.
-  # A second Content-Security-Policy only ever adds restrictions, so the App's own may stay.
-  MCP_ORIGIN="$(sed -n 's/^ *"MCP_ORIGIN": *"\([^"]*\)".*/\1/p' "$ROOT/api/wrangler.jsonc")"
-  if [[ "$MCP_ORIGIN" == https://* ]]; then
-    printf "\n%s/*\n  Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'\n  X-Robots-Tag: noindex, nofollow\n" "$MCP_ORIGIN"
-  fi
 } > "$OUT/_headers"
 
 echo "built site for $ENV into $OUT"

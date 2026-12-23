@@ -22,7 +22,7 @@ export default defineConfig({
         },
         serviceBindings: { API: { name: 'unicou', entrypoint: 'McpGateway' } },
         bindings: {
-          PUBLIC_ORIGIN: 'https://mcp.unicou.app',
+          PUBLIC_ORIGIN: 'https://unicou.app',
           RESOURCE_URL: 'https://unicou.app/mcp',
           ACCOUNT_AUTHORIZE_URL: 'https://cycleuni.com/account/authorize',
           UNIAUTH_CLIENT_ID: 'unicou',

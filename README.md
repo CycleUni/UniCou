@@ -7,7 +7,7 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 | [`api/`](api) | 後端 API，以及整個站的 Worker 設定（`api/wrangler.jsonc`） | Hono on Cloudflare Workers（Neon Postgres＋Hyperdrive、KV、R2、Durable Objects…） | `/api/*` |
 | [`app/`](app) | 前端 App（iOS、Android、Web） | Flutter | `/`（Static Assets） |
 | [`admin/`](admin) | 管理後台 | Astro 靜態站 | `/admin/`（Static Assets） |
-| [`mcp-server/`](mcp-server) | MCP server：讓學生、教師、管理員用自己的 AI 工具讀取 UniCou（由 `api/` 的 Worker 載入，設計見 [`docs/11-mcp-server.md`](docs/11-mcp-server.md)） | Hono on Cloudflare Workers、OAuth 2.1 | `/mcp`、`mcp.unicou.app` |
+| [`mcp-server/`](mcp-server) | MCP server：讓學生、教師、管理員用自己的 AI 工具讀取 UniCou（由 `api/` 的 Worker 載入，設計見 [`docs/11-mcp-server.md`](docs/11-mcp-server.md)） | Hono on Cloudflare Workers、OAuth 2.1 | `/mcp` |
 | [`docs/`](docs) | 功能清單、SDD、開發計劃、管理後台設計、上線 runbook、功能待辦與創新規劃、P0 與即時互動代理任務規格 | Markdown | — |
 
 各目錄仍是獨立專案（自己的 `package.json`／`pubspec.yaml` 與 README），指令都在該目錄下執行。

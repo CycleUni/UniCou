@@ -56,7 +56,7 @@ export async function pkcePair() {
 
 export function authorizeUrl(params: Record<string, string | undefined>): string {
   const query = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined);
-  return `/authorize?${new URLSearchParams(query).toString()}`;
+  return `/mcp/authorize?${new URLSearchParams(query).toString()}`;
 }
 
 /** What a browser would send back: `name=value` of each cookie that was set, without the cleared ones. */
@@ -82,7 +82,7 @@ export interface Consent {
 }
 
 /**
- * GET /authorize as a well-behaved client, then the sign-in of a person with these roles. `params` replaces or (with undefined)
+ * GET /mcp/authorize as a well-behaved client, then the sign-in of a person with these roles. `params` replaces or (with undefined)
  * removes parameters.
  */
 export async function openConsent(
@@ -120,7 +120,7 @@ export async function openConsent(
 export function decide(consent: Pick<Consent, 'handle' | 'cookie'>, action: 'approve' | 'deny', scopes: string[] = []): Promise<Response> {
   const body = new URLSearchParams({ handle: consent.handle, action });
   for (const scope of scopes) body.append('scope', scope);
-  return send('/authorize', { method: 'POST', body, headers: { Cookie: consent.cookie, 'Accept-Language': 'en' } });
+  return send('/mcp/authorize', { method: 'POST', body, headers: { Cookie: consent.cookie, 'Accept-Language': 'en' } });
 }
 
 export const location = (response: Response): URL => new URL(response.headers.get('Location') ?? 'missing:');
@@ -128,7 +128,7 @@ export const location = (response: Response): URL => new URL(response.headers.ge
 /** From a redirect to CycleUni (which answers with the user's id as its code) back to us. */
 export async function signIn(sent: Response, userId: string, headers: Record<string, string> = {}): Promise<Response> {
   const state = location(sent).searchParams.get('state') ?? '';
-  return send(`/callback?${new URLSearchParams({ code: userId, state }).toString()}`, {
+  return send(`/mcp/callback?${new URLSearchParams({ code: userId, state }).toString()}`, {
     headers: { Cookie: cookies(sent), 'Accept-Language': 'en', ...headers },
   });
 }
@@ -142,7 +142,7 @@ export interface Tokens {
 }
 
 export async function token(params: Record<string, string>): Promise<{ status: number; body: Tokens }> {
-  const response = await send('/oauth/token', { method: 'POST', body: new URLSearchParams(params) });
+  const response = await send('/mcp/oauth/token', { method: 'POST', body: new URLSearchParams(params) });
   return { status: response.status, body: await response.json<Tokens>() };
 }
 

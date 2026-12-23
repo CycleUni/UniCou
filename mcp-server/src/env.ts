@@ -14,11 +14,11 @@ export interface McpEnv {
   TOKEN_LIMIT: RateLimit;
   /** MCP requests, per person. */
   MCP_USER_LIMIT: RateLimit;
-  /** The OAuth issuer: where the sign-in and consent pages are. No trailing slash. */
+  /** The OAuth issuer: the site's address. No trailing slash. */
   PUBLIC_ORIGIN: string;
-  /** The one address people give their AI app, and the only OAuth resource: tokens are bound to exactly this. */
+  /** The one address people give their AI app, and the only OAuth resource: tokens are bound to exactly this. The pages are below it. */
   RESOURCE_URL: string;
-  /** Where people sign in (UniAuth). The client's redirect URIs must include <PUBLIC_ORIGIN>/callback. */
+  /** Where people sign in (UniAuth). The client's redirect URIs must include <RESOURCE_URL>/callback. */
   ACCOUNT_AUTHORIZE_URL: string;
   UNIAUTH_CLIENT_ID: string;
   /** Where a browser that opens RESOURCE_URL goes. */

@@ -14,7 +14,7 @@ app.use(
     crossOriginOpenerPolicy: false,
     // MCP clients in a browser read these answers from their own origin.
     crossOriginResourcePolicy: false,
-    // Nothing leaves in a Referer: /callback's URL holds a code.
+    // Nothing leaves in a Referer: /mcp/callback's URL holds a code.
     referrerPolicy: 'no-referrer',
     // The pages set their own.
     xFrameOptions: false,
@@ -25,16 +25,9 @@ app.use(async (c, next) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
 });
 
-// RESOURCE_URL shares its origin with the App: the sign-in pages never answer there, whatever is sent this way.
-app.use(async (c, next) => {
-  const { origin, pathname } = new URL(c.req.url);
-  if (origin === c.env.PUBLIC_ORIGIN || pathname === '/mcp' || pathname === '/.well-known/oauth-protected-resource/mcp') return next();
-  return c.json({ error: 'not_found' }, 404);
-});
-
-app.get('/authorize', (c) => flow(c.req.raw, c.env, startSignIn));
-app.post('/authorize', (c) => flow(c.req.raw, c.env, decideConsent));
-app.get('/callback', (c) => flow(c.req.raw, c.env, finishSignIn));
+app.get('/mcp/authorize', (c) => flow(c.req.raw, c.env, startSignIn));
+app.post('/mcp/authorize', (c) => flow(c.req.raw, c.env, decideConsent));
+app.get('/mcp/callback', (c) => flow(c.req.raw, c.env, finishSignIn));
 
 const serve = (request: Request, env: Env, ctx: ExecutionContext) => oauth(env).resourceServer.fetch(request, env, ctx);
 app.all('/mcp', (c) => {
@@ -47,7 +40,7 @@ app.all('/mcp', (c) => {
 app.all('/.well-known/oauth-protected-resource/mcp', (c) => serve(c.req.raw, c.env, c.executionCtx as ExecutionContext));
 
 // Everything else is the authorization server's: discovery, tokens, revocation, registration when it is on, and 404.
-app.use('/oauth/*', async (c, next) => {
+app.use('/mcp/oauth/*', async (c, next) => {
   const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
   if ((await c.env.TOKEN_LIMIT.limit({ key: ip })).success) return next();
   // Not `invalid_grant` or a 4xx an OAuth client gives up on: it should come back.

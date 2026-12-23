@@ -55,7 +55,7 @@ async function rpc<T>(e: Env, fn: (g: McpGatewayRpc) => Promise<T>): Promise<T> 
   return r;
 }
 
-const signInBody = { code: 'one-time-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://mcp.unicou.app/callback' };
+const signInBody = { code: 'one-time-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://unicou.app/mcp/callback' };
 
 interface SignIn {
   user?: Partial<UniAuthUser>;

@@ -99,9 +99,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.assets.run_worker_first).toEqual([
       '/api/*',
       '/mcp',
-      '/authorize',
-      '/callback',
-      '/oauth/*',
+      '/mcp/*',
       '/.well-known/oauth-protected-resource/mcp',
       '/.well-known/oauth-authorization-server',
     ]);

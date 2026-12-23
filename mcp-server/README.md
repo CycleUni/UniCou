@@ -7,9 +7,10 @@
 | 網址                                                          | 給誰    | 內容                                                            |
 | ------------------------------------------------------------- | ------- | --------------------------------------------------------------- |
 | `https://unicou.app/mcp`                                      | AI 工具 | MCP server，也是唯一的 OAuth resource。用瀏覽器打開會到使用說明 |
-| `https://unicou.app/.well-known/oauth-protected-resource/mcp` | AI 工具 | 指向下面的授權伺服器                                            |
-| `https://mcp.unicou.app/authorize`、`/callback`               | 瀏覽器  | 登入與同意頁                                                    |
-| `https://mcp.unicou.app/oauth/token`                          | AI 工具 | 換發 token                                                      |
+| `https://unicou.app/.well-known/oauth-protected-resource/mcp` | AI 工具 | 指向授權伺服器 `https://unicou.app`                             |
+| `https://unicou.app/mcp/authorize`、`/mcp/callback`           | 瀏覽器  | 登入與同意頁                                                    |
+| `https://unicou.app/.well-known/oauth-authorization-server`   | AI 工具 | 授權伺服器的說明                                                |
+| `https://unicou.app/mcp/oauth/token`                          | AI 工具 | 換發 token                                                      |
 
 ## 目錄
 
@@ -34,8 +35,7 @@ npm run dev                         # http://localhost:8787，MCP 的網址是 h
 cd ../mcp-server && npm run check   # lint、typecheck、format、測試
 ```
 
-- 本機只有一個來源：App、API、登入頁與 MCP server 都在 8787。
-- 要真的登入，`api/.dev.vars` 要設 `AUTH_BACKEND=uniauth`、接得到 UniAuth，而且 `ACCOUNT_CENTER_URL` 指到的 UniAuth 要在 client `unicou` 登記 `http://localhost:8787/callback`。
+- 要真的登入，`api/.dev.vars` 要設 `AUTH_BACKEND=uniauth`、接得到 UniAuth，而且 `ACCOUNT_CENTER_URL` 指到的 UniAuth 要在 client `unicou` 登記 `http://localhost:8787/mcp/callback`。
 - 用 Chrome 或 Firefox 測試。OAuth 的 cookie 是 `__Host-` 開頭且帶 `Secure`，Safari 在 `http://localhost` 不接受。
 - 可以用 MCP Inspector 連。`.dev.vars.example` 開了動態註冊（`MCP_DCR_ENABLED=1`），正式環境是關的。
 
@@ -50,8 +50,8 @@ cd ../mcp-server && npm run check   # lint、typecheck、format、測試
 
 ## 部署
 
-跟著 `unicou` 一起部署，沒有另外的步驟。第一次之前要在 UniAuth 管理後台把 `https://mcp.unicou.app/callback` 加進 client `unicou` 的 redirect URI（docs/11 §7）。
+跟著 `unicou` 一起部署，沒有另外的步驟。第一次之前要在 UniAuth 管理後台把 `https://unicou.app/mcp/callback` 加進 client `unicou` 的 redirect URI（docs/11 §7）。
 
 要關閉所有連線，把 API 的 `MCP_ENABLED` 設為 `"0"`：已發出的 token 下一個請求就會失效。
 
-記錄只有工具名稱、狀態與耗時。invocation logs 是關的，因為 `/callback` 的網址帶有登入 code。
+記錄只有工具名稱、狀態與耗時。invocation logs 是關的，因為 `/mcp/callback` 的網址帶有登入 code。

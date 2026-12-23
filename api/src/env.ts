@@ -53,9 +53,6 @@ export interface Env {
   UNICOU_MCP_TOKEN_LIMIT: RateLimit;
   UNICOU_MCP_USER_LIMIT: RateLimit;
 
-  /** The site's static files (mcp/site.ts hands back paths that are only the MCP server's on its own host). */
-  UNICOU_ASSETS?: Fetcher;
-
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;
   UNICOU_LIVE_METRICS: AnalyticsEngineDataset;
@@ -92,11 +89,9 @@ export interface Env {
   DECISION_CARD_ENABLED?: string;
   /** docs/11-mcp-server.md: "1" = AI tools may connect through the MCP server. Anything else: every connection ends at once. */
   MCP_ENABLED?: string;
-  /** The OAuth issuer and the origin of the sign-in and consent pages. Empty = the MCP server answers nowhere. */
-  MCP_ORIGIN?: string;
   /** "1" = dynamic client registration (local clients such as MCP Inspector). Never in production (docs/11 §6). */
   MCP_DCR_ENABLED?: string;
-  /** The site's public origin; the MCP server's address is <SITE_ORIGIN>/mcp. */
+  /** The site's public origin; the MCP server's address is <SITE_ORIGIN>/mcp. Empty = there is none. */
   SITE_ORIGIN?: string;
   /** The help centre, no trailing slash. */
   ABOUT_BASE?: string;

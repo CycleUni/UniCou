@@ -28,11 +28,7 @@
   // Custom Domain: Cloudflare creates the proxied DNS record and the certificate on deploy (the zone must hold no A/AAAA/CNAME for
   // the name). The help centre (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and
   // unicou.app/about/*; a route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
-  // mcp.unicou.app has the MCP server's sign-in and consent pages, apart from the App's origin; src/mcp/site.ts decides by host.
-  "routes": [
-    { "pattern": "unicou.app", "custom_domain": true },
-    { "pattern": "mcp.unicou.app", "custom_domain": true },
-  ],
+  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -41,14 +37,11 @@
     "binding": "UNICOU_ASSETS",
     "not_found_handling": "single-page-application",
     "html_handling": "auto-trailing-slash",
-    // By path only, on both hosts. After /api/*: the MCP server's (src/mcp/site.ts has the same list). Without them the App's
-    // index.html would answer. Not "/" or true: every page load would then count as a request.
+    // After /api/*: the MCP server's (src/mcp/site.ts has the same list). Without them the App's index.html would answer. Not "/" or true: every page load would then count as a request.
     "run_worker_first": [
       "/api/*",
       "/mcp",
-      "/authorize",
-      "/callback",
-      "/oauth/*",
+      "/mcp/*",
       "/.well-known/oauth-protected-resource/mcp",
       "/.well-known/oauth-authorization-server",
     ],
@@ -57,8 +50,8 @@
   // public ones from here too (app/tool/defines.dart), like UniBooks' client/scripts/set-env.js.
   "vars": {
     "ENVIRONMENT": "production",
-    // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
-    // origin); the Worker itself takes its origin from each request. Empty: native builds refuse to start.
+    // The site's public origin. Native app builds use it (their API base, since a phone app has no page
+    // origin) and the MCP server (<SITE_ORIGIN>/mcp); the API takes its origin from each request. Empty: native builds refuse to start.
     "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
@@ -117,11 +110,9 @@
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
     // docs/11-mcp-server.md: "1" = AI tools can connect through the MCP server at <SITE_ORIGIN>/mcp (needs AUTH_BACKEND
-    // "uniauth"). Anything else: every connection stops working at once and none can be made.
+    // "uniauth", and <SITE_ORIGIN>/mcp/callback among the redirect URIs of UniAuth's client `unicou`). Anything else: every
+    // connection stops working at once and none can be made.
     "MCP_ENABLED": "1",
-    // The OAuth issuer, with the sign-in and consent pages: its own host (see `routes`), no trailing slash. UniAuth's client
-    // `unicou` must list <MCP_ORIGIN>/callback as a redirect URI.
-    "MCP_ORIGIN": "https://mcp.unicou.app",
     // "1" opens dynamic client registration: anonymous writes, deprecated in MCP 2026-07-28 (docs/11 §6). Local development only.
     "MCP_DCR_ENABLED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.

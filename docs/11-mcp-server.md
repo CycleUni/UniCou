@@ -8,31 +8,31 @@
 | 決定 | 選擇 | 理由 |
 |---|---|---|
 | 放哪裡 | 獨立目錄 `mcp-server/`，由 Worker `unicou` 載入（Hono） | 合併到 `main` 就一起上線，沒有第二個要手動部署、版本要對上的 Worker。隔離改由程式邊界保證（§2.3） |
-| 網址 | 每個人都用 `https://unicou.app/mcp` | 只要記一個網址。這個路徑和它的 `/.well-known/oauth-protected-resource/mcp` 由 MCP server 回答（`api/src/mcp/site.ts`）；其他路徑仍是 App |
-| 登入與同意頁 | `https://mcp.unicou.app`（OAuth issuer），同一個 Worker 的第二個 custom domain | 不和 App 同源：App 頁面上的程式讀不到、也按不到同意頁，登入 cookie 也分開 |
+| 網址 | 每個人都用 `https://unicou.app/mcp`，沒有其他子網域 | 只要記一個網址，也沒有另外的網域要設定。`/mcp`、`/mcp/*` 和兩份 `/.well-known` 文件由 MCP server 回答（`api/src/mcp/site.ts`）；其他路徑仍是 App |
+| 登入與同意頁 | `https://unicou.app/mcp/authorize`、`/mcp/callback`；OAuth issuer 是 `https://unicou.app` | issuer 不帶路徑，discovery 就在每個 client 都會找的 `/.well-known/oauth-authorization-server`。和 App 同源的影響見 §2.3 |
 | 怎麼分角色 | 先登入，系統依帳號列出可以給的權限；在每門課裡再依當下的課程身分判斷 | 使用者不必知道自己該選哪個端點；A 課助教、B 課學生用同一個連線。安全性不靠端點：每次呼叫都逐課檢查（§3） |
 | 登入 | 沿用 CycleUni 帳號（UniAuth `/account/authorize`，client `unicou`，PKCE） | 不新增帳號系統；UniAuth 只需要多登記一個 redirect URI |
 | 怎麼讀資料 | `api/src/mcp/gateway.ts` 的 `mcpGateway()` → 既有 HTTP 路由 | 權限、驗證、限流、稽核都在既有路由，不重寫一份 |
 | 協定 | MCP 2026-07-28、無狀態 Streamable HTTP（`@modelcontextprotocol/server`） | 不需要 Durable Object |
 | OAuth | `@cloudflare/workers-oauth-provider` 1.x：`OAuthAuthorizationServer` ＋ 一個 `OAuthResourceServer` | 規格要求的 PKCE、RFC 8414／8707／9207／9728、CIMD 都有 |
 
-**沒選的做法**：(a) 獨立的 Worker `unicou-mcp`（原本的設計）：那一層完全拿不到資料庫與金鑰，隔離最好，但要另外手動部署、兩邊要同一版，`unicou.app/mcp` 還要靠 route 轉過去。(b) mcp-server 自己連資料庫：權限要重寫一份，遲早不一致。(c) 把 UniCou 的 access／refresh token 交給 mcp-server 保管：等於整個帳號的權限，而且 refresh 輪替重放會撤銷整個 family。(d) 每種身分一個端點：使用者要自己選網址，身兼助教與學生的人還要連兩次。
+**沒選的做法**：(a) 獨立的 Worker `unicou-mcp`（原本的設計）：那一層完全拿不到資料庫與金鑰，隔離最好，但要另外手動部署、兩邊要同一版，`unicou.app/mcp` 還要靠 route 轉過去。(b) mcp-server 自己連資料庫：權限要重寫一份，遲早不一致。(c) 把 UniCou 的 access／refresh token 交給 mcp-server 保管：等於整個帳號的權限，而且 refresh 輪替重放會撤銷整個 family。(d) 登入與同意頁放在子網域 `mcp.unicou.app`：和 App 不同源，但多一個網域要設定，使用者也會多看到一個網址。(e) 每種身分一個端點：使用者要自己選網址，身兼助教與學生的人還要連兩次。
 
 ## 2. 架構
 
 ```
-             ┌──────────────── Worker unicou ────────────────────────────────────────┐
-AI 工具 ──▶  │ unicou.app/mcp ─▶ mcp-server/ ──▶ mcpGateway() ──app.fetch──▶ /api/v1/* │
+             ┌──────────────── Worker unicou（unicou.app）──────────────────────────┐
+AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ ──▶ mcpGateway() ──app.fetch──▶ /api/v1/* │
              │                    │ OAuth 2.1、同意頁、工具   │ ticket 驗章、白名單、逐課角色  │
-瀏覽器  ──▶  │ mcp.unicou.app ────┘                                                   │
+瀏覽器  ──▶  │ /mcp/authorize ────┘                                                   │
              └────────┬──────────────────────────────────────────────────────────────┘
                       └──▶ cycleuni.com/account/authorize（登入）
 ```
 
 ### 2.1 授權流程
 
-1. AI 工具連 `https://unicou.app/mcp` → 401，`WWW-Authenticate` 指向 `https://unicou.app/.well-known/oauth-protected-resource/mcp`，裡面寫授權伺服器是 `https://mcp.unicou.app`。不公布預設 scope：該要什麼因人而異，由同意頁決定。
-2. `/authorize` 檢查請求後導到 CycleUni 登入（PKCE），回到 `/callback`。
+1. AI 工具連 `https://unicou.app/mcp` → 401，`WWW-Authenticate` 指向 `https://unicou.app/.well-known/oauth-protected-resource/mcp`，裡面寫授權伺服器是 `https://unicou.app`。不公布預設 scope：該要什麼因人而異，由同意頁決定。
+2. `/mcp/authorize` 檢查請求後導到 CycleUni 登入（PKCE），回到 `/mcp/callback`。
 3. gateway 的 `signIn()` 換 code、檢查帳號，回傳這個人的身分種類（`kinds`）與簽章的 `identity`（15 分鐘，JWT 類型 `mcp_identity`）。此時什麼都還沒開通。
 4. 同意頁：帳號、工具名稱、網域、導回位置，以及**只屬於這個人的身分**的權限。學生、教師的第一項是必要的；管理權限與發布公告一律不預先勾選；其餘只勾工具要求的。
 5. 沒有勾管理權限：`open()` 用當下的資料再檢查一次帳號與身分，回傳**簽章的 ticket**；ticket 放進 OAuth props（以 token 加密）。
@@ -57,10 +57,11 @@ AI 工具 ──▶  │ unicou.app/mcp ─▶ mcp-server/ ──▶ mcpGateway(
 ### 2.3 同一個 Worker 裡的界線
 
 - **只給需要的東西**：`site.ts` 逐項組出 `McpEnv`（OAuth 儲存、gateway、三個限流、網址），不展開 API 的 `env`。`mcp-server/` 的程式沒有資料庫、檔案與 `SECRET_KEY` 可用；eslint 規定它只能引用 `api/src/mcp/contract.ts`，也不能從 `cloudflare:workers` 取 `env`。這是程式邊界，不是平台的隔離：在同一個 Worker 裡執行任意程式的漏洞就越得過，所以套件更新要跟 API 一樣看待。
-- **依主機分流**：靜態檔只依路徑決定要不要先經過 Worker，兩個主機共用一份清單（`wrangler.jsonc` 的 `run_worker_first`，和 `site.ts` 一致）。
-  - `unicou.app`：`/mcp` 與它的 metadata 給 MCP server；`/authorize`、`/callback`、`/oauth/*` 等交還給 App 的靜態檔。
-  - `mcp.unicou.app`：只有 MCP server。`/api/*` 一律 404，否則整個 API 會出現在同意頁的來源上。
-  - `mcp.unicou.app` 的其他路徑仍會回 App 的靜態檔（不能避免，除非每個檔案都經過 Worker、計入請求數）。`scripts/build-site.sh` 替這個主機加上 `Content-Security-Policy: default-src 'none'; sandbox`，所以那裡的 App 不會執行，只是一張空白頁。
+- **依路徑分流**：`/mcp`、`/mcp/*`、`/.well-known/oauth-protected-resource/mcp` 與 `/.well-known/oauth-authorization-server` 給 MCP server，其他都不變。`wrangler.jsonc` 的 `run_worker_first` 和 `site.ts` 要列同一組，否則會回 App 的 `index.html`。
+- **同意頁和 App 同源**：在 App 頁面上執行的惡意程式（XSS）因此有機會碰到同意頁。
+  - 送出同意只接受使用者看得到的整頁（檢查 `Sec-Fetch-Mode`、`Sec-Fetch-Dest`），背景的 `fetch` 與隱藏的 iframe 不行；頁面也禁止被嵌入。
+  - 剩下的風險是惡意程式自己開一個看得到的視窗並按下同意。這樣的程式本來就能用使用者的身分操作 App，但連線可以活到 30 天。管理權限一定要再登入一次，不能這樣取得。
+  - App 的 service worker 不處理 `/mcp`（`app/web/sw.js` 的 `EXCLUDED`），否則同意頁會留在瀏覽器快取裡。
 - **用到才載入**：第一個 MCP 請求才 `import()` OAuth 與 MCP 函式庫，App 的請求不付這個成本，那些模組壞掉也不影響 API 啟動。
 - **`global_fetch_strictly_public`**：OAuth 函式庫會抓 client 自己指定的網址（CIMD），這個旗標讓整個 Worker 的 `fetch()` 只走公開網路。
 
@@ -159,13 +160,13 @@ AI 工具 ──▶  │ unicou.app/mcp ─▶ mcp-server/ ──▶ mcpGateway(
 
 - **不用 KV 存 OAuth**：帳號在 Workers Free，KV 寫入每天 1,000 次由整個帳號共用，UniAuth 的登入失敗計數也寫在那裡。開始連接時還沒登入就要寫入，一個 IP 幾分鐘就能用完額度、影響整個 CycleUni 登入。改用自己的 SQLite Durable Object（`mcp-server/src/store.ts`，對 OAuth 函式庫假裝成 KV）；一致性也比 KV 好，授權碼與同意只會被用一次。
 - 這類寫入每天最多 5,000 次（導向登入、同意頁、client metadata 的備份；一次連接兩次，含管理權限三次）。用完時當天不能建立新連線，已建立的不受影響。
-- **仍會共用的額度**：Workers Free 每個帳號每天 10 萬次 Worker 請求；Durable Object 每天 10 萬次請求、10 萬列寫入（官方文件沒寫範圍，當作全帳號共用）。每個 MCP 請求至少用掉一次 Worker 請求與一次 DO 請求，每人 60 次／分的上限擋不住一整天的迴圈：一個使用者最多可用掉約 8.6 萬次。超過額度會連上課一起受影響，所以對外宣傳前應改用付費方案，或在 zone 加 WAF 限流；異常時用 `MCP_ENABLED="0"` 不夠（請求照樣計數）：在 zone 用 WAF 規則擋下 `mcp.unicou.app` 與 `unicou.app/mcp`，請求就到不了 Worker。
-- `/authorize`＋`/callback` 每 IP 30 次／分，`/oauth/*` 每 IP 300 次／分。
+- **仍會共用的額度**：Workers Free 每個帳號每天 10 萬次 Worker 請求；Durable Object 每天 10 萬次請求、10 萬列寫入（官方文件沒寫範圍，當作全帳號共用）。每個 MCP 請求至少用掉一次 Worker 請求與一次 DO 請求，每人 60 次／分的上限擋不住一整天的迴圈：一個使用者最多可用掉約 8.6 萬次。超過額度會連上課一起受影響，所以對外宣傳前應改用付費方案，或在 zone 加 WAF 限流；異常時用 `MCP_ENABLED="0"` 不夠（請求照樣計數）：在 zone 用 WAF 規則擋下 `unicou.app/mcp*`，請求就到不了 Worker。
+- `/mcp/authorize`＋`/mcp/callback` 每 IP 30 次／分，`/mcp/oauth/*` 每 IP 300 次／分。
 - 預設**不開**動態註冊（DCR 是匿名寫入，MCP 2026-07-28 也已棄用）。只支援 CIMD 與預先註冊的 client；`MCP_DCR_ENABLED="1"` 可以開，只給本機用。
 - MCP 請求每人 60 次／分；API 端既有的每人限流照樣適用。
 
 ## 7. 部署
 
-1. UniAuth 管理後台：client `unicou` 的 redirect URI 加上 `https://mcp.unicou.app/callback`。沒有這一步，登入會停在 CycleUni 的錯誤頁；App 不受影響。
-2. 部署 `unicou`（合併到 `main` 就會）。Durable Object `OAuthStore` 與網域 `mcp.unicou.app` 會一起建立。
+1. UniAuth 管理後台：client `unicou` 的 redirect URI 加上 `https://unicou.app/mcp/callback`。沒有這一步，登入會停在 CycleUni 的錯誤頁；App 不受影響。
+2. 部署 `unicou`（合併到 `main` 就會）。Durable Object `OAuthStore` 會一起建立，不必設定網域。
 3. 照 `docs/runbook-launch.md` §12 驗證。

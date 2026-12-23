@@ -81,13 +81,13 @@
 
 讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。程式在 `mcp-server/`，由 Worker `unicou` 載入並一起部署，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About PR #9，等 MCP 上線後再合併。
 
-- **合併 PR #79 就會讓 MCP 上線**：原本獨立的 Worker `unicou-mcp` 已取消（從未部署過）。合併前先在 UniAuth 加 redirect URI，否則沒有人能完成登入。
+- `main` 上（PR #79）還是獨立 Worker `unicou-mcp` 的版本，**不要部署它**。分支 `feat/mcp-one-address` 改由 `unicou` 直接提供，全部在 `unicou.app/mcp` 底下，沒有子網域。**合併這個分支就會讓 MCP 上線**：合併前先在 UniAuth 加 redirect URI，否則沒有人能完成登入。
 
 尚未完成或未驗證：
 
-- 正式環境的 `mcp.unicou.app` 與 `unicou.app/mcp`：本機測過，部署後照 runbook §12 第 3 步再確認
+- 正式環境的 `unicou.app/mcp`：本機測過，部署後照 runbook §12 第 3 步再確認
 - 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
-- UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- UniAuth client `unicou` 還沒加 `https://unicou.app/mcp/callback`
 - Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
 - 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
 - 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列

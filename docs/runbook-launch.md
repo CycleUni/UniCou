@@ -227,18 +227,17 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 設計見 `docs/11-mcp-server.md`。前置條件：`AUTH_BACKEND="uniauth"`、`unicou.app` 在同一個 Cloudflare 帳號。
 
-1. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://mcp.unicou.app/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）。先做這一步；沒做時沒有人能完成連接，App 不受影響
-2. 部署 `unicou`（push `main` 就會；`MCP_ENABLED` 為 `"1"`）。Durable Object `OAuthStore` 與網域 `mcp.unicou.app` 會一起建立。沒有另外的 Worker 要部署
+1. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://unicou.app/mcp/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）。先做這一步；沒做時沒有人能完成連接，App 不受影響
+2. 部署 `unicou`（push `main` 就會；`MCP_ENABLED` 為 `"1"`）。Durable Object `OAuthStore` 會一起建立。沒有另外的 Worker 或網域要設定
 3. 驗證：
-   - `curl -s https://mcp.unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
+   - `curl -s https://unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
    - `curl -si -X POST https://unicou.app/mcp` 回 401，`WWW-Authenticate` 帶 `resource_metadata`。回 HTML 表示 `run_worker_first` 沒有生效
    - `curl -s https://unicou.app/.well-known/oauth-protected-resource/mcp` 回 JSON，`resource` 是 `https://unicou.app/mcp`
-   - `https://unicou.app/` 與 `https://unicou.app/api/v1/config` 照常；`https://mcp.unicou.app/api/v1/config` 回 404
-   - `curl -sI https://mcp.unicou.app/` 的 `Content-Security-Policy` 有 `sandbox`
+   - `https://unicou.app/` 與 `https://unicou.app/api/v1/config` 照常
    - 三種身分各用一個 AI 工具連接一次，並呼叫「我的課程」之類的讀取工具
 4. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
 
-**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時在 zone 用 WAF 規則擋下 `mcp.unicou.app` 與 `unicou.app/mcp`：在 Worker 裡拒絕的請求仍會計數。
+**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時在 zone 用 WAF 規則擋下 `unicou.app/mcp*`：在 Worker 裡拒絕的請求仍會計數。
 
 **緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
 

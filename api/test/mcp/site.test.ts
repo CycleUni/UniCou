@@ -1,4 +1,4 @@
-/** The MCP server inside this Worker (docs/11-mcp-server.md §1, §2): which host and path reach it, and one whole connection. */
+/** The MCP server inside this Worker (docs/11-mcp-server.md §1, §2): which paths reach it, and one whole connection. */
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../../src/env';
@@ -8,13 +8,10 @@ import { testEnv } from '../helpers/app';
 import { addMember, createCourse, createUser, type TestUser } from '../helpers/fixtures';
 
 const SITE = 'https://unicou.app';
-const MCP = 'https://mcp.unicou.app';
-const PAGES = ['/authorize', '/callback', '/oauth/token', '/.well-known/oauth-authorization-server'];
-const RESOURCE = ['/mcp', '/.well-known/oauth-protected-resource/mcp'];
+const MCP = `${SITE}/mcp`;
+const METADATA = `${SITE}/.well-known/oauth-authorization-server`;
 
-const assets = { fetch: () => Promise.resolve(new Response('the App')) } as unknown as Fetcher;
-const siteEnv = (over: Partial<Env> = {}): Env =>
-  testEnv({ AUTH_BACKEND: 'uniauth', MCP_ENABLED: '1', SITE_ORIGIN: SITE, MCP_ORIGIN: MCP, UNICOU_ASSETS: assets, ...over });
+const siteEnv = (over: Partial<Env> = {}): Env => testEnv({ AUTH_BACKEND: 'uniauth', MCP_ENABLED: '1', SITE_ORIGIN: SITE, ...over });
 
 async function send(url: string, init: RequestInit = {}, env = siteEnv()): Promise<Response> {
   const ctx = createExecutionContext();
@@ -23,43 +20,33 @@ async function send(url: string, init: RequestInit = {}, env = siteEnv()): Promi
   await waitOnExecutionContext(ctx);
   return res;
 }
-const what = async (res: Response) => ((await res.text()) === 'the App' ? 'app' : res.status);
 
 describe('which requests are the MCP server’s', () => {
-  it('on the App’s host: its address and its metadata, nothing else', async () => {
-    expect((await send(`${SITE}/mcp`, { method: 'POST', body: '{}' })).status).toBe(401);
-    const metadata = await send(`${SITE}/.well-known/oauth-protected-resource/mcp`);
-    expect(await metadata.json()).toMatchObject({ resource: `${SITE}/mcp`, authorization_servers: [MCP] });
-    for (const path of PAGES) expect(await what(await send(`${SITE}${path}`)), path).toBe('app');
-    expect((await send(`${SITE}/oauth/token`, { method: 'POST' })).status).toBe(404);
-    expect((await send(`${SITE}/api/v1/config`)).status).toBe(200);
-  });
-
-  it('on its own host: the sign-in pages, and never the API', async () => {
-    expect(await (await send(`${MCP}/.well-known/oauth-authorization-server`)).json()).toMatchObject({
-      issuer: MCP,
+  it('its address, everything below it, and the two discovery documents', async () => {
+    expect((await send(MCP, { method: 'POST', body: '{}' })).status).toBe(401);
+    const resource = await send(`${SITE}/.well-known/oauth-protected-resource/mcp`);
+    expect(await resource.json()).toMatchObject({ resource: MCP, authorization_servers: [SITE] });
+    expect(await (await send(METADATA)).json()).toMatchObject({
+      issuer: SITE,
       authorization_endpoint: `${MCP}/authorize`,
       token_endpoint: `${MCP}/oauth/token`,
       client_id_metadata_document_supported: true,
     });
     expect((await send(`${MCP}/authorize`)).status).toBe(400);
-    for (const path of ['/api/v1/config', '/api/v1/me', '/api/v1/auth/login', '/admin/', '/']) {
-      expect(await what(await send(`${MCP}${path}`)), path).toBe(404);
-      expect(await what(await send(`${MCP}${path}`, { method: 'POST', body: '{}' })), path).toBe(404);
+  });
+
+  it('nothing else: the API and its own 404 stay the API’s', async () => {
+    expect((await send(`${SITE}/api/v1/config`)).status).toBe(200);
+    for (const path of ['/authorize', '/callback', '/oauth/token', '/mcpx', '/api/mcp']) {
+      const res = await send(`${SITE}${path}`);
+      expect(res.status, path).toBe(404);
+      expect(res.headers.get('X-Robots-Tag'), path).toBeNull();
     }
   });
 
-  it('without MCP_ORIGIN there is none', async () => {
-    const env = siteEnv({ MCP_ORIGIN: '' });
-    for (const path of [...PAGES, ...RESOURCE]) expect(await what(await send(`${SITE}${path}`, {}, env)), path).toBe('app');
-  });
-
-  it('locally one origin serves the App, the API and the MCP server', async () => {
-    const at = 'http://localhost:8787';
-    const env = siteEnv({ SITE_ORIGIN: at, MCP_ORIGIN: at });
-    expect((await send(`${at}/mcp`, { method: 'POST', body: '{}' }, env)).status).toBe(401);
-    expect((await send(`${at}/.well-known/oauth-authorization-server`, {}, env)).status).toBe(200);
-    expect((await send(`${at}/api/v1/config`, {}, env)).status).toBe(200);
+  it('none without the site’s address', async () => {
+    const env = siteEnv({ SITE_ORIGIN: '' });
+    for (const url of [MCP, `${MCP}/authorize`, METADATA]) expect((await send(url, {}, env)).status, url).toBe(404);
   });
 });
 
@@ -103,15 +90,17 @@ describe('a whole connection, through the real gateway', () => {
       redirect_uri: redirect,
       code_challenge: b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
       code_challenge_method: 'S256',
-      resource: `${SITE}/mcp`,
+      resource: MCP,
     });
     const start = await send(`${MCP}/authorize?${query.toString()}`, {}, env);
     expect(to(start).href).toContain(`redirect_uri=${encodeURIComponent(`${MCP}/callback`)}`);
     const back = form({ code: 'one-time-code', state: to(start).searchParams.get('state') ?? '' });
     const page = await send(`${MCP}/callback?${back.toString()}`, { headers: { Cookie: cookies(start) } }, env);
-    const body = form({ handle: /name="handle" value="([^"]*)"/.exec(await page.text())?.[1] ?? '', action: 'approve' });
+    const html = await page.text();
+    const body = form({ handle: /name="handle" value="([^"]*)"/.exec(html)?.[1] ?? '', action: 'approve' });
+    const answerTo = new URL(/<form method="post" action="([^"]*)"/.exec(html)?.[1] ?? 'missing:', page.url || MCP).href;
     for (const s of scopes) body.append('scope', s);
-    const done = await send(`${MCP}/authorize`, { method: 'POST', body, headers: { Cookie: cookies(page) } }, env);
+    const done = await send(answerTo, { method: 'POST', body, headers: { Cookie: cookies(page) } }, env);
     const grant = form({
       grant_type: 'authorization_code',
       code: to(done).searchParams.get('code') ?? '',
@@ -139,7 +128,7 @@ describe('a whole connection, through the real gateway', () => {
         'MCP-Protocol-Version': '2025-11-25',
       };
       const message = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } };
-      const res = await send(`${SITE}/mcp`, { method: 'POST', headers, body: JSON.stringify(message) }, env);
+      const res = await send(MCP, { method: 'POST', headers, body: JSON.stringify(message) }, env);
       const text = await res.text();
       const answer = JSON.parse(/^(?:data: )?(\{.*)$/m.exec(text)?.[1] ?? '{}') as {
         result: { isError?: boolean; content: { text: string }[] };
