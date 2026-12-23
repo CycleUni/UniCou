@@ -109,7 +109,7 @@ export const CONSENT = {
     requested: '這個工具要求了這一項',
     personal: '包含其他人的個人資料',
     notice: '你勾選的資料會送到「{app}」，並依它自己的政策處理，UniCou 無法控制。包含他人個人資料時，請先確認你的學校允許。',
-    admin: '勾選任何一項，下一步要再登入一次，而且整個連線最長 8 小時。',
+    admin: '給任何一項管理權限，下一步都要再登入一次，而且整個連線最長 8 小時。',
     approve: '同意並繼續',
     deny: '取消',
   },
@@ -129,7 +129,7 @@ export const CONSENT = {
     personal: 'Includes other people’s personal data',
     notice:
       'The data you tick is sent to “{app}” and handled under its own policy, which UniCou does not control. Where it includes other people’s personal data, check that your school allows this first.',
-    admin: 'If you tick any of these, you sign in once more next, and the whole connection lasts at most 8 hours.',
+    admin: 'With any administrator permission you sign in once more next, and the whole connection lasts at most 8 hours.',
     approve: 'Agree and continue',
     deny: 'Cancel',
   },
