@@ -360,7 +360,7 @@ async function run(lang) {
 
     await step('sign out: back at the sign-in page, and the course is no longer reachable', async () => {
       await teacher.go('/me');
-      await teacher.confirmed(teacher.t('logout'), teacher.t('logout'), { at: [380, 600] });
+      await teacher.confirmed(teacher.t('logout'), teacher.t('logout'), { at: [160, 600] });
       await until('the sign-in page', () => teacher.path() === '/login');
       await teacher.load(C());
       await teacher.see(teacher.t('loginTitle'));

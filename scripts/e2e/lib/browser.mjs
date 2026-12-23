@@ -303,7 +303,8 @@ export class Person {
     const b = await field.boundingBox();
     await this.page.mouse.click(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2);
     await until('the focus', () => field.evaluate((e) => e === document.activeElement), { timeout: 2000, every: 50 }).catch(() => {});
-    await sleep(150);
+    // With the accessibility tree on, keys pressed before Flutter has taken the field over stay in the page's input only.
+    await sleep(500);
     if (clear) {
       await this.page.keyboard.press('ControlOrMeta+a');
       await this.page.keyboard.press('Delete');

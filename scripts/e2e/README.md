@@ -9,8 +9,8 @@
 ```bash
 npm i --prefix ~/unicou-e2e playwright          # 不是 App 的相依套件，不會下載瀏覽器
 export E2E_PLAYWRIGHT_DIR=~/unicou-e2e
+node scripts/e2e/prepare.mjs                    # 寫 api/.dev.vars、建資料庫 unicou_dev_qa、測試帳號（要先做，建置會讀 .dev.vars）
 (cd api && npm run build:site:local)            # 約 1.5 分鐘；App 有改就要重做
-node scripts/e2e/prepare.mjs                    # 寫 api/.dev.vars、建資料庫 unicou_dev_qa、測試帳號
 scripts/e2e/serve.sh                            # http://localhost:8791，另開一個終端機放著
 ```
 
