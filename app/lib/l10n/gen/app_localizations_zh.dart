@@ -3171,6 +3171,24 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get rosterLiveStale => '名單有更新，點此重新載入';
+
+  @override
+  String rosterLiveAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count 位新成員');
+    return '$_temp0';
+  }
+
+  @override
+  String rosterLiveRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count 位成員已離開');
+    return '$_temp0';
+  }
+
+  @override
+  String get rosterLiveChanged => '名單已更新';
+
+  @override
   String get hwFilesStale => '已重新繳交，重新載入以取得檔案';
 
   @override

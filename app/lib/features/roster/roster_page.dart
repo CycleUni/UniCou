@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_throttle.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
@@ -14,6 +17,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/new_content_chip.dart';
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -38,6 +42,13 @@ class RosterPage extends ConsumerStatefulWidget {
 
 class _RosterPageState extends ConsumerState<RosterPage> {
   late final PagedController<Member> _paged = PagedController(_fetcher());
+  final _scroll = ScrollController();
+
+  /// Live updates (`course.changed roster`, SDD 9.4.4): at most one read per [rosterLiveMinGap]; held back while the staff are in
+  /// the middle of something (a dialog, seat-order mode, scrolled away from the top) and offered as a chip instead.
+  late final LiveThrottle _live = LiveThrottle(_liveRefresh);
+  bool _stale = false;
+  int _modal = 0;
   final _search = TextEditingController();
   Timer? _searchDebounce;
   String _role = 'student';
@@ -69,6 +80,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   /// Reads the list again (and keeps a running search covering every page).
   Future<void> _reload() async {
+    if (_stale) setState(() => _stale = false);
     await _paged.reload();
     if (mounted && _search.text.trim().isNotEmpty) await _paged.loadAll();
   }
@@ -82,9 +94,58 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _live.dispose();
+    _scroll.dispose();
     _paged.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  /// Rows move only when nothing is in progress: not while a dialog or another page is on top (a student number being edited), in
+  /// seat-order mode, or with the list scrolled away from the top (the rows under the reader's finger stay).
+  bool _holdLive() =>
+      _reordering || _modal > 0 || !(ModalRoute.of(context)?.isCurrent ?? true) || (_scroll.hasClients && _scroll.offset > 24);
+
+  Future<void> _liveRefresh() async {
+    if (!mounted || _role == 'groups') return;
+    if (_holdLive()) {
+      if (!_stale) setState(() => _stale = true);
+      return;
+    }
+    await _applyLive();
+  }
+
+  /// Reads the shown list again in place, then says in a live region what changed.
+  Future<void> _applyLive() async {
+    final l10n = AppLocalizations.of(context);
+    final view = View.of(context);
+    final dir = Directionality.of(context);
+    final r = await _paged.refresh((m) => m.userId);
+    if (!mounted) return;
+    if (_stale) setState(() => _stale = false);
+    if (r == null) return;
+    final text = r.added > 0
+        ? l10n.rosterLiveAdded(r.added)
+        : r.removed > 0
+        ? l10n.rosterLiveRemoved(r.removed)
+        : null;
+    if (text != null) unawaited(SemanticsService.sendAnnouncement(view, text, dir));
+  }
+
+  /// Runs [f] (a dialog, another page, a write the staff are making): live updates wait until it is done, then catch up once.
+  Future<T> _modally<T>(Future<T> Function() f) async {
+    _modal++;
+    try {
+      return await f();
+    } finally {
+      _modal--;
+      if (mounted) unawaited(_flushStale());
+    }
+  }
+
+  /// After something that held updates back (a dialog closed): catch up once.
+  Future<void> _flushStale() async {
+    if (_stale && mounted && !_holdLive()) await _applyLive();
   }
 
   void _onSearch(String q) {
@@ -98,7 +159,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   }
 
   Future<void> _add() async {
-    final result = await showAddMemberDialog(context, courseId: widget.courseId);
+    final result = await _modally(() => showAddMemberDialog(context, courseId: widget.courseId));
     if (result == null || !mounted) return;
     final l10n = AppLocalizations.of(context);
     showToast(
@@ -113,13 +174,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   }
 
   Future<void> _import() async {
-    final done = await context.push<bool>('/courses/${widget.courseId}/roster/import');
+    final done = await _modally(() => context.push<bool>('/courses/${widget.courseId}/roster/import'));
     if (done == true) await _paged.reload();
   }
 
   /// Add/drop: auditors, freezing the roster, difference reports and withdrawn students (SDD §22.43).
   Future<void> _enrolment() async {
-    await context.push<void>('/courses/${widget.courseId}/roster/enrolment');
+    await _modally(() => context.push<void>('/courses/${widget.courseId}/roster/enrolment'));
     if (mounted) await _reload();
   }
 
@@ -144,6 +205,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     setState(() {
       _reordering = false;
       _seats = null;
+      _stale = false;
     });
     _paged.reload();
   }
@@ -230,12 +292,14 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   Future<void> _remove(Member m) async {
     final l10n = AppLocalizations.of(context);
-    if (!await confirm(
-      context,
-      title: l10n.memberRemove,
-      message: l10n.memberRemoveConfirm(m.displayName),
-      confirmLabel: l10n.memberRemove,
-      destructive: true,
+    if (!await _modally(
+      () => confirm(
+        context,
+        title: l10n.memberRemove,
+        message: l10n.memberRemoveConfirm(m.displayName),
+        confirmLabel: l10n.memberRemove,
+        destructive: true,
+      ),
     )) {
       return;
     }
@@ -280,13 +344,15 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   }
 
   Future<void> _settleNo(Member m, StudentNoAction action) async {
-    if (await runStudentNoAction(context, ref.read(rosterRepositoryProvider), widget.courseId, m, action) && mounted) {
-      await _reload();
-    }
+    // The student number is being settled (dialogs, then the write): live updates wait, and the reload below covers them.
+    final done = await _modally(() => runStudentNoAction(context, ref.read(rosterRepositoryProvider), widget.courseId, m, action));
+    if (done && mounted) await _reload();
   }
 
   Future<void> _showDuplicates(Member m) async {
-    final remove = await showDuplicatesDialog(context, member: m, accountCenterUrl: ref.read(appConfigProvider).accountCenterUrl);
+    final remove = await _modally(
+      () => showDuplicatesDialog(context, member: m, accountCenterUrl: ref.read(appConfigProvider).accountCenterUrl),
+    );
     if (remove && mounted) await _remove(m);
   }
 
@@ -388,7 +454,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   /// T-AUTH-02: owner only (the backend refuses TAs anyway).
   Future<void> _manageTas() async {
-    await context.push<void>('/courses/${widget.courseId}/roster/tas');
+    await _modally(() => context.push<void>('/courses/${widget.courseId}/roster/tas'));
     if (mounted && _role == 'staff') await _paged.reload();
   }
 
@@ -497,6 +563,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final archived = course?.isArchived ?? false;
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
+    listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted);
     return UPage(
       body: Column(
         children: [
@@ -512,6 +579,15 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                   )
                 : _toolbar(l10n, wide, students, isOwner, archived),
           ),
+          if (_stale && !_reordering && _role != 'groups')
+            NewContentChip(
+              label: l10n.rosterLiveStale,
+              onTap: () {
+                setState(() => _stale = false);
+                if (_scroll.hasClients) _scroll.jumpTo(0);
+                unawaited(_applyLive());
+              },
+            ),
           Expanded(
             child: _role == 'groups'
                 ? GroupsBody(key: const ValueKey('roster-groups'), courseId: widget.courseId)
@@ -519,6 +595,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                 ? _seatList(l10n, wide)
                 : PagedListView<Member>(
                     controller: _paged,
+                    scroll: _scroll,
                     filter: _search.text.trim().isEmpty ? null : (m) => m.matches(_search.text),
                     // D22: no search match is not an empty roster; it offers clearing the search instead.
                     empty: _search.text.trim().isNotEmpty

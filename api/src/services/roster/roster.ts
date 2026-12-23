@@ -209,8 +209,23 @@ function createPendingUser(db: Database, id: string, email: string, displayName:
     .onConflictDoNothing();
 }
 
-export async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
-  await Promise.all([bumpVersions(env, [courseNs(cid), ...userIds.map(userCoursesNs)]), notifyRosterChanged(env, cid)]);
+/**
+ * After a roster write committed: drop the cached views and tell the open sockets once (SDD 9.4.4). `groups`: the write also
+ * touched groups. `removed`: members the write took out of the course, whose own sockets hear it and are then closed.
+ */
+export async function invalidateCourse(
+  env: Env,
+  cid: string,
+  userIds: readonly string[],
+  o: { groups?: boolean; removed?: readonly string[] } = {},
+): Promise<void> {
+  await Promise.all([
+    bumpVersions(env, [courseNs(cid), ...userIds.map(userCoursesNs)]),
+    notifyRosterChanged(env, cid, {
+      ...(o.groups === true ? { groups: true } : {}),
+      ...(o.removed === undefined ? {} : { users: o.removed, kick: o.removed }),
+    }),
+  ]);
 }
 
 // ── single add (T-ROS-01) ───────────────────────────────
@@ -315,7 +330,7 @@ async function markRemoved(
     bumpStatsRev(db, cid),
     auditInsert(db, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
   ]);
-  await invalidateCourse(env, cid, [userId]);
+  await invalidateCourse(env, cid, [userId], { groups: true, removed: [userId] });
 }
 
 // ── student-number trust (SDD §22.69) ───────────────────
@@ -385,7 +400,9 @@ export async function setMemberStudentNo(
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
-  // No cache bump or roster push: no cached view or live session shows the number; stats_rev above covers stats and exports.
+  // No cache bump (no cached view shows the number; stats_rev above covers stats and exports). Staff screens do: they hear it,
+  // and so does the member (their own standing).
+  await notifyRosterChanged(env, cid, { users: [userId] });
   return { user_id: userId, student_no: target, student_no_state: state };
 }
 
@@ -737,16 +754,20 @@ export async function commitImport(
   if (!res.ran) throw new AppError('roster.errImportInProgress');
   // Pending invitations (new or re-invited) run INVITE_TTL from now; nothing is mailed.
   await renewInvitesQuietly(env, res.result.pendingActivation);
-  await invalidateCourse(env, cid, res.result.userIds);
-  if (opts.onAdded !== undefined) opts.onAdded(res.result.addedIds);
-  else
-    await insertRosterDiff(env, cid, actorId, {
-      source: 'import',
-      applied: true,
-      added: res.result.addedIds.map((user_id) => ({ user_id })),
-      removed: [],
-      missing: res.result.missing.map((user_id) => ({ user_id })),
-    });
+  try {
+    if (opts.onAdded !== undefined) opts.onAdded(res.result.addedIds);
+    else
+      await insertRosterDiff(env, cid, actorId, {
+        source: 'import',
+        applied: true,
+        added: res.result.addedIds.map((user_id) => ({ user_id })),
+        removed: [],
+        missing: res.result.missing.map((user_id) => ({ user_id })),
+      });
+  } finally {
+    // After the difference report is written, so a screen that reloads on the hint finds it; also when writing it failed.
+    await invalidateCourse(env, cid, res.result.userIds, { groups: true });
+  }
   // Notification center: student-number conflicts this import left for staff to settle (never the numbers themselves).
   const conflicts = await db
     .select({ user_id: courseMembers.userId })

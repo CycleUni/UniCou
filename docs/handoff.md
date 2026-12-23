@@ -4,7 +4,7 @@
 
 ## 現況
 
-- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已推送（PR 75）、尚未部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
+- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已合併（PR 75）並於 2026-12-23 部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
 - 已併入 `origin/main` 到 PR 76（App 通行密鑰登入）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
 - **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
 - CycleUni 首頁：分支 `feat/unicou-demo-link`，把「試用示範版」指到 `unicou.app/demo/`。

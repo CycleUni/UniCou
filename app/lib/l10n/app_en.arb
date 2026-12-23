@@ -1044,6 +1044,12 @@
       }
     }
   },
+  "rosterLiveStale": "The roster changed. Select to reload",
+  "rosterLiveAdded": "{count, plural, =1{1 new member} other{{count} new members}}",
+  "@rosterLiveAdded": {"placeholders": {"count": {"type": "int"}}},
+  "rosterLiveRemoved": "{count, plural, =1{1 member left} other{{count} members left}}",
+  "@rosterLiveRemoved": {"placeholders": {"count": {"type": "int"}}},
+  "rosterLiveChanged": "The roster was updated",
   "hwFilesStale": "Submitted again. Reload to get the files",
   "hwEditedElsewhere": "Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.",
   "annPickOne": "Select an announcement to view its contents",
