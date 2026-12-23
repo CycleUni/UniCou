@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBui
 import 'package:material_ui/material_ui.dart';
 
 import '../layout/selection_gate.dart';
+import '../routing/first_page.dart';
 import 'app_colors.dart';
 import 'tokens.dart';
 import 'ui_metrics.dart';
@@ -40,13 +41,16 @@ class _CupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => const CupertinoPageTransitionsBuilder().buildTransitions(
-    route,
-    context,
-    animation,
-    secondaryAnimation,
-    _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
-  );
+  ) {
+    final entering = FirstPage.entersInPlace(route, animation) ? kAlwaysCompleteAnimation : animation;
+    return const CupertinoPageTransitionsBuilder().buildTransitions(
+      route,
+      context,
+      entering,
+      secondaryAnimation,
+      _SelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child),
+    );
+  }
 }
 
 /// "Paper slide": the new page slides in from the right like the next sheet laid on the pile, while the page
@@ -66,6 +70,7 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (FirstPage.entersInPlace(route, animation)) animation = kAlwaysCompleteAnimation;
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       return _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
     }

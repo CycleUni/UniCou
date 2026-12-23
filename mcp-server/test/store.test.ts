@@ -1,7 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { ANONYMOUS_PER_DAY, kvOn, type OAuthStore } from '../src/store';
-import { authorizeUrl, client, env, ORIGIN, pkcePair, REDIRECT, send } from './helpers/flow';
+import { authorizeUrl, client, env, pkcePair, REDIRECT, RESOURCE, send } from './helpers/flow';
 
 const kv = kvOn(env.OAUTH_STORE);
 const stub = () => env.OAUTH_STORE.get(env.OAUTH_STORE.idFromName('oauth'));
@@ -60,11 +60,11 @@ describe('the store behind the OAuth library', () => {
       state: 's',
       code_challenge: challenge,
       code_challenge_method: 'S256',
-      resource: `${ORIGIN}/student`,
+      resource: RESOURCE,
       scope: 'student:read',
     });
     await spend(ANONYMOUS_PER_DAY - 1);
-    expect((await send(url)).status).toBe(200);
+    expect((await send(url)).status).toBe(303);
     expect((await send(url)).status).toBe(503);
     await expect(kv.put('cimd:v2:x', 'v', { expirationTtl: 60 })).rejects.toThrow();
     // Tokens and grants of people who have signed in are not held up.
@@ -74,6 +74,6 @@ describe('the store behind the OAuth library', () => {
     await inStore((sql) => {
       sql.exec('UPDATE anonymous_writes SET day = day - 1');
     });
-    expect((await send(url)).status).toBe(200);
+    expect((await send(url)).status).toBe(303);
   });
 });

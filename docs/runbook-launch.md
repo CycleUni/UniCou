@@ -29,7 +29,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
-- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
+- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity）、`CF_WEB_ANALYTICS`（`1`＝Cloudflare 後台已開啟 Web Analytics 自動加入），只影響 Web App 的建置與 CSP
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 
@@ -229,14 +229,16 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 1. 部署 `unicou`（要含 `McpGateway`；`MCP_ENABLED` 為 `"1"`）。`unicou-mcp` 的 service binding 需要它先存在
 2. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://mcp.unicou.app/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）
-3. 在 `mcp-server/` 執行 `npm ci`、`npm run deploy`。Durable Object 與網域 `mcp.unicou.app` 會一起建立。push `main` 的自動部署**只含 `unicou`**，這個 Worker 要另外部署
+3. 在 `mcp-server/` 執行 `npm ci`、`npm run deploy`。Durable Object、網域 `mcp.unicou.app` 與 `unicou.app/mcp` 的 route 會一起建立。`unicou` 和 `unicou-mcp` 要用同一版程式。push `main` 的自動部署**只含 `unicou`**，這個 Worker 要另外部署
 4. 驗證：
    - `curl -s https://mcp.unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
-   - `curl -si -X POST https://mcp.unicou.app/student` 回 401，`WWW-Authenticate` 帶 `resource_metadata`
+   - `curl -si -X POST https://unicou.app/mcp` 回 401，`WWW-Authenticate` 帶 `resource_metadata`。回 HTML 或 404／405 表示 route 沒有生效
+   - `curl -s https://unicou.app/.well-known/oauth-protected-resource/mcp` 回 JSON，`resource` 是 `https://unicou.app/mcp`
+   - `https://unicou.app/` 與 `https://unicou.app/api/v1/config` 照常
    - 三種身分各用一個 AI 工具連接一次，並呼叫「我的課程」之類的讀取工具
 5. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
 
-**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時移除 `mcp.unicou.app` 的 custom domain。
+**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時移除 `unicou.app/mcp` 的 route 與 `mcp.unicou.app` 的 custom domain。
 
 **緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
 

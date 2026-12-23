@@ -1,33 +1,29 @@
 /**
- * What a request made for an AI tool may do (docs/11-mcp-server.md §3, §4). The access token the gateway mints carries which MCP
- * server the person connected and the scopes they approved, and every request outside this list is refused, by the gateway before
+ * What a request made for an AI tool may do (docs/11-mcp-server.md §3, §4). The access token the gateway mints carries the
+ * scopes the person approved, and every request outside this list is refused, by the gateway before
  * it dispatches and again in authenticate(): the same approach as the exam-only session (services/seb/examScope.ts).
  */
 import type { CourseRole } from '../services/courses/membership';
-import { MCP_KINDS, MCP_SCOPES, type McpKind, type McpScope } from './contract';
+import { kindOfScope, MCP_ALL_SCOPES, type McpScope } from './contract';
 
 export interface McpAccess {
-  kind: McpKind;
   scopes: readonly McpScope[];
 }
 
 export const mcpEnabled = (env: { MCP_ENABLED?: string }): boolean => env.MCP_ENABLED === '1';
 
-const isKind = (v: unknown): v is McpKind => (MCP_KINDS as readonly unknown[]).includes(v);
-
-/** The scopes when every one of them is this server's and there is at least one, else null. */
-export function mcpScopesOf(kind: McpKind, scopes: readonly unknown[]): McpScope[] | null {
-  const known: readonly unknown[] = MCP_SCOPES[kind];
+/** The scopes when every one of them is known and there is at least one, else null. */
+export function mcpScopesOf(scopes: readonly unknown[]): McpScope[] | null {
+  const known: readonly unknown[] = MCP_ALL_SCOPES;
   return scopes.length > 0 && scopes.every((s) => known.includes(s)) ? ([...new Set(scopes)] as McpScope[]) : null;
 }
 
 /** The `mcp` claim of an access token; null when it is not one this version writes (the request is then refused). */
 export function mcpOfClaim(claim: unknown): McpAccess | null {
   if (typeof claim !== 'object' || claim === null) return null;
-  const { kind, scopes } = claim as Record<string, unknown>;
-  if (!isKind(kind) || !Array.isArray(scopes)) return null;
-  const known = mcpScopesOf(kind, scopes);
-  return known === null ? null : { kind, scopes: known };
+  const { scopes } = claim as Record<string, unknown>;
+  const known = Array.isArray(scopes) ? mcpScopesOf(scopes) : null;
+  return known === null ? null : { scopes: known };
 }
 
 /** Scope → the calls it allows; `{id}` stands for one UUID. Exactly the tables of docs/11-mcp-server.md §4. */
@@ -112,14 +108,22 @@ const REFUSED_QUERY = ['open', 'friends', 'show_email'];
 
 export const mcpQueryAllowed = (query: Readonly<Record<string, unknown>>): boolean => !REFUSED_QUERY.some((k) => k in query);
 
+/** A request's path as the list has it. */
+export const mcpPathOf = (path: string): string => path.replace(/^\/api\/v1(?=\/)/, '');
+
 /**
- * The role a person must hold in a course for this server, whatever roles the route itself allows: without it a student could
- * connect the teacher server and read running questions through a route that any member may read.
+ * The call once more, now that the person's role in the course is known: only the scopes of that role count there, whatever roles the
+ * route itself allows. Without it, someone who teaches one course could read running questions of another one they take, through a
+ * route that any member may read.
  */
-export function mcpCourseRoleAllowed(kind: McpKind, role: CourseRole): boolean {
-  if (kind === 'teacher') return role === 'owner' || role === 'ta';
-  return kind === 'student' && role === 'student';
-}
+export const mcpCourseAllows = (mcp: McpAccess, role: CourseRole, method: string, path: string): boolean => {
+  const kind = role === 'student' ? 'student' : 'teacher';
+  return mcpScopeAllows(
+    mcp.scopes.filter((scope) => kindOfScope(scope) === kind),
+    method,
+    path,
+  );
+};
 
 /**
  * The body as it may be written, or null when it may not be: an AI tool only prepares. Questions and assignments are always

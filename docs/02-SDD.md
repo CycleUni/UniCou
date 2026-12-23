@@ -390,7 +390,8 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
-| `mcp` | `unicou/v1/jwt/mcp` | 30 天；管理員 8 小時 | MCP 連線的 ticket（22.80） |
+| `mcp` | `unicou/v1/jwt/mcp` | 30 天；含管理權限 8 小時 | MCP 連線的 ticket（22.80） |
+| `mcp_identity` | `unicou/v1/jwt/mcp_identity` | 15 分鐘 | 連接 MCP 時已登入、尚未同意（22.80） |
 | （非 JWT）點名碼 | `unicou/v1/attend-code` | 10 秒時間窗（換碼後 5 秒寬限、提前 1 秒） | 動態點名碼（A-04） |
 | （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
@@ -5580,12 +5581,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - **入口**：`McpGateway`（`src/index.ts` 匯出的 `WorkerEntrypoint`），只能由 Worker `unicou-mcp` 以 Service Binding 呼叫；介面在 `contract.ts`。預期內的拒絕回代碼，不丟例外；其餘錯誤照常記錄並回 `unavailable`。
 - **開關**：Worker var `MCP_ENABLED`，只有 `"1"` 是開，且需要 `AUTH_BACKEND="uniauth"`。關閉時既有連線下一個請求就失效。
-- **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，管理員不能續期。
-- **呼叫**：每次簽一張 60 秒的 access token（多一個 `mcp` claim），對 app 自己送請求。白名單由閘道與 `authenticate()` 各判斷一次；`requireCourseRole` 另外要求課程身分符合端點（`teacher`：`owner`／`ta`；`student`：`student`）。
+- **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，含管理權限的不能續期。
+- **兩步開通**：`signIn` 換 CycleUni 的 code，回傳帳號目前的身分種類與 `mcp_identity`；使用者同意後 `open` 重查帳號與身分才發 ticket。
+- **呼叫**：每次簽一張 60 秒的 access token（多一個 `mcp` claim），對 app 自己送請求。白名單由閘道與 `authenticate()` 各判斷一次；`requireCourseRole` 再依這門課的身分只算那一組 scope（`owner`／`ta`：`teacher:*`；`student`：`student:*`），所以一個連線可以同時用在教的課與修的課。
 - **查詢參數**：`open`（課程頁附的即時頻道 ticket）、`friends`（好友名單）與 `show_email`（使用者清單的 Email，22.76）一律拒絕，因為會讓白名單內的讀取多給清單以外的東西。
 - **寫入**：題目與作業強制 `draft`；考卷與互評不能建立。
-- **管理員通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：連線時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
-- **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（端點、scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP/<端點>`。
+- **管理權限與通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：同意任何 `admin:*` 時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
+- **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP`。
 
 **測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`api/test/mcp/gateway.test.ts`。
 
@@ -5645,3 +5647,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **部署**：只加可為空的欄位並放寬 `kind` 的 CHECK，舊版 Worker 不受影響。
 
 **測試**：`api/test/routes/sharedQuestionSets.test.ts`、授權矩陣、`api/test/seb/examSession.test.ts`、`api/test/mcp/scope.test.ts`；`app/test/features/questions/`、`scan/`、`app/test/core/`（路由、登入後返回、分析）、`app/test/demo/`。
+
+### 22.85 網址不跳動的啟動與 Cloudflare 網站分析（不需 migration）
+
+重新整理 `/@username` 時，網址、分頁標題與畫面原本都會動好幾次。現在依序只看到啟動畫面、要開的頁面，網址與標題不變。
+
+- **網址**：Static Assets 遇到路徑裡的 `@` 會先 307 轉到 `/%40…`，App 再改回來。`scripts/build-site.sh` 寫出 `_redirects`：`/@* / 200`（代理，不是轉址），直接在原網址回 App。只含靜態檔規則，不會執行 Worker。
+- **畫面**：網頁版在確認登入狀態時保留啟動畫面（`FirstPage.holdLaunchScreen`，最多 5 秒；失敗時立刻放開並顯示重試），第一個頁面直接就位、不滑入；之後的換頁動畫不變。測試 `test/core/routing/first_page_test.dart`。
+- **標題**：`splash.js` 在離開頁面時把標題記在 `sessionStorage`，同一分頁重新整理同一網址時先放回；App 在第一個頁面命名之前不改標題（`UDocumentTitle.current`）。
+- **Cloudflare Web Analytics**：由 Cloudflare 自動加進網頁，原本被 CSP 擋下。var `CF_WEB_ANALYTICS` 為 `1` 時，App 的 `script-src` 只多放行 `https://static.cloudflareinsights.com/beacon.min.js/`；數據送往本站的 `/cdn-cgi/rum`。管理後台與 `/demo/` 的 CSP 維持不放行。它會送出頁面路徑（不含 query 與 `#`，但包含課程 id 與 `/@username`），已列入校方審查文件與課程設定頁的資料說明。

@@ -98,6 +98,7 @@ Map<String, String> defines({
     'APP_STORE_URL': vars['APP_STORE_URL'] ?? '',
     'GA_MEASUREMENT_ID': vars['GA_MEASUREMENT_ID'] ?? '',
     'CLARITY_PROJECT_ID': vars['CLARITY_PROJECT_ID'] ?? '',
+    'CF_WEB_ANALYTICS': vars['CF_WEB_ANALYTICS'] ?? '',
     // Web push (FCM web): public Firebase Web app config; the VAPID key empty = no push on the Web App. Web builds only.
     'FCM_PROJECT_ID': web ? (vars['FCM_PROJECT_ID'] ?? '') : '',
     'FCM_WEB_API_KEY': web ? (vars['FCM_WEB_API_KEY'] ?? '') : '',

@@ -224,7 +224,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | Custom Domain | `api/wrangler.jsonc` `routes` | 選填，目前空 |
 | Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`TURNSTILE_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
-| 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）；空著＝關閉 |
+| 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）、`CF_WEB_ANALYTICS`（`1`＝放行 Cloudflare Web Analytics 的腳本）；空著＝關閉 |
 
 完整的上線檢查見 [`docs/runbook-launch.md`](docs/runbook-launch.md)。
 

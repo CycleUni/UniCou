@@ -22,6 +22,7 @@ import '../auth/session.dart';
 import '../layout/selection_gate.dart';
 import '../update/last_route.dart';
 import 'app_shell.dart';
+import 'first_page.dart';
 import 'guards.dart';
 import 'routes.dart';
 
@@ -43,6 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
+    observers: [FirstPage()],
     refreshListenable: refresh,
     // Inside Safe Exam Browser the App stays on its exam first (seb_lock.dart), then the usual sign-in rules apply.
     redirect: (context, state) {

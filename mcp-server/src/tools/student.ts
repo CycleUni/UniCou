@@ -1,43 +1,11 @@
 import { z } from 'zod';
-import { apiPage, localPage } from './api';
-import { announcement, attachments, course } from './common';
+import { localPage } from './api';
+import { announcement } from './common';
 import { courseId, defineTool, empty, moment, paging, toMs, uuid, type Tool } from './define';
-import { omit, pick, row, rows, type Row } from './shape';
-
-const assignment =
-  (withGrade: boolean) =>
-  (a: Row): Row => {
-    const mine = a.my_submission === null || a.my_submission === undefined ? null : row(a.my_submission);
-    return {
-      ...pick(a, 'id', 'title', 'body', 'due_at', 'status', 'max_score', 'created_at'),
-      attachments: attachments(a.attachments),
-      my_submission: mine && { ...pick(mine, 'file_name', 'submitted_at'), ...(withGrade && mine.grade ? { grade: mine.grade } : {}) },
-    };
-  };
+import { omit, pick, rows, type Row } from './shape';
 
 export const studentTools: Tool[] = [
-  defineTool('student', 'student:read', 'list_my_courses', {
-    title: ['我的課程', 'My courses'],
-    description:
-      'List the courses the user takes as a student, with weekly meeting times (Taiwan time). Start here to get course ids. archived=true lists past courses instead of current ones.',
-    input: z.object({ archived: z.boolean().default(false).describe('true for archived (past) courses.'), ...paging }),
-    async run({ archived, ...page }, api) {
-      const { results } = await api.get('/courses', { archived });
-      return localPage(
-        rows(results).filter((c) => c.role === 'student'),
-        page,
-        course,
-      );
-    },
-  }),
-  defineTool('student', 'student:read', 'get_course', {
-    title: ['課程資訊', 'Course details'],
-    description: 'Get one course the user takes: description, teacher, dates and weekly meeting times.',
-    input: z.object({ course_id: courseId }),
-    untrusted: true,
-    run: async ({ course_id }, api) => course(await api.get(`/courses/${course_id}`)),
-  }),
-  defineTool('student', 'student:read', 'get_my_timetable', {
+  defineTool('student:read', 'get_my_timetable', {
     title: ['我的課表', 'My timetable'],
     description:
       'Get the classes the user added to their timetable by hand (courses that are not in UniCou). Meeting times of UniCou courses are in list_my_courses; combine both for a full week.',
@@ -48,32 +16,14 @@ export const studentTools: Tool[] = [
       ),
     }),
   }),
-  defineTool('student', 'student:read', 'list_assignments', {
-    title: ['作業列表', 'Assignments'],
-    description:
-      'List the assignments of a course with instructions, due date and whether the user has submitted (my_submission is null when not). Scores and feedback are included only when the connection may read grades. Submitting is done in UniCou.',
-    input: z.object({ course_id: courseId, ...paging }),
-    untrusted: true,
-    run: async ({ course_id, ...page }, api) =>
-      localPage((await api.get(`/courses/${course_id}/assignments`)).results, page, assignment(api.scopes.includes('student:records'))),
-  }),
-  defineTool('student', 'student:read', 'list_announcements', {
-    title: ['公告列表', 'Announcements'],
-    description: 'List the announcements of a course, newest first, with their full text.',
-    input: z.object({ course_id: courseId, ...paging }),
-    untrusted: true,
-    async run({ course_id, ...page }, api) {
-      return apiPage(api, `/courses/${course_id}/announcements`, page, {}, announcement, (body) => pick(body, 'unread_count'));
-    },
-  }),
-  defineTool('student', 'student:read', 'get_announcement', {
+  defineTool('student:read', 'get_announcement', {
     title: ['公告內容', 'Announcement'],
     description: 'Get one announcement by id.',
     input: z.object({ announcement_id: uuid('Announcement id, from list_announcements.') }),
     untrusted: true,
     run: async ({ announcement_id }, api) => announcement(await api.get(`/announcements/${announcement_id}`)),
   }),
-  defineTool('student', 'student:records', 'get_my_grade', {
+  defineTool('student:records', 'get_my_grade', {
     title: ['我的成績', 'My grade'],
     description:
       "Get the user's own grade in a course: each component with its weight, and the total so far. Fails when the teacher keeps grades hidden.",
@@ -81,7 +31,7 @@ export const studentTools: Tool[] = [
     run: async ({ course_id }, api) =>
       pick(await api.get(`/courses/${course_id}/me/grade`), 'components', 'scores', 'attendance', 'auditing', 'total'),
   }),
-  defineTool('student', 'student:records', 'get_my_attendance', {
+  defineTool('student:records', 'get_my_attendance', {
     title: ['我的出席', 'My attendance'],
     description: "Get the user's own attendance in a course: a summary, and the sessions with the status of each.",
     input: z.object({ course_id: courseId, ...paging }),
@@ -91,7 +41,7 @@ export const studentTools: Tool[] = [
       return localPage(body.results, page, session, pick(body, 'summary'));
     },
   }),
-  defineTool('student', 'student:records', 'get_my_course_stats', {
+  defineTool('student:records', 'get_my_course_stats', {
     title: ['我的作答統計', 'My answer statistics'],
     description: "Get the user's own answer and correct rates in a course, in total and per folder (chapter). Rates are 0 to 1.",
     input: z.object({ course_id: courseId }),
@@ -104,7 +54,7 @@ export const studentTools: Tool[] = [
       };
     },
   }),
-  defineTool('student', 'student:records', 'get_study_plan', {
+  defineTool('student:records', 'get_study_plan', {
     title: ['讀書計畫', 'Study plan'],
     description: "Get the user's upcoming exams and due dates across courses, and the study sessions planned for them.",
     input: empty,
@@ -116,7 +66,7 @@ export const studentTools: Tool[] = [
       };
     },
   }),
-  defineTool('student', 'student:plan', 'add_study_exam', {
+  defineTool('student:plan', 'add_study_exam', {
     title: ['加入考試日期', 'Add an exam date'],
     description:
       "Add an exam to the user's own study plan, so UniCou plans study sessions before it. Only the user sees it. Calling it twice adds it twice.",

@@ -33,7 +33,7 @@ export interface ToolApi {
 const CONNECTION: Record<McpErrorCode, string> = {
   disabled: 'UniCou has switched off connections from AI apps.',
   invalid_code: 'The connection to UniCou is not valid. Ask the user to reconnect.',
-  role_not_allowed: 'This account may not use this UniCou server.',
+  role_not_allowed: 'The account no longer has the role this connection was made for. Ask the user to reconnect.',
   terms_required: 'The user has to open https://unicou.app and accept the terms first.',
   passkey_required: 'The user has to reconnect and sign in with a passkey.',
   account_disabled: 'This UniCou account is disabled.',
