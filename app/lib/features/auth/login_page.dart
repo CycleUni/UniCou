@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,6 +55,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   bool _cancelled = false;
   void Function()? _stopPageReturn;
 
+  /// The browser's chooser showing the CycleUni account (web, where the browser has one).
+  AccountCenterPrompt? _prompt;
+
   /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
   bool _ssoOpen = false;
 
@@ -78,7 +83,24 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     if (back != null) {
       _busy = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _finishAccountCenter(back));
+    } else if (_error == null && !_cancelled) {
+      // Not on top of a message about the attempt that just ended.
+      unawaited(_promptAccountCenter());
     }
+  }
+
+  /// Show who is signed in at CycleUni, to continue with one click. Whatever comes of it, the buttons stay usable.
+  Future<void> _promptAccountCenter() async {
+    final center = ref.read(appConfigProvider).accountCenterUrl;
+    if (center.isEmpty) return;
+    final prompt = _prompt = ref.read(accountCenterPromptProvider)(center);
+    final chosen = await prompt?.result;
+    if (chosen == null || !mounted || _busy || _prompt != prompt) return;
+    setState(() {
+      _busy = true;
+      _beginAttempt();
+    });
+    await _finishAccountCenter(chosen);
   }
 
   Future<void> _finishAccountCenter(AccountCenterReturn back) async {
@@ -126,6 +148,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
 
   @override
   void dispose() {
+    _prompt?.cancel();
     _stopPageReturn?.call();
     _email.dispose();
     _password.dispose();
@@ -204,6 +227,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   /// A new sign-in attempt: the last error and the session notice are both out of date, so the page shows one
   /// message, the latest.
   void _beginAttempt() {
+    _prompt?.cancel();
+    _prompt = null;
     _error = null;
     _cancelled = false;
     ref.read(sessionNoticeProvider.notifier).clear();

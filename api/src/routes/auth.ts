@@ -100,6 +100,8 @@ export const authRoutes = new Hono<AppEnv>()
         credential: body.credential,
         nonce: body.nonce,
         name: body.name,
+        givenName: body.given_name,
+        familyName: body.family_name,
         client: body.client,
         deviceLabel: body.device_label,
         createAccount: body.create_account,

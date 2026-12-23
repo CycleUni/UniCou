@@ -70,7 +70,7 @@ export const users = pgTable(
     homeLiveUntil: integer('home_live_until'),
     /** Closed tips/notices (0005): a JSON array of short keys. Last, as ALTER TABLE ADD COLUMN puts it (raw INSERT … SELECT lists columns in this order). */
     dismissedHintsJson: text('dismissed_hints_json'),
-    /** Newest UniAuth `standing.version` applied from a queue event (migration 0009); NULL = none yet. An event is applied only when its version is larger. */
+    /** Newest UniAuth `standing.version` applied from a queue event (migration 0009); NULL = none yet. A lock or sanction event is applied only when its version is larger. */
     uniauthStandingVersion: integer('uniauth_standing_version'),
     /** Placeholder display name marker (migration 0012): 'guest' | 'deleted'; NULL = a chosen name, shown as stored. Last, as ALTER TABLE puts it. */
     displayNameKind: text('display_name_kind', { enum: ['guest', 'deleted'] }),

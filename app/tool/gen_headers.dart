@@ -4,6 +4,7 @@
 // build turns on (read from build/dart-defines.json, written by tool/defines.dart):
 //   GOOGLE_CLIENT_ID    Google Identity Services (sign-in button)
 //   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
+//   ACCOUNT_CENTER_URL  CycleUni's sign-in in the browser's account chooser (FedCM; the browser holds it to connect-src)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
 //   FCM_WEB_VAPID_KEY   Web push: Firebase's token endpoints (the SDK itself is self-hosted)
@@ -24,6 +25,7 @@ List<String> cspFor(Map<String, Object?> defines) {
   final ga = on('GA_MEASUREMENT_ID');
   final clarity = on('CLARITY_PROJECT_ID');
   final fcmWeb = on('FCM_WEB_VAPID_KEY');
+  final center = defines['ACCOUNT_CENTER_URL'] as String? ?? '';
   final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
   final aboutUri = about.isEmpty ? null : Uri.tryParse(about);
   final aboutOrigin = aboutUri != null && aboutUri.hasScheme && aboutUri.host.isNotEmpty ? aboutUri.origin : null;
@@ -55,6 +57,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       // Web push: the self-hosted Firebase SDK (web/firebase/) talks to these two to get an FCM token.
       if (fcmWeb) 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com',
       if (google) 'https://accounts.google.com/gsi/',
+      if (center.isNotEmpty) Uri.parse(center).origin,
       if (ga) 'https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com',
       if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),

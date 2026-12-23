@@ -8,8 +8,8 @@
  *    (403 auth.errSecondFactorEnrolRequired; /me/passkeys stays reachable).
  *
  * AUTH_BACKEND=uniauth: passkeys are CycleUni's; UniCou's own are not looked at.
- *  - with ADMIN_PASSKEY_REQUIRED=1 the session must come from a CycleUni sign-in that used a passkey, within the same
- *    TTL (POST /auth/uniauth/exchange records it); 403 auth.errSecondFactorRequired with `via: 'account_center'`;
+ *  - with ADMIN_PASSKEY_REQUIRED=1 the session must come from a sign-in with anything but a password alone (passkey,
+ *    Google, Apple, school), within the same TTL (startUniauthSession records it); 403 auth.errSecondFactorRequired with `via: 'account_center'`;
  *  - otherwise nothing is asked.
  */
 import type { MiddlewareHandler } from 'hono';
