@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/network/retry_policy.dart';
 import 'package:unicou_app/features/exports/exports_page.dart' show exportMaxPolls, exportSafetyPoll;
 
 import '../../helpers/course_fixtures.dart';
@@ -95,6 +96,10 @@ void main() {
   });
 
   testWidgets('an export that never finishes: the reads end, a button starts them again', (tester) async {
+    // Someone keeps using the page: idle for ten minutes, it would not read at all.
+    final allowed = autoRetryAllowed;
+    autoRetryAllowed = () => true;
+    addTearDown(() => autoRetryAllowed = allowed);
     final api = await signedInApi(exportRoutes(() => [jobJson('e1', status: 'queued')]));
     await bootApp(tester, api, location: _location, size: _large);
     for (var i = 0; i < 40; i++) {
