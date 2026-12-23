@@ -77,8 +77,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'admin:people': {
     label: { 'zh-TW': '使用者與教師申請', en: 'Users and teacher applications' },
     detail: {
-      'zh-TW': '搜尋使用者，讀取姓名、Email、角色與教師申請。',
-      en: 'Search users, and read names, email addresses, roles and teacher applications.',
+      'zh-TW': '搜尋使用者，讀取姓名與角色（不含 Email）；讀取教師申請，含申請人的 Email。',
+      en: "Search users and read their names and roles, without email addresses; read teacher applications, including the applicant's email address.",
     },
     students: true,
   },
