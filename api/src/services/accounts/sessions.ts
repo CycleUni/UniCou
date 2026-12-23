@@ -17,11 +17,13 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt, verifyJwtSignature } from '../../lib/jwt';
 import { log } from '../../lib/log';
+import { captureError } from '../../lib/sentry';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
+import { deleteAccountOfUniauth } from './uniauthDeletion';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
 import { findUserById, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
@@ -422,6 +424,7 @@ async function expiredError(env: Env, token: string): Promise<AppError> {
 /**
  * AUTH_BACKEND=uniauth, before a rotation: revoke the family when UniAuth says so, refuse it when UniAuth has been
  * silent too long, else answer what the next row records. A changed name, address or terms are picked up here too.
+ * An account UniAuth says its owner deleted is deleted here as well: normally its account.deleted event did that already.
  */
 async function confirmWithUniauth(
   env: Env,
@@ -440,6 +443,16 @@ async function confirmWithUniauth(
   // (a page left open overnight that wakes during the outage is not sent to sign in again).
   if (verdict.kind === 'stale') throw new AppError('common.errUnavailable', { extra: { reason: verdict.reason } });
   if (verdict.kind === 'revoke') {
+    if (verdict.reason === 'deleted' && verdict.byPerson) {
+      try {
+        await deleteAccountOfUniauth(env, row.user_id);
+        log('warn', { msg: 'uniauth.deleted_at_refresh', user_id: row.user_id });
+      } catch (e) {
+        // Not revoked: the session is what brings the next attempt.
+        captureError(e, { userId: row.user_id, route: 'uniauth:deleted_at_refresh' });
+        throw new AppError('common.errUnavailable', { cause: e, extra: { reason: 'uniauth_deletion' } });
+      }
+    }
     const db = createDb(env.UNICOU_DB);
     await d1(() =>
       runBatch(db, [

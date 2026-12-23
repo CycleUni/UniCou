@@ -1,11 +1,24 @@
 # 交接：目前進度與未完成項目
 
-> 最後更新：2026-12-11 04:15（併入更正沙盒與 QTI 之後）。接手的人（或代理）先讀這份，再看下面列的文件。
+> 最後更新：2026-12-22（帳號修正與 FedCM）。接手的人（或代理）先讀這份，再看下面列的文件。
 
 ## 現況
 
 - UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4275、App 1203 + 17 golden）。
 - UniAuth 分支 `feat/unicou-integration-2026-12`：領先 `origin/main` 8 個 commit，**尚未推送**。必須比 UniCou 先部署。
+
+## 帳號修正與 FedCM（2026-12-22，已開 PR、尚未部署）
+
+- **合併到 `main` 就會由 Workers Builds 自動部署，UniAuth 還會先跑遷移**，所以下面「部署前」的事要在合併前做完，而且先合併 UniAuth。
+- UniCou 分支 `fix/account-names-and-deletion`；UniAuth 分支 `feat/account-center-names`。**UniAuth 先部署**，UniCou 靠它的 `deletion` 欄位與 FedCM 端點。
+- 內容：Apple 的姓與名分開傳；在 UniAuth 刪除帳號時 UniCou 一定同步刪除（事件遺失時由下次 refresh 補做，SDD §22.39）；登入頁用瀏覽器視窗顯示 CycleUni 登入狀態（SDD §22.39、UniAuth `docs/02-rpc-api.md` §4.5）。
+- UniAuth 的第 5 個 migration（顯示名稱改由姓與名組成）會用姓與名覆寫舊的顯示名稱，不留備份：部署前先在 Neon 建還原點。
+- UniAuth 的第 6 個 migration 只加使用者清單的索引。
+- **部署前**：正式環境的管理員帳號要先綁 Google、Apple 或學校帳號，或建立通行密鑰。只有密碼的管理員部署後進不了 UniAuth 後台。UniCou 後台要 `ADMIN_PASSKEY_REQUIRED` 設為 `"1"` 才會擋密碼，目前是 `"0"`。
+- UniAuth 的登入頁、帳號設定頁與後台重新設計過（UniAuth `docs/05-web-design.md`）；平台管理員能看到所有使用者。
+- 部署後要實機確認：Google／Apple／學校／通行密鑰登入，含後台「再次確認身分」的彈出視窗、真正的 Turnstile、UniAuth 登入頁上 Google 的 FedCM 按鈕（本機網域不在 Google 允許清單，沒辦法測）、`curl https://cycleuni.com/.well-known/web-identity`。
+- 未做：UniBooks 的 `SessionCheck` 型別還沒有 `deletion`（選填，不影響功能，但 UniAuth 的 `check:contract` 會回報）；UniBooks 也只收到 Apple 的全名。
+- 已知限制：刪除事件遺失、而那個人在 UniCou 又沒有任何還有效的登入時，要手動處理。
 
 ## 該看哪些文件
 
@@ -79,7 +92,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
 3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/admin/login/`、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
-5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。
+5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。設成 `"1"` 後後台不接受只用密碼的登入，通行密鑰、Google、Apple、學校帳號都可以（目前是 `"0"`，密碼仍可登入）。
 
 ## 做事規則
 
