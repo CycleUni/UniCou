@@ -169,6 +169,8 @@ void main() {
     expect(find.byKey(const ValueKey('faq-no-contact')), findsOneWidget);
 
     final api2 = await signedInApi(courseRoutes());
+    // A new App, not the same one with other overrides.
+    await tester.pumpWidget(const SizedBox());
     await bootApp(
       tester,
       api2,

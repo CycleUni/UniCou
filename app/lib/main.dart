@@ -61,7 +61,7 @@ Future<void> main() async {
     ProviderScope(
       retry: appRetry,
       overrides: [
-        appConfigProvider.overrideWithValue(config),
+        appConfigSourceProvider.overrideWith(() => AppConfigSource(config)),
         webAuthModeProvider.overrideWithValue(config.webAuthMode),
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),

@@ -108,7 +108,7 @@ class FakeApi {
       onAppUpdateRequired = (v) => ref.read(appUpdateRequiredProvider.notifier).signal(v);
       return client;
     }),
-    appConfigProvider.overrideWithValue(config),
+    appConfigSourceProvider.overrideWith(() => AppConfigSource(config)),
     turnstileBuilderProvider.overrideWithValue(turnstile ?? (siteKey, onToken) => FakeTurnstile(onToken: onToken)),
     googleButtonBuilderProvider.overrideWithValue(
       (clientId, {required onCredential, required onError}) => TextButton(

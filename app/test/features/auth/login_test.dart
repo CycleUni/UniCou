@@ -30,6 +30,28 @@ void main() {
     expect(currentPath(c), '/me');
   });
 
+  testWidgets('started without a connection: says so and offers to try again, not a failed bot check', (tester) async {
+    final answers = [AppConfig.unreached, testConfig];
+    await bootApp(
+      tester,
+      FakeApi({}),
+      location: '/login',
+      config: AppConfig.unreached,
+      extra: [appConfigLoaderProvider.overrideWithValue(() async => answers.removeAt(0))],
+    );
+    expect(find.textContaining('請檢查網路連線'), findsOneWidget);
+    expect(find.textContaining('人機驗證'), findsNothing);
+    expect(find.byKey(const ValueKey('login-email')), findsNothing);
+    // Still nothing: the page stays, usable.
+    await tester.tap(find.widgetWithText(UButton, '重試'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('請檢查網路連線'), findsOneWidget);
+    await tester.tap(find.widgetWithText(UButton, '重試'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('請檢查網路連線'), findsNothing);
+    expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+  });
+
   testWidgets('wrong password: translated banner, a fresh challenge, form usable again', (tester) async {
     var attempts = 0;
     final api = FakeApi({

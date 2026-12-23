@@ -74,7 +74,7 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 
 ### 桌面 App（macOS、Windows）
 
-本機試跑 macOS：`flutter run -d macos --dart-define-from-file=build/dart-defines.json`（先 `dart run tool/defines.dart`），或不需要後端的示範資料 `flutter run -d macos -t lib/main_demo.dart`。Windows 由 GitHub Actions 的 `windows-app` 建置。正式建置、簽章與上架步驟見 [`docs/runbook-launch.md`](../docs/runbook-launch.md) §13，各平台支援的功能見 `docs/02-SDD.md` §22.83。
+本機試跑 macOS：`flutter run -d macos --dart-define-from-file=build/dart-defines.json`（先 `dart run tool/defines.dart`），或不需要後端的示範資料 `flutter run -d macos -t lib/main_demo.dart`。要直接在 Xcode 按執行（`macos/Runner.xcworkspace`），先跑 `flutter build macos --debug --config-only`，並帶上同樣的 `--dart-define-from-file=…` 或 `-t lib/main_demo.dart`：Xcode 沿用上一次的設定，沒帶時會連到 `localhost:8787`，那裡沒有伺服器就無法登入。Windows 由 GitHub Actions 的 `windows-app` 建置。正式建置、簽章與上架步驟見 [`docs/runbook-launch.md`](../docs/runbook-launch.md) §13，各平台支援的功能見 `docs/02-SDD.md` §22.83。
 
 ### 通行密鑰
 

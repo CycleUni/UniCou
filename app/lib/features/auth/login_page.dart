@@ -28,6 +28,7 @@ import '../../shared/school_sso/school_sso.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/page_return.dart';
+import '../notice/site_notice.dart';
 import 'rebind_dialog.dart';
 
 /// C-AUTH-01: every sign-in is third-party — Apple, Google and school SSO (SDD §22.15). Apple sits above Google
@@ -330,11 +331,33 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
       UButton.quiet(key: const ValueKey('sign-in-give-up'), onPressed: cancelBrowserTrip, label: Text(l10n.cancel), expand: true),
   ];
 
+  /// The App was started without a connection, so it does not know the ways to sign in.
+  Future<void> _reconnect() async {
+    setState(() => _busy = true);
+    final reached = await ref.read(appConfigSourceProvider.notifier).reload();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!reached) return;
+    ref.invalidate(siteStatusProvider);
+    unawaited(_promptAccountCenter());
+    _offerPasskeys();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final notice = ref.watch(sessionNoticeProvider);
     final config = ref.watch(appConfigProvider);
+    if (!config.reached) {
+      return FormCard(
+        title: l10n.loginTitle,
+        children: [
+          const ErrorBanner(error: AppError.network()),
+          const SizedBox(height: 12),
+          SubmitButton(label: l10n.retry, busy: _busy, onPressed: _reconnect),
+        ],
+      );
+    }
     final google = googleSignInAvailable(config.googleClientId);
     final apple = appleSignInAvailable(config);
     final schools = ref.watch(ssoSchoolsProvider).value ?? const <SsoSchool>[];

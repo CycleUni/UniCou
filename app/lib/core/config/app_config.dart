@@ -1,12 +1,14 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../network/api_base.dart';
 import '../time/region_terms.dart';
 import 'env.dart';
 
 /// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once before `runApp`.
 class AppConfig {
   const AppConfig({
+    this.reached = true,
     required this.turnstileSiteKey,
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
@@ -97,6 +99,12 @@ class AppConfig {
   /// Used when /config cannot be reached: build-time site key, cookie mode (the backend default).
   static const fallback = AppConfig(turnstileSiteKey: Env.turnstileSiteKey, webAuthMode: 'cookie');
 
+  /// [fallback], because the server did not answer when the App started: nothing is known about how to sign in.
+  static const unreached = AppConfig(reached: false, turnstileSiteKey: Env.turnstileSiteKey, webAuthMode: 'cookie');
+
+  /// False: the server did not answer (see [unreached]).
+  final bool reached;
+
   final String turnstileSiteKey;
 
   /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
@@ -178,11 +186,37 @@ class AppConfig {
   final bool decisionCardEnabled;
 }
 
-/// Overridden in main() with the fetched config.
-final appConfigProvider = Provider<AppConfig>((ref) => AppConfig.fallback);
+/// The configuration in use.
+final appConfigProvider = Provider<AppConfig>((ref) => ref.watch(appConfigSourceProvider));
+
+/// Overridden in main() with the config fetched before the first frame.
+final appConfigSourceProvider = NotifierProvider<AppConfigSource, AppConfig>(AppConfigSource.new);
+
+/// Fetches the config; tests answer in its place.
+final appConfigLoaderProvider = Provider<Future<AppConfig> Function()>(
+  (ref) =>
+      () => loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
+);
+
+class AppConfigSource extends Notifier<AppConfig> {
+  AppConfigSource([this._start = AppConfig.fallback]);
+
+  final AppConfig _start;
+
+  @override
+  AppConfig build() => _start;
+
+  /// The App was started without a connection: asks again. False: still no answer.
+  Future<bool> reload() async {
+    final config = await ref.read(appConfigLoaderProvider)();
+    if (!ref.mounted) return false;
+    if (config.reached) state = config;
+    return config.reached;
+  }
+}
 
 /// One GET with a short timeout; any failure falls back so the app still starts (the login screen
-/// then fails closed on Turnstile if the key is missing).
+/// then says that there is no connection and offers to try again).
 Future<AppConfig> loadAppConfig(String apiBaseUrl, {HttpClientAdapter? adapter}) async {
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl, connectTimeout: const Duration(seconds: 5), receiveTimeout: const Duration(seconds: 5)));
   if (adapter != null) dio.httpClientAdapter = adapter;
@@ -190,7 +224,7 @@ Future<AppConfig> loadAppConfig(String apiBaseUrl, {HttpClientAdapter? adapter})
     final res = await dio.get<Map<String, dynamic>>('/config');
     return AppConfig.fromJson(res.data ?? const {});
   } on Object {
-    return AppConfig.fallback;
+    return AppConfig.unreached;
   } finally {
     dio.close();
   }
