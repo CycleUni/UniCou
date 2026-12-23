@@ -5361,3 +5361,15 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 檢查後不需修改：課程複製（2、5、10 秒後給按鈕）、站台公告（10 分鐘）、教師申請（3 分鐘）、好友（回到前景且隔數分鐘）、APNs 權杖（只在裝置上等，5 次）、字型與延遲載入（一次）、上傳（手動）。
 
 **行事曆訂閱**：伺服器只在開啟或重設時回傳連結（只存雜湊）。App 原本接著又讀一次，把連結蓋掉，所以連結從未顯示；現在直接使用該次回應，也少一次請求。
+
+#### 22.78.2 簽到頁的相機
+
+點名碼只有輪換的一種（`code_required`）。需要碼、點名開放、尚未簽到、沒有待送的簽到、也不在考試中時：
+
+- **手機與平板**（iOS、Android 的 App 與瀏覽器）自動以後鏡頭掃描；**筆電與桌機**（含觸控 Windows 筆電）先顯示輸入欄，相機在按鈕後。判斷用 `defaultTargetPlatform`：網頁版由 Flutter 依作業系統判定，並以觸控點數分辨自稱 Mac 的 iPad。
+- 預覽在同一頁，高度為畫面的 35%（120–280 px），輸入欄一直都在。掃到這張點名單的碼就送出並關閉相機；掃錯或過期會說明原因並繼續掃；被拒絕的同一個 QR 不再送出。
+- 沒有權限、相機被占用或無法使用時改為輸入，並說明原因。同一次執行不再自動開啟，按鈕仍可再試。
+- 簽到、離開、被其他頁面蓋住、進入背景時釋放相機，回來時再開啟。背景由生命週期事件直接釋放，因為隱藏的 App 不會重繪。
+- **解碼器**：瀏覽器有 `BarcodeDetector` 就用它，否則載入同源的 `/zxing/`（`zxing-wasm` 3.1.6，由 `scripts/build-site.sh` 從 `api/node_modules` 複製，需要時才下載）。套件預設的 CDN 會被 CSP 擋下，CSP 沒有放寬。`flutter run` 沒有 `/zxing/`。套件指定 3.1.8，升級時兩者一起確認。
+
+**測試**：App `test/core/network/retry_policy_test.dart`、`test/features/attendance/check_in_camera_test.dart`、`console_test.dart`、`test/features/timetable/calendar_feed_test.dart`，以及待送匣、草稿、匯出、統計與 `live_socket` 的測試。

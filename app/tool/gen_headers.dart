@@ -126,6 +126,9 @@ String headersFor(Map<String, Object?> defines) => [
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '/pdfjs/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  // Copied in the same way (zxing-wasm, the QR decoder of the check-in camera).
+  '/zxing/*',
+  '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '',
 ].join('\n');
 

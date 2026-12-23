@@ -1254,16 +1254,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attScanButton => 'Scan the projector QR';
 
   @override
-  String get attScanTitle => 'Scan the roll-call QR';
-
-  @override
-  String get attScanHint => 'Point the camera at the QR on the projector';
-
-  @override
   String get attScanOtherSheet => 'This QR is for another roll call. Scan the one on the projector now.';
 
   @override
   String get attScanNotCheckIn => 'This is not a UniCou roll-call QR';
+
+  @override
+  String get attCameraLabel => 'Camera view';
+
+  @override
+  String get attCameraHint => 'Point the camera at the QR on the projector, or type the code below.';
+
+  @override
+  String get attCameraOpening => 'Opening the camera. Allow it if asked, or type the code below.';
+
+  @override
+  String get attCameraClose => 'Close the camera';
+
+  @override
+  String get attCameraDenied =>
+      'No permission to use the camera. Type the code, or allow the camera in the system or browser settings and scan again.';
+
+  @override
+  String get attCameraBusy => 'Another app or tab is using the camera. Type the code, or close it and scan again.';
+
+  @override
+  String get attCameraUnavailable => 'The camera cannot be used. Type the code.';
 
   @override
   String get attProjectorClosed => 'Attendance closed';

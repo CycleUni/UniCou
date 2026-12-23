@@ -2474,18 +2474,6 @@ abstract class AppLocalizations {
   /// **'掃描投影 QR'**
   String get attScanButton;
 
-  /// No description provided for @attScanTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'掃描點名 QR'**
-  String get attScanTitle;
-
-  /// No description provided for @attScanHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'將投影上的 QR 對準方框'**
-  String get attScanHint;
-
   /// No description provided for @attScanOtherSheet.
   ///
   /// In zh, this message translates to:
@@ -2497,6 +2485,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這不是 UniCou 的點名 QR'**
   String get attScanNotCheckIn;
+
+  /// No description provided for @attCameraLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'相機畫面'**
+  String get attCameraLabel;
+
+  /// No description provided for @attCameraHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'將相機對準投影上的 QR，也可以直接在下方輸入點名碼。'**
+  String get attCameraHint;
+
+  /// No description provided for @attCameraOpening.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在開啟相機。系統詢問時請允許使用相機，也可以直接在下方輸入點名碼。'**
+  String get attCameraOpening;
+
+  /// No description provided for @attCameraClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉相機'**
+  String get attCameraClose;
+
+  /// No description provided for @attCameraDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'未取得相機權限。請輸入點名碼，或在系統或瀏覽器設定中允許使用相機後再掃描。'**
+  String get attCameraDenied;
+
+  /// No description provided for @attCameraBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'相機正由其他 App 或分頁使用。請輸入點名碼，或關閉後再掃描。'**
+  String get attCameraBusy;
+
+  /// No description provided for @attCameraUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法使用相機，請輸入點名碼。'**
+  String get attCameraUnavailable;
 
   /// No description provided for @attProjectorClosed.
   ///
