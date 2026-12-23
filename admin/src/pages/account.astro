@@ -10,9 +10,9 @@ import Layout from '../layouts/Layout.astro';
   </div>
   <div id="passkeys-card" class="card mt-16">
     <h2>通行密鑰（Passkey）</h2>
-    <p id="enrol-notice" class="muted" hidden>使用管理後台前，請先註冊一把通行密鑰作為第二道驗證。</p>
-    <p id="local-note" class="muted" hidden>登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。</p>
-    <p id="center-note" class="muted" hidden>通行密鑰存放在你的 CycleUni 帳號。登入後台可用通行密鑰、Google 或 Apple；每次登入有效 12 小時。</p>
+    <p id="enrol-notice" class="muted" hidden>管理後台需要兩步驟驗證：請新增通行密鑰，或登出後改用 Google、Apple 或學校帳號登入，不能只用密碼。</p>
+    <p id="local-note" class="muted" hidden>新增通行密鑰後，後台會請你用它（指紋、Face ID 或安全金鑰）完成兩步驟驗證，每次登入有效 12 小時。網站規定兩步驟驗證時，用 Google、Apple 或學校帳號登入也算，只用密碼不算。</p>
+    <p id="center-note" class="muted" hidden>通行密鑰存放在你的 CycleUni 帳號。用通行密鑰、Google、Apple 或學校帳號登入，就算完成後台的兩步驟驗證，每次登入有效 12 小時；只用密碼不算。</p>
     <ul id="passkeys" class="list"></ul>
     <div id="passkey-add-row" class="row mt-12" hidden>
       <input id="passkey-name" type="text" maxlength="60" placeholder="名稱（例如：我的 MacBook）" />

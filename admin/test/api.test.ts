@@ -151,11 +151,18 @@ describe('api(): second factor and redirects', () => {
     expect(passSecondFactor).toHaveBeenCalledTimes(1);
   });
 
-  it('with a shared account the passkey is used on the account centre: redirect to sign-in with ?passkey=1', async () => {
+  it('with a shared account two-step verification happens on the account centre: redirect to sign-in with ?passkey=1', async () => {
     fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorRequired', { via: 'account_center' }));
     void api('GET', '/admin/overview');
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?passkey=1&next=%2Fadmin%2Fusers%2F'));
     expect(passSecondFactor).not.toHaveBeenCalled();
+  });
+
+  it('a sign-in refused for want of two-step verification is reported, not answered with a passkey prompt', async () => {
+    fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorRequired'));
+    await expect(api('POST', '/auth/google', {})).rejects.toMatchObject({ code: 'auth.errSecondFactorRequired' });
+    expect(passSecondFactor).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('enrolment required goes to the account page, unless already there', async () => {
