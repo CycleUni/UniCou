@@ -33,7 +33,10 @@ const only = arg('only') && new RegExp(arg('only'));
 const always = /^(sign in|course: the teacher creates one and|join):?/;
 
 async function run(lang) {
-  const x = TEXT[lang];
+  // Names of this run only: an earlier run may have left the same course or set.
+  const stamp = Date.now().toString(36).slice(-4);
+  const x = { ...TEXT[lang] };
+  for (const k of ['course', 'set', 'range', 'open', 'next']) x[k] = `${x[k]} ${stamp}`;
   const steps = [];
   const people = {};
   const s = {}; // what later steps need: the course, codes, ids
@@ -319,7 +322,7 @@ async function run(lang) {
       await until('the import page', () => student.path() === '/questions/import');
       await student.upload(student.t('qimpPick'), setFile(lang, x));
       await student.see(student.t('qimpValid', { n: 2 }), { exact: false });
-      await student.type(student.t('qsetName'), x.set);
+      await student.type(student.t('qsetName'), `${x.set} S`);
       await student.button(student.t('qimpConfirm', { n: 2 }));
       await student.button(student.t('qsetOpen'));
       await student.button(student.t('qsetPracticeAll', { n: 2 }));
@@ -337,7 +340,7 @@ async function run(lang) {
       await student.button(student.t('qsetPracticeWrong', { n: 1 }));
       await student.see('SET 2', { exact: false });
       const sets = await teacher.api('GET', '/me/question-sets');
-      if (JSON.stringify(sets).includes(x.set)) throw new Error('the teacher sees the set of a student');
+      if (JSON.stringify(sets).includes(`${x.set} S`)) throw new Error('the teacher sees the set of a student');
     });
 
     await step('question sets: the teacher uploads one and adds it to the course', async () => {

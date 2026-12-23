@@ -188,7 +188,7 @@ describe('question import: Zuvio single-question sheet compatibility', () => {
         ['題型', '題目', '選項1', '選項2', head],
         ['單選', '1+1', '1', '2', '2'],
       ]).rows;
-      expect(q?.options?.map((o) => o.is_correct)).toEqual([false, true]);
+      expect(q?.options.map((o) => o.is_correct)).toEqual([false, true]);
     },
   );
 
