@@ -152,7 +152,7 @@ List<int> timetableDays(List<TimetableEntry> entries) {
 /// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). The vertical
 /// axis is continuous time marked at full hours; a meeting is placed by [meetingSpan] (its periods in the viewer's
 /// table). Every size opens on the whole week (days as columns, the current time drawn on today); compact can
-/// switch to a day list. The switcher above it names the term shown (SDD §22.75, [TimetableTerms]): the current one unless
+/// switch to a day list. The page's title is the term shown and switches it (SDD §22.75, [TimetableTerms]): the current one unless
 /// another is picked, which lasts as long as the page.
 class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key});
@@ -243,7 +243,17 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
     return UPage(
-      title: Text(l10n.timetableTitle),
+      documentTitle: l10n.timetableTitle,
+      // A friend's week is always the current one. Before the courses are here their calendar is not known.
+      title: _friend == null && (courses.hasValue || courses.hasError)
+          ? _TermTitle(
+              terms: terms,
+              selected: term,
+              // Until the archive is read (or when it has nothing) the past is one entry.
+              earlier: _archived == null || terms.past.isEmpty,
+              onSelect: (key) => setState(() => _term = key),
+            )
+          : Text(l10n.timetableTitle),
       actions: [
         if (compact && !bigText)
           UIconButton(
@@ -274,14 +284,18 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
-          // A friend's week is always the current one. Before the courses are here their calendar is not known.
-          if (_friend == null && (courses.hasValue || courses.hasError))
-            _TermBar(
-              terms: terms,
-              selected: term,
-              // Until the archive is read (or when it has nothing) the past is one entry.
-              earlier: _archived == null || terms.past.isEmpty,
-              onSelect: (key) => setState(() => _term = key),
+          if (_friend == null && live && terms.nextIsNear && terms.nextHasCourse)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: UButton.quiet(
+                  key: const ValueKey('timetable-next-notice'),
+                  icon: AppIcons.calendarDays,
+                  onPressed: () => setState(() => _term = terms.next!.key),
+                  label: Text(l10n.timetableNextNotice(terms.next!.name.text(l10n) ?? '')),
+                ),
+              ),
             ),
           Expanded(
             child: _friend != null
@@ -356,9 +370,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }
 }
 
-/// The term shown, as a switcher, and the way to the next one while it is near and already has courses.
-class _TermBar extends StatelessWidget {
-  const _TermBar({required this.terms, required this.selected, required this.earlier, required this.onSelect});
+/// The page's title: the term shown, which opens the list of terms. Smaller than a page title, so a term's name fits
+/// beside the actions on a phone.
+class _TermTitle extends StatelessWidget {
+  const _TermTitle({required this.terms, required this.selected, required this.earlier, required this.onSelect});
   final TimetableTerms terms;
 
   /// null = past terms that are not known yet.
@@ -373,48 +388,59 @@ class _TermBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final c = context.appColors;
     final next = terms.next;
     final viewingNext = selected?.kind == TimetableTermKind.next;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: MergeSemantics(
-              child: Semantics(
-                label: l10n.timetableTerm,
-                child: USelect<String>(
-                  key: const ValueKey('timetable-term'),
-                  boxed: true,
-                  dense: true,
-                  value: switch (selected) {
-                    null => _TimetablePageState._earlier,
-                    final t when t.isCurrent => _currentValue,
-                    final t => t.key,
-                  },
-                  options: [
-                    if (next != null && (terms.offersNext || viewingNext)) USelectOption(next.key, next.label(l10n)),
-                    USelectOption(_currentValue, terms.current.label(l10n)),
-                    for (final t in terms.past) USelectOption(t.key, t.label(l10n)),
-                    if (earlier) USelectOption(_TimetablePageState._earlier, l10n.timetableEarlierTerms),
-                  ],
-                  onChanged: (v) => onSelect(v == _currentValue ? null : v),
+    final value = switch (selected) {
+      null => _TimetablePageState._earlier,
+      final t when t.isCurrent => _currentValue,
+      final t => t.key,
+    };
+    final options = [
+      if (next != null && (terms.offersNext || viewingNext)) (next.key, next.label(l10n)),
+      (_currentValue, terms.current.label(l10n)),
+      for (final t in terms.past) (t.key, t.label(l10n)),
+      if (earlier) (_TimetablePageState._earlier, l10n.timetableEarlierTerms),
+    ];
+    final label = selected?.label(l10n) ?? l10n.timetableEarlierTerms;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      heightFactor: 1,
+      // Its own context: the list opens under the words, not under the whole width of the head.
+      child: Builder(
+        builder: (context) => UTappable(
+          key: const ValueKey('timetable-term'),
+          semanticLabel: '${l10n.timetableTerm}, $label',
+          excludeChildSemantics: true,
+          onTap: () async {
+            final box = context.findRenderObject()! as RenderBox;
+            final picked = await showUMenuAt<String>(
+              context,
+              anchor: box.localToGlobal(Offset.zero) & box.size,
+              items: [for (final (v, text) in options) UMenuItem(value: v, label: text, selected: v == value)],
+            );
+            if (picked != null && picked.value != value) onSelect(picked.value == _currentValue ? null : picked.value);
+          },
+          builder: (context, _) => ConstrainedBox(
+            constraints: BoxConstraints(minHeight: context.ui.minTarget),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.barTitle.tinted(c.ink),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 4),
+                Icon(AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+              ],
             ),
           ),
-          if (next != null && terms.nextIsNear && terms.nextHasCourse && (selected?.isCurrent ?? false))
-            UButton.quiet(
-              key: const ValueKey('timetable-next-notice'),
-              icon: AppIcons.calendarDays,
-              onPressed: () => onSelect(next.key),
-              label: Text(l10n.timetableNextNotice(next.name.text(l10n) ?? '')),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -775,6 +801,7 @@ class _WeekGridState extends State<_WeekGrid> {
               final minuteHeight = hourHeight / 60;
               double yOf(int minute) => (minute - rangeStartMin) * minuteHeight;
               return SingleChildScrollView(
+                key: const ValueKey('timetable-week-scroll'),
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(side, _topPad, side, 24),

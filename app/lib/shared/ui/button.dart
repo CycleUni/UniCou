@@ -37,6 +37,7 @@ class UButton extends StatefulWidget {
     required this.label,
     this.variant = UButtonVariant.primary,
     this.icon,
+    this.mark,
     this.busy = false,
     this.expand = false,
     this.compact = false,
@@ -51,6 +52,7 @@ class UButton extends StatefulWidget {
     required this.onPressed,
     required this.label,
     this.icon,
+    this.mark,
     this.busy = false,
     this.expand = false,
     this.compact = false,
@@ -71,7 +73,8 @@ class UButton extends StatefulWidget {
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
-  }) : variant = UButtonVariant.quiet;
+  }) : variant = UButtonVariant.quiet,
+       mark = null;
 
   /// [UButtonVariant.danger].
   const UButton.danger({
@@ -85,7 +88,8 @@ class UButton extends StatefulWidget {
     this.semanticLabel,
     this.focusNode,
     this.autofocus = false,
-  }) : variant = UButtonVariant.danger;
+  }) : variant = UButtonVariant.danger,
+       mark = null;
 
   final FutureOr<void> Function()? onPressed;
 
@@ -93,6 +97,9 @@ class UButton extends StatefulWidget {
   final Widget label;
   final UButtonVariant variant;
   final IconData? icon;
+
+  /// A brand mark in the icon's place (a logo is not an [IconData]); it draws itself in the [IconTheme]'s color and size.
+  final Widget? mark;
   final bool busy;
 
   /// Fill the available width.
@@ -196,6 +203,11 @@ class _UButtonState extends State<UButton> {
         final height = w.compact ? 36.0 : ui.minTarget;
         final lead = busy
             ? USpinner(size: AppIconSize.xs, color: fg, strokeWidth: 2)
+            : w.mark != null
+            ? IconTheme.merge(
+                data: IconThemeData(color: fg, size: AppIconSize.sm),
+                child: w.mark!,
+              )
             : w.icon == null
             ? null
             : Icon(w.icon, size: AppIconSize.sm, color: fg);
