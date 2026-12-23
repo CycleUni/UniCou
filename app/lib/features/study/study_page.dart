@@ -1,10 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
-import '../../core/routing/routes.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -14,17 +12,60 @@ import 'review_session.dart';
 import 'study_plan.dart';
 import 'study_repository.dart';
 
-/// `/study`: what is due for review, the exam countdown, the daily reminder and the review book (SDD §22.52).
-class StudyPage extends ConsumerStatefulWidget {
-  const StudyPage({super.key});
+/// What is due for review, the exam countdown, the daily reminder and the review book (SDD §22.52): the review section
+/// of the questions page.
+class ReviewSection extends ConsumerStatefulWidget {
+  const ReviewSection({super.key});
 
   @override
-  ConsumerState<StudyPage> createState() => _StudyPageState();
+  ConsumerState<ReviewSection> createState() => _ReviewSectionState();
 }
 
-class _StudyPageState extends ConsumerState<StudyPage> {
+class _ReviewSectionState extends ConsumerState<ReviewSection> {
+  /// The page stays alive behind the other destinations: coming back to it after this long reads it again.
+  static const _staleAfter = Duration(minutes: 15);
+
   /// The questions being reviewed; null outside a session.
   List<ReviewQuestion>? _session;
+  late final AppLifecycleListener _lifecycle;
+  late DateTime _readAt;
+  bool _shown = true;
+
+  DateTime _now() => ref.read(clockProvider)();
+
+  @override
+  void initState() {
+    super.initState();
+    _readAt = _now();
+    _lifecycle = AppLifecycleListener(onResume: _refreshIfStale);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Off while another destination or section is in front.
+    final shown = TickerMode.valuesOf(context).enabled;
+    final cameBack = shown && !_shown;
+    _shown = shown;
+    if (cameBack) WidgetsBinding.instance.addPostFrameCallback((_) => _refreshIfStale());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _refreshIfStale() {
+    if (mounted && _shown && _session == null && _now().difference(_readAt) >= _staleAfter) _refresh();
+  }
+
+  void _refresh() {
+    _readAt = _now();
+    ref.invalidate(reviewQueueProvider);
+    ref.invalidate(reviewBookProvider);
+    ref.invalidate(studyPlanProvider);
+  }
 
   void _finish() {
     setState(() => _session = null);
@@ -35,14 +76,17 @@ class _StudyPageState extends ConsumerState<StudyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final session = _session;
-    return UPage(
-      title: Text(l10n.studyTitle),
-      // Opened from a notification there is nothing to go back to: go Home.
-      leading: UBackButton(onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home)),
-      body: ListView(
+    return URefresh(
+      onRefresh: () async {
+        if (_session != null) return;
+        _refresh();
+        // A failure shows in its own place on the page.
+        await ref.read(reviewQueueProvider.future).then<void>((_) {}, onError: (_) {});
+      },
+      child: ListView(
         key: const ValueKey('study-page'),
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
           Center(

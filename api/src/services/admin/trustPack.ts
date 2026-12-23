@@ -46,23 +46,37 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
   return [
     {
       name: t(
-        'Cloudflare（Workers、D1、KV、R2、Durable Objects、Queues、Analytics Engine、Workers Logs）',
-        'Cloudflare (Workers, D1, KV, R2, Durable Objects, Queues, Analytics Engine, Workers Logs)',
+        'Cloudflare（Workers、Hyperdrive、KV、R2、Durable Objects、Queues、Analytics Engine、Workers Logs）',
+        'Cloudflare (Workers, Hyperdrive, KV, R2, Durable Objects, Queues, Analytics Engine, Workers Logs)',
       ),
       hosts: ['api.cloudflare.com'],
       enabled: true,
       purpose: t(
-        '主機、資料庫、檔案儲存、背景工作、限流、日誌與用量統計',
-        'Hosting, database, file storage, background jobs, rate limiting, logs, and usage statistics',
+        '主機、資料庫連線、檔案儲存、即時課堂、背景工作、限流、日誌與用量統計',
+        'Hosting, database connections, file storage, live classes, background jobs, rate limiting, logs, and usage statistics',
       ),
       data: t(
-        '系統內全部資料。日誌每筆請求記路由、狀態、耗時與已登入者的使用者 ID；活躍人數統計記使用者 ID、學校 ID、角色。設定檔未指定資料儲存地區。',
-        'All data in the system. Each request log records the route, status, duration, and the signed-in user ID; active-user statistics record the user ID, school ID, and role. The configuration does not specify a data storage region.',
+        '系統內全部資料都經過 Cloudflare；檔案、快取與進行中的課堂存放在 Cloudflare。日誌每筆請求記路由、狀態、耗時與已登入者的使用者 ID；活躍人數統計記使用者 ID、學校 ID、角色。設定檔未指定資料儲存地區。',
+        'All data in the system passes through Cloudflare; files, caches, and classes in progress are stored there. Each request log records the route, status, duration, and the signed-in user ID; active-user statistics record the user ID, school ID, and role. The configuration does not specify a data storage region.',
       ),
       source: t(
         'api/wrangler.jsonc、api/src/middleware/observe.ts、api/src/services/admin/activity.ts',
         'api/wrangler.jsonc, api/src/middleware/observe.ts, api/src/services/admin/activity.ts',
       ),
+    },
+    {
+      name: t('Neon（Postgres 資料庫）', 'Neon (Postgres database)'),
+      hosts: [],
+      enabled: true,
+      purpose: t(
+        '主資料庫：帳號資料、課程、名冊、作答、成績、出席與稽核紀錄',
+        'Main database: account data, courses, rosters, answers, grades, attendance, and the audit log',
+      ),
+      data: t(
+        '系統內全部文字資料，含姓名、email、學號。上傳的檔案不在這裡。資料庫所在地區由營運者建立專案時選定，程式碼看不出來：【待填】。',
+        'All text data in the system, including names, email addresses, and student numbers. Uploaded files are not stored here. The database region was chosen when the operator created the project and cannot be told from the code: [To be completed].',
+      ),
+      source: t('docs/database.md、api/wrangler.jsonc（hyperdrive）', 'docs/database.md, api/wrangler.jsonc (hyperdrive)'),
     },
     {
       name: t('Cloudflare Turnstile（人機驗證）', 'Cloudflare Turnstile (bot verification)'),
@@ -213,12 +227,12 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('帳號資料', 'Account data'),
       items: t(
-        'email、姓名、學號、使用者名稱、密碼雜湊、學校、語言',
-        'Email, name, student number, username, password hash, school, language',
+        'email、姓名、學號、使用者名稱、密碼雜湊、學校、語言、個人題目集與練習結果',
+        'Email, name, student number, username, password hash, school, language, personal question sets and practice results',
       ),
       retention: t(
-        '保留到本人刪除帳號。刪除時清除 email、姓名、預設學號、密碼、使用者名稱與登入方式（含 passkey）；各課程名冊中的學號欄位與課程紀錄保留（顯示為「已刪除的使用者」）。',
-        'Kept until the person deletes the account. Deletion clears the email, name, default student number, password, username, and sign-in methods (including passkeys); the student-number fields in course rosters and the course records are kept (shown as \u201cDeleted user\u201d).',
+        '保留到本人刪除帳號。刪除時清除 email、姓名、預設學號、密碼、使用者名稱、登入方式（含 passkey）、個人題目集，以及各課程名冊中的學號；課程紀錄（作答、成績、出席、繳交的作業）保留，顯示為「已刪除的使用者」。',
+        'Kept until the person deletes the account. Deletion clears the email, name, default student number, password, username, sign-in methods (including passkeys), personal question sets, and the student number in every course roster; course records (answers, grades, attendance, submitted homework) are kept (shown as \u201cDeleted user\u201d).',
       ),
       source: 'services/accounts/deletion.ts',
     },
@@ -238,22 +252,43 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
         'Courses, rosters, groups, attendance results, questions and answers, grades, assignments and files, announcements, discussions',
       ),
       retention: t(
-        '沒有自動到期。教師刪除課程或活動是「軟刪除」：畫面上看不到，但註冊帳號的作答、成績、點名、作業與已上傳的檔案仍留在資料庫與儲存空間。',
-        'No automatic expiry. A teacher deleting a course or activity is a \u201csoft delete\u201d: it disappears from the interface, but registered accounts\u2019 answers, grades, attendance, assignments, and uploaded files remain in the database and storage.',
+        '沒有自動到期（作業檔案與學號另有期限，見下列）。教師刪除整門課程後，下一次清理會永久刪除該課程的全部紀錄與檔案，無法復原；只刪除單一活動時，註冊帳號在該活動的作答與成績仍留在資料庫，直到課程被刪除。',
+        'No automatic expiry (homework files and student numbers have their own limits, below). When a teacher deletes a whole course, the next cleanup permanently deletes all of its records and files, with no way back; when only one activity is deleted, registered accounts\u2019 answers and scores in it stay in the database until the course is deleted.',
       ),
       source: t(
-        'jobs/deletedData.ts、services/courses/lifecycle.ts、services/files/uploads.ts（cleanupFiles）',
-        'jobs/deletedData.ts, services/courses/lifecycle.ts, services/files/uploads.ts (cleanupFiles)',
+        'jobs/purgeCourses.ts、jobs/deletedData.ts、services/courses/lifecycle.ts',
+        'jobs/purgeCourses.ts, jobs/deletedData.ts, services/courses/lifecycle.ts',
       ),
     },
     {
-      category: t('刪除課程或活動時會清除的部分', 'What is cleared when a course or activity is deleted'),
+      category: t('刪除單一活動時會清除的部分', 'What is cleared when a single activity is deleted'),
       items: t(
-        '考試監控事件與紀錄、SEB 頁面紀錄、免登入訪客與其作答；刪除課程時另含學習預警與師生私訊',
-        'Exam monitoring events and records, SEB page records, guests and their answers; deleting a course also includes early warnings and teacher-student private messages',
+        '考試監控事件與紀錄、SEB 頁面紀錄、免登入訪客與其作答',
+        'Exam monitoring events and records, SEB page records, guests and their answers',
       ),
       retention: t('下一次每日清理時移除（資料量大時分批）。', 'Removed at the next daily cleanup (in batches when the volume is large).'),
       source: t('jobs/deletedData.ts、jobs/cleanup.ts', 'jobs/deletedData.ts, jobs/cleanup.ts'),
+    },
+    {
+      category: t('學生繳交的作業檔案', 'Homework files students hand in'),
+      items: t(
+        '上傳的作業檔案（成績、評語與繳交紀錄不在此列）',
+        'Uploaded homework files (not the grades, feedback, or submission records)',
+      ),
+      retention: t(
+        `截止日（沒有截止日則為建立日）後 ${POLICY.HW_FILE_RETENTION_DAYS} 天刪除；教師可延長一次，最長 ${POLICY.HW_FILE_MAX_KEEP_DAYS} 天。刪除前 ${POLICY.HW_FILE_NOTICE_DAYS} 天通知教師。`,
+        `Deleted ${POLICY.HW_FILE_RETENTION_DAYS} days after the due date (or the creation date when there is none); teachers may extend once, up to ${POLICY.HW_FILE_MAX_KEEP_DAYS} days in all. Teachers are notified ${POLICY.HW_FILE_NOTICE_DAYS} days before.`,
+      ),
+      source: t('services/assignments/fileRetention.ts；POLICY.HW_FILE_*', 'services/assignments/fileRetention.ts; POLICY.HW_FILE_*'),
+    },
+    {
+      category: t('離開或封存課程後的學號', 'Student numbers after leaving or archiving a course'),
+      items: t('課程名冊中的學號', 'The student number in a course roster'),
+      retention: t(
+        `學生退出或被移除 ${days(t, POLICY.STUDENT_NO_REMOVED_RETENTION)}後、課程封存 ${days(t, POLICY.STUDENT_NO_ARCHIVED_RETENTION)}後清除。`,
+        `Cleared ${days(t, POLICY.STUDENT_NO_REMOVED_RETENTION)} after the student leaves or is removed, and ${days(t, POLICY.STUDENT_NO_ARCHIVED_RETENTION)} after the course is archived.`,
+      ),
+      source: t('jobs/cleanup.ts；POLICY.STUDENT_NO_*', 'jobs/cleanup.ts; POLICY.STUDENT_NO_*'),
     },
     {
       category: t('GPS 點名座標', 'GPS attendance coordinates'),
@@ -322,6 +357,12 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       ),
     },
     {
+      category: t('校務名單同步紀錄', 'School roster sync records'),
+      items: t('無法排入課程的資料列的 email 與原因', 'Email addresses of rows that could not be placed, and why'),
+      retention: t(`${days(t, POLICY.ROSTER_SYNC_RETENTION)}後刪除。`, `Deleted after ${days(t, POLICY.ROSTER_SYNC_RETENTION)}.`),
+      source: t('jobs/cleanup.ts；POLICY.ROSTER_SYNC_RETENTION', 'jobs/cleanup.ts; POLICY.ROSTER_SYNC_RETENTION'),
+    },
+    {
       category: t('匯出檔案', 'Export files'),
       items: t('教師匯出的 CSV／Excel', 'CSV/Excel files exported by teachers'),
       retention: t(
@@ -374,10 +415,10 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     },
     {
       category: t('平台日誌、用量統計與資料庫時間點還原', 'Platform logs, usage statistics, and database point-in-time restore'),
-      items: t('Workers Logs、Analytics Engine、D1 Time Travel', 'Workers Logs, Analytics Engine, D1 Time Travel'),
+      items: t('Workers Logs、Analytics Engine、Neon 時間點還原', 'Workers Logs, Analytics Engine, Neon point-in-time restore'),
       retention: t(
-        '保存期由 Cloudflare 依帳號方案決定，本系統沒有設定。已刪除的資料在 D1 Time Travel 的期間內仍可被還原。請營運者提供實際方案的期限：【待填】。',
-        'The retention period is set by Cloudflare according to the account plan; this system does not configure it. Deleted data can still be restored within the D1 Time Travel window. The operator should provide the actual plan limit: [To be completed].',
+        '保存期由 Cloudflare 與 Neon 依帳號方案決定，本系統沒有設定。已刪除的資料在 Neon 的還原視窗內仍可被還原。請營運者提供實際方案的期限：【待填】。',
+        'The retention periods are set by Cloudflare and Neon according to the account plans; this system does not configure them. Deleted data can still be restored within the Neon restore window. The operator should provide the actual plan limit: [To be completed].',
       ),
       source: t(
         'api/wrangler.jsonc（observability）、docs/runbook-launch.md §4',
@@ -394,7 +435,7 @@ const flow = (t: Text): string =>
     `使用者（瀏覽器／手機 App）
    │  HTTPS
    ▼
-UniCou（Cloudflare Workers）── D1 資料庫、KV 快取、R2 檔案、Durable Objects 即時課堂、Queues 背景工作
+UniCou（Cloudflare Workers）── Neon Postgres 資料庫（經 Hyperdrive）、KV 快取、R2 檔案、Durable Objects 即時課堂、Queues 背景工作
    │
    ├─（依設定）人機驗證、Google／Apple 登入、推播、錯誤回報、UniAuth 帳號平台   ← 見「子處理者清單」
    └─（學校自行設定時）學校的單一登入（OpenID Connect）與選課資料 API
@@ -403,7 +444,7 @@ UniCou（Cloudflare Workers）── D1 資料庫、KV 快取、R2 檔案、Dura
     `User (browser / mobile app)
    │  HTTPS
    ▼
-UniCou (Cloudflare Workers) ── D1 database, KV cache, R2 files, Durable Objects live classes, Queues background jobs
+UniCou (Cloudflare Workers) ── Neon Postgres database (through Hyperdrive), KV cache, R2 files, Durable Objects live classes, Queues background jobs
    │
    ├─ (depending on settings) bot verification, Google/Apple sign-in, push, error reporting, UniAuth account platform   ← see \u201cSub-processor list\u201d
    └─ (when the school configures it) the school\u2019s single sign-on (OpenID Connect) and course-enrollment data API
@@ -414,6 +455,16 @@ The web browser also connects directly to: the Google sign-in script, the bot-ve
 function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] }[] {
   const t = text(locale);
   const list = processors(env, locale);
+  const passwords =
+    env.AUTH_BACKEND === 'uniauth'
+      ? t(
+          '帳號、密碼與登入失敗限制由 CycleUni 帳號平台（UniAuth）處理',
+          'Accounts, passwords, and limits on failed sign-ins are handled by the CycleUni account platform (UniAuth)',
+        )
+      : t(
+          `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停`,
+          `Passwords are hashed with salted PBKDF2-SHA256 (${POLICY.PBKDF2_ITERATIONS} iterations); ${POLICY.LOGIN_FAIL_LIMIT.limit} failed sign-ins for the same account within ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)} suspend further attempts`,
+        );
   const analytics = list.filter((p) => p.enabled && (p.name.startsWith('Google Analytics') || p.name.startsWith('Microsoft Clarity')));
   const joiner = t('、', ', ');
   return [
@@ -528,8 +579,8 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
               'Teachers can export from each course: attendance, the grade summary, answer results, exam paper scores, and regular grades (CSV or Excel) (api/src/services/exports/generators.ts).',
             ),
             t(
-              '系統目前沒有「整校資料一次匯出」功能，也沒有把作業檔案整批打包下載的功能。整校返還需由營運者以 Cloudflare 工具匯出資料庫與檔案儲存空間。',
-              'The system currently has no \u201cexport the whole school at once\u201d feature, and no way to download assignment files as one package. A whole-school return requires the operator to export the database and file storage with Cloudflare tools.',
+              '系統目前沒有「整校資料一次匯出」功能，也沒有把作業檔案整批打包下載的功能。整校返還需由營運者以 Neon 與 Cloudflare 的工具匯出資料庫與檔案儲存空間。',
+              'The system currently has no \u201cexport the whole school at once\u201d feature, and no way to download assignment files as one package. A whole-school return requires the operator to export the database and file storage with Neon and Cloudflare tools.',
             ),
           ],
         },
@@ -541,8 +592,8 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
               'Users can delete their own account: identity data is cleared, and course records are kept and shown as \u201cDeleted user\u201d. A lead teacher must first delete or hand over their own courses.',
             ),
             t(
-              '教師可刪除課程或活動：是軟刪除，清除範圍見第二節。',
-              'Teachers can delete courses or activities: this is a soft delete, and Section 2 states what is cleared.',
+              '教師可刪除課程（下一次清理時永久刪除全部紀錄與檔案）或單一活動（清除範圍見第二節）。',
+              'Teachers can delete a course (the next cleanup permanently deletes all of its records and files) or a single activity (Section 2 states what is cleared).',
             ),
           ],
         },
@@ -561,12 +612,12 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
             ),
             t('列出該校的使用者與課程識別碼。', 'List the user and course identifiers of that school.'),
             t(
-              '自 D1 資料庫刪除相關資料列，自 R2 刪除相關檔案（含已軟刪除課程的檔案）。',
-              'Delete the related rows from the D1 database and the related files from R2 (including files of soft-deleted courses).',
+              '自 Neon 資料庫刪除相關資料列，自 R2 刪除相關檔案。',
+              'Delete the related rows from the Neon database and the related files from R2.',
             ),
             t(
-              '記錄 D1 Time Travel 與任何備份的到期日：到期前資料仍可還原。',
-              'Record the expiry dates of D1 Time Travel and any backups: the data can still be restored before they expire.',
+              '記錄 Neon 還原視窗與任何備份的到期日：到期前資料仍可還原。',
+              'Record the end of the Neon restore window and the expiry dates of any backups: the data can still be restored before they expire.',
             ),
             t(
               '若啟用 UniAuth 或其他子處理者，另依其流程要求刪除。',
@@ -630,7 +681,7 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
               ],
               [
                 t('營運持續計畫', 'Business continuity plan'),
-                t('D1 提供時間點還原（docs/runbook-launch.md §4）。', 'D1 provides point-in-time restore (docs/runbook-launch.md §4).'),
+                t('Neon 提供時間點還原（docs/runbook-launch.md §4）。', 'Neon provides point-in-time restore (docs/runbook-launch.md §4).'),
                 t(
                   '還原演練紀錄與 R2 檔案備份在上線手冊中仍列為待辦；本系統沒有承諾 RTO／RPO。',
                   'Restore drill records and R2 file backups are still listed as to-dos in the launch runbook; this system promises no RTO/RPO.',
@@ -639,8 +690,8 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
               [
                 t('識別與鑑別', 'Identification and authentication'),
                 t(
-                  `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停；存取權杖網頁 ${minutes(t, POLICY.ACCESS_TTL)}、App ${minutes(t, POLICY.ACCESS_TTL_NATIVE)}效期（每次請求仍即時確認帳號與裝置是否已登出）；管理者可要求 Passkey 第二道驗證（本站：${env.ADMIN_PASSKEY_REQUIRED === '1' ? '已強制' : '未強制'}）。`,
-                  `Passwords are hashed with salted PBKDF2-SHA256 (${POLICY.PBKDF2_ITERATIONS} iterations); ${POLICY.LOGIN_FAIL_LIMIT.limit} failed sign-ins for the same account within ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)} suspend further attempts; access tokens last ${minutes(t, POLICY.ACCESS_TTL)} on the web and ${minutes(t, POLICY.ACCESS_TTL_NATIVE)} in the app (every request still checks in real time whether the account and device have signed out); administrators can be required to pass a second passkey verification (this site: ${env.ADMIN_PASSKEY_REQUIRED === '1' ? 'enforced' : 'not enforced'}).`,
+                  `${passwords}；存取權杖網頁 ${minutes(t, POLICY.ACCESS_TTL)}、App ${minutes(t, POLICY.ACCESS_TTL_NATIVE)}效期（每次請求仍即時確認帳號與裝置是否已登出）；可要求管理者以兩步驟驗證登入後台（通行密鑰、Google、Apple 或學校帳號，不接受只用密碼；本站：${env.ADMIN_PASSKEY_REQUIRED === '1' ? '已強制' : '未強制'}）。`,
+                  `${passwords}; access tokens last ${minutes(t, POLICY.ACCESS_TTL)} on the web and ${minutes(t, POLICY.ACCESS_TTL_NATIVE)} in the app (every request still checks in real time whether the account and device have signed out); administrators can be required to use two-step verification for the console (a passkey, Google, Apple or a school account; not a password alone; this site: ${env.ADMIN_PASSKEY_REQUIRED === '1' ? 'enforced' : 'not enforced'}).`,
                 ),
                 t(
                   '一般使用者沒有多因素驗證。啟用 UniAuth 時密碼政策以 UniAuth 為準。',
@@ -662,8 +713,8 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
                   'Transport uses HTTPS with HSTS; pages carry a Content-Security-Policy; web sign-in credentials sit in HttpOnly cookies; secrets for school integrations are stored encrypted.',
                 ),
                 t(
-                  '靜態資料加密由 Cloudflare 提供，請依其文件確認。',
-                  'Encryption of data at rest is provided by Cloudflare; please confirm from its documentation.',
+                  '靜態資料加密由 Neon（資料庫）與 Cloudflare（檔案、快取、即時課堂）提供，請依兩者的文件確認；本系統沒有另外加密姓名或學號欄位。',
+                  'Encryption of data at rest is provided by Neon (database) and Cloudflare (files, caches, live classes); please confirm from their documentation. This system does not separately encrypt the name or student-number fields.',
                 ),
               ],
               [

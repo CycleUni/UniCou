@@ -285,7 +285,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
             child: UExpander(
               key: ValueKey('gb-issue-$type'),
               leading: const Icon(AppIcons.circleAlert),
-              title: Text('${_issueLabel(l10n, type)}（${r.issues.where((i) => i.type == type).length}）'),
+              title: Text(l10n.labelWithNote(_issueLabel(l10n, type), '${r.issues.where((i) => i.type == type).length}')),
               children: [
                 for (final i in r.issues.where((i) => i.type == type))
                   URow(

@@ -90,7 +90,7 @@ export const adminTools: Tool[] = [
   }),
   defineTool('admin', 'admin:people', 'search_users', {
     title: ['搜尋使用者', 'Search users'],
-    description: 'Search users by name, with email address, role, school and account state.',
+    description: 'Search users by name, with role, school and account state. Email addresses are shown only in the UniCou console.',
     input: z.object({
       q: search('Part of the person’s or the school’s name. Email addresses cannot be searched here.'),
       role: z.enum(['student', 'ta', 'teacher', 'admin']).optional(),
@@ -100,7 +100,7 @@ export const adminTools: Tool[] = [
     untrusted: true,
     run: async ({ q, role, school_id, ...page }, api) =>
       apiPage(api, '/admin/users', page, { q, role, school_id }, (u) => ({
-        ...pick(u, 'id', 'display_name', 'email', 'role', 'admin_scope', 'is_active', 'is_banned', 'activated', 'created_at'),
+        ...pick(u, 'id', 'display_name', 'role', 'admin_scope', 'is_active', 'is_banned', 'activated', 'created_at'),
         school: school(u.school),
       })),
   }),

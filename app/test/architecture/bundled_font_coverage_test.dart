@@ -1,5 +1,5 @@
 // Every Chinese character the app writes (lib/**/*.dart and the arb files) must be in the bundled fonts, or it
-// shows as a missing glyph on the web (bold sans) or switches to another typeface mid-word (serif headings).
+// is drawn in the Regular weight on the web (bold sans, web_fonts.dart webCjkFullFontFamily) or switches to another typeface mid-word (serif headings).
 // Reads each font's cmap table directly, so no rendering and no font tooling is needed.
 //
 // The known gaps below are what the current subsets lack; regenerate the subsets (pyftsubset --text-file with
@@ -30,7 +30,9 @@ Set<int> appCharacters() {
   final files = Directory('lib')
       .listSync(recursive: true)
       .whereType<File>()
-      .where((f) => (f.path.endsWith('.dart') || f.path.endsWith('.arb')) && !f.path.contains('/l10n/gen/'));
+      .where((f) => (f.path.endsWith('.dart') || f.path.endsWith('.arb')) && !f.path.contains('/l10n/gen/'))
+      // The demo's made-up course stands in for what people type (names, answers), which the subsets never cover.
+      .where((f) => !f.path.contains('lib/demo/'));
   for (final f in files) {
     out.addAll(f.readAsStringSync().runes.where((r) => _isCjk(r) && !_notText.contains(r)));
   }

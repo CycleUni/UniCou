@@ -4,13 +4,13 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQueryWithDefault } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import {
   getNotificationPrefs,
-  hasUnread,
+  hasUnreadRead,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -25,6 +25,8 @@ const listQuery = pageQueryWithDefault(POLICY.NOTIFICATIONS_PAGE_LIMIT_DEFAULT).
 });
 const idParam = z.object({ id: uuid });
 const prefsBody = z.object({ push_enabled: z.boolean('common.validation.invalid_value') });
+
+const signedInUnread = signedInWith(hasUnreadRead);
 
 export const notificationRoutes = new Hono<AppEnv>()
   .get('/', requireAuth(), validate('query', listQuery), async (c) => {
@@ -41,13 +43,13 @@ export const notificationRoutes = new Hono<AppEnv>()
   })
   // The unread dot, not a count: { has_unread }. Both paths answer the same. GET /me/home carries
   // the same field for the home page; these stay for a dot refresh away from Home and older apps.
-  .get('/unread-count', requireAuth(), async (c) => {
+  .get('/unread-count', signedInUnread.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await hasUnread(c.env, getAuth(c).userId));
+    return c.json(signedInUnread.of(c));
   })
-  .get('/has-unread', requireAuth(), async (c) => {
+  .get('/has-unread', signedInUnread.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await hasUnread(c.env, getAuth(c).userId));
+    return c.json(signedInUnread.of(c));
   })
   .get('/preferences', requireAuth(), async (c) => {
     c.header('Cache-Control', 'private, no-store');

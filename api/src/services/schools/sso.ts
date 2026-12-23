@@ -145,6 +145,21 @@ export async function listSsoSchools(env: Env): Promise<{ id: string; name: stri
     .orderBy(sql`lower(${schools.name})`);
 }
 
+/**
+ * A stored secret goes only to the server it was entered for: pointing the setting at another origin needs the secret again (or an
+ * explicit null), so nobody who can edit the setting can have it sent to a host of their own (SDD §22.76).
+ */
+export function assertSecretKeepsHost(
+  field: string,
+  sealed: string | null,
+  input: string | null | undefined,
+  before: string,
+  after: string,
+): void {
+  if (sealed !== null && input === undefined && new URL(before).origin !== new URL(after).origin)
+    throw new AppError('common.errValidation', { extra: { fields: { [field]: 'schools.validation.secretAgain' } } });
+}
+
 export async function putSchoolSso(
   env: Env,
   actorId: string,
@@ -156,6 +171,8 @@ export async function putSchoolSso(
   const [school] = await db.select({ id: schools.id }).from(schools).where(eq(schools.id, schoolId)).limit(1);
   if (school === undefined) throw new AppError('common.errNotFound');
   const existing = await readRow(env, schoolId);
+  if (existing)
+    assertSecretKeepsHost('client_secret', existing.clientSecretSealed, input.client_secret, existing.tokenEndpoint, input.token_endpoint);
   let sealed = existing?.clientSecretSealed ?? null;
   if (input.client_secret === null) sealed = null;
   else if (input.client_secret !== undefined)

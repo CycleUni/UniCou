@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/live/class_feedback.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -142,6 +143,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('projector-feedback-responders')), findsOneWidget);
+    // An empty bar looks empty, and a count and its share stay on one line.
+    final row = find.byKey(const ValueKey('feedback-row-fast'));
+    final bar = tester.widget<LinearProgressTrack>(find.descendant(of: row, matching: find.byType(LinearProgressTrack)));
+    expect(bar.track.computeLuminance(), lessThan(0.1));
+    final share = find.descendant(of: row, matching: find.textContaining('%'));
+    final label = find.descendant(of: row, matching: find.text('太快'));
+    expect(tester.getSize(share).height, tester.getSize(label).height);
     expect(find.text('2 人'), findsOneWidget);
     expect(find.text('1 人 · 50%'), findsNWidgets(2));
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});

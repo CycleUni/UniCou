@@ -144,10 +144,11 @@ describe('the allowlist', () => {
     }
   });
 
-  it('refuses the query parameters that add a live ticket or the friends list', () => {
+  it('refuses the query parameters that add a live ticket, the friends list or addresses', () => {
     expect(mcpQueryAllowed({ cursor: 'a', limit: '50', archived: 'true' })).toBe(true);
     expect(mcpQueryAllowed({ open: 'true' })).toBe(false);
     expect(mcpQueryAllowed({ friends: '0' })).toBe(false);
+    expect(mcpQueryAllowed({ show_email: 'true' })).toBe(false);
   });
 });
 

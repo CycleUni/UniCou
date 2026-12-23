@@ -45,13 +45,15 @@ function noStore(c: Context<AppEnv>): void {
   c.header('Cache-Control', 'no-store');
 }
 
+export const SSO_SCHOOLS_NS = 'sso-schools';
+
 /**
  * Schools whose own sign-in is on: the buttons of the sign-in page. Also carried by `GET /status`, so the sign-in page
  * asks once. A failure to ask UniAuth just means no school buttons: the other ways to sign in still work.
  */
 export async function publicSsoSchools(env: Env): Promise<{ id: string; name: string; button_label: string | null }[]> {
   // Wrapped: cached() never stores an empty answer as null, but a list is always stored; 30 s is as fresh as the notice.
-  return cached(env, 'sso-schools', 'list', 30, async () =>
+  return cached(env, SSO_SCHOOLS_NS, 'list', 30, async () =>
     uniauthEnabled(env)
       ? await uniauthSsoSchools(env).catch((e: unknown) => {
           console.warn(JSON.stringify({ level: 'warn', msg: 'uniauth.sso_schools_failed', err: String(e) }));

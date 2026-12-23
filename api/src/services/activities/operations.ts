@@ -11,8 +11,10 @@ import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
 import { computeStats } from '../../durable-objects/live/policies/stats';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { sha256Hex } from '../../lib/crypto';
+import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { renderDisplayName } from '../../lib/defaultNames';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schemas/activities';
 import { assertNoPendingWindows } from '../exams/windows';
@@ -207,6 +209,7 @@ export async function resetActivity(
   // (pending_settle in the audit; the response still shows the settling run until it lands). `open` is
   // refused by the DO (errStillOpen) — D1 may lag a close the DO already took — and draft/ready never ran.
   if (r.status !== 'open' && r.status !== 'closed' && !isSettling(r.status)) throw new AppError('live.errNotClosed');
+  if (r.run_no >= POLICY.ACTIVITY_RUNS_MAX) throw limitReached('activity_runs', POLICY.ACTIVITY_RUNS_MAX);
   if (r.kind === 'exam' && input.confirm_windows !== true) await assertNoPendingWindows(env, r);
   const res = unwrap(await liveStub(env, r.course_id).resetActivity({ courseId: r.course_id, activityId: id, runNo: r.run_no }));
   await audit(env, {

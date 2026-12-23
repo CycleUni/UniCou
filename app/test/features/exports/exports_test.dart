@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/features/exports/exports_page.dart' show exportPollInterval;
+import 'package:unicou_app/features/exports/exports_page.dart' show exportMaxPolls, exportPollInterval;
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -88,6 +88,22 @@ void main() {
     expect(api.saved.last.bytes, file);
     expect(api.saved.last.mime, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     expect(find.text('已下載'), findsOneWidget);
+  });
+
+  testWidgets('an export that never finishes: the reads end, a button starts them again', (tester) async {
+    final api = await signedInApi(exportRoutes(() => [jobJson('e1', status: 'queued')]));
+    await bootApp(tester, api, location: _location, size: _large);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 30));
+    }
+    await tester.pumpAndSettle();
+    int reads() => api.calls('GET', '/courses/c1/exports').length;
+    expect(reads(), 1 + exportMaxPolls);
+    await tester.tap(find.byKey(const ValueKey('updates-retry')));
+    await tester.pumpAndSettle();
+    expect(reads(), 2 + exportMaxPolls);
+    expect(find.byKey(const ValueKey('updates-stopped')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('attendance CSV export sends that kind', (tester) async {

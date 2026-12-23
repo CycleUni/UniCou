@@ -17,6 +17,8 @@ export const ERROR_CODES = {
   'common.errIdempotencyRequired': 400,
   'common.errIdempotencyMismatch': 422,
   'common.errConflict': 409,
+  /** SDD §22.73: there are `max` of `what` already (lib/caps.ts). */
+  'common.errLimitReached': 409,
   'common.errInternal': 500,
   'common.errUnavailable': 503,
 
@@ -123,6 +125,8 @@ export const ERROR_CODES = {
   'public.errNotAllowed': 409,
   'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
+  /** SDD §22.73: the course has COURSE_STAFF_MAX teachers and TAs (invited ones included); `max`. */
+  'courses.errStaffLimit': 409,
   /** SDD §22.62: COURSES_PER_TERM_MAX courses created in this term already. */
   'courses.errTermCourseLimit': 409,
   /** SDD §22.51.3: the course's slide storage or deck count is full. */
@@ -172,6 +176,11 @@ export const ERROR_CODES = {
   'qimport.errExportTooLarge': 413,
   'qimport.errNothingToExport': 409,
 
+  /** Personal question sets (SDD §22.72): the person already has QUESTION_SETS_MAX (`extra.max`). */
+  'qset.errTooMany': 409,
+  /** All their sets together would pass QUESTION_SETS_TOTAL_MAX_BYTES (`extra.max_bytes`, `extra.used_bytes`). */
+  'qset.errStorageFull': 409,
+
   'group.errNameTaken': 409,
   'group.errTooMany': 409,
 
@@ -206,6 +215,9 @@ export const ERROR_CODES = {
 
   'live.errBadMessage': 400,
   'live.errStillOpen': 409,
+  /** Photo answers already removed / already kept for the longest time allowed (SDD §12.6). */
+  'live.errImagesExpired': 409,
+  'live.errImagesKeepMax': 409,
   'live.errSettling': 409,
   'live.errNotEditable': 409,
   'live.errNotOpenable': 409,

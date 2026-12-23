@@ -46,7 +46,25 @@ class Routes {
   /// The notification center (the home bell and the desktop sidebar open it).
   static const notifications = '/notifications';
 
-  /// Spaced review of missed questions (SDD §22.52).
+  /// The questions destination (SDD §22.74): the review of missed questions and the person's own question sets.
+  static const questions = '/questions';
+  static const questionsReview = '/questions?tab=review';
+  static const questionSets = '/questions?tab=sets';
+  static const questionImport = '/questions/import';
+
+  /// One question set; [select] opens it with every question ticked, ready to be added to a course.
+  static String questionSet(String id, {bool select = false}) => '/questions/$id${select ? '?select=all' : ''}';
+
+  /// Practice of a set: every question, or only the ones missed last time.
+  static String questionPractice(String id, {bool wrong = false, bool shuffle = false}) {
+    final q = [if (wrong) 'only=wrong', if (shuffle) 'shuffle=1'].join('&');
+    return '/questions/$id/practice${q.isEmpty ? '' : '?$q'}';
+  }
+
+  /// Editing one question of a set; without [itemId], a new one.
+  static String questionEdit(String id, [String? itemId]) => '/questions/$id/edit${itemId == null ? '' : '?item=$itemId'}';
+
+  /// Address of the review page in notifications (SDD §22.52); shows [questionsReview].
   static const study = '/study';
 
   /// Teacher FAQ and support contact (SDD §22.44).
@@ -55,6 +73,10 @@ class Routes {
   /// Public profile behind a share link, `<site>/@username` (SDD §22.13); [pass] is a friend pass from a QR.
   static String profile(String username, {String? pass}) =>
       Uri(path: '/@$username', queryParameters: pass == null ? null : {'pass': pass}).toString();
+
+  /// A notification leads to a page this version does not know (SDD §22.79). No route of its own: like every unknown
+  /// address it shows the "please update" page.
+  static const updateNeeded = '/update';
 
   /// Pages anyone may open, signed in or out, and stay on after signing in (profile links).
   static bool isOpen(String path) => path.startsWith('/@') && path.length > 2;

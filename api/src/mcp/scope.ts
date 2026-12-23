@@ -105,9 +105,10 @@ export const mcpScopeAllows = (scopes: readonly string[], method: string, path: 
 
 /**
  * Query parameters that make an allowed read answer more than its row says: `open` adds a live-channel ticket to the course
- * (a credential that shows running questions, outside this list), `friends` adds the friends list to the timetable.
+ * (a credential that shows running questions, outside this list), `friends` adds the friends list to the timetable, `show_email`
+ * adds the addresses to the user list (SDD §22.76: a super admin asks for them in the console, each time).
  */
-const REFUSED_QUERY = ['open', 'friends'];
+const REFUSED_QUERY = ['open', 'friends', 'show_email'];
 
 export const mcpQueryAllowed = (query: Readonly<Record<string, unknown>>): boolean => !REFUSED_QUERY.some((k) => k in query);
 

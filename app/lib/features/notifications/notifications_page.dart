@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
@@ -110,7 +111,13 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     // Optimistic: the row is read (or leaves the unread list) before the request lands; the
     // cache rolls it back and relights the dot if the request fails.
     if (item.isUnread) unawaited(_cacheNotifier.markRead(item));
-    if (route != null) unawaited(context.push(route));
+    if (route == null) return;
+    // A page of the shell itself is switched to; anything else opens above this list.
+    if (route == Routes.study) {
+      context.go(route);
+    } else {
+      unawaited(context.push(route));
+    }
   }
 
   @override

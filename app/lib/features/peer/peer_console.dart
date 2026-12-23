@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -15,6 +15,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -57,7 +58,14 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
   /// Busy per action (`stop`, `targets`, `extend`, …), never one lock for the whole console.
   final Set<String> _busy = {};
   Object? _error;
-  Timer? _poll;
+  late final _poll = PollLoop(
+    delays: const [peerResultsPollInterval],
+    poll: () async {
+      final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
+      if (live?.isOpen ?? false) await _read();
+    },
+    onStopped: () => mounted ? setState(() {}) : null,
+  );
   bool _loading = false;
   bool _dirty = false;
 
@@ -69,12 +77,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
   void initState() {
     super.initState();
     _loadResults();
-    _poll = Timer.periodic(peerResultsPollInterval, (_) {
-      // Nobody looking (background, idle, offline): skip; the next tick after they come back catches up.
-      if (!ref.read(activityMonitorProvider).active.value) return;
-      final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
-      if (live?.isOpen ?? false) _loadResults();
-    });
+    _poll.start();
   }
 
   @override
@@ -85,12 +88,25 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     super.dispose();
   }
 
   /// Coalesced: one request in flight, one more queued.
   Future<void> _loadResults() async {
+    try {
+      await _read();
+    } on Object {
+      // Shown by the page while it has no results; else the last ones stay.
+    }
+  }
+
+  void _retry() {
+    setState(() => _error = null);
+    _poll.retry();
+  }
+
+  Future<void> _read() async {
     if (_loading) {
       _dirty = true;
       return;
@@ -105,6 +121,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       } while (_dirty && mounted);
     } on Object catch (e) {
       if (mounted && _results == null) setState(() => _error = e);
+      rethrow;
     } finally {
       _loading = false;
     }
@@ -382,6 +399,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           const SizedBox(height: 8),
           controls,
           ErrorBanner(error: _error),
+          if (_poll.stopped) UpdatesStopped(onRetry: _retry),
         ],
       ),
     );

@@ -38,22 +38,25 @@
   "err_auth_errRecentSignInRequired": "為了安全，請重新登入以確認身分後再試。",
   "err_auth_errPasskeyChallenge": "通行密鑰驗證已逾時，請再試一次",
   "err_auth_errPasskeyInvalid": "通行密鑰驗證失敗，請再試一次。",
-  "err_auth_errPasskeyLast": "管理員須至少保留一把通行密鑰",
+  "err_auth_errPasskeyLast": "管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。",
   "err_auth_errPasskeyLimit": "已達通行密鑰數量上限。請先刪除未使用的通行密鑰。",
-  "err_auth_errSecondFactorRequired": "請先以通行密鑰完成驗證",
-  "err_auth_errSecondFactorEnrolRequired": "請先註冊通行密鑰",
+  "err_auth_errSecondFactorRequired": "需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。",
+  "err_auth_errSecondFactorEnrolRequired": "需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。",
   "err_auth_errSessionExpired": "登入已逾時，請重新登入",
   "err_auth_errSessionRevoked": "已在其他裝置登出或工作階段失效，請重新登入",
   "err_auth_errTokenExpired": "登入已逾時，請重新登入",
   "err_auth_errTurnstileFailed": "人機驗證失敗，請再試一次。",
   "err_client_errNetwork": "目前處於離線狀態，或網路連線不穩定。請檢查網路連線後再試。",
   "err_client_errUnknown": "發生未知錯誤，請稍後再試",
+  "err_client_errDemoReadOnly": "示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。",
+  "err_client_errDemoNoData": "示範模式沒有準備這項資料。登入 UniCou 後即可使用。",
   "err_common_errConflict": "資料已被其他人修改，請重新載入",
   "err_common_errForbidden": "沒有權限執行此操作。",
   "err_common_errForbiddenOrigin": "請求來源不被允許",
   "err_common_errIdempotencyMismatch": "重送的內容與原本不同",
   "err_common_errIdempotencyRequired": "請求缺少必要的識別碼",
   "err_common_errInternal": "系統發生錯誤，請稍後再試",
+  "err_common_errLimitReached": "數量已達上限，無法再新增",
   "err_common_errNotFound": "找不到此資料。請重新整理頁面後再試。",
   "err_common_errPayloadTooLarge": "資料太大，無法上傳",
   "err_common_errThrottled": "操作太頻繁，請稍後再試",
@@ -66,7 +69,8 @@
   "err_roster_errInviteNotPending": "此成員沒有待認領的邀請，不需要續期",
   "err_courses_errNotStudentAccount": "這個帳號無法以學生身分加入課程",
   "err_courses_errRosterFull": "課程人數已達上限",
-  "err_courses_errTermCourseLimit": "這學期可建立的課程數已達上限",
+  "err_courses_errStaffLimit": "這門課的教師與助教人數已達上限（含尚未接受的邀請）",
+  "err_courses_errTermCourseLimit": "這段期間可建立的課程數已達上限",
   "err_export_errExpired": "匯出檔已過期，請重新匯出",
   "err_export_errNotReady": "匯出檔尚未產生完成，請稍候再試。",
   "err_hw_errFileInvalid": "檔案無效，請重新上傳",
@@ -160,6 +164,15 @@
   "v_courses_validation_semesterInvalid": "學期格式不正確",
   "v_courses_validation_semesterNotSelectable": "只能選這學期或下學期",
   "v_courses_validation_regionInvalid": "學期制不正確",
+  "v_courses_validation_dateModeInvalid": "請重新選擇課程期間",
+  "v_courses_validation_dateModeManaged": "學校管理的課程只能依學期",
+  "v_courses_validation_dateNotForMode": "這種課程期間不需要這個欄位",
+  "v_courses_validation_dateInvalid": "日期不正確",
+  "v_courses_validation_dateRequired": "請選擇日期",
+  "v_courses_validation_dateOrder": "結束日期不能早於開始日期",
+  "v_courses_validation_dateEnded": "結束日期不能早於今天",
+  "v_courses_validation_dateTooFar": "日期離今天太遠，最多 3 年",
+  "v_courses_validation_dateTooLong": "課程期間最長 3 年",
   "v_hw_validation_titleRequired": "請輸入作業名稱",
   "v_hw_validation_tooManyAttachments": "附件數量超過上限",
   "v_hw_validation_maxScoreRange": "滿分需大於 0、最多 1000，最多兩位小數",
@@ -231,6 +244,7 @@
   "emailNotVerified": "Email 尚未驗證",
   "signInAgain": "重新登入",
   "logout": "登出",
+  "demoStartOver": "清除示範資料並重新開始",
   "logoutAll": "登出所有裝置",
   "@retryInSeconds": {
     "placeholders": {
@@ -241,6 +255,8 @@
   },
   "cancel": "取消",
   "confirm": "確定",
+  "labelWithNote": "{label}（{note}）",
+  "@labelWithNote": { "placeholders": { "label": { "type": "String" }, "note": { "type": "String" } } },
   "save": "儲存",
   "delete": "刪除",
   "rename": "重新命名",
@@ -271,8 +287,34 @@
       }
     }
   },
-  "courseTermNextHint": "下學期的課程要到該學期開始才會出現在課表上",
+  "courseTermNextHint": "學期開始前，可在課表切換到下學期查看",
   "courseTermNone": "未分學期",
+  "courseDateMode": "課程期間",
+  "courseDateModeTerm": "學期",
+  "courseDateModeRange": "自訂日期",
+  "courseDateModeOpen": "無限期",
+  "courseStartDate": "開始日期",
+  "courseStartDateOptional": "開始日期（選填）",
+  "courseEndDate": "結束日期",
+  "courseEndDateHint": "含結束當天",
+  "courseOpenHintYear": "一年沒有活動會自動封存",
+  "courseOpenHint": "{days} 天沒有活動會自動封存",
+  "@courseOpenHint": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "courseDatesFrom": "{date} 起，無限期",
+  "@courseDatesFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "courseRegionDateHint": "日期以這個地區的時間計算",
   "courseFieldRegion": "學期制",
   "courseRegionOption": "{name}（{code}）",
   "@courseRegionOption": {
@@ -499,10 +541,15 @@
   "attCodeRequired": "需要點名碼",
   "attCodeRequiredHint": "學生須輸入投影上每 10 秒更新的 6 位數碼",
   "attScanButton": "掃描投影 QR",
-  "attScanTitle": "掃描點名 QR",
-  "attScanHint": "將投影上的 QR 對準方框",
   "attScanOtherSheet": "這不是這張點名單的 QR，請掃描投影上現在的 QR",
   "attScanNotCheckIn": "這不是 UniCou 的點名 QR",
+  "attCameraLabel": "相機畫面",
+  "attCameraHint": "將相機對準投影上的 QR，也可以直接在下方輸入點名碼。",
+  "attCameraOpening": "正在開啟相機。系統詢問時請允許使用相機，也可以直接在下方輸入點名碼。",
+  "attCameraClose": "關閉相機",
+  "attCameraDenied": "未取得相機權限。請輸入點名碼，或在系統或瀏覽器設定中允許使用相機後再掃描。",
+  "attCameraBusy": "相機正由其他 App 或分頁使用。請輸入點名碼，或關閉後再掃描。",
+  "attCameraUnavailable": "無法使用相機，請輸入點名碼。",
   "attProjectorClosed": "點名已結束",
   "attRadius": "範圍半徑 {n} 公尺",
   "attCreateManual": "建立點名單",
@@ -720,7 +767,7 @@
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
   "actMarkCorrect": "設為正確答案",
-  "actOptionsSingleHint": "點選圓圈標記正確答案（可不設正確答案）",
+  "actOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）",
   "actOptionsMultiHint": "勾選所有正確答案（可不設正確答案）",
   "actAnonymous": "匿名作答",
   "actAnonymousHint": "教師與助教看不到作答者；開放作答後不能改回記名",
@@ -925,6 +972,19 @@
   },
   "hwFilesExpired": "繳交的檔案已超過保存期限而刪除（成績與評語保留）",
   "hwMoreOptions": "更多選項",
+  "actImagesExpireOn": "學生拍照作答的圖片保存至 {date}，到期後會刪除圖片（文字與成績保留）",
+  "@actImagesExpireOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "actImagesExpired": "學生拍照作答的圖片已超過保存期限而刪除（文字與成績保留）",
+  "actKeepImages": "圖片延長保存一年",
+  "mediaExpired": "圖片已超過保存期限而刪除",
+  "err_live_errImagesExpired": "拍照作答的圖片已超過保存期限而刪除，無法再延長",
+  "err_live_errImagesKeepMax": "拍照作答的圖片已延長到最長保存期限（結束後兩年），無法再延長",
   "hwKeepFiles": "延長保存一年",
   "err_hw_errFilesExpired": "繳交的檔案已超過保存期限而刪除，無法再延長",
   "err_hw_errKeepMax": "繳交的檔案已延長到最長保存期限（截止後兩年），無法再延長",
@@ -2481,10 +2541,6 @@
   "@navTimetable": {
     "description": "Top-level navigation destination"
   },
-  "navAccount": "帳號",
-  "@navAccount": {
-    "description": "Top-level navigation destination"
-  },
   "homeTitle": "首頁",
   "homeLiveTitle": "現在進行中",
   "homeTodayTitle": "今日課程",
@@ -2592,6 +2648,7 @@
   "friendsDecline": "拒絕",
   "friendsList": "我的好友",
   "friendsNone": "尚無好友",
+  "friendsViewProfile": "查看個人頁面",
   "friendsRemove": "移除好友",
   "friendsRemoveConfirm": "刪除後你們將看不到彼此的課表。確定刪除「{name}」？",
   "@friendsRemoveConfirm": {
@@ -2733,6 +2790,19 @@
   "v_timetable_validation_tooMany": "自行新增的課程最多 40 筆",
   "timetableEmptyStaff": "尚無上課時間。在課程的「設定」新增上課時間後，將顯示於此。",
   "timetableEmptyStudent": "你的課程尚未設定上課時間",
+  "timetableTerm": "課表學期",
+  "timetableThisTerm": "本學期",
+  "timetableEarlierTerms": "以前的學期",
+  "timetableNextNotice": "下學期 {term} 的課表",
+  "@timetableNextNotice": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "timetableTermEmpty": "這個學期的課程沒有上課時間",
+  "timetableEarlierEmpty": "以前的學期沒有課程",
   "timetableDayEmpty": "當天沒有課程",
   "timetableNow": "現在",
   "meetingsTitle": "上課時間",
@@ -3125,6 +3195,8 @@
   "reauthTitle": "確認身分",
   "reauthIntro": "此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。",
   "reauthWithGoogle": "使用 Google 驗證",
+  "accountWindowBlocked": "瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。",
+  "accountWindowDone": "可以關閉這個視窗了。",
   "reauthConfirm": "驗證",
   "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
   "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
@@ -3137,8 +3209,8 @@
   "accountCenterIntro": "密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。",
   "accountCenterManage": "開啟帳號中心",
   "accountCenterDeleteHint": "在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。",
-  "usernameFirstHint": "第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。",
-  "profileUsernameInAccountCenter": "使用者名稱請至 CycleUni 帳號中心修改。",
+  "usernameFirstHint": "只能在這裡設定一次。",
+  "profileNamesInAccountCenter": "姓名和使用者名稱請至 CycleUni 帳號中心修改。",
   "profileNameInAccountCenter": "姓名請至 CycleUni 帳號中心修改。",
   "err_auth_errManagedByAccountCenter": "請到 CycleUni 帳號中心進行這項操作",
   "pulseButton": "30 秒脈衝",
@@ -4246,6 +4318,18 @@
   "appUpdateStore": "前往更新",
   "appUpdateCard": "需要更新 App 才能開啟這份考卷",
   "appUpdateShow": "如何更新",
+  "updateNow": "更新",
+  "updateNeededTitle": "請更新 UniCou",
+  "updateNeededMessage": "目前的版本還不支援這個頁面，請更新 UniCou。",
+  "updateNeededWebMessage": "目前的版本還不支援這個頁面，請重新整理。",
+  "updateNeededHint": "更新後仍看到這個畫面，表示連結可能有誤。",
+  "updateGoHome": "回首頁",
+  "updateRequiredMessage": "這個版本已停止支援，請更新 UniCou。",
+  "updateRequiredWebMessage": "這個版本已停止支援，請重新整理。",
+  "updateContinue": "先繼續使用",
+  "updateReady": "新版本已下載完成",
+  "updateRestart": "重新啟動",
+  "actKindNeedsUpdate": "這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。",
   "examMakeupTag": "補考時段",
   "examExtraIncluded": "含延長 {minutes} 分鐘",
   "@examExtraIncluded": {
@@ -6112,6 +6196,15 @@
   "studyExamDate": "選擇日期",
   "studyAddToCalendar": "加入行事曆（.ics）",
   "err_review_errTooManyExams": "考試日期數量已達上限，請先刪除部分項目。",
+  "err_qset_errTooMany": "題目集數量已達上限，請先刪除不需要的題目集。",
+  "err_qset_errStorageFull": "題目集的總容量已滿，請先刪除不需要的題目集或題目。",
+  "v_qset_validation_duplicateItem": "題目重複，請重新整理後再試",
+  "v_qset_validation_itemIds": "請選擇這份題目集裡的題目",
+  "v_qset_validation_items": "題目格式不正確",
+  "v_qset_validation_optionId": "選項資料不正確，請重新整理後再試",
+  "v_qset_validation_progress": "練習結果格式不正確",
+  "v_qset_validation_title": "名稱需為 1 到 100 個字",
+  "v_qset_validation_tooManyItems": "每份題目集最多 200 題",
   "v_review_validation_examTitle": "請輸入考試名稱（100 字以內）",
   "v_review_validation_examAt": "考試時間不正確",
   "reportTitle": "課後報告",
@@ -7312,5 +7405,222 @@
   "notificationsEmptyRead": "目前沒有已讀通知。",
   "notificationsEmptyHint": "課程公告、作業與考試通知將顯示於此。",
   "notifyPushEnabled": "推播通知",
-  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。"
+  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。",
+  "autoUpdateStopped": "已停止自動更新。",
+  "courseTermsLoadFailed": "無法載入學期選項。",
+  "navQuestions": "題目",
+  "questionsReview": "錯題複習",
+  "questionsMine": "我的題目",
+  "qsetEmpty": "目前沒有題目集",
+  "qsetEmptyHint": "匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。",
+  "qsetEmptyHintTeacher": "匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。",
+  "qsetImport": "匯入題目",
+  "qsetNew": "新增空白題目集",
+  "qsetName": "題目集名稱",
+  "qsetNameRequired": "請輸入名稱",
+  "qsetRename": "重新命名題目集",
+  "qsetMenu": "「{title}」的更多操作",
+  "@qsetMenu": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetCount": "{n} 題",
+  "@qsetCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetUpdated": "更新於 {date}",
+  "@qsetUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetDeleteTitle": "刪除題目集",
+  "qsetDeleteMessage": "將刪除「{title}」與練習結果，無法復原。已加入課程的題目不受影響。",
+  "@qsetDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetDeleted": "已刪除題目集",
+  "qsetImportLimits": "每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。",
+  "@qsetImportLimits": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetImportQtiHint": "也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。",
+  "qsetOpen": "開啟題目集",
+  "qsetEmptyItems": "此題目集沒有題目",
+  "qsetAddQuestion": "新增題目",
+  "qsetEditQuestion": "編輯題目",
+  "qsetEditQuestionAt": "編輯第 {n} 題",
+  "@qsetEditQuestionAt": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetDeleteQuestion": "刪除題目",
+  "qsetDeleteQuestionMessage": "將從題目集刪除此題與其練習結果，無法復原。",
+  "qsetFull": "每份題目集最多 {max} 題",
+  "@qsetFull": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetConflict": "此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。",
+  "qsetReload": "重新載入",
+  "qsetPractice": "練習",
+  "qsetPracticeAll": "全部（{n}）",
+  "@qsetPracticeAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPracticeWrong": "答錯的（{n}）",
+  "@qsetPracticeWrong": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetShuffle": "隨機順序",
+  "qsetStart": "開始練習",
+  "qsetLastRight": "上次答對",
+  "qsetLastWrong": "上次答錯",
+  "qsetNoKey": "無標準答案",
+  "qsetAccepted": "可接受的答案：{answers}",
+  "@qsetAccepted": {
+    "placeholders": {
+      "answers": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetYourAnswer": "你的答案",
+  "qsetUnscored": "此題沒有標準答案，不計對錯。",
+  "qsetSelfAssess": "此題沒有標準答案，請自行判斷是否答對。",
+  "qsetIWasRight": "我答對了",
+  "qsetIWasWrong": "我答錯了",
+  "qsetSkip": "略過",
+  "qsetFinish": "完成練習",
+  "qsetEndPractice": "結束練習",
+  "qsetProgress": "第 {i} 題，共 {n} 題",
+  "@qsetProgress": {
+    "placeholders": {
+      "i": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetResultTitle": "練習完成",
+  "qsetResult": "答對 {right} 題，共 {scored} 題計分",
+  "@qsetResult": {
+    "placeholders": {
+      "right": {
+        "type": "int"
+      },
+      "scored": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetResultNone": "此次沒有計分的題目",
+  "qsetSaving": "正在儲存練習結果",
+  "qsetSaved": "練習結果已儲存",
+  "qsetSaveFailed": "練習結果未能儲存",
+  "qsetPracticeWrongAgain": "再練答錯的題目",
+  "qsetBackToSet": "返回題目集",
+  "qsetCorrectAnswers": "可接受的答案",
+  "qsetCorrectAnswersHint": "一行一個答案，不分大小寫；留白則練習時自行判斷對錯。",
+  "qsetCorrectOption": "選項 {letter} 為正確答案",
+  "@qsetCorrectOption": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetRemoveOption": "移除選項 {letter}",
+  "@qsetRemoveOption": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetTooManyAnswers": "最多 {max} 個可接受的答案",
+  "@qsetTooManyAnswers": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAddToCourse": "加入課程",
+  "qsetSelectQuestions": "選擇題目",
+  "qsetSelected": "已選 {n} 題",
+  "@qsetSelected": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetSelectAll": "全選",
+  "qsetSelectNone": "取消全選",
+  "qsetCourse": "課程",
+  "qsetChapterNone": "不指定章節",
+  "qsetChapterLoadFailed": "無法載入章節，仍可加入但不指定章節。",
+  "qsetAdd": "加入 {n} 題",
+  "@qsetAdd": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAdded": "已將 {n} 題加入「{course}」",
+  "@qsetAdded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "course": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetKeysDropped": "其中 {n} 題問答題的可接受答案未帶入，只有考卷能設定問答題的答案。",
+  "@qsetKeysDropped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetOpenBank": "前往課程題庫",
+  "qsetNoneMissed": "沒有答錯的題目"
 }

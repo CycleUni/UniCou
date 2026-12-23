@@ -143,7 +143,7 @@ void main() {
     expect(find.byKey(const ValueKey('teacher-notice-rejected')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('teacher-notice-rejected')));
     await tester.pumpAndSettle();
-    expect(currentPath(c), '/me/profile');
+    expect(topPath(c), '/me/profile');
 
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-reapply')));
     expect(find.text('退回理由：請附上系所名稱'), findsOneWidget);
@@ -169,6 +169,8 @@ void main() {
     c.read(routerProvider).go('/me/notifications');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('notify-teacher_application')), findsNothing);
+    // The section's own request starts in the last frame.
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('students can turn off the result notification', (tester) async {
@@ -264,7 +266,7 @@ void main() {
       PushMessage m(String r) => PushMessage(data: {'v': '1', 'type': 'teacher_application', 'route': r});
       expect(pushRoute(m('/me')), '/me');
       expect(pushRoute(m('/me/profile')), '/me/profile');
-      expect(pushRoute(m('/meow')), isNull);
+      expect(pushRoute(m('/meow')), '/update', reason: 'a page this version does not know');
       expect(pushRoute(m('/me/../admin')), isNull);
       expect(pushRoute(m('//evil.example/me')), isNull);
       expect(pushAllowedByPrefs(const NotifyPrefs(teacherApplication: false), 'teacher_application'), isFalse);

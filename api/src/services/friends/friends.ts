@@ -7,6 +7,7 @@
  */
 import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { createDb, friendships as f, users, writtenRows, type Database } from '../../db';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { issueFriendPass, verifyFriendPass } from '../../lib/friendPass';
@@ -15,7 +16,7 @@ import { now } from '../../lib/time';
 import { blockedEitherWay, blockState } from '../safety/safety';
 import { listMyCourses } from '../courses/courses';
 import { onTimetable } from '../courses/terms';
-import { listPersonalEntries } from '../timetable/personal';
+import { listPersonalEntries, personalEntriesRead } from '../timetable/personal';
 import type { TimetableVisibility } from '../accounts/users';
 
 const pair = (a: string, b: string) => (a < b ? { lo: a, hi: b } : { lo: b, hi: a });
@@ -36,9 +37,9 @@ interface FriendUser {
 }
 
 /** GET /me/friends: accepted friends, requests both ways, and how many wait for an answer (badge). */
-export async function listFriends(env: Env, userId: string) {
+export function friendsRead(db: Database, userId: string) {
   const other = sql<string>`CASE WHEN ${f.userLo} = ${userId} THEN ${f.userHi} ELSE ${f.userLo} END`;
-  const rows = await createDb(env.UNICOU_DB)
+  const all = db
     .select({
       other,
       status: f.status,
@@ -53,7 +54,21 @@ export async function listFriends(env: Env, userId: string) {
     .innerJoin(users, and(eq(users.id, other), isNull(users.deletedAt)))
     .where(mine(userId))
     .orderBy(users.displayName);
-  const pick = (r: (typeof rows)[number]): FriendUser & { since: number } => ({
+  return read([all], ([rows]) => friendsOf(rows, userId));
+}
+
+type FriendRow = {
+  other: string;
+  status: string;
+  requested_by: string;
+  created_at: number;
+  username: string | null;
+  name: string;
+  visibility: string;
+};
+
+function friendsOf(rows: readonly FriendRow[], userId: string) {
+  const pick = (r: FriendRow): FriendUser & { since: number } => ({
     user_id: r.other,
     username: r.username,
     display_name: r.name,
@@ -67,6 +82,15 @@ export async function listFriends(env: Env, userId: string) {
     outgoing: rows.filter((r) => r.status === 'pending' && r.requested_by === userId).map(pick),
     incoming_count: incoming.length,
   };
+}
+
+/** The timetable page in one read: the caller's own classes and the friends row above them. */
+export const timetablePageRead = (db: Database, userId: string) =>
+  readTogether({ personal: personalEntriesRead(db, userId), friends: friendsRead(db, userId) });
+
+export function listFriends(env: Env, userId: string) {
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, friendsRead(db, userId));
 }
 
 /**

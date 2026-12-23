@@ -9,6 +9,7 @@ import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/network/providers.dart' show sessionEndedProvider;
 import 'package:unicou_app/core/push/push_messaging.dart';
 import 'package:unicou_app/core/push/push_service.dart';
+import 'package:unicou_app/core/time/clock.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -44,7 +45,7 @@ void main() {
       expect(pushRoute(m('/courses/c1/announcements')), '/courses/c1/announcements');
       expect(pushRoute(m('/courses/c1/live')), '/courses/c1/live');
       expect(pushRoute(m(null)), isNull);
-      expect(pushRoute(m('/admin/users')), isNull);
+      expect(pushRoute(m('/admin/users')), '/update', reason: 'a page this version does not know');
       expect(pushRoute(m('https://evil.example/courses/x')), isNull);
       expect(pushRoute(m('//evil.example/courses/x')), isNull);
       expect(pushRoute(m('/courses//evil')), isNull);
@@ -242,6 +243,32 @@ void main() {
       expect(registered, hasLength(1));
     });
 
+    testWidgets('a failed registration is tried again on a resume, at most once a minute', (tester) async {
+      var now = DateTime(2026, 11, 21, 9);
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'PUT /me/push-tokens/$token1': (o) async => FakeResponse.error(500, 'server.error'),
+      });
+      await bootApp(
+        tester,
+        api,
+        extra: [
+          pushMessagingProvider.overrideWithValue(FakePushMessaging(token: token1)),
+          clockProvider.overrideWithValue(() => now),
+        ],
+      );
+      Future<int> triesAfterResume() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        return api.calls('PUT', '/me/push-tokens/$token1').length;
+      }
+
+      expect(await triesAfterResume(), 1);
+      now = now.add(pushRetryAfter);
+      expect(await triesAfterResume(), 2);
+    });
+
     testWidgets('signed out: nothing is registered', (tester) async {
       final push = FakePushMessaging();
       final api = FakeApi({});
@@ -286,14 +313,16 @@ void main() {
       expect(currentPath(c), '/login?from=${Uri.encodeComponent('/courses/c1/announcements')}');
     });
 
-    testWidgets('a route outside /courses/ is ignored', (tester) async {
+    testWidgets('another host is ignored; a page this version does not know asks for an update', (tester) async {
       final push = FakePushMessaging();
       final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])});
       final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
-      push.opened.add(announcementPush(route: '/admin/users'));
       push.opened.add(announcementPush(route: 'https://evil.example/courses/c1'));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/home');
+      push.opened.add(announcementPush(route: '/new-things/1'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('update-needed')), findsOneWidget);
     });
 
     testWidgets('foreground message: a snack bar whose action opens the route', (tester) async {

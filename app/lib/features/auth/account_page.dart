@@ -112,7 +112,7 @@ String _groupAccount(AppLocalizations l) => l.accountGroupAccount;
 String _groupClasses(AppLocalizations l) => l.accountGroupClasses;
 String _groupPrefs(AppLocalizations l) => l.accountGroupPrefs;
 
-/// `/me` (top-level Account) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
+/// `/me` (opened by the account button) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
 /// then a menu in titled groups — Mine (profile with the teacher application, sign-in & security), Classes (school, class periods, push
 /// notifications and class reminders, calendar subscription), Preferences (language) — ending with sign out. Wide windows show the menu beside
 /// the open section (the first one by default); phones show the menu at `/me` and each section as a
@@ -137,6 +137,20 @@ class _AccountPageState extends ConsumerState<AccountPage> {
 
   AccountSection? get section => widget.section;
 
+  /// Opened from a link (`/me` is the first page of the stack) rather than pushed over the page the person was on.
+  static bool _fromLink(GoRouter router) => router.routerDelegate.currentConfiguration.matches.firstOrNull?.matchedLocation == Routes.me;
+
+  /// Back out of the account pages: to the page they were opened from, or Home. After a link to `/me/<section>` a wide
+  /// window has the bare `/me` below, which looks the same, so popping would seem to do nothing.
+  void _leave(BuildContext context) {
+    final router = GoRouter.of(context);
+    if (_fromLink(router) || !router.canPop()) {
+      router.go(Routes.home);
+    } else {
+      router.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -152,11 +166,20 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     }
 
     final open = section ?? AccountSection.profile;
-    final menu = _AccountMenu(me: me, selected: twoPanes ? open : null);
+    final menu = _AccountMenu(
+      me: me,
+      selected: twoPanes ? open : null,
+      onOpen: (s) {
+        final router = GoRouter.of(context);
+        final path = '${Routes.me}/${s.path}';
+        if (_fromLink(router)) return router.go(path);
+        // Never `go` from here: it would drop the shell underneath, and with it every tab's state.
+        unawaited(twoPanes ? router.pushReplacement<void>(path) : router.push<void>(path));
+      },
+    );
     return UPage(
-      // A top-level destination (Account): no back button, also when a wide window shows `/me/<section>`.
+      leading: UBackButton(key: const ValueKey('account-back'), onPressed: () => _leave(context)),
       title: Text(l10n.accountTitle),
-      automaticallyImplyLeading: false,
       body: twoPanes
           ? ListDetail(
               listWidth: 320,
@@ -171,14 +194,16 @@ class _AccountPageState extends ConsumerState<AccountPage> {
 }
 
 class _AccountMenu extends ConsumerWidget {
-  const _AccountMenu({required this.me, required this.selected});
+  const _AccountMenu({required this.me, required this.selected, required this.onOpen});
   final SignedIn me;
+  final ValueChanged<AccountSection> onOpen;
 
   /// Highlighted on wide windows, where the section shows beside the menu.
   final AccountSection? selected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final startsOver = ref.read(sessionProvider).startsOver;
     final l10n = AppLocalizations.of(context);
     return ListView(
       key: const ValueKey('account-menu'),
@@ -213,7 +238,7 @@ class _AccountMenu extends ConsumerWidget {
               },
               trailing: selected == null ? const Icon(AppIcons.chevronRight) : null,
               selected: s == selected,
-              onTap: () => context.go('${Routes.me}/${s.path}'),
+              onTap: () => onOpen(s),
             ),
         ],
         const SizedBox(height: 12),
@@ -229,7 +254,7 @@ class _AccountMenu extends ConsumerWidget {
             key: const ValueKey('account-teacher-faq'),
             leading: const Icon(AppIcons.info),
             title: Text(l10n.faqTitle),
-            onTap: () => context.push(Routes.teacherFaq),
+            onTap: () => unawaited(context.push(Routes.teacherFaq)),
           )
         else
           // D16: students get their own FAQ (joining, student number, SEB), not only teachers.
@@ -248,8 +273,8 @@ class _AccountMenu extends ConsumerWidget {
           ),
         URow(
           key: const ValueKey('logout'),
-          leading: const Icon(AppIcons.logOut),
-          title: Text(l10n.logout),
+          leading: Icon(startsOver ? AppIcons.rotateCcw : AppIcons.logOut),
+          title: Text(startsOver ? l10n.demoStartOver : l10n.logout),
           onTap: () => ref.read(sessionProvider).logout(),
         ),
       ],

@@ -296,6 +296,7 @@ void main() {
         ],
       },
     );
+    await tester.pump(const Duration(seconds: 3)); // the list follows within ReloadGate's gap
     await settle(tester);
     expect(responseLoads, greaterThan(loads));
     expect(find.text('「其他」的回答（1）'), findsNothing);
@@ -380,6 +381,7 @@ void main() {
     // One student switches away from "Other": same answer count, the texts follow.
     texts = ['騎腳踏車', '走路'];
     api.live.last.push('stats.update', seq: 3, data: otherStats(4, 2));
+    await tester.pump(const Duration(seconds: 3)); // the list follows within ReloadGate's gap
     await settle(tester);
     expect(find.text('「其他」的回答（2）'), findsOneWidget);
     expect(find.text('搭校車'), findsNothing);

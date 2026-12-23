@@ -33,6 +33,13 @@ class ActivitiesRepository {
         return Page.fromJson(res.data!, Activity.fromJson);
       });
 
+  /// Staff: keep the photo answers another year (409 `live.errImagesKeepMax` at the longest time, `live.errImagesExpired`
+  /// once they are gone). Returns the new date.
+  Future<int> keepImages(String aid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/keep-images');
+    return (res.data!['images_expire_at'] as num).toInt();
+  });
+
   Future<Activity> get(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid');
     return Activity.fromJson(res.data!);

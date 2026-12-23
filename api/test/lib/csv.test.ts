@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { csvCell, toCsv } from '../../src/lib/csv';
 
 describe('CSV export helpers (SDD §7 #38)', () => {
-  it.each(['=1+1', '+SUM(A1)', '-2', '@cmd', '\tx', '\rx'])('neutralises formula-looking cell %j', (v) => {
+  it.each(['=1+1', '+SUM(A1)', '-2', '@cmd', '\tx', '\rx', '\nx', '＝1+1', '＠cmd'])('neutralises formula-looking cell %j', (v) => {
     expect(csvCell(v).replace(/^"|"$/g, '').startsWith(`'`)).toBe(true);
   });
 

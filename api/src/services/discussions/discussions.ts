@@ -23,6 +23,7 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
@@ -101,15 +102,6 @@ async function topicRow(env: Env, id: string): Promise<TopicRow> {
   return row;
 }
 
-export async function topicCourseId(env: Env, id: string): Promise<string | null> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ course_id: t.courseId })
-    .from(t)
-    .where(and(eq(t.id, id), isNull(t.deletedAt)))
-    .limit(1);
-  return row?.course_id ?? null;
-}
-
 // ── topics ──────────────────────────────────────────────
 /** Newest first; cursor key = created_at. */
 export async function listTopics(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }): Promise<Page<TopicJson>> {
@@ -140,7 +132,15 @@ export async function createTopic(
   const at = now();
   const db = createDb(env.UNICOU_DB);
   await runBatch(db, [
-    db.insert(t).values({ id, courseId, title: input.title, body: input.body, authorId: actorId, createdAt: at, updatedAt: at }),
+    db.insert(t).values({
+      id,
+      courseId,
+      title: input.title,
+      body: input.body,
+      authorId: actorId,
+      createdAt: capped('topics', at, courseId),
+      updatedAt: at,
+    }),
     auditInsert(db, { actorId, courseId, action: 'discussion.create', targetType: 'discussion', targetId: id, ...meta }),
   ]);
   const created = topicJson(await topicRow(env, id));
@@ -290,7 +290,9 @@ export async function addReply(env: Env, topicId: string, viewer: Viewer, body: 
   const topic = await topicRow(env, topicId);
   if (!topic.replies_open && !viewer.staff) throw new AppError('discuss.errClosed');
   const id = uuidv7();
-  await createDb(env.UNICOU_DB).insert(r).values({ id, topicId, authorId: viewer.userId, body, createdAt: now() });
+  await createDb(env.UNICOU_DB)
+    .insert(r)
+    .values({ id, topicId, authorId: viewer.userId, body, createdAt: capped('replies', now(), topicId) });
   const [row] = await replyRows(env, topic, viewer, id);
   if (!row) throw new AppError('common.errNotFound');
   const base = { id: topicId, updated_at: row.created_at, reply_id: id, author_id: viewer.userId };
@@ -461,7 +463,9 @@ export async function sendMessage(env: Env, courseId: string, studentId: string,
   const id = uuidv7();
   const at = now();
   const db = createDb(env.UNICOU_DB);
-  await db.insert(m).values({ id, courseId, studentId, senderId: viewer.userId, body, createdAt: at });
+  await db
+    .insert(m)
+    .values({ id, courseId, studentId, senderId: viewer.userId, body, createdAt: capped('messages', at, courseId, { sub: studentId }) });
   const [me] = await db.select({ name: users.displayName }).from(users).where(eq(users.id, viewer.userId)).limit(1);
   // Only course staff and this student hear it: another student's socket is never named. No `mine`: each side computes it.
   const item = {

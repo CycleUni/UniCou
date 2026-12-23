@@ -207,7 +207,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       userId: _draftUser,
       activityId: _aid,
       snapshot: _draftSnapshot,
-      upload: (d, seq) => repo.saveDraft(_aid, seq, d.answers),
+      upload: (d, seq) async {
+        // Handed in and not touched since: the server has more than a draft.
+        if (!_dirty) return;
+        try {
+          await repo.saveDraft(_aid, seq, d.answers);
+        } on AppError catch (e) {
+          // The paper is over: asking again every interval would get the same answer until the page is left.
+          if (e.code != 'live.errClosed' && e.code != 'live.errAlreadyAnswered') rethrow;
+        }
+      },
     )..startUpload();
     _load(initial: true);
   }
@@ -712,7 +721,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             else if ((mine?.answer.fileId ?? input.fileId) != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: MediaImage(fileId: mine?.answer.fileId ?? input.fileId!, url: mine?.answer.fileUrl),
+                child: MediaImage(
+                  fileId: mine?.answer.fileId ?? input.fileId!,
+                  url: mine?.answer.fileUrl,
+                  expired: mine?.answer.fileExpired ?? false,
+                ),
               ),
             const SizedBox(height: 8),
             if (canEdit)

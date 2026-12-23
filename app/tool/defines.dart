@@ -94,6 +94,8 @@ Map<String, String> defines({
     'GOOGLE_CLIENT_ID': vars['GOOGLE_CLIENT_ID'] ?? '',
     'GOOGLE_IOS_CLIENT_ID': vars['GOOGLE_IOS_CLIENT_ID'] ?? '',
     'APPLE_SERVICES_ID': vars['APPLE_SERVICES_ID'] ?? '',
+    // The iOS app's update button (SDD §22.79).
+    'APP_STORE_URL': vars['APP_STORE_URL'] ?? '',
     'GA_MEASUREMENT_ID': vars['GA_MEASUREMENT_ID'] ?? '',
     'CLARITY_PROJECT_ID': vars['CLARITY_PROJECT_ID'] ?? '',
     // Web push (FCM web): public Firebase Web app config; the VAPID key empty = no push on the Web App. Web builds only.

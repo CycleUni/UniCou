@@ -108,7 +108,7 @@ class _WebGoogleButtonState extends State<_WebGoogleButton> {
         }).toJS;
       gsi.callMethod('initialize'.toJS, opts);
     }
-    final dark = web.window.matchMedia('(prefers-color-scheme: dark)').matches;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final lang = Localizations.maybeLocaleOf(context)?.languageCode == 'en' ? 'en' : 'zh-TW';
     final button = JSObject()
       ..['type'] = 'standard'.toJS

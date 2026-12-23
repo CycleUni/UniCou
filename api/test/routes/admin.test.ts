@@ -62,6 +62,28 @@ describe('admin routes', () => {
     }
   });
 
+  it('returns addresses only with that same opt-in, and records who looked, never the words searched for (SDD §22.76)', async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const target = await createUser({ email: `shown-${tag}@school.edu` });
+    const sup = await adminHeaders('super');
+    const platform = await adminHeaders('platform');
+    const get = async (h: Record<string, string>, extra: string) =>
+      (await call('GET', `/admin/users?q=${target.id}${extra}`, { headers: h })).text();
+    expect(await get(sup.h, '&show_email=true')).toContain(`shown-${tag}@school.edu`);
+    for (const body of [await get(sup.h, ''), await get(platform.h, ''), await get(platform.h, '&show_email=true')]) {
+      expect(body).toContain(target.id);
+      expect(body).not.toContain(tag);
+    }
+    const { results } = await d1
+      .prepare(`SELECT details_json FROM audit_events WHERE action = 'admin.user_list' AND actor_id = ? ORDER BY id`)
+      .bind(sup.a.id)
+      .all<{ details_json: string }>();
+    expect(results.map((r) => JSON.parse(r.details_json) as unknown)).toEqual([
+      { searched: true, emails_shown: true, results: 1 },
+      { searched: true, emails_shown: false, results: 1 },
+    ]);
+  });
+
   it('granting the teacher role is audited and applies at once', async () => {
     const { a, h } = await adminHeaders();
     const u = await createUser();

@@ -102,6 +102,15 @@
     "courses.validation.copyDuplicateIds",
     "courses.validation.copyNothingSelected",
     "courses.validation.copyTooMany",
+    "courses.validation.dateEnded",
+    "courses.validation.dateInvalid",
+    "courses.validation.dateModeInvalid",
+    "courses.validation.dateModeManaged",
+    "courses.validation.dateNotForMode",
+    "courses.validation.dateOrder",
+    "courses.validation.dateRequired",
+    "courses.validation.dateTooFar",
+    "courses.validation.dateTooLong",
     "courses.validation.descriptionTooLong",
     "courses.validation.joinCodeFormat",
     "courses.validation.meetingLocationTooLong",
@@ -339,6 +348,13 @@
     "qimport.validation.qtiFormula",
     "hw.validation.revealNote",
     "hw.validation.revealPoint",
-    "hw.validation.revealUntil"
+    "hw.validation.revealUntil",
+    "qset.validation.duplicateItem",
+    "qset.validation.itemIds",
+    "qset.validation.items",
+    "qset.validation.optionId",
+    "qset.validation.progress",
+    "qset.validation.title",
+    "qset.validation.tooManyItems"
   ]
 }

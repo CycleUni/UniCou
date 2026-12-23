@@ -474,12 +474,12 @@ describe('school sign-in goes through CycleUni', () => {
       .replaceAll('/', '_')
       .replace(/=+$/, '');
 
-  function ssoStub(r: UniAuthSchool, user: TestUser) {
+  function ssoStub(r: UniAuthSchool, user: TestUser, amr = 'sso') {
     return uniauth([r], {
       exchangeCode: vi.fn(() =>
         ok({
           user: au(user),
-          ctx: { authTime: Date.now(), amr: ['sso'], schoolId: r.id, schoolClaims: { affiliation: 'faculty' } },
+          ctx: { authTime: Date.now(), amr: [amr], schoolId: r.id, schoolClaims: { affiliation: 'faculty' } },
           consentsRequired: [],
         }),
       ),
@@ -526,30 +526,42 @@ describe('school sign-in goes through CycleUni', () => {
     expect(await userRow(user.id)).toMatchObject({ role: 'teacher', school_id: await localId(r.id) });
   });
 
-  it('native: the app gets a hand-off code and then a session that is checked with UniAuth', async () => {
-    const r = record();
-    const user = await createUser();
-    const u = ssoStub(r, user);
-    await syncSchoolRegistry(u.env, { full: true });
-    const verifier = 'n'.repeat(43);
-    const start = await call('GET', `/auth/sso/${await localId(r.id)}/start?client=native&code_challenge=${await b64(verifier)}`, {
-      env: u.env,
-      browser: false,
-    });
-    const state = new URL(start.headers.get('Location') ?? '').searchParams.get('state');
-    const cb = await call('GET', `/auth/sso/callback?code=the-code&state=${state}`, { env: u.env, browser: false });
-    const back = cb.headers.get('Location') ?? '';
-    expect(back.startsWith('com.cycleuni.unicou:/sso?code=')).toBe(true);
-    const done = await call('POST', '/auth/sso/exchange', {
-      body: { code: new URL(back).searchParams.get('code'), code_verifier: verifier },
-      env: u.env,
-      browser: false,
-    });
-    expect(done.status, await done.clone().text()).toBe(200);
-    expect(
-      await d1.prepare('SELECT auth_token_version FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').bind(user.id).first(),
-    ).toEqual({ auth_token_version: 3 });
-  });
+  it.each([
+    ['sso', 200],
+    ['pwd', 403],
+  ])(
+    'native: hand-off code, then a session checked with UniAuth; signed in there with %s, the admin API answers %i',
+    async (amr, admitted) => {
+      const r = record();
+      const user = await createUser({ role: 'admin' });
+      const u = ssoStub(r, user, amr);
+      await syncSchoolRegistry(u.env, { full: true });
+      const verifier = 'n'.repeat(43);
+      const start = await call('GET', `/auth/sso/${await localId(r.id)}/start?client=native&code_challenge=${await b64(verifier)}`, {
+        env: u.env,
+        browser: false,
+      });
+      const state = new URL(start.headers.get('Location') ?? '').searchParams.get('state');
+      const cb = await call('GET', `/auth/sso/callback?code=the-code&state=${state}`, { env: u.env, browser: false });
+      const back = cb.headers.get('Location') ?? '';
+      expect(back.startsWith('com.cycleuni.unicou:/sso?code=')).toBe(true);
+      const done = await call('POST', '/auth/sso/exchange', {
+        body: { code: new URL(back).searchParams.get('code'), code_verifier: verifier },
+        env: u.env,
+        browser: false,
+      });
+      expect(done.status, await done.clone().text()).toBe(200);
+      expect(
+        await d1.prepare('SELECT auth_token_version FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').bind(user.id).first(),
+      ).toEqual({ auth_token_version: 3 });
+      const { access_token } = await done.json<{ access_token: string }>();
+      const overview = await call('GET', '/admin/overview', {
+        headers: { Authorization: `Bearer ${access_token}` },
+        env: { ...u.env, ADMIN_PASSKEY_REQUIRED: '1' },
+      });
+      expect(overview.status).toBe(admitted);
+    },
+  );
 
   it('a school the registry does not know has no sign-in, and its provider is no longer configured here', async () => {
     const mine = await createSchool(`Only here ${++seq}`);

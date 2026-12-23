@@ -28,7 +28,14 @@ function* walk(dir: string): Generator<string> {
 }
 
 /** Codes UniAuth answers that UniCou renames before they reach a client (services/accounts/uniauth.ts). */
-const UNIAUTH_CODES = ['auth.errIdTokenInvalid', 'auth.errInvalidCode', 'auth.errAccountRestricted', 'auth.errEmailUnverified'];
+const UNIAUTH_CODES = [
+  'auth.errIdTokenInvalid',
+  'auth.errInvalidCode',
+  'auth.errAccountRestricted',
+  'auth.errEmailUnverified',
+  'auth.errStaffPasswordSignIn',
+  'auth.errStaffPasskeyRequired',
+];
 
 /** Every quoted `<domain>.err<Name>` literal in src/ must be registered. */
 function unregisteredCodes(): string[] {

@@ -38,6 +38,7 @@ import { hasSpecKey, isNewItemType, markSpecAnswer, specFields, type HotspotSpec
 import type { NumericSpec } from '../../durable-objects/live/policies/numeric';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
 import { sha256Hex } from '../../lib/crypto';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
@@ -555,7 +556,7 @@ async function write(
     // The guard of the whole batch: nothing that was previewed has moved. Column order of the table.
     db.insert(scoreCorrections).select(
       sql`SELECT ${id}, ${r.course_id}, ${activityId}, ${itemId}, ${r.run_no}, ${input.change.op}, ${JSON.stringify(p.before)},
-                 ${JSON.stringify(p.after)}, ${input.reason}, ${p.rosterFrozen ? 1 : 0}, ${actorId}, ${idemKey}, ${requestHash}, ${t}
+                 ${JSON.stringify(p.after)}, ${input.reason}, ${p.rosterFrozen ? 1 : 0}, ${actorId}, ${idemKey}, ${requestHash}, ${capped('score_corrections', t, activityId)}
           FROM activities a
           WHERE a.id = ${activityId} AND a.rev = ${r.rev} AND a.run_no = ${r.run_no} AND a.status = 'closed'
             AND a.deleted_at IS NULL AND a.makeup_base_json IS NULL

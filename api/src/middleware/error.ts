@@ -3,6 +3,7 @@ import type { Context, ErrorHandler, NotFoundHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { routePath } from 'hono/route';
 import type { AppEnv } from '../env';
+import { limitErrorOf } from '../lib/caps';
 import { captureError } from '../lib/sentry';
 import { AppError, ERROR_CODES, type ErrorCode, type ErrorExtra } from '../lib/errors';
 
@@ -14,7 +15,8 @@ function body(c: Context<AppEnv>, code: ErrorCode, extra?: ErrorExtra): { error:
 /** A stack trace in the 500 body only when EXPOSE_STACK=1 is set on purpose (local `.dev.vars`, the tests); never by ENVIRONMENT alone. */
 const exposeStack = (c: Context<AppEnv>): boolean => c.env.EXPOSE_STACK === '1';
 
-export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
+export const errorHandler: ErrorHandler<AppEnv> = (thrown, c) => {
+  const err = limitErrorOf(thrown) ?? thrown;
   if (err instanceof AppError) {
     if (err.status >= 500) logError(c, err);
     const res = c.json(body(c, err.code, err.extra), err.status);

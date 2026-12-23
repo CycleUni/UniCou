@@ -170,28 +170,31 @@ class OnboardingCard extends ConsumerWidget {
                         : Text('${i + 1}.', style: theme.textTheme.titleSmall),
                   ),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: theme.textTheme.titleSmall),
-                        Text(hint, style: theme.textTheme.bodyMedium),
-                      ],
+                    child: UTextAction(
+                      text: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: theme.textTheme.titleSmall),
+                          Text(hint, style: theme.textTheme.bodyMedium),
+                        ],
+                      ),
+                      action: path == null && onCreateCourse != null
+                          ? UButton.quiet(
+                              key: ValueKey('onboarding-$key'),
+                              compact: true,
+                              onPressed: onCreateCourse,
+                              label: Text(l10n.courseCreate),
+                            )
+                          : cid != null && path != null
+                          ? UButton.quiet(
+                              key: ValueKey('onboarding-$key'),
+                              compact: true,
+                              onPressed: () => context.go('${Routes.course(cid)}/$path'),
+                              label: Text(l10n.onboardingGo),
+                            )
+                          : null,
                     ),
                   ),
-                  if (path == null && onCreateCourse != null)
-                    UButton.quiet(
-                      key: ValueKey('onboarding-$key'),
-                      compact: true,
-                      onPressed: onCreateCourse,
-                      label: Text(l10n.courseCreate),
-                    )
-                  else if (cid != null && path != null)
-                    UButton.quiet(
-                      key: ValueKey('onboarding-$key'),
-                      compact: true,
-                      onPressed: () => context.go('${Routes.course(cid)}/$path'),
-                      label: Text(l10n.onboardingGo),
-                    ),
                 ],
               ),
             ),

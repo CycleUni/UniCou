@@ -12,6 +12,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { courses, createDb, files, users, type Database } from '../../db';
+import { assertUploadQuota } from '../files/uploads';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -125,6 +126,7 @@ export async function copyMedia(
       extra: { fields: { [f.field]: 'courses.validation.copyFilesTooLarge' }, max: POLICY.COPY_MEDIA_BYTES_MAX },
     });
   if (usable.length === 0) return { map, commit: () => null };
+  await assertUploadQuota(env, f.actorId, f.targetCid, bytes, usable.length, false);
 
   const t = now();
   await copyFileObjects(env, { sources: usable, keyCid: f.targetCid, rowCid: f.targetCid, actorId: f.actorId, t }, (src, id) => {

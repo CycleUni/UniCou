@@ -31,7 +31,7 @@ export default defineConfig({
           TEACHER_REVIEW: '1',
           ACCOUNT_CENTER_URL: '',
           SMOKE_ENABLED: '0',
-          // Passkey enforcement has its own test (passkeys.test.ts); other admin tests sign in without one.
+          // Two-step verification has its own tests (passkeys.test.ts, uniauthCutover.test.ts); other admin tests sign in without it.
           ADMIN_PASSKEY_REQUIRED: '0',
           // Off in production; on here so the permission matrix sees the routes (slides.test.ts covers "0").
           SLIDES_ENABLED: '1',

@@ -46,7 +46,7 @@ void main() {
     expect(go(student, '/login?from=https%3A%2F%2Fevil.example'), '/home');
     expect(go(student, '/login?from=%2F%2Fevil.example'), '/home');
     expect(go(student, '/courses/c1/live'), isNull);
-    for (final top in ['/home', '/courses', '/timetable', '/me']) {
+    for (final top in ['/home', '/courses', '/questions', '/timetable', '/me']) {
       expect(go(student, top), isNull);
     }
   });

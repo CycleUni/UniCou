@@ -165,8 +165,9 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     location.assign(loginUrl(`?passkey=1&next=${encodeURIComponent(location.pathname)}`));
     return new Promise<T>(() => undefined);
   }
-  // SDD §22.16: the admin API wants this session's passkey (once per sign-in) — ask, then retry once.
-  if (err.code === 'auth.errSecondFactorRequired' && !retried) {
+  // SDD §22.16: the admin API wants two-step verification (once per sign-in) and this admin has a passkey: ask, then retry
+  // once. From a sign-in endpoint it is CycleUni refusing the sign-in: there is no session yet to verify.
+  if (err.code === 'auth.errSecondFactorRequired' && !retried && !path.startsWith('/auth/')) {
     const { passSecondFactor } = await import('./passkeys');
     if (await passSecondFactor()) return api<T>(method, path, body, true);
   }
@@ -183,7 +184,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
 
 /**
  * `GET path` as a file download (CSV / xlsx exports). The page's own `api()` calls already passed sign-in and the
- * passkey; a failure here is thrown as an ApiError like any other call.
+ * two-step verification; a failure here is thrown as an ApiError like any other call.
  */
 export async function apiDownload(path: string, fallbackName: string): Promise<void> {
   let res: Response;
@@ -253,7 +254,8 @@ export interface Me {
 
 export interface AdminUser {
   id: string;
-  email: string;
+  /** Null unless a super admin asked for addresses (`show_email=true`). */
+  email: string | null;
   display_name: string;
   role: Role;
   admin_scope: AdminScope;

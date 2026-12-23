@@ -12,6 +12,7 @@ import '../auth/session.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../routing/router.dart';
+import '../routing/routes.dart';
 import '../storage/local_store.dart';
 import '../time/clock.dart';
 import 'push_messaging.dart';
@@ -34,19 +35,19 @@ final pushServiceProvider = Provider<PushService>((ref) {
   return s;
 });
 
-/// The in-app route of a push, or null when it is not one the app should open. Only course pages
+/// The in-app route of a push, or null when it names none (or something that is not a path). A page this version does
+/// not know opens the "please update" page ([Routes.updateNeeded], SDD §22.79). Known are the course pages
 /// (`/courses/…`), the review page (`/study`, SDD §22.52), the notification center
 /// (`/notifications`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
 /// another host or a path escaping it.
 String? pushRoute(PushMessage m) {
   final r = m.route;
-  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications')) {
-    return null;
-  }
+  if (r == null || !r.startsWith('/') || r == '/') return null;
   if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
-  return r;
+  final known = r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications';
+  return known ? r : Routes.updateNeeded;
 }
 
 final _inClassRoute = RegExp(r'^/courses/[^/]+/(exam/[^/]+|live(/.*)?|attendance/check-in)/?$');
@@ -72,6 +73,9 @@ final _tokenShape = RegExp(r'^[A-Za-z0-9_:.-]{20,4096}$');
 /// A device registered within this is not registered again on start (FCM: refreshing weekly is enough).
 const pushReregisterAfter = Duration(days: 7);
 
+/// After a failed registration, coming back to the app tries again no sooner than this.
+const pushRetryAfter = Duration(minutes: 1);
+
 /// SharedPreferences key of the last registration: `{"user": …, "token": …, "at": <epoch ms>}`.
 const pushRegistrationKey = StoreKey.global('push_registration', legacy: ['push.registration']);
 
@@ -93,6 +97,9 @@ class PushService {
   /// The token registered with the backend, and for whom.
   String? _token;
   String? _tokenUser;
+
+  /// When (ms) and for whom the last registration failed.
+  ({String user, int at})? _failed;
 
   /// A tapped notification waiting for the session bootstrap.
   String? _pendingRoute;
@@ -196,6 +203,12 @@ class PushService {
       return;
     }
     if (_tokenUser == auth.userId && _token != null) return;
+    final failed = _failed;
+    if (failed != null &&
+        failed.user == auth.userId &&
+        _ref.read(clockProvider)().millisecondsSinceEpoch - failed.at < pushRetryAfter.inMilliseconds) {
+      return;
+    }
     final token = await _push.getToken();
     if (token == null || _disposed) return;
     final last = await _remembered();
@@ -213,10 +226,12 @@ class PushService {
     if (!_tokenShape.hasMatch(token)) return;
     try {
       await _api.dio.put<void>('/me/push-tokens/$token', data: {'platform': _push.platform});
+      _failed = null;
       _token = token;
       _tokenUser = userId;
       await _remember((user: userId, token: token, at: _ref.read(clockProvider)().millisecondsSinceEpoch));
     } on Object catch (e) {
+      _failed = (user: userId, at: _ref.read(clockProvider)().millisecondsSinceEpoch);
       debugPrint('push token registration failed (${ApiClient.errorOf(e).code})');
     }
   }

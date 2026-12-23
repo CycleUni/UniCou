@@ -1,42 +1,41 @@
 /**
- * Admin API second factor (SDD §22.16, §22.39). Mount after requireAuth + requireGlobalRole('admin').
+ * Admin API two-step verification (SDD §22.16, §22.39). Mount after requireAuth + requireGlobalRole('admin').
+ * Whatever counts, counts for POLICY.SECOND_FACTOR_TTL per sign-in session.
  *
- * Local accounts:
- *  - an admin with a passkey must have passed it in this sign-in session within POLICY.SECOND_FACTOR_TTL
- *    (403 auth.errSecondFactorRequired; the console asks for the passkey and retries);
- *  - with ADMIN_PASSKEY_REQUIRED=1, an admin without one is sent to register it first
+ * ADMIN_PASSKEY_REQUIRED=1, whoever owns the accounts: the session must have been signed in with a passkey, Google, Apple
+ * or a school; a password alone is refused.
+ *  - Local accounts: a password followed by the passkey step counts too (403 auth.errSecondFactorRequired; the console
+ *    asks for the passkey and retries). An admin without a passkey is sent to add one or to sign in another way
  *    (403 auth.errSecondFactorEnrolRequired; /me/passkeys stays reachable).
+ *  - AUTH_BACKEND=uniauth: passkeys are CycleUni's, UniCou's own are not looked at. 403 auth.errSecondFactorRequired with
+ *    `via: 'account_center'`: sign in again there.
  *
- * AUTH_BACKEND=uniauth: passkeys are CycleUni's; UniCou's own are not looked at.
- *  - with ADMIN_PASSKEY_REQUIRED=1 the session must come from a sign-in with anything but a password alone (passkey,
- *    Google, Apple, school), within the same TTL (startUniauthSession records it); 403 auth.errSecondFactorRequired with `via: 'account_center'`;
- *  - otherwise nothing is asked.
+ * Otherwise:
+ *  - local accounts: an admin with a passkey must have passed it in this session, however it was signed in;
+ *  - AUTH_BACKEND=uniauth: nothing is asked.
  */
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
-import { adminPasskeyRequired, countPasskeys, secondFactorVerifiedAt } from '../services/accounts/passkeys';
+import { adminTwoStepRequired, countPasskeys, secondFactorOf } from '../services/accounts/passkeys';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { getAuth } from './auth';
 
 export const requireSecondFactor = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const auth = getAuth(c);
+  const required = adminTwoStepRequired(c.env);
   const passed = async () => {
-    const at = await secondFactorVerifiedAt(c.env, auth.family, auth.userId);
-    return at !== null && now() - at <= POLICY.SECOND_FACTOR_TTL;
+    const factor = await secondFactorOf(c.env, auth.family, auth.userId);
+    return factor !== null && now() - factor.at <= POLICY.SECOND_FACTOR_TTL && (required || factor.method === 'passkey');
   };
   if (uniauthEnabled(c.env)) {
-    if (adminPasskeyRequired(c.env) && !(await passed())) {
-      throw new AppError('auth.errSecondFactorRequired', { extra: { via: 'account_center' } });
-    }
+    if (required && !(await passed())) throw new AppError('auth.errSecondFactorRequired', { extra: { via: 'account_center' } });
     return next();
   }
-  if ((await countPasskeys(c.env, auth.userId)) === 0) {
-    if (adminPasskeyRequired(c.env)) throw new AppError('auth.errSecondFactorEnrolRequired');
-    return next();
-  }
-  if (!(await passed())) throw new AppError('auth.errSecondFactorRequired');
+  if (await passed()) return next();
+  if ((await countPasskeys(c.env, auth.userId)) > 0) throw new AppError('auth.errSecondFactorRequired');
+  if (required) throw new AppError('auth.errSecondFactorEnrolRequired');
   return next();
 };

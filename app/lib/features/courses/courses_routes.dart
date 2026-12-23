@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/selection_gate.dart';
+import '../../core/routing/keyed_route.dart';
 import '../../core/routing/placeholder_page.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -52,14 +53,14 @@ StatefulShellBranch coursesBranch(GlobalKey<NavigatorState> rootNavigatorKey) =>
           redirect: (_, state) => state.uri.pathSegments.length == 2 ? '${state.uri.path}/${courseTabs.first.path}' : null,
           routes: [
             // Right after creating a course (times and join code); full screen, no tabs.
-            GoRoute(
+            KeyedRoute(
               path: 'setup',
               parentNavigatorKey: rootNavigatorKey,
               builder: (_, state) => CourseSetupPage(courseId: state.pathParameters['cid']!),
             ),
             // An exam on its own page, full screen without the course frame (Safe Exam Browser and Take a
             // Test start here too, docs/05-seb-api.md §7).
-            GoRoute(
+            KeyedRoute(
               path: 'exam/:aid',
               parentNavigatorKey: rootNavigatorKey,
               builder: (_, state) => ExamPage(
@@ -79,7 +80,7 @@ StatefulShellBranch coursesBranch(GlobalKey<NavigatorState> rootNavigatorKey) =>
                 for (final t in courseTabs)
                   StatefulShellBranch(
                     routes: [
-                      GoRoute(
+                      KeyedRoute(
                         path: t.path,
                         builder: (context, state) => _coursePage(context, t, state.pathParameters['cid']!),
                         // Every page below a tab opens full screen above the course frame: one app bar, one back

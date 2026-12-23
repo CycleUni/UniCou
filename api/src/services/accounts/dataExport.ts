@@ -4,7 +4,8 @@
  * Rules, the same as the screens the person already has:
  *  - only their own rows; other people's ids, names and writing are never included;
  *  - anonymous activities are left out entirely (D-05): D1 keeps who answered, a file must not say so;
- *  - only `closed` activities and attendance sheets, and never a question, option or answer key (§22.45);
+ *  - only `closed` activities and attendance sheets, and never a course's question, option or answer key (§22.45);
+ *    the person's own question sets (§22.72) are theirs and come whole;
  *  - correctness and scores only once revealed (exams) / released (assignments);
  *  - review progress only for revealed questions: a row says the person missed it (or was unsure);
  *  - attendance only for courses that let students see their history (D-19); the weighted grade only where shown.
@@ -46,6 +47,7 @@ import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { submissionFileIds } from '../assignments/assignments';
 import { myReveals } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
+import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -117,6 +119,10 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         course_id: courses.id,
         title: courses.title,
         semester: courses.semester,
+        /** SDD §22.71: a course with dates picked by hand, or no end, has no semester. */
+        date_mode: courses.dateMode,
+        starts_at: courses.termStartsAt,
+        ends_at: courses.termEndsAt,
         role: courseMembers.courseRole,
         status: courseMembers.status,
         seat_no: courseMembers.seatNo,
@@ -399,6 +405,18 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     .where(and(eq(reviewStates.userId, userId), exportable, eq(activities.revealed, true)))
     .orderBy(asc(reviewStates.reviewedAt));
 
+  const sets = await db
+    .select({
+      title: questionSets.title,
+      created_at: questionSets.createdAt,
+      updated_at: questionSets.updatedAt,
+      questions: questionSets.itemsJson,
+      progress: questionSets.progressJson,
+    })
+    .from(questionSets)
+    .where(eq(questionSets.ownerId, userId))
+    .orderBy(asc(questionSets.createdAt));
+
   // Corrections of their own exam scores (§22.58), under the same condition as the score itself.
   const corrections = await db
     .select({
@@ -486,6 +504,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     personal_timetable: timetable,
     study_exams: studyDates,
     review_progress: review,
+    question_sets: sets.map((q) => ({ ...q, created_at: q.created_at.getTime(), updated_at: q.updated_at.getTime() })),
     terms_accepted: consents,
     teacher_applications: applications,
     courses: memberships.map(({ history_enabled, course_deleted_at, ...m }) => ({

@@ -8,7 +8,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Used to pick photos to upload to a course (answer images, assignments).</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Used to take photos to upload to a course (answer images, assignments) and to scan friend passes.</string>
+	<string>Used to take photos to upload to a course (answer images, assignments) and to scan roll-call QR codes and friend passes.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

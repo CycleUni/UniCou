@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
+import { isoDate } from './common';
 
 const minutes = z.number().int().min(0).max(POLICY.ATT_WINDOW_MAX_MIN);
 const radius = z
@@ -106,19 +107,14 @@ function isTimeZone(tz: string): boolean {
   }
 }
 
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'attendance.validation.dateFormat')
-  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), {
-    error: 'attendance.validation.dateFormat',
-  });
+const scheduleDate = isoDate('attendance.validation.dateFormat');
 const SCHEDULE_MAX_SPAN_DAYS = 366;
 
 export const createScheduleBody = z
   .object({
     mode: z.enum(['quick', 'gps']),
-    start_date: isoDate,
-    end_date: isoDate,
+    start_date: scheduleDate,
+    end_date: scheduleDate,
     /** 0 = Sunday … 6 = Saturday. */
     weekdays: z
       .array(z.number().int().min(0, 'attendance.validation.weekdays').max(6, 'attendance.validation.weekdays'))

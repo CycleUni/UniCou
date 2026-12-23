@@ -18,7 +18,7 @@ import { captureError } from '../lib/sentry';
 import type { AccessExtra } from '../middleware/auth';
 import { IDEMPOTENCY_HEADER } from '../middleware/idempotency';
 import { uuid } from '../schemas/common';
-import { adminPasskeyRequired } from '../services/accounts/passkeys';
+import { adminTwoStepRequired } from '../services/accounts/passkeys';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { checkConnection, openConnection, renewConnection } from './connections';
 import {
@@ -156,7 +156,7 @@ async function answerOf(res: Response): Promise<McpResult<McpCallOutput>> {
 
 export class McpGateway extends WorkerEntrypoint<Env> implements McpGatewayRpc {
   settings(): Promise<{ enabled: boolean; adminPasskeyRequired: boolean }> {
-    return Promise.resolve({ enabled: enabled(this.env), adminPasskeyRequired: adminPasskeyRequired(this.env) });
+    return Promise.resolve({ enabled: enabled(this.env), adminPasskeyRequired: adminTwoStepRequired(this.env) });
   }
 
   redeem(input: McpRedeemInput): Promise<McpResult<McpConnection>> {

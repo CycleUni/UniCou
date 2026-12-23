@@ -1,6 +1,18 @@
 /** Course membership lookup for requireCourseRole (one indexed PK lookup + course row). */
 import { and, eq, isNull } from 'drizzle-orm';
-import { activities, courseMembers, courses, createDb, folders, rosterImports } from '../../db';
+import {
+  activities,
+  announcements,
+  assignments,
+  attendanceSessions,
+  courseMembers,
+  courses,
+  createDb,
+  discussionTopics,
+  folders,
+  rosterImports,
+  type Database,
+} from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 
@@ -19,44 +31,49 @@ export interface CourseAccess {
   primary: boolean;
 }
 
-export async function loadCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
-  let row:
-    | {
-        course_role: CourseRole;
-        stats_rev: number;
-        visible_to_students: boolean;
-        student_history_enabled: boolean;
-        archived_at: number | null;
-        owner_id: string;
-      }
-    | undefined;
-  try {
-    [row] = await createDb(env.UNICOU_DB)
-      .select({
-        course_role: courseMembers.courseRole,
-        stats_rev: courses.statsRev,
-        visible_to_students: courses.visibleToStudents,
-        student_history_enabled: courses.studentHistoryEnabled,
-        archived_at: courses.archivedAt,
-        owner_id: courses.ownerId,
-      })
-      .from(courseMembers)
-      .innerJoin(courses, eq(courses.id, courseMembers.courseId))
-      .where(
-        and(
-          eq(courseMembers.courseId, courseId),
-          eq(courseMembers.userId, userId),
-          eq(courseMembers.status, 'active'),
-          isNull(courses.deletedAt),
-        ),
-      )
-      .limit(1);
-  } catch (e) {
-    throw new AppError('common.errUnavailable', { cause: e });
-  }
+/** The tables a course route's path may name instead of the course itself. */
+const RESOURCES = { activities, attendance: attendanceSessions, announcements, assignments, discussions: discussionTopics } as const;
+export type CourseResource = 'courses' | keyof typeof RESOURCES;
+
+/** The user's membership of the course that `id` is, or belongs to (one statement either way). */
+export function accessStmt(db: Database, resource: CourseResource, id: string, userId: string) {
+  const table = resource === 'courses' ? null : RESOURCES[resource];
+  const courseId =
+    table === null
+      ? id
+      : db
+          .select({ id: table.courseId })
+          .from(table)
+          .where(and(eq(table.id, id), isNull(table.deletedAt)));
+  return db
+    .select({
+      course_id: courses.id,
+      course_role: courseMembers.courseRole,
+      stats_rev: courses.statsRev,
+      visible_to_students: courses.visibleToStudents,
+      student_history_enabled: courses.studentHistoryEnabled,
+      archived_at: courses.archivedAt,
+      owner_id: courses.ownerId,
+    })
+    .from(courseMembers)
+    .innerJoin(courses, eq(courses.id, courseMembers.courseId))
+    .where(
+      and(
+        eq(courseMembers.courseId, courseId),
+        eq(courseMembers.userId, userId),
+        eq(courseMembers.status, 'active'),
+        isNull(courses.deletedAt),
+      ),
+    )
+    .limit(1);
+}
+
+type AccessRow = Awaited<ReturnType<typeof accessStmt>>[number];
+
+function toAccess(row: AccessRow | undefined, userId: string): CourseAccess | null {
   if (!row) return null;
   return {
-    courseId,
+    courseId: row.course_id,
     role: row.course_role,
     statsRev: row.stats_rev,
     visibleToStudents: row.visible_to_students,
@@ -66,15 +83,36 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
   };
 }
 
+/** A student of a course hidden from students (T-CRS-06) gets null, as if not a member. */
+export function visibleAccess(row: AccessRow | undefined, userId: string): CourseAccess | null {
+  const access = toAccess(row, userId);
+  return access?.role === 'student' && !access.visibleToStudents ? null : access;
+}
+
+async function readAccess(env: Env, resource: CourseResource, id: string, userId: string): Promise<AccessRow | undefined> {
+  try {
+    return (await accessStmt(createDb(env.UNICOU_DB), resource, id, userId))[0];
+  } catch (e) {
+    throw new AppError('common.errUnavailable', { cause: e });
+  }
+}
+
+export async function loadCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
+  return toAccess(await readAccess(env, 'courses', courseId, userId), userId);
+}
+
 /**
  * loadCourseAccess, except a student of a course hidden from students (T-CRS-06) gets null, as if not a member.
  * Use this wherever a course is reached without requireCourseRole (file URLs, live tickets), so hiding a course
  * also hides its files and questions.
  */
-export async function loadVisibleCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
-  const access = await loadCourseAccess(env, courseId, userId);
-  if (access?.role === 'student' && !access.visibleToStudents) return null;
-  return access;
+export async function loadVisibleCourseAccess(
+  env: Env,
+  id: string,
+  userId: string,
+  resource: CourseResource = 'courses',
+): Promise<CourseAccess | null> {
+  return visibleAccess(await readAccess(env, resource, id, userId), userId);
 }
 
 export async function folderCourseId(env: Env, folderId: string): Promise<string | null> {

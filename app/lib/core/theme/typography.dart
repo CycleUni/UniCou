@@ -14,7 +14,7 @@ class AppTypography {
   /// fetches fonts from gstatic, so Chinese text needs a font shipped with the app. Regular (full) plus a Bold
   /// subset (~5.4k common characters); characters outside the Bold subset fall back to a missing glyph in bold
   /// text. iOS and Android do not ship it: the family is unknown there and the system CJK font takes over.
-  static const cjkFallback = [webCjkFontFamily];
+  static const cjkFallback = [webCjkFontFamily, webCjkFullFontFamily];
 
   /// Heading family: Noto Serif TC Bold subset (~4.8k glyphs), on every platform. Characters outside it fall
   /// back to the CJK fallback, so a rare character in a heading renders sans rather than as tofu.
@@ -22,7 +22,12 @@ class AppTypography {
 
   static const _tabular = [FontFeature.tabularFigures()];
 
+  /// null = the platform's own sans font. Tests that measure real text name a loaded font here: without a name they get
+  /// the test font, whose letters are all as wide as they are high.
+  static String? debugSans;
+
   static TextStyle _sans(double size, FontWeight w, double h, Color c, {double ls = 0}) => TextStyle(
+    fontFamily: debugSans,
     fontSize: size,
     fontWeight: w,
     height: h,

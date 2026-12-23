@@ -5,13 +5,14 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
 import {
-  announcementCourseId,
+  announcementHeadRead,
+  announcementHeadsRead,
   createAnnouncement,
   deleteAnnouncement,
   getAnnouncement,
@@ -36,19 +37,26 @@ const updateBody = z
   .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { error: 'common.validation.nothingToUpdate' });
 const nidParam = z.object({ nid: uuid });
 const byAnnouncement = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => announcementCourseId(c.env, c.req.param('nid') ?? ''));
-const viewer = (c: Parameters<typeof getAuth>[0]) => ({ userId: getAuth(c).userId, staff: isStaff(getCourse(c).role) });
+  requireCourseRole(roles, { resource: 'announcements', id: (c) => c.req.param('nid') });
+
+// The page itself rides the sign-in check (SDD §22.77); its answer is used after the course role was checked. A query that
+// does not parse is refused by the route's own validation.
+const signedInHeads = signedInWith((db, userId, c) => {
+  const q = pageQuery.safeParse(c.req.query());
+  return q.success ? announcementHeadsRead(db, c.req.param('cid') ?? '', userId, q.data) : undefined;
+});
+const signedInHead = signedInWith((db, userId, c) => announcementHeadRead(db, c.req.param('nid') ?? '', userId));
 
 export const courseAnnouncementRoutes = new Hono<AppEnv>()
   .get(
     '/:cid/announcements',
-    requireAuth(),
+    signedInHeads.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     validate('query', pageQuery),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await listAnnouncements(c.env, getCourse(c).courseId, viewer(c), c.req.valid('query')));
+      return c.json(await listAnnouncements(c.env, signedInHeads.of(c), isStaff(getCourse(c).role), c.req.valid('query').limit));
     },
   )
   .post(
@@ -77,11 +85,11 @@ export const courseAnnouncementRoutes = new Hono<AppEnv>()
   );
 
 export const announcementRoutes = new Hono<AppEnv>()
-  .get('/:nid', requireAuth(), validate('param', nidParam), byAnnouncement(MEMBER), async (c) => {
+  .get('/:nid', signedInHead.guard, validate('param', nidParam), byAnnouncement(MEMBER), async (c) => {
     // An open-book exam session (docs/05-seb-api.md §7.1) reads its exam's course's announcements only.
     examCourseOnly(getAuth(c).exam, getCourse(c).courseId);
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getAnnouncement(c.env, c.req.valid('param').nid, viewer(c)));
+    return c.json(await getAnnouncement(c.env, signedInHead.of(c), isStaff(getCourse(c).role)));
   })
   .patch(
     '/:nid',

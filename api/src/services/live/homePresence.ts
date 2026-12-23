@@ -11,8 +11,10 @@ import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 
-export async function markHomeLive(env: Env, userId: string): Promise<void> {
+export async function markHomeLive(env: Env, userId: string, homeLiveUntil: number | null = null): Promise<void> {
   const t = now();
+  // The dial's own account read already shows the mark is fresh enough: no statement to find that out again.
+  if (homeLiveUntil !== null && homeLiveUntil >= t + POLICY.LIVE_CONN_MAX_AGE / 2) return;
   const until = t + POLICY.LIVE_CONN_MAX_AGE;
   try {
     await createDb(env.UNICOU_DB)

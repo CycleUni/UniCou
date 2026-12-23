@@ -11,10 +11,11 @@ import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_validation.dart';
 import '../../shared/ui/ui.dart';
 import 'course_copy.dart';
+import 'course_date_fields.dart';
 import 'course_models.dart';
-import 'course_terms.dart';
 
 /// Settings card: copy the whole course into a new term (SDD §22.34). Only for the course's primary teacher
 /// with a teacher account; anyone else sees nothing. Works on archived courses too.
@@ -76,12 +77,14 @@ class _CopyCourseDialog extends ConsumerStatefulWidget {
 class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   late final _title = TextEditingController(text: widget.course.title);
 
-  /// null = the current term of the course's calendar (the server picks it).
-  String? _semester;
+  /// The current term of the course's calendar unless something else is picked.
+  final _dates = CourseDatesDraft();
+  final _validation = UFormValidation();
 
   @override
   void dispose() {
     _title.dispose();
+    _validation.dispose();
     super.dispose();
   }
 
@@ -90,7 +93,8 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   void _start() {
     final title = _title.text.trim();
     if (title.isEmpty) return;
-    unawaited(_controller.start(title: title, semester: _semester ?? ''));
+    if (!_validation.attempt(_dates.valid)) return setState(() {});
+    unawaited(_controller.start(title: title, dates: _dates.dates.toBody()));
   }
 
   void _close() => Navigator.of(context).pop();
@@ -174,14 +178,14 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
           error: err('title'),
         ),
         // The copy keeps the course's calendar (SDD §22.62).
-        CourseTermFields(
-          key: const ValueKey('copy-semester'),
-          region: null,
-          semester: _semester,
+        CourseDateFields(
+          key: const ValueKey('copy-dates'),
+          draft: _dates,
+          onChanged: () => setState(() {}),
           ownRegion: widget.course.region,
           showRegion: false,
-          onChanged: (_, t) => setState(() => _semester = t),
-          error: err('semester'),
+          error: error,
+          validate: _validation.show,
         ),
         _List(
           icon: AppIcons.check,

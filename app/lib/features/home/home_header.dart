@@ -2,18 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/brand/unicou_mark.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
+import '../../shared/widgets/user_menu.dart';
 import '../notifications/notification_bell.dart';
 import 'home_labels.dart';
 import 'home_models.dart';
 
 /// Top of the home page, two lines (D20): the logo, the date and the time-of-day greeting share
-/// the small first line on the left, with only the notification bell pinned to the right end on
-/// phone and desktop alike — and the big "Today" title carries the one-line summary of the day
+/// the small first line on the left, with the notification bell and the account button pinned to the
+/// right end on phone and desktop alike — and the big "Today" title carries the one-line summary of the day
 /// beside it (left out when there is nothing to count), so what is open now reaches the first
 /// screen on a phone. Announced as the page title
 /// for screen readers.
@@ -55,14 +56,15 @@ class HomeHeader extends ConsumerWidget {
                 return width;
               }
 
-              // Logo, gaps, the dot and the bell's touch target (56 at most) are fixed; the date
-              // keeps its measured width and the greeting gets what is left, capped at 180. A long
-              // name therefore truncates in the greeting alone — it never squeezes the date or
-              // pushes the bell — and the Spacer, the only flexible child, pins the bell right.
-              final fixed = 22 + 8 + textWidth('·', dateStyle) + 8 + 12 + 12 + 56 + 2;
+              // Logo, gaps, the dot, the bell and the account button are fixed; the date keeps its
+              // measured width and the greeting gets what is left, capped at 180 (left out when
+              // that is next to nothing). A long name therefore truncates in the greeting alone — it
+              // never squeezes the date or pushes the buttons, which the Spacer pins right.
+              final fixed = 22 + 8 + textWidth('·', dateStyle) + 8 + 12 + 2 + 2 * context.ui.minTarget;
               final dateWidth = textWidth(dateText, dateStyle);
-              final dateShown = dateWidth.clamp(0.0, (constraints.maxWidth - fixed - 48).clamp(0.0, double.infinity));
-              final greetingMax = (constraints.maxWidth - fixed - dateShown).clamp(0.0, 180.0);
+              final dateShown = dateWidth.clamp(0.0, (constraints.maxWidth - fixed).clamp(0.0, double.infinity));
+              final room = constraints.maxWidth - fixed - dateShown - 12;
+              final greetingMax = room < 40 ? 0.0 : room.clamp(0.0, 180.0);
               return Row(
                 children: [
                   // The logo stands in for the app name; the page itself is announced by the header's label.
@@ -74,23 +76,25 @@ class HomeHeader extends ConsumerWidget {
                     constraints: BoxConstraints(maxWidth: dateShown),
                     child: Text(dateText, key: const ValueKey('home-date'), maxLines: 1, overflow: TextOverflow.ellipsis, style: dateStyle),
                   ),
-                  const SizedBox(width: 12),
                   // Beside the date on the left, at its own width up to the cap above.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: greetingMax),
-                    child: Text(
-                      homeGreetingLine(l10n, now, name),
-                      key: const ValueKey('home-greeting'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: greetingStyle,
+                  if (greetingMax > 0) ...[
+                    const SizedBox(width: 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: greetingMax),
+                      child: Text(
+                        homeGreetingLine(l10n, now, name),
+                        key: const ValueKey('home-greeting'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: greetingStyle,
+                      ),
                     ),
-                  ),
+                  ],
                   const Spacer(),
                   const SizedBox(width: 12),
-                  // The bell alone sits at the right end of the line; its unread dot is an
-                  // overlay, so the line never moves when the dot comes or goes.
+                  // The bell's unread dot is an overlay, so the line never moves when it comes or goes.
                   const NotificationBell(),
+                  const AccountButton(compact: true),
                 ],
               );
             },

@@ -9,7 +9,7 @@ import { now, nowSeconds } from '../lib/time';
 import type { UniAuthExchange } from '../lib/uniauth';
 import { audit } from '../services/admin/audit';
 import { assertUsable, redeemUniauthCode } from '../services/accounts/auth';
-import { adminPasskeyRequired, recordSecondFactor } from '../services/accounts/passkeys';
+import { adminTwoStepRequired, recordSecondFactor } from '../services/accounts/passkeys';
 import { applySessionCheck } from '../services/accounts/sessions';
 import { checkUniauthSession } from '../services/accounts/uniauthSession';
 import { findUserById, loadAuthUser, type AuthUser, type UserRow } from '../services/accounts/users';
@@ -82,12 +82,12 @@ export async function openConnection(
   const gid = uuidv7();
   if (kind === 'admin') {
     const passkeyAt = passkeyTime(res.ctx);
-    if (adminPasskeyRequired(env)) {
+    if (adminTwoStepRequired(env)) {
       if (passkeyAt === undefined || now() - passkeyAt > POLICY.SECOND_FACTOR_TTL) return no('passkey_required');
       // The admin API stops accepting the passkey then (requireSecondFactor), so the connection says so from the start.
       exp = Math.min(exp, Math.floor((passkeyAt + POLICY.SECOND_FACTOR_TTL) / 1000));
     }
-    if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: gid }, passkeyAt);
+    if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: gid }, { at: passkeyAt, method: 'sign_in' });
   }
   await audit(env, {
     actorId: user.id,

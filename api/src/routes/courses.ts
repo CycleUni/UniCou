@@ -1,7 +1,7 @@
 /** /api/v1/courses, /api/v1/folders (SDD §9.2, courses). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../middleware/auth';
+import { getAuth, requireAuth, requireGlobalRole, requireRecentSignIn, signedInWith } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 
 const OWNER = ['owner'] as const;
@@ -23,6 +23,9 @@ import {
   updateCourseBody,
   updateFolderBody,
 } from '../schemas/courses';
+import { courseNs, userCoursesNs } from '../services/courses/courses';
+import { SCHOOL_PERIODS_NS } from '../services/periods/periods';
+import { versionsRead } from '../lib/cache';
 import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
 import { courseTicket } from './live';
 import { copyActivities } from '../services/courses/copy';
@@ -54,11 +57,16 @@ import { requestMeta } from './helpers';
 
 const folderCourse = requireCourseRole(STAFF, (c) => folderCourseId(c.env, c.req.param('fid') ?? ''));
 
+// The versions of what these routes read through the cache ride the sign-in check (SDD §22.77), so a hit is one statement.
+const signedInList = signedInWith((db, userId) => versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]));
+const signedInCourse = signedInWith((db, _userId, c) => versionsRead(db, [courseNs(c.req.param('cid') ?? ''), SCHOOL_PERIODS_NS]));
+
 export const courseRoutes = new Hono<AppEnv>()
   // `archived=true`: the archived list (SDD §22.11); default: active courses only.
-  .get('/', requireAuth(), validate('query', listCoursesQuery), async (c) =>
-    c.json({ results: await listMyCourses(c.env, getAuth(c).userId, { archived: c.req.valid('query').archived }) }),
-  )
+  .get('/', signedInList.guard, validate('query', listCoursesQuery), async (c) => {
+    signedInList.of(c);
+    return c.json({ results: await listMyCourses(c.env, getAuth(c).userId, { archived: c.req.valid('query').archived }) });
+  })
 
   // SDD §22.62: the caller's term calendar and each region's current and next term, for the course form's pickers.
   .get('/terms', requireAuth(), async (c) => c.json(await termChoices(c.env, getAuth(c).userId)))
@@ -100,11 +108,12 @@ export const courseRoutes = new Hono<AppEnv>()
   // is one request instead of four (detail, badges, ticket, announcements' unread count).
   .get(
     '/:cid',
-    requireAuth(),
+    signedInCourse.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     validate('query', courseDetailQuery),
     async (c) => {
+      signedInCourse.of(c);
       const course = getCourse(c);
       const student = course.role === 'student';
       // One after another: reads awaited together hang through Hyperdrive (see db/index.ts), which left this request pending until the App gave up.

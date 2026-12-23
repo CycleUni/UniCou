@@ -6,7 +6,7 @@ export const MASKED_EMAIL = '••••••••';
 
 /** E-mail addresses are masked across the console unless a super admin opts in (per page load), as in UniBooks. */
 export const canRevealEmail = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
-export const shownEmail = (email: string | null | undefined, revealed: boolean): string => (!email ? '' : revealed ? email : MASKED_EMAIL);
+export const shownEmail = (email: string | null | undefined, revealed: boolean): string => (revealed ? (email ?? '') : MASKED_EMAIL);
 
 export const userBadges = (u: AdminUser): HTMLElement[] => [
   badge(roleLabel(u.role, u.admin_scope), 'normal'),

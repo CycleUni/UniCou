@@ -106,16 +106,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errPasskeyInvalid => '通行密鑰驗證失敗，請再試一次。';
 
   @override
-  String get err_auth_errPasskeyLast => '管理員須至少保留一把通行密鑰';
+  String get err_auth_errPasskeyLast => '管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。';
 
   @override
   String get err_auth_errPasskeyLimit => '已達通行密鑰數量上限。請先刪除未使用的通行密鑰。';
 
   @override
-  String get err_auth_errSecondFactorRequired => '請先以通行密鑰完成驗證';
+  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。';
 
   @override
-  String get err_auth_errSecondFactorEnrolRequired => '請先註冊通行密鑰';
+  String get err_auth_errSecondFactorEnrolRequired => '需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。';
 
   @override
   String get err_auth_errSessionExpired => '登入已逾時，請重新登入';
@@ -136,6 +136,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_client_errUnknown => '發生未知錯誤，請稍後再試';
 
   @override
+  String get err_client_errDemoReadOnly => '示範模式不能執行這個動作，也不會儲存資料。登入 UniCou 後即可使用。';
+
+  @override
+  String get err_client_errDemoNoData => '示範模式沒有準備這項資料。登入 UniCou 後即可使用。';
+
+  @override
   String get err_common_errConflict => '資料已被其他人修改，請重新載入';
 
   @override
@@ -152,6 +158,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_common_errInternal => '系統發生錯誤，請稍後再試';
+
+  @override
+  String get err_common_errLimitReached => '數量已達上限，無法再新增';
 
   @override
   String get err_common_errNotFound => '找不到此資料。請重新整理頁面後再試。';
@@ -190,7 +199,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errRosterFull => '課程人數已達上限';
 
   @override
-  String get err_courses_errTermCourseLimit => '這學期可建立的課程數已達上限';
+  String get err_courses_errStaffLimit => '這門課的教師與助教人數已達上限（含尚未接受的邀請）';
+
+  @override
+  String get err_courses_errTermCourseLimit => '這段期間可建立的課程數已達上限';
 
   @override
   String get err_export_errExpired => '匯出檔已過期，請重新匯出';
@@ -472,6 +484,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_regionInvalid => '學期制不正確';
 
   @override
+  String get v_courses_validation_dateModeInvalid => '請重新選擇課程期間';
+
+  @override
+  String get v_courses_validation_dateModeManaged => '學校管理的課程只能依學期';
+
+  @override
+  String get v_courses_validation_dateNotForMode => '這種課程期間不需要這個欄位';
+
+  @override
+  String get v_courses_validation_dateInvalid => '日期不正確';
+
+  @override
+  String get v_courses_validation_dateRequired => '請選擇日期';
+
+  @override
+  String get v_courses_validation_dateOrder => '結束日期不能早於開始日期';
+
+  @override
+  String get v_courses_validation_dateEnded => '結束日期不能早於今天';
+
+  @override
+  String get v_courses_validation_dateTooFar => '日期離今天太遠，最多 3 年';
+
+  @override
+  String get v_courses_validation_dateTooLong => '課程期間最長 3 年';
+
+  @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
 
   @override
@@ -668,6 +707,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get logout => '登出';
 
   @override
+  String get demoStartOver => '清除示範資料並重新開始';
+
+  @override
   String get logoutAll => '登出所有裝置';
 
   @override
@@ -675,6 +717,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get confirm => '確定';
+
+  @override
+  String labelWithNote(String label, String note) {
+    return '$label（$note）';
+  }
 
   @override
   String get save => '儲存';
@@ -729,10 +776,50 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get courseTermNextHint => '下學期的課程要到該學期開始才會出現在課表上';
+  String get courseTermNextHint => '學期開始前，可在課表切換到下學期查看';
 
   @override
   String get courseTermNone => '未分學期';
+
+  @override
+  String get courseDateMode => '課程期間';
+
+  @override
+  String get courseDateModeTerm => '學期';
+
+  @override
+  String get courseDateModeRange => '自訂日期';
+
+  @override
+  String get courseDateModeOpen => '無限期';
+
+  @override
+  String get courseStartDate => '開始日期';
+
+  @override
+  String get courseStartDateOptional => '開始日期（選填）';
+
+  @override
+  String get courseEndDate => '結束日期';
+
+  @override
+  String get courseEndDateHint => '含結束當天';
+
+  @override
+  String get courseOpenHintYear => '一年沒有活動會自動封存';
+
+  @override
+  String courseOpenHint(int days) {
+    return '$days 天沒有活動會自動封存';
+  }
+
+  @override
+  String courseDatesFrom(String date) {
+    return '$date 起，無限期';
+  }
+
+  @override
+  String get courseRegionDateHint => '日期以這個地區的時間計算';
 
   @override
   String get courseFieldRegion => '學期制';
@@ -1164,16 +1251,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attScanButton => '掃描投影 QR';
 
   @override
-  String get attScanTitle => '掃描點名 QR';
-
-  @override
-  String get attScanHint => '將投影上的 QR 對準方框';
-
-  @override
   String get attScanOtherSheet => '這不是這張點名單的 QR，請掃描投影上現在的 QR';
 
   @override
   String get attScanNotCheckIn => '這不是 UniCou 的點名 QR';
+
+  @override
+  String get attCameraLabel => '相機畫面';
+
+  @override
+  String get attCameraHint => '將相機對準投影上的 QR，也可以直接在下方輸入點名碼。';
+
+  @override
+  String get attCameraOpening => '正在開啟相機。系統詢問時請允許使用相機，也可以直接在下方輸入點名碼。';
+
+  @override
+  String get attCameraClose => '關閉相機';
+
+  @override
+  String get attCameraDenied => '未取得相機權限。請輸入點名碼，或在系統或瀏覽器設定中允許使用相機後再掃描。';
+
+  @override
+  String get attCameraBusy => '相機正由其他 App 或分頁使用。請輸入點名碼，或關閉後再掃描。';
+
+  @override
+  String get attCameraUnavailable => '無法使用相機，請輸入點名碼。';
 
   @override
   String get attProjectorClosed => '點名已結束';
@@ -1567,7 +1669,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMarkCorrect => '設為正確答案';
 
   @override
-  String get actOptionsSingleHint => '點選圓圈標記正確答案（可不設正確答案）';
+  String get actOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
 
   @override
   String get actOptionsMultiHint => '勾選所有正確答案（可不設正確答案）';
@@ -1908,6 +2010,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwMoreOptions => '更多選項';
+
+  @override
+  String actImagesExpireOn(String date) {
+    return '學生拍照作答的圖片保存至 $date，到期後會刪除圖片（文字與成績保留）';
+  }
+
+  @override
+  String get actImagesExpired => '學生拍照作答的圖片已超過保存期限而刪除（文字與成績保留）';
+
+  @override
+  String get actKeepImages => '圖片延長保存一年';
+
+  @override
+  String get mediaExpired => '圖片已超過保存期限而刪除';
+
+  @override
+  String get err_live_errImagesExpired => '拍照作答的圖片已超過保存期限而刪除，無法再延長';
+
+  @override
+  String get err_live_errImagesKeepMax => '拍照作答的圖片已延長到最長保存期限（結束後兩年），無法再延長';
 
   @override
   String get hwKeepFiles => '延長保存一年';
@@ -4053,9 +4175,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navTimetable => '課表';
 
   @override
-  String get navAccount => '帳號';
-
-  @override
   String get homeTitle => '首頁';
 
   @override
@@ -4193,6 +4312,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get friendsNone => '尚無好友';
+
+  @override
+  String get friendsViewProfile => '查看個人頁面';
 
   @override
   String get friendsRemove => '移除好友';
@@ -4483,6 +4605,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get timetableEmptyStudent => '你的課程尚未設定上課時間';
+
+  @override
+  String get timetableTerm => '課表學期';
+
+  @override
+  String get timetableThisTerm => '本學期';
+
+  @override
+  String get timetableEarlierTerms => '以前的學期';
+
+  @override
+  String timetableNextNotice(String term) {
+    return '下學期 $term 的課表';
+  }
+
+  @override
+  String get timetableTermEmpty => '這個學期的課程沒有上課時間';
+
+  @override
+  String get timetableEarlierEmpty => '以前的學期沒有課程';
 
   @override
   String get timetableDayEmpty => '當天沒有課程';
@@ -5010,6 +5152,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reauthWithGoogle => '使用 Google 驗證';
 
   @override
+  String get accountWindowBlocked => '瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。';
+
+  @override
+  String get accountWindowDone => '可以關閉這個視窗了。';
+
+  @override
   String get reauthConfirm => '驗證';
 
   @override
@@ -5046,10 +5194,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountCenterDeleteHint => '在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。';
 
   @override
-  String get usernameFirstHint => '第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。';
+  String get usernameFirstHint => '只能在這裡設定一次。';
 
   @override
-  String get profileUsernameInAccountCenter => '使用者名稱請至 CycleUni 帳號中心修改。';
+  String get profileNamesInAccountCenter => '姓名和使用者名稱請至 CycleUni 帳號中心修改。';
 
   @override
   String get profileNameInAccountCenter => '姓名請至 CycleUni 帳號中心修改。';
@@ -6795,6 +6943,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appUpdateShow => '如何更新';
+
+  @override
+  String get updateNow => '更新';
+
+  @override
+  String get updateNeededTitle => '請更新 UniCou';
+
+  @override
+  String get updateNeededMessage => '目前的版本還不支援這個頁面，請更新 UniCou。';
+
+  @override
+  String get updateNeededWebMessage => '目前的版本還不支援這個頁面，請重新整理。';
+
+  @override
+  String get updateNeededHint => '更新後仍看到這個畫面，表示連結可能有誤。';
+
+  @override
+  String get updateGoHome => '回首頁';
+
+  @override
+  String get updateRequiredMessage => '這個版本已停止支援，請更新 UniCou。';
+
+  @override
+  String get updateRequiredWebMessage => '這個版本已停止支援，請重新整理。';
+
+  @override
+  String get updateContinue => '先繼續使用';
+
+  @override
+  String get updateReady => '新版本已下載完成';
+
+  @override
+  String get updateRestart => '重新啟動';
+
+  @override
+  String get actKindNeedsUpdate => '這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。';
 
   @override
   String get examMakeupTag => '補考時段';
@@ -9483,6 +9667,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_review_errTooManyExams => '考試日期數量已達上限，請先刪除部分項目。';
 
   @override
+  String get err_qset_errTooMany => '題目集數量已達上限，請先刪除不需要的題目集。';
+
+  @override
+  String get err_qset_errStorageFull => '題目集的總容量已滿，請先刪除不需要的題目集或題目。';
+
+  @override
+  String get v_qset_validation_duplicateItem => '題目重複，請重新整理後再試';
+
+  @override
+  String get v_qset_validation_itemIds => '請選擇這份題目集裡的題目';
+
+  @override
+  String get v_qset_validation_items => '題目格式不正確';
+
+  @override
+  String get v_qset_validation_optionId => '選項資料不正確，請重新整理後再試';
+
+  @override
+  String get v_qset_validation_progress => '練習結果格式不正確';
+
+  @override
+  String get v_qset_validation_title => '名稱需為 1 到 100 個字';
+
+  @override
+  String get v_qset_validation_tooManyItems => '每份題目集最多 200 題';
+
+  @override
   String get v_review_validation_examTitle => '請輸入考試名稱（100 字以內）';
 
   @override
@@ -10975,6 +11186,269 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notifyPushEnabledHint => '關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。';
+
+  @override
+  String get autoUpdateStopped => '已停止自動更新。';
+
+  @override
+  String get courseTermsLoadFailed => '無法載入學期選項。';
+
+  @override
+  String get navQuestions => '題目';
+
+  @override
+  String get questionsReview => '錯題複習';
+
+  @override
+  String get questionsMine => '我的題目';
+
+  @override
+  String get qsetEmpty => '目前沒有題目集';
+
+  @override
+  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。';
+
+  @override
+  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。';
+
+  @override
+  String get qsetImport => '匯入題目';
+
+  @override
+  String get qsetNew => '新增空白題目集';
+
+  @override
+  String get qsetName => '題目集名稱';
+
+  @override
+  String get qsetNameRequired => '請輸入名稱';
+
+  @override
+  String get qsetRename => '重新命名題目集';
+
+  @override
+  String qsetMenu(String title) {
+    return '「$title」的更多操作';
+  }
+
+  @override
+  String qsetCount(int n) {
+    return '$n 題';
+  }
+
+  @override
+  String qsetUpdated(String date) {
+    return '更新於 $date';
+  }
+
+  @override
+  String get qsetDeleteTitle => '刪除題目集';
+
+  @override
+  String qsetDeleteMessage(String title) {
+    return '將刪除「$title」與練習結果，無法復原。已加入課程的題目不受影響。';
+  }
+
+  @override
+  String get qsetDeleted => '已刪除題目集';
+
+  @override
+  String qsetImportLimits(int max) {
+    return '每份題目集最多 $max 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。';
+  }
+
+  @override
+  String get qsetImportQtiHint => '也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。';
+
+  @override
+  String get qsetOpen => '開啟題目集';
+
+  @override
+  String get qsetEmptyItems => '此題目集沒有題目';
+
+  @override
+  String get qsetAddQuestion => '新增題目';
+
+  @override
+  String get qsetEditQuestion => '編輯題目';
+
+  @override
+  String qsetEditQuestionAt(int n) {
+    return '編輯第 $n 題';
+  }
+
+  @override
+  String get qsetDeleteQuestion => '刪除題目';
+
+  @override
+  String get qsetDeleteQuestionMessage => '將從題目集刪除此題與其練習結果，無法復原。';
+
+  @override
+  String qsetFull(int max) {
+    return '每份題目集最多 $max 題';
+  }
+
+  @override
+  String get qsetConflict => '此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。';
+
+  @override
+  String get qsetReload => '重新載入';
+
+  @override
+  String get qsetPractice => '練習';
+
+  @override
+  String qsetPracticeAll(int n) {
+    return '全部（$n）';
+  }
+
+  @override
+  String qsetPracticeWrong(int n) {
+    return '答錯的（$n）';
+  }
+
+  @override
+  String get qsetShuffle => '隨機順序';
+
+  @override
+  String get qsetStart => '開始練習';
+
+  @override
+  String get qsetLastRight => '上次答對';
+
+  @override
+  String get qsetLastWrong => '上次答錯';
+
+  @override
+  String get qsetNoKey => '無標準答案';
+
+  @override
+  String qsetAccepted(String answers) {
+    return '可接受的答案：$answers';
+  }
+
+  @override
+  String get qsetYourAnswer => '你的答案';
+
+  @override
+  String get qsetUnscored => '此題沒有標準答案，不計對錯。';
+
+  @override
+  String get qsetSelfAssess => '此題沒有標準答案，請自行判斷是否答對。';
+
+  @override
+  String get qsetIWasRight => '我答對了';
+
+  @override
+  String get qsetIWasWrong => '我答錯了';
+
+  @override
+  String get qsetSkip => '略過';
+
+  @override
+  String get qsetFinish => '完成練習';
+
+  @override
+  String get qsetEndPractice => '結束練習';
+
+  @override
+  String qsetProgress(int i, int n) {
+    return '第 $i 題，共 $n 題';
+  }
+
+  @override
+  String get qsetResultTitle => '練習完成';
+
+  @override
+  String qsetResult(int right, int scored) {
+    return '答對 $right 題，共 $scored 題計分';
+  }
+
+  @override
+  String get qsetResultNone => '此次沒有計分的題目';
+
+  @override
+  String get qsetSaving => '正在儲存練習結果';
+
+  @override
+  String get qsetSaved => '練習結果已儲存';
+
+  @override
+  String get qsetSaveFailed => '練習結果未能儲存';
+
+  @override
+  String get qsetPracticeWrongAgain => '再練答錯的題目';
+
+  @override
+  String get qsetBackToSet => '返回題目集';
+
+  @override
+  String get qsetCorrectAnswers => '可接受的答案';
+
+  @override
+  String get qsetCorrectAnswersHint => '一行一個答案，不分大小寫；留白則練習時自行判斷對錯。';
+
+  @override
+  String qsetCorrectOption(String letter) {
+    return '選項 $letter 為正確答案';
+  }
+
+  @override
+  String qsetRemoveOption(String letter) {
+    return '移除選項 $letter';
+  }
+
+  @override
+  String qsetTooManyAnswers(int max) {
+    return '最多 $max 個可接受的答案';
+  }
+
+  @override
+  String get qsetAddToCourse => '加入課程';
+
+  @override
+  String get qsetSelectQuestions => '選擇題目';
+
+  @override
+  String qsetSelected(int n) {
+    return '已選 $n 題';
+  }
+
+  @override
+  String get qsetSelectAll => '全選';
+
+  @override
+  String get qsetSelectNone => '取消全選';
+
+  @override
+  String get qsetCourse => '課程';
+
+  @override
+  String get qsetChapterNone => '不指定章節';
+
+  @override
+  String get qsetChapterLoadFailed => '無法載入章節，仍可加入但不指定章節。';
+
+  @override
+  String qsetAdd(int n) {
+    return '加入 $n 題';
+  }
+
+  @override
+  String qsetAdded(int n, String course) {
+    return '已將 $n 題加入「$course」';
+  }
+
+  @override
+  String qsetKeysDropped(int n) {
+    return '其中 $n 題問答題的可接受答案未帶入，只有考卷能設定問答題的答案。';
+  }
+
+  @override
+  String get qsetOpenBank => '前往課程題庫';
+
+  @override
+  String get qsetNoneMissed => '沒有答錯的題目';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

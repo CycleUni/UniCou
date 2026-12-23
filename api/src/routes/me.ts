@@ -2,7 +2,7 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
-import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { getAuth, requireAuth, requireRecentSignIn, signedInWith } from '../middleware/auth';
 import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
@@ -16,32 +16,35 @@ import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationState, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
-import { findUserById, loadMe, type UserRow } from '../services/accounts/users';
-import { listFriends } from '../services/friends/friends';
-import { homeSummary } from '../services/home/home';
-import { reviewCounts } from '../services/learning/review';
-import { nearestExam } from '../services/learning/studyPlan';
+import { findUserById, loadMe, meRead, type UserRow } from '../services/accounts/users';
+import { timetablePageRead } from '../services/friends/friends';
+import { homeRead, homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
-import { listPersonalEntries, putPersonalEntries } from '../services/timetable/personal';
+import { putPersonalEntries } from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
 import { requestMeta } from './helpers';
 import { homeTicket } from './live';
 import { examSessionJson } from '../services/seb/examScope';
 
 /** The account as GET /me answers it; an exam-only session (Safe Exam Browser sign-in) says which exam it is for. */
-const meOf = async (c: Context<AppEnv>, user: UserRow) => {
-  const me = await loadMe(c.env, user);
+const withExam = <T extends object>(c: Context<AppEnv>, me: T) => {
   const exam = getAuth(c).exam;
   return exam === null ? me : { ...me, exam_session: examSessionJson(exam) };
 };
+const meOf = async (c: Context<AppEnv>, user: UserRow) => withExam(c, await loadMe(c.env, user));
+
+// Reads that ride the sign-in check's statement (SDD §22.77).
+const signedInMe = signedInWith(meRead, { pendingTerms: true });
+const signedInHome = signedInWith(homeRead);
+const signedInTimetable = signedInWith(timetablePageRead);
 
 export const meRoutes = new Hono<AppEnv>()
   // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask.
-  .get('/', requireAuth({ pendingTerms: true }), async (c) => {
-    const user = await findUserById(c.env, getAuth(c).userId);
-    if (user === null) throw new AppError('common.errUnauthorized');
+  .get('/', signedInMe.guard, (c) => {
+    const me = signedInMe.of(c);
+    if (me === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await meOf(c, user));
+    return c.json(withExam(c, me));
   })
 
   // Opening the account page: pull the name, address, language and username as the account center holds them now (they
@@ -72,20 +75,16 @@ export const meRoutes = new Hono<AppEnv>()
   )
 
   // Home page summary (SDD §22.10). Fans out to CourseLive for `done`, hence a per-user limit on top of R.
-  .get('/home', requireAuth(), platformRateLimit('me-home', '120/min'), async (c) => {
+  .get('/home', signedInHome.guard, platformRateLimit('me-home', '120/min'), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     // The home socket ticket and the study card (what is due, the nearest exam) ride along, and the
     // summary itself carries has_unread: one request, not five. Private, no-store (above): the
     // personalized fields never enter a shared cache.
     const userId = getAuth(c).userId;
-    const [summary, live_ticket, review, exam] = await Promise.all([
-      homeSummary(c.env, userId),
-      homeTicket(c),
-      reviewCounts(c.env, userId),
-      // The auth re-read already loaded the locale; passing it keeps Home inside its statement budget.
-      nearestExam(c.env, userId, getAuth(c).locale),
-    ]);
-    return c.json({ ...summary, live_ticket, study: { review, exam } });
+    const own = signedInHome.of(c);
+    const { locale } = getAuth(c);
+    const [summary, live_ticket, exam] = await Promise.all([homeSummary(c.env, userId, locale, own), homeTicket(c), own.exam(locale)]);
+    return c.json({ ...summary, live_ticket, study: { review: own.review, exam } });
   })
 
   // Personal class-period table (SDD §22.10): returns the effective table {periods, source}.
@@ -100,13 +99,11 @@ export const meRoutes = new Hono<AppEnv>()
   })
 
   // Personal timetable (SDD §22.10): classes added by hand, next to the joined courses' meetings.
-  .get('/timetable', requireAuth(), async (c) => {
+  .get('/timetable', signedInTimetable.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const userId = getAuth(c).userId;
+    const { personal, friends } = signedInTimetable.of(c);
     // `?friends=1`: the timetable page also needs the friends row above it; one request, not two.
-    if (c.req.query('friends') !== '1') return c.json(await listPersonalEntries(c.env, userId));
-    const [personal, friends] = await Promise.all([listPersonalEntries(c.env, userId), listFriends(c.env, userId)]);
-    return c.json({ ...personal, friends });
+    return c.json(c.req.query('friends') === '1' ? { ...personal, friends } : personal);
   })
 
   .put('/timetable', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', putPersonalTimetableBody), async (c) => {

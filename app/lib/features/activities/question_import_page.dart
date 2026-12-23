@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -12,6 +13,8 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../questions/question_set_models.dart';
+import '../questions/question_sets_repository.dart';
 import 'activity_labels.dart';
 import 'quality_hints.dart';
 import 'question_import.dart';
@@ -26,9 +29,10 @@ const questionImportMaxRows = 200;
 /// package → server preview, every row checked with its reasons → import as draft or ready (a spreadsheet: all rows
 /// or none; QTI: what cannot be imported is skipped, as the preview says).
 /// Pops `true` when something was imported so the question bank reloads.
+/// Without a course (`/questions/import`) the file becomes one of the person's own question sets (SDD §22.74).
 class QuestionImportPage extends ConsumerStatefulWidget {
-  const QuestionImportPage({super.key, required this.courseId});
-  final String courseId;
+  const QuestionImportPage({super.key, this.courseId});
+  final String? courseId;
 
   @override
   ConsumerState<QuestionImportPage> createState() => _QuestionImportPageState();
@@ -43,8 +47,21 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   QuestionImportResult? _result;
   String _status = 'ready';
 
-  /// Idempotency-Key per status for the file picked (SDD §22.27): a new file starts afresh.
+  /// Idempotency-Key per status (or set name) for the file picked (SDD §22.27): a new file starts afresh.
   Map<String, String> _commitKeys = {};
+
+  /// Own set: its name (the file's, until changed) and, once imported, its id.
+  final _title = TextEditingController();
+  bool _titleMissing = false;
+  String? _setId;
+
+  bool get _own => widget.courseId == null;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
 
   QuestionImportRepository get _repo => ref.read(questionImportRepositoryProvider);
 
@@ -76,6 +93,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     if (file == null) return;
     final preview = await _repo.preview(widget.courseId, file);
     if (!mounted) return;
+    final name = file.name.replaceFirst(RegExp(r'\.[^.]*$'), '').trim();
+    _title.text = String.fromCharCodes(name.runes.take(questionSetTitleMax));
     setState(() {
       _file = file;
       _commitKeys = {};
@@ -87,10 +106,35 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   /// Whether the preview can be imported: a spreadsheet needs every row right, a QTI package at least one.
   bool _canImport(QuestionImportPreview p) => p.validCount > 0 && (p.errorCount == 0 || p.isQti);
 
-  Future<void> _commit() => _guard(() async {
+  Future<void> _commit() async {
+    if (!_own) return _commitToCourse();
+    final title = _title.text.trim();
+    setState(() => _titleMissing = title.isEmpty);
+    if (title.isEmpty) return;
+    await _guard(() async {
+      final list = ref.read(questionSetsProvider.exists) ? ref.read(questionSetsProvider.notifier) : null;
+      final r = await ref
+          .read(questionSetsRepositoryProvider)
+          .import(
+            _file!,
+            title: title,
+            idempotencyKey: _commitKeys[title] ??= const Uuid().v7(),
+            skipInvalid: _preview!.isQti && _preview!.errorCount > 0,
+          );
+      if (!mounted) return;
+      list?.put(r.set);
+      setState(() {
+        _setId = r.set.id;
+        _result = QuestionImportResult(created: r.set.itemCount, foldersCreated: 0, status: '', skipped: r.skipped);
+        _step = _Step.done;
+      });
+    });
+  }
+
+  Future<void> _commitToCourse() => _guard(() async {
     final key = _commitKeys[_status] ??= const Uuid().v7();
     final skip = _preview!.isQti && _preview!.errorCount > 0;
-    final result = await _repo.commit(widget.courseId, _file!, status: _status, idempotencyKey: key, skipInvalid: skip);
+    final result = await _repo.commit(widget.courseId!, _file!, status: _status, idempotencyKey: key, skipInvalid: skip);
     if (!mounted) return;
     setState(() {
       _result = result;
@@ -132,11 +176,11 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       children: [
         Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
         const SizedBox(height: 8),
-        Text(l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodyMedium),
+        Text(_own ? l10n.qsetImportLimits(questionSetMaxItems) : l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),
         Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),
-        Text(l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodyMedium),
+        Text(_own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -313,50 +357,70 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     // Errors first, then rows worth a second look, then the rest; each in file order.
     int rank(ImportedQuestion q) => q.isError ? 0 : (warned.contains(q.row) ? 1 : 2);
     final rows = [...p.rows]..sort((a, b) => rank(a) == rank(b) ? a.row - b.row : rank(a) - rank(b));
+    final summary = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_file != null) Text(_file!.name, style: theme.textTheme.titleMedium),
+          if (_own && _canImport(p)) ...[
+            const SizedBox(height: 12),
+            UTextField(
+              key: const ValueKey('qimp-set-title'),
+              controller: _title,
+              enabled: !_busy,
+              maxLength: questionSetTitleMax,
+              label: l10n.qsetName,
+              error: _titleMissing ? l10n.qsetNameRequired : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+              onChanged: (_) {
+                if (_titleMissing) setState(() => _titleMissing = false);
+              },
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            key: const ValueKey('qimp-summary'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              PaperTag(l10n.qimpTotal(p.total)),
+              PaperTag(l10n.qimpValid(p.validCount)),
+              PaperTag(l10n.qimpErrors(p.errorCount), variant: p.errorCount > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
+              if (warned.isNotEmpty) PaperTag(l10n.qimpWarned(warned.length), key: const ValueKey('qimp-warned')),
+            ],
+          ),
+          if (p.newFolders.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(l10n.qimpNewFolders(p.newFolders.join(l10n.qimpListSeparator)), key: const ValueKey('qimp-new-folders')),
+          ],
+          if (p.errorCount > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              p.isQti ? l10n.qimpSkipNote(p.errorCount) : l10n.qimpFixErrors,
+              key: const ValueKey('qimp-fix-errors'),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_file != null) Text(_file!.name, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Wrap(
-                key: const ValueKey('qimp-summary'),
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  PaperTag(l10n.qimpTotal(p.total)),
-                  PaperTag(l10n.qimpValid(p.validCount)),
-                  PaperTag(l10n.qimpErrors(p.errorCount), variant: p.errorCount > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
-                  if (warned.isNotEmpty) PaperTag(l10n.qimpWarned(warned.length), key: const ValueKey('qimp-warned')),
-                ],
-              ),
-              if (p.newFolders.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(l10n.qimpNewFolders(p.newFolders.join(l10n.qimpListSeparator)), key: const ValueKey('qimp-new-folders')),
-              ],
-              if (p.errorCount > 0) ...[
-                const SizedBox(height: 8),
-                Text(
-                  p.isQti ? l10n.qimpSkipNote(p.errorCount) : l10n.qimpFixErrors,
-                  key: const ValueKey('qimp-fix-errors'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ],
-            ],
-          ),
-        ),
         Expanded(
           child: ListView.builder(
             itemCount: rows.length + 1,
-            // The notice scrolls with the rows, so large text never pushes the list off a small screen.
+            // The summary scrolls with the rows, so large text never pushes the list off a small screen.
             itemBuilder: (context, i) => i == 0
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodyMedium),
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      summary,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodyMedium),
+                      ),
+                    ],
                   )
                 : _rowTile(l10n, rows[i - 1], p.isQti),
           ),
@@ -374,7 +438,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (_canImport(p))
+                  if (!_own && _canImport(p))
                     SizedBox(
                       width: 240,
                       child: USelect<String>(
@@ -416,7 +480,26 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       if (r.skipped > 0) Text(l10n.qimpDoneSkipped(r.skipped), key: const ValueKey('qimp-done-skipped'), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       Align(
-        child: UButton(key: const ValueKey('qimp-back'), onPressed: () => context.pop(true), label: Text(l10n.qimpBack)),
+        child: _own
+            ? Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UButton(
+                    key: const ValueKey('qimp-open-set'),
+                    onPressed: () => context.go(Routes.questionSet(_setId!)),
+                    label: Text(l10n.qsetOpen),
+                  ),
+                  if (ref.watch(staffCoursesProvider).isNotEmpty)
+                    UButton.secondary(
+                      key: const ValueKey('qimp-add-to-course'),
+                      onPressed: () => context.go(Routes.questionSet(_setId!, select: true)),
+                      label: Text(l10n.qsetAddToCourse),
+                    ),
+                ],
+              )
+            : UButton(key: const ValueKey('qimp-back'), onPressed: () => context.pop(true), label: Text(l10n.qimpBack)),
       ),
     ],
   );

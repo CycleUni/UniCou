@@ -25,8 +25,14 @@ describe('300 concurrent answers', () => {
         headers: { Authorization: `Bearer ${tokens[i] ?? ''}`, 'Idempotency-Key': keys[i] ?? '' },
         browser: false,
       });
-    const res = await Promise.all(students.map((_, i) => send(i)));
-    expect(res.filter((r) => r.status !== 200).length).toBe(0);
+    // Without Hyperdrive's queue, the local Postgres (100 connections) turns some away: 503, which the App sends again with the same key.
+    let left = students.map((_, i) => i);
+    for (let round = 0; left.length > 0 && round < 10; round++) {
+      const res = await Promise.all(left.map(async (i) => ({ i, status: (await send(i)).status })));
+      expect(res.filter((r) => r.status !== 200 && r.status !== 503)).toEqual([]);
+      left = res.filter((r) => r.status === 503).map((r) => r.i);
+    }
+    expect(left).toEqual([]);
     await Promise.all(students.map((_, i) => send(i))); // client retries with the same key
 
     const live = unwrap(await lc.stub.readActivity({ courseId: lc.cid, activityId: q.id, view: 'stats' }));

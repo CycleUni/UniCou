@@ -28,12 +28,15 @@ import '../question_types/numeric.dart';
 /// Scores may carry two decimals and never exceed the item's points; every grade is guarded by its
 /// `grade_rev`, so a grade someone else changed meanwhile is reported and reloaded instead of overwritten.
 class GradingPage extends ConsumerStatefulWidget {
-  const GradingPage({super.key, required this.courseId, required this.activityId, this.initialUserId});
+  const GradingPage({super.key, required this.courseId, required this.activityId, this.initialUserId, this.initialItemId});
   final String courseId;
   final String activityId;
 
   /// Opens straight on this student (from the statistics page).
   final String? initialUserId;
+
+  /// Opens straight on this question (`?item=`), when it is graded by hand.
+  final String? initialItemId;
 
   @override
   ConsumerState<GradingPage> createState() => _GradingPageState();
@@ -119,7 +122,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       setState(() {
         _activity = a;
         _students = students;
-        _itemId ??= _manualItems.isEmpty ? null : _manualItems.first.id;
+        _itemId ??= _manualItems.any((i) => i.id == widget.initialItemId)
+            ? widget.initialItemId
+            : (_manualItems.isEmpty ? null : _manualItems.first.id);
         _userId ??= _handedIn.isEmpty ? null : _handedIn.first.userId;
       });
       if (a.status == 'closed') await _loadRows();
@@ -288,7 +293,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          MediaImage(key: ValueKey('grade-image-${r.responseId}'), fileId: a.fileId!, url: a.fileUrl, height: 120),
+          MediaImage(key: ValueKey('grade-image-${r.responseId}'), fileId: a.fileId!, url: a.fileUrl, expired: a.fileExpired, height: 120),
           if (a.note != null && a.note!.isNotEmpty) Text(a.note!),
         ],
       );
@@ -301,8 +306,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     final l10n = AppLocalizations.of(context);
     final local = _parsed(r).error;
     final server = _serverErrors[r.responseId];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         SizedBox(
           width: 120,

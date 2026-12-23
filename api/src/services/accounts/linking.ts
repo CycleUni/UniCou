@@ -48,6 +48,7 @@ import {
 } from '../../db';
 import { scoreCorrectionChanges } from '../../db/regrade';
 import { assignmentRevealReplies } from '../../db/reveal';
+import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
@@ -237,6 +238,8 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(rosterImports).set({ createdBy: me }).where(eq(rosterImports.createdBy, other)),
     db.update(exportJobs).set({ requestedBy: me }).where(eq(exportJobs.requestedBy, other)),
     db.update(personalTimetableEntries).set({ userId: me }).where(eq(personalTimetableEntries.userId, other)),
+    // Own question sets with their results (§22.72); together they may pass the caps, which only stops additions.
+    db.update(questionSets).set({ ownerId: me }).where(eq(questionSets.ownerId, other)),
     // Review dates are derived from the answers, which move; the other account's progress and reminder hour go.
     db.delete(reviewStates).where(eq(reviewStates.userId, other)),
     db.delete(studyReminders).where(eq(studyReminders.userId, other)),

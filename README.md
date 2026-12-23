@@ -89,7 +89,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 - 校務整合：學校帳號登入採 OIDC／OAuth 2.0（授權碼＋PKCE）；選課名單可由管理員上傳 CSV 或每日呼叫學校 API 同步，自動建立課程並帶入教師、助教與學生，退選自動移出，同步與設定變更留稽核紀錄。
 - 投影模式：結果全螢幕投影，題組與考卷可逐題切換；開放式回答與圖片回答可投影瀏覽，問答可切換文字雲。
 - 學生資料不送第三方模型：平台不整合 LLM，智慧功能以規則與統計實現。
-- 管理後台以 Passkey 做第二道驗證；重要操作留稽核紀錄，簽到座標等資料到期自動清除。
+- 管理後台可要求兩步驟驗證（通行密鑰、Google、Apple 或學校帳號，不接受只用密碼）；重要操作留稽核紀錄，簽到座標等資料到期自動清除。
 
 ### 適用場景
 
@@ -101,7 +101,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 
 ## 架構（與 UniBooks 相同）
 
-整個站是**一個 Worker**（`unicou`）：App 與管理後台的建置檔放在 Worker 的 Static Assets（`build/site`，由 `scripts/build-site.sh` 產生），只有 `run_worker_first` 的 `/api/*` 會執行 Hono；其餘請求直接回靜態檔，不經 Worker、不計 Worker 請求費。App、管理後台與 API 同一個 origin，所以不需要 CORS。
+整個站是**一個 Worker**（`unicou`）：App、管理後台與說明中心的示範版（`/demo/`）的建置檔放在 Worker 的 Static Assets（`build/site`，由 `scripts/build-site.sh` 產生），只有 `run_worker_first` 的 `/api/*` 會執行 Hono；其餘請求直接回靜態檔，不經 Worker、不計 Worker 請求費。App、管理後台與 API 同一個 origin，所以不需要 CORS。
 
 | | UniBooks | UniCou |
 | --- | --- | --- |
@@ -179,7 +179,7 @@ Web 建置不用自己跑：`scripts/build-site.sh local|production`（`npm star
 
 ## CI 與部署
 
-`.github/workflows/ci.yml` 在每次 push `main` 與 PR 時只做檢查：`api`（lint、typecheck、format、測試、錯誤碼、actionlint）、`app`（format、analyze、測試、錯誤碼翻譯；macOS 跑 golden）、`admin`（astro check、build）、`bundle`（建置整站並 `wrangler deploy --dry-run`）。
+`.github/workflows/ci.yml` 在每次 push `main` 與 PR 時只做檢查：`api`（lint、typecheck、format、測試、錯誤碼、actionlint）、`app`（format、analyze、測試、錯誤碼翻譯；另一個 Ubuntu 工作比對 golden 圖）、`admin`（astro check、build）、`bundle`（建置整站並 `wrangler deploy --dry-run`）。
 
 部署有兩種方式：push `main` 時由 Cloudflare Workers Builds 自動建置並部署，或在本機執行（在 `api/`）：
 
@@ -198,6 +198,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | 本機 `npm run deploy`／`npm run migrate:remote` | `api/.dev.vars.neon` 的 `DATABASE_URL`（不進版控） |
 | 線上 Worker 讀寫資料 | Hyperdrive 設定（`api/wrangler.jsonc` 的 `UNICOU_DB`） |
 
+- Workers Builds 的指令是 `cd api && node scripts/migrate.mjs && npx wrangler deploy`。`migrate.mjs` 在 Workers Builds 裡只接受 `main`（看 `WORKERS_CI_BRANCH`），其他分支會在連資料庫前以錯誤結束，不遷移也不部署；所以 PR 上的「Workers Builds: unicou」若有開啟分支建置，會是預期中的紅燈，要消掉就到 Settings → Build → Branch control 關閉 Enable Preview Builds。
 - `DATABASE_URL` 用 Neon 的**直連**字串（主機名稱不含 `-pooler`），結尾的庫名是 `/unicou`。Neon 主控台預設複製到的是 `/neondb`，要自己改掉。
 - 填到別的資料庫時，部署 log 照樣顯示 `applied …` 而且部署成功，但正式資料庫沒有變動（2026-12 發生過，當時填成 `/neondb`）。`neondb` 已在 2026-12-22 刪除，再填成它會讓遷移連線失敗、部署中止；不要重建它。
 - 部署後確認：`curl -s https://unicou.app/api/v1/health` 要回 `{"status":"ok"}`。回 `degraded`（503）時用平台管理員身分呼叫，看 `missing_migrations`；也可以直接在 `unicou` 庫查 `SELECT name, applied_at FROM schema_migrations ORDER BY name`。

@@ -85,7 +85,7 @@ final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>(
 
 /// An uploaded image (question / option media, image answers), loaded through the authorised download path.
 class MediaImage extends ConsumerWidget {
-  const MediaImage({super.key, required this.fileId, this.url, this.height = 160, this.onTap, this.label});
+  const MediaImage({super.key, required this.fileId, this.url, this.height = 160, this.onTap, this.label, this.expired = false});
 
   final String fileId;
   final String? url;
@@ -97,8 +97,25 @@ class MediaImage extends ConsumerWidget {
   /// generic localised label, never with no label at all.
   final String? label;
 
+  /// A photo answer past its retention period (SDD §12.6): says so instead of asking the server for it.
+  final bool expired;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (expired) {
+      final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+      return Row(
+        key: ValueKey('media-expired-$fileId'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.imageOff, size: 20, color: muted),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(AppLocalizations.of(context).mediaExpired, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: muted)),
+          ),
+        ],
+      );
+    }
     ref.read(_mediaMemoryCacheProvider).registerUrlHint(fileId, url);
     final bytes = ref.watch(mediaBytesProvider(fileId));
     final scheme = Theme.of(context).colorScheme;

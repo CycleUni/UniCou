@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/l10n/locale.dart';
+import '../../core/network/api_client.dart' show noRetry;
 import '../../core/notifications/local_notifier.dart';
 import '../../core/push/push_service.dart';
 import '../../core/routing/router.dart';
@@ -252,7 +253,8 @@ final classReminderPlanProvider = FutureProvider<List<WeeklyNotification>>((ref)
       if (c.onTimetable(nowMs)) c,
   ];
   return planClassReminders(timetableEntries(onWeek, personal), settings.leadMinutes, lookupAppLocalizations(locale));
-});
+  // Made of other providers' reads: it follows them, and has nothing of its own to ask again.
+}, retry: noRetry);
 
 /// Only in-app pages a reminder may open.
 String? reminderRoute(String? r) {

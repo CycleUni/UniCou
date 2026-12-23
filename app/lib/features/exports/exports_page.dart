@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -15,6 +15,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/updates_stopped.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import 'export_layout_dialog.dart';
 import 'export_models.dart';
@@ -22,6 +23,19 @@ import 'exports_repository.dart';
 
 /// How often the history is re-read while a job is queued or running (SDD §15: the client polls).
 const exportPollInterval = Duration(seconds: 3);
+
+/// Waits between the reads while an export is being made: small ones are ready in seconds, big ones take minutes. After
+/// [exportMaxPolls] (about ten minutes) the page stops and shows a button.
+const exportPollDelays = [
+  exportPollInterval,
+  exportPollInterval,
+  Duration(seconds: 5),
+  Duration(seconds: 5),
+  Duration(seconds: 10),
+  Duration(seconds: 15),
+  Duration(seconds: 30),
+];
+const exportMaxPolls = 24;
 
 /// Days a finished export stays downloadable (POLICY.EXPORT_RETENTION_DAYS).
 const exportRetentionDays = 7;
@@ -69,8 +83,12 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   /// Serialises automatic downloads so two jobs finishing together do not open two save dialogs at once.
   Future<void> _autoChain = Future<void>.value();
-  Timer? _poll;
-  bool _pollInFlight = false;
+  late final _poll = PollLoop(
+    delays: exportPollDelays,
+    maxPolls: exportMaxPolls,
+    poll: _refreshStatuses,
+    onStopped: () => mounted ? setState(() {}) : null,
+  );
 
   @override
   void initState() {
@@ -81,7 +99,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll.stop();
     _history.dispose();
     super.dispose();
   }
@@ -90,35 +108,24 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   void _syncPolling() {
     if (_anyPending) {
-      _poll ??= Timer.periodic(exportPollInterval, (_) {
-        if (ref.read(activityMonitorProvider).active.value) _refreshStatuses();
-      });
+      _poll.start();
     } else {
-      _poll?.cancel();
-      _poll = null;
+      _poll.stop();
     }
   }
 
   /// No per-job endpoint: re-read the newest page and update the jobs it contains.
   Future<void> _refreshStatuses() async {
-    if (_pollInFlight) return;
-    _pollInFlight = true;
-    try {
-      final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
-      if (!mounted) return;
-      for (final j in page.items) {
-        ExportJob? old;
-        for (final x in _history.items) {
-          if (x.id == j.id) old = x;
-        }
-        if (old == null) continue;
-        _history.replaceWhere((x) => x.id == j.id, j);
-        if (old.isPending && !j.isPending && _autoEligible.contains(j.id)) _onJobFinished(j);
+    final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
+    if (!mounted) return;
+    for (final j in page.items) {
+      ExportJob? old;
+      for (final x in _history.items) {
+        if (x.id == j.id) old = x;
       }
-    } on Object {
-      // Transient: the next tick tries again.
-    } finally {
-      _pollInFlight = false;
+      if (old == null) continue;
+      _history.replaceWhere((x) => x.id == j.id, j);
+      if (old.isPending && !j.isPending && _autoEligible.contains(j.id)) _onJobFinished(j);
     }
   }
 
@@ -172,6 +179,8 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
       // replaceWhere notifies listeners (the list and the poller).
       _history.replaceWhere((j) => j.id == job.id, job);
       _autoEligible.add(job.id);
+      // A new job after the reads had stopped: they start over.
+      if (_poll.stopped && job.isPending) _poll.retry();
       if (job.isPending) {
         toast.showSuccess(l10n.exportCreated);
       } else {
@@ -235,94 +244,104 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
     final theme = Theme.of(context);
     return UPage(
       title: Text(l10n.exportTitle),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _Labeled(
-                  label: l10n.exportKind,
-                  child: USegmented<String>(
-                    key: const ValueKey('export-kind'),
-                    segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
-                    selected: _kind,
-                    onChanged: _creating ? null : _setKind,
-                  ),
-                ),
-                _Labeled(
-                  label: l10n.exportFormat,
-                  child: USegmented<String>(
-                    key: const ValueKey('export-format'),
-                    segments: [
-                      USegment(value: 'csv', label: l10n.exportFormatCsv),
-                      USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
-                    ],
-                    selected: _format,
-                    onChanged: _creating ? null : _setFormat,
-                  ),
-                ),
-                UButton(
-                  key: const ValueKey('export-create'),
-                  onPressed: _creating ? null : () => _create(),
-                  icon: AppIcons.download,
-                  label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
-                ),
-                if (layoutKinds.contains(_kind))
-                  UButton.secondary(
-                    key: const ValueKey('export-layout'),
-                    onPressed: _creating ? null : _createWithLayout,
-                    label: Text(l10n.layoutTitle),
-                  ),
-                UButton.secondary(
-                  key: const ValueKey('export-gradebook'),
-                  onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
-                  icon: AppIcons.fileUp,
-                  label: Text(l10n.gbTitle),
-                ),
-              ],
-            ),
-          ),
-          if (_error != null)
+      body: UHeadBody(
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ErrorBanner(error: _error),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-            child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
-          ),
-          Expanded(
-            child: ColoredBox(
-              color: context.appColors.paper,
-              child: PagedListView<ExportJob>(
-                controller: _history,
-                padding: EdgeInsets.zero,
-                // D22: the first export is created from the empty state, with the kind/format chosen above.
-                empty: EmptyView(
-                  key: const ValueKey('exports-empty'),
-                  icon: AppIcons.history,
-                  message: l10n.exportEmpty,
-                  action: UButton(
-                    key: const ValueKey('exports-empty-create'),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _Labeled(
+                    label: l10n.exportKind,
+                    child: USegmented<String>(
+                      key: const ValueKey('export-kind'),
+                      segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
+                      selected: _kind,
+                      onChanged: _creating ? null : _setKind,
+                    ),
+                  ),
+                  _Labeled(
+                    label: l10n.exportFormat,
+                    child: USegmented<String>(
+                      key: const ValueKey('export-format'),
+                      segments: [
+                        USegment(value: 'csv', label: l10n.exportFormatCsv),
+                        USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
+                      ],
+                      selected: _format,
+                      onChanged: _creating ? null : _setFormat,
+                    ),
+                  ),
+                  UButton(
+                    key: const ValueKey('export-create'),
                     onPressed: _creating ? null : () => _create(),
                     icon: AppIcons.download,
                     label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
                   ),
-                ),
-                itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
+                  if (layoutKinds.contains(_kind))
+                    UButton.secondary(
+                      key: const ValueKey('export-layout'),
+                      onPressed: _creating ? null : _createWithLayout,
+                      label: Text(l10n.layoutTitle),
+                    ),
+                  UButton.secondary(
+                    key: const ValueKey('export-gradebook'),
+                    onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
+                    icon: AppIcons.fileUp,
+                    label: Text(l10n.gbTitle),
+                  ),
+                ],
               ),
             ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _error),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+              child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
+            ),
+            if (_poll.stopped)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: UpdatesStopped(
+                  onRetry: () {
+                    _poll.retry();
+                    setState(() {});
+                  },
+                ),
+              ),
+          ],
+        ),
+        body: ColoredBox(
+          color: context.appColors.paper,
+          child: PagedListView<ExportJob>(
+            controller: _history,
+            padding: EdgeInsets.zero,
+            // D22: the first export is created from the empty state, with the kind/format chosen above.
+            empty: EmptyView(
+              key: const ValueKey('exports-empty'),
+              icon: AppIcons.history,
+              message: l10n.exportEmpty,
+              action: UButton(
+                key: const ValueKey('exports-empty-create'),
+                onPressed: _creating ? null : () => _create(),
+                icon: AppIcons.download,
+                label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
+              ),
+            ),
+            itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
           ),
-        ],
+        ),
       ),
     );
   }
