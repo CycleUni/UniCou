@@ -35,6 +35,7 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  *    per `score_change`. Never the score.
  *  - `feedback`: a teacher reminds a student to read an assignment's feedback (SDD §22.61), per `score_change`.
  *  - `hwfiles`: staff are told that an assignment's submitted files will be removed soon (SDD §12.6); the title only.
+ *  - `answerimages`: the same for the photo answers of an activity.
  *  - `study`: the daily study reminder (SDD §22.52) — account-level; `count` is the questions due, never a question.
  */
 export const DELIVER_EVENTS = [
@@ -47,6 +48,7 @@ export const DELIVER_EVENTS = [
   'regrade',
   'feedback',
   'hwfiles',
+  'answerimages',
   // Notification center (migration 0011): a must-deliver inbox notification (services/notify/inbox.ts). The item
   // carries the inbox row's id and deep link; the title/body snapshots are the notification's own.
   'inbox',
@@ -174,6 +176,7 @@ const PREF_OF_EVENT: Record<DeliverEvent, keyof NotifyPrefs | null> = {
   regrade: 'score_change',
   feedback: 'score_change',
   hwfiles: null,
+  answerimages: null,
   alert: null,
   care: null,
   // Inbox pushes are gated by user_notification_prefs.push_enabled instead (checked at enqueue and
@@ -199,6 +202,7 @@ export const EVENT_DELIVERY: Record<DeliverEvent, { ttl: number; urgent: boolean
   regrade: { ttl: 3 * DAY, urgent: false, level: 'active' },
   feedback: { ttl: 3 * DAY, urgent: false, level: 'active' },
   hwfiles: { ttl: 7 * DAY, urgent: false, level: 'passive' },
+  answerimages: { ttl: 7 * DAY, urgent: false, level: 'passive' },
   teacher_application: { ttl: 7 * DAY, urgent: false, level: 'active' },
   alert: { ttl: 1 * DAY, urgent: false, level: 'passive' },
   study: { ttl: 12 * HOUR, urgent: false, level: 'passive' },
@@ -234,6 +238,8 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
     case 'feedback':
     case 'hwfiles':
       return `/courses/${courseId}/assignments/${refId}`;
+    case 'answerimages':
+      return `/courses/${courseId}/activities/${refId}`;
     case 'makeup':
     case 'regrade':
       // A make-up or a correction is always an exam: straight to its own page.
@@ -255,6 +261,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
   feedback: { 'zh-TW': '作業回饋等你看：', en: 'Feedback to read: ' },
   hwfiles: { 'zh-TW': '繳交檔案即將到期：', en: 'Submitted files expire soon: ' },
+  answerimages: { 'zh-TW': '作答圖片即將到期：', en: 'Photo answers expire soon: ' },
   inbox: { 'zh-TW': '', en: '' },
 };
 
@@ -332,6 +339,7 @@ export function pushContent(m: DeliverItem): PushContent {
     regrade: 'activity_id',
     feedback: 'assignment_id',
     hwfiles: 'assignment_id',
+    answerimages: 'activity_id',
     teacher_application: 'application_id',
     inbox: 'notification_id',
   }[m.event];

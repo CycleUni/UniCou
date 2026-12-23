@@ -5,6 +5,7 @@ import errorCodesFile from '../../error-codes.json';
 import { app } from '../../src/app';
 import type { Env } from '../../src/env';
 import { PUBLIC_POLICY } from '../../src/lib/policy';
+import { REGION_IDS, selectableTerms, termCalendars } from '../../src/services/courses/terms';
 import { API, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
 
@@ -96,6 +97,12 @@ describe('GET /api/v1/health', () => {
 });
 
 describe('GET /api/v1/config', () => {
+  it('the kept term calendars are made again when a term ends, or for an earlier time', () => {
+    const fresh = (at: number) => REGION_IDS.map((id) => ({ id, ...selectableTerms(id, at) }));
+    const feb = Date.UTC(2027, 0, 31, 16); // 1 February 2027 in Taipei
+    for (const at of [feb - 1, feb, feb - 1, Date.UTC(2027, 8, 1)]) expect(termCalendars(at)).toEqual(fresh(at));
+  });
+
   it('serves public config with the policy subset and public cache headers', async () => {
     const res = await get('/config');
     expect(res.status).toBe(200);
@@ -104,6 +111,8 @@ describe('GET /api/v1/config', () => {
     expect(body).toMatchObject({ api_version: 'v1', web_auth_mode: 'cookie', min_app_version: '0.0.0' });
     expect(body.policy).toEqual(JSON.parse(JSON.stringify(PUBLIC_POLICY)));
     expect(typeof body.turnstile_site_key).toBe('string');
+    // SDD §22.75: every region's current and next term.
+    expect(body.terms).toEqual(REGION_IDS.map((id) => ({ id, ...selectableTerms(id, Date.now()) })));
   });
 
   it('never leaks secrets', async () => {

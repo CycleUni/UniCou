@@ -7,12 +7,11 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { BY_ACTIVITY, getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { sebExemptBody, sebSettingsBody, sebTemplateBody } from '../schemas/seb';
 import { clientKind, deviceLabel, uuid } from '../schemas/common';
-import { activityCourseId } from '../services/courses/membership';
 import {
   configFile,
   configFileByToken,
@@ -35,8 +34,7 @@ const userParam = z.object({ aid: uuid, uid: uuid });
 const eventsQuery = pageQuery.extend({ user: uuid.optional() });
 const tokenParam = z.object({ token: z.string().regex(/^[A-Za-z0-9._-]{20,400}$/) });
 
-const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
 const originOf = (c: Context<AppEnv>) => new URL(c.req.url).origin;
 
 function sebFile(c: Context<AppEnv>, bytes: Uint8Array, name: string): Response {

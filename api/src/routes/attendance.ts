@@ -20,7 +20,6 @@ import {
 import { params, uuid } from '../schemas/common';
 import { z } from 'zod';
 import {
-  getAttendance,
   checkIn,
   closeAttendance,
   createAttendance,
@@ -44,12 +43,7 @@ import type { Context } from 'hono';
 const atidParam = z.object({ atid: uuid });
 const atidUidParam = z.object({ atid: uuid, uid: uuid });
 const byAttendance = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, async (c) => {
-    const row = await getAttendance(c.env, c.req.param('atid') ?? '');
-    // Kept for the handler (check-in) so it does not read the session again.
-    if (row !== null) c.set('attendanceRow', row);
-    return row?.course_id ?? null;
-  });
+  requireCourseRole(roles, { resource: 'attendance', id: (c) => c.req.param('atid') });
 
 function actorOf(c: Context<AppEnv>): Actor {
   return { userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' };
@@ -208,7 +202,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
         actorOf(c),
         c.req.valid('json'),
         c.get('idemKey') ?? '',
-        c.get('attendanceRow'),
+        c.get('first')?.attendance ?? undefined,
         c.get('receivedAt'),
       );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');

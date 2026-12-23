@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/features/exports/exports_page.dart' show exportPollInterval;
+import 'package:unicou_app/core/network/retry_policy.dart';
+import 'package:unicou_app/features/exports/exports_page.dart' show exportMaxPolls, exportSafetyPoll;
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -37,12 +38,13 @@ const _large = Size(1280, 900);
 const _location = '/courses/c1/stats/exports';
 
 void main() {
-  testWidgets('create an xlsx grade summary, poll until done, download it', (tester) async {
+  testWidgets('create an xlsx grade summary, wait for the server hint until done, download it', (tester) async {
     var jobs = <Map<String, Object?>>[];
     Map<String, dynamic>? body;
     final file = [0x50, 0x4b, 0x03, 0x04];
     final api = await signedInApi({
       ...exportRoutes(() => jobs),
+      ...liveTicketRoutes(),
       'POST /courses/c1/exports': (o) async {
         body = bodyOf(o);
         jobs = [jobJson('e1', format: 'xlsx', status: 'queued')];
@@ -51,6 +53,7 @@ void main() {
       'GET /exports/e1/download': (o) async => FakeResponse(200, null, const {}, file),
     });
     await bootApp(tester, api, location: _location, size: _large);
+    await connectLive(tester, api);
     expect(find.byKey(const ValueKey('exports-empty')), findsOneWidget);
 
     await tester.tap(find.text('Excel（xlsx）'));
@@ -63,29 +66,53 @@ void main() {
     expect(find.byKey(const ValueKey('export-pending-e1')), findsOneWidget);
     expect(find.textContaining('排隊中'), findsOneWidget);
 
-    // Still queued, then running, then done.
+    // Nothing polls any more (the old 3 second timer is gone): no read until the server says the job is done.
+    final reads = api.calls('GET', '/courses/c1/exports').length;
     jobs = [jobJson('e1', format: 'xlsx', status: 'running')];
-    await tester.pump(exportPollInterval);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('產生中'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    expect(api.calls('GET', '/courses/c1/exports'), hasLength(reads));
+    expect(find.textContaining('排隊中'), findsOneWidget);
+
     jobs = [jobJson('e1', format: 'xlsx')];
-    await tester.pump(exportPollInterval);
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'exports', 'id': 'e1'});
     await tester.pumpAndSettle();
-    expect(find.textContaining('已完成'), findsOneWidget);
+    expect(api.calls('GET', '/courses/c1/exports'), hasLength(reads + 1));
+    expect(find.textContaining('已完成'), findsWidgets);
     expect(find.textContaining('31 列'), findsOneWidget);
     expect(find.textContaining('保留至'), findsOneWidget);
+    expect(find.text('匯出已完成，檔案已下載。'), findsOneWidget);
 
-    // Polling stops once nothing is pending.
-    final reads = api.calls('GET', '/courses/c1/exports').length;
-    await tester.pump(exportPollInterval * 3);
-    expect(api.calls('GET', '/courses/c1/exports'), hasLength(reads));
+    // Nothing is pending now: no safety timer either.
+    await tester.pump(exportSafetyPoll * 3);
+    expect(api.calls('GET', '/courses/c1/exports'), hasLength(reads + 1));
 
     await tester.tap(find.byKey(const ValueKey('download-e1')));
     await tester.pumpAndSettle();
-    expect(api.saved.single.name, '微積分_成績總表_20261122-1000.xlsx');
-    expect(api.saved.single.bytes, file);
-    expect(api.saved.single.mime, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(api.saved, hasLength(2));
+    expect(api.saved.last.name, '微積分_成績總表_20261122-1000.xlsx');
+    expect(api.saved.last.bytes, file);
+    expect(api.saved.last.mime, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     expect(find.text('已下載'), findsOneWidget);
+  });
+
+  testWidgets('an export that never finishes: the reads end, a button starts them again', (tester) async {
+    // Someone keeps using the page: idle for ten minutes, it would not read at all.
+    final allowed = autoRetryAllowed;
+    autoRetryAllowed = () => true;
+    addTearDown(() => autoRetryAllowed = allowed);
+    final api = await signedInApi(exportRoutes(() => [jobJson('e1', status: 'queued')]));
+    await bootApp(tester, api, location: _location, size: _large);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 30));
+    }
+    await tester.pumpAndSettle();
+    int reads() => api.calls('GET', '/courses/c1/exports').length;
+    expect(reads(), 1 + exportMaxPolls);
+    await tester.tap(find.byKey(const ValueKey('updates-retry')));
+    await tester.pumpAndSettle();
+    expect(reads(), 2 + exportMaxPolls);
+    expect(find.byKey(const ValueKey('updates-stopped')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('attendance CSV export sends that kind', (tester) async {

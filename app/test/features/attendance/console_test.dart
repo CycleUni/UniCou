@@ -201,10 +201,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('close-attendance')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(api.calls('POST', '/attendance/a1/close'), hasLength(1));
     api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1, 'reason': 'manual'});
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     // Non-blocking stop: back on the history with the sheet's settling row above it.
     expect(find.byKey(const ValueKey('settling-sheet-a1')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-sheet')), findsNothing);
@@ -252,7 +252,7 @@ void main() {
   testWidgets('while settling there is no record to override: the settling row stands in for the sheet', (tester) async {
     final api = await staffApi({}, [recordJson('u1')]);
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
-    await connectLive(tester, api, attendance: [liveSheet(phase: 'closing')]);
+    await connectLive(tester, api, attendance: [liveSheet(phase: 'closing')], settle: false);
     // Non-blocking settlement: the console is back on the history, so no override can be
     // attempted (and refused with attendance.errSettling) until the sheet lands there settled.
     expect(find.byKey(const ValueKey('settling-sheet-a1')), findsOneWidget);
@@ -325,7 +325,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('projected-code')), findsOneWidget);
     api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1});
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.byKey(const ValueKey('projected-code')), findsNothing);
     // Back on the console, where the stopped sheet is now its settling row (non-blocking stop).
     expect(find.byKey(const ValueKey('settling-sheet-a1')), findsOneWidget);
@@ -354,7 +354,7 @@ void main() {
     await connectLive(tester, api, attendance: [liveSheet(code: true)]);
     await tester.pumpAndSettle();
     api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1});
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.byKey(const ValueKey('projected-code')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -366,6 +366,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('show-code')));
     await tester.pumpAndSettle();
     expect(find.textContaining('更新失敗'), findsOneWidget);
+    // The first fetch failed: the page used to be stuck here. The badge's button asks again.
+    api.routes['GET /attendance/a1/code'] = (o) async => json(codeBatchJson('120034'));
+    await tester.tap(find.byKey(const ValueKey('projector-retry')));
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/attendance/a1/code'), hasLength(2));
+    expect(find.textContaining('更新失敗'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

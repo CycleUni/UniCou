@@ -147,7 +147,9 @@ async function syncCourse(
   }
   out.course_id = cid;
 
-  for (const r of rows.filter((x) => x.role !== 'student')) {
+  // Teachers first, so when the list has more staff than COURSE_STAFF_MAX it is TAs that are refused. A refused row is reported
+  // (courses.errStaffLimit) and everything else still syncs.
+  for (const r of [...teachers, ...rows.filter((x) => x.role === 'ta')]) {
     try {
       const user = await ensureStaffAccount(env, r.email, r.name ?? r.email, r.role === 'teacher' ? 'teacher' : 'ta');
       if (r.role === 'teacher') await addTeacher(env, cid, actorId, user.email, meta);
@@ -237,7 +239,7 @@ async function removeDropped(env: Env, cid: string, actorId: string, ids: string
       ...meta,
     }),
   ]);
-  await invalidateCourse(env, cid, ids);
+  await invalidateCourse(env, cid, ids, { groups: true, removed: ids });
   return ids.length;
 }
 

@@ -42,6 +42,7 @@ void main() {
       'GOOGLE_CLIENT_ID': '',
       'GOOGLE_IOS_CLIENT_ID': '',
       'APPLE_SERVICES_ID': '',
+      'APP_STORE_URL': '',
       'GA_MEASUREMENT_ID': '',
       'CLARITY_PROJECT_ID': '',
       'FCM_PROJECT_ID': '',

@@ -17,7 +17,9 @@ String actTypeLabel(AppLocalizations l, String? t) => switch (t) {
 
 /// Type line of a list row / console: the item type, or "set · N items"; quick and group marked.
 String actKindLabel(AppLocalizations l, Activity a) => [
-  if (a.isPeer)
+  if (a.isUnsupported)
+    l.actTypeUnknown
+  else if (a.isPeer)
     l.actKindPeer
   else if (a.isExam)
     l.examKindCount(a.itemCount ?? a.items.length)

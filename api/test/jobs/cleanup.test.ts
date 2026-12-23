@@ -5,7 +5,7 @@ import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
 import { PUSH_TOKEN_STALE } from '../../src/services/notify/push';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
-import { bearer, createCourse, createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 
 async function file(owner: string, cid: string, status: string, createdAt: number) {
   const id = crypto.randomUUID();
@@ -38,6 +38,26 @@ describe('cleanup cron: files', () => {
     expect(await env.UNICOU_R2_FILES.head(stale.key)).toBeNull();
     expect(await env.UNICOU_R2_FILES.head(orphan.key)).toBeNull();
     expect(await env.UNICOU_R2_FILES.head(kept.key)).not.toBeNull();
+  });
+});
+
+describe('cleanup cron: school roster syncs', () => {
+  it('drops the summaries (they name addresses) after ROSTER_SYNC_RETENTION, keeps recent ones (SDD §22.76)', async () => {
+    const school = await createSchool();
+    const t = Date.now();
+    for (const [id, at] of [
+      ['sync-old', t - POLICY.ROSTER_SYNC_RETENTION - 1000],
+      ['sync-new', t - 1000],
+    ] as const)
+      await d1
+        .prepare(
+          `INSERT INTO school_roster_syncs (id, school_id, source, term, status, summary_json, created_at) VALUES (?, ?, 'api', '1151', 'done', '{}', ?)`,
+        )
+        .bind(id, school, at)
+        .run();
+    expect((await cleanup(env)).rosterSyncs).toBe(1);
+    const { results } = await d1.prepare(`SELECT id FROM school_roster_syncs WHERE school_id = ?`).bind(school).all<{ id: string }>();
+    expect(results.map((r) => r.id)).toEqual(['sync-new']);
   });
 });
 

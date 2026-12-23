@@ -116,6 +116,31 @@ class ExamDraftStore {
     }
   }
 
+  /// Removes only [userId]'s drafts on this device (including legacy single-user keys owned by [userId]).
+  Future<void> clearForUser(String userId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final userPrefix = '$_prefix${userId}_';
+      for (final k in prefs.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
+        if (k.startsWith(userPrefix)) {
+          await prefs.remove(k);
+          continue;
+        }
+        final raw = prefs.getString(k);
+        if (raw == null) continue;
+        try {
+          final owner = ExamDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>).userId;
+          if (owner == userId || owner.isEmpty) await prefs.remove(k);
+        } on Object {
+          // Corrupt/legacy unowned entry cannot be read by another user; remove it.
+          await prefs.remove(k);
+        }
+      }
+    } on Object {
+      // Nothing to clear.
+    }
+  }
+
   /// Every draft on this device: signing out must not leave a student's answers behind for the next person.
   Future<void> clearAll() async {
     try {

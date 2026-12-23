@@ -20,6 +20,7 @@ import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -27,76 +28,12 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { liveStub, unwrap } from '../live/liveClient';
+import { changedTargets, liveStub, notifyContent, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { bumpStatsRev } from '../roster/members';
+import { attendanceStmt, toRow, type AttendanceRow } from './row';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 const SETTLING = ['closing', 'flushing', 'flush_failed'];
-
-export interface AttendanceRow {
-  id: string;
-  course_id: string;
-  class_session_id: string | null;
-  title: string;
-  mode: 'manual' | 'quick' | 'gps';
-  status: 'scheduled' | 'open' | 'closing' | 'flushing' | 'flush_failed' | 'closed' | 'cancelled';
-  on_time_min: number;
-  late_min: number;
-  record_late: number;
-  code_required: number;
-  center_lat: number | null;
-  center_lng: number | null;
-  center_accuracy_m: number | null;
-  radius_m: number;
-  scheduled_open_at: number | null;
-  opened_at: number | null;
-  closes_at: number | null;
-  closed_at: number | null;
-  close_reason: string | null;
-  status_changed_at: number;
-  flushed_at: number | null;
-  record_count: number;
-  schedule_id: string | null;
-  coords_purged_at: number | null;
-  show_on_home: number;
-  rev: number;
-  created_by: string;
-  created_at: number;
-}
-
-/** A drizzle attendance_sessions row in the original snake_case, 0/1 shape. */
-function toRow(r: typeof attendanceSessions.$inferSelect): AttendanceRow {
-  return {
-    id: r.id,
-    course_id: r.courseId,
-    class_session_id: r.classSessionId,
-    title: r.title,
-    mode: r.mode,
-    status: r.status,
-    on_time_min: r.onTimeMin,
-    late_min: r.lateMin,
-    record_late: r.recordLate ? 1 : 0,
-    code_required: r.codeRequired ? 1 : 0,
-    center_lat: r.centerLat,
-    center_lng: r.centerLng,
-    center_accuracy_m: r.centerAccuracyM,
-    radius_m: r.radiusM,
-    scheduled_open_at: r.scheduledOpenAt,
-    opened_at: r.openedAt,
-    closes_at: r.closesAt,
-    closed_at: r.closedAt,
-    close_reason: r.closeReason,
-    status_changed_at: r.statusChangedAt,
-    flushed_at: r.flushedAt,
-    record_count: r.recordCount,
-    schedule_id: r.scheduleId,
-    coords_purged_at: r.coordsPurgedAt,
-    show_on_home: r.showOnHome ? 1 : 0,
-    rev: r.rev,
-    created_by: r.createdBy,
-    created_at: r.createdAt,
-  };
-}
 
 const activeStudents = (courseId: string) =>
   and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
@@ -173,16 +110,8 @@ export function openSheets(db: Database, courseIds: readonly string[], staffCour
 }
 
 export async function getAttendance(env: Env, id: string): Promise<AttendanceRow | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select()
-    .from(attendanceSessions)
-    .where(and(eq(attendanceSessions.id, id), isNull(attendanceSessions.deletedAt)))
-    .limit(1);
+  const [r] = await attendanceStmt(createDb(env.UNICOU_DB), id);
   return r ? toRow(r) : null;
-}
-
-export async function attendanceCourseId(env: Env, id: string): Promise<string | null> {
-  return (await getAttendance(env, id))?.course_id ?? null;
 }
 
 async function mustGet(env: Env, id: string): Promise<AttendanceRow> {
@@ -289,7 +218,7 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
     flushedAt: manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
     showOnHome: input.show_on_home,
     createdBy: actorId,
-    createdAt: t,
+    createdAt: capped('attendance_sessions', t, courseId),
   });
   // Whole class starts as absent, rev 0 (SDD §10.3.8).
   const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));
@@ -297,7 +226,13 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
     ? await runBatch(db, [sheet.returning(), records, bumpStatsRev(db, courseId), audit])
     : await runBatch(db, [sheet.returning(), records, audit]);
   const row = inserted[0] ? toRow(inserted[0]) : await mustGet(env, id);
-  if (openNow) return openAttendance(env, id, { center: input.center, radius_m: input.radius_m }, { row, fresh: true, ...pre });
+  if (openNow) {
+    const opened = await openAttendance(env, id, { center: input.center, radius_m: input.radius_m }, { row, fresh: true, ...pre });
+    await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both', id });
+    return opened;
+  }
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both', id });
+  if (manual) await notifyCourseChanged(env, courseId, { scope: 'stats', audience: 'staff' });
   return toAttendanceJson(row);
 }
 
@@ -467,6 +402,7 @@ export async function updateAttendance(
     if (settings && cur.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
+  await notifyCourseChanged(env, updated.course_id, { scope: 'attendance', audience: 'both', id, rev: updated.rev });
   return toAttendanceJson(updated);
 }
 
@@ -506,6 +442,7 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
         .where(and(eq(s.id, id), eq(s.status, 'scheduled'))),
       audit,
     ]);
+    await notifyCourseChanged(env, row.course_id, { scope: 'attendance', audience: 'both', id });
     return;
   }
   const softDelete = db
@@ -514,6 +451,8 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
     .where(and(eq(s.id, id), isNull(s.deletedAt)));
   if (row.status === 'closed') await runBatch(db, [softDelete, bumpStatsRev(db, row.course_id), audit]);
   else await runBatch(db, [softDelete, audit]);
+  await notifyCourseChanged(env, row.course_id, { scope: 'attendance', audience: 'both', id });
+  if (row.status === 'closed') await notifyCourseChanged(env, row.course_id, { scope: 'stats', audience: 'staff' });
 }
 
 export async function listAttendance(
@@ -678,6 +617,18 @@ export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | u
   };
 }
 
+/**
+ * A staff override of one record: the other staff (records page, summary) and that student (my attendance) re-read once. Two
+ * targets, one RPC; students never hear about each other's records.
+ */
+async function recordChanged(env: Env, courseId: string, attendanceId: string, userId: string, stats = false): Promise<void> {
+  await notifyContent(env, courseId, 'course.changed', [
+    ...(stats ? changedTargets(courseId, { scope: 'stats', audience: 'staff' }) : []),
+    ...changedTargets(courseId, { scope: 'attendance', audience: 'staff', id: attendanceId }),
+    ...changedTargets(courseId, { scope: 'attendance', audience: `user:${userId}`, id: attendanceId }),
+  ]);
+}
+
 export async function patchRecord(
   env: Env,
   id: string,
@@ -707,6 +658,7 @@ export async function patchRecord(
         actor,
       }),
     );
+    await recordChanged(env, row.course_id, id, userId);
     return { ...rec, source_of_truth: 'live' as const };
   }
   // closed: write D1 directly and bump stats_rev (SDD §10.3.8).
@@ -766,6 +718,7 @@ export async function patchRecord(
       ...meta,
     }),
   ]);
+  await recordChanged(env, row.course_id, id, userId, true);
   return { ...updated, source_of_truth: 'd1' as const };
 }
 

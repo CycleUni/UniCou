@@ -48,7 +48,7 @@ void main() {
       settle: false,
       extra: [
         mediaBytesProvider.overrideWith((ref, k) async {
-          requested.add(k.fileId);
+          requested.add(k);
           return big;
         }),
       ],

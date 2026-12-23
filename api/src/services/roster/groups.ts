@@ -16,6 +16,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { notifyGroupsChanged } from '../live/liveClient';
 import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
 import type { ImportGroup, PreviewRow } from './roster';
@@ -304,6 +305,7 @@ export async function createGroup(
       ...meta,
     }),
   ]);
+  await notifyGroupsChanged(env, cid);
   return getGroup(env, id, await actorLocale(env, actorId));
 }
 
@@ -329,6 +331,7 @@ export async function updateGroup(
       .where(and(eq(groups.id, gid), isNull(groups.deletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'group.update', targetType: 'group', targetId: gid, ...meta }),
   ]);
+  await notifyGroupsChanged(env, cid);
   return getGroup(env, gid, await actorLocale(env, actorId));
 }
 
@@ -351,6 +354,7 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
       ...meta,
     }),
   ]);
+  await notifyGroupsChanged(env, cid);
   return getGroup(env, gid, await actorLocale(env, actorId));
 }
 
@@ -366,6 +370,7 @@ export async function deleteGroup(env: Env, gid: string, actorId: string, meta: 
       .where(and(eq(groups.id, gid), isNull(groups.deletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'group.delete', targetType: 'group', targetId: gid, ...meta }),
   ]);
+  await notifyGroupsChanged(env, cid);
 }
 
 function disband(db: Database, cid: string, t: number) {
@@ -384,6 +389,7 @@ export async function disbandAll(env: Env, cid: string, actorId: string, meta: R
     ...disband(db, cid, now()),
     auditInsert(db, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
   ]);
+  await notifyGroupsChanged(env, cid);
 }
 
 // ── automatic grouping (T-ROS-09) ───────────────────────
@@ -456,6 +462,7 @@ export async function autoGroups(
       ...meta,
     }),
   ]);
+  await notifyGroupsChanged(env, cid);
   return listGroups(env, cid, { userId: actorId, staff: true });
 }
 

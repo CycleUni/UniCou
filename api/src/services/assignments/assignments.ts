@@ -24,6 +24,7 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
@@ -192,15 +193,6 @@ async function mustGet(env: Env, id: string): Promise<AssignmentRow> {
   return a;
 }
 
-export async function assignmentCourseId(env: Env, id: string): Promise<string | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ course_id: assignments.courseId })
-    .from(assignments)
-    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
-    .limit(1);
-  return r?.course_id ?? null;
-}
-
 /** Brief attachments must be committed `assignment_brief` files of the same course. */
 async function attachmentStmts(db: Database, courseId: string, assignmentId: string, fileIds: string[] | undefined): Promise<Statement[]> {
   if (fileIds === undefined) return [];
@@ -257,7 +249,7 @@ export async function createAssignment(
       status: input.status,
       maxScore: input.max_score ?? null,
       createdBy: actorId,
-      createdAt: t,
+      createdAt: capped('assignments', t, courseId),
       updatedAt: t,
     }),
     ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),

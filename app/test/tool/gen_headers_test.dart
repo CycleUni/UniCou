@@ -27,10 +27,16 @@ void main() {
     expect(c, contains('frame-src https://challenges.cloudflare.com https://appleid.apple.com'));
   });
 
+  test('ACCOUNT_CENTER_URL lets the browser ask CycleUni who is signed in (FedCM)', () {
+    expect(csp(const {'ACCOUNT_CENTER_URL': 'https://cycleuni.com/account/'}), contains("connect-src 'self' blob: https://cycleuni.com;"));
+    expect(csp(const {}), isNot(contains('cycleuni')));
+  });
+
   test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {
     expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
     expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));
     expect(csp(const {'ENV': 'production'}), contains('frame-src https://challenges.cloudflare.com;'));
+    expect(csp(const {'ABOUT_BASE': 'not a url'}), contains('frame-src https://challenges.cloudflare.com;'));
   });
 
   test('FCM_WEB_VAPID_KEY allows only Firebase\'s two token endpoints; the SDK itself is self-hosted', () {
@@ -50,13 +56,41 @@ void main() {
 
   test('entry points revalidate and the unhashed asset trees cache for a week, never immutable', () {
     final h = headersFor(const {});
-    for (final p in ['/', '/index.html', '/sw.js', '/flutter_bootstrap.js', '/version.json']) {
+    for (final p in [
+      '/',
+      '/index.html',
+      '/sw.js',
+      '/flutter.js',
+      '/flutter_bootstrap.js',
+      '/main.dart.js',
+      '/main.dart.wasm',
+      '/main.dart.mjs',
+      '/version.json',
+      '/assets/AssetManifest.json',
+      '/assets/AssetManifest.bin',
+      '/assets/AssetManifest.bin.json',
+      '/assets/FontManifest.json',
+      '/assets/DeferredFontManifest.json',
+    ]) {
       expect(h, contains('$p\n  Cache-Control: no-cache'), reason: p);
     }
-    for (final p in ['/canvaskit/*', '/assets/*', '/icons/*', '/pdfjs/*']) {
+    for (final p in ['/canvaskit/*', '/assets/*', '/icons/*', '/pdfjs/*', '/zxing/*']) {
       expect(h, contains('$p\n  Cache-Control: public, max-age=604800, stale-while-revalidate=86400'), reason: p);
     }
     // File names carry no content hash, so immutable (or a year-long max-age) would pin stale content.
+    expect(h, isNot(contains('immutable')));
+  });
+
+  test('the demo loads its own folder only, is not indexed, and keeps nothing for a year', () {
+    final h = demoHeadersFor(['https://unicou.app']);
+    final policy = h.split('\n').singleWhere((l) => l.startsWith('  Content-Security-Policy:'));
+    final sources = RegExp(r'https?://[^\s;]+|wss?:[^\s;]*').allMatches(policy).map((m) => m[0]).toSet();
+    expect(sources, {'https://unicou.app/demo/'});
+    for (final d in policy.split(':').skip(1).join(':').split(';')) {
+      if (d.contains("'self'")) expect(d.trim(), anyOf(startsWith('base-uri'), startsWith('frame-ancestors')));
+    }
+    expect(h, contains('X-Robots-Tag: noindex'));
+    expect(h, contains('/demo/main.dart.wasm\n  Cache-Control: no-cache'));
     expect(h, isNot(contains('immutable')));
   });
 }

@@ -45,6 +45,8 @@ export interface UniAuthSessionCheck {
   tokenVersion: number;
   consentsOutdated: boolean;
   user?: UniAuthUser;
+  /** Only with 'deleted', and absent when UniAuth is not certain: deleted by the person, or merged into another account. */
+  deletion?: 'account' | 'merged';
 }
 
 export interface UniAuthExchange {
@@ -82,7 +84,18 @@ export interface UniAuthRpc {
     credential: string;
     nonce?: string | undefined;
     name?: string | undefined;
+    givenName?: string | undefined;
+    familyName?: string | undefined;
     clientIp?: string | undefined;
+  }): Promise<UniAuthResult<UniAuthExchange>>;
+  /** `origin` as the ceremony will report it; absent = cycleuni.com's own (what iOS reports for an app). */
+  passkeyLoginOptions(input: {
+    origin?: string | undefined;
+  }): Promise<UniAuthResult<{ challengeId: string; options: Record<string, unknown> }>>;
+  signInWithPasskey(input: {
+    challengeId: string;
+    response: unknown;
+    origin?: string | undefined;
   }): Promise<UniAuthResult<UniAuthExchange>>;
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;

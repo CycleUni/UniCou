@@ -208,7 +208,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the paper goes to the server as a draft every 12 s while it changes, best effort and in order', (tester) async {
+  testWidgets('the paper goes to the server as a draft every 24 s while it changes, best effort and in order', (tester) async {
     final bodies = <Map<String, dynamic>>[];
     final api = await studentApi({
       'PUT /activities/q1/draft': (o) async {
@@ -219,7 +219,7 @@ void main() {
     });
     await openLive(tester, api, [liveExam()]);
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '先寫這些');
-    await tester.pump(const Duration(seconds: 13));
+    await tester.pump(const Duration(seconds: 25));
     expect(bodies, hasLength(1));
     expect(bodies.single['answers'], [
       {
@@ -228,13 +228,35 @@ void main() {
       },
     ]);
     // Failed: tried again at the next interval with a newer seq; the page never showed an error.
-    await tester.pump(const Duration(seconds: 12));
+    await tester.pump(const Duration(seconds: 24));
     expect(bodies, hasLength(2));
     expect(bodies[1]['seq'] as int, greaterThan(bodies[0]['seq'] as int));
     expect(tester.widget<ErrorBanner>(find.byType(ErrorBanner)).error, isNull);
     // Nothing changed since: nothing more is sent.
-    await tester.pump(const Duration(seconds: 36));
+    await tester.pump(const Duration(seconds: 48));
     expect(bodies, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('after the hand-in no draft goes out, and a refused one is not sent again', (tester) async {
+    final api = await studentApi({
+      'POST /activities/q1/submission': (o) async => json(receipt()),
+      'PUT /activities/q1/draft': (o) async => FakeResponse.error(409, 'live.errClosed'),
+    });
+    await openLive(tester, api, [liveExam()]);
+    int sent() => api.calls('PUT', '/activities/q1/draft').length;
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為');
+    await tester.pump(const Duration(seconds: 100));
+    expect(sent(), 1);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為 1+1=2');
+    await tapKey(tester, 'exam-submit');
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
+    final before = sent();
+    await tester.pump(const Duration(seconds: 100));
+    expect(sent(), before);
     await tester.pumpWidget(const SizedBox());
   });
 

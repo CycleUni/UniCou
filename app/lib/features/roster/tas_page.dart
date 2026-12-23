@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -70,6 +71,16 @@ class TasPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final staff = ref.watch(staffProvider(courseId));
+    // Another teacher added or removed someone (SDD 9.4.4).
+    listenCourseChanged(
+      ref,
+      courseId,
+      'roster',
+      () => ref
+        ..invalidate(staffProvider(courseId))
+        ..invalidate(tasProvider(courseId)),
+      active: () => ref.context.mounted,
+    );
     final course = ref.watch(courseProvider(courseId)).value;
     final me = ref.watch(authStateProvider);
     final myId = me is SignedIn ? me.userId : '';
@@ -106,8 +117,9 @@ class TasPage extends ConsumerWidget {
                       leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
                       title: Text(m.displayName),
                       subtitle: Text(m.email),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      trailing: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           PaperTag(
                             switch (m.level) {

@@ -44,6 +44,7 @@ import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/item_types.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
 import '../question_types/ordering_answer.dart';
@@ -118,41 +119,48 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     current ??= others.containsKey(_last) || kept ? _last : (others.isEmpty ? null : others.keys.first);
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LiveBanner(courseId: widget.courseId, state: live),
-        if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
-        OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        TodayExams(courseId: widget.courseId),
-        Expanded(
-          child: current == null
-              ? (!live.synced
-                    ? const ULoading()
-                    : exams.isEmpty
-                    ? EmptyView(
-                        key: const ValueKey('no-open-activity'),
-                        icon: AppIcons.fileQuestionMark,
-                        kind: EmptyKind.ended,
-                        message: l10n.liveNoneOpen,
-                        hint: l10n.emptyStudentActHint,
-                      )
-                    : const SizedBox.shrink())
-              : _peer.contains(current)
-              ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
-              : live.activities[current]?.sebLocked ?? false
-              // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
-              ? SebGate(
-                  key: ValueKey('seb-$current'),
-                  activityId: current,
-                  child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-                )
-              : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-        ),
-        StudentPulseCard(courseId: widget.courseId),
-        StudentQaBar(courseId: widget.courseId),
-        StudentFeedbackBar(courseId: widget.courseId),
-      ],
+    return UHeadBody(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LiveBanner(courseId: widget.courseId, state: live),
+          if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+          OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+          TodayExams(courseId: widget.courseId),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: current == null
+                ? (!live.synced
+                      ? const ULoading()
+                      : exams.isEmpty
+                      ? EmptyView(
+                          key: const ValueKey('no-open-activity'),
+                          icon: AppIcons.fileQuestionMark,
+                          kind: EmptyKind.ended,
+                          message: l10n.liveNoneOpen,
+                          hint: l10n.emptyStudentActHint,
+                        )
+                      : const SizedBox.shrink())
+                : _peer.contains(current)
+                ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+                : live.activities[current]?.sebLocked ?? false
+                // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
+                ? SebGate(
+                    key: ValueKey('seb-$current'),
+                    activityId: current,
+                    child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                  )
+                : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+          ),
+          StudentPulseCard(courseId: widget.courseId),
+          StudentQaBar(courseId: widget.courseId),
+          StudentFeedbackBar(courseId: widget.courseId),
+        ],
+      ),
     );
   }
 }
@@ -827,7 +835,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           else if (mine?.answer.fileId != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: MediaImage(key: ValueKey(_k(index, 'my-image')), fileId: mine!.answer.fileId!, url: mine.answer.fileUrl),
+              child: MediaImage(
+                key: ValueKey(_k(index, 'my-image')),
+                fileId: mine!.answer.fileId!,
+                url: mine.answer.fileUrl,
+                expired: mine.answer.fileExpired,
+              ),
             ),
           const SizedBox(height: 8),
           if (canEdit)
@@ -888,6 +901,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
     if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
+    final kind = live?.kind ?? rest?.kind;
+    if (kind != null && !knownActivityKinds.contains(kind)) {
+      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
+    }
     if (live == null && rest == null) {
       return _restFailed
           ? EmptyView(
@@ -1308,12 +1325,15 @@ class _CheckInPrompt extends StatelessWidget {
             children: [
               Icon(AppIcons.userCheck, color: c.brick),
               const SizedBox(width: 12),
-              Expanded(child: Text(l10n.liveCheckInPrompt)),
-              const SizedBox(width: 8),
-              UButton(
-                key: const ValueKey('go-check-in'),
-                onPressed: () => context.go('/courses/$courseId/attendance'),
-                label: Text(l10n.liveGoCheckIn),
+              Expanded(
+                child: UTextAction(
+                  text: Text(l10n.liveCheckInPrompt),
+                  action: UButton(
+                    key: const ValueKey('go-check-in'),
+                    onPressed: () => context.go('/courses/$courseId/attendance'),
+                    label: Text(l10n.liveGoCheckIn),
+                  ),
+                ),
               ),
             ],
           ),

@@ -6,7 +6,8 @@
  * The time-driven jobs (DUE_JOBS: live sweeper, scheduled attendance, scheduled play) have no cron: the JobAlarm DO's
  * alarm runs them when something is due (durable-objects/JobAlarm.ts). Every cron run wakes the database, so only what has
  * to happen at a given hour stays hourly: the study reminders at the hour each student chose, the paged roster syncs, and the
- * reconcile of that alarm (cheap once the database is awake). Housekeeping runs once a day.
+ * reconcile of that alarm (cheap once the database is awake). An hour in which none of them can have work is skipped before
+ * the database is touched (jobs/hourly.ts). Housekeeping runs once a day.
  */
 import type { Env } from '../env';
 import { jobAlarmStub, quietEnv } from '../lib/jobAlarm';
@@ -15,7 +16,7 @@ import { POLICY } from '../lib/policy';
 import { MINUTE, now } from '../lib/time';
 import { cleanupUntilDone } from './cleanup';
 import { consistencyCheck } from './consistency';
-import { archiveEndedTerms, archiveEndedTermsWithDueWork } from '../services/courses/lifecycle';
+import { archiveEndedTerms, archiveEndedTermsWithDueWork, archiveInactiveCourses } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { assignmentDueReminders, notificationCleanup } from './notifications';
 import { liveSweeper } from './liveSweeper';
@@ -57,6 +58,8 @@ export const CRON_JOBS: Record<string, Job[]> = {
     { name: 'consistency', run: consistencyCheck, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // The archive of courses whose term has ended (SDD §22.62).
     { name: 'term-archive', run: (env) => archiveEndedTerms(env, now()), ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
+    // And of courses with no end that nobody has used for a year (SDD §22.71).
+    { name: 'inactive-archive', run: (env) => archiveInactiveCourses(env, now()), ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // Retention windows are days long, so once a day is enough; it keeps going while a step reports a backlog.
     { name: 'cleanup', run: cleanupUntilDone, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // Notification center: inbox rows older than 180 days.

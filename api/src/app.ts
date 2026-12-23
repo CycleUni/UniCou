@@ -23,6 +23,7 @@ import { reasonRoutes } from './routes/reasons';
 import { peerRoutes } from './routes/peer';
 import { activityLearningRoutes, courseLearningRoutes, decisionRoutes } from './routes/learning';
 import { courseReviewRoutes, meReviewRoutes } from './routes/review';
+import { questionSetRoutes } from './routes/questionSets';
 import { classReportRoutes } from './routes/classReport';
 import { examActivityRoutes, responseRoutes } from './routes/exams';
 import { sebActivityRoutes, sebConfigRoutes } from './routes/seb';
@@ -60,7 +61,7 @@ import { taRoutes } from './routes/tas';
 import { meRoutes } from './routes/me';
 import { groupRoutes, memberRoutes, rosterImportRoutes } from './routes/members';
 import { systemRoutes } from './routes/system';
-import { JOB_WAKE_ROUTES, jobsWake } from './middleware/jobsWake';
+import { HOURLY_WORK_ROUTES, hourlyWork, JOB_WAKE_ROUTES, jobsWake } from './middleware/jobsWake';
 
 export const API_PREFIX = '/api/v1';
 
@@ -95,6 +96,7 @@ export function createApp(): Hono<AppEnv> {
   api.use('/activities/*', sebGate());
   // The time-driven jobs sleep until something is due: these writes tell them (middleware/jobsWake.ts).
   for (const [method, path] of JOB_WAKE_ROUTES) api.on(method, path, jobsWake());
+  for (const [method, path] of HOURLY_WORK_ROUTES) api.on(method, path, hourlyWork());
   api.route('/', systemRoutes);
   api.route('/auth', authRoutes);
   api.route('/auth/sso', schoolSsoRoutes);
@@ -154,6 +156,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/activities', reasonRoutes);
   api.route('/courses', courseLearningRoutes);
   api.route('/me', meReviewRoutes);
+  api.route('/me/question-sets', questionSetRoutes);
   api.route('/courses', courseReviewRoutes);
   api.route('/courses', classReportRoutes);
   // M5-B06: scored exams (grading, exam statistics).

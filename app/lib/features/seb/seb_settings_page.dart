@@ -1101,6 +1101,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       // the level and the save action stay in view.
                       if (_method != _Method.none)
                         Padding(
+                          key: const ValueKey('seb-advanced-section'),
                           padding: const EdgeInsets.only(bottom: 12),
                           child: UExpander(
                             key: const ValueKey('seb-advanced'),

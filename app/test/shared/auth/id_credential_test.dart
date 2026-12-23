@@ -20,8 +20,8 @@ void main() {
   });
 
   test('IdCredential.toBody: the name only when asked, nothing null', () {
-    const c = IdCredential('tok', nonce: 'n', name: '王小明');
-    expect(c.toBody(), {'credential': 'tok', 'nonce': 'n', 'name': '王小明'});
+    const c = IdCredential('tok', nonce: 'n', name: '王小明', givenName: '小明', familyName: '王');
+    expect(c.toBody(), {'credential': 'tok', 'nonce': 'n', 'name': '王小明', 'given_name': '小明', 'family_name': '王'});
     expect(c.toBody(withName: false), {'credential': 'tok', 'nonce': 'n'});
     expect(const IdCredential('tok').toBody(), {'credential': 'tok'});
   });

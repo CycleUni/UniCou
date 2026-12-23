@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/retry_policy.dart';
 import 'stats_models.dart';
+
+/// Least wait between reads while the backend computes, and how many in a row before only the button asks again.
+const statsMinPoll = Duration(seconds: 3);
+const statsMaxPolls = 10;
 
 typedef StatsFetcher<T> = Future<StatsFetch<T>> Function(String? cursor);
 
@@ -24,13 +30,16 @@ class StatsController<T> extends ChangeNotifier {
   Object? error;
   bool loading = false;
 
-  /// Seconds until the next poll while the backend computes; null otherwise.
+  /// Seconds until the next poll while the backend computes (0: no more by itself, see [statsMaxPolls]); null otherwise.
   int? computingSeconds;
 
   String? _cursor;
   bool _done = false;
   bool _started = false;
   Timer? _poll;
+
+  /// "Still computing" answers since the last button press.
+  int _computed = 0;
   int _generation = 0;
 
   bool get done => _done;
@@ -46,6 +55,7 @@ class StatsController<T> extends ChangeNotifier {
   Future<void> reload() {
     _generation++;
     _poll?.cancel();
+    _computed = 0;
     items.clear();
     total = null;
     error = null;
@@ -58,11 +68,52 @@ class StatsController<T> extends ChangeNotifier {
     return _load();
   }
 
+  /// Reads every page again into a side list and swaps it in when all of it arrived: the table on screen stays as it is meanwhile
+  /// (no spinner, no empty flash). Does nothing before the first load, while one runs (it reads fresh data anyway), after an error,
+  /// or when the server says "computing"; a failed read keeps the old rows.
+  Future<void> refreshQuietly() async {
+    if (loading || !_started || error != null) return;
+    final gen = _generation;
+    final fresh = <T>[];
+    final seen = <String>{};
+    String? cursor;
+    int? count;
+    try {
+      while (true) {
+        final sent = cursor;
+        final r = await _fetch(sent);
+        if (gen != _generation) return;
+        if (r is! StatsReady<T>) return;
+        fresh.addAll(r.items.where((x) => seen.add(idOf(x))));
+        count = r.total ?? count;
+        cursor = r.nextCursor;
+        if (cursor == null || cursor == sent) break;
+      }
+    } on Object {
+      return;
+    }
+    if (gen != _generation) return;
+    items
+      ..clear()
+      ..addAll(fresh);
+    total = count ?? total;
+    _cursor = null;
+    _done = true;
+    notifyListeners();
+  }
+
   /// Poll right away (computing view's button) or retry a failed page.
   Future<void> retryNow() {
     _poll?.cancel();
+    _computed = 0;
     return _load();
   }
+
+  /// The next poll, unless nobody is looking then: it waits again, without a request.
+  void _wait(int gen, Duration wait) => _poll = Timer(withJitter(wait), () {
+    if (gen != _generation) return;
+    autoRetryAllowed() ? unawaited(_load()) : _wait(gen, wait);
+  });
 
   Future<void> _load() async {
     if (loading || _done) return;
@@ -77,10 +128,16 @@ class StatsController<T> extends ChangeNotifier {
         if (gen != _generation) return;
         switch (r) {
           case StatsComputing(:final retryAfter):
-            computingSeconds = retryAfter;
-            _poll = Timer(Duration(seconds: retryAfter), () {
-              if (gen == _generation) _load();
-            });
+            _computed++;
+            if (_computed >= statsMaxPolls) {
+              // Still not ready: stop asking, the view keeps its button.
+              computingSeconds = 0;
+              return;
+            }
+            // Never faster than [statsMinPoll], and slower the longer it takes.
+            final wait = math.max(retryAfter, statsMinPoll.inSeconds * _computed);
+            computingSeconds = wait;
+            _wait(gen, Duration(seconds: wait));
             return;
           case StatsReady(items: final rows, :final nextCursor, total: final t):
             computingSeconds = null;

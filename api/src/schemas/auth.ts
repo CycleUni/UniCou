@@ -21,8 +21,13 @@ export const googleSignInBody = z.object({
   create_account: z.boolean().default(true),
 });
 
-/** SDD §22.15: Apple identity token; `name` only on the first authorization (Apple sends it to the app once). */
-export const appleSignInBody = googleSignInBody.extend({ name: z.string().trim().max(100).optional() });
+/** SDD §22.15: Apple identity token; the names only on the first authorization (Apple sends it to the app once). */
+export const appleSignInBody = googleSignInBody.extend({
+  name: z.string().trim().max(100).optional(),
+  /** The two parts, for UniAuth's name fields. */
+  given_name: z.string().trim().max(100).optional(),
+  family_name: z.string().trim().max(100).optional(),
+});
 
 /** POST /auth/uniauth/exchange: what the browser brought back from CycleUni's `/account/authorize` (PKCE). */
 export const uniauthExchangeBody = z.strictObject({
@@ -33,26 +38,57 @@ export const uniauthExchangeBody = z.strictObject({
   device_label: deviceLabel,
 });
 
+/**
+ * POST /auth/passkey (the apps): the answer to the challenge of POST /auth/passkey/options, as WebAuthn's
+ * AuthenticationResponseJSON. UniAuth checks it; here only its outline and size.
+ */
+export const passkeySignInBody = z.strictObject({
+  challenge_id: z.string().min(1).max(128),
+  response: z.looseObject({
+    id: z.string().min(1).max(1024),
+    response: z.looseObject({
+      clientDataJSON: z.string().min(1).max(8192),
+      authenticatorData: z.string().min(1).max(8192),
+      signature: z.string().min(1).max(8192),
+    }),
+  }),
+  client: z.literal('native', 'auth.validation.invalidClient'),
+  device_label: deviceLabel,
+});
+
 export const refreshBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
 export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
 const idToken = z.string().min(20, 'auth.validation.invalidToken').max(8192, 'auth.validation.invalidToken');
 
-/** POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password). */
-export const reauthBody = z.discriminatedUnion('provider', [
+const accountProof = [
   z.object({ provider: z.literal('google'), credential: idToken, nonce: rawNonce.optional() }),
   z.object({ provider: z.literal('apple'), credential: idToken, nonce: rawNonce.optional() }),
   z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
+] as const;
+
+/**
+ * POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password), or on the web a fresh
+ * sign-in on CycleUni's page (`account_center`: its one-time code, PKCE).
+ */
+export const reauthBody = z.discriminatedUnion('provider', [
+  ...accountProof,
+  z.object({
+    provider: z.literal('account_center'),
+    code: z.string().min(1).max(512),
+    code_verifier: z.string().min(43).max(128),
+    redirect_uri: z.url().max(2048),
+  }),
 ]);
 
 /**
  * POST /auth/rebind: replace the account's Google / Apple identity after a sign-in conflict, proving the account with
- * one of its current sign-in methods (same shapes as /auth/reauth).
+ * one of its current sign-in methods (the shapes of /auth/reauth, without `account_center`).
  */
 export const rebindBody = z.object({
   rebind_token: z.string().min(20).max(4096),
-  proof: reauthBody,
+  proof: z.discriminatedUnion('provider', [...accountProof]),
   client: clientKind,
   device_label: deviceLabel,
 });

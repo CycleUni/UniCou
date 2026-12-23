@@ -140,7 +140,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
     });
     _refresh();
   }
@@ -166,7 +166,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   @override
   void dispose() {
     // Back to the console view (no projector-only pushes while nobody projects).
-    _live?.setView('console');
+    _live?.leaveProjector();
     _wallScroll.dispose();
     super.dispose();
   }
@@ -190,7 +190,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   void _markFailed() {
-    if (mounted) setState(() => _sync = _sync.fail());
+    if (mounted) setState(() => _sync = _sync.fail(retry: _refresh));
   }
 
   Future<void> _loadWall() async {
@@ -650,7 +650,7 @@ class _BarsGrid extends StatelessWidget {
           ],
         );
         // Still too many for three columns at the floor: full-size rows that scroll.
-        if (box.hasBoundedHeight && box.maxHeight / (per * rowHeight) < _minScale) {
+        if (box.hasBoundedHeight && (_ProjectorBars._phone(context) || box.maxHeight / (per * rowHeight) < _minScale)) {
           return SingleChildScrollView(controller: controller, child: grid);
         }
         return Align(
@@ -694,8 +694,12 @@ class _ProjectorBars extends StatelessWidget {
   /// The letter's column: the framed letter and the gap after it.
   static const letterColumn = _letterBox + 20;
 
-  /// About how tall one row is at the current text scale (a one-line label above the bar when any option has one,
-  /// a picture or the correct-answer mark). Only used to choose the number of columns; layout does the rest.
+  /// On a phone the count goes under its bar and rows keep their size (the area scrolls): beside each other the option
+  /// would break inside words, and shrunk to fit it could not be read.
+  static bool _phone(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
+
+  /// About how tall one row is at the current text scale (above the bar a one-line label or a picture when
+  /// any option has one, and the correct-answer mark). Only used to choose the number of columns; layout does the rest.
   static double rowHeight(BuildContext context, List<ActivityOption> options, {required bool showCorrect}) {
     final theme = Theme.of(context);
     final style = theme.textTheme.titleLarge;
@@ -706,7 +710,8 @@ class _ProjectorBars extends StatelessWidget {
       final isOther = o.id == VoteBars.otherId;
       final hasLabel = isOther || (optionText(o.label, i) ?? '').isNotEmpty;
       final correct = showCorrect && o.isCorrect == true;
-      labelRow = math.max(labelRow, o.mediaFileId != null ? 96.0 : (hasLabel || correct ? line : 0.0));
+      final own = (o.mediaFileId != null ? 96.0 : (hasLabel ? line : 0.0)) + (correct ? math.max(28, line) + 4 : 0);
+      labelRow = math.max(labelRow, own);
     }
     return math.max(_letterBox, (labelRow > 0 ? labelRow + 8 : 0) + _barHeight) + _rowGap;
   }
@@ -719,7 +724,11 @@ class _ProjectorBars extends StatelessWidget {
     // A table, so the counts share one right-aligned column and every bar gets the same track length.
     return Table(
       key: const ValueKey('vote-bars'),
-      columnWidths: const {0: FixedColumnWidth(letterColumn), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
+      columnWidths: {
+        0: const FixedColumnWidth(letterColumn),
+        1: const FlexColumnWidth(),
+        if (!_phone(context)) 2: const IntrinsicColumnWidth(),
+      },
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: [for (var i = 0; i < options.length; i++) _row(context, i, startIndex + i, l10n, theme, c)],
     );
@@ -738,6 +747,18 @@ class _ProjectorBars extends StatelessWidget {
     final label = isOther ? o.label : (optionText(o.label, at) ?? '');
     final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
+    final phone = _phone(context);
+    final count = Text(
+      l10n.liveVotes(n, pct),
+      key: ValueKey('bar-count-$at'),
+      softWrap: false,
+      textAlign: TextAlign.end,
+      style: theme.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: dimmed ? c.muted : c.ink,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
     const gap = EdgeInsets.only(bottom: _rowGap);
     return TableRow(
       children: [
@@ -773,7 +794,24 @@ class _ProjectorBars extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (hasLabel || correct || o.mediaFileId != null) ...[
+              // Above the option, so its text keeps the whole width.
+              if (correct) ...[
+                Row(
+                  key: ValueKey('correct-$at'),
+                  children: [
+                    Icon(AppIcons.circleCheck, color: c.success, size: 28),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        l10n.liveCorrectAnswer,
+                        style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+              ],
+              if (hasLabel || o.mediaFileId != null) ...[
                 Row(
                   children: [
                     if (hasLabel)
@@ -783,15 +821,6 @@ class _ProjectorBars extends StatelessWidget {
                     if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),
                       ProjectorMedia(fileId: o.mediaFileId!, maxHeight: 96, maxWidth: 220),
-                    ],
-                    if (correct) ...[
-                      if (hasLabel || o.mediaFileId != null) const SizedBox(width: 12),
-                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$at'), color: c.success, size: 28),
-                      const SizedBox(width: 6),
-                      Text(
-                        l10n.liveCorrectAnswer,
-                        style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
-                      ),
                     ],
                   ],
                 ),
@@ -816,23 +845,11 @@ class _ProjectorBars extends StatelessWidget {
                   ),
                 ),
               ),
+              if (phone) ...[const SizedBox(height: 4), count],
             ],
           ),
         ),
-        Padding(
-          padding: gap.add(const EdgeInsetsDirectional.only(start: 20)),
-          child: Text(
-            l10n.liveVotes(n, pct),
-            key: ValueKey('bar-count-$at'),
-            softWrap: false,
-            textAlign: TextAlign.end,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: dimmed ? c.muted : c.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
+        if (!phone) Padding(padding: gap.add(const EdgeInsetsDirectional.only(start: 20)), child: count),
       ],
     );
   }
@@ -886,7 +903,7 @@ class _AnswerWall extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (e.answer.isImage) ...[
-                    MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, height: 200),
+                    MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, expired: e.answer.fileExpired, height: 200),
                     if (e.answer.note != null && e.answer.note!.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(e.answer.note!, style: theme.textTheme.titleMedium),

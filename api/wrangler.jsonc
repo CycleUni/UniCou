@@ -19,6 +19,10 @@
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
+  // Workers Builds runs `wrangler preview` for pull-request branches, which stops without a `previews` block. Empty on purpose:
+  // a preview gets none of the bindings above (no database, storage, queues or Durable Objects), so it never touches
+  // production data, and with preview_urls off nobody can reach it. It only shows that the Worker builds and uploads.
+  "previews": {},
   // Custom Domain: Cloudflare creates the proxied DNS record and the certificate on deploy (the zone must hold no A/AAAA/CNAME for
   // the name). The help centre (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and
   // unicou.app/about/*; a route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
@@ -55,7 +59,10 @@
     "FCM_WEB_APP_ID": "1:357464662760:web:cd15bb8b70f8403f7f9f5d",
     "FCM_WEB_SENDER_ID": "357464662760",
     "FCM_WEB_VAPID_KEY": "BAgfNl9HQTogLvpmZz64Rc0TOHpGM9MHuzlPDcuTn-Nq5P2QVjm5UQjr_nWFF2Ic7CcTpwOGWJCFKEitlFt4ugE",
+    // Apps below this version are asked to update at start-up (SDD §22.79). "0.0.0" = nobody.
     "MIN_APP_VERSION": "0.0.0",
+    // The iOS app's page in the App Store ("https://apps.apple.com/app/id…"), for its update button. Only the Flutter build reads it.
+    "APP_STORE_URL": "",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
     // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
     "EXAM_MIN_APP_VERSION": "",
@@ -76,10 +83,10 @@
     // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
     "APPLE_CLIENT_IDS": "com.cycleuni.unicou",
     "APPLE_SERVICES_ID": "com.cycleuni.auth",
-    // "1" = the admin API needs a passkey. With "local" accounts (SDD §22.16) every admin registers one in UniCou and
-    // passes it once per sign-in; the enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can
-    // always register the first one. With "uniauth" (SDD §22.39) the admin signs in to the console through CycleUni
-    // with a passkey: every admin needs one there BEFORE the switch (runbook-launch §6, §10).
+    // "1" = the admin API needs two-step verification: a sign-in with a passkey, Google, Apple or a school account counts,
+    // a password alone does not. With "uniauth" (SDD §22.39) every admin needs one of these on their CycleUni account
+    // BEFORE the switch (runbook-launch §6, §10). With "local" accounts (SDD §22.16) a password followed by a UniCou
+    // passkey counts too; /me/passkeys is outside /admin, so an admin with only a password can still add the first one.
     // Local dev overrides it to "0" in .dev.vars. Emergency lock-out: set "0" and redeploy.
     "ADMIN_PASSKEY_REQUIRED": "0",
     // Teacher applications: "0" = self-service (ticking "I am a teacher" is enough), "1" = an admin reviews them.
@@ -93,6 +100,9 @@
     // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
+    // docs/11-mcp-server.md: "1" = AI tools can connect through the MCP server (Worker unicou-mcp, the McpGateway entrypoint; needs
+    // AUTH_BACKEND "uniauth"). Anything else: every connection stops working at once and none can be made.
+    "MCP_ENABLED": "1",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "357464662760-3t6quh8pseaglvhkju42m4mbaqvb9266.apps.googleusercontent.com",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
@@ -189,7 +199,13 @@
   ],
   // One cron: the account is on the Workers Free plan (5 cron triggers in all). src/index.ts cronsFor runs the daily jobs from it.
   "triggers": { "crons": ["17 * * * *"] },
-  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  // Our own log lines only. Invocation logs would store every full URL (the calendar feed's secret path, an admin's name search) and
+  // the caller's headers (SDD §22.76). Uncaught exceptions are still kept.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": { "enabled": true, "head_sampling_rate": 0.1, "invocation_logs": false },
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },

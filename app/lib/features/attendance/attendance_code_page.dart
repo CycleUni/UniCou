@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/layout/theme.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/projector/projector_qr.dart';
@@ -15,6 +16,7 @@ import '../../shared/widgets/projected_code.dart';
 import '../../shared/widgets/projector_chrome.dart';
 import '../friends/site_base.dart';
 import 'attendance_repository.dart';
+import 'check_in_page.dart' show onlineProvider;
 
 /// Projector page for the rotating attendance code (A-04, SDD §10.11). One REST fetch brings the current code and
 /// the next five with the server clock; the page switches to each at its start by itself and fetches again only
@@ -35,8 +37,17 @@ class AttendanceCodePage extends ConsumerStatefulWidget {
 /// Ticks this often: a switch lands within this much of the slot's start (the server takes a code 1 s early).
 const _tickEvery = Duration(milliseconds: 250);
 
-/// After a failed fetch, wait this long before the next try (the batch still on screen keeps working).
-const _retryAfterMs = 3000;
+/// Waits after failed fetches in a row (the batch still on screen keeps working); after the last one the page stops
+/// and the badge's button asks again. The room is waiting for a code, so the first tries come soon.
+const attendanceCodeRetryDelays = [
+  Duration(seconds: 3),
+  Duration(seconds: 5),
+  Duration(seconds: 10),
+  Duration(seconds: 20),
+  Duration(seconds: 30),
+  Duration(seconds: 30),
+  Duration(seconds: 30),
+];
 
 class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   AttendanceCodeBatch? _batch;
@@ -45,6 +56,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   ProjectorSync _sync = const ProjectorSync();
   bool _fetching = false;
   int _nextTryAt = 0; // device ms
+  int _failures = 0;
   String? _shownCode;
   int _shownSecond = -1;
   bool _seenOpen = false;
@@ -57,7 +69,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
       _fetch();
     });
     _tick = Timer.periodic(_tickEvery, (_) => _onTick());
@@ -67,7 +79,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   void dispose() {
     _tick?.cancel();
     // Back to the console view (no projector-only pushes while nobody projects).
-    _live?.setView('console');
+    _live?.leaveProjector();
     super.dispose();
   }
 
@@ -105,19 +117,32 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
       _close();
       return;
     }
-    if (b != null && _serverNow >= b.refreshAt) _fetch();
+    if (b == null ? _failures > 0 : _serverNow >= b.refreshAt) _fetch();
     // Rebuild only when what is on screen changes: the code, or the countdown's second.
     final slot = b?.at(_serverNow);
     final second = slot == null ? -1 : ((slot.endsAt - _serverNow) / 1000).ceil();
     if (slot?.code != _shownCode || second != _shownSecond) setState(() {});
   }
 
+  bool get _online => ref.read(onlineProvider).value ?? true;
+
+  void _retry() {
+    _failures = 0;
+    _nextTryAt = 0;
+    _fetch();
+  }
+
   Future<void> _fetch() async {
-    if (_closed || _fetching || _deviceNow < _nextTryAt) return;
+    // Offline: no attempt is spent; the next tick after the connection is back asks at once.
+    if (!_online) return;
+    if (_closed || _fetching || _failures > attendanceCodeRetryDelays.length || _deviceNow < _nextTryAt) return;
     _fetching = true;
     try {
       final b = await ref.read(attendanceRepositoryProvider).code(widget.attendanceId);
       if (!mounted) return;
+      _failures = 0;
+      // Batches get short as the sheet nears its end: never ask faster than after a failure.
+      _nextTryAt = _deviceNow + attendanceCodeRetryDelays.first.inMilliseconds;
       setState(() {
         _batch = b;
         _sync = _sync.ok();
@@ -129,8 +154,11 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
         return;
       }
       // Keep the batch still on screen (it may have codes left) but say it may be stale; retry shortly.
-      _nextTryAt = _deviceNow + _retryAfterMs;
-      if (mounted) setState(() => _sync = _sync.fail());
+      if (_failures < attendanceCodeRetryDelays.length) {
+        _nextTryAt = _deviceNow + withJitter(attendanceCodeRetryDelays[_failures]).inMilliseconds;
+      }
+      _failures++;
+      if (mounted) setState(() => _sync = _sync.fail(retry: _retry));
     } finally {
       _fetching = false;
     }
@@ -184,7 +212,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
             title: l10n.attCode,
             fallbackLocation: '/courses/${widget.courseId}/attendance',
             // Out of codes (every fetch failed for a whole batch) counts as a failed refresh too.
-            sync: slot == null && _batch != null ? _sync.fail() : _sync,
+            sync: slot == null && _batch != null ? _sync.fail(retry: _retry) : _sync,
             // The QR opens the student's check-in screen with the code shown now; it changes when the code does.
             child: ProjectorCodeLayout(
               qrData: checkInLink(

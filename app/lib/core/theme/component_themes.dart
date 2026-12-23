@@ -1,17 +1,14 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/selection_gate.dart';
 import 'app_colors.dart';
 import 'tokens.dart';
 import 'ui_metrics.dart';
 
-/// Keeps a page out of the root SelectionArea until its transition settles. The selection delegate
-/// sorts newly registered selectables by screen position in a microtask, before a transitioning
-/// page has been laid out; reading the slide's fractional translation then asserts (and the failed
-/// registration later asserts again on removal). Disabling selection during the transition and
-/// enabling it once settled registers the page only after layout. The wrapper type never changes,
-/// so the page below keeps its state across the switch.
-class _SelectionGate extends StatefulWidget {
+/// Keeps a page's selectables parked until its route transition settles, via a constant
+/// [SelectionGate] so `SelectionRegistrarScope` never swaps during navigation animations.
+class _SelectionGate extends StatelessWidget {
   const _SelectionGate({required this.animation, required this.secondaryAnimation, required this.child});
 
   final Animation<double> animation;
@@ -19,32 +16,16 @@ class _SelectionGate extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_SelectionGate> createState() => _SelectionGateState();
-}
-
-class _SelectionGateState extends State<_SelectionGate> {
-  // MultiSelectableSelectionContainerDelegate is abstract (ensureChildUpdated is left to
-  // subclasses); the SDK's concrete StaticSelectionContainerDelegate provides it.
-  final _delegate = StaticSelectionContainerDelegate();
-
-  @override
-  void dispose() {
-    _delegate.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.animation,
+    animation: animation,
     builder: (context, child) => AnimatedBuilder(
-      animation: widget.secondaryAnimation,
+      animation: secondaryAnimation,
       builder: (context, _) {
-        final settled =
-            widget.animation.status == AnimationStatus.completed && widget.secondaryAnimation.status == AnimationStatus.dismissed;
-        return settled ? SelectionContainer(delegate: _delegate, child: child!) : SelectionContainer.disabled(child: child!);
+        final settled = animation.status == AnimationStatus.completed && secondaryAnimation.status == AnimationStatus.dismissed;
+        return SelectionGate(enabled: settled, offstage: secondaryAnimation.status == AnimationStatus.completed, child: child!);
       },
     ),
-    child: widget.child,
+    child: child,
   );
 }
 
@@ -94,11 +75,11 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
       curve: const Interval(0, 0.6, curve: Curves.easeOut),
     );
     final under = CurvedAnimation(parent: secondaryAnimation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
-    return SlideTransition(
+    return SafeSlideTransition(
       position: under.drive(_under),
       child: FadeTransition(
         opacity: fade,
-        child: SlideTransition(
+        child: SafeSlideTransition(
           position: curved.drive(_in),
           child: _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
         ),

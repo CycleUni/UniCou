@@ -9,6 +9,7 @@
  * The `grade` rule is left out: a weighted total cannot be traced to particular records, and in week 4 it is mostly
  * the same attendance and answers counted again.
  */
+import { notifyCourseChanged } from '../live/liveClient';
 import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, users, type Database, runBatch } from '../../db';
 import { earlyWarningReviews } from '../../db/earlyWarning';
@@ -327,6 +328,7 @@ export async function decideEarlyWarning(
   }
   const after = await rowOf();
   if (!after) throw new AppError('common.errNotFound');
+  await notifyCourseChanged(env, courseId, { scope: 'alerts', audience: 'staff', id: userId });
   return toStudent(after, reasons);
 }
 

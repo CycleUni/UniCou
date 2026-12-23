@@ -60,7 +60,12 @@ describe('cleanup: public-play guests', () => {
     const lc = await liveCourse(0);
     const q = await createQuestion(lc);
     const old = clock() - POLICY.GUEST_RETENTION - 1000;
-    const made = await Promise.all(Array.from({ length: POLICY.CRON_BATCH_LIMIT + 3 }, () => guest(q.id, old)));
+    // Each guest() opens its own connection and the test server allows 100: a few dozen at a time.
+    const made: Awaited<ReturnType<typeof guest>>[] = [];
+    while (made.length < POLICY.CRON_BATCH_LIMIT + 3) {
+      const n = Math.min(40, POLICY.CRON_BATCH_LIMIT + 3 - made.length);
+      made.push(...(await Promise.all(Array.from({ length: n }, () => guest(q.id, old)))));
+    }
     const first = await cleanup(env);
     expect(first.guestsDeleted).toBe(POLICY.CRON_BATCH_LIMIT);
     expect(first.backlog).toBe(true);

@@ -6,24 +6,14 @@
  * The stored objects are deleted by the daily cleanup itself (expireSubmissionFiles); the file rows stay as `expired`.
  */
 import { notifyCourseChanged } from '../live/liveClient';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import {
-  assignmentFileRetention,
-  assignmentSubmissions,
-  assignments,
-  courseMembers,
-  courses,
-  createDb,
-  deviceTokens,
-  files,
-  users,
-} from '../../db';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { assignmentFileRetention, assignmentSubmissions, assignments, courses, createDb, files } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { DAY, now } from '../../lib/time';
-import { enqueueDeliveries } from '../notify/push';
+import { pushStaffExpiry } from '../notify/staffExpiry';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 
 const RETAIN = POLICY.HW_FILE_RETENTION_DAYS * DAY;
@@ -92,7 +82,7 @@ export async function keepFiles(env: Env, id: string, actorId: string, meta: Req
 }
 
 /** Candidate assignments: expiry (kept or by default) before [before], nothing removed yet, course alive. */
-function expiringBefore(db: ReturnType<typeof createDb>, before: number) {
+function expiringBefore(db: ReturnType<typeof createDb>, before: number, more?: SQL) {
   const r = assignmentFileRetention;
   const expiry = sql<number>`COALESCE(${r.keepUntil}, COALESCE(${assignments.dueAt}, ${assignments.createdAt}) + ${RETAIN})`;
   return db
@@ -100,7 +90,7 @@ function expiringBefore(db: ReturnType<typeof createDb>, before: number) {
       id: assignments.id,
       course_id: assignments.courseId,
       title: assignments.title,
-      notified_at: r.notifiedAt,
+      course_title: courses.title,
     })
     .from(assignments)
     .innerJoin(courses, and(eq(courses.id, assignments.courseId), isNull(courses.deletedAt)))
@@ -108,6 +98,7 @@ function expiringBefore(db: ReturnType<typeof createDb>, before: number) {
     .where(
       and(
         isNull(assignments.deletedAt),
+        more,
         isNull(r.expiredAt),
         sql`${expiry} < ${before}`,
         sql`EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.assignment_id = ${assignments.id})`,
@@ -162,40 +153,10 @@ export async function expireSubmissionFiles(env: Env): Promise<{ assignments: nu
 export async function noticeExpiringFiles(env: Env): Promise<{ assignments: number; pushed: number }> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  const due = (await expiringBefore(db, t + NOTICE)).slice(0, BATCH).filter((a) => a.notified_at === null);
+  const due = (await expiringBefore(db, t + NOTICE, isNull(assignmentFileRetention.notifiedAt))).slice(0, BATCH);
   let pushed = 0;
   for (const a of due) {
-    const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, a.course_id)).limit(1);
-    const staff = env.FCM_SERVICE_ACCOUNT
-      ? await db
-          .select({ id: users.id, locale: users.locale })
-          .from(courseMembers)
-          .innerJoin(users, eq(users.id, courseMembers.userId))
-          .where(
-            and(
-              eq(courseMembers.courseId, a.course_id),
-              inArray(courseMembers.courseRole, ['owner', 'ta']),
-              eq(courseMembers.status, 'active'),
-              isNull(users.deletedAt),
-              eq(users.isActive, true),
-              sql`EXISTS (SELECT 1 FROM ${deviceTokens} WHERE ${deviceTokens.userId} = ${users.id})`,
-            ),
-          )
-      : [];
-    const ok = await enqueueDeliveries(
-      env,
-      staff.map((u) => ({
-        dedupe_key: `push:hwfiles:${a.id}:${u.id}`,
-        event: 'hwfiles' as const,
-        user_id: u.id,
-        course_id: a.course_id,
-        ref_id: a.id,
-        locale: u.locale === 'en' ? ('en' as const) : ('zh-TW' as const),
-        course_title: course?.title ?? '',
-        ref_title: a.title,
-      })),
-    );
-    if (ok) pushed += staff.length;
+    pushed += await pushStaffExpiry(env, 'hwfiles', a);
     const r = assignmentFileRetention;
     await db
       .insert(r)

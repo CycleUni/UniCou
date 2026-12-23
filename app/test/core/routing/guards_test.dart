@@ -46,7 +46,7 @@ void main() {
     expect(go(student, '/login?from=https%3A%2F%2Fevil.example'), '/home');
     expect(go(student, '/login?from=%2F%2Fevil.example'), '/home');
     expect(go(student, '/courses/c1/live'), isNull);
-    for (final top in ['/home', '/courses', '/timetable', '/me']) {
+    for (final top in ['/home', '/courses', '/questions', '/timetable', '/me']) {
       expect(go(student, top), isNull);
     }
   });
@@ -68,7 +68,7 @@ void main() {
     expect(go(ta, '/courses/join'), '/courses');
     expect(go(student, '/courses/join'), isNull);
     expect(go(const SignedIn(userId: 'k', role: GlobalRole.teacher, displayName: 'K'), '/courses/join'), isNull);
-    expect(go(const SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A'), '/courses/join'), '/courses');
+    expect(go(const SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A'), '/courses/join'), isNull);
   });
 
   test('profile links /@username are open signed in and out, and survive the cold start and sign-in', () {

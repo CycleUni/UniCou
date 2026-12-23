@@ -177,9 +177,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('banner-unarchive')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(api.calls('POST', '/courses/c1/unarchive'), hasLength(1));
     expect(find.text('已取消封存'), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('an active course has no banner and keeps its create actions', (tester) async {

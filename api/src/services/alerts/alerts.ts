@@ -38,6 +38,7 @@ import { now } from '../../lib/time';
 import { ALERT_RULES, alertConfig, DEFAULT_ALERT_CONFIG, type AlertConfig, type AlertRule, type AlertStatus } from '../../schemas/alerts';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { gradePage } from '../grades/grades';
+import { notifyCourseChanged } from '../live/liveClient';
 import { enqueueDeliveries } from '../notify/push';
 import { notifyCourseStaff } from '../notify/inbox';
 import { applicableItems } from '../stats/applicable';
@@ -444,6 +445,7 @@ export async function evaluateCourse(env: Env, courseId: string, t: number = now
     });
     report.notified = await notifyStaff(env, db, courseId, course.title, fresh.size, t);
   }
+  if (report.created > 0 || report.cleared > 0) await notifyCourseChanged(env, courseId, { scope: 'alerts', audience: 'staff' });
   return report;
 }
 
@@ -605,6 +607,7 @@ export async function patchAlert(
     details: { status: input.status ?? current.status, note_changed: input.note !== undefined },
     ...meta,
   });
+  await notifyCourseChanged(env, courseId, { scope: 'alerts', audience: 'staff', id: alertId });
   return alertOf(db, courseId, alertId);
 }
 
@@ -679,6 +682,7 @@ export async function sendCare(
     details: { length: message.length },
     ...meta,
   });
+  await notifyCourseChanged(env, courseId, { scope: 'alerts', audience: 'staff', id: alertId });
   return alertOf(db, courseId, alertId);
 }
 

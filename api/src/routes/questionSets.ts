@@ -1,0 +1,155 @@
+/**
+ * /api/v1/me/question-sets (SDD §22.72): the caller's own question sets; somebody else's is 404.
+ *  - GET    /                      metadata of every set
+ *  - GET    /template              the import template (the course import's, without needing a course)
+ *  - POST   /preview               check a file; writes nothing
+ *  - POST   /                      create from a file, or from JSON {title, items}
+ *  - GET/PATCH/DELETE /{iid}       one set with its answers and results / edit (rev) / delete
+ *  - PUT    /{iid}/progress        the results, once per practice session
+ *  - POST   /{iid}/add-to-course   staff of an active course: copy questions into its bank
+ */
+import { Hono, type MiddlewareHandler } from 'hono';
+import type { z } from 'zod';
+import type { AppEnv } from '../env';
+import { sha256Hex } from '../lib/crypto';
+import { BODY_LIMITS } from '../lib/limits';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { idempotentCreate } from '../middleware/idempotentCreate';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { issuesToFields, noBody, validate, VALIDATES, validationError } from '../middleware/validate';
+import { questionTemplateQuery } from '../schemas/activities';
+import { params } from '../schemas/common';
+import {
+  addToCourseBody,
+  questionSetCreateBody,
+  questionSetCsvBody,
+  questionSetImportQuery,
+  questionSetPatchBody,
+  questionSetProgressBody,
+  type SetItemInput,
+} from '../schemas/questionSets';
+import {
+  addSetToCourse,
+  createQuestionSet,
+  deleteQuestionSet,
+  getQuestionSet,
+  itemsOfFile,
+  listQuestionSets,
+  previewSetFile,
+  saveProgress,
+  updateQuestionSet,
+} from '../services/questionSets/questionSets';
+import { requestMeta } from './helpers';
+import { rawFile, readQuestionFile, readUpload, sendTemplate, type QuestionFile } from './questionFile';
+
+/** A set takes 1 MB whatever the format: QTI pictures are not kept. */
+const MAX = { sheet: BODY_LIMITS.questionImport, qti: BODY_LIMITS.questionImport };
+
+type CreateInput = { title: string; items: SetItemInput[] } | { title: string; file: QuestionFile; skipInvalid: boolean };
+type SetsEnv = AppEnv & { Variables: { setInput?: CreateInput } };
+
+function parsed<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const r = schema.safeParse(value);
+  if (!r.success) throw validationError(issuesToFields(r.error.issues));
+  return r.data;
+}
+
+const hasCsv = (v: unknown): boolean => typeof v === 'object' && v !== null && 'csv' in v;
+
+/**
+ * The create body: a raw file (its title in the query), JSON {title, csv} or JSON {title, items}. What idempotentCreate
+ * compares is the digest of the bytes, so the same key with another file is refused.
+ */
+const createInput: MiddlewareHandler<SetsEnv> = async (c, next) => {
+  const query = parsed(questionSetImportQuery, c.req.query());
+  const skipInvalid = query.skip_invalid === '1';
+  const { bytes, json } = await readUpload(c, MAX);
+  let input: CreateInput;
+  if (json === null) {
+    const file = rawFile(c, bytes);
+    if (query.title === undefined) throw validationError({ title: 'qset.validation.title' });
+    input = { title: query.title, file, skipInvalid };
+  } else if (hasCsv(json.value)) {
+    const body = parsed(questionSetCsvBody, json.value);
+    input = { title: body.title, file: { bytes: new TextEncoder().encode(body.csv), format: 'sheet' }, skipInvalid };
+  } else input = parsed(questionSetCreateBody, json.value);
+  c.set('setInput', input);
+  c.req.addValidatedData('json', { title: input.title, skipInvalid, sha256: await sha256Hex(bytes) });
+  await next();
+};
+/** The body is read and checked in the route itself (for test/zod-coverage.test.ts). */
+const checksBody = <T extends MiddlewareHandler<SetsEnv>>(mw: T): T => Object.assign(mw, { [VALIDATES]: 'json' });
+
+export const questionSetRoutes = new Hono<SetsEnv>()
+  .get('/', requireAuth(), async (c) => c.json(await listQuestionSets(c.env, getAuth(c).userId)))
+  .get('/template', requireAuth(), validate('query', questionTemplateQuery), (c) => {
+    const q = c.req.valid('query');
+    return sendTemplate(c, q.format, q.lang);
+  })
+  .post(
+    '/preview',
+    requireAuth(),
+    platformRateLimit('question-import', '30/min'),
+    checksBody(async (_c, next) => next()),
+    async (c) => {
+      const file = await readQuestionFile(c, MAX);
+      return c.json(previewSetFile(file.bytes, file.format, getAuth(c).locale));
+    },
+  )
+  .post('/', requireAuth(), platformRateLimit('question-import', '30/min'), checksBody(createInput), idempotentCreate(), async (c) => {
+    const input = c.get('setInput') as CreateInput;
+    const { items, skipped } =
+      'file' in input
+        ? itemsOfFile(input.file.bytes, input.file.format, getAuth(c).locale, input.skipInvalid)
+        : { items: input.items, skipped: 0 };
+    return c.json({ ...(await createQuestionSet(c.env, getAuth(c).userId, input.title, items)), skipped }, 201);
+  })
+  .get('/:iid', requireAuth(), validate('param', params.iid), async (c) =>
+    c.json(await getQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid)),
+  )
+  .patch(
+    '/:iid',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    validate('json', questionSetPatchBody, { limit: 'questionImport' }),
+    async (c) => c.json(await updateQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json'))),
+  )
+  .delete('/:iid', requireAuth(), platformRateLimit('question-sets', '60/min'), validate('param', params.iid), noBody(), async (c) => {
+    await deleteQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid);
+    return c.body(null, 204);
+  })
+  .put(
+    '/:iid/progress',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    validate('json', questionSetProgressBody),
+    async (c) => {
+      await saveProgress(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').items);
+      return c.body(null, 204);
+    },
+  )
+  .post(
+    '/:iid/add-to-course',
+    requireAuth(),
+    platformRateLimit('question-import', '30/min'),
+    validate('param', params.iid),
+    validate('json', addToCourseBody),
+    requireCourseRole(STAFF, (c) => (c.req as unknown as { valid(t: 'json'): { course_id: string } }).valid('json').course_id),
+    requireActiveCourse(),
+    idempotentCreate(),
+    async (c) =>
+      c.json(
+        await addSetToCourse(
+          c.env,
+          getAuth(c).userId,
+          c.req.valid('param').iid,
+          getCourse(c).courseId,
+          c.req.valid('json'),
+          requestMeta(c),
+        ),
+        201,
+      ),
+  );

@@ -85,13 +85,13 @@ npx wrangler secret put SECRET_KEY
 - [ ] M1-B03：`npx playwright test smoke/auth-refresh.spec.ts`
 - [ ] M3-B07（上線前、還沒有真實使用者時）：`node loadtest/seed.mjs --remote`，暫時把 `TURNSTILE_SECRET` 換成測試 secret（見 `loadtest/lib.js`），再跑 `loadtest/login-300.js`（單一 IP、不可關限流）、`answer-300.js`、`checkin-300.js`、`settle-burst.js`，記錄 p95／p99 與 `settle_ms`；結束後 `node loadtest/seed.mjs --remote --cleanup` 並換回正式 `TURNSTILE_SECRET`
 
-## 6. 管理員 passkey 與 workers.dev
+## 6. 管理員兩步驟驗證與 workers.dev
 
-本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行密鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
+本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同：`"1"`＝管理後台需要兩步驟驗證，以通行密鑰、Google、Apple 或學校帳號登入都算，只用密碼不算（判斷只在 `api/src/middleware/secondFactor.ts`，SDD §22.16）。
 
-`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
+`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 目前是 `"0"`（正式環境），管理員都準備好後再改為 `"1"`；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），開啟後的行為由 `passkeys.test.ts` 與 `uniauthCutover.test.ts` 測試。
 
-- [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
+- [ ] 用 Google、Apple 或學校帳號登入的管理員不必另外設定。只用密碼的第一位管理員：先登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時，沒有連結 Google／Apple 的管理員刪不掉最後一把，但裝置遺失仍會鎖死；連結 Google 或 Apple 就多一條路
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `對 Neon 資料庫執行 `DELETE FROM user_passkeys WHERE user_id = '<id>'`（`psql` 直連字串）` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] `wrangler.jsonc` 的 `workers_dev` 已是 `false`（`*.workers.dev` 不經過 WAF／Edge 快取），所以管理員 passkey 一律在 `unicou.app` 註冊；passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊
 
@@ -114,7 +114,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | DLQ 有訊息 | `unicou-push-dlq`／`unicou-export-dlq` 深度 | 待填 | 待填 | 待填 |
 | cron 失敗或停止 | Sentry／Worker 日誌（每分鐘、每小時、每日排程） | 待填 | 待填 | 待填 |
 | Neon 容量／運算時數／連線數，Hyperdrive 每日查詢額度 | Neon 主控台、Cloudflare 儀表板 | 待填 | 待填 | 待填 |
-| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
+| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`）；它會查資料庫，每分鐘探測會讓 Neon 不休眠，間隔見 `database.md`「成本與免費方案」 | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
 
 用量與帳單告警（免費方案超過每日額度時不收費，是請求開始失敗；升級到付費方案的當天要設好）：
@@ -159,7 +159,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 回滾後的 Durable Object 與 Queue
 
 - `wrangler rollback` 只切換 Worker 程式版本：**不會回滾資料庫（Neon）、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
-- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**
+- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**。**已知不能回滾**：SDD 22.77 改了 `live_answers` 的主鍵，回滾到更早的版本後，已轉換的課程無法作答，只能往前修
 - 進行中的即時課堂（`CourseLive`／`UserLive`）在回滾或部署時連線會被切斷，客戶端會重連；避開上課時段
 - Queue：回滾後舊版 consumer 會處理新版已送出的訊息，訊息格式若有變動可能解析失敗並進 DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。回滾後檢查 DLQ 深度；問題修好後再重送。DLQ 訊息的保留期待確認（Cloudflare Queues 有保留期上限）
 - cron 在回滾後以舊版程式執行；`JobLock` 鎖由 Durable Object 持有，回滾不影響鎖狀態
@@ -196,12 +196,12 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
 2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`對 Neon 的 `unicou` 資料庫執行（直連字串，例如 `psql "$DATABASE_URL"`）：`UPDATE users SET role = 'admin', admin_scope = 'super' WHERE email = '<email>';`（第一位用 `super`；之後的平台管理員由超級管理員在後台授予）`
-3. 每位管理員到帳號中心新增**至少兩把**通行密鑰
-4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行密鑰登入，確認進得了後台
+3. 每位管理員到帳號中心新增通行密鑰（建議至少兩把），或連結 Google、Apple 或學校帳號（這些登入方式都算兩步驟驗證）；只有密碼的管理員在第 5 步之後進不了後台
+4. 每位管理員在 `/admin/login/` 用 Google，或按「用 CycleUni 帳號登入」以通行密鑰、Google、Apple 或學校帳號登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
 6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 
-注意：在帳號中心開啟「登入一定要通行密鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
+注意：在帳號中心開啟「兩步驟驗證」的帳號，在 App 內用 Email／密碼登入、或用密碼確認身分會被拒絕（`auth.errSecondFactorRequired`）；Google、Apple 與通行密鑰可以直接登入。
 
 ### 緊急解除
 
@@ -212,7 +212,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 **什麼時候回滾**：UniAuth 長時間無法恢復（超過可接受的寬限時數，沒有人能重新登入），或切換後大量使用者無法登入且短時間修不好。只是短暫故障時先調大 `UNIAUTH_CHECK_GRACE_HOURS`。
 
-**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰時），重新部署；管理員註冊本地通行密鑰後再改回 `"1"`。資料庫不需要回滾（UniAuth 相關只新增欄位與資料表，舊版 Worker 也能執行）。
+**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰，也不用 Google／Apple 登入時），重新部署；管理員能以 Google／Apple 登入，或註冊本地通行密鑰後，再改回 `"1"`。資料庫不需要回滾（UniAuth 相關只新增欄位與資料表，舊版 Worker 也能執行）。
 
 **資料影響**：
 
@@ -222,6 +222,23 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 - 回滾期間在本地**新建**的帳號（含邀請）id 不在 UniAuth，切回後同 Email 登入會 409。切回前要先處理這些列
 - queue 仍會處理 UniAuth 事件（刪除、鎖定、合併、條款版本）。不想套用時，在 `wrangler.jsonc` 移除該 consumer
 - 因教師刪除帳號而封存的課程維持封存，管理員指派新教師的功能兩種模式都能用
+
+## 12. MCP server（`unicou-mcp`）
+
+設計見 `docs/11-mcp-server.md`。前置條件：`AUTH_BACKEND="uniauth"`、`unicou.app` 在同一個 Cloudflare 帳號。
+
+1. 部署 `unicou`（要含 `McpGateway`；`MCP_ENABLED` 為 `"1"`）。`unicou-mcp` 的 service binding 需要它先存在
+2. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://mcp.unicou.app/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）
+3. 在 `mcp-server/` 執行 `npm ci`、`npm run deploy`。Durable Object 與網域 `mcp.unicou.app` 會一起建立。push `main` 的自動部署**只含 `unicou`**，這個 Worker 要另外部署
+4. 驗證：
+   - `curl -s https://mcp.unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
+   - `curl -si -X POST https://mcp.unicou.app/student` 回 401，`WWW-Authenticate` 帶 `resource_metadata`
+   - 三種身分各用一個 AI 工具連接一次，並呼叫「我的課程」之類的讀取工具
+5. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
+
+**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時移除 `mcp.unicou.app` 的 custom domain。
+
+**緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
 
 ## 備註
 

@@ -5,9 +5,11 @@
  * through the CourseLive DO exactly like a manual open; otherwise the sheets wait for the teacher to open them. Deleting a
  * schedule cancels only the sheets that have not started; opened or settled sheets keep their records.
  */
+import { notifyCourseChanged } from '../live/liveClient';
 import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { attendanceSchedules, attendanceSessions, createDb, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -232,7 +234,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       showOnHome: input.show_on_home,
       autoOpen: input.auto_open,
       createdBy: actorId,
-      createdAt: t,
+      createdAt: capped('attendance_schedules', t, courseId),
     }),
     // Records are not created here: openAttendance() fills the class-wide `absent` rows from the roster at open time.
     // INSERT … SELECT FROM json_each: as a multi-row VALUES insert, up to ATT_SCHEDULE_MAX_SESSIONS rows would exceed
@@ -242,7 +244,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       sql`SELECT ${jsonCol('j', 'id')}, ${courseId}, NULL, ${jsonCol('j', 'title')}, ${input.mode}, 'scheduled',
                  ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, ${Number(input.code_required)}, ${center?.lat ?? null}, ${center?.lng ?? null},
                  ${center?.accuracy_m ?? null}, ${radius}, ${jsonCol('j', 'at')}, NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
-                 ${actorId}, ${t}, NULL, NULL, ${Number(input.show_on_home)}
+                 ${actorId}, ${capped('attendance_sessions', t, courseId, { extra: sessions.length })}, NULL, NULL, ${Number(input.show_on_home)}
             FROM ${jsonRows(JSON.stringify(sessions), 'j', ['at', 'id', 'title'])}`,
     ),
     auditInsert(db, {
@@ -255,6 +257,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       ...meta,
     }),
   ]);
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both' });
   const [created] = await db.select().from(attendanceSchedules).where(eq(attendanceSchedules.id, id)).limit(1);
   if (!created) throw new AppError('common.errInternal');
   const row = toScheduleRow(created);
@@ -284,6 +287,7 @@ export async function updateSchedule(env: Env, sid: string, actorId: string, inp
       details: { auto_open: input.auto_open },
       ...meta,
     });
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'staff' });
   const [row] = await db.select().from(t).where(eq(t.id, sid)).limit(1);
   if (!row || row.deletedAt !== null) throw new AppError('common.errNotFound');
   return toScheduleJson(toScheduleRow(row), (await countsFor(env, courseId)).get(sid) ?? NO_COUNTS);
@@ -306,5 +310,6 @@ export async function deleteSchedule(env: Env, sid: string, actorId: string, met
       .where(and(eq(attendanceSchedules.id, sid), isNull(attendanceSchedules.deletedAt))),
     auditInsert(db, { actorId, courseId, action: 'attendance.schedule.delete', targetType: 'attendance_schedule', targetId: sid, ...meta }),
   ]);
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both' });
   return { cancelled: writtenRows(cancel) };
 }

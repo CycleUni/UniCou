@@ -41,7 +41,11 @@ export async function assignmentDueReminders(env: Env, at: number = now()): Prom
         eq(a.status, 'published'),
         isNull(a.deletedAt),
         isNull(courses.deletedAt),
+        isNull(courses.archivedAt),
+        eq(courses.visibleToStudents, true),
         isNull(users.deletedAt),
+        eq(users.isActive, true),
+        eq(users.isBanned, false),
         gt(a.dueAt, at),
         lte(a.dueAt, at + DAY),
         notExists(
@@ -52,10 +56,16 @@ export async function assignmentDueReminders(env: Env, at: number = now()): Prom
         ),
       ),
     );
-  const byAssignment = new Map<string, { course_id: string; title: string; due_at: number; userIds: string[] }>();
+  const byAssignment = new Map<string, { course_id: string; course_title: string; title: string; due_at: number; userIds: string[] }>();
   for (const r of rows) {
     if (r.due_at === null) continue;
-    const entry = byAssignment.get(r.assignment_id) ?? { course_id: r.course_id, title: r.title, due_at: r.due_at, userIds: [] };
+    const entry = byAssignment.get(r.assignment_id) ?? {
+      course_id: r.course_id,
+      course_title: r.course_title,
+      title: r.title,
+      due_at: r.due_at,
+      userIds: [],
+    };
     entry.userIds.push(r.user_id);
     byAssignment.set(r.assignment_id, entry);
   }
@@ -64,6 +74,7 @@ export async function assignmentDueReminders(env: Env, at: number = now()): Prom
     const inserted = await notifyMany(env, entry.userIds, {
       kind: 'assignment_due_soon',
       courseId: entry.course_id,
+      courseTitle: entry.course_title,
       refId: assignmentId,
       text: { template: 'assignment_due_soon', name: entry.title },
       dedupeKey: `assignment_due_soon:${assignmentId}:${entry.due_at}`,

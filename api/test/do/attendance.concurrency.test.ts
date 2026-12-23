@@ -8,6 +8,22 @@ import { call } from '../helpers/app';
 import { unwrap } from '../../src/services/live/liveClient';
 import { bulkStudents, closeAndSettle, d1Sheet, liveCourse, openSheet } from '../helpers/live';
 
+/**
+ * How many requests are under way at once. Each has a Postgres connection of its own and the test database takes 100 in all, with no
+ * pool in front of it as Hyperdrive is in production: all 300 at once fail there, not in the code under test.
+ */
+const IN_FLIGHT = 60;
+
+async function inFlight<T, R>(items: readonly T[], run: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  let next = 0;
+  const lane = async () => {
+    for (let i = next++; i < items.length; i = next++) out[i] = await run(items[i] as T, i);
+  };
+  await Promise.all(Array.from({ length: IN_FLIGHT }, lane));
+  return out;
+}
+
 describe('300 concurrent check-ins', () => {
   it('accepts every one exactly once and settles to exactly 300 rows', async () => {
     const lc = await liveCourse(0);
@@ -24,10 +40,10 @@ describe('300 concurrent check-ins', () => {
         browser: false,
       });
 
-    const results = await Promise.all(students.map((_, i) => send(i)));
+    const results = await inFlight(students, (_, i) => send(i));
     expect(results.map((r) => r.status).filter((st) => st !== 200)).toEqual([]);
     // Every client retries once with the same key (e.g. a timeout): no duplicates.
-    const retries = await Promise.all(students.map((_, i) => send(i)));
+    const retries = await inFlight(students, (_, i) => send(i));
     expect(retries.every((r) => r.headers.get('Idempotent-Replayed') === 'true')).toBe(true);
 
     const live = unwrap(await lc.stub.readAttendance({ courseId: lc.cid, attendanceId: s.id }));

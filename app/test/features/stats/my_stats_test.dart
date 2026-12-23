@@ -105,7 +105,7 @@ void main() {
       });
       await bootApp(tester, api, location: '/courses/c1/stats', settle: false);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('重試'));
+      await tester.tap(find.text('重試').last);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('my-stats')), findsOneWidget);
     });

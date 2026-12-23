@@ -5,12 +5,12 @@
  * anonymous activity with a handful of answers gives no breakdown.
  */
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { activities, classSessions, courseMembers, createDb, responses } from '../../db';
+import { activities, classSessions, courseMembers, createDb, peerReviews, responses } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
-import { countedResponse, countedStudents } from '../roster/counted';
+import { countedResponse, countedStudents, notAuditor } from '../roster/counted';
 import { mergeTags, misconceptionPicks } from './review';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -58,6 +58,23 @@ function answersOf(env: Env, courseId: string, activityIds: readonly string[]) {
     .where(and(settled(courseId), inList(activities.id, activityIds), countedResponse(courseId, responses.groupId, responses.userId)));
 }
 
+/**
+ * The counted reviewers of these peer reviews' current runs, one row each, shaped like answersOf. A peer review keeps
+ * its scores in peer_reviews, not responses, so without this the report showed nobody taking part. Never keyed.
+ */
+function reviewersOf(env: Env, courseId: string, activityIds: readonly string[]) {
+  return createDb(env.UNICOU_DB)
+    .selectDistinct({
+      activity_id: peerReviews.activityId,
+      item_id: sql<string>`''`,
+      respondent_key: sql<string>`'u:' || ${peerReviews.reviewerId}`,
+      is_correct: sql<number | null>`NULL`,
+    })
+    .from(peerReviews)
+    .innerJoin(activities, and(eq(activities.id, peerReviews.activityId), eq(activities.runNo, peerReviews.runNo)))
+    .where(and(settled(courseId), inList(activities.id, activityIds), notAuditor(courseId, peerReviews.reviewerId)));
+}
+
 export async function classReport(env: Env, courseId: string, sessionId: string) {
   const db = createDb(env.UNICOU_DB);
   const [session] = await db
@@ -78,17 +95,19 @@ export async function classReport(env: Env, courseId: string, sessionId: string)
     .from(activities)
     .where(and(settled(courseId), eq(activities.classSessionId, sessionId), isNotNull(activities.openedAt)))
     .orderBy(asc(activities.openedAt), asc(activities.id));
-  const [students, answers] = await Promise.all([
+  const peerIds = acts.filter((a) => a.kind === 'peer').map((a) => a.id);
+  const [students, answers, reviewers] = await Promise.all([
     countedCount(env, courseId),
     answersOf(
       env,
       courseId,
       acts.map((a) => a.id),
     ),
+    peerIds.length > 0 ? reviewersOf(env, courseId, peerIds) : [],
   ]);
 
   const byActivity = new Map<string, typeof answers>();
-  for (const r of answers) byActivity.set(r.activity_id, [...(byActivity.get(r.activity_id) ?? []), r]);
+  for (const r of [...answers, ...reviewers]) byActivity.set(r.activity_id, [...(byActivity.get(r.activity_id) ?? []), r]);
   const participants = new Set<string>();
   let keyed = 0;
   let correct = 0;

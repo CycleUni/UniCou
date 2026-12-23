@@ -35,7 +35,11 @@ class ActivityMonitor {
     HardwareKeyboard.instance.addHandler(_onKey);
     active.value = _compute();
     _syncTicker();
+    current = this;
   }
+
+  /// The app's monitor, for code without a `ref` (the retry policy); null until something uses it.
+  static ActivityMonitor? current;
 
   /// UniBooks `MessageService.IDLE_MS`.
   static const defaultIdleAfter = Duration(minutes: 10);
@@ -111,6 +115,7 @@ class ActivityMonitor {
   }
 
   void dispose() {
+    if (identical(current, this)) current = null;
     _ticker?.cancel();
     unawaited(_net?.cancel());
     _lifecycle.dispose();

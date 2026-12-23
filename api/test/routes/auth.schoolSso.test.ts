@@ -70,6 +70,29 @@ async function idp(claims: Record<string, unknown> | ((req: Recorded) => Record<
 }
 
 describe('school sign-in', () => {
+  it('the stored client secret never follows the token endpoint to another host (SDD §22.76)', async () => {
+    const schoolId = await schoolWithSso();
+    const h = await bearer(await createUser({ role: 'admin' }));
+    const save = (token_endpoint: string, extra: Record<string, unknown> = {}) =>
+      call('PUT', `/admin/schools/${schoolId}/sso`, {
+        headers: h,
+        body: {
+          enabled: true,
+          authorization_endpoint: `${IDP}/authorize`,
+          token_endpoint,
+          client_id: CLIENT,
+          issuer: ISSUER,
+          jwks_uri: `${IDP}/jwks`,
+          ...extra,
+        },
+      });
+    expect((await save(`${IDP}/token2`)).status).toBe(200);
+    const moved = await save('https://elsewhere.example.net/token');
+    expect(moved.status).toBe(400);
+    expect(await moved.json()).toMatchObject({ error: { fields: { client_secret: 'schools.validation.secretAgain' } } });
+    expect((await save('https://elsewhere.example.net/token', { client_secret: 'new' })).status).toBe(200);
+  });
+
   it('lists enabled schools, and start redirects to the provider with state, nonce and PKCE', async () => {
     const schoolId = await schoolWithSso();
     const list = await (await call('GET', '/auth/sso/schools')).json<{ results: { id: string; button_label: string }[] }>();

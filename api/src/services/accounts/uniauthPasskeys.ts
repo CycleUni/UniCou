@@ -3,7 +3,7 @@
  * cycleuni.com, and the browser runs the ceremony on UniCou's own origin through Related Origin Requests. These handlers
  * keep the request and response shapes of the local passkey routes (services/accounts/passkeys.ts), so the clients talk
  * to the same paths. UniAuth does not check session recency for management calls: the routes do (requireRecentSignIn).
- * The admin second step (/me/second-factor) is not proxied: with UniAuth accounts the gate is the passkey of the sign-in.
+ * The admin second step (/me/second-factor) is not proxied: with UniAuth accounts the gate is how the session signed in.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import type { Context } from 'hono';
@@ -35,7 +35,7 @@ const isCeremonyFailure = (code: string): boolean =>
   // UniAuth's own code, compared (not thrown) here, so it is not an entry of ERROR_CODES.
   code === ['auth.err', 'PasskeyFailed'].join('');
 
-function passkeyResult<T>(r: UniAuthResult<T>): T {
+export function passkeyResult<T>(r: UniAuthResult<T>): T {
   return unwrapAuth(!r.ok && isCeremonyFailure(r.code) ? { ...r, code: 'auth.errPasskeyInvalid' } : r);
 }
 

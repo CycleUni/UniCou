@@ -3,7 +3,8 @@
  * handled once (queue_dedupe, SDD §14.3); a failure retries and the mark is written only after success.
  *   account.deleted : the person deleted the CycleUni account → delete it here too. Courses they are the primary
  *                     teacher of are archived first (read-only, students keep their grades) until a platform admin
- *                     assigns a new teacher; co-teachers do not take over by themselves (SDD §22.39).
+ *                     assigns a new teacher; co-teachers do not take over by themselves (SDD §22.39). Applied whatever
+ *                     its standing version (see apply). A lost one is healed at the next refresh (sessions.ts).
  *   account.locked  : end every session here; the next sign-in goes through UniAuth and is refused.
  *   sanction.created: a further sanction on an already locked account; handled like a lock, so a lost
  *                     account.locked (dead letter) is healed by the next sanction instead of relying on refresh.
@@ -19,12 +20,12 @@ import { log } from '../lib/log';
 import { writeQueueMetric } from '../lib/metrics';
 import { captureError } from '../lib/sentry';
 import { processOnce } from './dedupe';
-import { deleteAccount } from '../services/accounts/deletion';
 import { revokeAllForUser } from '../services/accounts/sessions';
 import { recordTermsVersion } from '../services/accounts/termsVersion';
 import { mergeFromEvent, uniauthEnabled } from '../services/accounts/uniauth';
+import { deleteAccountOfUniauth } from '../services/accounts/uniauthDeletion';
 import { findUserById } from '../services/accounts/users';
-import { archiveCoursesOfDeletedTeacher } from '../services/courses/lifecycle';
+import { kickUserLiveIfOpen } from '../services/live/homePresence';
 import { syncSchoolRegistry } from '../services/schools/registry';
 import { backoffSeconds } from '../services/notify/push';
 
@@ -141,7 +142,7 @@ export function handleUniAuthDeadLetters(batch: MessageBatch, env: Env): void {
 
 /**
  * UniAuth's rule (docs/02-rpc-api.md §5): a snapshot is applied only when its `standing.version` is strictly larger than the one
- * already applied; an equal or smaller one is a repeat or arrived late. An event without a version (UA_STANDING=legacy) always applies.
+ * already applied; an equal or smaller one is a repeat or arrived late (account.deleted is exempt, see apply). An event without a version (UA_STANDING=legacy) always applies.
  */
 export function isStaleStanding(stored: number | null | undefined, incoming: number | undefined): boolean {
   return incoming !== undefined && stored !== null && stored !== undefined && incoming <= stored;
@@ -168,21 +169,25 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
   switch (event.type) {
     case 'account.deleted': {
       if ((await findUserById(env, event.userId)) === null) return;
-      if (await isStale(db, event.userId, event.standing?.version)) return;
-      await archiveCoursesOfDeletedTeacher(env, event.userId);
-      await deleteAccount(env, event.userId, {}, { ownedCoursesArchived: true });
+      // No version check: a deletion is final at UniAuth, so it is never out of date. UniAuth reads the snapshot when it sends,
+      // so a lock event that waited in its outbox can bring the deleted account's version here first.
+      await deleteAccountOfUniauth(env, event.userId);
       return;
     }
     case 'account.signed_out': {
       // Signed out everywhere in the account center: end every session here now (no standing version on this event).
+      const [u] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, event.userId)).limit(1);
       await runBatch(db, revokeAllForUser(db, event.userId));
+      await kickUserLiveIfOpen(env, event.userId, u?.homeLiveUntil, 4001);
       return;
     }
     case 'account.locked':
     case 'sanction.created': {
       if (await isStale(db, event.userId, event.standing?.version)) return;
+      const [u] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, event.userId)).limit(1);
       // The version is stored in the same transaction as the sign-out, so a retry after a failure is not taken for a repeat.
       await runBatch(db, [...revokeAllForUser(db, event.userId), ...recordStandingVersion(db, event.userId, event.standing?.version)]);
+      await kickUserLiveIfOpen(env, event.userId, u?.homeLiveUntil, 4003);
       return;
     }
     case 'account.merged':

@@ -291,7 +291,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     final live = ref.watch(liveProvider(widget.courseId).select((s) => s.monitor[widget.activityId])) ?? const LiveMonitor();
     final v = async.value;
     if (v == null) {
-      return async.hasError
+      return async.hasError && !async.isLoading
           ? ErrorView(error: async.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(examMonitorProvider(_key)))
           : const ULoading();
     }

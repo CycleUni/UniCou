@@ -35,9 +35,10 @@ flutter analyze && flutter test
 |---|---|
 | `dart run tool/defines.dart && flutter run -d chrome --dart-define-from-file=build/dart-defines.json` | 本機開發（API 在 `http://localhost:8787`）。設定來自 `api/wrangler.jsonc` 的 vars 加上 `api/.dev.vars`，見下方 |
 | `tool/build_web.sh --mode root --env production` | Web 建置（`<base href="/">`，一律同源 `API_BASE=""`）；部署時由 `scripts/build-site.sh <env>` 呼叫 |
+| `tool/build_demo.sh` | 說明中心「立刻體驗」的示範版（`lib/main_demo.dart`：真的 App 接上頁面裡的示範課程 `lib/demo/`，不連 API、不登入、不送分析，重新整理就重來）建到 `build/demo`，`<base href="/demo/">`；由 `scripts/build-site.sh` 放到 `unicou.app/demo/`。網址參數：`?lang=en` 英文、`?as=student` 學生端、`#/courses/...` 開到某一頁、`?banner=0` 不顯示上方「示範模式」橫條（橫條跟著 App 語言，中文「示範模式」、英文「Demo mode」） |
 | `cd ../api && npm start` | 建置整站（App＋管理後台）並以同一個 Worker 在 `http://localhost:8787` 提供（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
-| `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
+| `tool/goldens.sh` / `tool/goldens.sh --update` | golden 圖的比對／重新產生（在 Docker 的 Ubuntu 裡，與 CI 相同；直接在 macOS 跑 `flutter test --tags golden` 只建畫面、不比對像素） |
 | `flutter test integration_test/attendance_flow_test.dart -d flutter-tester` / `integration_test/live_flow_test.dart` | 對本機 API 的點名／即時題目整合測試（先在後端 `seed-local` 並 `npm run dev`；API 沒開會自動略過）。Flutter 不支援以 Web 裝置跑 integration test，因此不用 `-d chrome` |
 
 本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test（密碼預設 `unicou-local-dev`，僅限本機開發；登入頁的 Cloudflare 驗證元件在本機是測試金鑰，會自動通過），`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
@@ -71,6 +72,13 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 - iOS 加上 `BYPASS_PERMISSION_LOCATION_ALWAYS=1`：geolocator 不帶「永遠允許定位」的程式，否則 Apple 會因缺少對應說明退件（ITMS-90683）。這個變數只在命令列建置時生效，**不要直接在 Xcode 按 Archive**；腳本打包後會檢查 archive 裡沒有 `requestAlwaysAuthorization`，有的話請 `flutter clean` 後重跑。
 - Android 另外產生 R8 的 `build/app/outputs/mapping/release/mapping.txt`，請和 aab 一起上傳到 Play Console（App bundle explorer › Downloads），外掛的 Java／Kotlin 堆疊才看得懂。
 
+### 通行密鑰
+
+登入頁由系統提供 CycleUni 的通行密鑰（`docs/02-SDD.md` §22.39）。系統要先在 `cycleuni.com` 上看到這個 App，沒設定好時只是不出現，其他登入方式照常。
+
+- **iOS**：Apple Developer › Identifiers › `com.cycleuni.unicou` 開啟 **Associated Domains**，否則簽章會失敗（`Runner.entitlements` 有 `webcredentials:cycleuni.com`）。`https://cycleuni.com/.well-known/apple-app-site-association` 由 UniAuth 提供。
+- **Android**：把 Play Console › 應用程式完整性 › 應用程式簽署金鑰的 **SHA-256 指紋**填到 UniAuth 的兩處（UniAuth `docs/04-deployment.md` §10.2）。不是上傳金鑰的指紋；自己裝的測試版用另一把金鑰，要另外加一筆。
+
 ### 雲端打包（GitHub Actions）
 
 沒有 Xcode／Android SDK 的電腦改在雲端打：GitHub 的 Actions 頁籤 › `release-native` › Run workflow，選 `android` 或 `ios`。Android 產出 `.aab`、`mapping.txt` 和 Dart 符號（artifact `android-release`）；iOS 用 App Store Connect API 金鑰自動簽章，匯出 `.ipa` 後直接上傳 TestFlight，符號放在 artifact `ios-release`。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
@@ -102,5 +110,6 @@ Play Console 是**個人**開發者帳號（2023-11-13 之後建立），Google 
 
 ### 上傳後要在實機確認
 
+- 通行密鑰：登出後開啟登入頁，iOS 點 Email 欄位時鍵盤上方有建議，Android 會跳出系統視窗，選了能登入。
 - Android：安裝 Play 測試版（內部或封閉測試），確認推播、Google 登入、掃描好友條碼（第一次使用會從 Play 服務下載掃描模型，沒有 Play 服務的手機不能掃）、中文字顯示（系統字型）。
 - iOS：TestFlight 版確認定位授權只問「使用 App 期間」、推播、Google／Apple 登入、中文字顯示（系統字型）、App Store Connect 沒有 ITMS-90683 警告。

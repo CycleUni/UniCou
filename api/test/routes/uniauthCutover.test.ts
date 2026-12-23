@@ -8,9 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { POLICY } from '../../src/lib/policy';
 import { handleUniAuthEvents, type UniAuthEvent } from '../../src/queues/uniauthEvents';
+import * as deletion from '../../src/services/accounts/uniauthDeletion';
 import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
-import { createSchool, createUser, type TestUser } from '../helpers/fixtures';
+import { createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 
 const HOUR = 3_600_000;
 
@@ -122,6 +123,89 @@ describe('refresh asks UniAuth', () => {
     expect(live).toEqual({ n: 0 });
   });
 
+  const person = (id: string) =>
+    d1
+      .prepare('SELECT email, username, display_name_kind, deleted_at FROM users WHERE id = ?')
+      .bind(id)
+      .first<{ email: string; username: string | null; display_name_kind: string | null; deleted_at: number | null }>();
+  const says = (status: string, deletion?: string): Stub => ({
+    checkSession: () => ok({ status, tokenVersion: 0, consentsOutdated: false, ...(deletion === undefined ? {} : { deletion }) }),
+  });
+
+  it('a deleted account whose account.deleted event was lost is deleted here too, its courses archived', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u, { joinCode: null });
+    const s = await signIn(u);
+    expect((await refresh(s.refresh_token, withAuth(says('deleted', 'account')))).status).toBe(401);
+    const row = await person(u.id);
+    expect(row).toMatchObject({ email: `deleted+${u.id}@invalid.unicou`, username: null, display_name_kind: 'deleted' });
+    expect(row?.deleted_at).not.toBeNull();
+    const c = await d1
+      .prepare(
+        'SELECT archived_at IS NOT NULL AS archived, owner_deleted_at IS NOT NULL AS ownerless, deleted_at FROM courses WHERE id = ?',
+      )
+      .bind(cid)
+      .first();
+    expect(c).toEqual({ archived: 1, ownerless: 1, deleted_at: null });
+    // The event arriving after all changes nothing.
+    await handleUniAuthEvents(
+      {
+        queue: 'uniauth-events-unicou',
+        messages: [
+          { body: { type: 'account.deleted', userId: u.id, eventId: crypto.randomUUID(), at: Date.now() }, ack: () => 0, retry: () => 0 },
+        ],
+      } as unknown as MessageBatch,
+      env,
+    );
+    expect(await person(u.id)).toEqual(row);
+  });
+
+  it.each<[string, Stub]>([
+    ['locked', says('locked')],
+    ['not_found', says('not_found')],
+    ['another token version', { checkSession: () => ok({ status: 'ok', tokenVersion: 9, consentsOutdated: false }) }],
+    ['a refusal', { checkSession: () => refuse('common.errForbidden', 403) }],
+    ['an error', { checkSession: () => refuse('common.errUnavailable', 503) }],
+    ['no answer', { checkSession: () => Promise.reject(new Error('down')) }],
+  ])('%s never deletes the account', async (_n, rpc) => {
+    const u = await createUser();
+    const s = await signIn(u);
+    await refresh(s.refresh_token, withAuth(rpc));
+    expect(await person(u.id)).toMatchObject({ email: u.email, deleted_at: null });
+  });
+
+  it.each([
+    ['does not say why (an older UniAuth)', undefined],
+    ['says it was merged into another one', 'merged'],
+    ['gives a reason not known here', 'something_new'],
+  ])('a deleted account only signs out when UniAuth %s: its data may belong to another account', async (_n, deletion) => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u, { joinCode: null });
+    const s = await signIn(u);
+    const res = await refresh(s.refresh_token, withAuth(says('deleted', deletion)));
+    expect(res.status).toBe(401);
+    expect(await errCode(res)).toBe('auth.errSessionRevoked');
+    expect(await person(u.id)).toMatchObject({ email: u.email, deleted_at: null });
+    expect(await d1.prepare('SELECT archived_at, owner_deleted_at FROM courses WHERE id = ?').bind(cid).first()).toEqual({
+      archived_at: null,
+      owner_deleted_at: null,
+    });
+    const live = await d1.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').bind(u.id).first();
+    expect(live).toEqual({ n: 0 });
+  });
+
+  it('a deletion that fails issues nothing and is tried again at the next refresh', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const failing = vi.spyOn(deletion, 'deleteAccountOfUniauth').mockRejectedValueOnce(new Error('db'));
+    const first = await refresh(s.refresh_token, withAuth(says('deleted', 'account')));
+    failing.mockRestore();
+    expect(first.status).toBe(503);
+    expect(await person(u.id)).toMatchObject({ deleted_at: null });
+    expect((await refresh(s.refresh_token, withAuth(says('deleted', 'account')))).status).toBe(401);
+    expect((await person(u.id))?.deleted_at).not.toBeNull();
+  });
+
   const unreachable: Stub = { checkSession: () => Promise.reject(new Error('down')) };
   const down: [string, Stub][] = [
     ['throws', unreachable],
@@ -203,6 +287,68 @@ describe('POST /auth/reauth through UniAuth', () => {
     expect(await errCode(await reauth(s, { reauthProof: () => refuse(upstream) }, body))).toBe(code);
   });
 
+  describe("with a new sign-in on CycleUni's page", () => {
+    const proof = {
+      provider: 'account_center',
+      code: 'one-time',
+      code_verifier: 'v'.repeat(43),
+      redirect_uri: 'http://localhost:8787/login',
+    };
+    const code = (u: TestUser, ctx: unknown = { authTime: Date.now(), amr: ['google'] }) =>
+      vi.fn(() => ok({ user: au(u), consentsRequired: [], ...(ctx === null ? {} : { ctx }) }));
+
+    it('the code is redeemed there and a new session replaces the old one', async () => {
+      const u = await createUser();
+      const s = await signIn(u);
+      const exchangeCode = code(u);
+      const res = await reauth(s, { exchangeCode }, proof);
+      expect(res.status).toBe(200);
+      expect(exchangeCode).toHaveBeenCalledWith({ code: 'one-time', codeVerifier: proof.code_verifier, redirectUri: proof.redirect_uri });
+      expect((await call('GET', '/me', { headers: auth(await res.json<Native>()), env: withAuth({}) })).status).toBe(200);
+      expect((await call('GET', '/me', { headers: auth(s), env: withAuth({}) })).status).toBe(401);
+    });
+
+    it('another account is refused: nothing is stored for it and the session goes on', async () => {
+      const u = await createUser();
+      const s = await signIn(u);
+      const other = { ...au(u), id: crypto.randomUUID(), email: 'someone-else@example.com' };
+      const exchangeCode = () => ok({ user: other, consentsRequired: [], ctx: { authTime: Date.now(), amr: ['google'] } });
+      expect(await errCode(await reauth(s, { exchangeCode }, proof))).toBe('auth.errReauthWrongAccount');
+      expect((await call('GET', '/me', { headers: auth(s), env: withAuth({}) })).status).toBe(200);
+      expect(await d1.prepare('SELECT COUNT(*) AS n FROM users WHERE id = ?').bind(other.id).first()).toEqual({ n: 0 });
+    });
+
+    it.each([
+      ['an old sign-in', { authTime: Date.now() - 6 * 60_000, amr: ['google'] }],
+      ['a sign-in without its time', null],
+    ])('%s is refused', async (_, ctx) => {
+      const u = await createUser();
+      const s = await signIn(u);
+      expect(await errCode(await reauth(s, { exchangeCode: code(u, ctx) }, proof))).toBe('auth.errSignInCodeInvalid');
+      expect((await call('GET', '/me', { headers: auth(s), env: withAuth({}) })).status).toBe(200);
+    });
+
+    it.each([
+      ['google', 200],
+      ['pwd', 403],
+    ])('signed in there with %s, the admin API answers %i when it needs two steps', async (method, status) => {
+      const admin = await createUser({ role: 'admin' });
+      const s = await signIn(admin);
+      const res = await reauth(s, { exchangeCode: code(admin, { authTime: Date.now(), amr: [method] }) }, proof);
+      const next = await res.json<Native>();
+      const e = withAuth({}, { ADMIN_PASSKEY_REQUIRED: '1' });
+      expect((await call('GET', '/admin/overview', { headers: auth(next), env: e })).status).toBe(status);
+    });
+
+    it('is not a proof for switching a linked account, nor without CycleUni accounts', async () => {
+      const u = await createUser();
+      const rebind = { rebind_token: 'x'.repeat(40), proof, client: 'native' };
+      expect((await call('POST', '/auth/rebind', { body: rebind, env: withAuth({}) })).status).toBe(400);
+      const res = await call('POST', '/auth/reauth', { body: proof, headers: auth(await signIn(u)) });
+      expect(await errCode(res)).toBe('auth.errSignInCodeInvalid');
+    });
+  });
+
   it('a proof for another account is refused', async () => {
     const u = await createUser();
     const s = await signIn(u);
@@ -211,7 +357,7 @@ describe('POST /auth/reauth through UniAuth', () => {
   });
 });
 
-describe('admin second factor with CycleUni passkeys', () => {
+describe('admin sign-in with CycleUni: anything but a password alone', () => {
   const REDIRECT = 'http://localhost:8787/admin/login/';
   const body = { code: 'one-time-code', code_verifier: 'v'.repeat(43), redirect_uri: REDIRECT, client: 'native' };
   const required = { ADMIN_PASSKEY_REQUIRED: '1' };
@@ -244,7 +390,25 @@ describe('admin second factor with CycleUni passkeys', () => {
     expect((await overview(await res.json<Native>())).status).toBe(200);
   });
 
-  it('one without a passkey, or with an old one, does not', async () => {
+  it.each(['google', 'apple', 'sso'])('so does one through CycleUni with %s', async (method) => {
+    const admin = await createUser({ role: 'admin' });
+    const exchangeCode = vi.fn(() => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: [method] } }));
+    const res = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) });
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
+  it('and the Google button of the sign-in page itself', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const signInWithIdToken = vi.fn(() => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: ['google'] } }));
+    const res = await call('POST', '/auth/google', {
+      body: { credential: 'x'.repeat(40), client: 'native' },
+      env: withAuth({ signInWithIdToken }, { GOOGLE_CLIENT_ID: 'test.apps.googleusercontent.com' }),
+    });
+    expect(res.status).toBe(200);
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
+  it('a password alone, or a passkey used too long ago, does not', async () => {
     const admin = await createUser({ role: 'admin' });
     for (const at of [undefined, Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000]) {
       const res = await overview(await exchange(admin, at));
@@ -263,6 +427,64 @@ describe('admin second factor with CycleUni passkeys', () => {
       env: withAuth({ reauthProof: () => ok({ user: au(admin) }) }),
     });
     expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
+  it('a refreshed session keeps it until the time limit, then the console is sent to sign in again', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const exchangeCode = () => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: ['google'] } });
+    const s = await (await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) })).json<Native>();
+    const res = await refresh(s.refresh_token, withAuth({ checkSession: () => check(au(admin)) }));
+    const next = await res.json<Native>();
+    expect((await overview(next)).status).toBe(200);
+    await d1
+      .prepare('UPDATE session_second_factors SET verified_at = ? WHERE user_id = ?')
+      .bind(Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000, admin.id)
+      .run();
+    const late = await overview(next);
+    expect(late.status).toBe(403);
+    expect(await late.json()).toMatchObject({ error: { code: 'auth.errSecondFactorRequired', via: 'account_center' } });
+  });
+
+  it('the Apple button counts; a password followed by a passkey on the CycleUni page counts', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const answer = (amr: string[]) => () => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr } });
+    const apple = await call('POST', '/auth/apple', {
+      body: { credential: 'x'.repeat(40), nonce: 'n'.repeat(32), client: 'native' },
+      env: withAuth({ signInWithIdToken: answer(['apple']) }),
+    });
+    expect((await overview(await apple.json<Native>())).status).toBe(200);
+    const both = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode: answer(['pwd', 'passkey']) }) });
+    expect((await overview(await both.json<Native>())).status).toBe(200);
+  });
+
+  it('confirming with Google makes a password session count; so does a rebind proven with Google, not with a password', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const google = { provider: 'google', credential: 'x'.repeat(40) };
+    const res = await call('POST', '/auth/reauth', {
+      body: google,
+      headers: auth(await signIn(admin)),
+      env: withAuth({ reauthProof: () => ok({ user: au(admin) }) }),
+    });
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+    for (const [proof, amr, status] of [
+      [google, 'google', 200],
+      [{ provider: 'sso', password: 'their-password' }, 'pwd', 403],
+    ] as const) {
+      const rebound = await call('POST', '/auth/rebind', {
+        body: { rebind_token: 'r'.repeat(40), proof, client: 'native' },
+        env: withAuth({ rebind: () => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: [amr] } }) }),
+      });
+      expect((await overview(await rebound.json<Native>())).status).toBe(status);
+    }
+  });
+
+  it('CycleUni refusing a staff password asks for two-step verification, not "unavailable"', async () => {
+    const res = await call('POST', '/auth/login', {
+      body: { email: 'staff@example.com', password: 'whatever-pw', client: 'web', turnstile_token: 't' },
+      env: withAuth({ signInWithPassword: () => refuse('auth.errStaffPasswordSignIn', 403) }),
+    });
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('auth.errSecondFactorRequired');
   });
 
   it('ADMIN_PASSKEY_REQUIRED=0 asks for nothing, even from an admin with an old UniCou passkey', async () => {

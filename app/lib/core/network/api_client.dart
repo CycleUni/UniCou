@@ -12,6 +12,7 @@ import 'interceptors/seb.dart';
 import 'token_store.dart';
 
 export '../errors/app_error.dart';
+export 'retry_policy.dart' show appRetry, noRetry;
 
 /// The single HTTP client (SDD §16.6): Idempotency → Refresh (ahead of an expired token) → Auth → Refresh (on 401) →
 /// Reauth → Error → terms-required hook.
@@ -102,7 +103,3 @@ Future<T> apiCall<T>(Future<T> Function() request) async {
     throw ApiClient.errorOf(e);
   }
 }
-
-/// Riverpod 3 retries failed providers by default; screens here retry explicitly (ErrorView's button),
-/// so automatic retries would only repeat 4xx answers.
-Duration? noRetry(int retryCount, Object error) => null;

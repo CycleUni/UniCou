@@ -1,7 +1,7 @@
 /** Stored SEB settings of an activity, and the keys derived from them. */
 import { eq } from 'drizzle-orm';
 import type { Env } from '../../env';
-import { sebDb, sebSettings } from '../../db/seb';
+import { sebDb, sebSettings, type SebDb } from '../../db/seb';
 import { buildConfig, sebOptions, type SebOptions } from './config';
 import { configKeyOf } from './keys';
 import type { PDict } from './plist';
@@ -33,10 +33,15 @@ export interface SebSettings {
 export const PROCTOR_PASSWORD_INFO = 'seb-proctor-password-v1';
 
 export async function loadSettings(env: Env, activityId: string): Promise<SebSettings | null> {
-  const [row] = await sebDb(env.UNICOU_DB).select().from(sebSettings).where(eq(sebSettings.activityId, activityId));
-  if (row === undefined) return null;
+  const [row] = await settingsStmt(sebDb(env.UNICOU_DB), activityId);
+  return row === undefined ? null : settingsOf(row);
+}
+
+export const settingsStmt = (db: SebDb, activityId: string) => db.select().from(sebSettings).where(eq(sebSettings.activityId, activityId));
+
+export function settingsOf(row: typeof sebSettings.$inferSelect): SebSettings {
   return {
-    activityId,
+    activityId: row.activityId,
     mode: row.mode,
     verify: row.verify,
     bek: JSON.parse(row.bekJson) as string[],

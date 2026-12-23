@@ -13,8 +13,10 @@ import { now } from '../../lib/time';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { bumpMemberCourseLists, courseNs, userCoursesNs } from '../courses/courses';
 import { setCourseArchived } from '../courses/lifecycle';
+import { lockCourse, staffBatch, staffGuard } from '../roster/capacity';
 import { membershipOf } from '../roster/members';
 import { kickMember } from '../roster/teachers';
+import { notifyRosterChanged } from '../live/liveClient';
 import { auditInsert, type RequestMeta } from './audit';
 
 interface CourseRow {
@@ -135,7 +137,8 @@ export async function setAdminCourseArchived(
 /**
  * POST /admin/courses/{cid}/teacher (platform admins, SDD §22.39): a new primary teacher for a course whose teacher
  * deleted their account. Same rules as adding a co-teacher: an existing teacher account, never someone who is a student
- * of the course; a TA or co-teacher is promoted. The course stays archived; the new teacher decides when to reopen it.
+ * of the course; a TA or co-teacher is promoted. A full course (COURSE_STAFF_MAX) takes someone
+ * already on its staff; one with no teacher left takes anyone, or nobody could ever run it again. The course stays archived; the new teacher decides when to reopen it.
  */
 export async function assignCourseTeacher(env: Env, cid: string, actorId: string, rawEmail: string, meta: RequestMeta) {
   const course = await getAdminCourse(env, cid, null);
@@ -147,7 +150,9 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
   if (existing?.course_role === 'student') throw new AppError('tas.errNotEligible');
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await runBatch(db, [
+  await staffBatch(db, [
+    lockCourse(cid),
+    staffGuard(cid, user.id, { ifTaught: true }),
     db
       .update(courses)
       .set({ ownerId: user.id, ownerDeletedAt: null, updatedAt: t, rev: sql`${courses.rev} + 1` })
@@ -166,5 +171,6 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
   await bumpMemberCourseLists(env, cid);
   // A promoted TA's open sockets still carry the TA role.
   if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
+  await notifyRosterChanged(env, cid);
   return getAdminCourse(env, cid, null);
 }

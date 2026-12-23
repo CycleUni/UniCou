@@ -1,11 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/features/auth/account_page.dart';
+import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
+import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
 /// The account page is a long list: bring [f] on screen first.
@@ -13,6 +19,8 @@ Future<void> scrollTo(WidgetTester tester, Finder f) async {
   await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
+
+final l10nZh = AppLocalizationsZh();
 
 void main() {
   group('layout (grouped like UniBooks)', () {
@@ -58,8 +66,53 @@ void main() {
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-detail-notifications')), findsOneWidget);
       expect(tester.widget<URow>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
-      expect(find.byType(UBackButton), findsNothing);
+      // Back leaves the account page as a whole, not to the bare menu (which looks the same here).
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/home');
     });
+
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      for (final (fromLink, size) in [
+        (false, const Size(390, 1500)),
+        (true, const Size(390, 1500)),
+        (false, const Size(1280, 1500)),
+        (true, const Size(1280, 1500)),
+      ]) {
+        testWidgets(
+          'each section opens and goes back with its content on screen (${size.width.toInt()} px, link: $fromLink, ${platform.name})',
+          (tester) async {
+            debugDefaultTargetPlatformOverride = platform;
+            final wide = size.width > 1000;
+            final c = await bootApp(tester, await signedInApi(courseRoutes()), location: fromLink ? '/me' : null, size: size);
+            if (!fromLink) {
+              unawaited(c.read(routerProvider).push('/me'));
+              await tester.pumpAndSettle();
+            }
+            for (final s in AccountSection.values) {
+              final row = find.byKey(ValueKey('account-${s.path}'));
+              expect(row, findsOneWidget, reason: s.path);
+              await tester.tap(row);
+              await tester.pumpAndSettle();
+              expect(topPath(c), '/me/${s.path}');
+              expect(find.text(s.label(l10nZh)), findsWidgets, reason: s.path);
+              expect(tester.takeException(), isNull, reason: s.path);
+              if (wide) continue;
+              expect(row, findsNothing);
+              await tester.tap(find.byType(UBackButton));
+              await tester.pumpAndSettle();
+              expect(topPath(c), '/me');
+              expect(tester.getRect(row).top, lessThan(size.height));
+            }
+            await tester.tap(find.byType(UBackButton));
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('app-shell')), findsOneWidget);
+            expect(find.byKey(const ValueKey('home-header')), findsOneWidget);
+            debugDefaultTargetPlatformOverride = null;
+          },
+        );
+      }
+    }
 
     testWidgets('an unknown section goes to the menu', (tester) async {
       final c = await bootApp(tester, await signedInApi({}), location: '/me/nope');
@@ -126,7 +179,7 @@ void main() {
       final c = await tapLogoutAll(tester, api);
       expect(find.byKey(const ValueKey('reauth-dialog')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const ValueKey('reauth-email'))).data, 'u1@example.edu');
-      expect(find.byKey(const ValueKey('reauth-google')), findsNothing);
+      expect(find.byKey(const ValueKey('google-button')), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('reauth-password')), 'pw');
       await tester.tap(find.byKey(const ValueKey('reauth-sso')));
       await tester.pumpAndSettle();
@@ -164,7 +217,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
       expect(find.text('透過 Apple 登入'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('reauth-apple')));
+      await tester.tap(find.byKey(const ValueKey('apple-button')));
       await tester.pumpAndSettle();
       expect(c.read(authStateProvider), isA<SignedOut>());
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
@@ -176,7 +229,7 @@ void main() {
         api,
         config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
       );
-      expect(find.byKey(const ValueKey('reauth-apple')), findsNothing);
+      expect(find.byKey(const ValueKey('apple-button')), findsNothing);
       expect(find.byKey(const ValueKey('reauth-none')), findsOneWidget);
     });
 
@@ -195,7 +248,7 @@ void main() {
         config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', googleClientId: 'gid'),
       );
       expect(find.byKey(const ValueKey('reauth-password')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('reauth-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       expect(c.read(authStateProvider), isA<SignedOut>());
     });
@@ -211,7 +264,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reauth-cancel')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('reauth-dialog')), findsNothing);
-      expect(find.text('此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。', skipOffstage: false), findsOneWidget);
+      expect(find.text('為了安全，請重新登入以確認身分後再試。', skipOffstage: false), findsOneWidget);
       expect(api.calls('POST', '/auth/logout-all'), hasLength(1));
       expect(c.read(authStateProvider), isA<SignedIn>());
     });

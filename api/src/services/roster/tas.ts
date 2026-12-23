@@ -7,6 +7,7 @@
  *    student and admin accounts are refused with tas.errNotEligible (a student account cannot hold a
  *    staff seat; admins have no course rights by design). The owner cannot invite themselves.
  *  - Already an active TA → 200 (idempotent). A removed TA is re-activated.
+ *  - At most COURSE_STAFF_MAX staff per course, teachers and pending invitations included (409 courses.errStaffLimit, SDD §22.73).
  *  - Removal flips course_members.status to `removed` (history kept) and closes the TA's live sockets.
  */
 import { and, eq, sql } from 'drizzle-orm';
@@ -20,7 +21,8 @@ import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { normaliseEmail, findUserByEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
-import { liveStub } from '../live/liveClient';
+import { assertStaffRoom, lockCourse, staffBatch, staffGuard } from './capacity';
+import { notifyRosterChanged } from '../live/liveClient';
 import { membershipOf } from './members';
 
 interface TaRow {
@@ -80,6 +82,7 @@ export async function addTa(
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
+    await assertStaffRoom(db, cid);
     const activated = new Set<string>();
     const id = await inviteId(env, email, input.display_name ?? placeholderName(email), activated);
     const t = now();
@@ -114,7 +117,9 @@ export async function addTa(
     throw new AppError('tas.errNotEligible');
   } else {
     const t = now();
-    await runBatch(db, [
+    await staffBatch(db, [
+      lockCourse(cid),
+      staffGuard(cid, user.id),
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'ta', joinedVia: 'invite', status: 'active', createdAt: t })
@@ -134,6 +139,7 @@ export async function addTa(
       }),
     ]);
     await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
+    await notifyRosterChanged(env, cid);
   }
   // A pending invitation (new or never activated) runs INVITE_TTL from every invite; nothing is mailed.
   if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
@@ -166,9 +172,6 @@ export async function removeTa(env: Env, cid: string, actorId: string, userId: s
     auditInsert(db, { actorId, courseId: cid, action: 'course.ta_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
   await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
-  try {
-    await liveStub(env, cid).kick({ userId, code: 4003 });
-  } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'live.kick_failed', course_id: cid, err: String(e) }));
-  }
+  // One call: the staff screens reload, the removed TA hears it and their sockets are closed (4003).
+  await notifyRosterChanged(env, cid, { users: [userId], kick: [userId] });
 }

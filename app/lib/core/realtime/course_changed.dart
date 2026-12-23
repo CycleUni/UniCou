@@ -39,25 +39,71 @@ void spreadChanged(String key, void Function() read) {
   }
 }
 
-void _onChanged(Object owner, String courseId, String scope, int? prev, int? next, void Function() reload, bool Function()? active) {
+/// A screen that is costly to read (the attendance summary, the stats tab) says how seldom: [listenCourseChanged]'s `minInterval` is
+/// the least time between two of its reads. A hint inside it is kept (one only) and read when the time is up, so the last word always
+/// arrives. Tests set this to return zero (flutter_test_config.dart), or use it to test the wait itself.
+@visibleForTesting
+Duration Function(Duration) liveMinInterval = (d) => d;
+
+/// key -> whether a hint came while the interval was running.
+final _cooling = <String, bool>{};
+
+void _throttled(String key, Duration min, void Function() run) {
+  final wait = liveMinInterval(min);
+  if (wait == Duration.zero) return run();
+  if (_cooling.containsKey(key)) {
+    _cooling[key] = true;
+    return;
+  }
+  _cooling[key] = false;
+  run();
+  Timer(wait, () {
+    final again = _cooling.remove(key) ?? false;
+    if (again) _throttled(key, min, run);
+  });
+}
+
+void _onChanged(
+  Object owner,
+  String courseId,
+  String scope,
+  int? prev,
+  int? next,
+  void Function() reload,
+  bool Function()? active,
+  Duration? minInterval,
+) {
   if (next == null || next == prev) return;
-  spreadChanged('$courseId/$scope/${identityHashCode(owner)}', () {
+  final key = '$courseId/$scope/${identityHashCode(owner)}';
+  void read() => spreadChanged(key, () {
     if (active == null || active()) reload();
   });
+  if (minInterval == null) {
+    read();
+  } else {
+    _throttled(key, minInterval, read);
+  }
 }
 
 /// Call from `build()` of a ConsumerWidget / ConsumerState: [reload] runs once (spread over 0..2 s) after each `course.changed` of
 /// [scope] for this course. A scope or course the socket has not heard of costs nothing. [active] (optional) says whether the
-/// screen still wants it (`() => mounted`).
-void listenCourseChanged(WidgetRef ref, String courseId, String scope, void Function() reload, {bool Function()? active}) {
+/// screen still wants it (`() => mounted`). [minInterval]: the least time between two reads (see [liveMinInterval]).
+void listenCourseChanged(
+  WidgetRef ref,
+  String courseId,
+  String scope,
+  void Function() reload, {
+  bool Function()? active,
+  Duration? minInterval,
+}) {
   ref.listen<int?>(liveProvider(courseId).select((s) => s.changedRevision[scope]), (prev, next) {
-    _onChanged(ref, courseId, scope, prev, next, reload, active);
+    _onChanged(ref, courseId, scope, prev, next, reload, active, minInterval);
   });
 }
 
 /// The same inside a provider / notifier (`build()`): the listener goes when the provider does.
-void listenCourseChangedRef(Ref ref, String courseId, String scope, void Function() reload) {
+void listenCourseChangedRef(Ref ref, String courseId, String scope, void Function() reload, {Duration? minInterval}) {
   ref.listen<int?>(liveProvider(courseId).select((s) => s.changedRevision[scope]), (prev, next) {
-    _onChanged(ref, courseId, scope, prev, next, reload, () => ref.mounted);
+    _onChanged(ref, courseId, scope, prev, next, reload, () => ref.mounted, minInterval);
   });
 }

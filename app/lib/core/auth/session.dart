@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/exam/exam_draft_store.dart';
 import '../../features/outbox/pending_send.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/passkey_offer.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
@@ -48,6 +49,9 @@ class SessionService {
   SessionService(this._ref);
 
   final Ref _ref;
+
+  /// The demo has nobody to sign out: its "sign out" starts over with fresh sample data, and is named so.
+  bool get startsOver => false;
 
   ApiClient get _api => _ref.read(apiClientProvider);
   TokenStore get _store => _ref.read(tokenStoreProvider);
@@ -120,6 +124,16 @@ class SessionService {
   /// Like Google: creates the account on first use or signs into / links the one with that address.
   Future<void> appleSignIn({required IdCredential credential}) => _startSession('/auth/apple', credential.toBody());
 
+  /// `POST /auth/passkey/options` (AUTH_BACKEND=uniauth): a challenge any CycleUni passkey may answer, once, within 10 minutes.
+  Future<PasskeyChallenge> passkeyChallenge() => apiCall(() async {
+    final data = (await _api.dio.post<Map<String, dynamic>>('/auth/passkey/options')).data!;
+    return (id: data['challenge_id'] as String, options: Map<String, dynamic>.from(data['options'] as Map));
+  });
+
+  /// `POST /auth/passkey`: the passkey's answer to [passkeyChallenge]. iOS / Android only; the web signs in on CycleUni's page.
+  Future<void> passkeySignIn({required String challengeId, required Map<String, dynamic> response}) =>
+      _startSession('/auth/passkey', {'challenge_id': challengeId, 'response': response});
+
   /// `POST /auth/sso/exchange` (SDD §22.20): the one-time code the school sign-in handed back to the app, with this
   /// run's PKCE verifier. Native only; on the web the callback itself sets the session cookies.
   Future<void> schoolSignIn({required String code, required String verifier}) =>
@@ -137,6 +151,15 @@ class SessionService {
     ...?credential?.toBody(withName: false),
     'password': ?password,
   }, withClient: false);
+
+  /// The same with a new sign-in on CycleUni's page (web, shared accounts): its one-time code (PKCE).
+  Future<void> reauthenticateAtAccountCenter({required String code, required String verifier, required String redirectUri}) =>
+      _startSession('/auth/reauth', {
+        'provider': 'account_center',
+        'code': code,
+        'code_verifier': verifier,
+        'redirect_uri': redirectUri,
+      }, withClient: false);
 
   /// `POST /auth/rebind`: after a Google / Apple sign-in hit an account linked to another identity of that provider
   /// (409 with `rebind_token`), prove the account with one of its current methods (`google` / `apple` + [credential],
@@ -305,6 +328,7 @@ class SessionService {
   }
 
   Future<void> logout() async {
+    final me = _ref.read(authStateProvider);
     // While the session still authenticates the DELETE (C-FBK-01).
     await _unregisterPush();
     try {
@@ -313,17 +337,18 @@ class SessionService {
       // Signing out locally always succeeds; the family expires on its own.
     }
     await _store.clear();
-    await _clearLocalData();
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
 
   /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
   Future<void> logoutAll() async {
+    final me = _ref.read(authStateProvider);
     await apiCall(() => _api.dio.post<void>('/auth/logout-all'));
     await _unregisterPush();
     await _store.clear();
-    await _clearLocalData();
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -336,7 +361,7 @@ class SessionService {
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
     // The account is gone: its pending sends go with it, unlike a plain sign-out (D13).
-    await _clearLocalData(keepPendingOutbox: false);
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null, keepPendingOutbox: false);
     // The account is gone: so are its own settings on this device (class reminders, an unfinished course copy).
     if (me is SignedIn) await _ref.read(localStoreProvider).clearUser(me.userId);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
@@ -355,22 +380,28 @@ class SessionService {
   /// connection must not vanish silently because the session did. They are keyed by user and only restored —
   /// and sent — when that same user signs in again; settled entries are pruned here. Account deletion passes
   /// [keepPendingOutbox] false.
-  Future<void> _clearLocalData({bool keepExamDrafts = false, bool keepPendingOutbox = true}) async {
+  Future<void> _clearLocalData({String? userId, bool keepExamDrafts = false, bool keepPendingOutbox = true}) async {
     try {
+      final uid =
+          userId ??
+          switch (_ref.read(authStateProvider)) {
+            SignedIn(:final userId) => userId,
+            _ => null,
+          };
       final outbox = _ref.read(outboxStoreProvider);
-      final pending = keepPendingOutbox
-          ? [
-              for (final e in await outbox.all())
-                if (e.pending) e,
-            ]
-          : const <OutboxEntry>[];
+      if (keepPendingOutbox && uid != null && uid.isNotEmpty) {
+        // Migrate any legacy session entries owned by [uid] to user scope before clearSession(), and prune settled ones.
+        final entries = await outbox.all(userId: uid);
+        for (final e in entries) {
+          if (!e.pending) await outbox.remove(e.send.targetId, userId: uid);
+        }
+      } else if (!keepPendingOutbox) {
+        await outbox.clearAll(userId: uid);
+      }
       await _ref.read(localStoreProvider).clearSession();
       await outbox.clearAll();
-      // clearSession wipes the session scope the outbox lives in: write the pending entries back.
-      for (final e in pending) {
-        await outbox.save(e);
-      }
-      if (!keepExamDrafts) await _ref.read(examDraftStoreProvider).clearAll();
+      final drafts = _ref.read(examDraftStoreProvider);
+      if (!keepExamDrafts) await (uid != null && uid.isNotEmpty ? drafts.clearForUser(uid) : drafts.clearAll());
     } on Object {
       // Best effort: signing out must not fail on storage.
     }
@@ -412,8 +443,9 @@ class SessionService {
   }
 
   Future<void> _signedOut() async {
+    final me = _ref.read(authStateProvider);
     await _store.clear();
-    await _clearLocalData(keepExamDrafts: true);
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null, keepExamDrafts: true);
     _auth.set(const SignedOut());
   }
 
@@ -421,7 +453,7 @@ class SessionService {
     final me = _ref.read(authStateProvider);
     if (me is! SignedIn) return;
     await _store.clear();
-    await _clearLocalData(keepExamDrafts: true);
+    await _clearLocalData(userId: me.userId, keepExamDrafts: true);
     _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
     _auth.set(const SignedOut());
   }

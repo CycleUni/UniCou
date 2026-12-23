@@ -3,12 +3,14 @@
  * the PDF never reaches the server. Course staff only. Nothing here is on the answering path: no Durable Object,
  * no broadcast; "ask on this page" is the ordinary quick question plus a row saying which page it was asked on.
  */
+import { notifyCourseChanged } from '../live/liveClient';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { activities, courses, createDb, runBatch, writtenRows } from '../../db';
 import { slideDecks, slidePages, slideQuestions } from '../../db/slides';
 import type { Env } from '../../env';
 import { readCapped } from '../../lib/body';
 import { AppError } from '../../lib/errors';
+import { internalCacheKey, serveWithEdgeCopy } from '../../lib/edgeCache';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { sniff } from '../../lib/media';
@@ -106,6 +108,7 @@ export async function putPage(env: Env, courseId: string, deckId: string, page: 
       .update(slideDecks)
       .set({ readyAt: now() })
       .where(and(eq(slideDecks.id, deckId), isNull(slideDecks.readyAt)));
+  if (ready) await notifyCourseChanged(env, courseId, { scope: 'slides', audience: 'staff', id: deckId });
   return { page, ready };
 }
 
@@ -131,7 +134,14 @@ export async function getDeck(env: Env, courseId: string, deckId: string, userId
 }
 
 /** The bytes behind a signed page URL. Credentials are optional, but when sent they must be the user it was issued to. */
-export async function servePage(env: Env, deckId: string, page: number, token: string, viewer?: string): Promise<Response> {
+export async function servePage(
+  env: Env,
+  deckId: string,
+  page: number,
+  token: string,
+  viewer: string | undefined,
+  waitUntil: (p: Promise<unknown>) => void,
+): Promise<Response> {
   try {
     const claims = await verifyJwt<PageToken>(env.SECRET_KEY, 'download', token);
     if (claims.deck !== deckId || claims.page !== page) throw new AppError('upload.errNotAvailable');
@@ -140,22 +150,24 @@ export async function servePage(env: Env, deckId: string, page: number, token: s
     if (e instanceof JwtError) throw new AppError('upload.errNotAvailable');
     throw e;
   }
-  const [d] = await createDb(env.UNICOU_DB)
-    .select({ course_id: slideDecks.courseId })
-    .from(slideDecks)
-    .innerJoin(courses, eq(courses.id, slideDecks.courseId))
-    .where(and(eq(slideDecks.id, deckId), isNull(courses.deletedAt)))
-    .limit(1);
-  const obj = d === undefined ? null : await env.UNICOU_R2_FILES.get(keyOf(d.course_id, deckId, page));
-  if (obj === null) throw new AppError('upload.errNotAvailable');
-  return new Response(obj.body, {
-    headers: {
-      'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
-      'Content-Length': String(obj.size),
-      'Cache-Control': 'private, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': 'sandbox',
-    },
+  return serveWithEdgeCopy(env, `r2-slide/${deckId}/${page}`, waitUntil, async () => {
+    const [d] = await createDb(env.UNICOU_DB)
+      .select({ course_id: slideDecks.courseId })
+      .from(slideDecks)
+      .innerJoin(courses, eq(courses.id, slideDecks.courseId))
+      .where(and(eq(slideDecks.id, deckId), isNull(courses.deletedAt)))
+      .limit(1);
+    const obj = d === undefined ? null : await env.UNICOU_R2_FILES.get(keyOf(d.course_id, deckId, page));
+    if (obj === null) throw new AppError('upload.errNotAvailable');
+    return {
+      body: obj.body,
+      headers: {
+        'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
+        'Content-Length': String(obj.size),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': 'sandbox',
+      },
+    };
   });
 }
 
@@ -184,6 +196,11 @@ export async function askOnPage(
 /** Pages first, then rows: a failure leaves a deck that can be deleted again, never orphaned objects. */
 async function removeDeck(env: Env, d: { id: string; courseId: string; pageCount: number }): Promise<void> {
   await env.UNICOU_R2_FILES.delete(Array.from({ length: d.pageCount }, (_, i) => keyOf(d.courseId, d.id, i + 1)));
+  if (env.ENVIRONMENT !== 'test' && d.pageCount > 0) {
+    await Promise.allSettled(
+      Array.from({ length: d.pageCount }, (_, i) => caches.default.delete(internalCacheKey(`r2-slide/${d.id}/${i + 1}`))),
+    );
+  }
   const db = createDb(env.UNICOU_DB);
   await runBatch(db, [
     db.delete(slideQuestions).where(eq(slideQuestions.deckId, d.id)),
@@ -194,6 +211,7 @@ async function removeDeck(env: Env, d: { id: string; courseId: string; pageCount
 
 export async function deleteDeck(env: Env, courseId: string, deckId: string): Promise<void> {
   await removeDeck(env, await mustDeck(env, courseId, deckId));
+  await notifyCourseChanged(env, courseId, { scope: 'slides', audience: 'staff', id: deckId });
 }
 
 /** Hourly: decks of deleted courses, and uploads abandoned half way. Runs with the feature switched off too. */

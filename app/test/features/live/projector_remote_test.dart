@@ -48,11 +48,42 @@ void main() {
     expect(_body(api.calls('PUT', '/courses/c1/projector').single.data), {'activity_id': 'q1', 'item': 0});
   });
 
+  testWidgets('remote: a question that does not load has a retry button', (tester) async {
+    final api = await _api();
+    final ok = api.routes['GET /activities/q1']!;
+    api.routes['GET /activities/q1'] = (o) async => FakeResponse.error(500, 'server.error');
+    await bootApp(tester, api, location: '/courses/c1/live/remote', size: phone, settle: false);
+    await connectLive(tester, api);
+    final retry = find.byKey(const ValueKey('error-banner-retry'));
+    expect(retry, findsOneWidget);
+    api.routes['GET /activities/q1'] = ok;
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(api.calls('GET', '/activities/q1'), hasLength(2));
+  });
+
   testWidgets('remote: stop and reveal while open; no projector is said plainly', (tester) async {
     final api = await _api(status: 'open', cursor: _cursor('q1', screens: 0));
     await bootApp(tester, api, location: '/courses/c1/live/remote', size: phone, settle: false);
     await connectLive(tester, api, activities: [liveActivity()]);
     expect(find.byKey(const ValueKey('remote-screen-off')), findsOneWidget);
+    // The suggested button is filled: its words have the colour of its icon, not the page's ink.
+    final stop = find.byKey(const ValueKey('remote-stop'));
+    final icon = tester.widget<RichText>(
+      find.descendant(
+        of: find.descendant(of: stop, matching: find.byType(Icon)),
+        matching: find.byType(RichText),
+      ),
+    );
+    final words = tester.widget<RichText>(
+      find.descendant(
+        of: find.descendant(of: stop, matching: find.byType(Text)),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(words.text.style?.color, icon.text.style?.color);
 
     await tester.tap(find.byKey(const ValueKey('remote-reveal')));
     await tester.pumpAndSettle();

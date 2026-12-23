@@ -1,11 +1,116 @@
 # 交接：目前進度與未完成項目
 
-> 最後更新：2026-12-11 04:15（併入更正沙盒與 QTI 之後）。接手的人（或代理）先讀這份，再看下面列的文件。
+> 最後更新：2026-12-23。接手的人（或代理）先讀這份，再看下面列的文件。
 
 ## 現況
 
-- UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4275、App 1203 + 17 golden）。
-- UniAuth 分支 `feat/unicou-integration-2026-12`：領先 `origin/main` 8 個 commit，**尚未推送**。必須比 UniCou 先部署。
+- 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已合併（PR 75）並於 2026-12-23 部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
+- 已併入 `origin/main` 到 PR 76（App 通行密鑰登入）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
+- **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
+- **PR 78**（分支 `feat/scan-button`，內含 PR 77 `feat/merge-remaining-2026-12-23`）：把 PR 75 之後剩下的分支收成一次部署；合併 PR 78 就等於合併 PR 77、73、61–65。內容：
+  - 其他畫面跟著 WebSocket 更新（名單、分組、題目、簽到、匯出、好友、統計；SDD §9.4.6），匯出不再每 3 秒查詢，改為等通知加每分鐘一次的保底讀取（最多 10 次）。
+  - 網頁第一個畫面只等常用字型，少下載約 6 MB（§22.64）；完整字型載完前，姓名裡的罕用字（瑄、堃、鑫…）會暫時空白，載完自動補上（已在 Chrome 測過）；`app/tool/subset_cjk_font.py` 重建常用字型。
+  - 題目列表與課堂畫面顯示「幾人作答」而不是答案筆數；課堂報告算入同儕互評的人。
+  - 課表標題就是學期選單（§22.75）；CycleUni 登入按鈕使用 CycleUni 標誌。
+  - MCP server（PR 73）的程式。合併只部署 `unicou`；`unicou-mcp` 還沒部署，見下面「MCP server」。
+  - 管理員也能用加課碼以學生身分加入課程（§6.6）。
+  - 首頁鈴鐺旁的掃碼按鈕，自動判斷點名、加入課程、好友（§22.81）。真手機與 iOS Safari 的相機還沒試。
+  - `CLAUDE.md`。
+- PR 70（`postgres` 3→4）單獨留著：本機測試通過，但這個驅動程式在真的 Hyperdrive 上的行為本機驗不到。
+- CycleUni 首頁（PR 28）已合併上線；UniCou-About 的舊示範 App 已移除、刪除帳號說明頁已加入（PR 7、PR 1 已合併）。
+- UniCou-About PR 9（MCP 說明）要等 `mcp.unicou.app` 上線才能合併。
+- UniAuth PR 30 收了其餘 PR 與相依套件更新；PR 7（信件樣式）和 `main` 的現行版本重複，未收。
+
+### 這批做了什麼
+
+| 項目 | SDD |
+|---|---|
+| 課程日期（學期、自訂範圍、無限期；一年沒活動自動封存）、課表分學期 | §22.71、§22.75 |
+| 題目頁：錯題複習、匯入練習、老師題目集加入課程 | §22.72、§22.74 |
+| 人數與數量上限（每課教師含助教 20 人等） | §22.73 |
+| 個資與資安 | §22.76 |
+| 請求、資料庫、Durable Object 用量 | §22.77 |
+| 自動重試上限、簽到頁自動開後鏡頭 | §22.78 |
+| 網頁外框顏色、App 更新、示範站 `/demo/`（登出＝清除示範資料並重來） | §22.79 |
+| 投影畫面：正確答案標示在選項上方；連續改變視窗大小不再斷線；提示列不蓋住內容 | — |
+| 網頁啟動進度條會跑滿再淡出 | — |
+| 後台「兩步驟驗證」：通行密鑰、Google、Apple、學校帳號都算（開關仍是 `ADMIN_PASSKEY_REQUIRED`，目前 `"0"`） | §22.16、§22.39 |
+| 「確認身分」視窗與登入頁共用同一組按鈕；網頁版在小視窗開 CycleUni 登入頁 | §22.39 |
+| 課表選到好友時，「＋」換成「⋯」選單（個人頁、新增、檢舉、移除、封鎖） | §22.13 |
+| 個人資料頁的帳號中心入口與說明只出現一次 | — |
+
+### 部署順序與注意
+
+1. **UniCou → CycleUni 首頁 → UniCou-About**。首頁與 About 先上會連到還不存在的 `/demo/`。
+2. migration 必須跑在 Hyperdrive 用的同一個 Neon 資料庫（`unicou`）。
+3. 自動部署會先用 Workers Builds 的建置變數 `DATABASE_URL` 跑 migration，再部署程式；合併前確認它指向 `unicou`（README「遷移連到哪個資料庫」）。
+4. **上線後不能退回舊版 Worker**：課堂作答在 Durable Object 裡的主鍵改了（§22.77），舊程式讀不了轉換後的資料。挑沒有課的時段部署，之後只往前修。
+5. 外部監測改查 `/api/v1/config`，不要每分鐘查 `/health`（資料庫會無法休眠）。
+
+### CI
+
+- PR 與 `main` 上的紅燈原因已處理：lint、語系檢查、後台相依套件漏洞（`admin/package.json` 的 `overrides`，等 `svgo` 更新後可拿掉）、gitleaks 誤報、整合測試改用 `AUTH_BACKEND=local`。
+- Golden 圖改成 Ubuntu 版，CI 不再需要 macOS 機器；本機用 `app/tool/goldens.sh` 比對，`--update` 重新產生（要 Docker）。
+- 同一台機器同時跑多份 API 測試會用完 Postgres 的 100 個連線，出現 `too many clients already`；這種失敗要單獨重跑再判斷。
+
+### 等專案擁有者決定（這批）
+
+1. 隱私權政策（UniCou-About `docs/privacy.md`）與 Play 資料安全表單，補上「作業檔與拍照作答的圖片保存一年，老師可延長到兩年」（SDD §12.6、§12.7）。
+2. `TEACHER_REVIEW="0"`：任何人都能自稱老師，並用 Email 查到姓名。給學校用之前建議開啟審核。
+3. `ADMIN_PASSKEY_REQUIRED="0"`：所有管理員都有通行密鑰、Google、Apple 或學校帳號其中一種登入方式後改為 `"1"`（後台兩步驟驗證，不接受只用密碼）。
+4. 學校使用時是否關閉 GA／Clarity；關懷訊息的推播是否改成不顯示內容。
+5. UniCou-About 的隱私權政策有幾處與實作不符（清單在 `docs/security-privacy.md`）。
+6. UniAuth 的錯誤日誌會記下 Email 與完整網址，要另外修。
+
+### 這批還沒驗證
+
+- Google Play 更新對話框、背景下載、更新後回到原頁：要在內部測試軌道放兩個版本。
+- 真手機的後鏡頭掃碼（含 iOS Safari）、推播、真實 GPS、SEB。
+- 網頁版「確認身分」的小視窗：在 Chrome 以假的 CycleUni 頁測過；真的 CycleUni、Safari、iPhone 主畫面 App 還沒試（失敗時仍可在同一視窗輸入密碼）。
+- 正式環境的 CPU 時間與實際用量。
+
+### 已知小問題
+
+- 練習中途關掉分頁，該輪進度不保留。
+- 從頭像開帳號頁時網址不變。
+- 網頁上可選取的長文字（公告、留言）螢幕報讀軟體讀不到，研判是 Flutter 引擎限制。
+- 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
+- 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
+
+## MCP server（2026-12-23，分支 `feat/mcp-server`，程式已併入批次、`unicou-mcp` 尚未部署）
+
+讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-guide`。
+
+尚未完成或未驗證：
+
+- 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
+- UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
+- 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
+- 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
+- 管理員用 MCP 搜尋使用者時一律不回 Email（後台要另外按顯示，每次都記稽核，SDD §22.76）
+- 管理員的 MCP 連線在 `ADMIN_PASSKEY_REQUIRED="1"` 時只收通行密鑰，比後台嚴格（後台也收 Google、Apple、學校登入）；要不要放寬由負責人決定
+
+## App 的通行密鑰登入（2026-12-23）
+
+- UniCou 分支 `feat/app-passkey-sign-in`；UniAuth 分支 `feat/unicou-app-passkeys`（**先部署**）。做法見 SDD §22.39「App 的通行密鑰登入」。
+- **iOS 打包前**：Apple Developer 的 App ID 要開 Associated Domains，否則簽章失敗。
+- **Android 還不會出現通行密鑰**：缺 Play 的應用程式簽署金鑰 SHA-256 指紋，要填到 UniAuth 兩處（UniAuth `docs/04-deployment.md` §10.2）。
+- 未做：在 App 內新增通行密鑰（仍到帳號中心新增）；用通行密鑰「再次確認身分」。
+- 要實機確認：iOS 的鍵盤建議、Android 的系統視窗（`app/README.md`「上傳後要在實機確認」）。
+
+## 帳號修正與 FedCM（2026-12-22，已合併並部署）
+
+- **合併到 `main` 就會由 Workers Builds 自動部署，UniAuth 還會先跑遷移**，所以下面「部署前」的事要在合併前做完，而且先合併 UniAuth。
+- UniCou 分支 `fix/account-names-and-deletion`；UniAuth 分支 `feat/account-center-names`。**UniAuth 先部署**，UniCou 靠它的 `deletion` 欄位與 FedCM 端點。
+- 內容：Apple 的姓與名分開傳；在 UniAuth 刪除帳號時 UniCou 一定同步刪除（事件遺失時由下次 refresh 補做，SDD §22.39）；登入頁用瀏覽器視窗顯示 CycleUni 登入狀態（SDD §22.39、UniAuth `docs/02-rpc-api.md` §4.5）。
+- UniAuth 的第 5 個 migration（顯示名稱改由姓與名組成）會用姓與名覆寫舊的顯示名稱，不留備份：部署前先在 Neon 建還原點。
+- UniAuth 的第 6 個 migration 只加使用者清單的索引。
+- **部署前**：正式環境的管理員帳號要先綁 Google、Apple 或學校帳號，或建立通行密鑰。只有密碼的管理員部署後進不了 UniAuth 後台。UniCou 後台要 `ADMIN_PASSKEY_REQUIRED` 設為 `"1"` 才會擋密碼，目前是 `"0"`。
+- UniAuth 的登入頁、帳號設定頁與後台重新設計過（UniAuth `docs/05-web-design.md`）；平台管理員能看到所有使用者。
+- 部署後要實機確認：Google／Apple／學校／通行密鑰登入，含後台「再次確認身分」的彈出視窗、真正的 Turnstile、UniAuth 登入頁上 Google 的 FedCM 按鈕（本機網域不在 Google 允許清單，沒辦法測）、`curl https://cycleuni.com/.well-known/web-identity`。
+- 未做：UniBooks 的 `SessionCheck` 型別還沒有 `deletion`（選填，不影響功能，但 UniAuth 的 `check:contract` 會回報）；UniBooks 也只收到 Apple 的全名。
+- 已知限制：刪除事件遺失、而那個人在 UniCou 又沒有任何還有效的登入時，要手動處理。
 
 ## 該看哪些文件
 
@@ -15,16 +120,17 @@
 | 開發順序與已完成清單 | `docs/development-order.md` |
 | P0 各項任務細節（T0–T12） | `docs/07-agent-task-specs-p0.md` |
 | 即時互動新功能任務細節（L1–L5） | `docs/08-agent-task-specs-live.md` |
-| 系統設計；本次新增的在 §22.35–§22.58 | `docs/02-SDD.md` |
+| 系統設計；2026-12-22 這批在 §22.71–§22.79 | `docs/02-SDD.md` |
 | SEB（考試鎖定） | `docs/05-seb-api.md` |
 | 上線步驟（§10 是切換到 UniAuth） | `docs/runbook-launch.md` |
+| 用量、額度、何時升級付費 | `docs/database.md`「成本與免費方案」 |
+| 個資與資安（給老師與學校看的依據、待辦） | `docs/security-privacy.md` |
+| 瀏覽器自動化測試怎麼跑 | `scripts/e2e/README.md` |
 | UniAuth RPC 契約 | UniAuth repo `docs/02-rpc-api.md` |
 
 `docs/06`～`08` 由另一個工具（Muse）撰寫與修改，它常改到舊版本；合併它的修改時用三方合併，不要直接覆蓋。06 裡的「狀態」欄沒有同步本分支進度，以 `docs/development-order.md` 和本檔為準。
 
-## 進行中
-
-`agent/ordering`（P1-31 排序診斷題，migration 0001_init.sql、§22.59）、`agent/early-warning`（P1-28 早期預警，0139、§22.60）、`agent/feedback-first`（P1-26 回饋先行，0140、§22.61）。下一個可用的 migration 號碼是 0141，SDD 下一節 §22.62。
+> 以下是 2026-12-11 的清單，之後沒有逐項更新；做之前先對照 `docs/development-order.md` 與程式碼。
 
 ## 尚未開始
 
@@ -54,7 +160,7 @@
 | P2-11 商標、網域、上架 | 專案擁有者辦理 |
 | 手機掃 QR 開 App | 正式網域、Apple／Android 簽章 |
 
-## 等專案擁有者決定
+## 等專案擁有者決定（12-11 之前）
 
 1. 錯題複習的每日提醒目前預設關閉，要不要改成預設開啟？
 2. 舊帳號的課表可見性要不要也改成只有自己看得到？
@@ -79,7 +185,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
 3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/admin/login/`、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
-5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。
+5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。設成 `"1"` 後後台不接受只用密碼的登入，通行密鑰、Google、Apple、學校帳號都可以（目前是 `"0"`，密碼仍可登入）。
 
 ## 做事規則
 

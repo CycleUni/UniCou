@@ -26,10 +26,16 @@ import '../schools/schools_repository.dart';
 /// a student's application waits (a push re-reads it too, see PushService), and an approval reloads the course list
 /// and Home so "create course" shows at once.
 final teacherApplicationSyncProvider = Provider<void>((ref) {
+  final lastSynced = <String, DateTime>{};
+  const resumeCooldown = Duration(minutes: 3);
   final lifecycle = AppLifecycleListener(
     onResume: () {
       final me = ref.read(authStateProvider);
       if (me is SignedIn && me.role == GlobalRole.student && me.teacherApplication.isPending) {
+        final now = DateTime.now();
+        final prev = lastSynced[me.userId];
+        if (prev != null && now.difference(prev) < resumeCooldown) return;
+        lastSynced[me.userId] = now;
         unawaited(ref.read(sessionProvider).refreshMe());
       }
     },
@@ -370,7 +376,7 @@ class TeacherApplicationNotice extends ConsumerWidget {
         key: ValueKey(rejected ? 'teacher-notice-rejected' : 'teacher-notice-pending'),
         // UObjectRow's padding, so this card's content lines up with the profile row above it.
         padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
-        onTap: () => context.go('${Routes.me}/profile'),
+        onTap: () => unawaited(context.push('${Routes.me}/profile')),
         child: Row(
           children: [
             Icon(

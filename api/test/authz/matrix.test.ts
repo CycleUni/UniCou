@@ -99,8 +99,16 @@ const SSO_SETTINGS = {
 const courseCreator = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 'allow' } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const ownerOnly = { ...staff, ta: 403 } as const;
-/** Student-side join: students and teachers (a teacher may take another teacher's course); never global ta / admin. */
-const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Student-side join: everyone but a global ta (a teacher or an admin may take someone else's course). */
+const studentAccount = {
+  anon: 401,
+  user: 'allow',
+  cstudent: 'allow',
+  ta: 403,
+  owner: 'allow',
+  otherOwner: 'allow',
+  admin: 'allow',
+} as const;
 /** Older apps' switch to teacher (SDD §22.33): students must apply (409), teachers are a no-op, global ta / admin refused. */
 const becomeTeacher = { anon: 401, user: 409, cstudent: 409, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 /** Teacher application: students apply (`user` already has a pending one), teachers 409, global ta / admin refused. */
@@ -134,6 +142,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/rebind', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/uniauth/exchange', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/passkey/options', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/passkey', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/schools', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/callback', expect: 'pub' },
@@ -565,6 +575,22 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/study-exams', expect: authed, body: () => ({ title: 'Midterm', exam_at: 4_000_000_000_000 }) },
   // Only the owner of the date can delete it; an unknown id is 404 for everybody.
   { method: 'DELETE', path: '/api/v1/me/study-exams/:iid', expect: { ...all(404), anon: 401 } },
+  // Personal question sets (§22.72): any account has its own; an unknown set is 404 for everybody.
+  { method: 'GET', path: '/api/v1/me/question-sets', expect: authed },
+  { method: 'GET', path: '/api/v1/me/question-sets/template', expect: authed },
+  { method: 'POST', path: '/api/v1/me/question-sets/preview', expect: authed, body: () => ({ csv: 'type,prompt\ntext,Q' }) },
+  { method: 'POST', path: '/api/v1/me/question-sets', expect: authed, body: () => ({ title: 'Matrix' }) },
+  { method: 'GET', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
+  { method: 'PATCH', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 }, body: () => ({ rev: 0, title: 'x' }) },
+  { method: 'DELETE', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
+  { method: 'PUT', path: '/api/v1/me/question-sets/:iid/progress', expect: { ...all(404), anon: 401 }, body: () => ({ items: {} }) },
+  // The course role is checked first (a student of it: 403), then the set is not found.
+  {
+    method: 'POST',
+    path: '/api/v1/me/question-sets/:iid/add-to-course',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: (f) => ({ course_id: f.ids.cid, item_ids: [uuidv7()] }),
+  },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',
@@ -755,6 +781,7 @@ export const ROUTES: Row[] = [
     body: (f) => ({ file_id: f.ids.studentHwFile }),
   },
   { method: 'POST', path: '/api/v1/assignments/:hid/keep-files', expect: staff },
+  { method: 'POST', path: '/api/v1/activities/:aid/keep-images', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
   {
     method: 'PUT',
@@ -1252,6 +1279,80 @@ describe('permission matrix', () => {
       }
     },
   );
+});
+
+/**
+ * What a body holds, not only who gets a 200 (SDD §22.76): no GET hands a student a classmate's e-mail address or student number, and
+ * nothing outside the public list may be kept by a shared cache. A new route joins by being in ROUTES.
+ */
+describe('student personal data sweep', () => {
+  const gets = ROUTES.filter((r) => r.method === 'GET');
+  const NO = 'SENTINEL-4242';
+  /** Answers that are the same for everyone, so an intermediary may keep them. */
+  const PUBLIC_CACHE = new Set(['config', 'error-codes', 'periods', 'schools', 'status', 'auth/sso/schools'].map((p) => `/api/v1/${p}`));
+
+  async function sweep(f: Fixture, headers: Record<string, string>): Promise<{ ok: number; leaks: string[] }> {
+    let ok = 0;
+    const leaks: string[] = [];
+    const own = `${f.users.cstudent.id}@x.edu`;
+    for (const row of gets) {
+      const res = await call('GET', resolvePath(row, f), {
+        headers: { ...(row.headers?.() ?? {}), ...headers },
+        browser: false,
+        env: testEnv(),
+      });
+      if (res.status >= 101 && res.status < 200) continue;
+      const body = (await res.text()).replaceAll(own, '');
+      if (res.ok) ok++;
+      if (body.includes('@x.edu') || body.includes(NO)) leaks.push(`${row.path}: personal data`);
+      const cc = res.headers.get('Cache-Control') ?? '';
+      if (!/private|no-store/.test(cc) && !PUBLIC_CACHE.has(row.path)) leaks.push(`${row.path}: Cache-Control "${cc}"`);
+    }
+    return { ok, leaks };
+  }
+
+  async function marked(): Promise<Fixture> {
+    const f = await fixture();
+    Object.assign(f.ids, await peerFixture(f));
+    f.ids.qid = await qaQuestion(f, f.ids.targetStudent);
+    await d1.batch([
+      d1.prepare(`UPDATE users SET default_student_no = ? WHERE id = ?`).bind(NO, f.ids.targetStudent),
+      d1
+        .prepare(`UPDATE course_members SET student_no = ?, student_no_state = 'confirmed' WHERE course_id = ? AND user_id = ?`)
+        .bind(NO, f.ids.cid, f.ids.targetStudent),
+    ]);
+    return f;
+  }
+
+  it('a classmate’s address and number are in no answer to a student', async () => {
+    const f = await marked();
+    const headers = { Authorization: `Bearer ${await accessToken(f.users.cstudent)}` };
+    const { ok, leaks } = await sweep(f, headers);
+    expect(leaks).toEqual([]);
+    expect(ok).toBeGreaterThan(40);
+    // The markers are real: staff do see them.
+    const staffView = await call('GET', `/courses/${f.ids.cid}/members`, {
+      headers: { Authorization: `Bearer ${await accessToken(f.users.owner)}` },
+      browser: false,
+    });
+    expect(await staffView.text()).toContain(NO);
+  });
+
+  it('nor to a removed student, an outsider or a signed-out visitor; course content is closed to all three', async () => {
+    const f = await marked();
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+      .bind(f.ids.cid, f.users.cstudent.id)
+      .run();
+    for (const who of [f.users.cstudent, null]) {
+      const headers: Record<string, string> = who === null ? {} : { Authorization: `Bearer ${await accessToken(who)}` };
+      expect((await sweep(f, headers)).leaks).toEqual([]);
+      for (const row of gets.filter((r) => r.path.startsWith('/api/v1/courses/:cid') && r.expect !== 'pub')) {
+        const res = await call('GET', resolvePath(row, f), { headers, browser: false, env: testEnv() });
+        expect(res.status, row.path).toBe(who === null ? 401 : 404);
+      }
+    }
+  });
 });
 
 /**

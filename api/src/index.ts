@@ -5,14 +5,19 @@ import { withDb } from './db';
 import { sentryOptions } from './lib/sentry';
 import type { Env } from './env';
 import { runCron } from './jobs';
+import { HOURLY_CRON, runHourly } from './jobs/hourly';
 import { dispatchQueue } from './queues';
 import { CourseLive as CourseLiveClass } from './durable-objects/live/CourseLive';
 import { JobAlarm as JobAlarmClass } from './durable-objects/JobAlarm';
+import { McpGateway as McpGatewayClass } from './mcp/gateway';
 
 // The two Durable Objects that run application code (every live RPC, the job alarms) report their errors to Sentry too; disabled
 // without SENTRY_DSN like the Worker. The other three hold no logic worth the wrapper.
 export const CourseLive = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), CourseLiveClass);
 export const JobAlarm = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), JobAlarmClass);
+
+/** The MCP server's door (docs/11-mcp-server.md): Service Binding RPC from the Worker unicou-mcp. */
+export const McpGateway = Sentry.withSentry((env: Env) => sentryOptions(env), McpGatewayClass);
 
 export { UserLive } from './durable-objects/live/UserLive';
 export { JobLock } from './durable-objects/JobLock';
@@ -23,7 +28,7 @@ export { RateLimiter } from './durable-objects/RateLimiter';
  * schedules in the hour they were due before (19:00 and 23:00 UTC), 17 minutes later.
  */
 export function cronsFor(cron: string, scheduledTime: number): string[] {
-  if (cron !== '17 * * * *') return [cron];
+  if (cron !== HOURLY_CRON) return [cron];
   const hour = new Date(scheduledTime).getUTCHours();
   return [cron, ...(hour === 19 ? ['0 19 * * *'] : []), ...(hour === 23 ? ['0 23 * * *'] : [])];
 }
@@ -33,7 +38,8 @@ const handler = {
   scheduled(controller, env, ctx) {
     ctx.waitUntil(
       withDb(ctx, async () => {
-        for (const cron of cronsFor(controller.cron, controller.scheduledTime)) await runCron(cron, env);
+        const crons = cronsFor(controller.cron, controller.scheduledTime);
+        for (const cron of crons) await (cron === HOURLY_CRON ? runHourly(env, crons.length > 1) : runCron(cron, env));
       }),
     );
   },

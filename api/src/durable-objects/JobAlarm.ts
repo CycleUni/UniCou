@@ -44,6 +44,13 @@ export function retryDelayMs(failures: number): number {
   return Math.min(RETRY_BACKOFF_MAX_MS, RETRY_BACKOFF_BASE_MS * 2 ** exponent);
 }
 
+const HOURLY_KEY = 'hourly';
+interface HourlyPlan {
+  next: number;
+  /** When work was last reported. */
+  dirtyAt: number;
+}
+
 export interface Run {
   /** The lowest wake(at) received during this run, and when the last such wake arrived. */
   pending: { at: number; receivedAt: number } | null;
@@ -195,6 +202,22 @@ export class JobAlarm extends DurableObject<Env> {
       console.error(JSON.stringify({ level: 'error', msg: 'jobs.retry_backoff_storage_failed', err: String(e) }));
       return failed ? Math.max(next, queriedAt + retryDelayMs(stored + 1)) : next;
     }
+  }
+
+  /** When the hourly cron next has something to do (jobs/hourly.ts); 0 = the next hour. */
+  async hourlyAt(): Promise<number> {
+    return (await this.ctx.storage.get<HourlyPlan>(HOURLY_KEY))?.next ?? 0;
+  }
+
+  /** A write made work for the hourly jobs. */
+  async hourlyWork(t: number): Promise<void> {
+    await this.ctx.storage.put<HourlyPlan>(HOURLY_KEY, { next: 0, dirtyAt: t });
+  }
+
+  /** What a run that began at `began` found; work reported since then may be newer than what it read, so that stays. */
+  async planHourly(next: number, began: number): Promise<void> {
+    const dirtyAt = (await this.ctx.storage.get<HourlyPlan>(HOURLY_KEY))?.dirtyAt ?? 0;
+    await this.ctx.storage.put<HourlyPlan>(HOURLY_KEY, { next: dirtyAt >= began ? 0 : next, dirtyAt });
   }
 
   async alarmAt(): Promise<number | null> {

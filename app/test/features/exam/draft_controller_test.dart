@@ -124,22 +124,52 @@ void main() {
     )..startUpload();
     text = 'one';
     c.changed();
-    await tester.pump(const Duration(seconds: 12));
+    await tester.pump(const Duration(seconds: 24));
     expect(sent, [('one', 5000)]);
-    await tester.pump(const Duration(seconds: 12)); // failed: tried again, with a newer seq
+    await tester.pump(const Duration(seconds: 24)); // failed: tried again, with a newer seq
     expect(sent.last, ('one', 5001));
     fail = false;
-    await tester.pump(const Duration(seconds: 12));
+    // Failed twice in a row: one interval is left out.
+    await tester.pump(const Duration(seconds: 24));
+    expect(sent.last, ('one', 5001));
+    await tester.pump(const Duration(seconds: 24));
     expect(sent.last, ('one', 5002));
     final count = sent.length;
-    await tester.pump(const Duration(seconds: 36)); // unchanged since: nothing more
+    await tester.pump(const Duration(seconds: 48)); // unchanged since: nothing more
     expect(sent.length, count);
-    now = 9000;
+    now = 8000;
+    text = 'two';
+    c.changed();
+    c.syncRemote(); // within 5s cooldown: coalesced unless forced
+    await tester.pump();
+    expect(sent.length, count);
+    now = 10000;
     text = 'three';
     c.changed();
-    c.syncRemote(); // a question change sends at once
+    c.syncRemote(); // past 5s cooldown: sends at once
     await tester.pump();
-    expect(sent.last, ('three', 9000));
+    expect(sent.last, ('three', 10000));
+    now = 11000;
+    text = 'four';
+    c.changed();
+    c.didChangeAppLifecycleState(AppLifecycleState.paused); // backgrounding forces an immediate upload
+    await tester.pump();
+    expect(sent.last, ('four', 11000));
+    c.dispose();
+  });
+
+  testWidgets('failed uploads come less and less often, never closer than the interval, and do not end', (tester) async {
+    var tries = 0;
+    final c = make(_Store(), upload: (d, seq) async => throw StateError('${tries++}'));
+    c.startUpload();
+    c.changed();
+    final at = <int>[];
+    for (var tick = 1; tick <= 25; tick++) {
+      final before = tries;
+      await tester.pump(c.uploadEvery);
+      if (tries > before) at.add(tick);
+    }
+    expect(at, [1, 2, 4, 7, 11, 16, 21]);
     c.dispose();
   });
 

@@ -2,11 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_throttle.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/error_view.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -31,6 +34,24 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
   bool _busy = false;
 
   RosterRepository get _repo => ref.read(rosterRepositoryProvider);
+
+  /// Live (`course.changed roster`, SDD 9.4.4): the whole page is read again, at most once per [rosterLiveMinGap]. It is held back
+  /// while an action of this page is running (its own reload follows) or a dialog is open; the page shows nothing in between.
+  late final LiveThrottle _live = LiveThrottle(() async {
+    if (!mounted) return;
+    if (_busy || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      _dirty = true;
+      return;
+    }
+    await _load();
+  });
+  bool _dirty = false;
+
+  @override
+  void dispose() {
+    _live.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -75,6 +96,7 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
+    _dirty = false;
     await _load();
     if (mounted) setState(() => _busy = false);
   }
@@ -87,7 +109,13 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
       message: frozen ? l10n.enrolFreezeConfirm(counted) : l10n.enrolUnfreezeConfirm,
       confirmLabel: frozen ? l10n.enrolFreeze : l10n.enrolUnfreeze,
     );
-    if (ok) await _run(() => _repo.setFrozen(widget.courseId, frozen));
+    if (ok) {
+      await _run(() => _repo.setFrozen(widget.courseId, frozen));
+    } else if (_dirty && mounted) {
+      // The dialog held a live update back: catch up now it is closed.
+      _dirty = false;
+      await _load();
+    }
   }
 
   @override
@@ -95,6 +123,7 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final isOwner = ref.watch(courseProvider(widget.courseId)).value?.role == CourseRole.owner;
+    listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted);
     final d = _data;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
@@ -109,7 +138,14 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
       body: d == null
           ? (_loadError == null
                 ? const ULoading()
-                : Padding(padding: const EdgeInsets.all(16), child: Text(ErrorCodeMapper.describe(context, _loadError!))))
+                : ErrorView(
+                    error: _loadError!,
+                    describe: ErrorCodeMapper.describe,
+                    onRetry: () {
+                      setState(() => _loadError = null);
+                      _load();
+                    },
+                  ))
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),

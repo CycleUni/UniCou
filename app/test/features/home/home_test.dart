@@ -6,14 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/attendance/check_in_page.dart';
+import 'package:unicou_app/features/attendance/scan_camera.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/home/home_labels.dart';
 import 'package:unicou_app/features/home/home_models.dart';
 import 'package:unicou_app/features/home/home_page.dart';
 import 'package:unicou_app/features/home/home_repository.dart';
+import 'package:unicou_app/features/notifications/notification_bell.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
 import 'package:unicou_app/shared/paper/paper.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/widgets/user_menu.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -50,6 +53,8 @@ class _SignedInAs extends AuthController {
   @override
   AuthState build() => SignedIn(userId: 'u1', role: GlobalRole.teacher, displayName: name);
 }
+
+ScanCamera _noCamera() => throw UnsupportedError('not opened here');
 
 void main() {
   group('header', () {
@@ -199,14 +204,31 @@ void main() {
               homeProvider.overrideWith(() => _FixedHome(s)),
               clockProvider.overrideWithValue(() => mondayMorning),
               authStateProvider.overrideWith(() => _SignedInAs('王大明老師')),
+              attendanceCameraProvider.overrideWithValue(const AttendanceCamera(available: true, autoStart: true, open: _noCamera)),
             ],
           );
           expect(tester.takeException(), isNull);
-          expect(find.text('早安，王大明老師'), findsOneWidget);
+          expect(find.byKey(const ValueKey('home-scan')), findsOneWidget);
+          // The greeting gives way to the date, the buttons and the account button on a line this narrow.
+          expect(find.byKey(const ValueKey('home-greeting')), findsNothing);
+          expect(find.byKey(const ValueKey('account-button')), findsOneWidget);
         }
       });
     }
   });
+
+  // The live site once drew the account menu over the page, on top of the bell.
+  for (final width in [320.0, 390.0, 700.0, 1000.0, 1200.0, 1440.0, 1920.0]) {
+    testWidgets('the bell and the account button never overlap at ${width.toInt()} px', (tester) async {
+      final api = await signedInApi(courseRoutes());
+      await bootApp(tester, api, size: Size(width, 900));
+      final bell = tester.getRect(find.byType(NotificationBell));
+      final account = find.byType(AccountButton);
+      expect(account, findsOneWidget);
+      expect(tester.getRect(account).overlaps(bell), isFalse);
+      expect(tester.getRect(account).right, lessThanOrEqualTo(width));
+    });
+  }
 
   group('happening now', () {
     testWidgets('students: action button, done check state, countdown from the server clock, one tap away', (tester) async {

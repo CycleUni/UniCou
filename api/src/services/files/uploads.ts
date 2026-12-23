@@ -7,11 +7,14 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
+import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
+import { internalCacheKey, serveWithEdgeCopy } from '../../lib/edgeCache';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { log } from '../../lib/log';
 import { sniff, SNIFF_BYTES } from '../../lib/media';
+import { clearPhotoLocation, HEADER_MAX } from '../../lib/photoLocation';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -90,8 +93,18 @@ export async function getFile(env: Env, id: string): Promise<FileRow | null> {
   return f ?? null;
 }
 
-/** Caps what one account, and one course, can park in R2 (pending counts at its declared size). */
-async function assertUploadQuota(env: Env, userId: string, courseId: string, size: number): Promise<void> {
+/**
+ * Caps what one account, and one course, can park in R2 (pending counts at its declared size). `adding` files of `size` bytes in all;
+ * several at once are a copy or an import, which does not wait for PUTs, so the pending limit is not theirs.
+ */
+export async function assertUploadQuota(
+  env: Env,
+  userId: string,
+  courseId: string,
+  size: number,
+  adding = 1,
+  ticket = true,
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const live = inArray(files.status, ['pending', 'committed']);
   const [row] = await db
@@ -99,12 +112,16 @@ async function assertUploadQuota(env: Env, userId: string, courseId: string, siz
       mine: sql<number>`COALESCE(SUM(${files.sizeBytes}) FILTER (WHERE ${files.ownerId} = ${userId}), 0)`,
       course: sql<number>`COALESCE(SUM(${files.sizeBytes}), 0)`,
       pending: sql<number>`COUNT(*) FILTER (WHERE ${files.ownerId} = ${userId} AND ${files.status} = 'pending')`,
+      count: sql<number>`COUNT(*) FILTER (WHERE ${files.ownerId} = ${userId})`,
     })
     .from(files)
     .where(and(eq(files.courseId, courseId), live));
   const mine = row?.mine ?? 0;
   const course = row?.course ?? 0;
-  if ((row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+  if (ticket && (row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX)
+    throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+  if ((row?.count ?? 0) + adding > POLICY.UPLOAD_USER_COURSE_FILES_MAX)
+    throw limitReached('course_files', POLICY.UPLOAD_USER_COURSE_FILES_MAX);
   if (mine + size > POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES || course + size > POLICY.UPLOAD_COURSE_QUOTA_BYTES)
     throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine) } });
 }
@@ -162,11 +179,16 @@ async function verifyUploadToken(env: Env, header: string | undefined, fid: stri
   }
 }
 
-/** Read until at least SNIFF_BYTES are available (or the body ends). */
-async function readHead(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<{ head: Uint8Array; done: boolean }> {
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  while (n < SNIFF_BYTES) {
+interface Head {
+  head: Uint8Array;
+  done: boolean;
+}
+
+/** Read on from `from` until at least `want` bytes are available (or the body ends). */
+async function readHead(reader: ReadableStreamDefaultReader<Uint8Array>, want: number, from?: Uint8Array): Promise<Head> {
+  const parts: Uint8Array[] = from ? [from] : [];
+  let n = from?.byteLength ?? 0;
+  while (n < want) {
     const { done, value } = await reader.read();
     if (done) return { head: concat(parts, n), done: true };
     parts.push(value);
@@ -185,6 +207,16 @@ function concat(parts: Uint8Array[], n: number): Uint8Array {
   return out;
 }
 
+/** A JPEG's header with the place it was taken blanked (lib/photoLocation.ts): reads on until the header is whole. */
+async function withoutLocation(reader: ReadableStreamDefaultReader<Uint8Array>, start: Head): Promise<Head> {
+  let h = start;
+  for (;;) {
+    const need = clearPhotoLocation(h.head);
+    if (need === 0 || need > HEADER_MAX || h.done) return h;
+    h = await readHead(reader, need, h.head);
+  }
+}
+
 export async function putUpload(env: Env, fid: string, req: Request, meta: RequestMeta): Promise<{ file_id: string; size: number }> {
   const claims = await verifyUploadToken(env, req.headers.get('Authorization') ?? undefined, fid);
   const file = await getFile(env, fid);
@@ -199,11 +231,12 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
   if (req.body === null) throw new AppError('upload.errLengthRequired');
 
   const reader = (req.body as ReadableStream<Uint8Array>).getReader();
-  const { head, done } = await readHead(reader);
-  if (!isAttachmentOnly(file.purpose) && sniff(head) !== claims.ct) {
+  const first = await readHead(reader, SNIFF_BYTES);
+  if (!isAttachmentOnly(file.purpose) && sniff(first.head) !== claims.ct) {
     await reader.cancel();
     throw new AppError('upload.errContentMismatch');
   }
+  const { head, done } = claims.ct === 'image/jpeg' ? await withoutLocation(reader, first) : first;
   // Fixed length: R2 needs it for streams, and it enforces that exactly `len` bytes arrive (no buffering).
   const { readable, writable } = new FixedLengthStream(len);
   const writer = writable.getWriter();
@@ -310,7 +343,13 @@ export function rfc5987(name: string): string {
  * refused (a leaked link is useless to other signed-in users); anonymous fetches still work with the URL alone, because
  * image widgets and the native byte loader do not send credentials (see routes/uploads.ts).
  */
-export async function serveFile(env: Env, fid: string, token: string | undefined, viewer?: string): Promise<Response> {
+export async function serveFile(
+  env: Env,
+  fid: string,
+  token: string | undefined,
+  viewer: string | undefined,
+  waitUntil: (p: Promise<unknown>) => void,
+): Promise<Response> {
   try {
     const claims = await verifyJwt<DownloadExtra>(env.SECRET_KEY, 'download', token ?? '');
     if (claims.fid !== fid) throw new AppError('upload.errNotAvailable');
@@ -319,20 +358,22 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
     if (e instanceof JwtError || e instanceof AppError) throw new AppError('upload.errNotAvailable');
     throw e;
   }
-  const file = await getFile(env, fid);
-  if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
-  const obj = await env.UNICOU_R2_FILES.get(file.r2_key);
-  if (obj === null) throw new AppError('upload.errNotAvailable');
-  const attachment = isAttachmentOnly(file.purpose);
-  return new Response(obj.body, {
-    headers: {
-      'Content-Type': attachment ? 'application/octet-stream' : file.content_type,
-      'Content-Length': String(obj.size),
-      'Content-Disposition': `${attachment ? 'attachment' : 'inline'}; ${rfc5987(file.original_name ?? file.id)}`,
-      'Cache-Control': 'private, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': 'sandbox',
-    },
+  return serveWithEdgeCopy(env, `r2-file/${fid}`, waitUntil, async () => {
+    const file = await getFile(env, fid);
+    if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
+    const obj = await env.UNICOU_R2_FILES.get(file.r2_key);
+    if (obj === null) throw new AppError('upload.errNotAvailable');
+    const attachment = isAttachmentOnly(file.purpose);
+    return {
+      body: obj.body,
+      headers: {
+        'Content-Type': attachment ? 'application/octet-stream' : file.content_type,
+        'Content-Length': String(obj.size),
+        'Content-Disposition': `${attachment ? 'attachment' : 'inline'}; ${rfc5987(file.original_name ?? file.id)}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': 'sandbox',
+      },
+    };
   });
 }
 
@@ -379,6 +420,9 @@ export async function cleanupFiles(env: Env): Promise<{ pending: number; orphane
   const rows = [...pending.slice(0, POLICY.CRON_BATCH_LIMIT), ...orphaned.slice(0, POLICY.CRON_BATCH_LIMIT)];
   if (rows.length > 0) {
     await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
+    if (env.ENVIRONMENT !== 'test') {
+      await Promise.allSettled(rows.map((r) => caches.default.delete(internalCacheKey(`r2-file/${r.id}`))));
+    }
     await db.delete(files).where(
       and(
         inList(

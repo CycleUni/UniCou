@@ -40,7 +40,7 @@ class ExplanationView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final bytes = ref.watch(mediaBytesProvider((fileId: fileId, url: null))).value;
+    final bytes = ref.watch(mediaBytesProvider(fileId)).value;
     if (bytes != null && _isPdf(bytes)) {
       return UButton.secondary(
         key: ValueKey('explanation-pdf-$fileId'),

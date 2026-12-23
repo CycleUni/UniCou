@@ -70,7 +70,7 @@ export const users = pgTable(
     homeLiveUntil: integer('home_live_until'),
     /** Closed tips/notices (0005): a JSON array of short keys. Last, as ALTER TABLE ADD COLUMN puts it (raw INSERT … SELECT lists columns in this order). */
     dismissedHintsJson: text('dismissed_hints_json'),
-    /** Newest UniAuth `standing.version` applied from a queue event (migration 0009); NULL = none yet. An event is applied only when its version is larger. */
+    /** Newest UniAuth `standing.version` applied from a queue event (migration 0009); NULL = none yet. A lock or sanction event is applied only when its version is larger. */
     uniauthStandingVersion: integer('uniauth_standing_version'),
     /** Placeholder display name marker (migration 0012): 'guest' | 'deleted'; NULL = a chosen name, shown as stored. Last, as ALTER TABLE puts it. */
     displayNameKind: text('display_name_kind', { enum: ['guest', 'deleted'] }),
@@ -166,6 +166,10 @@ export const courses = pgTable('courses', {
   termEndsAt: integer('term_ends_at'),
   /** Archived by the daily job once its term has ended (lifecycle.archiveEndedTerms); false after the teacher unarchived it past the end. */
   autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
+  /** SDD §22.71 (migration 0013): what the bounds above are: a school term, dates picked by hand, or no end at all. */
+  dateMode: text('date_mode', { enum: ['term', 'range', 'open'] })
+    .notNull()
+    .default('term'),
 });
 
 export const courseMembers = pgTable(
@@ -415,6 +419,10 @@ export const sessionSecondFactors = pgTable('session_second_factors', {
     .notNull()
     .references(() => users.id),
   verifiedAt: integer('verified_at').notNull(),
+  /** 'passkey': the local passkey step; 'sign_in': the sign-in itself was not with a password (migration 0016). */
+  method: text('method', { enum: ['passkey', 'sign_in'] })
+    .notNull()
+    .default('passkey'),
 });
 
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */
@@ -537,6 +545,8 @@ export const ssoHandoffs = pgTable('sso_handoffs', {
   created: integer('created', { mode: 'boolean' }).notNull().default(false),
   /** School sign-in through UniAuth (migration 0001_init.sql): the token version the session will start with. */
   authTokenVersion: integer('auth_token_version'),
+  /** Through UniAuth: when it was proven with something other than a password, else null (migration 0016). */
+  provenAt: integer('proven_at'),
   expiresAt: integer('expires_at').notNull(),
   consumedAt: integer('consumed_at'),
   createdAt: integer('created_at').notNull(),
@@ -1056,21 +1066,25 @@ export const FILE_PURPOSES = [
   'explanation',
 ] as const;
 
-export const files = pgTable('files', {
-  id: text('id').primaryKey(),
-  ownerId: text('owner_id').notNull(),
-  courseId: text('course_id'),
-  purpose: text('purpose', { enum: FILE_PURPOSES }).notNull(),
-  r2Key: text('r2_key').notNull().unique(),
-  contentType: text('content_type').notNull(),
-  sizeBytes: integer('size_bytes').notNull(),
-  originalName: text('original_name'),
-  status: text('status', { enum: ['pending', 'committed', 'orphaned', 'expired'] })
-    .notNull()
-    .default('pending'),
-  createdAt: integer('created_at').notNull(),
-  committedAt: integer('committed_at'),
-});
+export const files = pgTable(
+  'files',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    courseId: text('course_id'),
+    purpose: text('purpose', { enum: FILE_PURPOSES }).notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    originalName: text('original_name'),
+    status: text('status', { enum: ['pending', 'committed', 'orphaned', 'expired'] })
+      .notNull()
+      .default('pending'),
+    createdAt: integer('created_at').notNull(),
+    committedAt: integer('committed_at'),
+  },
+  (t) => [index('ix_files_course').on(t.courseId, t.status)],
+);
 
 export const attachments = pgTable(
   'attachments',
@@ -1106,6 +1120,13 @@ export const assignmentFileRetention = pgTable('assignment_file_retention', {
   keepUntil: integer('keep_until'),
   notifiedAt: integer('notified_at'),
   expiredAt: integer('expired_at'),
+});
+
+/** Migration 0017: retention of an activity's photo answers (services/activities/imageRetention.ts). */
+export const activityImageRetention = pgTable('activity_image_retention', {
+  activityId: text('activity_id').primaryKey(),
+  keepUntil: integer('keep_until'),
+  notifiedAt: integer('notified_at'),
 });
 
 export const assignmentSubmissions = pgTable(
@@ -1455,7 +1476,7 @@ export const notifications = pgTable(
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     courseId: text('course_id'),
     refId: text('ref_id'),
@@ -1471,7 +1492,9 @@ export const notifications = pgTable(
       .on(t.userId, t.dedupeKey)
       .where(sql`${t.dedupeKey} IS NOT NULL`),
     index('ix_notifications_user_created').on(t.userId, t.createdAt, t.id),
-    index('ix_notifications_user_read').on(t.userId, t.readAt),
+    index('ix_notifications_user_unread')
+      .on(t.userId, t.createdAt, t.id)
+      .where(sql`${t.readAt} IS NULL`),
     index('ix_notifications_created').on(t.createdAt),
   ],
 );
@@ -1480,7 +1503,7 @@ export const notifications = pgTable(
 export const userNotificationPrefs = pgTable('user_notification_prefs', {
   userId: text('user_id')
     .primaryKey()
-    .references(() => users.id),
+    .references(() => users.id, { onDelete: 'cascade' }),
   pushEnabled: integer('push_enabled', { mode: 'boolean' }).notNull().default(true),
   updatedAt: integer('updated_at').notNull(),
 });

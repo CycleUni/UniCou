@@ -3,8 +3,8 @@
  *  - GET/POST/PATCH/DELETE /me/calendar-feed: the owner turns the feed on (POST also resets the link), changes
  *    whether assignment due dates are included, or turns it off.
  *  - GET /calendar/{token}.ics (no sign-in): the week of the owner's active courses (each course's own period
- *    table) and hand-added classes, repeating weekly over the current term (Taiwanese semesters: August–January,
- *    February–July, Asia/Taipei), plus — when chosen — due dates of the published assignments of those courses.
+ *    table) and hand-added classes, repeating weekly over the course's own dates (courseDates) or else the current term
+ *    (Taiwanese semesters: August–January, February–July, Asia/Taipei), plus — when chosen — due dates of the published assignments of those courses.
  * The token is 32 random bytes and carries nothing else; only its SHA-256 is stored, so the link is shown once (when the
  * feed is turned on or reset) and a database read does not hand out working subscriptions. Deleted, banned or switched-off
  * accounts get 404.
@@ -16,10 +16,10 @@ import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { DAY, MINUTE, now } from '../../lib/time';
 import { termIndex, termStart } from '../admin/statsTime';
-import { listMyCourses } from '../courses/courses';
-import { onTimetable } from '../courses/terms';
+import { listMyCourses, type MyCourse } from '../courses/courses';
+import { DEFAULT_REGION, isRegion, onTimetable, sameDayIn } from '../courses/terms';
 import { listPersonalEntries } from '../timetable/personal';
-import { buildCalendar, type CalendarEvent } from './ics';
+import { buildCalendar, ICS_TZID, type CalendarEvent } from './ics';
 
 /** base64url of 32 bytes. */
 export const FEED_TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -108,6 +108,26 @@ export function currentTerm(at: number): { index: number; start: number; end: nu
   return { index, start: termStart(index), end: termStart(index + 1) };
 }
 
+/**
+ * When a course's classes repeat, and what names that period in the event's UID (SDD §22.71). The feed is written in Taipei
+ * time, so a bound at midnight in the course's region becomes Taipei's midnight of the same date.
+ *  - A term: its own bounds, the UID numbered by the term they begin in; a course that names no term repeats over the
+ *    current Taiwanese one.
+ *  - Dates picked by hand: those dates. No end: from its start (or the day it was made) to the end of the next Taiwanese
+ *    term, a bound that moves twice a year, so the feed's ETag holds in between. Neither UID changes when the bounds do.
+ */
+export function courseDates(
+  c: Pick<MyCourse, 'date_mode' | 'region' | 'starts_at' | 'ends_at' | 'created_at'>,
+  current: { index: number; start: number; end: number },
+): { term: { start: number; end: number }; uid: string } {
+  const region = isRegion(c.region) ? c.region : DEFAULT_REGION;
+  const day = (at: number) => sameDayIn(region, at, ICS_TZID);
+  if (c.date_mode === 'open') return { term: { start: day(c.starts_at ?? c.created_at), end: termStart(current.index + 2) }, uid: '' };
+  if (c.starts_at === null || c.ends_at === null) return { term: current, uid: `-t${current.index}` };
+  const term = { start: day(c.starts_at), end: day(c.ends_at) };
+  return { term, uid: c.date_mode === 'range' ? '' : `-t${termIndex(term.start)}` };
+}
+
 const LABELS = {
   'zh-TW': { name: 'UniCou 課表', due: '作業截止：' },
   en: { name: 'UniCou timetable', due: 'Due: ' },
@@ -148,10 +168,12 @@ export async function renderFeed(env: Env, token: string): Promise<{ body: strin
   const events: CalendarEvent[] = [];
   // A course of a term that has not begun joins the feed once it does (SDD §22.62).
   for (const c of courses.filter((x) => onTimetable(x, t))) {
+    const dates = courseDates(c, term);
     for (const m of c.meetings) {
       events.push({
         kind: 'weekly',
-        uid: `meeting-${m.id}-t${term.index}@unicou`,
+        uid: `meeting-${m.id}${dates.uid}@unicou`,
+        term: dates.term,
         summary: c.title,
         weekday: m.weekday,
         start_time: m.start_time,

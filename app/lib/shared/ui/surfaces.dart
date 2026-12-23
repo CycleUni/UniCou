@@ -265,7 +265,11 @@ class UObjectRow extends StatelessWidget {
               ),
             ] else if (trailing != null) ...[
               const SizedBox(width: AppSpacing.sm),
-              trailing!,
+              // Large text: the end of the row wraps before it squeezes the title away.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                child: trailing!,
+              ),
             ],
           ],
         ),
@@ -545,4 +549,73 @@ class UBadge extends StatelessWidget {
       ],
     );
   }
+}
+
+/// True on a narrow window or with large text, where an action beside a text no longer fits.
+bool uStacksActions(BuildContext context) => MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(300);
+
+/// A text with its action at the end of the line; the action goes under the text where both do not fit.
+class UTextAction extends StatelessWidget {
+  const UTextAction({super.key, required this.text, this.action});
+
+  final Widget text;
+
+  /// Null: the text alone, over the whole width.
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => action == null
+      ? text
+      : uStacksActions(context)
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            text,
+            Align(alignment: AlignmentDirectional.centerEnd, child: action),
+          ],
+        )
+      : Row(
+          children: [
+            Expanded(child: text),
+            const SizedBox(width: AppSpacing.sm),
+            action!,
+          ],
+        );
+}
+
+/// A fixed [head] over a [body] that fills the rest. Where the window is too short for both (a phone on its side, an open
+/// keyboard, large text) the head scrolls in at most 60% of the height instead of pushing the body off the screen.
+class UHeadBody extends StatelessWidget {
+  const UHeadBody({super.key, required this.head, required this.body});
+
+  final Widget head;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: box.maxHeight * 0.6),
+          child: SingleChildScrollView(primary: false, child: head),
+        ),
+        Expanded(child: body),
+      ],
+    ),
+  );
+}
+
+/// Padding whose content scrolls where the place for it is too short (large text, an open keyboard). Inside a list it is
+/// plain padding: the list already scrolls, and a second scroll view would take its pull to refresh.
+class UFitScroll extends StatelessWidget {
+  const UFitScroll({super.key, required this.padding, required this.child});
+
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scrollable.maybeOf(context) == null
+      ? SingleChildScrollView(primary: false, padding: padding, child: child)
+      : Padding(padding: padding, child: child);
 }

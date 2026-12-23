@@ -214,6 +214,7 @@ class Activity {
     this.runNo = 1,
     this.rev = 0,
     this.responseCount,
+    this.submissionCount,
     this.createdAt = 0,
     this.items = const [],
     this.itemType,
@@ -232,6 +233,8 @@ class Activity {
     this.myEndsAt,
     this.endedReason,
     this.resultsPending = false,
+    this.imagesExpireAt,
+    this.imagesExpired = false,
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -256,6 +259,7 @@ class Activity {
       runNo: _int(j['run_no'], 1),
       rev: _int(j['rev']),
       responseCount: _intOrNull(j['response_count']),
+      submissionCount: _intOrNull(j['submission_count']),
       createdAt: _int(j['created_at']),
       items: items,
       itemType: j['item_type'] as String? ?? (items.isEmpty ? null : items.first.type),
@@ -273,6 +277,8 @@ class Activity {
       myEndsAt: _intOrNull(j['my_ends_at']),
       endedReason: j['ended_reason'] as String?,
       resultsPending: j['results_pending'] == true,
+      imagesExpireAt: _intOrNull(j['images_expire_at']),
+      imagesExpired: j['images_expired'] == true,
       tags: j['tags'] is List
           ? [
               for (final t in j['tags'] as List<dynamic>)
@@ -307,7 +313,14 @@ class Activity {
   final int? scheduledCloseAt;
   final int runNo;
   final int rev;
+
+  /// Staff only. Answer rows of the current run: one per item per respondent, so a paper counts each student
+  /// once per question.
   final int? responseCount;
+
+  /// Staff only. Respondents of the current run (a student, or a group for group answers; a peer review's
+  /// reviewers): what "n 人作答" means.
+  final int? submissionCount;
   final int createdAt;
   final List<ActivityItem> items;
   final String? itemType;
@@ -325,6 +338,9 @@ class Activity {
   /// M5-F05: mode and criteria of a peer review (T-PEER-01/02); students also get their group.
   final PeerSettings? peer;
   bool get isPeer => kind == 'peer';
+
+  /// A kind added after this App was built.
+  bool get isUnsupported => !knownActivityKinds.contains(kind);
 
   /// Exam extras (M5-F04): settings and Σ points; for a student also the stable order seed and the paper.
   final ExamSettings? exam;
@@ -345,6 +361,10 @@ class Activity {
 
   /// Student copy of an ended exam: results are not out yet.
   final bool resultsPending;
+
+  /// Staff, a closed activity that takes photo answers: when the pictures are deleted, and whether they are (SDD §12.6).
+  final int? imagesExpireAt;
+  final bool imagesExpired;
 
   /// My time is over while the exam itself still runs (extension phase or make-up of others).
   bool get timeUpForMe => endedReason == 'time_up';
@@ -372,7 +392,10 @@ class Activity {
   ActivityItem? get item => items.isEmpty ? null : items.first;
 
   /// Live flags from `PATCH /live` results and `activity.*` events.
+  Activity withImagesKept(int until) => copyWith(imagesExpireAt: until);
+
   Activity copyWith({
+    int? imagesExpireAt,
     String? status,
     bool? allowRevise,
     bool? revealed,
@@ -401,6 +424,7 @@ class Activity {
     runNo: runNo ?? this.runNo,
     rev: rev,
     responseCount: responseCount,
+    submissionCount: submissionCount,
     createdAt: createdAt,
     items: items ?? this.items,
     itemType: itemType,
@@ -419,6 +443,8 @@ class Activity {
     myEndsAt: myEndsAt,
     endedReason: endedReason,
     resultsPending: resultsPending,
+    imagesExpireAt: imagesExpireAt ?? this.imagesExpireAt,
+    imagesExpired: imagesExpired,
   );
 }
 
@@ -577,6 +603,7 @@ class Answer {
     this.fileId,
     this.note,
     this.fileUrl,
+    this.fileExpired = false,
     this.other,
     this.point,
     this.number,
@@ -593,6 +620,7 @@ class Answer {
       fileId: j['file_id'] as String?,
       note: j['note'] as String?,
       fileUrl: j['file_url'] as String?,
+      fileExpired: j['file_expired'] == true,
       other: j['other'] as String?,
       number: _doubleOrNull(j['number']),
       vars: j['vars'] is Map ? Map<String, num>.from(j['vars'] as Map) : const {},
@@ -612,6 +640,9 @@ class Answer {
 
   /// 5-minute signed `/api/v1/files/{fid}?t=…` for the viewer (output only).
   final String? fileUrl;
+
+  /// The picture passed its retention period and was deleted (SDD §12.6); the note stays.
+  final bool fileExpired;
 
   bool get isImage => fileId != null;
 

@@ -97,13 +97,23 @@ void main() {
     expect(boxed.filled, isTrue);
   });
 
-  test('typography: serif headings, sans body, tabular figures', () {
+  test('typography: serif display/headline headings, sans titles and body, tabular figures', () {
     final t = AppTheme.light().textTheme;
-    for (final s in [t.displayLarge, t.headlineMedium, t.headlineSmall, t.titleLarge, t.titleMedium, t.titleSmall]) {
+    for (final s in [t.displayLarge, t.headlineMedium, t.headlineSmall]) {
       expect(s!.fontFamily, 'NotoSerifTC');
       expect(s.fontFamilyFallback, contains('NotoSansTC'));
     }
-    for (final s in [t.bodyLarge, t.bodyMedium, t.bodySmall, t.labelLarge, t.labelMedium, t.labelSmall]) {
+    for (final s in [
+      t.titleLarge,
+      t.titleMedium,
+      t.titleSmall,
+      t.bodyLarge,
+      t.bodyMedium,
+      t.bodySmall,
+      t.labelLarge,
+      t.labelMedium,
+      t.labelSmall,
+    ]) {
       expect(s!.fontFamily, isNull);
       expect(s.fontFamilyFallback, contains('NotoSansTC'));
     }

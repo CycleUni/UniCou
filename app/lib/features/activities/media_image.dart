@@ -3,24 +3,89 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
+import '../../core/errors/app_error.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/widgets/decode_size.dart';
 
-/// Bytes of an uploaded image: through [url] when the backend already signed one (`file_url`), else a
-/// fresh download token for [fileId] (item / option media, T-QST-10).
+/// Container-scoped LRU cache for signed URL hints and downloaded media bytes, cleared on user change.
+class _MediaMemoryCache {
+  static const _maxUrlHints = 256;
+  static const _maxEntries = 64;
+  static const _maxTotalBytes = 16 * 1024 * 1024;
+  static const _maxSingleBytes = 4 * 1024 * 1024;
+
+  final Map<String, String> _urlHints = {};
+  final Map<String, Uint8List> _bytes = {};
+  int _totalBytes = 0;
+
+  void registerUrlHint(String fileId, String? url) {
+    if (url == null || url.isEmpty) return;
+    _urlHints.remove(fileId);
+    _urlHints[fileId] = url;
+    if (_urlHints.length > _maxUrlHints) _urlHints.remove(_urlHints.keys.first);
+  }
+
+  String? urlHintFor(String fileId) => _urlHints[fileId];
+
+  void dropUrlHint(String fileId) => _urlHints.remove(fileId);
+
+  Uint8List? getBytes(String fileId) {
+    final hit = _bytes.remove(fileId);
+    if (hit == null) return null;
+    _bytes[fileId] = hit;
+    return hit;
+  }
+
+  void putBytes(String fileId, Uint8List data) {
+    if (data.isEmpty || data.length > _maxSingleBytes) return;
+    final prev = _bytes.remove(fileId);
+    if (prev != null) _totalBytes -= prev.length;
+    _bytes[fileId] = data;
+    _totalBytes += data.length;
+    while (_bytes.length > _maxEntries || _totalBytes > _maxTotalBytes) {
+      final evicted = _bytes.remove(_bytes.keys.first)!;
+      _totalBytes -= evicted.length;
+    }
+  }
+}
+
+final _mediaMemoryCacheProvider = Provider<_MediaMemoryCache>((ref) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  return _MediaMemoryCache();
+});
+
+/// Bytes of an uploaded image keyed by [fileId] so different widgets for the same file share one request.
 /// No automatic retry: a missing / expired file stays a placeholder instead of hammering the server.
-final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, ({String fileId, String? url})>((ref, k) {
+final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>((ref, fileId) async {
+  final cache = ref.watch(_mediaMemoryCacheProvider);
+  final cached = cache.getBytes(fileId);
+  if (cached != null) return cached;
+
   final repo = ref.watch(uploadRepositoryProvider);
-  final url = k.url;
-  return url != null ? repo.fetchUrl(url) : repo.download(k.fileId);
+  final hint = cache.urlHintFor(fileId);
+  Uint8List data;
+  if (hint != null) {
+    try {
+      data = await repo.fetchUrl(hint);
+    } on AppError catch (e) {
+      if (e.status != 401 && e.status != 403) rethrow;
+      cache.dropUrlHint(fileId);
+      data = await repo.download(fileId);
+    }
+  } else {
+    data = await repo.download(fileId);
+  }
+  cache.putBytes(fileId, data);
+  return data;
 }, retry: (_, _) => null);
 
 /// An uploaded image (question / option media, image answers), loaded through the authorised download path.
 class MediaImage extends ConsumerWidget {
-  const MediaImage({super.key, required this.fileId, this.url, this.height = 160, this.onTap, this.label});
+  const MediaImage({super.key, required this.fileId, this.url, this.height = 160, this.onTap, this.label, this.expired = false});
 
   final String fileId;
   final String? url;
@@ -32,9 +97,27 @@ class MediaImage extends ConsumerWidget {
   /// generic localised label, never with no label at all.
   final String? label;
 
+  /// A photo answer past its retention period (SDD §12.6): says so instead of asking the server for it.
+  final bool expired;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bytes = ref.watch(mediaBytesProvider((fileId: fileId, url: url)));
+    if (expired) {
+      final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+      return Row(
+        key: ValueKey('media-expired-$fileId'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.imageOff, size: 20, color: muted),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(AppLocalizations.of(context).mediaExpired, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: muted)),
+          ),
+        ],
+      );
+    }
+    ref.read(_mediaMemoryCacheProvider).registerUrlHint(fileId, url);
+    final bytes = ref.watch(mediaBytesProvider(fileId));
     final scheme = Theme.of(context).colorScheme;
     final placeholder = Container(
       height: height,

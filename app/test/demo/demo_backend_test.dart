@@ -1,0 +1,207 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/demo/demo_backend.dart';
+import 'package:unicou_app/demo/demo_world.dart';
+
+void main() {
+  const cid = DemoBackend.courseId;
+  final live = Uri.parse('wss://demo.invalid/api/v1/courses/$cid/live/ws');
+
+  Future<(int, dynamic)> ask(DemoBackend b, String method, String path, [String query = '', Object? data]) =>
+      b.handle(method, path, query, data);
+  String? codeOf(dynamic body) => ((body as Map)['error'] as Map?)?['code'] as String?;
+
+  test('an action the demo cannot do is refused, and a read nobody planned for says so and is noted', () async {
+    final b = DemoBackend();
+    final (status, body) = await ask(b, 'POST', '/courses/$cid/copy');
+    expect((status, codeOf(body)), (403, 'client.errDemoReadOnly'));
+    expect(b.unhandled, isEmpty);
+
+    final (s2, unknown) = await ask(b, 'GET', '/courses/$cid/nothing-here');
+    expect((s2, codeOf(unknown)), (404, 'client.errDemoNoData'));
+    expect(b.unhandled, ['GET /courses/$cid/nothing-here']);
+  });
+
+  test('the course list has one course of every kind, on the calendar of today', () async {
+    final b = DemoBackend(clock: () => DateTime.utc(2027, 3, 10));
+    final (_, open) = await ask(b, 'GET', '/courses', 'archived=false');
+    final rows = ((open as Map)['results'] as List).cast<Map<String, dynamic>>();
+    expect(rows.map((c) => c['date_mode']).toSet(), {'term', 'range', 'open'});
+    expect(rows.map((c) => c['semester']).toSet(), {'115-2', '116-1', null});
+    expect(rows.any((c) => c['school_managed'] == true), isTrue);
+    final (_, archived) = await ask(b, 'GET', '/courses', 'archived=true');
+    expect(((archived as Map)['results'] as List).single, containsPair('semester', '114-2'));
+    final (_, config) = await ask(b, 'GET', '/config');
+    expect((((config as Map)['terms'] as List).single as Map)['current'], containsPair('code', '115-2'));
+  });
+
+  test('question sets are kept in memory: create, edit with rev, progress, add to a course, delete', () async {
+    final b = DemoBackend();
+    final (made, set) = await ask(b, 'POST', '/me/question-sets', '', {'title': 'Mine'});
+    expect(made, 201);
+    final path = '/me/question-sets/${(set as Map)['id']}';
+    final items = [
+      {
+        'type': 'single',
+        'prompt': 'Q',
+        'options': [
+          {'label': 'a', 'is_correct': true},
+          {'label': 'b', 'is_correct': false},
+        ],
+      },
+    ];
+    final (saved, after) = await ask(b, 'PATCH', path, '', {'rev': set['rev'], 'items': items});
+    expect(saved, 200);
+    final item = ((after as Map)['items'] as List).single as Map;
+    expect(item['id'], isNotEmpty);
+    expect((await ask(b, 'PATCH', path, '', {'rev': set['rev'], 'title': 'late'})).$1, 409);
+
+    final progress = {
+      item['id']: {'last_correct': true, 'wrong_count': 0, 'at': 1},
+    };
+    await ask(b, 'PUT', '$path/progress', '', {'items': progress});
+    expect(((await ask(b, 'GET', path)).$2 as Map)['progress'], progress);
+
+    final (_, added) = await ask(b, 'POST', '$path/add-to-course', '', {
+      'course_id': cid,
+      'item_ids': [item['id']],
+      'status': 'ready',
+    });
+    expect((added as Map)['created'], 1);
+    final (_, bank) = await ask(b, 'GET', '/courses/$cid/activities', 'status=ready');
+    expect([for (final a in (bank as Map)['results'] as List) (a as Map)['title']], contains('Q'));
+
+    expect((await ask(b, 'DELETE', path)).$1, 204);
+    expect((await ask(b, 'GET', path)).$1, 404);
+  });
+
+  test('English answers have no Chinese in them', () async {
+    final b = DemoBackend(english: true);
+    final reads = [
+      for (final r in b.world.routes.keys)
+        if (r.startsWith('GET ')) r.substring(4),
+    ];
+    const ids = [DemoBackend.examId, DemoBackend.questionId, DemoWorld.quizId, DemoWorld.peerId];
+    final student = '${b.world.roster[1]['user_id']}';
+    for (final path in reads) {
+      for (final id in path.startsWith('/activities/') ? ids : ['x']) {
+        final p = path
+            .replaceFirst(':cid', cid)
+            .replaceFirst('/activities/:id', '/activities/$id')
+            .replaceFirst('/question-sets/:id', '/question-sets/${DemoWorld.setId}')
+            .replaceAll(':uid', student);
+        final (_, body) = await ask(b, 'GET', p);
+        final text = body is List<int> ? utf8.decode(body) : jsonEncode(body);
+        final at = text.indexOf(RegExp('[\u4e00-\u9fff]'));
+        expect(at, -1, reason: '$p: ${at < 0 ? '' : text.substring(max(0, at - 40), min(text.length, at + 40))}');
+      }
+    }
+    for (final q in ['item=01a28bef-33bc-7099-9c65-c5adf0b14468', 'user=$student']) {
+      expect(
+        jsonEncode((await ask(b, 'GET', '/activities/${DemoBackend.examId}/responses', q)).$2),
+        isNot(contains(RegExp('[\u4e00-\u9fff]'))),
+        reason: q,
+      );
+    }
+  });
+
+  test('files are bytes, and a template comes from the demo\'s own folder', () async {
+    final asked = <String>[];
+    final api = Dio(BaseOptions(baseUrl: 'https://demo.invalid/api/v1'))
+      ..httpClientAdapter = DemoAdapter(
+        DemoBackend(),
+        staticFile: (p) async {
+          asked.add(p);
+          return [1, 2];
+        },
+      );
+    final bytes = Options(responseType: ResponseType.bytes);
+    final csv = await api.get<List<int>>('/courses/$cid/attendance/export', options: bytes);
+    expect(utf8.decode(csv.data!), contains('11314001'));
+    final template = await api.get<List<int>>('https://demo.invalid/templates/question-import-template.csv', options: bytes);
+    expect(template.data, [1, 2]);
+    expect(asked, ['templates/question-import-template.csv']);
+  });
+
+  test('the student is asked to check in, answers the question, and sees the result', () {
+    fakeAsync((async) {
+      final b = DemoBackend(student: true);
+      final frames = <Map<String, dynamic>>[];
+      final c = b.connect(live, const []);
+      c.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
+      c.send(jsonEncode({'type': 'hello'}));
+      async.elapse(const Duration(seconds: 6));
+      expect(frames.map((f) => f['type']), contains('activity.opened'));
+      dynamic answer;
+      b
+          .handle('POST', '/activities/${DemoBackend.questionId}/responses', '', {
+            'answer': {
+              'options': <String>['x'],
+            },
+          })
+          .then((r) => answer = r.$2);
+      async.elapse(const Duration(seconds: 20));
+      expect((answer as Map)['rev'], 1);
+      expect(frames.map((f) => f['type']), contains('activity.closed'));
+      c.close();
+    });
+  });
+
+  test('opening attendance pushes check-ins over the live channel until closed', () {
+    fakeAsync((async) {
+      final b = DemoBackend();
+      final frames = <Map<String, dynamic>>[];
+      final c = b.connect(live, const []);
+      c.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
+      c.send(jsonEncode({'type': 'hello'}));
+      async.flushMicrotasks();
+      expect(frames.single['type'], 'snapshot');
+
+      late Map<String, dynamic> sheet;
+      b.handle('POST', '/courses/$cid/attendance', '', {'mode': 'code'}).then((r) => sheet = r.$2! as Map<String, dynamic>);
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 20));
+      expect(frames.where((f) => f['type'] == 'attendance.updated'), isNotEmpty);
+
+      late Map<String, dynamic> records;
+      b.handle('GET', '/attendance/${sheet['id']}/records', '', null).then((r) => records = r.$2! as Map<String, dynamic>);
+      async.flushMicrotasks();
+      final present = (records['results'] as List).cast<Map<String, dynamic>>().where((r) => r['status'] == 'on_time');
+      expect(present, isNotEmpty);
+
+      b.handle('POST', '/attendance/${sheet['id']}/close', '', null);
+      async.elapse(const Duration(seconds: 5));
+      expect(frames.map((f) => f['type']), containsAll(['attendance.closed', 'attendance.settled']));
+      final after = frames.length;
+      async.elapse(const Duration(seconds: 30));
+      expect(frames.length, after, reason: 'no check-ins after the sheet closes');
+      c.close();
+    });
+  });
+
+  test('a live question collects answers and stops at the close', () {
+    fakeAsync((async) {
+      final b = DemoBackend();
+      final frames = <Map<String, dynamic>>[];
+      final c = b.connect(live, const []);
+      c.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
+
+      b.handle('POST', '/activities/${DemoBackend.questionId}/open', '', {'duration_sec': 120});
+      async.elapse(const Duration(seconds: 30));
+      final stats = frames.where((f) => f['type'] == 'stats.update').toList();
+      expect(stats, isNotEmpty);
+
+      b.handle('POST', '/activities/${DemoBackend.questionId}/close', '', null);
+      async.elapse(const Duration(seconds: 3));
+      expect(frames.map((f) => f['type']), containsAll(['activity.opened', 'activity.closed', 'activity.settled']));
+      final after = frames.length;
+      async.elapse(const Duration(seconds: 30));
+      expect(frames.length, after);
+      c.close();
+    });
+  });
+}

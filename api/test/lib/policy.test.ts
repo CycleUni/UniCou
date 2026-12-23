@@ -42,7 +42,7 @@ describe('POLICY (SDD §12.5)', () => {
     expect(POLICY.LIVE_SUBMIT_GRACE_MS).toBe(1500);
     expect(POLICY.LIVE_IDLE_CLOSE).toBe(12 * HOUR);
     expect(POLICY.LIVE_FLUSH_CHUNK_ROWS).toBe(200);
-    expect(POLICY.CORS_MAX_AGE_SECONDS).toBe(600);
+    expect(POLICY.CORS_MAX_AGE_SECONDS).toBe(7200);
   });
 
   it('join-code alphabet is uppercase alnum without 0, O, 1, I (D-10)', () => {

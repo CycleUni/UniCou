@@ -1,6 +1,7 @@
 /**
  * Sentry options (SDD §19, §7 #28). No PII (sendDefaultPii stays at its default, off): only the user id is attached; request bodies, cookies and
- * headers are dropped. Without SENTRY_DSN the SDK stays disabled (local dev, tests).
+ * headers are dropped, and so is the address: a path or query can hold a secret or a name (the calendar feed's token, an admin's
+ * search); the `route` tag says which route it was. Without SENTRY_DSN the SDK stays disabled (local dev, tests).
  */
 import * as Sentry from '@sentry/cloudflare';
 import type { Env } from '../env';
@@ -13,12 +14,10 @@ export function sentryOptions(env: Env): Sentry.CloudflareOptions {
     release: env.UNICOU_VERSION_METADATA.id,
     tracesSampleRate: 0,
     beforeSend(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
-      if (event.request) {
-        delete event.request.data;
-        delete event.request.cookies;
-        delete event.request.headers;
-        delete event.request.query_string;
-      }
+      if (event.request) event.request = event.request.method === undefined ? {} : { method: event.request.method };
+      delete event.transaction;
+      // Fetch breadcrumbs carry whole URLs too (a school's roster API, signed links).
+      for (const b of event.breadcrumbs ?? []) if (typeof b.data?.url === 'string') b.data.url = b.data.url.split('?')[0];
       if (event.user) event.user = event.user.id === undefined ? {} : { id: event.user.id };
       return event;
     },

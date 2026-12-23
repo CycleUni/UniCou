@@ -395,16 +395,14 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                     ),
                   ),
                 const RuleDivider(height: 32),
-                Row(
-                  children: [
-                    Expanded(child: Text(l10n.hwAttachments, style: theme.textTheme.titleMedium)),
-                    UButton.quiet(
-                      key: const ValueKey('hw-add-attachment'),
-                      onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
-                      icon: AppIcons.paperclip,
-                      label: Text(l10n.hwAddAttachment),
-                    ),
-                  ],
+                UTextAction(
+                  text: Text(l10n.hwAttachments, style: theme.textTheme.titleMedium),
+                  action: UButton.quiet(
+                    key: const ValueKey('hw-add-attachment'),
+                    onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
+                    icon: AppIcons.paperclip,
+                    label: Text(l10n.hwAddAttachment),
+                  ),
                 ),
                 Text(l10n.hwAttachmentsHint(hwMaxAttachments), style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 8),

@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/adaptive_scaffold.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveStop;
 import '../../core/routing/routes.dart';
@@ -99,13 +103,22 @@ class CourseShell extends ConsumerWidget {
         ),
       );
     }
-    if (course.hasError && !course.hasValue) {
+    // A reload that finds the member gone (removed from the course while it was open, SDD 9.4.4) ends the same way as a first
+    // load that is refused: the error with its back button, not a half-working course.
+    final lost = course.error is AppError && ((course.error! as AppError).status == 403 || (course.error! as AppError).status == 404);
+    if (course.hasError && (!course.hasValue || lost)) {
       return UPage(
         leading: UBackButton(onPressed: () => context.go(Routes.courses)),
         body: ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId))),
       );
     }
     final role = course.value?.role;
+    // `course.changed roster`: a student hears it only for their own standing (removed, audit flag): the course is read once,
+    // which also tells a removed one. Staff hear every roster write and read the course only while it is still empty (the
+    // "invite students" banner); no listener otherwise, so a busy roster costs the shell nothing.
+    if (role == CourseRole.student || course.value?.studentCount == 0) {
+      listenCourseChanged(ref, courseId, 'roster', () => ref.invalidate(courseProvider(courseId)), active: () => ref.context.mounted);
+    }
     // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
     // the read-only banner shows. `course.deleted` is unchanged.
     ref.listen(courseArchivedLiveProvider, (_, e) {
@@ -199,8 +212,9 @@ class CourseShell extends ConsumerWidget {
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
       onDestinationSelected: (i) {
-        shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex);
-        ref.read(courseBadgesProvider(courseId).notifier).refresh();
+        // Not goBranch: the branch remembers where it last was, which can be another course's page.
+        context.go('${Routes.courses}/$courseId/${courseTabs[visible[i]].path}');
+        unawaited(ref.read(courseBadgesProvider(courseId).notifier).refreshIfStale());
       },
       destinations: [
         for (final i in visible)

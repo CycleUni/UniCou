@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
@@ -53,11 +55,30 @@ class USegmented<T> extends StatelessWidget {
       final fill = expand ?? constraints.hasTightWidth;
       final c = context.appColors;
       final lw = context.ui.lineWidth;
-      final text = Theme.of(context).textTheme.labelLarge!;
+      var text = Theme.of(context).textTheme.labelLarge!;
       // Shrink-wrapped segments still share one width (the widest label, check slot included),
       // so segments never differ in width and selection never shifts the row. The width is
       // capped by the available space so a narrow parent squeezes labels instead of overflowing.
       double? cellWidth;
+      // Equal narrow cells (four English labels on a phone): without its icon a word stays whole instead of breaking.
+      var icons = true;
+      var longestWord = 0.0;
+      final room = (constraints.maxWidth - lw * (segments.length - 1)) / math.max(1, segments.length) - (fill ? 16 : 24);
+      if (segments.isNotEmpty && constraints.maxWidth.isFinite) {
+        for (final word in {for (final s in segments) ...s.label.split(' ')}) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: text),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          // CJK breaks between any two characters, so only a word of another script can be cut.
+          if (RegExp(r'^[\x21-\u024F]+$').hasMatch(word)) longestWord = math.max(longestWord, painter.width);
+          painter.dispose();
+        }
+        if (longestWord + AppIconSize.sm + AppSpacing.sm > room) icons = false;
+        // Still a few pixels too wide without the icon: slightly smaller letters, not "Standar-d".
+        if (longestWord >= room && room > 0) text = text.copyWith(fontSize: text.fontSize! * math.max(0.8, (room - 1) / longestWord));
+      }
       if (!fill && segments.isNotEmpty) {
         var widest = 0.0;
         for (final seg in segments) {
@@ -103,19 +124,19 @@ class USegmented<T> extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      if (on) ...[
+                      if (on && icons) ...[
                         // Same size as the segment icon it replaces, so selection never shifts the label.
                         Icon(AppIcons.check, size: AppIconSize.sm, color: fg),
                         const SizedBox(width: AppSpacing.sm),
-                      ] else if (showIcons && seg.icon != null) ...[
+                      ] else if (icons && showIcons && seg.icon != null) ...[
                         Icon(seg.icon, size: AppIconSize.sm, color: fg),
                         const SizedBox(width: AppSpacing.sm),
                       ],
                       Flexible(
-                        // Two lines before an ellipsis: a long label (peer review beside three others on a phone) stays readable.
+                        // Three lines before an ellipsis: a long label beside two others on a phone stays whole.
                         child: Text(
                           seg.label,
-                          maxLines: 2,
+                          maxLines: 3,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: text.tinted(fg),
@@ -411,6 +432,8 @@ class USwitchRow extends StatelessWidget {
       // Always a control row, even while disabled: URow excludes its text from selection and
       // keeps the default cursor instead of falling back to a selectable information row.
       onTap: () => onChanged?.call(!value),
+      // What a switch does is never cut off.
+      threeLine: true,
       trailing: ExcludeFocus(
         child: USwitch(value: value, onChanged: onChanged),
       ),

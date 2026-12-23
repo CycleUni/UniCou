@@ -35,6 +35,8 @@ export const POLICY = {
   REFRESH_REPLAY_GRACE: 60 * SECOND,
   REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
+  /** /auth/reauth with a sign-in on CycleUni's page: how old that sign-in may be when its code arrives. */
+  REAUTH_CODE_MAX_AGE: 5 * MINUTE,
   /** A ticket is fetched (or handed out with the page's first read) right before the dial; the App asks again when it is stale. */
   WS_TICKET_TTL: 20 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
@@ -95,7 +97,7 @@ export const POLICY = {
 
   // ── Deployment and cross-origin (APP_ORIGINS / WEB_AUTH_MODE are environment variables, see env.ts) ──
   APP_BASE_PATH: '/',
-  CORS_MAX_AGE_SECONDS: 600,
+  CORS_MAX_AGE_SECONDS: 7200,
 
   // ── Rate limiting ───────────────────────────────────────────────
   /**
@@ -179,6 +181,8 @@ export const POLICY = {
   UPLOAD_USER_COURSE_QUOTA_BYTES: 2048 * MB,
   /** Same, summed over everybody in one course. */
   UPLOAD_COURSE_QUOTA_BYTES: 30 * 1024 * MB,
+  /** Files of one user in one course, whatever their size (each is a row and an R2 object). */
+  UPLOAD_USER_COURSE_FILES_MAX: 5000,
   /** Files a user may have waiting for their PUT at once. */
   UPLOAD_PENDING_MAX: 40,
   /** A committed homework/announcement file nothing refers to after this long is orphaned and then deleted. */
@@ -199,12 +203,50 @@ export const POLICY = {
    * row is well under 1 KB, so a full class fits ROSTER_IMPORT_BODY_MAX.
    */
   ROSTER_MAX: 1000,
+  /** Staff per course: teachers and TAs together, pending invitations included (SDD §22.73). */
+  COURSE_STAFF_MAX: 20,
+  /**
+   * Caps on what a course, an activity or a person can pile up (SDD §22.73; lib/caps.ts). No real class comes near them; they bound
+   * the rows (Neon Free: 0.5 GB) and the lists that are read whole. Rows not deleted count.
+   */
+  COURSE_ACTIVITIES_MAX: 2000,
+  COURSE_ASSIGNMENTS_MAX: 300,
+  COURSE_ANNOUNCEMENTS_MAX: 1000,
+  COURSE_TOPICS_MAX: 2000,
+  TOPIC_REPLIES_MAX: 1000,
+  /** One student's messages with the teachers of one course; messages cannot be deleted, so this is never reached in earnest. */
+  THREAD_MESSAGES_MAX: 2000,
+  /** Without the dated ones an activity's play makes; a copied course keeps those as ordinary folders, hence the margin. */
+  COURSE_FOLDERS_MAX: 200,
+  /** Sheets, planned ones included; every opened sheet is one row per student. */
+  COURSE_ATTENDANCE_MAX: 1000,
+  /** One schedule is one time of day: COURSE_MEETINGS_MAX times a week, re-made a few times a term. */
+  COURSE_SCHEDULES_MAX: 40,
+  /** Courses a student may join by code and not archived. Staff adding or importing them is not refused. */
+  JOINED_COURSES_MAX: 100,
+  /** Runs of one activity (clear records and play again); every run keeps its answers. */
+  ACTIVITY_RUNS_MAX: 100,
+  BLOCKS_MAX: 1000,
+  OPEN_REPORTS_MAX: 100,
+  /** Score corrections of one activity: each keeps a before / after row per paper. */
+  SCORE_CORRECTIONS_MAX: 100,
+  ROSTER_FREEZES_MAX: 100,
+  /** Add/drop reports kept per course, newest first (a daily school sync writes one each run). */
+  ROSTER_DIFFS_KEEP: 30,
   /**
    * Courses one teacher may create per term (SDD §22.62), counting deleted ones too (a deleted course only hides,
    * its rows stay), so create–delete loops cannot grow the database without bound. School-managed courses (roster
    * sync) are not counted.
    */
   COURSES_PER_TERM_MAX: 1000,
+  /**
+   * Courses with dates picked by hand or no end (SDD §22.71): the longest range in days, which is also how far from
+   * today a date may be. Those courses are in no term, so COURSES_PER_TERM_MAX counts them over the last
+   * COURSE_IDLE_DAYS instead.
+   */
+  COURSE_RANGE_MAX_DAYS: 1096,
+  /** A course with no end is archived after this many days without activity (lifecycle.archiveInactiveCourses). */
+  COURSE_IDLE_DAYS: 365,
   /** Weekly meeting times per course (timetable, SDD §22.10; recommended). */
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
@@ -334,6 +376,15 @@ export const POLICY = {
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
+  /**
+   * Personal question sets (SDD §22.72): sets per person, stored size of one set's questions (UTF-8 JSON), and its title.
+   * Questions per set and the request size are QUESTION_IMPORT_MAX_ROWS and QUESTION_IMPORT_BODY_MAX.
+   */
+  QUESTION_SETS_MAX: 50,
+  QUESTION_SET_MAX_BYTES: 512 * KB,
+  /** Stored questions of all of one person's sets together. */
+  QUESTION_SETS_TOTAL_MAX_BYTES: 5 * MB,
+  QUESTION_SET_TITLE_MAX_CHARS: 100,
   /**
    * QTI packages (SDD §22.56): the upload, zip entries, one XML part / all of them, everything inflated (all held in
    * memory), and pictures per package.
@@ -474,7 +525,10 @@ export const POLICY = {
   /** How far ahead a makeup-exam window may be scheduled; how far before now its start may be at creation (clock skew). */
   EXAM_MAKEUP_AHEAD_MAX: 60 * DAY,
   EXAM_MAKEUP_PAST_SLACK: 60 * SECOND,
-  /** Max students per windows:bulk call; max note length in characters. */
+  /**
+   * Max students per windows:bulk call; max note length in characters. Below ROSTER_MAX on purpose: while the exam runs each
+   * student costs one Durable Object call. Time for the whole class is the exam's own extension, not one window each.
+   */
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
@@ -521,6 +575,25 @@ export const POLICY = {
   LIVE_CHANGED_COALESCE_MS: 1500,
   /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
   LIVE_CHANGED_SPREAD_MS: 2000,
+  /**
+   * Roster writes (SDD 9.4.4): a removal gives the removed members' own sockets a `course.changed roster` hint (so their course
+   * screen notices at once) before closing them. A bulk removal (school sync) over this many members only closes the sockets.
+   */
+  LIVE_ROSTER_USER_HINT_MAX: 50,
+  /** A screen reads a roster-like list at most once per this long, however many hints arrive (the App's copy: rosterLiveMinGap). */
+  LIVE_ROSTER_MIN_GAP_MS: 2000,
+  /**
+   * Hints aimed at individual people (`user:<id>`: "your score changed") are one tag lookup each inside the ONE call of the write.
+   * Past this many people the write sends one hint to the whole `students` audience instead (coalesced like any hint), so a
+   * 300-response bulk grade is at most this many extra targets, never 300. See docs/02-SDD.md 9.4.5.
+   */
+  LIVE_USER_HINT_MAX: 40,
+  /**
+   * The App's copy (changedReadGap, app/lib/core/realtime/changed_reader.dart): a screen that is kept current by hints (the staff
+   * grades table, exam statistics, the grading list) reads at most once per this gap however many hints arrive; a hint inside the
+   * gap becomes one trailing read. On top of the 0..LIVE_CHANGED_SPREAD_MS wait. Documented here so the cost estimate is in one place.
+   */
+  LIVE_CHANGED_READ_GAP_MS: 10_000,
   /**
    * Home hints (SDD §9.4.1, "people outside the course"): a new announcement, assignment, direct message or reply that concerns a member who is
    * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
@@ -610,6 +683,8 @@ export const POLICY = {
   TEACHER_APPLICATION_RETENTION: 183 * DAY,
   /** A refused account merge is shown to course staff this long (SDD §22.37). */
   MERGE_REFUSAL_RETENTION: 90 * DAY,
+  /** School roster syncs: the summary of one names the e-mail address of every row it could not place (SDD §22.76). */
+  ROSTER_SYNC_RETENTION: 90 * DAY,
   /**
    * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
    * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
@@ -625,6 +700,8 @@ export const POLICY = {
   CRON_BATCH_LIMIT: 200,
   /** Hourly cron lock lease ttl. runAlone renews it during the run, so this bounds takeover delay after a crash, not run length. */
   HOURLY_JOB_LOCK_TTL: 15 * MINUTE,
+  /** Longest the hourly jobs stay asleep when nothing says they have work (jobs/hourly.ts). */
+  HOURLY_IDLE_MAX: 6 * HOUR,
   /** Daily cron lock lease ttl, renewed during the run like the hourly one (cleanup itself budgets CLEANUP_BUDGET). */
   DAILY_JOB_LOCK_TTL: 15 * MINUTE,
   /** The daily cleanup stops starting new rounds after this long (each round deletes up to CRON_BATCH_LIMIT rows per step). */
@@ -668,9 +745,16 @@ export const PUBLIC_POLICY = {
   TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
   QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
   QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
+  QUESTION_SETS_MAX: POLICY.QUESTION_SETS_MAX,
+  QUESTION_SET_MAX_BYTES: POLICY.QUESTION_SET_MAX_BYTES,
+  QUESTION_SETS_TOTAL_MAX_BYTES: POLICY.QUESTION_SETS_TOTAL_MAX_BYTES,
+  QUESTION_SET_TITLE_MAX_CHARS: POLICY.QUESTION_SET_TITLE_MAX_CHARS,
   QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
+  COURSE_STAFF_MAX: POLICY.COURSE_STAFF_MAX,
   COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,
+  COURSE_RANGE_MAX_DAYS: POLICY.COURSE_RANGE_MAX_DAYS,
+  COURSE_IDLE_DAYS: POLICY.COURSE_IDLE_DAYS,
   ASSIGNMENT_ATTACH_MAX: POLICY.ASSIGNMENT_ATTACH_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,

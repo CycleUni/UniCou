@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -14,18 +16,23 @@ import 'core/lock_screen/lock_screen_platform.dart';
 import 'core/lock_screen/lock_screen_questions.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
+import 'core/network/retry_policy.dart';
 import 'core/notifications/local_notifier.dart';
 import 'core/notifications/plugin_local_notifier.dart';
+import 'core/platform/app_binding.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
 import 'core/theme/theme_mode.dart';
 import 'core/theme/web_fonts.dart';
+import 'core/update/last_route.dart';
 import 'features/seb/seb_lock.dart';
-import 'shared/account_center/account_center.dart' show captureAccountCenterReturn;
+import 'shared/account_center/account_center.dart' show captureAccountCenterReturn, relayAccountCenterReturn;
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // Web: the window of a sign-in on CycleUni's page only hands its answer to the page that opened it.
+  if (relayAccountCenterReturn()) return;
+  AppBinding.ensureInitialized();
   // Release builds keep only the Lucide glyphs the app draws, in every weight's font (see the package docs).
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
@@ -45,9 +52,12 @@ Future<void> main() async {
     await loadDeviceId(),
     await loadAppHeader(),
   );
+  // Started again by an update: the page to open (SDD §22.79).
+  final savedRoute = kIsWeb ? null : await const LastRouteStore().takeAfterUpdate(version: appHeader, now: DateTime.now());
   await cjkFont;
   runApp(
     ProviderScope(
+      retry: appRetry,
       overrides: [
         appConfigProvider.overrideWithValue(config),
         webAuthModeProvider.overrideWithValue(config.webAuthMode),
@@ -57,6 +67,7 @@ Future<void> main() async {
         initialAppearanceProvider.overrideWithValue(appearance),
         deviceIdProvider.overrideWithValue(deviceId),
         appHeaderProvider.overrideWithValue(appHeader),
+        savedRouteProvider.overrideWithValue(savedRoute),
         // Safe Exam Browser / Take a Test open the exam with a one-time sign-in code (web only; Uri.base on a phone has none).
         if (kIsWeb) examLoginCodeProvider.overrideWithValue(examLoginCodeIn(Uri.base)),
         // Inside Safe Exam Browser the App stays on the exam it was opened for (docs/05-seb-api.md §7).
@@ -73,4 +84,6 @@ Future<void> main() async {
       child: const UniCouApp(),
     ),
   );
+  // Web only: the fonts the first frame does not need (full CJK, serif headings, KaTeX), so they do not hold it up.
+  if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(loadDeferredWebFonts()));
 }

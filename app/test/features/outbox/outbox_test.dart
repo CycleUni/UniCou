@@ -4,9 +4,11 @@ library;
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/features/exam/exam_answer_view.dart';
 import 'package:unicou_app/features/outbox/outbox.dart';
 
@@ -139,7 +141,7 @@ void main() {
     await _handInOffline(tester, server);
     expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
-    expect(await _stored('uc.v1.s.outbox.q1'), isNotNull);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNotNull);
     expect(await _stored('uc_exam_draft_s1_q1'), isNotNull);
     final before = api.calls('POST', '/activities/q1/submission').length;
 
@@ -150,7 +152,7 @@ void main() {
     expect(_keys(api, '/activities/q1/submission').toSet(), hasLength(1));
     expect(bodyOf(calls.last), bodyOf(calls.first));
     expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
-    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     expect(await _stored('uc_exam_draft_s1_q1'), isNull);
 
     // Delivered once: nothing more goes out.
@@ -167,6 +169,30 @@ void main() {
     await _handInOffline(tester, server);
     server.online = true;
     await tester.pump(outboxRetryDelays.first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('no hand-in is ever dropped: resends slow to one a minute, pause offline and go out when back', (tester) async {
+    final server = _Server();
+    final api = await server.api();
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    int asked() => api.requests.where((r) => r.path == '/activities/q1/my-response').length;
+    await tester.pump(const Duration(minutes: 3));
+    for (var i = 0; i < 5; i++) {
+      final n = asked();
+      await tester.pump(outboxRetryDelays.last);
+      expect(asked(), greaterThan(n), reason: 'still trying');
+    }
+    api.connectivity.add([ConnectivityResult.none]);
+    await tester.pump(outboxRetryDelays.last * 2);
+    final offline = asked();
+    await tester.pump(const Duration(minutes: 30));
+    expect(asked(), offline);
+    server.online = true;
+    api.connectivity.add([ConnectivityResult.wifi]);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
     await _close(tester);
@@ -190,7 +216,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('outbox-dismiss')));
     await tester.tap(find.byKey(const ValueKey('outbox-dismiss')));
     await tester.pumpAndSettle();
-    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -216,7 +242,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(_keys(api, '/activities/q1/submission'), ['0192f0a0-0000-7000-8000-000000000001']);
-    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -238,7 +264,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -278,7 +304,7 @@ void main() {
     final sent = api.calls('POST', '/activities/q1/responses');
     expect(sent, hasLength(1));
     expect((sent.single.data as Map)['confidence'], 'sure');
-    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -288,7 +314,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc.v1.s.outbox.q1'), contains('"state":"reset"'));
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), contains('"state":"reset"'));
     await _close(tester);
   });
 
@@ -298,7 +324,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc.v1.s.outbox.q1'), contains('"state":"reopened"'));
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), contains('"state":"reopened"'));
     await _close(tester);
   });
 
@@ -323,7 +349,7 @@ void main() {
     });
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc.v1.s.outbox.q1'), contains('"state":"reopened"'));
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), contains('"state":"reopened"'));
     await _close(tester);
   });
 
@@ -332,7 +358,7 @@ void main() {
     final api = await _Server().api({'GET /activities/q1/my-response': (o) async => FakeResponse.error(403, 'seb.errRequired')});
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc.v1.s.outbox.q1'), allOf(contains('"state":"refused"'), contains('"verified":false')));
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), allOf(contains('"state":"refused"'), contains('"verified":false')));
     await _close(tester);
   });
 
@@ -433,9 +459,44 @@ void main() {
     }, me: meJson(id: 's1', role: 'student'));
     await _bootHome(tester, api);
     expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
-    expect(await _stored('uc.v1.s.outbox.a1'), contains('outbox.codeExpired'));
+    expect(await _stored('uc.v1.u.s1.outbox.a1'), contains('outbox.codeExpired'));
     // The code is not kept once there is nothing left to send.
-    expect(await _stored('uc.v1.s.outbox.a1'), isNot(contains('123456')));
+    expect(await _stored('uc.v1.u.s1.outbox.a1'), isNot(contains('123456')));
     await _close(tester);
+  });
+
+  testWidgets('outbox storage and receipts isolate accounts sharing the same device', (tester) async {
+    const store = OutboxStore();
+    const s1Send = PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's1', key: 'k1', pressedAt: 10);
+    const s2Send = PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's2', key: 'k2', pressedAt: 20);
+    SharedPreferences.setMockInitialValues({
+      'uc_outbox_q2': jsonEncode({
+        'send': {'kind': 'exam', 'target': 'q2', 'course': 'c1', 'user': 's2', 'key': 'k2-legacy'},
+        'state': 'waiting',
+      }),
+    });
+    await store.save(const OutboxEntry(s1Send, SendState.waiting));
+    await store.save(const OutboxEntry(s2Send, SendState.waiting));
+
+    // User s1 only sees s1's entry and cannot claim s2's legacy session entry.
+    final s1List = await store.all(userId: 's1');
+    expect(s1List.map((e) => e.send.key), ['k1']);
+    expect(await store.load('q2', userId: 's1'), isNull);
+
+    // User s2 sees both s2 entries and migrates q2 out of session scope into s2's user scope.
+    final s2List = await store.all(userId: 's2');
+    expect(s2List.map((e) => e.send.key).toSet(), {'k2', 'k2-legacy'});
+    expect(await _stored('uc.v1.s.outbox.q2'), isNull);
+    expect(await _stored('uc.v1.u.s2.outbox.q2'), isNotNull);
+
+    // SendReceipts survives SignedOut (SEB exam-ended page) but resets when a different user signs in.
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(authStateProvider.notifier).set(SignedIn.fromJson(meJson(id: 's1', role: 'student')));
+    container.read(sendReceiptsProvider.notifier).keep(const OutboxEntry(s1Send, SendState.delivered));
+    container.read(authStateProvider.notifier).set(const SignedOut());
+    expect(container.read(sendReceiptsProvider), contains('q1'));
+    container.read(authStateProvider.notifier).set(SignedIn.fromJson(meJson(id: 's2', role: 'student')));
+    expect(container.read(sendReceiptsProvider), isEmpty);
   });
 }

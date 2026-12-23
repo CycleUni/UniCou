@@ -4,12 +4,14 @@
 // build turns on (read from build/dart-defines.json, written by tool/defines.dart):
 //   GOOGLE_CLIENT_ID    Google Identity Services (sign-in button)
 //   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
+//   ACCOUNT_CENTER_URL  CycleUni's sign-in in the browser's account chooser (FedCM; the browser holds it to connect-src)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
 //   FCM_WEB_VAPID_KEY   Web push: Firebase's token endpoints (the SDK itself is self-hosted)
 // and the help centre (ABOUT_BASE; a local build falls back to Env's default), whose pages the App shows in an iframe.
 //
 //   dart run tool/gen_headers.dart --out build/site/_headers [--defines build/dart-defines.json]
+//   dart run tool/gen_headers.dart --demo --out <path> --origin https://unicou.app    # the /demo/* block
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,7 +25,10 @@ List<String> cspFor(Map<String, Object?> defines) {
   final ga = on('GA_MEASUREMENT_ID');
   final clarity = on('CLARITY_PROJECT_ID');
   final fcmWeb = on('FCM_WEB_VAPID_KEY');
+  final center = defines['ACCOUNT_CENTER_URL'] as String? ?? '';
   final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
+  final aboutUri = about.isEmpty ? null : Uri.tryParse(about);
+  final aboutOrigin = aboutUri != null && aboutUri.hasScheme && aboutUri.host.isNotEmpty ? aboutUri.origin : null;
   String join(List<String> parts) => parts.join(' ');
   return [
     "default-src 'self'",
@@ -38,7 +43,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       'frame-src https://challenges.cloudflare.com',
       if (google) 'https://accounts.google.com/gsi/',
       if (apple) 'https://appleid.apple.com',
-      if (about.isNotEmpty) Uri.parse(about).origin,
+      ?aboutOrigin,
     ]),
     join([
       "img-src 'self' blob: data:",
@@ -52,6 +57,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       // Web push: the self-hosted Firebase SDK (web/firebase/) talks to these two to get an FCM token.
       if (fcmWeb) 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com',
       if (google) 'https://accounts.google.com/gsi/',
+      if (center.isNotEmpty) Uri.parse(center).origin,
       if (ga) 'https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com',
       if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),
@@ -87,34 +93,107 @@ String headersFor(Map<String, Object?> defines) => [
   '  Cache-Control: no-cache',
   '/sw.js',
   '  Cache-Control: no-cache',
+  '/flutter.js',
+  '  Cache-Control: no-cache',
   '/flutter_bootstrap.js',
+  '  Cache-Control: no-cache',
+  '/main.dart.js',
+  '  Cache-Control: no-cache',
+  '/main.dart.wasm',
+  '  Cache-Control: no-cache',
+  '/main.dart.mjs',
   '  Cache-Control: no-cache',
   '/version.json',
   '  Cache-Control: no-cache',
   '',
   // The large, rarely-changing trees. Their file names carry no content hash (canvaskit.wasm,
-  // AssetManifest.bin, Icon-512.png, pdf.min.mjs all keep their name when their content changes), so no
+  // Icon-512.png, pdf.min.mjs all keep their name when their content changes), so no
   // immutable and no year-long max-age: a Flutter upgrade serving a year-cached canvaskit against a new
-  // main.dart.js, or a week-plus-stale asset manifest, breaks the App. Seven days plus a day of
+  // main.dart.js breaks the App. Seven days plus a day of
   // stale-while-revalidate bounds that staleness while still skipping the multi-MB re-download on most
-  // visits. /pdfjs/ is copied in by scripts/build-site.sh (pdfjs-dist, pinned by api/package.json), not by
+  // visits. Manifest files under /assets/ change with every build, so later rules force them to no-cache.
+  // /pdfjs/ is copied in by scripts/build-site.sh (pdfjs-dist, pinned by api/package.json), not by
   // the Flutter build; the rule lives here so the whole cache policy is in one place.
   '/canvaskit/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '/assets/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  '/assets/AssetManifest.json',
+  '  Cache-Control: no-cache',
+  '/assets/AssetManifest.bin',
+  '  Cache-Control: no-cache',
+  '/assets/AssetManifest.bin.json',
+  '  Cache-Control: no-cache',
+  '/assets/FontManifest.json',
+  '  Cache-Control: no-cache',
+  '/assets/DeferredFontManifest.json',
+  '  Cache-Control: no-cache',
   '/icons/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '/pdfjs/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  // Copied in the same way (zxing-wasm, the QR decoder of the check-in camera).
+  '/zxing/*',
+  '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '',
 ].join('\n');
+
+/// The rules of the help centre's demo (SDD §22.79), appended to the App's by scripts/build-site.sh. Everything the page
+/// loads must be one of its own files: the policy names `<origin>/demo/`, not 'self', so not even this site's API is
+/// reachable. The help centre (same origin) may frame it, and no search engine lists it. HSTS, COOP, nosniff,
+/// Referrer-Policy and Permissions-Policy stay as the App's.
+String demoHeadersFor(List<String> origins) {
+  final own = [for (final o in origins) '$o/demo/'].join(' ');
+  final csp = [
+    'default-src $own',
+    "script-src $own 'wasm-unsafe-eval'",
+    'connect-src $own blob: data:',
+    'img-src $own blob: data:',
+    "style-src $own 'unsafe-inline'",
+    'font-src $own',
+    "frame-src 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+  const entry = ['', 'index.html', 'flutter_bootstrap.js', 'main.dart.js', 'main.dart.wasm', 'main.dart.mjs', 'splash.js', 'version.json'];
+  const manifests = ['AssetManifest.json', 'AssetManifest.bin', 'AssetManifest.bin.json', 'FontManifest.json'];
+  return [
+    '/demo/*',
+    '  ! Content-Security-Policy',
+    '  ! X-Frame-Options',
+    '  Content-Security-Policy: $csp',
+    '  X-Robots-Tag: noindex, nofollow',
+    // As the App's: names without a hash revalidate, the big trees are kept for a week.
+    for (final f in entry) ...['/demo/$f', '  Cache-Control: no-cache'],
+    for (final d in ['canvaskit', 'assets', 'icons']) ...[
+      '/demo/$d/*',
+      '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+    ],
+    for (final f in manifests) ...['/demo/assets/$f', '  ! Cache-Control', '  Cache-Control: no-cache'],
+    '',
+  ].join('\n');
+}
 
 void main(List<String> args) {
   final i = args.indexOf('--out');
   if (i < 0 || i + 1 >= args.length) {
     stderr.writeln('usage: dart run tool/gen_headers.dart --out <path> [--defines build/dart-defines.json]');
     exit(64);
+  }
+  if (args.contains('--demo')) {
+    final origins = [
+      for (var k = 0; k + 1 < args.length; k++)
+        if (args[k] == '--origin') Uri.parse(args[k + 1]).origin,
+    ];
+    if (origins.isEmpty) {
+      stderr.writeln('--demo needs --origin <https://site>');
+      exit(64);
+    }
+    File(args[i + 1]).writeAsStringSync(demoHeadersFor(origins));
+    stdout.writeln('wrote ${args[i + 1]}');
+    return;
   }
   final d = args.indexOf('--defines');
   var defines = const <String, Object?>{};

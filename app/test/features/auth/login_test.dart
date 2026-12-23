@@ -213,7 +213,7 @@ void main() {
       });
       final c = await bootApp(tester, api, location: '/me', config: withGoogle);
       expect(currentPath(c), startsWith('/login'));
-      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me');
     });
@@ -221,7 +221,7 @@ void main() {
     testWidgets('a refused Google sign-in shows the translated error', (tester) async {
       final api = FakeApi({'POST /auth/google': (o) async => FakeResponse.error(409, 'auth.errGoogleAccountMismatch')});
       await bootApp(tester, api, location: '/login', config: withGoogle);
-      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       expect(find.text('此 Email 的帳號已連結另一個 Google 帳號'), findsOneWidget);
     });
@@ -244,7 +244,7 @@ void main() {
         'GET /courses': (o) async => json({'results': <Object>[]}),
       });
       final c = await bootApp(tester, api, location: '/me', config: withGoogle);
-      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('rebind-dialog')), findsOneWidget);
       expect(find.text('s@example.edu'), findsOneWidget);
@@ -262,7 +262,7 @@ void main() {
     testWidgets('declining the switch changes nothing and stays on the login page', (tester) async {
       final api = FakeApi({'POST /auth/google': (o) async => FakeResponse.error(409, 'auth.errGoogleAccountMismatch', extra: offer)});
       final c = await bootApp(tester, api, location: '/login', config: withGoogle);
-      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('rebind-cancel')));
       await tester.pumpAndSettle();
@@ -277,7 +277,7 @@ void main() {
         'POST /auth/rebind': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),
       });
       await bootApp(tester, api, location: '/login', config: withGoogle);
-      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('rebind-confirm')));
       await tester.pumpAndSettle();

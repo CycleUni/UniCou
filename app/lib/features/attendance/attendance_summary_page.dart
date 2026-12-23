@@ -5,6 +5,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -18,6 +19,9 @@ final attendanceSummaryProvider = FutureProvider.autoDispose.family<AttendanceSu
   (ref, cid) => ref.watch(attendanceRepositoryProvider).summary(cid),
   retry: noRetry,
 );
+
+/// The least time between two live re-reads of the summary (POLICY, docs/02-SDD.md 9.4.6): the totals are the costliest read of the tab.
+const attendanceSummaryMinInterval = Duration(seconds: 10);
 
 /// T-ATT-06 per-student totals over closed sheets (sortable), T-ATT-07 CSV export.
 class AttendanceSummaryPage extends ConsumerStatefulWidget {
@@ -65,6 +69,15 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final summary = ref.watch(attendanceSummaryProvider(widget.courseId));
+    // A sheet closed or an override: totals are read again, at most once per [attendanceSummaryMinInterval].
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () => ref.invalidate(attendanceSummaryProvider(widget.courseId)),
+      active: () => mounted,
+      minInterval: attendanceSummaryMinInterval,
+    );
     void sort(int i, bool asc) => setState(() {
       _sortColumn = i;
       _ascending = asc;
@@ -115,7 +128,11 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                 for (final r in _sorted(s.rows))
                   URowData(
                     cells: [
-                      Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
+                      // Phones: a long name wraps, so the counts stay in sight.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: WindowSize.of(context).isCompact ? 120 : double.infinity),
+                        child: Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
+                      ),
                       Text('${r.onTime}'),
                       Text('${r.late}'),
                       Text('${r.absent}'),

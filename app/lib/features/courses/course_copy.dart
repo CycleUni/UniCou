@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -68,10 +69,12 @@ class CourseCopyStep {
 
 /// What is being copied. The key and the body stay the same for every resend, so there is only ever one new course.
 class CourseCopyJob {
-  const CourseCopyJob({required this.key, required this.title, required this.semester, required this.startedAt});
+  const CourseCopyJob({required this.key, required this.title, this.dates = const {}, required this.startedAt});
   final String key;
   final String title;
-  final String semester;
+
+  /// The request fields of the new course's dates (CourseDates.toBody); empty = the current term.
+  final Map<String, Object?> dates;
 
   /// Epoch ms of the first try.
   final int startedAt;
@@ -98,7 +101,10 @@ class CourseCopyStore {
         await clear(userId, courseId);
         return null;
       }
-      return CourseCopyJob(key: j['key'] as String, title: j['title'] as String, semester: j['semester'] as String, startedAt: startedAt);
+      // A copy stored before SDD §22.75 has only its semester.
+      final semester = j['semester'] as String? ?? '';
+      final dates = j['dates'] is Map ? Map<String, Object?>.from(j['dates'] as Map) : {if (semester.isNotEmpty) 'semester': semester};
+      return CourseCopyJob(key: j['key'] as String, title: j['title'] as String, dates: dates, startedAt: startedAt);
     } on Object {
       return null;
     }
@@ -106,7 +112,7 @@ class CourseCopyStore {
 
   Future<void> save(String userId, String courseId, CourseCopyJob job) async {
     try {
-      final value = jsonEncode({'key': job.key, 'title': job.title, 'semester': job.semester, 'started_at': job.startedAt});
+      final value = jsonEncode({'key': job.key, 'title': job.title, 'dates': job.dates, 'started_at': job.startedAt});
       await const LocalStore().setString(keyOf(userId, courseId), value);
     } on Object {
       // See above.
@@ -172,13 +178,13 @@ class CourseCopyController extends Notifier<CourseCopyState> {
   }
 
   /// Starting the same copy as an unfinished one goes on with its key.
-  Future<void> start({required String title, required String semester}) async {
+  Future<void> start({required String title, Map<String, Object?> dates = const {}}) async {
     await _restored;
     final old = state.job;
     await _run(
-      old != null && old.title == title && old.semester == semester
+      old != null && old.title == title && mapEquals(old.dates, dates)
           ? old
-          : CourseCopyJob(key: const Uuid().v4(), title: title, semester: semester, startedAt: DateTime.now().millisecondsSinceEpoch),
+          : CourseCopyJob(key: const Uuid().v4(), title: title, dates: dates, startedAt: DateTime.now().millisecondsSinceEpoch),
     );
   }
 
@@ -215,7 +221,7 @@ class CourseCopyController extends Notifier<CourseCopyState> {
     if (generation != _generation) return;
     while (true) {
       try {
-        final step = await ref.read(coursesRepositoryProvider).copyCourse(courseId, key: job.key, title: job.title, semester: job.semester);
+        final step = await ref.read(coursesRepositoryProvider).copyCourse(courseId, key: job.key, title: job.title, dates: job.dates);
         if (generation != _generation) return;
         final result = step.result;
         if (result != null) {

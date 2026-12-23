@@ -2,15 +2,16 @@
  * GET /me/home (SDD §22.10): one request for the App's home page. The course set is listMyCourses
  * (active memberships, undeleted and unarchived courses — SDD §22.11, students only see visible courses — T-CRS-06), so every list
  * below is limited to courses the per-course endpoints would let the caller read. Each list comes from a
- * statement owned by its domain service; all of them run in one db.batch. `done` asks the CourseLive DO
+ * statement owned by its domain service; what depends on no course rides the sign-in check (homeRead), the rest is one
+ * batch, so Home is two statements, three when the course list is not cached (SDD §22.77). `done` asks the CourseLive DO
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
- * The account-level badges (`has_unread`, `friend_requests`) ride the same batch — including for a
- * user with no courses — so Home never needs the separate unread-count or friends requests.
+ * The account-level badges (`has_unread`, `friend_requests`) come with it, so Home never needs the separate unread-count or friends requests.
  */
-import { eq } from 'drizzle-orm';
-import { createDb, runBatch, users } from '../../db';
-import { uiLocale } from '../../lib/localeText';
+import { createDb, runBatch, type Database } from '../../db';
+import { read, readTogether } from '../../db/read';
+import { versionsRead } from '../../lib/cache';
+import type { UiLocale } from '../../lib/localeText';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -20,14 +21,17 @@ import { latestAcross, unreadAcross, unreadByCourse } from '../announcements/ann
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
 import { myWindowRows, studentExamStatus } from '../exams/windows';
-import { listMyCourses, type MyCourse } from '../courses/courses';
+import { listMyCourses, type MyCourse, userCoursesNs } from '../courses/courses';
 import { onTimetable } from '../courses/terms';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
 import { doneUnitIds } from '../live/liveClient';
 import { incomingRequestCount } from '../friends/friends';
 import { hasUnreadQuery } from '../notify/inbox';
-import { listPersonalEntries } from '../timetable/personal';
+import { reviewCountsRead } from '../learning/review';
+import { nearestExamRead } from '../learning/studyPlan';
+import { SCHOOL_PERIODS_NS } from '../periods/periods';
+import { personalEntriesRead } from '../timetable/personal';
 
 export interface HomeLive {
   course_id: string;
@@ -103,17 +107,29 @@ export interface Home {
 
 const isStaff = (r: CourseRole) => r !== 'student';
 
-export async function homeSummary(env: Env, userId: string): Promise<Home> {
+/** What Home needs that no course list decides: it rides the sign-in check, the versions of the course list too. */
+export function homeRead(db: Database, userId: string) {
+  return readTogether({
+    versions: versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]),
+    personal: personalEntriesRead(db, userId),
+    friends: read([incomingRequestCount(db, userId)], ([[row]]) => row?.n ?? 0),
+    unreadDot: read([hasUnreadQuery(db, userId)], ([[row]]) => (row?.has_unread ?? 0) !== 0),
+    review: reviewCountsRead(db, userId),
+    exam: nearestExamRead(db, userId),
+  });
+}
+type HomeRead = ReturnType<ReturnType<typeof homeRead>['of']>;
+
+export async function homeSummary(env: Env, userId: string, viewerLocale: UiLocale, own: HomeRead): Promise<Home> {
   const t = now();
-  // Independent reads: in parallel, not one after the other.
-  const [courses, personalAll] = await Promise.all([listMyCourses(env, userId), listPersonalEntries(env, userId)]);
+  const courses = await listMyCourses(env, userId);
   const byId = new Map<string, MyCourse>(courses.map((c) => [c.id, c]));
   const title = (cid: string) => byId.get(cid)?.title ?? '';
   const role = (cid: string): CourseRole => byId.get(cid)?.role ?? 'student';
 
   const weekday = taipeiWeekday(t);
   // Hand-added classes count as today's classes too (SDD §22.13).
-  const personal = personalAll.entries.filter((e) => e.weekday === weekday);
+  const personal = own.personal.entries.filter((e) => e.weekday === weekday);
   const today: HomeToday[] = [
     ...personal.map((e): HomeToday => ({
       course_id: '',
@@ -154,9 +170,6 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   );
 
   if (courses.length === 0) {
-    // The two badges still ride one merged statement (runBatch), as in the full batch below.
-    const db = createDb(env.UNICOU_DB);
-    const [[friends], [unreadDot]] = await runBatch(db, [incomingRequestCount(db, userId), hasUnreadQuery(db, userId)]);
     return {
       server_now: t,
       live: [],
@@ -165,8 +178,8 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       announcements: [],
       unread_count: 0,
       course_unread: {},
-      has_unread: (unreadDot?.has_unread ?? 0) !== 0,
-      friend_requests: friends?.n ?? 0,
+      has_unread: own.unreadDot,
+      friend_requests: own.friends,
     };
   }
 
@@ -175,7 +188,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unread, unreadBy, studentRows, staffRows, friends, unreadDot, viewer] = await runBatch(db, [
+  const [sheets, acts, ann, unread, unreadBy, studentRows, staffRows] = await runBatch(db, [
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),
     latestAcross(db, ids, userId, N),
@@ -183,12 +196,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     unreadByCourse(db, ids, userId),
     studentTodo(db, studentIds, userId, t, N),
     staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
-    incomingRequestCount(db, userId),
-    hasUnreadQuery(db, userId),
-    // The viewer's locale rides the same batch: neutral exam titles render in it, with no per-row lookup.
-    db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1),
   ]);
-  const viewerLocale = uiLocale(viewer[0]?.locale);
 
   // T-EXAM-14 (SDD §22.32.3): a student sees an open exam only while it is open for them (their own deadline);
   // during the extension phase or a make-up the rest of the class no longer sees it here.
@@ -283,7 +291,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     announcements,
     unread_count: unread[0]?.n ?? 0,
     course_unread: Object.fromEntries(unreadBy.map((r) => [r.course_id, r.n])),
-    has_unread: (unreadDot[0]?.has_unread ?? 0) !== 0,
-    friend_requests: friends[0]?.n ?? 0,
+    has_unread: own.unreadDot,
+    friend_requests: own.friends,
   };
 }

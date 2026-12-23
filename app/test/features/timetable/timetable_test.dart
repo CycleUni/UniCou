@@ -139,7 +139,7 @@ void main() {
     expect(find.descendant(of: item, matching: find.text('R101')), findsOneWidget);
     expect(find.descendant(of: item, matching: find.text('第3–4節')), findsNothing);
     // 10:30: the calculus class is in progress.
-    expect(find.descendant(of: find.byKey(const ValueKey('timetable-item-c1-m1')), matching: find.text('現在')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('timetable-item-c1-m1')), matching: find.text('進行中')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('timetable-day-2')));
     await tester.pumpAndSettle();

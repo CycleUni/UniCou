@@ -113,7 +113,7 @@ void main() {
     );
     expect(name.readOnly, isTrue);
     expect(find.text('姓名請至 CycleUni 帳號中心修改。'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('profile-name-center')));
+    await tester.tap(find.byKey(const ValueKey('profile-account-center')));
     await tester.pumpAndSettle();
     expect(opened, [uniauth.accountCenterUrl]);
     await tester.enterText(find.byKey(const ValueKey('profile-student-no')), 'B11002');
@@ -122,8 +122,22 @@ void main() {
     expect(sent.single, {'default_student_no': 'B11002'});
   });
 
-  testWidgets('profile: an admin has nothing to save here (the name is in the account center), so no save button', (tester) async {
-    final me = meJson(role: 'admin', name: '管理者'); // no student number field
+  testWidgets('profile: an admin can take a course too, so their student number is saved here', (tester) async {
+    await bootApp(
+      tester,
+      await signedInApi(
+        {},
+        me: meJson(role: 'admin', name: '管理者'),
+      ),
+      location: '/me/profile',
+      config: uniauth,
+    );
+    expect(find.byKey(const ValueKey('profile-student-no')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-save')), findsOneWidget);
+  });
+
+  testWidgets('profile: a global ta has nothing to save here (the name is in the account center), so no save button', (tester) async {
+    final me = meJson(role: 'ta', name: '助教'); // joins no course: no student number field
     final api = await signedInApi({}, me: me);
     await bootApp(tester, api, location: '/me/profile', config: uniauth);
     expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
@@ -148,8 +162,7 @@ void main() {
     TextField field() =>
         tester.widget<TextField>(find.descendant(of: find.byKey(const ValueKey('username-field')), matching: find.byType(TextField)));
     expect(field().readOnly, isFalse);
-    expect(find.text('第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('username-center')), findsNothing);
+    expect(find.text('只能在這裡設定一次。'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('username-field')), 'new_name');
     await tester.tap(find.byKey(const ValueKey('username-save')));
     await tester.pumpAndSettle();
@@ -157,7 +170,10 @@ void main() {
     // Saved: from now on its changes are the account center's.
     expect(field().readOnly, isTrue);
     expect(find.byKey(const ValueKey('username-save')), findsNothing);
-    expect(find.byKey(const ValueKey('username-center')), findsOneWidget);
+    // The account center is named and linked once on the page, for both.
+    expect(find.text('姓名和使用者名稱請至 CycleUni 帳號中心修改。', skipOffstage: false), findsOneWidget);
+    expect(find.text('開啟帳號中心', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('帳號中心', skipOffstage: false), findsNWidgets(2));
   });
 
   testWidgets('username: one that exists is read-only, no save button', (tester) async {
@@ -174,7 +190,10 @@ void main() {
     );
     expect(field.readOnly, isTrue);
     expect(find.byKey(const ValueKey('username-save')), findsNothing);
-    expect(find.byKey(const ValueKey('username-center')), findsOneWidget);
+    // The account center is named and linked once on the page, for both.
+    expect(find.text('姓名和使用者名稱請至 CycleUni 帳號中心修改。', skipOffstage: false), findsOneWidget);
+    expect(find.text('開啟帳號中心', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('帳號中心', skipOffstage: false), findsNWidgets(2));
   });
 
   testWidgets('security settings with local accounts: no identity linking, no account center', (tester) async {

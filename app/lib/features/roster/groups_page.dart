@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -135,6 +136,10 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(groupsProvider(widget.courseId));
     final view = groups.value;
+    // Someone else changed a group, or a student left the course and with it their group (SDD 9.4.4): read again, in place.
+    void reload() => ref.invalidate(groupsProvider(widget.courseId));
+    listenCourseChanged(ref, widget.courseId, 'groups', reload, active: () => mounted);
+    listenCourseChanged(ref, widget.courseId, 'roster', reload, active: () => mounted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -195,7 +200,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${g.name}（${l10n.groupMemberCount(g.members.length)}）',
+                                      l10n.labelWithNote(g.name, l10n.groupMemberCount(g.members.length)),
                                       style: Theme.of(context).textTheme.titleMedium,
                                     ),
                                   ),
@@ -237,7 +242,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${l10n.groupUngrouped}（${l10n.groupMemberCount(v.ungrouped!.length)}）',
+                                l10n.labelWithNote(l10n.groupUngrouped, l10n.groupMemberCount(v.ungrouped!.length)),
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               const SizedBox(height: 8),
@@ -467,6 +472,7 @@ class MyGroupButton extends ConsumerWidget {
   }
 }
 
+/// The student's own group follows the teacher's changes while the dialog is open (a student hears `groups`, never `roster`).
 class _MyGroupDialog extends ConsumerWidget {
   const _MyGroupDialog({required this.courseId});
   final String courseId;
@@ -475,6 +481,7 @@ class _MyGroupDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(groupsProvider(courseId));
+    listenCourseChanged(ref, courseId, 'groups', () => ref.invalidate(groupsProvider(courseId)), active: () => ref.context.mounted);
     final mine = groups.value?.groups.firstOrNull;
     return UDialog(
       title: Text(mine == null ? l10n.myGroup : '${l10n.myGroup}：${mine.name}'),

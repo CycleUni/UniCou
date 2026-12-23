@@ -12,6 +12,7 @@
  */
 import { and, countDistinct, eq, gte, isNull, notExists, sql, type SQL } from 'drizzle-orm';
 import { courseMeetings, courses, createDb, platformSettings, schools, users, type Database, runBatch, writtenRows } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { bumpVersion, getVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -75,6 +76,18 @@ export function userSchoolTable(db: Database, userId: string) {
     .from(users)
     .leftJoin(schools, eq(schools.id, users.schoolId))
     .where(eq(users.id, userId));
+}
+
+/** The user's effective period table (personal → school level → built-in); null if the user is absent. */
+export function userPeriodsRead(db: Database, userId: string): Read<EffectivePeriods | null> {
+  const own = db
+    .select({ periods_json: users.periodsJson })
+    .from(users)
+    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+    .limit(1);
+  return read([own, userSchoolTable(db, userId)], ([[u], school]) =>
+    u === undefined ? null : resolvePeriods(parsePeriods(u.periods_json), 'user', schoolFromRows(school)),
+  );
 }
 
 /** Parse the rows of userSchoolTable() (inside a db.batch). */

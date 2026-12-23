@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_announce.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -18,6 +20,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
@@ -49,6 +52,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   /// (`kind` on the list endpoint, as the student exam list already does).
   String? _kind;
   final _search = TextEditingController();
+  Timer? _searchDebounce;
   bool _creatingFolder = false;
   String? _selected;
 
@@ -63,7 +67,11 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   /// parameter, so a search first pulls the remaining pages, as the roster search does.
   void _onSearch(String q) {
     setState(() {});
-    if (q.trim().isNotEmpty) _list.loadAll();
+    _searchDebounce?.cancel();
+    if (q.trim().isEmpty) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && _search.text.trim().isNotEmpty) unawaited(_list.loadAll());
+    });
   }
 
   bool _matches(Activity a) {
@@ -98,6 +106,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _list.dispose();
     _search.dispose();
     super.dispose();
@@ -182,6 +191,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final settlements = ref.watch(liveProvider(widget.courseId).select((s) => s.settlements));
     final settled = ref.watch(liveProvider(widget.courseId).select((s) => s.settled));
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
+    // Another teacher added, edited or deleted a question or a folder (docs/02-SDD.md 9.4.6): the list and the folders are read once.
+    listenCourseChanged(ref, widget.courseId, 'activities', () {
+      ref.invalidate(foldersProvider(widget.courseId));
+      _list.reload();
+      announceListUpdated(context);
+    }, active: () => mounted);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
@@ -409,7 +424,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
               final justSettled = settled[a.id];
               final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
-              final count = settledCount ?? a.responseCount;
+              final count = settledCount ?? a.submissionCount ?? a.responseCount;
               final status = failed
                   ? l10n.actStatusSettleFailed
                   : pending
@@ -586,6 +601,11 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     widget.onDuplicated(copy);
   });
 
+  Future<void> _keepImages(Activity a) => _run(() async {
+    final until = await ref.read(activitiesRepositoryProvider).keepImages(a.id);
+    if (mounted) setState(() => _activity = _activity?.withImagesKept(until));
+  });
+
   Future<void> _reset(Activity a) async {
     final reset = await confirmResetActivity(context, ref, a.id);
     if (reset == null || !mounted) return;
@@ -616,152 +636,168 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
       _reportedStatus = a.status;
       WidgetsBinding.instance.addPostFrameCallback((_) => report(a));
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (a != null && report == null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
-          ),
-        if (a != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (a.isLive)
-                  UButton(
-                    key: const ValueKey('act-console'),
-                    onPressed: () => _console(a.id),
-                    icon: AppIcons.zap,
-                    label: Text(l10n.actOpenConsole),
-                  )
-                else
-                  UButton(
-                    key: const ValueKey('act-play'),
-                    onPressed: _busy || !a.playable ? null : () => _play(a),
-                    icon: AppIcons.play,
-                    label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
-                  ),
-                // D9: a draft cannot play; say why and where the way out is (the editor's save below),
-                // instead of a silently disabled play button.
-                if (a.status == 'draft')
-                  Text(l10n.actDraftPlayHint, key: const ValueKey('act-draft-play-hint'), style: Theme.of(context).textTheme.bodyMedium),
-                if (a.status == 'ready')
-                  UButton.secondary(
-                    key: const ValueKey('act-schedule'),
-                    onPressed: _busy ? null : () => _schedule(a),
-                    icon: AppIcons.calendarClock,
-                    label: Text(l10n.actSchedule),
-                  ),
-                if (a.isScheduled) ...[
-                  if (a.scheduledOpenAt != null)
-                    Text(l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
-                  UButton.secondary(
-                    key: const ValueKey('act-schedule-edit'),
-                    onPressed: _busy ? null : () => _schedule(a),
-                    icon: AppIcons.calendarCog,
-                    label: Text(l10n.actScheduleEdit),
-                  ),
-                  UButton.secondary(
-                    key: const ValueKey('act-unschedule'),
-                    onPressed: _busy ? null : () => _unschedule(a),
-                    icon: AppIcons.calendarX,
-                    label: Text(l10n.actScheduleCancel),
-                  ),
-                ],
-                if (a.status == 'closed' || a.runNo > 1) ...[
-                  UButton.secondary(
-                    key: const ValueKey('act-review'),
-                    // M5-F05: peer results live in the peer console (ranking, averages, comments).
-                    onPressed: () => a.isPeer
-                        ? context.go('/courses/${widget.courseId}/live/${a.id}')
-                        : context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
-                    icon: AppIcons.trendingUp,
-                    label: Text(l10n.liveReview),
-                  ),
-                  // Export is a first-level button next to the results on every width (the console and the review
-                  // page have the same one); it opens the same dialog everywhere.
-                  UButton.secondary(
-                    key: const ValueKey('act-export'),
-                    onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                    icon: AppIcons.download,
-                    label: Text(l10n.liveExport),
-                  ),
-                ],
-                if (a.isExam && a.status == 'closed')
-                  ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
-                // T-EXAM-14: individual time is usually set before the exam.
-                if (a.isExam && a.status != 'closed') examWindowsButton(context, courseId: widget.courseId, activityId: a.id),
-                // Copy, clear records and delete in one "more" menu (the same on every width).
-                UMenuButton<VoidCallback>(
-                  key: const ValueKey('act-more'),
-                  tooltip: l10n.actMore,
-                  onSelected: (run) => run(),
-                  // No items while busy: the button is disabled.
-                  items: _busy
-                      ? const []
-                      : [
-                          UMenuItem(
-                            key: const ValueKey('act-duplicate'),
-                            value: () => _duplicate(a),
-                            icon: AppIcons.copy,
-                            label: l10n.actDuplicate,
-                          ),
-                          if (a.status == 'closed')
+    return UHeadBody(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (a != null && report == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          if (a != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (a.isLive)
+                    UButton(
+                      key: const ValueKey('act-console'),
+                      onPressed: () => _console(a.id),
+                      icon: AppIcons.zap,
+                      label: Text(l10n.actOpenConsole),
+                    )
+                  else
+                    UButton(
+                      key: const ValueKey('act-play'),
+                      onPressed: _busy || !a.playable ? null : () => _play(a),
+                      icon: AppIcons.play,
+                      label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
+                    ),
+                  // D9: a draft cannot play; say why and where the way out is (the editor's save below),
+                  // instead of a silently disabled play button.
+                  if (a.status == 'draft')
+                    Text(l10n.actDraftPlayHint, key: const ValueKey('act-draft-play-hint'), style: Theme.of(context).textTheme.bodyMedium),
+                  if (a.status == 'ready')
+                    UButton.secondary(
+                      key: const ValueKey('act-schedule'),
+                      onPressed: _busy ? null : () => _schedule(a),
+                      icon: AppIcons.calendarClock,
+                      label: Text(l10n.actSchedule),
+                    ),
+                  if (a.isScheduled) ...[
+                    if (a.scheduledOpenAt != null)
+                      Text(l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
+                    UButton.secondary(
+                      key: const ValueKey('act-schedule-edit'),
+                      onPressed: _busy ? null : () => _schedule(a),
+                      icon: AppIcons.calendarCog,
+                      label: Text(l10n.actScheduleEdit),
+                    ),
+                    UButton.secondary(
+                      key: const ValueKey('act-unschedule'),
+                      onPressed: _busy ? null : () => _unschedule(a),
+                      icon: AppIcons.calendarX,
+                      label: Text(l10n.actScheduleCancel),
+                    ),
+                  ],
+                  if (a.status == 'closed' || a.runNo > 1) ...[
+                    UButton.secondary(
+                      key: const ValueKey('act-review'),
+                      // M5-F05: peer results live in the peer console (ranking, averages, comments).
+                      onPressed: () => a.isPeer
+                          ? context.go('/courses/${widget.courseId}/live/${a.id}')
+                          : context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
+                      icon: AppIcons.trendingUp,
+                      label: Text(l10n.liveReview),
+                    ),
+                    // Export is a first-level button next to the results on every width (the console and the review
+                    // page have the same one); it opens the same dialog everywhere.
+                    UButton.secondary(
+                      key: const ValueKey('act-export'),
+                      onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
+                      icon: AppIcons.download,
+                      label: Text(l10n.liveExport),
+                    ),
+                  ],
+                  if (a.isExam && a.status == 'closed')
+                    ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
+                  // T-EXAM-14: individual time is usually set before the exam.
+                  if (a.isExam && a.status != 'closed') examWindowsButton(context, courseId: widget.courseId, activityId: a.id),
+                  // Copy, clear records and delete in one "more" menu (the same on every width).
+                  UMenuButton<VoidCallback>(
+                    key: const ValueKey('act-more'),
+                    tooltip: l10n.actMore,
+                    onSelected: (run) => run(),
+                    // No items while busy: the button is disabled.
+                    items: _busy
+                        ? const []
+                        : [
                             UMenuItem(
-                              key: const ValueKey('act-reset'),
-                              value: () => _reset(a),
-                              icon: AppIcons.rotateCcw,
-                              destructive: true,
-                              label: l10n.liveReset,
+                              key: const ValueKey('act-duplicate'),
+                              value: () => _duplicate(a),
+                              icon: AppIcons.copy,
+                              label: l10n.actDuplicate,
                             ),
-                          UMenuItem(
-                            key: const ValueKey('act-delete'),
-                            value: () => _delete(a),
-                            // A playing activity cannot be deleted (stop it first).
-                            enabled: !a.isLive,
-                            destructive: true,
-                            icon: AppIcons.trash2,
-                            label: l10n.delete,
-                          ),
-                        ],
-                ),
-              ],
+                            if (a.imagesExpireAt != null && !a.imagesExpired)
+                              UMenuItem(
+                                key: const ValueKey('act-keep-images'),
+                                value: () => _keepImages(a),
+                                icon: AppIcons.archive,
+                                label: l10n.actKeepImages,
+                              ),
+                            if (a.status == 'closed')
+                              UMenuItem(
+                                key: const ValueKey('act-reset'),
+                                value: () => _reset(a),
+                                icon: AppIcons.rotateCcw,
+                                destructive: true,
+                                label: l10n.liveReset,
+                              ),
+                            UMenuItem(
+                              key: const ValueKey('act-delete'),
+                              value: () => _delete(a),
+                              // A playing activity cannot be deleted (stop it first).
+                              enabled: !a.isLive,
+                              destructive: true,
+                              icon: AppIcons.trash2,
+                              label: l10n.delete,
+                            ),
+                          ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ErrorBanner(error: _error),
-          ),
-        // M5-F05: playing a peer review needs course groups (`fields.peer`).
-        if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              e,
-              key: const ValueKey('play-peer-error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (a?.imagesExpireAt case final at?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(dateTime(at).split(' ').first),
+                key: const ValueKey('act-images-expiry'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
-          ),
-        Expanded(
-          child: ActivityEditor(
-            key: ValueKey('editor-${a?.id ?? 'new'}-${a?.runNo}'),
-            courseId: widget.courseId,
-            activity: a,
-            onCancel: widget.onCancel,
-            onDirtyChanged: widget.onDirtyChanged,
-            onSaved: (saved) {
-              setState(() => _activity = saved);
-              widget.onSaved(saved);
-            },
-          ),
-        ),
-      ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ErrorBanner(error: _error),
+            ),
+          // M5-F05: playing a peer review needs course groups (`fields.peer`).
+          if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                e,
+                key: const ValueKey('play-peer-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+      body: ActivityEditor(
+        key: ValueKey('editor-${a?.id ?? 'new'}-${a?.runNo}'),
+        courseId: widget.courseId,
+        activity: a,
+        onCancel: widget.onCancel,
+        onDirtyChanged: widget.onDirtyChanged,
+        onSaved: (saved) {
+          setState(() => _activity = saved);
+          widget.onSaved(saved);
+        },
+      ),
     );
   }
 }

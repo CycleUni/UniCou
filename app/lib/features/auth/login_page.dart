@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,13 +9,16 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/capabilities.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/account_center/account_center.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/account_pages.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/passkey_offer.dart';
 import '../../shared/auth/sign_in_widgets.dart';
+import '../../shared/brand/cycleuni_mark.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
@@ -39,6 +44,7 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _emailFocus = FocusNode();
   bool _busy = false;
 
   /// The school whose sign-in is running (its button shows the spinner).
@@ -53,12 +59,24 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   bool _cancelled = false;
   void Function()? _stopPageReturn;
 
+  /// The browser's chooser showing the CycleUni account (web, where the browser has one).
+  AccountCenterPrompt? _prompt;
+
+  /// iOS / Android with shared accounts: the person's CycleUni passkeys, suggested by the system.
+  late final PasskeyOffer _passkeys;
+
   /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
   bool _ssoOpen = false;
 
   @override
   void initState() {
     super.initState();
+    _passkeys = PasskeyOffer(
+      system: ref.read(passkeySystemProvider),
+      platform: ref.read(platformCapabilitiesProvider),
+      challenge: ref.read(sessionProvider).passkeyChallenge,
+      picked: (id, response) => unawaited(_passkey(id, response)),
+    );
     // Web: a school sign-in that failed comes back as /login?sso_error=<code> (a full page load).
     final ssoError = kIsWeb ? Uri.base.queryParameters['sso_error'] : null;
     if (ssoError != null) _error = AppError(code: ssoError);
@@ -78,7 +96,49 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     if (back != null) {
       _busy = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _finishAccountCenter(back));
+    } else if (_error == null && !_cancelled) {
+      // Not on top of a message about the attempt that just ended.
+      unawaited(_promptAccountCenter());
     }
+    _emailFocus.addListener(() {
+      if (_emailFocus.hasFocus) _offerPasskeys();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerPasskeys());
+  }
+
+  /// Offered from the moment the page opens; on iOS again whenever the e-mail field gets the focus, because another
+  /// sign-in (Apple's sheet, a failed attempt) ends the offer.
+  void _offerPasskeys() {
+    if (mounted && !_busy && ref.read(appConfigProvider).accountCenterUrl.isNotEmpty) _passkeys.start();
+  }
+
+  Future<void> _passkey(String challengeId, Map<String, dynamic> response) async {
+    if (!mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _beginAttempt();
+    });
+    try {
+      await ref.read(sessionProvider).passkeySignIn(challengeId: challengeId, response: response);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Show who is signed in at CycleUni, to continue with one click. Whatever comes of it, the buttons stay usable.
+  Future<void> _promptAccountCenter() async {
+    final center = ref.read(appConfigProvider).accountCenterUrl;
+    if (center.isEmpty) return;
+    final prompt = _prompt = ref.read(accountCenterPromptProvider)(center);
+    final chosen = await prompt?.result;
+    if (chosen == null || !mounted || _busy || _prompt != prompt) return;
+    setState(() {
+      _busy = true;
+      _beginAttempt();
+    });
+    await _finishAccountCenter(chosen);
   }
 
   Future<void> _finishAccountCenter(AccountCenterReturn back) async {
@@ -126,7 +186,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
 
   @override
   void dispose() {
+    _prompt?.cancel();
+    _passkeys.stop();
     _stopPageReturn?.call();
+    _emailFocus.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -204,6 +267,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   /// A new sign-in attempt: the last error and the session notice are both out of date, so the page shows one
   /// message, the latest.
   void _beginAttempt() {
+    _prompt?.cancel();
+    _prompt = null;
+    _passkeys.stop();
     _error = null;
     _cancelled = false;
     ref.read(sessionNoticeProvider.notifier).clear();
@@ -235,7 +301,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     // are its web pages.
     final shared = config.accountCenterUrl.isNotEmpty;
     // Shared accounts on the web: sign in on CycleUni's own page (full-page redirect), whatever method the account has.
-    if (shared && accountCenterRedirectSupported) {
+    if (shared && ref.watch(accountCenterRedirectProvider)) {
       return FormCard(
         title: l10n.loginTitle,
         children: [
@@ -244,33 +310,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
             const SizedBox(height: 12),
           ],
-          if (config.appleEnabled) ...[
-            UButton.secondary(
-              key: const ValueKey('apple-button'),
-              onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl, method: 'apple'),
-              icon: AppIcons.apple,
-              label: Text(l10n.appleSignIn),
-              expand: true,
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (config.googleClientId.isNotEmpty) ...[
-            UButton.secondary(
-              key: const ValueKey('google-button'),
-              onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl, method: 'google'),
-              icon: AppIcons.google,
-              label: Text(l10n.googleSignIn),
-              expand: true,
-            ),
-            const SizedBox(height: 12),
-          ],
-          UButton(
-            key: const ValueKey('account-center-button'),
-            onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl),
-            icon: AppIcons.landmark,
-            label: Text(l10n.accountSignInTitle),
+          ProviderSignInButtons(
+            apple: config.appleEnabled,
+            google: config.googleClientId.isNotEmpty,
             busy: _busy,
-            expand: true,
+            onAccountCenter: (method) => _goAccountCenter(config.accountCenterUrl, method: method),
+            onCredential: _credential,
+            onError: _failed,
           ),
           if (config.registerUrl.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -308,14 +354,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
         ],
         // Apple and Google first when configured; without them the school SSO form is the only way and is open.
-        ProviderSignInButtons(
-          apple: apple,
-          google: google,
-          busy: _busy,
-          appleKey: const ValueKey('apple-button'),
-          onCredential: _credential,
-          onError: _failed,
-        ),
+        ProviderSignInButtons(apple: apple, google: google, busy: _busy, onCredential: _credential, onError: _failed),
         for (final school in schools) ...[
           if (apple || google || school != schools.first) const SizedBox(height: 12),
           UButton.secondary(
@@ -342,8 +381,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
           UButton.secondary(
             key: const ValueKey('sso-open'),
-            onPressed: () => setState(() => _ssoOpen = true),
-            icon: AppIcons.landmark,
+            onPressed: () {
+              setState(() => _ssoOpen = true);
+              // The keyboard is where iOS suggests the passkey, so it opens with the form.
+              if (shared) _emailFocus.requestFocus();
+            },
+            icon: shared ? null : AppIcons.landmark,
+            mark: shared ? const CycleUniMark.icon() : null,
             label: Text(shared ? l10n.accountSignInTitle : l10n.ssoSignIn),
             expand: true,
           ),
@@ -358,10 +402,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
                 UTextField(
                   key: const ValueKey('login-email'),
                   controller: _email,
+                  focusNode: _emailFocus,
                   enabled: !_busy,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email],
+                  // The first is what iOS goes by: it suggests passkeys and saved accounts for a user name only.
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
                   label: l10n.fieldEmail,
                   error: ErrorCodeMapper.fieldError(l10n, _error, 'email'),
                 ),

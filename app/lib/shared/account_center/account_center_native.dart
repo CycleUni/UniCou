@@ -8,3 +8,9 @@ Future<void> goToAccountCenter(String center, {String? method}) async {}
 void captureAccountCenterReturn() {}
 
 AccountCenterReturn? takeAccountCenterReturn() => null;
+
+AccountCenterPrompt? promptAccountCenter(String center) => null;
+
+bool relayAccountCenterReturn() => false;
+
+AccountCenterWindow? openAccountCenterWindow(String center, {String? method}) => null;

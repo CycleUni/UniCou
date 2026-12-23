@@ -14,10 +14,12 @@ import 'id_credential.dart';
 /// sign in again (ReauthDialog, RebindDialog), so they look and behave the same everywhere. Apple sits above Google
 /// at the same size (HIG).
 ///
-/// Each button gets the provider's credential (Apple's sheet, Google's account chooser or Google's own web button;
-/// closing one is not an error) and hands it to [onCredential] with `'apple'` / `'google'`. A failure to get one goes
-/// to [onError]; [onCredential] handles the failures of what it does with the credential itself.
-/// [inlineGoogle] makes Google our own button (the dialogs, native) instead of Google's button.
+/// With [onAccountCenter] (the web with shared accounts) they lead to CycleUni's page: it gets `'apple'` / `'google'`, or
+/// null from the third button, the CycleUni account itself ([account]).
+///
+/// Otherwise each button gets the provider's credential (Apple's sheet, Google's account chooser, on the web Google's own
+/// button; closing one is not an error) and hands it to [onCredential] with `'apple'` / `'google'`. A failure to get one
+/// goes to [onError]; [onCredential] handles the failures of what it does with the credential itself.
 class ProviderSignInButtons extends ConsumerStatefulWidget {
   const ProviderSignInButtons({
     super.key,
@@ -26,17 +28,15 @@ class ProviderSignInButtons extends ConsumerStatefulWidget {
     required this.busy,
     required this.onCredential,
     required this.onError,
-    this.appleKey,
-    this.googleKey,
-    this.inlineGoogle = false,
+    this.account = true,
+    this.onAccountCenter,
   });
 
   final bool apple;
   final bool google;
+  final bool account;
   final bool busy;
-  final Key? appleKey;
-  final Key? googleKey;
-  final bool inlineGoogle;
+  final ValueChanged<String?>? onAccountCenter;
   final Future<void> Function(String provider, IdCredential credential) onCredential;
   final ValueChanged<Object> onError;
 
@@ -48,72 +48,105 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
   bool _appleBusy = false;
   bool _googleBusy = false;
 
-  Future<void> _apple() async {
-    final getCredential = ref.read(appleCredentialProvider);
-    final config = ref.read(appConfigProvider);
-    final lang = Localizations.localeOf(context).languageCode;
-    setState(() => _appleBusy = true);
+  /// Busy only until the credential is here: what follows shows itself ([ProviderSignInButtons.busy], or a dialog on top).
+  Future<void> _run(String provider, ValueChanged<bool> setBusy, Future<IdCredential?> Function() get) async {
+    setState(() => setBusy(true));
+    IdCredential? credential;
     try {
-      final credential = await getCredential(config, lang);
-      if (credential != null) await widget.onCredential('apple', credential);
+      credential = await get();
     } on Object catch (e) {
       widget.onError(e);
     } finally {
-      if (mounted) setState(() => _appleBusy = false);
+      if (mounted) setState(() => setBusy(false));
     }
+    if (credential != null) await widget.onCredential(provider, credential);
   }
 
-  Future<void> _googleInline() async {
-    final getCredential = ref.read(googleCredentialProvider);
+  Future<void> _apple() {
+    final config = ref.read(appConfigProvider);
+    final lang = Localizations.localeOf(context).languageCode;
+    return _run('apple', (b) => _appleBusy = b, () => ref.read(appleCredentialProvider)(config, lang));
+  }
+
+  Future<void> _googleInline() {
     final clientId = ref.read(appConfigProvider).googleClientId;
-    setState(() => _googleBusy = true);
-    try {
-      // Closing the account chooser returns null: not an error, and the finally makes the button usable again.
-      final credential = await getCredential(clientId);
-      if (credential != null) await widget.onCredential('google', credential);
-    } on Object catch (e) {
-      widget.onError(e);
-    } finally {
-      if (mounted) setState(() => _googleBusy = false);
-    }
+    return _run('google', (b) => _googleBusy = b, () => ref.read(googleCredentialProvider)(clientId));
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final toCenter = widget.onAccountCenter;
+    final buttons = toCenter != null ? _atAccountCenter(l10n, toCenter) : _here(l10n);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.apple)
-          Center(
-            child: AppleSignInButton(
-              key: widget.appleKey,
-              label: l10n.appleSignIn,
-              busy: _appleBusy,
-              onPressed: widget.busy || _appleBusy ? null : _apple,
-            ),
-          ),
-        if (widget.apple && widget.google) const SizedBox(height: 12),
-        if (widget.google)
-          if (widget.inlineGoogle)
-            UButton.secondary(
-              key: widget.googleKey,
+        for (final (i, button) in buttons.indexed) ...[if (i > 0) const SizedBox(height: 12), button],
+      ],
+    );
+  }
+
+  List<Widget> _atAccountCenter(AppLocalizations l10n, ValueChanged<String?> go) => [
+    if (widget.apple)
+      UButton.secondary(
+        key: const ValueKey('apple-button'),
+        onPressed: widget.busy ? null : () => go('apple'),
+        icon: AppIcons.apple,
+        label: Text(l10n.appleSignIn),
+        expand: true,
+      ),
+    if (widget.google)
+      UButton.secondary(
+        key: const ValueKey('google-button'),
+        onPressed: widget.busy ? null : () => go('google'),
+        icon: AppIcons.google,
+        label: Text(l10n.googleSignIn),
+        expand: true,
+      ),
+    if (widget.account)
+      UButton(
+        key: const ValueKey('account-center-button'),
+        onPressed: widget.busy ? null : () => go(null),
+        mark: const CycleUniMark.icon(),
+        label: Text(l10n.accountSignInTitle),
+        busy: widget.busy,
+        expand: true,
+      ),
+  ];
+
+  List<Widget> _here(AppLocalizations l10n) => [
+    if (widget.apple)
+      Center(
+        child: AppleSignInButton(
+          key: const ValueKey('apple-button'),
+          label: l10n.appleSignIn,
+          busy: _appleBusy,
+          onPressed: widget.busy || _appleBusy ? null : _apple,
+        ),
+      ),
+    if (widget.google)
+      if (googleCredentialInline)
+        Center(
+          child: SizedBox(
+            width: AppleSignInButton.defaultWidth,
+            child: UButton.secondary(
+              key: const ValueKey('google-button'),
               onPressed: widget.busy || _googleBusy ? null : _googleInline,
               icon: AppIcons.google,
               label: Text(l10n.googleSignIn),
               busy: _googleBusy,
               expand: true,
-            )
-          else
-            GoogleSignInSection(
-              busy: widget.busy,
-              onCredential: (c) => widget.onCredential('google', c),
-              onError: widget.onError,
-              divider: false,
             ),
-      ],
-    );
-  }
+          ),
+        )
+      else
+        GoogleSignInSection(
+          busy: widget.busy,
+          onCredential: (c) => widget.onCredential('google', c),
+          onError: widget.onError,
+          divider: false,
+        ),
+  ];
 }
 
 /// The account sign-in heading above the e-mail / password form, with the CycleUni brand mark.

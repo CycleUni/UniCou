@@ -619,13 +619,13 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
     });
   }
 
   @override
   void dispose() {
-    _live?.setView('console');
+    _live?.leaveProjector();
     _scroll.dispose();
     super.dispose();
   }

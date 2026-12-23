@@ -56,10 +56,12 @@ void main() {
     final api = await signedInApi(rosterRoutes([for (var i = 1; i <= 60; i++) member(i)]));
     await bootApp(tester, api, location: '/courses/c1/roster');
     await tester.enterText(find.byKey(const ValueKey('roster-search')), 'B55');
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(find.text('學生55'), findsOneWidget);
     expect(find.text('學生1'), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('roster-search')), 'nobody');
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(find.text('找不到符合的成員'), findsOneWidget);
   });
@@ -105,7 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('member-email')), 'new@example.edu');
     await tester.enterText(find.byKey(const ValueKey('member-student-no')), 'B9');
-    await tester.tap(find.widgetWithText(UButton, '加入'));
+    await tester.tap(find.widgetWithText(UButton, '新增'));
     await tester.pumpAndSettle();
     expect(find.text('已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
     expect(find.text('學生1'), findsOneWidget);

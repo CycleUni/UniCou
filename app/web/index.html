@@ -46,19 +46,22 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
   <!-- The Chinese font (lib/core/theme/web_fonts.dart) is fetched by the app before its first frame; preloading
-       starts the ~7 MB download with the page instead of after the engine has started. `crossorigin` makes the
+       starts the ~2.7 MB download with the page instead of after the engine has started. `crossorigin` makes the
        preload match the app's fetch(), so the file is downloaded once. -->
-  <link rel="preload" href="assets/assets/fonts/NotoSansTC-Regular.otf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/NotoSansTC-Regular-Common.otf" as="fetch" crossorigin>
   <link rel="preload" href="assets/assets/fonts/NotoSansTC-Bold.otf" as="fetch" crossorigin>
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>UniCou</title>
+  <!-- The launch screen's blue; the App's paper colour once it draws (lib/core/theme/page_ground.dart). Keep this the
+       first theme-color tag: the engine adds a second one, and browsers use the first. -->
   <meta name="theme-color" content="#264A7A">
   <link rel="manifest" href="manifest.json">
   <style>
-    /* Launch overlay: brand blue regardless of light/dark. Removed after Flutter's first frame (script below). */
+    /* Launch overlay: brand blue regardless of light/dark. Removed after Flutter's first frame (script below); the page
+       behind it then takes the App's paper colour (lib/core/theme/page_ground.dart). */
     html, body { margin: 0; background: #264A7A; }
     #splash {
       position: fixed; inset: 0; z-index: 2147483647;

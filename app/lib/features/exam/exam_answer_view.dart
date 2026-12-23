@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -206,7 +207,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       userId: _draftUser,
       activityId: _aid,
       snapshot: _draftSnapshot,
-      upload: (d, seq) => repo.saveDraft(_aid, seq, d.answers),
+      upload: (d, seq) async {
+        // Handed in and not touched since: the server has more than a draft.
+        if (!_dirty) return;
+        try {
+          await repo.saveDraft(_aid, seq, d.answers);
+        } on AppError catch (e) {
+          // The paper is over: asking again every interval would get the same answer until the page is left.
+          if (e.code != 'live.errClosed' && e.code != 'live.errAlreadyAnswered') rethrow;
+        }
+      },
     )..startUpload();
     _load(initial: true);
   }
@@ -262,7 +272,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       final draft = initial || !_dirty ? await _store.load(_userId, _aid) : null;
       if (!mounted) return; // the page was left while reading: `ref` is gone
       // A hand-in still on this device (waiting, or refused) keeps its draft even once the paper is closed.
-      final owed = draft != null && await ref.read(outboxStoreProvider).load(_aid) != null;
+      final owedEntry = draft == null ? null : await ref.read(outboxStoreProvider).load(_aid, userId: _userId);
+      final owed = owedEntry != null && owedEntry.send.userId == _userId;
       if (!mounted) return;
       final acked = a.exam?.monitor == true && await ref.read(examMonitorStoreProvider).acknowledged(_aid, _userId, a.runNo);
       if (!mounted) return;
@@ -319,6 +330,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         if (i.id != null) i.id!,
     ]);
     if (answers.isEmpty) return;
+    // If every restored answer matches what is already in the form, keep it clean so we do not trigger a remote draft upload.
+    final same =
+        [
+          for (final i in a.items)
+            if (i.id != null && answers.containsKey(i.id!)) i,
+        ].every((i) => jsonEncode(_input(i.id!).answerFor(i).toJson()) == jsonEncode(answers[i.id!]!.toJson())) &&
+        answers.length == a.items.where((i) => i.id != null && _input(i.id!).touched(i)).length;
+    if (same) return;
     for (final e in answers.entries) {
       _input(e.key).fill(e.value);
     }
@@ -702,7 +721,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             else if ((mine?.answer.fileId ?? input.fileId) != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: MediaImage(fileId: mine?.answer.fileId ?? input.fileId!, url: mine?.answer.fileUrl),
+                child: MediaImage(
+                  fileId: mine?.answer.fileId ?? input.fileId!,
+                  url: mine?.answer.fileUrl,
+                  expired: mine?.answer.fileExpired ?? false,
+                ),
               ),
             const SizedBox(height: 8),
             if (canEdit)
@@ -768,6 +791,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // My score moved (a grade, a correction, the results shown): the server hints only once I may see scores (docs/02-SDD.md 9.4.5).
+    ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['grades']), (prev, next) {
+      if (next == null || next == prev) return;
+      final named = ref.read(liveProvider(widget.courseId)).changedId['grades'] ?? '';
+      if (named.isEmpty || named == _aid) spreadFetch(_loadIfMounted);
+    });
     // T-EXAM-14: my window changed or my make-up began (a student only gets their own).
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.examWindows[_aid]?.serial), (_, n) {
       if (n != null) _load();
@@ -954,7 +983,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                   ),
                 ),
               // SDD §22.58: what a correction did to my score.
-              if (showResult) MyCorrectionsCard(activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
+              if (showResult) MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
               if (gate)
                 _monitorGate(context, runNo, fullscreen: fullscreen)
               else ...[
@@ -1241,13 +1270,12 @@ class _AnswerBar extends StatelessWidget {
           runSpacing: 4,
           children: [
             if (countdown != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(l10n.examTimeLeft, style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft)),
-                  const SizedBox(width: 8),
                   countdown!,
                 ],
               ),

@@ -108,6 +108,43 @@ describe('class report', () => {
     expect(await get(lc, `/learning-gain?pre=${named.id}&post=${other.id}`)).toMatchObject({ status: 'insufficient_data', pre_rate: null });
   });
 
+  it('counts the reviewers of a peer review, whose scores are not in responses', async () => {
+    const lc = await liveCourse(4);
+    const s = (i: number) => lc.students[i] as TestUser;
+    for (const pair of [
+      [s(0), s(1)],
+      [s(2), s(3)],
+    ]) {
+      const g = await call('POST', `/courses/${lc.cid}/groups`, { body: { user_ids: pair.map((m) => m.id) }, headers: lc.staffHeaders });
+      expect(g.status).toBe(201);
+    }
+    const created = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: { kind: 'peer', title: '互評', peer: { mode: 'intra', criteria: [{ name: '內容', max_score: 5 }] } },
+      headers: lc.staffHeaders,
+    });
+    expect(created.status).toBe(201);
+    const a = await created.json<{ id: string; peer: { criteria: { id: string }[] } }>();
+    expect((await call('POST', `/activities/${a.id}/open`, { body: {}, headers: lc.staffHeaders })).status).toBe(200);
+    const criterion = a.peer.criteria[0]?.id ?? '';
+    for (const [from, to] of [
+      [s(0), s(1)],
+      [s(1), s(0)],
+      [s(2), s(3)],
+    ] as const) {
+      const res = await call('POST', `/activities/${a.id}/peer-reviews`, {
+        body: { target_user_id: to.id, scores: [{ criterion_id: criterion, score: 4 }] },
+        headers: { ...(await bearer(from)), 'Idempotency-Key': crypto.randomUUID() },
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+    }
+    await close(lc, a as unknown as Question);
+
+    const [session] = (await sessionsOf(lc)).items;
+    const r = await get<Report>(lc, `/class-sessions/${session?.id}/report`);
+    expect(r.timeline).toMatchObject([{ activity_id: a.id, answered: 3, participation_rate: 0.75, correct_rate: null }]);
+    expect(r).toMatchObject({ participants: 3, participation_rate: 0.75, correct_rate: null });
+  });
+
   it('is for the course staff, and only reports this course', async () => {
     const lc = await liveCourse(1);
     const elsewhere = await liveCourse(1);

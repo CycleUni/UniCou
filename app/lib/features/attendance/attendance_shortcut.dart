@@ -60,12 +60,15 @@ class AttendanceShortcut extends ConsumerWidget {
             children: [
               Icon(AppIcons.userCheck, color: c.brick),
               const SizedBox(width: 12),
-              Expanded(child: Text(l10n.liveAttendanceRunning)),
-              const SizedBox(width: 8),
-              UButton.secondary(
-                key: const ValueKey('go-attendance'),
-                onPressed: () => context.go('/courses/$courseId/attendance'),
-                label: Text(l10n.liveGoAttendance),
+              Expanded(
+                child: UTextAction(
+                  text: Text(l10n.liveAttendanceRunning),
+                  action: UButton.secondary(
+                    key: const ValueKey('go-attendance'),
+                    onPressed: () => context.go('/courses/$courseId/attendance'),
+                    label: Text(l10n.liveGoAttendance),
+                  ),
+                ),
               ),
             ],
           ),

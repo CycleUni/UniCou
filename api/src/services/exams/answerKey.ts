@@ -16,6 +16,8 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { getActivityRow, isSettling, loadActivity, toActivityJson } from '../activities/activities';
 import { bumpStatsRev } from '../roster/members';
+import { notifyContent } from '../live/liveClient';
+import { staffGradingTarget, studentScoreTargets } from './liveExams';
 
 /** Statuses whose key can change here: no DO holds the paper (draft / ready / scheduled re-read D1 at open). */
 const KEY_EDITABLE = ['draft', 'ready', 'scheduled', 'closed'] as const;
@@ -120,5 +122,11 @@ export async function setTextKey(
     details: { item_id: itemId, from: item.correct_text, to: key, run_no: r.run_no, regraded },
     ...meta,
   });
+  // Closed: staff read the rows and statistics again; the students whose automatic scores moved, if they see scores.
+  if (r.status === 'closed')
+    await notifyContent(env, r.course_id, 'course.changed', [
+      ...staffGradingTarget(r.course_id, activityId),
+      ...studentScoreTargets(r.course_id, activityId, r.revealed === 1, regraded > 0 ? 'all' : []),
+    ]);
   return { activity: toActivityJson(await loadActivity(env, activityId), 'staff'), regraded, kept_manual: rescored.length - regraded };
 }

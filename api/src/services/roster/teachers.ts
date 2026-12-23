@@ -6,6 +6,7 @@
  *  - TA: the existing staff rights (no TAs, teachers, archive or delete).
  * Teachers are added by the e-mail of an existing teacher account (no account is created here). An active TA of
  * the course is promoted in place; a removed staff seat is reactivated; a student seat is never turned into staff.
+ * At most COURSE_STAFF_MAX staff in all (SDD §22.73); promoting a TA adds nobody and is never refused.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, users, runBatch } from '../../db';
@@ -16,7 +17,8 @@ import { now } from '../../lib/time';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
-import { liveStub } from '../live/liveClient';
+import { liveStub, notifyRosterChanged } from '../live/liveClient';
+import { lockCourse, staffBatch, staffGuard } from './capacity';
 import { membershipOf } from './members';
 
 export interface StaffJson {
@@ -74,7 +76,9 @@ export async function addTeacher(
     if (existing !== null && existing.course_role === 'student') throw new AppError('tas.errNotEligible');
     const db = createDb(env.UNICOU_DB);
     const t = now();
-    await runBatch(db, [
+    await staffBatch(db, [
+      lockCourse(cid),
+      staffGuard(cid, user.id),
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'owner', joinedVia: 'invite', status: 'active', createdAt: t })
@@ -89,6 +93,7 @@ export async function addTeacher(
     await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
     // A promoted TA's open sockets still carry the TA role: make them reconnect as a teacher.
     if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
+    await notifyRosterChanged(env, cid);
   }
   const { results } = await listStaff(env, cid);
   const teacher = results.find((r) => r.user_id === user.id);
@@ -122,7 +127,7 @@ export async function removeTeacher(
     auditInsert(db, { actorId: actor.id, courseId: cid, action: 'course.teacher_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
   await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
-  await kickMember(env, cid, userId, 4003);
+  await notifyRosterChanged(env, cid, { users: [userId], kick: [userId] });
 }
 
 export async function kickMember(env: Env, cid: string, userId: string, code: 4001 | 4003): Promise<void> {

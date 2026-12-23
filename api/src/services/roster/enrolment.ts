@@ -9,9 +9,11 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { courseMembers, createDb, rosterDiffs, rosterFreezes, users, runBatch } from '../../db';
 import type { Env } from '../../env';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList } from '../../lib/sql';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
@@ -82,14 +84,14 @@ export async function freezeRoster(env: Env, cid: string, actorId: string, meta:
     .values({
       id,
       courseId: cid,
-      frozenAt: now(),
+      frozenAt: capped('roster_freezes', now(), cid),
       frozenBy: actorId,
       studentCount: sql`(SELECT COUNT(*) ${counted})`,
       studentIdsJson: sql`(SELECT COALESCE(jsonb_agg(m.user_id), '[]'::jsonb)::text ${counted})`,
     })
     .onConflictDoNothing()
     .returning({ students: rosterFreezes.studentCount });
-  if (written)
+  if (written) {
     await auditInsert(db, {
       actorId,
       courseId: cid,
@@ -99,6 +101,8 @@ export async function freezeRoster(env: Env, cid: string, actorId: string, meta:
       details: { freeze_id: id, students: written.students },
       ...meta,
     });
+    await notifyRosterChanged(env, cid);
+  }
   return freezeState(env, cid);
 }
 
@@ -110,7 +114,7 @@ export async function unfreezeRoster(env: Env, cid: string, actorId: string, met
     .set({ unfrozenAt: now(), unfrozenBy: actorId })
     .where(and(eq(rosterFreezes.courseId, cid), isNull(rosterFreezes.unfrozenAt)))
     .returning({ id: rosterFreezes.id });
-  if (lifted)
+  if (lifted) {
     await auditInsert(db, {
       actorId,
       courseId: cid,
@@ -120,6 +124,8 @@ export async function unfreezeRoster(env: Env, cid: string, actorId: string, met
       details: { freeze_id: lifted.id },
       ...meta,
     });
+    await notifyRosterChanged(env, cid);
+  }
   return freezeState(env, cid);
 }
 
@@ -144,7 +150,7 @@ export async function setAuditing(env: Env, cid: string, actorId: string, userId
       ...meta,
     }),
   ]);
-  await Promise.all([bumpVersion(env, courseNs(cid)), notifyRosterChanged(env, cid)]);
+  await Promise.all([bumpVersion(env, courseNs(cid)), notifyRosterChanged(env, cid, { users: [userId] })]);
   return { user_id: userId, auditing };
 }
 
@@ -162,20 +168,15 @@ export interface RosterDiffInput {
   missing: DiffEntry[];
 }
 
+/** Adds a report and drops the course's oldest beyond ROSTER_DIFFS_KEEP, in one statement. */
 export function insertRosterDiff(env: Env, cid: string, actorId: string, d: RosterDiffInput) {
-  return createDb(env.UNICOU_DB)
-    .insert(rosterDiffs)
-    .values({
-      id: uuidv7(),
-      courseId: cid,
-      source: d.source,
-      applied: d.applied,
-      addedJson: JSON.stringify(d.added),
-      removedJson: JSON.stringify(d.removed),
-      missingJson: JSON.stringify(d.missing),
-      createdBy: actorId,
-      createdAt: now(),
-    });
+  return createDb(env.UNICOU_DB).execute(sql`
+    WITH old AS (
+      DELETE FROM roster_diffs WHERE id IN (
+        SELECT id FROM roster_diffs WHERE course_id = ${cid} ORDER BY created_at DESC, id DESC OFFSET ${POLICY.ROSTER_DIFFS_KEEP - 1}))
+    INSERT INTO roster_diffs (id, course_id, source, applied, added_json, removed_json, missing_json, created_by, created_at)
+    VALUES (${uuidv7()}, ${cid}, ${d.source}, ${d.applied ? 1 : 0}, ${JSON.stringify(d.added)}, ${JSON.stringify(d.removed)},
+            ${JSON.stringify(d.missing)}, ${actorId}, ${now()})`);
 }
 
 async function namesOf(env: Env, ids: readonly string[]) {
@@ -188,8 +189,6 @@ async function namesOf(env: Env, ids: readonly string[]) {
   return new Map(rows.map((r) => [r.id, r]));
 }
 
-export const ROSTER_DIFFS_SHOWN = 30;
-
 /** The latest reports, newest first, each entry with the account's current name, e-mail and student number. */
 export async function listRosterDiffs(env: Env, cid: string) {
   const db = createDb(env.UNICOU_DB);
@@ -198,7 +197,7 @@ export async function listRosterDiffs(env: Env, cid: string) {
     .from(rosterDiffs)
     .where(eq(rosterDiffs.courseId, cid))
     .orderBy(desc(rosterDiffs.createdAt), desc(rosterDiffs.id))
-    .limit(ROSTER_DIFFS_SHOWN);
+    .limit(POLICY.ROSTER_DIFFS_KEEP);
   const parsed = rows.map((r) => ({
     r,
     added: JSON.parse(r.addedJson) as DiffEntry[],

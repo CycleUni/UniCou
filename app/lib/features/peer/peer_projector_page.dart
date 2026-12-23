@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/activity/activity_monitor.dart';
 import '../../core/layout/theme.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -34,7 +34,14 @@ class PeerProjectorPage extends ConsumerStatefulWidget {
 class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   Activity? _activity;
   PeerResults? _results;
-  Timer? _poll;
+  late final _poll = PollLoop(
+    delays: const [peerResultsPollInterval],
+    poll: () async {
+      if (ref.read(liveProvider(widget.courseId)).activities[widget.activityId]?.isOpen ?? false) await _read();
+    },
+    onStopped: () => mounted ? setState(() => _sync = _sync.fail(retry: _retry)) : null,
+  );
+  bool _refreshInFlight = false;
   LiveController? _live;
   ProjectorSync _sync = const ProjectorSync();
   final _scroll = ScrollController();
@@ -46,24 +53,33 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       if (!mounted) return;
       final live = ref.read(liveProvider(widget.courseId).notifier);
       _live = live;
-      live.setView('projector');
+      live.enterProjector();
     });
     _refresh();
-    _poll = Timer.periodic(peerResultsPollInterval, (_) {
-      if (!ref.read(activityMonitorProvider).active.value) return;
-      if (ref.read(liveProvider(widget.courseId)).activities[widget.activityId]?.isOpen ?? false) _refresh();
-    });
+    _poll.start();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
-    _live?.setView('console');
+    _poll.stop();
+    _live?.leaveProjector();
     _scroll.dispose();
     super.dispose();
   }
 
+  void _retry() => _poll.retry();
+
   Future<void> _refresh() async {
+    try {
+      await _read();
+    } on Object {
+      // Said by the badge.
+    }
+  }
+
+  Future<void> _read() async {
+    if (_refreshInFlight) return;
+    _refreshInFlight = true;
     try {
       final a = _activity ?? await ref.read(activitiesRepositoryProvider).get(widget.activityId);
       final r = await ref.read(peerRepositoryProvider).results(widget.activityId, hideReviewers: true);
@@ -75,7 +91,10 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       });
     } on Object {
       // Keep what is on screen (the next change refreshes) but say the data may be stale.
-      if (mounted) setState(() => _sync = _sync.fail());
+      if (mounted) setState(() => _sync = _sync.fail(retry: _retry));
+      rethrow;
+    } finally {
+      _refreshInFlight = false;
     }
   }
 

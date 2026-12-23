@@ -196,11 +196,37 @@ class OutboxStore {
   static const _legacyPrefix = 'uc_outbox_';
   static const _namePrefix = 'outbox.';
 
-  static StoreKey keyOf(String targetId) => StoreKey.session('$_namePrefix$targetId', legacy: ['$_legacyPrefix$targetId']);
+  static StoreKey _sessionKeyOf(String targetId) => StoreKey.session('$_namePrefix$targetId', legacy: ['$_legacyPrefix$targetId']);
 
-  Future<List<OutboxEntry>> all() async {
+  static StoreKey keyOf(String targetId, {String? userId}) =>
+      userId != null && userId.isNotEmpty ? StoreKey.user(userId, '$_namePrefix$targetId') : _sessionKeyOf(targetId);
+
+  Future<List<OutboxEntry>> all({String? userId}) async {
     try {
       const store = LocalStore();
+      if (userId != null && userId.isNotEmpty) {
+        final names = await store.names(LocalScope.user, _namePrefix, userId: userId);
+        final byTarget = <String, OutboxEntry>{};
+        for (final n in names) {
+          final e = _decode(await store.getString(StoreKey.user(userId, n)));
+          if (e != null && e.send.userId == userId) byTarget[e.send.targetId] = e;
+        }
+        // Migrate any legacy session-scoped entries owned by [userId] into user scope without touching other users'.
+        final legacyNames = await store.names(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
+        for (final n in legacyNames) {
+          final legacyKey = StoreKey.session(n);
+          final raw = await store.getString(legacyKey);
+          final e = _decode(raw);
+          if (e != null && e.send.userId == userId) {
+            if (!byTarget.containsKey(e.send.targetId)) {
+              byTarget[e.send.targetId] = e;
+              await store.setString(keyOf(e.send.targetId, userId: userId), raw!);
+            }
+            await store.remove(legacyKey);
+          }
+        }
+        return byTarget.values.toList();
+      }
       final names = await store.names(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
       return [for (final n in names) ?_decode(await store.getString(StoreKey.session(n)))];
     } on Object {
@@ -208,9 +234,16 @@ class OutboxStore {
     }
   }
 
-  Future<OutboxEntry?> load(String targetId) async {
+  Future<OutboxEntry?> load(String targetId, {String? userId}) async {
     try {
-      return _decode(await const LocalStore().getString(keyOf(targetId)));
+      const store = LocalStore();
+      if (userId != null && userId.isNotEmpty) {
+        final owned = _decode(await store.getString(keyOf(targetId, userId: userId)));
+        if (owned != null && owned.send.userId == userId) return owned;
+        final legacy = _decode(await store.getString(_sessionKeyOf(targetId)));
+        return legacy != null && legacy.send.userId == userId ? legacy : null;
+      }
+      return _decode(await store.getString(keyOf(targetId)));
     } on Object {
       return null;
     }
@@ -234,25 +267,48 @@ class OutboxStore {
 
   Future<void> save(OutboxEntry e) async {
     try {
-      await const LocalStore().setString(
-        keyOf(e.send.targetId),
+      const store = LocalStore();
+      final uid = e.send.userId;
+      await store.setString(
+        keyOf(e.send.targetId, userId: uid),
         jsonEncode({'send': e.send.toJson(), 'state': e.state.name, 'error': e.errorCode, 'verified': e.verified}),
       );
+      if (uid.isNotEmpty) {
+        final legacyKey = _sessionKeyOf(e.send.targetId);
+        final legacy = _decode(await store.getString(legacyKey));
+        if (legacy?.send.userId == uid) await store.remove(legacyKey);
+      }
     } on Object {
       // Best effort: sending goes on from memory.
     }
   }
 
-  Future<void> remove(String targetId) async {
+  Future<void> remove(String targetId, {String? userId}) async {
     try {
-      await const LocalStore().remove(keyOf(targetId));
+      const store = LocalStore();
+      await store.remove(keyOf(targetId, userId: userId));
+      if (userId != null && userId.isNotEmpty) {
+        final legacyKey = _sessionKeyOf(targetId);
+        final legacy = _decode(await store.getString(legacyKey));
+        if (legacy?.send.userId == userId) await store.remove(legacyKey);
+      }
     } on Object {
       // Nothing to remove.
     }
   }
 
-  Future<void> clearAll() async {
-    await const LocalStore().clearPrefix(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
+  Future<void> clearAll({String? userId}) async {
+    const store = LocalStore();
+    if (userId != null && userId.isNotEmpty) {
+      await store.clearPrefix(LocalScope.user, _namePrefix, userId: userId);
+      final legacyNames = await store.names(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
+      for (final n in legacyNames) {
+        final legacyKey = StoreKey.session(n);
+        if (_decode(await store.getString(legacyKey))?.send.userId == userId) await store.remove(legacyKey);
+      }
+      return;
+    }
+    await store.clearPrefix(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
   }
 }
 

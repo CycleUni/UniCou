@@ -1,0 +1,143 @@
+/** Personal question sets (SDD §22.72). The rules of a question are the file import's, so any stored question can be added to a course. */
+import { z } from 'zod';
+import { normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
+import { POLICY } from '../lib/policy';
+import { DAY, now } from '../lib/time';
+import { optionInput, tagsInput } from './activities';
+import { uuid } from './common';
+
+const itemId = uuid.transform((v) => v.toLowerCase());
+/** NUL and unpaired surrogates are valid in a JSON request but not in a JSONB column. */
+export const storable = (v: string): string => v.replaceAll('\0', '').replace(/\p{Cs}/gu, '');
+const line = z.string().transform(storable);
+
+export interface SetOption {
+  /** Unique within its question. */
+  id: string;
+  label: string;
+  is_correct: boolean;
+  misconception: string | null;
+}
+/** One stored question; also what the API returns. */
+export interface SetItem {
+  id: string;
+  type: 'single' | 'multi' | 'text';
+  prompt: string;
+  options: SetOption[];
+  allow_other: boolean;
+  /** Accepted answers of a `text` question, one per line; null = the person marks it themselves. */
+  correct_text: string | null;
+  tags: string[];
+  chapter: string | null;
+}
+export type ProgressMap = Record<string, { last_correct: boolean; wrong_count: number; at: number }>;
+
+const title = 'qset.validation.title';
+export const setTitle = line.pipe(z.string().trim().min(1, title).max(POLICY.QUESTION_SET_TITLE_MAX_CHARS, title));
+
+const optionId = 'qset.validation.optionId';
+const setOption = z.strictObject({
+  id: z
+    .string(optionId)
+    .regex(/^[A-Za-z0-9_-]{1,36}$/, optionId)
+    .optional(),
+  label: line.pipe(optionInput.shape.label),
+  is_correct: optionInput.shape.is_correct,
+  misconception: optionInput.shape.misconception,
+});
+
+const setItem = z
+  .strictObject({
+    id: itemId.optional(),
+    type: z.enum(['single', 'multi', 'text'], 'activities.validation.itemType'),
+    prompt: line.pipe(
+      z.string().trim().min(1, 'activities.validation.promptRequired').max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong'),
+    ),
+    options: z.array(setOption).max(POLICY.OPTIONS_MAX, 'activities.validation.tooManyOptions').default([]),
+    allow_other: z.boolean('activities.validation.allowOther').default(false),
+    correct_text: line
+      .pipe(z.string().max(POLICY.TEXT_KEY_MAX_CHARS, 'exam.validation.keyTooLong'))
+      .nullable()
+      .default(null)
+      .transform(normalizeTextKey),
+    tags: tagsInput.default([]),
+    chapter: line
+      .pipe(z.string().trim().max(50, 'qimport.validation.folderTooLong'))
+      .nullable()
+      .default(null)
+      .transform((v) => v || null),
+  })
+  .superRefine((it, ctx) => {
+    const issue = (path: string, message: string) => {
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    };
+    if (it.type === 'text') {
+      if (it.options.length > 0) issue('options', 'activities.validation.textHasNoOptions');
+      if (textKeyAnswers(it.correct_text).length > POLICY.TEXT_KEY_ANSWERS_MAX) issue('correct_text', 'exam.validation.keyTooManyAnswers');
+    } else {
+      if (it.options.length < 2) issue('options', 'activities.validation.needTwoOptions');
+      if (it.type === 'single' && it.options.filter((o) => o.is_correct).length > 1)
+        issue('options', 'activities.validation.singleOneCorrect');
+      if (it.correct_text !== null) issue('correct_text', 'exam.validation.keyTextOnly');
+      const ids = it.options.flatMap((o) => (o.id === undefined ? [] : [o.id]));
+      if (new Set(ids).size !== ids.length) issue('options', optionId);
+    }
+    if (it.allow_other && it.type !== 'single') issue('allow_other', 'activities.validation.allowOtherType');
+  });
+export type SetItemInput = z.output<typeof setItem>;
+
+const setItems = z
+  .array(setItem, 'qset.validation.items')
+  .max(POLICY.QUESTION_IMPORT_MAX_ROWS, 'qset.validation.tooManyItems')
+  .refine((items) => {
+    const ids = items.flatMap((i) => (i.id === undefined ? [] : [i.id]));
+    return new Set(ids).size === ids.length;
+  }, 'qset.validation.duplicateItem');
+
+/** JSON create without a file; `items` may be left out (an empty set to fill in later). */
+export const questionSetCreateBody = z.strictObject({ title: setTitle, items: setItems.default([]) });
+/** JSON form of a csv upload. */
+export const questionSetCsvBody = z.strictObject({ title: setTitle, csv: z.string().min(1, 'qimport.validation.fileEmpty') });
+/** A raw file carries its title here. */
+export const questionSetImportQuery = z.object({
+  title: setTitle.optional(),
+  /** QTI only: import the items that can be imported and leave the others out. */
+  skip_invalid: z.enum(['0', '1'], 'qimport.validation.skipInvalid').default('0'),
+});
+
+export const questionSetPatchBody = z
+  .strictObject({ rev: z.number().int().min(0), title: setTitle.optional(), items: setItems.optional() })
+  .refine((b) => b.title !== undefined || b.items !== undefined, { error: 'common.validation.nothingToUpdate' });
+
+const progress = 'qset.validation.progress';
+export const questionSetProgressBody = z.strictObject({
+  items: z
+    .record(
+      itemId,
+      z.strictObject(
+        {
+          last_correct: z.boolean(progress),
+          wrong_count: z.number(progress).int(progress).min(0, progress).max(9999, progress),
+          at: z
+            .number(progress)
+            .int(progress)
+            .min(1, progress)
+            .refine((v) => v <= now() + DAY, progress),
+        },
+        progress,
+      ),
+      progress,
+    )
+    .refine((m) => Object.keys(m).length <= POLICY.QUESTION_IMPORT_MAX_ROWS, progress),
+});
+
+export const addToCourseBody = z.strictObject({
+  course_id: uuid,
+  item_ids: z
+    .array(itemId, 'qset.validation.itemIds')
+    .min(1, 'qset.validation.itemIds')
+    .max(POLICY.QUESTION_IMPORT_MAX_ROWS, 'qset.validation.itemIds')
+    .transform((ids) => [...new Set(ids)]),
+  folder_id: uuid.nullable().optional(),
+  status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready'),
+});

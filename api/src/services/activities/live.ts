@@ -3,6 +3,7 @@
  * reads route by D1 status: live → DO, `closed` → D1, draft/ready → empty. D1 is never consulted to
  * decide whether an answer is accepted.
  */
+import { notifyExamReveal } from '../exams/liveExams';
 import { assertOrderingEnabled } from './ordering';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
@@ -41,6 +42,7 @@ import { ensureClassSession } from '../attendance/attendance';
 import { asksReason } from '../learning/explainSetting';
 import { collectsConfidence } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
+import { imagesExpired } from './imageRetention';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -312,6 +314,7 @@ export async function patchLive(
         text: { template: 'grade_published', name: r.title },
         dedupeKey: `grade_published:exam:${id}:${fresh.run_no}`,
       });
+    await notifyExamReveal(env, r, fresh);
     return {
       activity_id: id,
       run_no: fresh.run_no,
@@ -502,10 +505,14 @@ export async function submitAnswer(
   );
 }
 
-/** Answer JSON for API output; image answers carry a 5-minute `file_url` for the viewer (SDD §13.3). */
-async function answerOut(env: Env, viewerId: string, answerJson: string): Promise<unknown> {
+/**
+ * Answer JSON for API output; image answers carry a 5-minute `file_url` for the viewer (SDD §13.3), or
+ * `file_expired: true` once the activity's pictures are past their retention (SDD §12.6).
+ */
+async function answerOut(env: Env, viewerId: string, answerJson: string, expired: boolean): Promise<unknown> {
   const a = withoutLearning(JSON.parse(answerJson) as { file_id?: string });
   if (typeof a.file_id !== 'string') return a;
+  if (expired) return { ...a, file_expired: true };
   return { ...a, file_url: (await downloadUrlFor(env, viewerId, a.file_id)).url };
 }
 
@@ -678,6 +685,7 @@ export async function activityResponses(
   const groupNames = new Map<string, string>();
   if (group && !anonymous && page.length > 0) for (const g of await snapshotGroups(env, id, r.run_no, locale)) groupNames.set(g.id, g.name);
   const last = page.at(-1);
+  const expired = await imagesExpired(env, r);
   return {
     source,
     phase: r.status,
@@ -687,7 +695,7 @@ export async function activityResponses(
       page.map(async (p) => ({
         response_id: p.id,
         item_id: p.item_id,
-        answer: await answerOut(env, viewerId, p.answer_json),
+        answer: await answerOut(env, viewerId, p.answer_json, expired),
         is_correct: p.is_correct === null ? null : p.is_correct === 1,
         submitted_at: p.submitted_at,
         rev: p.rev,
@@ -741,6 +749,7 @@ export async function myResponse(env: Env, id: string, userId: string) {
   const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
   // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
   const exam = r.kind === 'exam' ? await examMine(env, a, userId, rows, source) : null;
+  const expired = await imagesExpired(env, r);
   return {
     source,
     phase: r.status,
@@ -752,7 +761,7 @@ export async function myResponse(env: Env, id: string, userId: string) {
       rows.map(async (p) => ({
         response_id: p.id,
         item_id: p.item_id,
-        answer: await answerOut(env, userId, p.answer_json),
+        answer: await answerOut(env, userId, p.answer_json, expired),
         // SDD §22.49: the student's own confidence (staff only ever see class totals).
         ...(parseAnswer(p.answer_json).confidence !== undefined ? { confidence: parseAnswer(p.answer_json).confidence } : {}),
         // SDD §22.54.3: and their own reason.

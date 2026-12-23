@@ -42,7 +42,13 @@ Future<IdCredential?> platformAppleCredential(AppConfig config, String languageC
     );
     final token = c.identityToken;
     if (token == null || token.isEmpty) throw StateError('Apple returned no identity token');
-    return IdCredential(token, nonce: nonce.raw, name: appleDisplayName(c.givenName, c.familyName));
+    return IdCredential(
+      token,
+      nonce: nonce.raw,
+      name: appleDisplayName(c.givenName, c.familyName),
+      givenName: c.givenName,
+      familyName: c.familyName,
+    );
   } on SignInWithAppleAuthorizationException catch (e) {
     if (e.code == AuthorizationErrorCode.canceled) return null;
     rethrow;
@@ -75,10 +81,11 @@ class AppleSignInButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool busy;
 
-  /// Defaults to the Google button's width on this platform (300 on the web, 320 natively).
+  /// Defaults to [defaultWidth], the Google button's width on this platform.
   final double? width;
 
   static const height = 44.0;
+  static double get defaultWidth => PlatformCapabilities.current().isWeb ? 300 : 320;
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +95,7 @@ class AppleSignInButton extends StatelessWidget {
     final fontSize = height * 0.43; // Apple: the title is 43% of the button's height
     final enabled = onPressed != null && !busy;
     return SizedBox(
-      width: width ?? (PlatformCapabilities.current().isWeb ? 300 : 320),
+      width: width ?? defaultWidth,
       height: height,
       child: UTappable(
         onTap: enabled ? onPressed : null,

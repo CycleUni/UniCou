@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/changed_reader.dart';
 import '../stats/stats_models.dart';
 import '../stats/stats_repository.dart' show statsPageLimit;
 import 'grade_models.dart';
@@ -76,7 +77,21 @@ class MyGradeFailed extends MyGradeState {
   final Object error;
 }
 
+/// Lives as long as [myGradeProvider] is watched and, unlike it, survives its re-reads: that is what keeps the gap between reads.
+final _myGradeReaderProvider = Provider.autoDispose.family<ChangedReader, String>((ref, cid) {
+  final reader = ChangedReader(() {}, active: () => ref.mounted);
+  listenChangedScopeRef(ref, cid, 'grades', reader);
+  listenChangedScopeRef(ref, cid, 'assignments', reader);
+  return reader;
+});
+
+/// The student's grade in the course, as the grade card shows it ([MyGradeState]).
+///
+/// Kept current by hints (docs/02-SDD.md 9.4.5): scores of an exam shown to me, assignment scores released to me, and a change of
+/// the grade scheme; at most one read per [changedReadGap]. The server never pushes a number, the read applies the rules.
 final myGradeProvider = FutureProvider.autoDispose.family<MyGradeState, String>((ref, cid) async {
+  final reader = ref.watch(_myGradeReaderProvider(cid));
+  reader.read = ref.invalidateSelf;
   try {
     return MyGradeReady(await ref.watch(gradesRepositoryProvider).mine(cid));
   } on AppError catch (e) {

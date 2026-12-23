@@ -19,7 +19,8 @@
  *    those events simply have no producer here (D-18 stands).
  *  - `dedupeKey` makes a producer idempotent per recipient (cron retries, queue redeliveries).
  */
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { getContext } from 'hono/context-storage';
 import {
   activities,
   courseMembers,
@@ -30,14 +31,18 @@ import {
   submissions,
   userNotificationPrefs,
   users,
+  writtenRows,
   type Database,
 } from '../../db';
 import { userLiveName, type NotificationLiveItem } from '../../durable-objects/live/UserLive';
-import type { Env } from '../../env';
+import { read } from '../../db/read';
+import type { AppEnv, Env } from '../../env';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { POLICY } from '../../lib/policy';
+import { inList } from '../../lib/sql';
 import { DAY, now } from '../../lib/time';
 import { enqueueDeliveries, type DeliverItem } from './push';
 import { renderNotifyText, type NotifyLocale, type NotifyText } from './templates';
@@ -90,6 +95,8 @@ export function shouldPush(kind: NotificationKind, override?: boolean): boolean 
 export interface NotifyInput {
   kind: NotificationKind;
   courseId?: string | null;
+  /** Optional caller-supplied course title, avoiding an extra DB read when known. */
+  courseTitle?: string | null;
   /** The source row (announcement, assignment, activity, export job, …); null for account-level. */
   refId?: string | null;
   /** Structured text; its frame is rendered per recipient locale, content parameters as given (templates.ts). */
@@ -153,7 +160,7 @@ export async function examSuppressedUserIds(db: Database, userIds: readonly stri
       .innerJoin(activities, eq(activities.id, submissions.activityId))
       .where(
         and(
-          inArray(submissions.userId, ids),
+          inList(submissions.userId, ids),
           eq(submissions.status, 'in_progress'),
           eq(activities.kind, 'exam'),
           inArray(activities.status, ['open', 'closing']),
@@ -166,7 +173,7 @@ export async function examSuppressedUserIds(db: Database, userIds: readonly stri
       .innerJoin(activities, eq(activities.id, refreshTokens.examActivityId))
       .where(
         and(
-          inArray(refreshTokens.userId, ids),
+          inList(refreshTokens.userId, ids),
           isNotNull(refreshTokens.examActivityId),
           isNull(refreshTokens.revokedAt),
           sql`${refreshTokens.expiresAt} > ${at}`,
@@ -226,7 +233,7 @@ export async function notifyMany(env: Env, userIds: readonly string[], input: No
       })
       .from(users)
       .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, users.id))
-      .where(inArray(users.id, recipients));
+      .where(inList(users.id, recipients));
     const person = new Map<string, RecipientInfo>(people.map((p) => [p.id, p]));
     const prepared = recipients.map((userId) => {
       const locale: NotifyLocale = person.get(userId)?.locale === 'en' ? 'en' : 'zh-TW';
@@ -261,9 +268,21 @@ export async function notifyMany(env: Env, userIds: readonly string[], input: No
       inserted.push(...rows);
     }
     if (inserted.length > 0) {
-      // Live first: the dot lights even if the push enqueue below fails. liveInserted never throws.
-      await liveInserted(env, db, inserted, input, courseId, refId, link, t, person, rendered);
-      if (shouldPush(input.kind, input.push)) await pushInserted(env, db, inserted, input, link, t, person, rendered);
+      const courseTitle =
+        input.courseTitle !== undefined
+          ? input.courseTitle
+          : courseId
+            ? ((await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1))[0]?.title ?? null)
+            : null;
+      // Enqueue must-deliver FCM pushes BEFORE the live DO fan-out so free-plan subrequest budgets never starve pushes.
+      if (shouldPush(input.kind, input.push)) await pushInserted(env, db, inserted, input, link, t, person, rendered, courseTitle);
+      const liveWork = liveInserted(env, inserted, input, courseId, refId, link, t, person, rendered, courseTitle);
+      try {
+        getContext<AppEnv>().executionCtx.waitUntil(liveWork);
+      } catch {
+        // Outside a Worker request context (tests, cron jobs): await synchronously so assertions see live frames.
+        await liveWork;
+      }
     }
     return inserted;
   } catch (e) {
@@ -287,7 +306,6 @@ const LIVE_CHUNK = 50;
  */
 async function liveInserted(
   env: Env,
-  db: Database,
   inserted: readonly { id: string; user_id: string }[],
   input: NotifyInput,
   courseId: string | null,
@@ -296,17 +314,21 @@ async function liveInserted(
   t: number,
   person: ReadonlyMap<string, RecipientInfo>,
   rendered: ReadonlyMap<string, RenderedText>,
+  courseTitle: string | null,
 ): Promise<void> {
   try {
-    // The gate reads the pre-insert recipient map (homeLiveUntil still ahead of t); no extra query.
-    const targets = inserted.filter((r) => (person.get(r.user_id)?.homeLiveUntil ?? 0) > t);
-    if (targets.length === 0) return;
-    const course = courseId ? await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1) : [];
+    // Gate on active, unbanned, undeleted users with an open home presence; drop over LIVE_HOME_FANOUT_MAX
+    // so large broadcasts (e.g. site_notice) don't exhaust DO fan-out budgets (clients reconcile on Home).
+    const targets = inserted.filter((r) => {
+      const p = person.get(r.user_id);
+      return p !== undefined && p.deletedAt === null && p.isActive && !p.isBanned && (p.homeLiveUntil ?? 0) > t;
+    });
+    if (targets.length === 0 || targets.length > POLICY.LIVE_HOME_FANOUT_MAX) return;
     // Title/body are per recipient (their rendered snapshot), so they join per row below, not in base.
     const base: Omit<NotificationLiveItem, 'id' | 'title' | 'body'> = {
       kind: input.kind,
       course_id: courseId,
-      course_name: course[0]?.title ?? null,
+      course_name: courseTitle,
       course_color: null,
       ref_id: refId,
       created_at: t,
@@ -347,14 +369,10 @@ async function pushInserted(
   t: number,
   person: ReadonlyMap<string, RecipientInfo>,
   rendered: ReadonlyMap<string, RenderedText>,
+  courseTitle: string | null,
 ): Promise<void> {
   const ids = inserted.map((r) => r.user_id);
-  const [suppressed, course] = await Promise.all([
-    examSuppressedUserIds(db, ids, t),
-    input.courseId
-      ? db.select({ title: courses.title }).from(courses).where(eq(courses.id, input.courseId)).limit(1)
-      : Promise.resolve([] as { title: string }[]),
-  ]);
+  const suppressed = await examSuppressedUserIds(db, ids, t);
   const items: (DeliverItem & { dedupe_key: string })[] = [];
   for (const row of inserted) {
     const p = person.get(row.user_id);
@@ -368,7 +386,7 @@ async function pushInserted(
       ...(input.courseId ? { course_id: input.courseId } : {}),
       ref_id: input.refId ?? row.id,
       locale: p.locale === 'en' ? 'en' : 'zh-TW',
-      course_title: course[0]?.title ?? '',
+      course_title: courseTitle ?? '',
       ref_title: text?.title ?? '',
       ...(text?.body ? { body_text: text.body } : {}),
       notification_id: row.id,
@@ -398,12 +416,18 @@ async function courseRecipientIds(env: Env, courseId: string, roles: readonly ('
       .select({ user_id: courseMembers.userId })
       .from(courseMembers)
       .innerJoin(users, eq(users.id, courseMembers.userId))
+      .innerJoin(courses, eq(courses.id, courseMembers.courseId))
       .where(
         and(
           eq(courseMembers.courseId, courseId),
           inArray(courseMembers.courseRole, [...roles]),
           eq(courseMembers.status, 'active'),
+          isNull(courses.deletedAt),
+          isNull(courses.archivedAt),
           isNull(users.deletedAt),
+          eq(users.isActive, true),
+          eq(users.isBanned, false),
+          or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
         ),
       );
     return rows.map((r) => r.user_id);
@@ -488,11 +512,9 @@ export function hasUnreadQuery(db: Database, userId: string) {
     .limit(1);
 }
 
-/** The unread dot on its own (GET /notifications/unread-count and /has-unread). */
-export async function hasUnread(env: Env, userId: string): Promise<{ has_unread: boolean }> {
-  const [row] = await hasUnreadQuery(createDb(env.UNICOU_DB), userId);
-  return { has_unread: (row?.has_unread ?? 0) !== 0 };
-}
+/** The unread dot on its own (GET /notifications/unread-count and /has-unread); rides the sign-in check. */
+export const hasUnreadRead = (db: Database, userId: string) =>
+  read([hasUnreadQuery(db, userId)], ([[row]]) => ({ has_unread: (row?.has_unread ?? 0) !== 0 }));
 
 /** Mark one of the caller's own notifications read; someone else's (or a missing one) is a 404. */
 export async function markNotificationRead(env: Env, userId: string, id: string): Promise<{ ok: true }> {
@@ -522,12 +544,23 @@ export async function markAllNotificationsRead(env: Env, userId: string): Promis
  */
 async function liveNotificationRead(env: Env, userId: string, id: string | null): Promise<void> {
   try {
-    const [row] = await createDb(env.UNICOU_DB)
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, userId), gt(users.homeLiveUntil, now())))
-      .limit(1);
-    if (row === undefined) return;
+    const t = now();
+    let live: boolean | null = null;
+    try {
+      const auth = getContext<AppEnv>().var.auth;
+      if (auth?.userId === userId) live = (auth.homeLiveUntil ?? 0) > t;
+    } catch {
+      // Outside a Hono request context
+    }
+    if (live === null) {
+      const [row] = await createDb(env.UNICOU_DB)
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.id, userId), gt(users.homeLiveUntil, t)))
+        .limit(1);
+      live = row !== undefined;
+    }
+    if (!live) return;
     await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).notifyNotificationRead(id);
   } catch (e) {
     log('warn', { msg: 'notify.live_read_failed', err: e instanceof Error ? e.name : 'unknown' });
@@ -554,9 +587,17 @@ export async function putNotificationPrefs(env: Env, userId: string, pushEnabled
 
 /** Daily cron: inbox rows older than 180 days go (a semester plus the grade-appeal window). Returns how many. */
 export async function purgeOldNotifications(env: Env, at: number = now()): Promise<number> {
-  const rows = await createDb(env.UNICOU_DB)
-    .delete(notifications)
-    .where(lt(notifications.createdAt, at - 180 * DAY))
-    .returning({ id: notifications.id });
-  return rows.length;
+  const db = createDb(env.UNICOU_DB);
+  const cutoff = at - 180 * DAY;
+  const CHUNK = 5000;
+  let total = 0;
+  for (let i = 0; i < 20; i++) {
+    const res = await db.execute(
+      sql`WITH doomed AS (SELECT id FROM ${notifications} WHERE ${notifications.createdAt} < ${cutoff} LIMIT ${CHUNK}) DELETE FROM ${notifications} WHERE ${notifications.id} IN (SELECT id FROM doomed)`,
+    );
+    const n = writtenRows(res);
+    total += n;
+    if (n < CHUNK) break;
+  }
+  return total;
 }

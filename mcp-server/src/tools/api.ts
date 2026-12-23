@@ -1,0 +1,134 @@
+import type { McpErrorCode, McpGatewayRpc } from '../../../api/src/mcp/contract';
+import { ask } from '../gateway';
+import { fitting, row, rows, type Row } from './shape';
+
+/** A failure to show the model, in words it can act on. */
+export class ToolError extends Error {
+  readonly status: number | string;
+  constructor(message: string, status: number | string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Not a failure: the API computes statistics of large courses in the background. The caller says to come back. */
+export class Computing extends Error {
+  static readonly note = 'UniCou is still computing this. Call the tool again in 5 seconds.';
+}
+
+export type Query = Record<string, string | number | boolean | undefined>;
+export interface PageArgs {
+  cursor?: string | undefined;
+  limit: number;
+}
+
+/** What a tool may do: read and create through the API. Permission is the API's to decide. */
+export interface ToolApi {
+  /** The scopes of the token, for answers that hold more than the tool's own scope covers. */
+  scopes: readonly string[];
+  get(path: string, query?: Query): Promise<Row>;
+  post(path: string, body: Row): Promise<Row>;
+}
+
+const CONNECTION: Record<McpErrorCode, string> = {
+  disabled: 'UniCou has switched off connections from AI apps.',
+  invalid_code: 'The connection to UniCou is not valid. Ask the user to reconnect.',
+  role_not_allowed: 'This account may not use this UniCou server.',
+  terms_required: 'The user has to open https://unicou.app and accept the terms first.',
+  passkey_required: 'The user has to reconnect and sign in with a passkey.',
+  account_disabled: 'This UniCou account is disabled.',
+  revoked: 'The connection to UniCou has ended. Ask the user to reconnect.',
+  forbidden: 'This connection does not allow that. The user can reconnect and allow more.',
+  unavailable: 'UniCou is temporarily unavailable. Try again in a minute.',
+};
+
+/** Refusals worth explaining; the API's codes are the same ones the App translates. */
+const REASONS: Record<string, string> = {
+  'grades.errHidden': 'The teacher has not made grades visible to students in this course.',
+  'courses.errHistoryDisabled': 'The teacher has not made past records visible to students in this course.',
+  'review.errTooManyExams': 'The study plan already holds the maximum number of exams. The user can remove old ones in UniCou.',
+};
+
+/** API error codes are short dotted names. Anything else is not ours to repeat. */
+const codeOf = (value: unknown): string => (typeof value === 'string' && /^[\w.]{1,80}$/.test(value) ? value : '');
+
+export function failure(status: number, body: unknown): ToolError {
+  const error = row(row(body).error);
+  const code = codeOf(error.code);
+  const because = code ? ` (${code})` : '';
+  const known = REASONS[code];
+  if (known) return new ToolError(known, status);
+  if (status === 400 || status === 422) {
+    const fields = Object.entries(row(error.fields))
+      .slice(0, 10)
+      .map(([path, why]) => `${path.slice(0, 80)}: ${codeOf(why).split('.').pop() || 'not accepted'}`);
+    return new ToolError(
+      `UniCou did not accept the input${because}. ${fields.length ? `Fix these fields and try again: ${fields.join('; ')}.` : 'Check the arguments.'}`,
+      status,
+    );
+  }
+  if (status === 401) return new ToolError(CONNECTION.revoked, status);
+  if (status === 403) return new ToolError(`This account is not allowed to do that here${because}. Do not retry.`, status);
+  if (status === 404) return new ToolError('Not found, or this account cannot see it. Check the id with one of the list tools.', status);
+  if (status === 409) return new ToolError(`Not possible in the current state${because}.`, status);
+  if (status === 429) return new ToolError('Too many requests. Wait a minute before trying again.', status);
+  if (status >= 500) return new ToolError('UniCou had a problem. Try again in a minute.', status);
+  return new ToolError(`UniCou refused the request${because}.`, status);
+}
+
+export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly string[], clientIp: string | undefined): ToolApi {
+  const call = async (
+    method: 'GET' | 'POST',
+    path: string,
+    extra: { query?: Record<string, string>; body?: Row; idempotencyKey?: string },
+  ) => {
+    const answer = await ask(gateway.call(ticket, { scopes: [...scopes], method, path, clientIp, ...extra }));
+    if (!answer.ok) throw new ToolError(CONNECTION[answer.code], answer.code);
+    const { status, body } = answer.data;
+    if (status === 202) throw new Computing();
+    if (status < 200 || status > 299) throw failure(status, body);
+    return row(body);
+  };
+  return {
+    scopes,
+    get(path, query = {}) {
+      const set = Object.entries(query).filter(([, v]) => v !== undefined);
+      return call('GET', path, set.length ? { query: Object.fromEntries(set.map(([k, v]) => [k, String(v)])) } : {});
+    },
+    post: (path, body) => call('POST', path, { body, idempotencyKey: crypto.randomUUID() }),
+  };
+}
+
+/**
+ * One page of a list the API pages, below `header` (other fields of the same answer). When it is too big to return, it is asked
+ * for again with as many rows as fit, so that `next_cursor` continues after the last row the model really got.
+ */
+export async function apiPage(
+  api: ToolApi,
+  path: string,
+  { cursor, limit }: PageArgs,
+  query: Query,
+  map: (item: Row) => Row,
+  header: (body: Row) => Row = () => ({}),
+): Promise<Row> {
+  let ask = limit;
+  for (;;) {
+    const body = await api.get(path, { ...query, cursor, limit: ask });
+    const top = header(body);
+    const results = rows(body.results).map(map);
+    const fits = fitting(results, top);
+    if (fits >= results.length || fits >= ask) return { ...top, results, next_cursor: body.next_cursor ?? null };
+    ask = fits;
+  }
+}
+
+/** The same for lists the API returns whole: the cursor is a position. */
+export function localPage(all: unknown, { cursor, limit }: PageArgs, map: (item: Row) => Row, header: Row = {}): Row {
+  if (cursor !== undefined && !/^\d{1,6}$/.test(cursor)) throw new ToolError('Unknown cursor. Pass next_cursor as it was returned.', 400);
+  const start = Number(cursor ?? 0);
+  const items = rows(all);
+  const page = items.slice(start, start + limit).map(map);
+  const results = page.slice(0, fitting(page, header));
+  const end = start + results.length;
+  return { ...header, results, next_cursor: end < items.length ? String(end) : null, total: items.length };
+}

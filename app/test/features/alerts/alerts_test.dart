@@ -70,14 +70,15 @@ void main() {
     expect(find.textContaining('最近作答率 33.3%（門檻 50%）'), findsOneWidget);
     expect(find.text('待關懷 2'), findsOneWidget);
     expect(find.textContaining('不會通知學生'), findsOneWidget);
-    expect(api.calls('GET', '/courses/c1/alerts').single.queryParameters, {'status': 'open'});
+    // Loads the full superset once (including cleared) and filters in memory.
+    expect(api.calls('GET', '/courses/c1/alerts').single.queryParameters, {'include_cleared': '1'});
 
     await tester.tap(find.byKey(const ValueKey('alert-filter-resolved')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('alerts-empty')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('alert-show-cleared')));
     await tester.pumpAndSettle();
-    expect(api.calls('GET', '/courses/c1/alerts').last.queryParameters, {'status': 'resolved', 'include_cleared': '1'});
+    expect(api.calls('GET', '/courses/c1/alerts'), hasLength(1));
   });
 
   testWidgets('staff: mark an alert resolved with a note', (tester) async {

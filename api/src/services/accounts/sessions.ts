@@ -17,11 +17,14 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt, verifyJwtSignature } from '../../lib/jwt';
 import { log } from '../../lib/log';
+import { captureError } from '../../lib/sentry';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
+import type { UniAuthSessionCheck } from '../../lib/uniauth';
+import { deleteAccountOfUniauth } from './uniauthDeletion';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
 import { findUserById, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
@@ -206,7 +209,7 @@ export function revokeAllForUser(db: Database, userId: string) {
   return [
     db
       .update(users)
-      .set({ tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
+      .set({ tokenVersion: sql`${users.tokenVersion} + 1`, homeLiveUntil: null, updatedAt: now() })
       .where(eq(users.id, userId)),
     db
       .update(refreshTokens)
@@ -422,6 +425,7 @@ async function expiredError(env: Env, token: string): Promise<AppError> {
 /**
  * AUTH_BACKEND=uniauth, before a rotation: revoke the family when UniAuth says so, refuse it when UniAuth has been
  * silent too long, else answer what the next row records. A changed name, address or terms are picked up here too.
+ * An account UniAuth says its owner deleted is deleted here as well: normally its account.deleted event did that already.
  */
 async function confirmWithUniauth(
   env: Env,
@@ -440,6 +444,16 @@ async function confirmWithUniauth(
   // (a page left open overnight that wakes during the outage is not sent to sign in again).
   if (verdict.kind === 'stale') throw new AppError('common.errUnavailable', { extra: { reason: verdict.reason } });
   if (verdict.kind === 'revoke') {
+    if (verdict.reason === 'deleted' && verdict.byPerson) {
+      try {
+        await deleteAccountOfUniauth(env, row.user_id);
+        log('warn', { msg: 'uniauth.deleted_at_refresh', user_id: row.user_id });
+      } catch (e) {
+        // Not revoked: the session is what brings the next attempt.
+        captureError(e, { userId: row.user_id, route: 'uniauth:deleted_at_refresh' });
+        throw new AppError('common.errUnavailable', { cause: e, extra: { reason: 'uniauth_deletion' } });
+      }
+    }
     const db = createDb(env.UNICOU_DB);
     await d1(() =>
       runBatch(db, [
@@ -456,21 +470,26 @@ async function confirmWithUniauth(
     );
     throw verdict.reason === 'locked' ? new AppError('auth.errAccountDisabled') : revoked();
   }
-  const check = verdict.check;
+  return { stamp: verdict.stamp, changed: await applySessionCheck(env, mirror, verdict.check) };
+}
+
+/**
+ * Copy what UniAuth said about a confirmed session (name, address, new terms) into the account; true when something changed.
+ * Best effort: a stale mirror must not end a session UniAuth just confirmed.
+ */
+export async function applySessionCheck(env: Env, mirror: UserRow, check: UniAuthSessionCheck | null): Promise<boolean> {
+  if (check?.user === undefined) return false;
   let changed = false;
-  if (check?.user !== undefined) {
-    // Best effort: a stale mirror must not end a session UniAuth just confirmed.
-    try {
-      changed = await refreshMirror(env, mirror, check.user);
-      if (check.consentsOutdated) {
-        await forgetConsent(env, row.user_id);
-        changed = true;
-      }
-    } catch (e) {
-      log('warn', { msg: 'uniauth.mirror_refresh_failed', err: e instanceof Error ? e.message : String(e) });
+  try {
+    changed = await refreshMirror(env, mirror, check.user);
+    if (check.consentsOutdated) {
+      await forgetConsent(env, mirror.id);
+      changed = true;
     }
+  } catch (e) {
+    log('warn', { msg: 'uniauth.mirror_refresh_failed', err: e instanceof Error ? e.message : String(e) });
   }
-  return { stamp: verdict.stamp, changed };
+  return changed;
 }
 
 /** Revoke the family of a presented refresh token (native logout body). Invalid tokens are ignored. */

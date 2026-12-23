@@ -94,7 +94,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const ValueKey('qa-votes-q2'))).data, '7');
-    // Most upvoted first.
+    // Order stays frozen as votes arrive; tapping the sort chip re-sorts most upvoted first.
+    expect(tester.getTopLeft(find.text('期中考範圍？')).dy, lessThan(tester.getTopLeft(find.text('別人的問題')).dy));
+    await tester.tap(find.byKey(const ValueKey('qa-sort-top')));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('別人的問題')).dy, lessThan(tester.getTopLeft(find.text('期中考範圍？')).dy));
 
     api.live.last.push('qa.removed', seq: 5, data: {'id': 'q2'});

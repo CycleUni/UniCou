@@ -3,6 +3,8 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
+import { imageRetentionJson } from './imageRetention';
+import { notifyExamRow } from '../exams/liveExams';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
@@ -20,7 +22,6 @@ import {
   folders,
   groups,
   itemOptions,
-  users,
   type Database,
   runBatch,
   writtenRows,
@@ -28,15 +29,16 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { defaultTitleText, renderActivityTitle, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
-import { liveStub, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import {
   SINGLE_ITEM_KINDS,
   type CreateActivityInput,
@@ -64,11 +66,9 @@ export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
 
-/** A user's stored locale: default and neutral titles render in the viewer's (0012 markers, titles.ts). */
-export async function localeOf(env: Env, userId: string): Promise<UiLocale> {
-  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
-  return uiLocale(row?.locale);
-}
+import { localeOf } from '../accounts/users';
+/** A user's stored locale: reuses the authenticated request context when possible, avoiding a repeat DB read. */
+export { localeOf };
 
 /**
  * T-EXAM-14: the students of a running restricted make-up reopen (null = none running). The DO then holds only their rows;
@@ -391,6 +391,7 @@ export function toActivityJson(
           show_names: r.show_names === 1,
           rev: r.rev,
           response_count: r.response_count,
+          submission_count: r.submission_count,
           close_reason: r.close_reason,
           scheduled_open_at: r.scheduled_open_at ?? null,
           scheduled_close_at: r.scheduled_close_at ?? null,
@@ -788,7 +789,7 @@ export async function createActivity(
       tagsJson: tagsJsonOf(input.tags),
       statusChangedAt: t,
       createdBy: actorId,
-      createdAt: t,
+      createdAt: capped('activities', t, courseId),
       updatedAt: t,
       settingsJson:
         input.kind === 'exam'
@@ -799,6 +800,9 @@ export async function createActivity(
     ...(input.kind === 'peer' && input.peer ? [peerCriteriaInsert(db, id, input.peer)] : []),
     auditInsert(db, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
+  await notifyExamRow(env, { course_id: courseId, id, kind: input.kind, status: input.status });
+  // Co-staff with the activity list or the question bank open re-read (exams are the exam screens' own scope).
+  if (input.kind !== 'exam') await notifyCourseChanged(env, courseId, { scope: 'activities', audience: 'staff', id });
   return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
 }
 
@@ -897,6 +901,7 @@ export async function listActivities(
       ...(view.staff
         ? {
             response_count: r.response_count,
+            submission_count: r.submission_count,
             rev: r.rev,
             scheduled_open_at: r.scheduled_open_at,
             scheduled_close_at: r.scheduled_close_at,
@@ -1005,11 +1010,12 @@ export async function getActivityFor(
     if (a.row.kind === 'peer' && view.userId !== undefined)
       return toActivityJson(a, 'student', { locale, peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId, locale) });
   }
-  return toActivityJson(
+  const json = toActivityJson(
     a,
     view.staff ? 'staff' : 'student',
     view.userId === undefined ? {} : { userId: view.userId, locale: await localeOf(env, view.userId) },
   );
+  return view.staff ? { ...json, ...(await imageRetentionJson(env, a.row, a.items)) } : json;
 }
 
 // ── edit (T-QST-06) ─────────────────────────────────────
@@ -1111,7 +1117,10 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  return toActivityJson(await loadActivity(env, id), 'staff', {
+  const fresh = await loadActivity(env, id);
+  await notifyExamRow(env, fresh.row, r.status);
+  if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
+  return toActivityJson(fresh, 'staff', {
     locale: viewerId === undefined ? 'zh-TW' : await localeOf(env, viewerId),
   });
 }
@@ -1192,6 +1201,9 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
   const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
   if (r.status === 'closed') await runBatch(db, [del, bumpStatsRev(db, r.course_id), log]);
   else await runBatch(db, [del, log]);
+  await notifyExamRow(env, r);
+  if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
+  if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
 }
 
 export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {

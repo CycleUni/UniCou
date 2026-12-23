@@ -209,6 +209,11 @@ void main() {
 
   group('console (T-EXAM-14)', () {
     Future<FakeApi> consoleApi(Routes extra) => staffApi({
+      ...activityRoutes(
+        list: [
+          {...activityRow(status: 'open'), 'kind': 'exam'},
+        ],
+      ),
       'GET /activities/q1': (o) async => json(examJson(status: 'open', endsAt: _now + 600000)),
       'GET /activities/q1/stats': (o) async => json({'source': 'live', 'phase': 'open', 'stats': statsJson(roster: 30)}),
       'POST /activities/q1/close': (o) async => json({'status': 'open', 'closed_at': null, 'general_ended_at': _now}),
@@ -239,6 +244,9 @@ void main() {
       await tapKey(tester, 'exam-stop-class');
       expect(api.calls('POST', '/activities/q1/close').map(bodyOf).toList(), [<String, dynamic>{}]);
 
+      // Non-blocking stop goes back to Activities while keeping the exam open for extensions; reopen console.
+      await tapKey(tester, 'activity-q1');
+      await tapKey(tester, 'act-console');
       await tapKey(tester, 'live-stop');
       await tapKey(tester, 'exam-stop-everyone');
       await tapKey(tester, 'confirm-ok');
@@ -258,13 +266,15 @@ void main() {
       });
       await openConsole(tester, api);
       expect(find.byKey(const ValueKey('exam-console-extended')), findsOneWidget);
+      // The list itself is one tap away (no hover on phones) before stopping returns to Activities.
+      await tapKey(tester, 'exam-console-extended');
+      expect(find.byKey(const ValueKey('exam-windows-panel')), findsOneWidget);
+      await tester.tap(find.byType(UBackButton).last);
+      await tester.pumpAndSettle();
       await tapKey(tester, 'live-stop');
       expect(find.text('班級時段已結束，仍有學生於延長時間作答。是否立即結束所有學生的作答？'), findsOneWidget);
       await tapKey(tester, 'confirm-ok');
       expect(api.calls('POST', '/activities/q1/close').map(bodyOf).single, {'force': true});
-      // The list itself is one tap away (no hover on phones).
-      await tapKey(tester, 'exam-console-extended');
-      expect(find.byKey(const ValueKey('exam-windows-panel')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

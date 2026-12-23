@@ -736,7 +736,10 @@ export class CourseLive extends DurableObject<Env> {
     // DDL and column pragmas only when the storage was last migrated by other code (schemaVersion.ts).
     const migrate = !schemaIsCurrent(ctx.storage.sql);
     this.store = new Store(ctx.storage.sql);
-    if (migrate) this.store.init();
+    if (migrate)
+      ctx.storage.transactionSync(() => {
+        this.store.init();
+      });
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql, migrate); // SDD §22.18
     this.pulse = new PulseStore(ctx.storage.sql, migrate); // SDD §22.57
@@ -956,7 +959,16 @@ export class CourseLive extends DurableObject<Env> {
             .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
             .from(courseMembers)
             .innerJoin(users, eq(users.id, courseMembers.userId))
-            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
+            .where(
+              and(
+                eq(courseMembers.courseId, courseId),
+                eq(courseMembers.status, 'active'),
+                gt(users.homeLiveUntil, clockNow()),
+                isNull(users.deletedAt),
+                eq(users.isActive, true),
+                eq(users.isBanned, false),
+              ),
+            );
           const course = await db
             .select({ title: courses.title, visible: courses.visibleToStudents })
             .from(courses)
@@ -1826,7 +1838,7 @@ export class CourseLive extends DurableObject<Env> {
       if (c.kind !== 'quick' || item === undefined || (item.type !== 'single' && item.type !== 'multi'))
         return fail('live.errKindMismatch');
       c = { ...c, items: [{ ...item, options: item.options.map((o) => ({ ...o, is_correct: key.includes(o.id) })) }] };
-      this.store.regradeAnswers(item.id, u.run_no, (json) =>
+      this.store.regradeAnswers(u.unit_id, item.id, u.run_no, (json) =>
         choiceCorrectness((JSON.parse(json) as { options?: string[] }).options ?? [], key),
       );
     }
@@ -1881,7 +1893,7 @@ export class CourseLive extends DurableObject<Env> {
     if (c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') return fail('live.errKindMismatch');
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
-    const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
+    const existing = who === null ? null : this.store.answer(input.activityId, input.itemId, u.run_no, rk);
     // SDD §22.57.2: held for the teacher's decision (answers already on the way still arrive, as at a close).
     if (c.held_at !== undefined && u.phase === 'open' && t > c.held_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('live.errHeld');
     // SDD §22.49: nobody votes during the discussion; after it, everyone may vote once more (not once they saw the key).
@@ -2149,7 +2161,7 @@ export class CourseLive extends DurableObject<Env> {
         const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
         return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
       }
-      accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(a.itemId, u.run_no, rk) });
+      accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(u.unit_id, a.itemId, u.run_no, rk) });
     }
     if (who === null) return fail('live.errNoGroup');
     const subId = sub?.id ?? uuidv7();
@@ -2617,7 +2629,7 @@ export class CourseLive extends DurableObject<Env> {
         answerJson: verdict.answerJson,
         isCorrect: verdict.isCorrect,
         score: item === undefined ? null : scoreAnswerJson(item, verdict.answerJson, rule),
-        existing: this.store.answer(a.itemId, u.run_no, rk),
+        existing: this.store.answer(u.unit_id, a.itemId, u.run_no, rk),
       });
     }
     const subId = sub?.id ?? uuidv7();
@@ -2840,7 +2852,7 @@ export class CourseLive extends DurableObject<Env> {
           assigned_json: sub?.assigned_json ?? null,
         });
         for (const r of rows) {
-          const existing = this.store.answer(r.itemId, u.run_no, rk);
+          const existing = this.store.answer(u.unit_id, r.itemId, u.run_no, rk);
           this.store.upsertAnswer({
             item_id: r.itemId,
             run_no: u.run_no,
@@ -3088,7 +3100,6 @@ export class CourseLive extends DurableObject<Env> {
         this.roundTrips = 0;
         try {
           const t = clockNow();
-          this.store.expireIdem(t);
           const all = this.store.units();
           const dueCount = all.filter(
             (u) =>
@@ -3717,11 +3728,9 @@ export class CourseLive extends DurableObject<Env> {
     const desired = Math.max(next, t);
     // Only ever move the alarm earlier: an alarm already armed at or before `desired` fires first and its
     // evaluate re-derives the next one, so re-setting it later would be a wasted storage write on every
-    // answer/open/close. The in-memory `alarmAt` alone cannot prove that alarm still exists — one lost or
-    // deleted outside this instance leaves it stale — so the skip is verified against storage (a read, not
-    // a write), and a missing or later alarm is rebuilt here: this evaluation is the recovery path the
-    // sweeper's settle() relies on after a lost alarm.
-    if (this.alarmAt !== null && this.alarmAt <= desired) {
+    // answer/open/close. After hibernation `alarmAt` is null in memory even when storage still holds an
+    // earlier alarm (such as a backoff retry), so check storage whenever `alarmAt` is null OR `<= desired`.
+    if (this.alarmAt === null || this.alarmAt <= desired) {
       const armed = await this.ctx.storage.getAlarm();
       if (armed !== null && armed <= desired) {
         this.alarmAt = armed;
@@ -4626,9 +4635,22 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   // ── roster / admin ───────────────────────────────────
-  rosterChanged(input: { courseId: string }): RpcResult<null> {
+  /**
+   * A roster write (one call per write, SDD 9.4.4). `batches`: `course.changed` targets, one batch per scope (each batch is one
+   * contentEvent; a window is per scope, so scopes never share a batch). `kick`: sockets of members the write removed, closed
+   * after their hint went out. The legacy `roster.changed` (old Apps) goes out only when no `roster` hint window is open, so a
+   * burst of joins costs one stored event, not one per join; it is also sent when `batches` is absent (an old caller).
+   */
+  rosterChanged(input: { courseId: string; batches?: ContentTarget[][]; kick?: { userIds: string[]; code: 4003 } }): RpcResult<null> {
     this.bindCourse(input.courseId);
-    this.push('roster.changed', {}, 'staff');
+    if (input.batches === undefined || !this.contentWindows.has('changed:roster')) this.push('roster.changed', {}, 'staff');
+    for (const targets of input.batches ?? []) {
+      if (targets.length > 0) this.contentEvent({ courseId: input.courseId, type: 'course.changed', targets });
+    }
+    if (input.kick !== undefined && input.kick.userIds.length > 0) {
+      const gone = new Set(input.kick.userIds);
+      for (const { ws, att } of this.sockets()) if (gone.has(att.uid)) ws.close(input.kick.code, 'forbidden');
+    }
     return ok(null);
   }
 

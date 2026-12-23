@@ -64,6 +64,41 @@ class PagedController<T> extends ChangeNotifier {
     return loadMore();
   }
 
+  /// Reads the list again WITHOUT blanking it (a live update): fetches as many rows as are loaded now (at least one page) and
+  /// swaps them in at once, so the list never shows a skeleton and the scroll position stays. Returns how many rows are new and
+  /// how many are gone (by [idOf]); null when the read failed (the old rows stay) or was overtaken by a [reload].
+  Future<({int added, int removed})?> refresh(Object Function(T) idOf) async {
+    if (!_started) {
+      await reload();
+      return null;
+    }
+    final gen = ++_generation;
+    final want = items.length;
+    loading = false;
+    _inFlight = null;
+    final fresh = <T>[];
+    String? cursor;
+    try {
+      do {
+        final page = await _fetch(cursor);
+        if (gen != _generation) return null;
+        fresh.addAll(page.items);
+        cursor = page.nextCursor;
+      } while (cursor != null && fresh.length < want);
+    } on Object {
+      return null;
+    }
+    final before = {for (final x in items) idOf(x)};
+    final after = {for (final x in fresh) idOf(x)};
+    items
+      ..clear()
+      ..addAll(fresh);
+    _cursor = cursor;
+    error = null;
+    notifyListeners();
+    return (added: after.difference(before).length, removed: before.difference(after).length);
+  }
+
   /// The page being fetched: a second caller waits for it (a loop such as [loadAll] would otherwise spin).
   Future<void>? _inFlight;
 
@@ -162,6 +197,7 @@ class PagedListView<T> extends StatelessWidget {
     this.filter,
     this.header,
     this.padding = const EdgeInsets.only(bottom: 88),
+    this.scroll,
   }) : items = null,
        done = false,
        loading = false,
@@ -188,6 +224,7 @@ class PagedListView<T> extends StatelessWidget {
     this.header,
     this.padding = const EdgeInsets.only(bottom: 88),
   }) : controller = null,
+       scroll = null,
        filter = null;
 
   final PagedController<T>? controller;
@@ -230,6 +267,9 @@ class PagedListView<T> extends StatelessWidget {
   /// Scrolls with the rows, above the first one (not shown with the empty or error views).
   final Widget? header;
   final EdgeInsets padding;
+
+  /// The list's scroll controller, for a screen that wants to know whether the reader is at the top.
+  final ScrollController? scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -293,6 +333,7 @@ class PagedListView<T> extends StatelessWidget {
         return false;
       },
       child: ListView.builder(
+        controller: scroll,
         // A short locally filtered view cannot scroll, so it could never ask for the next
         // page: keep it draggable and let the overscroll reach the listener above.
         physics: autoLoadTail ? null : const AlwaysScrollableScrollPhysics(),

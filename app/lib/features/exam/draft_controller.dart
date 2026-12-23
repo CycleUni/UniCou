@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
@@ -40,7 +41,7 @@ class DraftController with WidgetsBindingObserver {
     required this.snapshot,
     this.upload,
     this.debounce = const Duration(milliseconds: 400),
-    this.uploadEvery = const Duration(seconds: 12),
+    this.uploadEvery = const Duration(seconds: 24),
     int Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     WidgetsBinding.instance.addObserver(this);
@@ -65,8 +66,13 @@ class DraftController with WidgetsBindingObserver {
   bool _dirty = false;
   bool _remoteDirty = false;
   bool _uploading = false;
+
+  /// Failed uploads in a row, and how many ticks to leave out because of them.
+  int _failures = 0;
+  int _skip = 0;
   bool _disposed = false;
   int _lastSeq = 0;
+  int? _lastRemoteSentAt;
 
   /// Local writes go one after another, so a clear can never be overtaken by an older save.
   Future<void> _chain = Future<void>.value();
@@ -100,24 +106,43 @@ class DraftController with WidgetsBindingObserver {
   /// Starts sending to the server every [uploadEvery] while something changed (exams).
   void startUpload() {
     if (upload == null || _uploadTimer != null || _disposed) return;
-    _uploadTimer = Timer.periodic(uploadEvery, (_) => syncRemote());
+    _uploadTimer = Timer.periodic(uploadEvery, (_) => _tick());
+  }
+
+  /// From the 2nd failure in a row on only every 2nd, 3rd … 5th tick (two minutes at most apart); the copy on the
+  /// device is complete.
+  void _tick() {
+    if (_skip > 0) {
+      _skip--;
+      return;
+    }
+    syncRemote(force: true);
   }
 
   /// Best effort, never awaited by the paper: sends the current draft if it changed since the last upload.
-  void syncRemote() {
+  /// Non-forced calls coalesce bursts within 5s unless [force] is set (e.g. periodic tick or moving to background).
+  void syncRemote({bool force = false}) {
     final send = upload;
     if (send == null || _disposed || _uploading || !_remoteDirty) return;
+    final now = _clock();
+    if (!force && _lastRemoteSentAt != null && now - _lastRemoteSentAt! < 5000) return;
     final draft = snapshot();
     if (draft == null) return;
     _remoteDirty = false;
     _uploading = true;
+    final prevSentAt = _lastRemoteSentAt;
+    _lastRemoteSentAt = now;
     // Epoch milliseconds, and strictly increasing within this controller: stays ordered across app restarts too.
-    final seq = _lastSeq = (_clock() > _lastSeq ? _clock() : _lastSeq + 1);
+    final seq = _lastSeq = (now > _lastSeq ? now : _lastSeq + 1);
     unawaited(
       send(draft, seq)
+          .then((_) => _failures = _skip = 0)
           .catchError((Object _) {
-            // The server copy is a bonus: try again at the next change.
+            _skip = math.min(_failures++, 4);
+            // The server copy is a bonus: try again at the next change without blocking cooldown.
             _remoteDirty = true;
+            _lastRemoteSentAt = prevSentAt;
+            return 0;
           })
           .whenComplete(() => _uploading = false),
     );
@@ -142,7 +167,7 @@ class DraftController with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed || _disposed) return;
     // Going to the background can end the process: write and send what is there.
     unawaited(flush());
-    syncRemote();
+    syncRemote(force: true);
   }
 
   /// Leaving the page: the pending change is read now (before the page's inputs are gone) and written locally.

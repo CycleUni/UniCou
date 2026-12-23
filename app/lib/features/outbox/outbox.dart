@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../activities/activities_repository.dart';
@@ -21,8 +22,15 @@ import 'pending_send.dart';
 
 export 'pending_send.dart';
 
-/// Waits between background resends (the last one repeats): well under the server's per-minute limits.
-const outboxRetryDelays = [Duration(seconds: 5), Duration(seconds: 10), Duration(seconds: 20), Duration(seconds: 30)];
+/// Waits between background resends, plus jitter (the last one repeats: what a student handed in is never given up,
+/// also with the app hidden or idle). Offline they pause until the connection is back.
+const outboxRetryDelays = [
+  Duration(seconds: 5),
+  Duration(seconds: 10),
+  Duration(seconds: 20),
+  Duration(seconds: 30),
+  Duration(seconds: 60),
+];
 
 /// A rotating attendance code is only worth resending this long (POLICY.ATT_CODE_STEP + ATT_CODE_GRACE_MS, SDD §10.11).
 /// Past it the server would count a failed code against the student.
@@ -41,6 +49,9 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   final Set<String> _inFlight = {};
   Timer? _timer;
   int _round = 0;
+
+  /// The longest wait the server asked for in this round (`Retry-After`).
+  Duration? _asked;
   String? _userId;
 
   OutboxStore get _store => ref.read(outboxStoreProvider);
@@ -50,6 +61,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     final userId = _userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
     _inFlight.clear();
     _round = 0;
+    _asked = null;
     ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
       if (next.value == true && prev?.value == false) _now();
     });
@@ -64,7 +76,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   }
 
   Future<void> _restore(String userId) async {
-    final saved = await _store.all();
+    final saved = await _store.all(userId: userId);
     if (!ref.mounted || _userId != userId) return;
     state = {
       for (final e in saved)
@@ -93,7 +105,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
             rethrow;
           }
           if (attempt >= retryDelays.length) break;
-          await Future<void>.delayed(retryDelays[attempt]);
+          await Future<void>.delayed(withJitter(retryDelays[attempt]));
           if (!ref.mounted || !_current(s)) return null;
         } on Object {
           await _forget(s);
@@ -114,17 +126,19 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
 
   /// The student changed the answer (or read the outcome): what was written down is not sent any more.
   Future<void> discard(String targetId) async {
-    if (!state.containsKey(targetId) && await _store.load(targetId) == null) return;
+    final uid = _userId;
+    if (!state.containsKey(targetId) && await _store.load(targetId, userId: uid) == null) return;
     if (!ref.mounted) return;
     ref.read(sendReceiptsProvider.notifier).forget(targetId);
     state = {...state}..remove(targetId);
-    await _store.remove(targetId);
+    await _store.remove(targetId, userId: uid);
   }
 
   /// Resends everything that is waiting.
   Future<void> flush() async {
     _timer?.cancel();
     _timer = null;
+    _asked = null;
     for (final e in state.values.toList()) {
       if (!ref.mounted) return;
       if (e.pending && !_inFlight.contains(e.send.targetId)) await _resend(e.send);
@@ -139,7 +153,12 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
 
   void _arm() {
     if (!ref.mounted || _timer != null || !state.values.any((e) => e.pending && e.queued)) return;
-    _timer = Timer(outboxRetryDelays[math.min(_round, outboxRetryDelays.length - 1)], () {
+    // Offline: nothing would get through; [onlineProvider] sends at once when the connection is back.
+    if (ref.read(onlineProvider).value == false) return;
+    final asked = _asked;
+    final planned = outboxRetryDelays[math.min(_round, outboxRetryDelays.length - 1)];
+    final wait = asked != null && asked > planned ? asked : planned;
+    _timer = Timer(withJitter(wait), () {
       _timer = null;
       _round++;
       unawaited(flush());
@@ -156,6 +175,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       await _delivered(s, receipt);
     } on AppError catch (e) {
       if (_unreachable(e) || _later(e)) {
+        final asked = e.retryAfter;
+        if (asked != null && asked > (_asked ?? Duration.zero)) _asked = asked;
         await _wait(s);
       } else {
         await _refused(s, e);
@@ -355,7 +376,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   Future<void> _forget(PendingSend s) async {
     if (!_current(s)) return;
     state = {...state}..remove(s.targetId);
-    await _store.remove(s.targetId);
+    await _store.remove(s.targetId, userId: s.userId);
   }
 
   /// The server has it. The draft goes; a background delivery also stays in memory so the student is told.
@@ -369,7 +390,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       } else {
         state = {...state}..remove(s.targetId);
       }
-      await _store.remove(s.targetId);
+      await _store.remove(s.targetId, userId: s.userId);
       if (s.kind != SendKind.checkIn && s.kind != SendKind.peer) await drafts.clear(s.userId, s.targetId);
     }
     // A course page that is open learns of its check-in at once (no event carries it back).
@@ -397,11 +418,25 @@ final outboxProvider = NotifierProvider<Outbox, Map<String, OutboxEntry>>(Outbox
 /// read the outbox — the SEB exam-ended page — can still say whether the hand-in arrived. Answers are not kept:
 /// only the kind, state and refusal reason a notice needs.
 class SendReceipts extends Notifier<Map<String, OutboxEntry>> {
+  String? _owner;
+
   @override
-  Map<String, OutboxEntry> build() => const {};
+  Map<String, OutboxEntry> build() {
+    final current = ref.read(authStateProvider);
+    if (current is SignedIn) _owner = current.userId;
+    ref.listen<AuthState>(authStateProvider, (prev, next) {
+      if (next is SignedIn) {
+        // Keep receipts across SignedOut (SEB ExamEndedPage), but clear immediately if another user signs in.
+        if (_owner != null && _owner != next.userId) state = const {};
+        _owner = next.userId;
+      }
+    });
+    return const {};
+  }
 
   void keep(OutboxEntry e) {
     final s = e.send;
+    _owner ??= s.userId;
     state = {
       ...state,
       s.targetId: OutboxEntry(

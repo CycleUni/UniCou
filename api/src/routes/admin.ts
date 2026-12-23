@@ -104,7 +104,7 @@ function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope
 }
 
 export const adminRoutes = new Hono<AppEnv>()
-  // SDD §22.16: admins pass a passkey once per sign-in session (and must register one when ADMIN_PASSKEY_REQUIRED=1).
+  // SDD §22.16: two-step verification, once per sign-in session (a password alone is refused when ADMIN_PASSKEY_REQUIRED=1).
   .use('*', requireAuth(), requireGlobalRole('admin'), requireSecondFactor(), requireAdminSchool())
   .get('/overview', async (c) => {
     c.header('Cache-Control', 'private, no-store');
@@ -163,14 +163,21 @@ export const adminRoutes = new Hono<AppEnv>()
     // A school admin's list is always their own school; asking for another one is refused like the statistics.
     if (q.school_id !== undefined) assertSchoolAccess(auth, q.school_id);
     const { show_email: showEmail, ...rest } = q;
-    // E-mail addresses are searchable only by a super admin who asked to see them (as in UniBooks).
-    return c.json(
-      await listUsers(c.env, {
-        ...rest,
-        school_id: adminSchool(auth) ?? q.school_id,
-        byEmail: auth.adminScope === 'super' && showEmail === 'true',
-      }),
-    );
+    // E-mail addresses are returned to, and searchable by, only a super admin who asked to see them (as in UniBooks).
+    const byEmail = auth.adminScope === 'super' && showEmail === 'true';
+    const schoolId = adminSchool(auth) ?? q.school_id;
+    const page = await listUsers(c.env, { ...rest, school_id: schoolId, byEmail });
+    // Who looked people up (SDD §22.76): once per search, not per page, except that every page of addresses counts.
+    // The words searched for are a person's name or address, so only the fact of a search is kept.
+    if (q.cursor === undefined || byEmail)
+      await audit(c.env, {
+        actorId: auth.userId,
+        action: 'admin.user_list',
+        ...(schoolId === undefined ? {} : { targetType: 'school', targetId: schoolId }),
+        details: { searched: q.q !== undefined && q.q !== '', emails_shown: byEmail, results: page.results.length },
+        ...requestMeta(c),
+      });
+    return c.json(page);
   })
   .patch(
     '/users/:uid',
