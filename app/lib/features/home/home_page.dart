@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/two_columns.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -158,32 +159,17 @@ class _HomeContent extends StatelessWidget {
       for (var i = 0; i < items.length; i++) ...[if (i > 0) gap, items[i]],
     ];
 
-    if (WindowSize.of(context).showsTwoPanes && right.isNotEmpty) {
-      return HomeFrame(
-        key: const ValueKey('home-two-columns'),
-        maxWidth: homeMaxWidth,
-        children: [
-          ...top,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(left)),
-              ),
-              const SizedBox(width: homeSectionGap),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(right)),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
+    Widget column(List<Widget> items) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(items));
+    // One frame at every size, without a key: a fold or a rotation keeps the scroll position and the sections.
+    final two = WindowSize.of(context).showsTwoPanes && right.isNotEmpty;
     return HomeFrame(
-      key: const ValueKey('home-one-column'),
+      maxWidth: two ? homeMaxWidth : null,
       children: [
         ...top,
-        ...spaced([...left, ...right]),
+        if (right.isEmpty)
+          KeyedSubtree(key: const ValueKey('home-one-column'), child: column(left))
+        else
+          TwoColumns(name: 'home', two: two, gap: homeSectionGap, first: column(left), second: column(right)),
       ],
     );
   }

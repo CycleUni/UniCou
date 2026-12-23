@@ -458,6 +458,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     if (mounted && _role == 'staff') await _paged.reload();
   }
 
+  /// The search box moves between the two arrangements below and keeps the focus and the keyboard.
+  final _searchKey = GlobalKey();
+
   /// Role switch, search and actions. Phones: each on its own line, the actions sharing one row (a wrap left them
   /// ragged); wide windows: one wrapping row.
   Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner, bool archived) {
@@ -478,6 +481,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       },
     );
     final search = SizedBox(
+      key: _searchKey,
       width: wide ? 320 : double.infinity,
       child: UTextField(
         key: const ValueKey('roster-search'),

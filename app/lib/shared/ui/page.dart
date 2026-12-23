@@ -313,6 +313,9 @@ class _UPageState extends State<UPage> {
     return false;
   }
 
+  /// The status strip of an iPhone Duo and the camera of a phone on its side are beside the page (SDD §22.84).
+  static Widget _clearOfSides(Widget child) => SafeArea(top: false, bottom: false, child: child);
+
   @override
   Widget build(BuildContext context) {
     final w = widget;
@@ -332,7 +335,7 @@ class _UPageState extends State<UPage> {
               ));
     final top = w.topBar;
     final name = w.documentTitle ?? UPage._textOf(w.title) ?? (top is UTopBar ? UPage._textOf(top.title) : null);
-    final body = large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body;
+    final body = _clearOfSides(large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body);
     return UDocumentTitle(
       title: name,
       child: Scaffold(
@@ -343,7 +346,7 @@ class _UPageState extends State<UPage> {
                 children: [
                   bar,
                   // The strip is chrome (a switcher), like the head: never part of a text selection.
-                  if (w.strip != null) SelectionContainer.disabled(child: w.strip!),
+                  if (w.strip != null) SelectionContainer.disabled(child: _clearOfSides(w.strip!)),
                   Expanded(
                     child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
                   ),

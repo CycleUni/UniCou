@@ -91,6 +91,11 @@ class _NativeExamGuardState extends ConsumerState<NativeExamGuard> with WidgetsB
   late final ExamProtection _protection;
   bool _partial = false;
 
+  /// A window that does not fill the screen is reported only when it stays so: while a foldable is folded or opened (or a
+  /// device turned) the window and the screen change their sizes one after the other, and that is not split view.
+  static const _settle = Duration(seconds: 1);
+  Timer? _settling;
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +113,7 @@ class _NativeExamGuardState extends ConsumerState<NativeExamGuard> with WidgetsB
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _settling?.cancel();
     if (widget.active) unawaited(_protection.setActive(false));
     super.dispose();
   }
@@ -118,17 +124,31 @@ class _NativeExamGuardState extends ConsumerState<NativeExamGuard> with WidgetsB
   void _apply() {
     unawaited(_protection.setActive(widget.active));
     _partial = false;
+    _settling?.cancel();
+    _settling = null;
     if (widget.active) WidgetsBinding.instance.addPostFrameCallback((_) => _checkWindow());
   }
 
   /// iOS only: Android's runner reports split screen itself.
   void _checkWindow() {
     if (!mounted || !widget.active || kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (!_isPartial()) {
+      _settling?.cancel();
+      _settling = null;
+      _partial = false;
+    } else if (!_partial) {
+      _settling ??= Timer(_settle, () {
+        _settling = null;
+        if (!mounted || !widget.active || !_isPartial()) return;
+        _partial = true;
+        report(MonitorSignal.multiWindow);
+      });
+    }
+  }
+
+  bool _isPartial() {
     final view = View.maybeOf(context);
-    if (view == null) return;
-    final partial = isPartialWindow(view.physicalSize, view.display.size);
-    if (partial && !_partial) report(MonitorSignal.multiWindow);
-    _partial = partial;
+    return view != null && isPartialWindow(view.physicalSize, view.display.size);
   }
 
   @override

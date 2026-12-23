@@ -2368,8 +2368,8 @@ app/
 | 類別 | 寬度 | 典型裝置 | 導覽 | 版面 |
 |---|---|---|---|---|
 | compact | < 600 dp | 手機 | 底部導覽列（貼底、滿寬、上緣 1px 線，無陰影、無膠囊；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面） | 單欄；清單 → 推入詳情頁 |
-| medium | 600～839 dp | 直向平板、展開的摺疊機、小視窗 | NavigationRail | 單欄加寬；表單兩欄；list-detail 雙欄（清單最多佔 40%） |
-| expanded | 840～1199 dp | 橫向平板、筆電 | NavigationRail（展開標籤） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
+| medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄；list-detail 雙欄（清單最多佔 40%） |
+| expanded | 840～1199 dp | 橫向平板、展開的摺疊機、筆電 | NavigationRail（960 dp 起展開標籤；網頁版 840 dp 起） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
 | large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」 |
 
 - list-detail（`core/layout/list_detail.dart`）從 medium 起雙欄；頁面以 `ListDetail.isSideBySide` 判斷點選時要推入詳情頁還是顯示在右欄。摺疊機半開（`DisplayFeature` fold、`postureHalfOpened`）或雙螢幕的轉軸（hinge）由上到下穿過畫面時，分欄線對齊摺痕，轉軸遮住的區域不放內容；平放的摺疊機、橫向摺痕、或任一欄會小於 200 dp 時照一般寬度。
@@ -5604,3 +5604,39 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
+
+### 22.84 摺疊機與平板（只改 App；不需 migration）
+
+**裝置實際回報的尺寸**（模擬器量測，dp；iPad 尚未在模擬器量測）：
+
+| 裝置 | 視窗 | 安全區 | 摺痕 |
+|---|---|---|---|
+| Pixel 10 Pro Fold 展開 | 852×883 | 上 56、下 32 | x=426，寬 0；平放 `postureFlat`、半開 `postureHalfOpened` |
+| 同上，闔上 | 443×970（橫放 970×443） | 上 62、下 24（橫放左 62） | 無；相機開孔 `cutout` |
+| iPhone Duo 展開 | 951×669（轉直 669×951） | **右 84**、下 34（轉直上 82） | 只有半開時有：x=455.5～495.5，寬 40（含兩側各 20 的邊界） |
+| 同上，闔上 | 466×678 | **右 84**、下 34 | 無 |
+| Android 平板 10 吋 | 1280×800、800×1280 | 上 24 | 無 |
+
+- iPhone Duo 的狀態列在畫面**右側**，不在上方。不在課程外框裡的頁面（帳號子頁、簽到頁）原本會畫到時鐘底下，現在由 `UPage` 統一避開左右安全區；手機橫放時的相機開孔同理。寬度要看頁面實際拿到的（`LayoutBuilder`），不能用視窗寬度：投影頁的頂列也因此修正。
+- Flutter 的 iOS 引擎不回報 `displayFeatures`。`FoldRegions`（`AppDelegate.swift`）讀 UIKit 的 `reservedRegions`（division，iOS 27.1 起），`IosFold`（`core/layout/ios_fold.dart`）放進 `MediaQuery`，其餘版面與 Android 走同一條路。API 在執行時查找，較舊的 Xcode 也能建置。
+
+**狀態不遺失**：摺疊、展開、旋轉、改視窗大小時 Activity 不重建（`configChanges`），元件也留在樹的同一個位置：`TwoColumns`、`TwoPanes`、`ListDetail` 只搬動內容，不重建。打到一半的表單、考卷與課堂作答、開著的對話框與選單、課程分頁都保留；簽到與掃碼的相機只開一次。
+
+**版面**：
+
+- 半開且摺痕由上到下時：清單＋詳情的分欄線對齊摺痕；對話框、選單與底部面板只放在其中一側；簽到頁與考卷（`OneSideOfFold`）整頁放在左側，倒數與按鈕不會壓在摺痕上。
+- 半開立在桌上（摺痕左右向）且**相機開著**時，簽到頁的相機在上半、代碼與按鈕在下半（`FoldSplit(axis: Axis.vertical)`）；沒開相機時照一般版面，倒數卡片可能橫跨摺痕。課堂作答頁兩種半開姿勢都沒有另做。
+- 首頁與課程設定的兩欄（`TwoColumns`）看頁面自己的寬度（扣掉側邊導覽與狀態列）：寬度 ÷ 字級倍率不到 420 dp 就改單欄，Fold、Duo 與 8 吋平板在 200% 字級不會把字拆斷。網頁版相同。
+- 上方有固定標題列的教師控制台需要至少 480 dp 高才分兩欄；摺疊機闔上橫放時改成一欄捲動。
+
+**原生功能**：
+
+- 上課中（開放中的題目、點名、考卷）螢幕不變暗：`KeepAwake` 計數，最後一個放開才恢復；只在 Android 與 iOS。
+- 考試作答欄（`ExamTextInput`）關閉自動更正、拼字檢查、智慧標點與輸入法學習，選單只留剪下、複製、貼上、全選；其他欄位維持系統功能。手寫輸入（Scribble、觸控筆）兩者都能用。Android 不設 `enableSuggestions: false`，因為那會讓中文輸入法無法使用；Flutter 沒有提供關閉 Apple Writing Tools 的設定。
+- 接鍵盤的平板：⌘／Ctrl＋1～9 切換目的地；有對話框時不作用。
+- 監考中的「分割畫面」改為持續 1 秒才記錄，摺疊 Duo 的瞬間不會誤記。代價是不到 1 秒的分割畫面不會記錄。
+- 只有一個 scene，也沒有 Android `Presentation`，所以外螢幕或第二螢幕不會另外顯示考卷；鏡像輸出照 §22.68 記為錄影。
+
+**設定檢查**：Android 沒有鎖方向，也沒有關閉 `resizeableActivity`；iPad 四個方向都支援，`TARGETED_DEVICE_FAMILY` 為 `1,2`，沒有 `UIRequiresFullScreen`。App 沒有使用系統分享面板，不需要 anchor。
+
+**測試**：`test/layout/fold_state_test.dart`、`test/layout/fold_tasks_test.dart`（摺疊中的作答、相機、對話框、選單、側邊狀態列）；`test/layout/layout_matrix.dart` 對每一頁加上 Fold、Duo 與 iPad 的尺寸，中英文、100% 與 200% 字級。

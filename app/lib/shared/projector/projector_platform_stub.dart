@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/platform/keep_awake.dart';
 import 'projector_platform_base.dart';
 
 ProjectorPlatform createProjectorPlatform() => NativeProjectorPlatform();
@@ -9,8 +10,6 @@ ProjectorPlatform createProjectorPlatform() => NativeProjectorPlatform();
 /// the runner (`FLAG_KEEP_SCREEN_ON` / `isIdleTimerDisabled`), so no plugin is needed. Desktop builds are not
 /// targets: everything is a no-op there, and in tests the missing channel is swallowed.
 class NativeProjectorPlatform implements ProjectorPlatform {
-  static const _channel = MethodChannel('com.cycleuni.unicou/projector');
-
   bool _immersive = false;
 
   /// Projector pages on the stack: a results page opened over the slides must not bring the bars back.
@@ -62,11 +61,5 @@ class NativeProjectorPlatform implements ProjectorPlatform {
     }
   }
 
-  Future<void> _keepAwake(bool on) async {
-    try {
-      await _channel.invokeMethod<void>('keepAwake', on);
-    } on Object {
-      // No runner support (tests, an old build): the screen may sleep, nothing else.
-    }
-  }
+  Future<void> _keepAwake(bool on) => on ? KeepAwake.instance.hold(this) : KeepAwake.instance.release(this);
 }

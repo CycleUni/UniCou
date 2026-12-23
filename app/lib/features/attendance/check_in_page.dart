@@ -12,6 +12,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/fold_split.dart';
 import '../../core/platform/device_id.dart';
 import '../../core/platform/location.dart';
 import '../../core/realtime/live_controller.dart';
@@ -86,42 +87,44 @@ class CheckInPage extends ConsumerWidget {
       ),
       body: ColoredBox(
         color: context.appColors.card,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: sheet == null
-                  ? (live.synced
-                        ? EmptyView(
-                            key: const ValueKey('no-open-attendance'),
-                            icon: AppIcons.calendarCheck,
-                            kind: EmptyKind.ended,
-                            message: l10n.attNoneOpen,
-                            // S-ATT-03: nothing to sign — the history is the useful thing here.
-                            action: UButton.secondary(
-                              key: const ValueKey('my-attendance'),
-                              onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                              icon: AppIcons.history,
-                              label: Text(l10n.myAttendance),
-                            ),
-                          )
-                        : const ULoading())
-                  : _CheckInCard(
-                      key: ValueKey('checkin-${sheet.id}'),
-                      courseId: courseId,
-                      sheet: sheet,
-                      offsetMs: live.offsetMs,
-                      autoSubmit: autoSheetId == sheet.id,
-                      linkCode: autoSheetId == sheet.id ? linkCode : null,
-                      linkExpiresAt: linkExpiresAt,
-                    ),
-            ),
-            if (sheet != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Center(child: history),
+        child: OneSideOfFold(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: sheet == null
+                    ? (live.synced
+                          ? EmptyView(
+                              key: const ValueKey('no-open-attendance'),
+                              icon: AppIcons.calendarCheck,
+                              kind: EmptyKind.ended,
+                              message: l10n.attNoneOpen,
+                              // S-ATT-03: nothing to sign — the history is the useful thing here.
+                              action: UButton.secondary(
+                                key: const ValueKey('my-attendance'),
+                                onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                                icon: AppIcons.history,
+                                label: Text(l10n.myAttendance),
+                              ),
+                            )
+                          : const ULoading())
+                    : _CheckInCard(
+                        key: ValueKey('checkin-${sheet.id}'),
+                        courseId: courseId,
+                        sheet: sheet,
+                        offsetMs: live.offsetMs,
+                        autoSubmit: autoSheetId == sheet.id,
+                        linkCode: autoSheetId == sheet.id ? linkCode : null,
+                        linkExpiresAt: linkExpiresAt,
+                      ),
               ),
-          ],
+              if (sheet != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Center(child: history),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -172,6 +175,7 @@ class _CheckInCard extends ConsumerStatefulWidget {
 class _CheckInCardState extends ConsumerState<_CheckInCard> {
   final _code = TextEditingController();
   final _codeFocus = FocusNode();
+  final _cameraKey = GlobalKey();
   CheckInResult? _result;
   Object? _error;
   LocationProblem? _locationProblem;
@@ -412,7 +416,17 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     final fieldError = ErrorCodeMapper.fieldError(l10n, _error, 'code');
     final courseTitle = ref.watch(courseProvider(widget.courseId)).value?.title;
     final sheetTitle = s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title;
-    return Center(
+    // The camera keeps running when it moves between the page and the upper half.
+    Widget cameraPanel({double? height}) => ScanPanel(
+      key: _cameraKey,
+      open: camera.open,
+      onCode: _onScan,
+      onStarted: () => ref.read(cameraTroubleProvider.notifier).set(false),
+      onProblem: _closeCamera,
+      onClose: _closeCamera,
+      height: height,
+    );
+    Widget page({required bool withCamera}) => Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: ConstrainedBox(
@@ -460,16 +474,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                   ),
                 )
               else ...[
-                if (scanning) ...[
-                  ScanPanel(
-                    open: camera.open,
-                    onCode: _onScan,
-                    onStarted: () => ref.read(cameraTroubleProvider.notifier).set(false),
-                    onProblem: _closeCamera,
-                    onClose: _closeCamera,
-                  ),
-                  const SizedBox(height: 12),
-                ],
+                if (withCamera) ...[cameraPanel(), const SizedBox(height: 12)],
                 _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
                 const SizedBox(height: 20),
                 if (s.codeRequired) ...[
@@ -576,6 +581,34 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
             ],
           ),
         ),
+      ),
+    );
+    // Standing half open on a table: the picture fills the upper half, the code and the button lie on the lower one.
+    return FoldSplit(
+      axis: Axis.vertical,
+      enabled: scanning,
+      builder: (context, _, cut) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (cut != null)
+            SizedBox(
+              key: const ValueKey('check-in-upper-half'),
+              height: cut.first + cut.gap,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, 12, 20, cut.gap),
+                child: LayoutBuilder(
+                  // The line and the button under the picture take their own height first; large text scrolls.
+                  builder: (context, half) => SingleChildScrollView(
+                    child: cameraPanel(height: math.max(120, half.maxHeight - MediaQuery.textScalerOf(context).scale(72) - 24)),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            key: const ValueKey('check-in-page'),
+            child: page(withCamera: scanning && cut == null),
+          ),
+        ],
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Material 3 window size classes (SDD §16.5). The only place breakpoint numbers live.
@@ -18,8 +19,21 @@ enum WindowSize {
 
   bool get isCompact => this == compact;
 
+  /// The navigation rail shows its labels beside the icons (200 dp instead of 80) only from this width: the near-square
+  /// inner screen of a foldable (about 850–880 dp) needs the space for its two panes.
+  /// A browser window is no foldable and keeps its labels from `expanded` up.
+  static const labelledRailMinWidth = kIsWeb ? 840.0 : 960.0;
+
   /// Two panes side by side from `expanded` up (home, timetable, consoles…).
   bool get showsTwoPanes => index >= expanded.index;
+
+  /// Two panes under a fixed head (the teacher's consoles): also needs height. A folded foldable or a big phone on its side
+  /// is over 840 dp wide but about 440 high, where the head alone fills the screen; there the page is one scrolling column.
+  static bool fitsPanesUnderHead(BuildContext context) =>
+      of(context).showsTwoPanes &&
+      MediaQuery.sizeOf(context).height >= _paneMinHeight * (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.5);
+
+  static const _paneMinHeight = 480.0;
 
   /// List + detail (core/layout/list_detail.dart) side by side from `medium` up: a foldable opened, a tablet upright.
   bool get showsListDetail => index >= medium.index;
