@@ -18,7 +18,14 @@ import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../
 import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { checkImport } from '../activities/importChecks';
-import { parseUpload, questionInserts, type ImportedQuestion, type ImportFormat, type ImportPreview } from '../activities/questionImport';
+import {
+  parseUpload,
+  questionInserts,
+  skipsInvalid,
+  type ImportedQuestion,
+  type ImportFormat,
+  type ImportPreview,
+} from '../activities/questionImport';
 
 const metaCols = {
   id: questionSets.id,
@@ -282,7 +289,7 @@ export function previewSetFile(bytes: Uint8Array, format: ImportFormat, locale: 
   return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
 
-/** The questions of a file, or 422 with every bad row as in the course import (only a QTI package may skip them). */
+/** The questions of a file, or 422 with every bad row as in the course import (only a QTI package or bundle may skip them). */
 export function itemsOfFile(
   bytes: Uint8Array,
   format: ImportFormat,
@@ -290,7 +297,7 @@ export function itemsOfFile(
   skipInvalid: boolean,
 ): { items: SetItemInput[]; skipped: number } {
   const preview = parseSetFile(bytes, format, locale);
-  const skip = format === 'qti' && skipInvalid && preview.valid_count > 0;
+  const skip = skipsInvalid(format) && skipInvalid && preview.valid_count > 0;
   if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },

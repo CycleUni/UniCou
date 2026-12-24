@@ -26,6 +26,9 @@ enum _Step { pick, preview, done }
 /// Most questions per file (POLICY.QUESTION_IMPORT_MAX_ROWS).
 const questionImportMaxRows = 200;
 
+/// Largest upload of several files together (POLICY.QTI_IMPORT_BODY_MAX).
+const questionBundleMaxBytes = 20 * 1024 * 1024;
+
 /// T-QST-14 wizard (`/courses/{cid}/activities/import`): download a template, choose an .xlsx / .csv or a QTI
 /// package → server preview, every row checked with its reasons → import as draft or ready (a spreadsheet: all rows
 /// or none; QTI: what cannot be imported is skipped, as the preview says).
@@ -43,6 +46,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   _Step _step = _Step.pick;
   bool _busy = false;
   Object? _error;
+  String? _pickProblem;
   PickedSheet? _file;
   QuestionImportPreview? _preview;
   QuestionImportResult? _result;
@@ -91,12 +95,36 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
 
   Future<void> _pick() => _load(ref.read(questionFilePickerProvider));
 
-  Future<void> _load(Future<PickedSheet?> Function() read) => _guard(() async {
-    final file = await read();
-    if (file == null) return;
+  Future<void> _load(Future<List<PickedSheet>> Function() read) => _guard(() async {
+    final l10n = AppLocalizations.of(context);
+    if (_pickProblem != null) setState(() => _pickProblem = null);
+    final files = await read();
+    if (!mounted || files.isEmpty) return;
+    final PickedSheet file;
+    if (files.length == 1) {
+      file = files.single;
+    } else {
+      if (files.length > questionImportMaxRows) {
+        setState(() => _pickProblem = l10n.qimpTooManyFiles(questionImportMaxRows));
+        return;
+      }
+      final hasNonSheet = files.any((f) {
+        final ext = f.name.toLowerCase().split('.').last;
+        return ext == 'zip' || ext == 'xml';
+      });
+      if (hasNonSheet) {
+        setState(() => _pickProblem = l10n.qimpMixedFiles);
+        return;
+      }
+      if (files.fold(0, (n, f) => n + f.bytes.length) > questionBundleMaxBytes) {
+        setState(() => _pickProblem = l10n.qimpFilesTooLarge);
+        return;
+      }
+      file = PickedSheet.bundle(files);
+    }
     final preview = await _repo.preview(widget.courseId, file);
     if (!mounted) return;
-    final name = file.name.replaceFirst(RegExp(r'\.[^.]*$'), '').trim();
+    final name = file.fileCount > 1 ? l10n.qimpBundleSetTitle : file.name.replaceFirst(RegExp(r'\.[^.]*$'), '').trim();
     _title.text = String.fromCharCodes(name.runes.take(questionSetTitleMax));
     setState(() {
       _file = file;
@@ -106,8 +134,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     });
   });
 
-  /// Whether the preview can be imported: a spreadsheet needs every row right, a QTI package at least one.
-  bool _canImport(QuestionImportPreview p) => p.validCount > 0 && (p.errorCount == 0 || p.isQti);
+  /// Whether the preview can be imported: a spreadsheet needs every row right, QTI or a bundle at least one.
+  bool _canImport(QuestionImportPreview p) => p.validCount > 0 && (p.errorCount == 0 || p.canSkip);
 
   Future<void> _commit() async {
     if (!_own) return _commitToCourse();
@@ -122,7 +150,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
             _file!,
             title: title,
             idempotencyKey: _commitKeys[title] ??= const Uuid().v7(),
-            skipInvalid: _preview!.isQti && _preview!.errorCount > 0,
+            skipInvalid: _preview!.canSkip && _preview!.errorCount > 0,
           );
       if (!mounted) return;
       list?.put(r.set);
@@ -136,7 +164,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
 
   Future<void> _commitToCourse() => _guard(() async {
     final key = _commitKeys[_status] ??= const Uuid().v7();
-    final skip = _preview!.isQti && _preview!.errorCount > 0;
+    final skip = _preview!.canSkip && _preview!.errorCount > 0;
     final result = await _repo.commit(widget.courseId!, _file!, status: _status, idempotencyKey: key, skipInvalid: skip);
     if (!mounted) return;
     setState(() {
@@ -151,6 +179,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     _file = null;
     _commitKeys = {};
     _error = null;
+    _pickProblem = null;
   });
 
   @override
@@ -165,7 +194,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           child: switch (_step) {
             _Step.pick => FileDropArea(
               extensions: questionFileExtensions,
-              onFile: _busy ? null : (file, name) => _load(() async => PickedSheet(name, await file.readAsBytes())),
+              onFile: _busy ? null : (file, name) => _load(() async => [PickedSheet(name, await file.readAsBytes())]),
               child: _pickStep(l10n),
             ),
             _Step.preview => _previewStep(l10n, _preview!),
@@ -208,6 +237,18 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           ],
         ),
         const SizedBox(height: 16),
+        if (_pickProblem != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _pickProblem!,
+                key: const ValueKey('qimp-pick-problem'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          ),
         ErrorBanner(error: _error),
         const SizedBox(height: 16),
         Align(
@@ -216,6 +257,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
               : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
         ),
         const FileDropHint(),
+        // Below the button, so that it stays on screen on a phone.
+        const SizedBox(height: 16),
+        Text(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
       ],
     );
   }
@@ -229,6 +273,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     'folder' => l10n.qimpFieldFolder,
     'tags' => l10n.qimpFieldTags,
     'misconception' => l10n.qimpFieldMisconception,
+    'file' => l10n.qimpFieldFile,
     _ => field,
   };
 
@@ -248,11 +293,11 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   };
 
   /// SDD §22.56.3: what the server's import check found.
-  String _checkLabel(AppLocalizations l10n, ImportNote n, bool qti) {
+  String _checkLabel(AppLocalizations l10n, ImportNote n, bool canSkip) {
     // The other question, named the way its own row is.
     String other() {
       final row = int.tryParse(n.detail ?? '') ?? 0;
-      return qti ? l10n.qimpItem(row) : l10n.qimpRow(row);
+      return canSkip ? l10n.qimpItem(row) : l10n.qimpRow(row);
     }
 
     return switch (n.code) {
@@ -274,7 +319,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   List<QualityWarning> _warnings(ImportedQuestion q) =>
       checkOptions([for (final o in q.options) (label: o.label, correct: o.isCorrect, hasImage: o.hasImage)]);
 
-  Widget _rowTile(AppLocalizations l10n, ImportedQuestion q, bool qti) {
+  Widget _rowTile(AppLocalizations l10n, ImportedQuestion q, QuestionImportPreview p) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     // The letter and the option text, so a key typed as numbers that were meant as option texts shows up here.
@@ -308,12 +353,22 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(qti ? l10n.qimpItem(q.row) : l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
+            Text(p.canSkip ? l10n.qimpItem(q.row) : l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (p.isBundle && q.source != null) ...[
+                    Text(
+                      q.sourceRow != null ? l10n.qimpSourceRow(q.source!, q.sourceRow!) : q.source!,
+                      key: ValueKey('qimp-source-${q.row}'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 2),
+                  ],
                   MathText(
                     q.prompt.isEmpty ? '–' : q.prompt,
                     maxLines: 2,
@@ -334,7 +389,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                         ),
                       for (final (i, c) in q.checks.indexed)
                         Text(
-                          _checkLabel(l10n, c, qti),
+                          _checkLabel(l10n, c, p.canSkip),
                           key: ValueKey('qimp-check-${q.row}-$i'),
                           style: TextStyle(color: scheme.tertiary),
                         ),
@@ -370,7 +425,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_file != null) Text(_file!.name, style: theme.textTheme.titleMedium),
+          if (_file != null)
+            Text(_file!.fileCount > 1 ? l10n.qimpFilesPicked(_file!.fileCount) : _file!.name, style: theme.textTheme.titleMedium),
           if (_own && _canImport(p)) ...[
             const SizedBox(height: 12),
             UTextField(
@@ -404,7 +460,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           if (p.errorCount > 0) ...[
             const SizedBox(height: 8),
             Text(
-              p.isQti ? l10n.qimpSkipNote(p.errorCount) : l10n.qimpFixErrors,
+              p.canSkip ? l10n.qimpSkipNote(p.errorCount) : l10n.qimpFixErrors,
               key: const ValueKey('qimp-fix-errors'),
               style: TextStyle(color: theme.colorScheme.error),
             ),
@@ -430,7 +486,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                       ),
                     ],
                   )
-                : _rowTile(l10n, rows[i - 1], p.isQti),
+                : _rowTile(l10n, rows[i - 1], p),
           ),
         ),
         Padding(
@@ -465,7 +521,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                   ),
                   SubmitButton(
                     key: const ValueKey('qimp-commit'),
-                    label: p.isQti && p.errorCount > 0 ? l10n.qimpConfirmSkip(p.validCount, p.errorCount) : l10n.qimpConfirm(p.validCount),
+                    label: p.canSkip && p.errorCount > 0
+                        ? l10n.qimpConfirmSkip(p.validCount, p.errorCount)
+                        : l10n.qimpConfirm(p.validCount),
                     busy: _busy,
                     onPressed: _canImport(p) ? _commit : null,
                   ),

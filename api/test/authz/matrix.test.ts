@@ -77,6 +77,8 @@ interface Row {
   qa?: 'own';
   /** :id is the course student's own notification (default: a missing passkey). */
   notification?: boolean;
+  /** :iid is a comparison by student number (default: a roster import that adds accounts). */
+  iid?: 'match';
   headers?: () => Record<string, string>;
 }
 
@@ -314,6 +316,7 @@ export const ROUTES: Row[] = [
   },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  { method: 'POST', path: '/api/v1/roster-imports/:iid/confirm-numbers', expect: staff, iid: 'match', body: () => ({ user_ids: [] }) },
   // add/drop (SDD §22.43); freezing is for the course's teachers only.
   { method: 'PATCH', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent', body: () => ({ auditing: true }) },
   {
@@ -1206,6 +1209,15 @@ async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: st
   return { peerAid: a.id, peerGroup, peerCriterion: (a as { peer?: { criteria: { id: string }[] } }).peer?.criteria[0]?.id ?? '' };
 }
 
+/** A roster file that only has student numbers, previewed by the owner. */
+async function matchPreview(f: Fixture): Promise<string> {
+  const res = await call('POST', `/courses/${f.ids.cid}/roster-imports`, {
+    headers: { Authorization: `Bearer ${await accessToken(f.users.owner)}` },
+    body: { paste: 'B00001\tA', match: true },
+  });
+  return (await res.json<{ import_id: string }>()).import_id;
+}
+
 /** A Q&A question by `userId` (only for rows with :qid: a question starts the author's cooldown). */
 async function qaQuestion(f: Fixture, userId: string): Promise<string> {
   const r = await liveStub(env, f.ids.cid).askQa({
@@ -1268,6 +1280,7 @@ describe('permission matrix', () => {
     async (_name, persona, expected, row) => {
       const f = await fixture();
       if (row.activity === 'peer') Object.assign(f.ids, await peerFixture(f));
+      if (row.iid === 'match') f.ids.iid = await matchPreview(f);
       if (row.path.includes(':qid')) f.ids.qid = await qaQuestion(f, row.qa === 'own' ? f.users.cstudent.id : f.ids.targetStudent);
       const headers: Record<string, string> = {
         ...(row.headers?.() ?? {}),

@@ -1090,10 +1090,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose a UTF-8 CSV file whose first row names the columns: name (or 姓名), email, student_no (or 學號). Email is required.';
+      'Choose an Excel or CSV file, or a roster exported from your school system. In an ordinary table, the row of column names needs name (or 姓名), and student_no (or 學號) or email.';
 
   @override
-  String get importPick => 'Choose CSV file';
+  String get importPick => 'Choose roster file';
 
   @override
   String get importParsing => 'Reading…';
@@ -3090,7 +3090,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rosterGroups => 'Groups';
 
   @override
-  String get importModeFile => 'CSV file';
+  String get importModeFile => 'File';
 
   @override
   String get importModePaste => 'Paste';
@@ -3104,12 +3104,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importPastePreview => 'Preview';
-
-  @override
-  String get importEmailDomain => 'Email domain';
-
-  @override
-  String get importEmailDomainHint => 'With student IDs only, emails become ID@domain, e.g. school.edu.tw';
 
   @override
   String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
@@ -6467,6 +6461,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpFieldTags => 'Tags';
 
   @override
+  String get qimpFieldFile => 'File';
+
+  @override
+  String get qimpZuvioHint =>
+      'Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
+
+  @override
+  String qimpFilesPicked(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n files', one: '1 file');
+    return '$_temp0 selected';
+  }
+
+  @override
+  String get qimpBundleSetTitle => 'Imported questions';
+
+  @override
+  String qimpSourceRow(String file, int row) {
+    return '$file, row $row';
+  }
+
+  @override
+  String get qimpMixedFiles => 'When selecting several files, use only .xlsx or .csv. Import a QTI question bank on its own.';
+
+  @override
+  String get qimpFilesTooLarge => 'These files are over 20 MB together. Import them in smaller groups.';
+
+  @override
+  String qimpTooManyFiles(int max) {
+    return 'Select up to $max files at a time and import the rest afterwards.';
+  }
+
+  @override
   String get err_qimport_errUnreadable => 'This file cannot be read; use .xlsx or a UTF-8 .csv';
 
   @override
@@ -6559,6 +6585,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => 'Import as a draft or ready to open';
+
+  @override
+  String get v_qimport_validation_fileUnreadable => 'This file cannot be read. Use .xlsx or a UTF-8 .csv.';
+
+  @override
+  String get v_qimport_validation_fileNotRecognized => 'This does not look like a question file.';
+
+  @override
+  String get v_qimport_validation_fileNoQuestions => 'There are no questions in this file.';
+
+  @override
+  String get v_qimport_validation_fileTooLarge => 'The file is larger than 1 MB.';
 
   @override
   String liveItemOf(int n, int total) {
@@ -9295,7 +9333,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepRoster => 'Import your roster';
 
   @override
-  String get onboardingStepRosterHint => 'In the course\'s Roster, import a CSV file or paste the list.';
+  String get onboardingStepRosterHint => 'In the course\'s Roster, import a roster file or paste the list.';
 
   @override
   String get onboardingStepClass => 'Run your first class';
@@ -9354,7 +9392,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      'There is no Zuvio importer yet. Rosters can be imported as CSV or pasted; questions can be put into the import template (CSV or Excel, up to 200 at a time) and imported in Questions. Past answers and attendance cannot be imported.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
@@ -11945,4 +11983,124 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => 'No missed questions';
+
+  @override
+  String get importReportHint =>
+      'Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
+
+  @override
+  String get importFromChihlee => 'Student IDs and names were read from the school report; classes and absences are not imported.';
+
+  @override
+  String get importFromZuvio =>
+      'Student IDs and names were read from Zuvio\'s attendance file; school email addresses and attendance records are not imported.';
+
+  @override
+  String importUnclearNames(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n names have', one: '1 name has');
+    return '$_temp0 a character that could not be read, shown as 〓. Correct the name in the file and import it again.';
+  }
+
+  @override
+  String get importNameUnclear => 'The name has a character that could not be read';
+
+  @override
+  String get v_roster_validation_fileUnreadable => 'This file could not be read. Download it again and retry';
+
+  @override
+  String get v_roster_validation_fileUnsupported => 'This kind of file is not supported. Use Excel, CSV, Word or RTF';
+
+  @override
+  String get v_roster_validation_fileNoStudents => 'This file has no student data. Export a roll-call sheet instead';
+
+  @override
+  String get importMatchHint =>
+      'A list with only student IDs is compared with the IDs students entered after joining; no accounts are created. Have students join with the join code and their own account.';
+
+  @override
+  String get matchBanner =>
+      'This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created. Students who have not joined are not saved: import the list again after they join.';
+
+  @override
+  String matchTotalMatched(int n) {
+    return 'Confirmed $n';
+  }
+
+  @override
+  String matchTotalConfirm(int n) {
+    return 'ID and name match $n';
+  }
+
+  @override
+  String matchTotalNameDiffers(int n) {
+    return 'Different name $n';
+  }
+
+  @override
+  String matchTotalConflicts(int n) {
+    return 'Settle on the roster $n';
+  }
+
+  @override
+  String matchTotalNotJoined(int n) {
+    return 'Not joined $n';
+  }
+
+  @override
+  String get matchStatusMatched => 'ID already confirmed';
+
+  @override
+  String get matchStatusConfirm => 'ID and name match';
+
+  @override
+  String matchStatusNameDiffers(String name) {
+    return 'Different name: the account shows \"$name\". Select it only if this is the same person.';
+  }
+
+  @override
+  String get matchStatusConflict => 'More than one student may be using this ID or name. Settle it on the roster';
+
+  @override
+  String get matchStatusNotJoined => 'Has not joined the course, or has not entered a student ID';
+
+  @override
+  String matchSelectDiffers(int n) {
+    return 'Select all $n with a different name';
+  }
+
+  @override
+  String matchConfirmButton(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: 'Confirm $n IDs', one: 'Confirm 1 ID');
+    return '$_temp0';
+  }
+
+  @override
+  String get matchGroupsButton => 'Apply groups';
+
+  @override
+  String get matchMissingNote => 'They may have entered no ID or a wrong one, or may not be on this list. Nobody is removed.';
+
+  @override
+  String matchDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: 'Confirmed $n students\' IDs', one: 'Confirmed 1 student\'s ID');
+    return '$_temp0';
+  }
+
+  @override
+  String matchChanged(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 changed after the preview and were not confirmed. Import the file again to see the latest state.';
+  }
+
+  @override
+  String get v_roster_validation_fileMissingColumns => 'No student ID or email column was found. Check the row of column names';
+
+  @override
+  String get importIntroCsv => 'Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.';
+
+  @override
+  String get importWebHint => 'To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.';
+
+  @override
+  String get v_roster_validation_fileNeedsWeb => 'This file is not UTF-8 text. Open UniCou in a web browser to import it';
 }

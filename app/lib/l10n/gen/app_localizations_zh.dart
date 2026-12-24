@@ -1076,10 +1076,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberNotActivated => '邀請中';
 
   @override
-  String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。';
+  String get importIntro => '請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
 
   @override
-  String get importPick => '選擇 CSV 檔';
+  String get importPick => '選擇名單檔案';
 
   @override
   String get importParsing => '解析中…';
@@ -3029,7 +3029,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rosterGroups => '分組';
 
   @override
-  String get importModeFile => 'CSV 檔案';
+  String get importModeFile => '檔案';
 
   @override
   String get importModePaste => '貼上名單';
@@ -3042,12 +3042,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importPastePreview => '預覽';
-
-  @override
-  String get importEmailDomain => 'Email 網域';
-
-  @override
-  String get importEmailDomainHint => '只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw';
 
   @override
   String get importGroupNote => '可新增 group（或組別）欄，匯入時一併分組。';
@@ -6312,6 +6306,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpFieldTags => '標籤';
 
   @override
+  String get qimpFieldFile => '檔案';
+
+  @override
+  String get qimpZuvioHint => '從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。';
+
+  @override
+  String qimpFilesPicked(int n) {
+    return '已選擇 $n 個檔案';
+  }
+
+  @override
+  String get qimpBundleSetTitle => '匯入的題目';
+
+  @override
+  String qimpSourceRow(String file, int row) {
+    return '$file，第 $row 列';
+  }
+
+  @override
+  String get qimpMixedFiles => '一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。';
+
+  @override
+  String get qimpFilesTooLarge => '這些檔案合計超過 20 MB，請分批匯入。';
+
+  @override
+  String qimpTooManyFiles(int max) {
+    return '一次最多選 $max 個檔案，請分批匯入。';
+  }
+
+  @override
   String get err_qimport_errUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
 
   @override
@@ -6403,6 +6427,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => '匯入狀態需為草稿或可開放作答';
+
+  @override
+  String get v_qimport_validation_fileUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
+
+  @override
+  String get v_qimport_validation_fileNotRecognized => '看不出這是題目檔';
+
+  @override
+  String get v_qimport_validation_fileNoQuestions => '檔案中沒有題目';
+
+  @override
+  String get v_qimport_validation_fileTooLarge => '檔案超過 1 MB';
 
   @override
   String liveItemOf(int n, int total) {
@@ -9043,7 +9079,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepRoster => '匯入名單';
 
   @override
-  String get onboardingStepRosterHint => '在課程的「名單」匯入 CSV，或把名單貼上。';
+  String get onboardingStepRosterHint => '在課程的「名單」匯入名單檔案，或把名單貼上。';
 
   @override
   String get onboardingStepClass => '開第一堂課';
@@ -9100,7 +9136,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
 
   @override
-  String get faqZuvioA => '目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。';
+  String get faqZuvioA =>
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -11623,6 +11660,118 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => '沒有答錯的題目';
+
+  @override
+  String get importReportHint => '致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。';
+
+  @override
+  String get importFromChihlee => '已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。';
+
+  @override
+  String get importFromZuvio => '已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。';
+
+  @override
+  String importUnclearNames(int n) {
+    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。';
+  }
+
+  @override
+  String get importNameUnclear => '姓名含有無法辨識的字';
+
+  @override
+  String get v_roster_validation_fileUnreadable => '無法讀取這個檔案，請重新下載後再試';
+
+  @override
+  String get v_roster_validation_fileUnsupported => '不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式';
+
+  @override
+  String get v_roster_validation_fileNoStudents => '這個檔案沒有學生資料，請改匯出點名表';
+
+  @override
+  String get importMatchHint => '只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。';
+
+  @override
+  String get matchBanner => '這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。';
+
+  @override
+  String matchTotalMatched(int n) {
+    return '已確認 $n';
+  }
+
+  @override
+  String matchTotalConfirm(int n) {
+    return '學號姓名相符 $n';
+  }
+
+  @override
+  String matchTotalNameDiffers(int n) {
+    return '姓名不同 $n';
+  }
+
+  @override
+  String matchTotalConflicts(int n) {
+    return '需到名單處理 $n';
+  }
+
+  @override
+  String matchTotalNotJoined(int n) {
+    return '尚未加入 $n';
+  }
+
+  @override
+  String get matchStatusMatched => '學號已確認過';
+
+  @override
+  String get matchStatusConfirm => '學號與姓名相符';
+
+  @override
+  String matchStatusNameDiffers(String name) {
+    return '姓名不同，帳號顯示為「$name」。請確認是同一人再勾選。';
+  }
+
+  @override
+  String get matchStatusConflict => '可能有不只一位學生使用這個學號或姓名，請到名單處理';
+
+  @override
+  String get matchStatusNotJoined => '尚未加入課程，或還沒填寫學號';
+
+  @override
+  String matchSelectDiffers(int n) {
+    return '全選姓名不同的 $n 位';
+  }
+
+  @override
+  String matchConfirmButton(int n) {
+    return '確認 $n 位的學號';
+  }
+
+  @override
+  String get matchGroupsButton => '套用組別';
+
+  @override
+  String get matchMissingNote => '可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。';
+
+  @override
+  String matchDone(int n) {
+    return '已確認 $n 位學生的學號';
+  }
+
+  @override
+  String matchChanged(int n) {
+    return '$n 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。';
+  }
+
+  @override
+  String get v_roster_validation_fileMissingColumns => '找不到學號或 Email 欄位，請檢查欄位名稱列';
+
+  @override
+  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+
+  @override
+  String get importWebHint => 'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。';
+
+  @override
+  String get v_roster_validation_fileNeedsWeb => '這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

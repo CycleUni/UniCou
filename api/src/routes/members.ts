@@ -17,6 +17,7 @@ import {
   groupMembersBody,
   listMembersQuery,
   reorderBody,
+  confirmNumbersBody,
   rosterImportBody,
   rosterImportQuery,
   settleStudentNoBody,
@@ -25,6 +26,7 @@ import {
 } from '../schemas/roster';
 import { autoGroups, createGroup, deleteGroup, disbandAll, listGroups, setGroupMembers, updateGroup } from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
+import { commitMatch } from '../services/roster/matchImport';
 import { rosterImportCourseId } from '../services/courses/membership';
 import { renewCourseInvites } from '../services/roster/invites';
 import {
@@ -32,7 +34,7 @@ import {
   commitImport,
   leaveCourse,
   listMembers,
-  previewImport,
+  previewRoster,
   removeMember,
   reorderMembers,
   setMemberStudentNo,
@@ -41,8 +43,8 @@ import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster
 import { requestMeta } from './helpers';
 
 /**
- * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{csv | paste, email_domain?}`;
- * both capped at ROSTER_IMPORT_BODY_MAX.
+ * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{rows | csv | paste, match?, email_domain?}`; both capped
+ * at ROSTER_IMPORT_BODY_MAX. Other files are converted in the browser and arrive as `rows` (SDD §22.87).
  */
 async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
   const ct = c.req.header('content-type') ?? '';
@@ -225,7 +227,7 @@ export const memberRoutes = new Hono<AppEnv>()
     requireCourseRole(STAFF),
     platformRateLimit('roster-import', '10/min'),
     csvBody,
-    async (c) => c.json(await previewImport(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
+    async (c) => c.json(await previewRoster(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
   )
 
   .post(
@@ -315,12 +317,24 @@ export const groupRoutes = new Hono<AppEnv>()
       ),
   );
 
-export const rosterImportRoutes = new Hono<AppEnv>().post(
-  '/:iid/commit',
-  requireAuth(),
-  validate('param', params.iid),
-  requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
-  platformRateLimit('roster-import', '10/min'),
-  noBody(),
-  async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
-);
+export const rosterImportRoutes = new Hono<AppEnv>()
+  .post(
+    '/:iid/commit',
+    requireAuth(),
+    validate('param', params.iid),
+    requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+    platformRateLimit('roster-import', '10/min'),
+    noBody(),
+    async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
+  )
+  .post(
+    '/:iid/confirm-numbers',
+    requireAuth(),
+    validate('param', params.iid),
+    requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+    requireActiveCourse(),
+    platformRateLimit('roster-import', '10/min'),
+    validate('json', confirmNumbersBody),
+    async (c) =>
+      c.json(await commitMatch(c.env, c.req.valid('param').iid, getAuth(c).userId, c.req.valid('json').user_ids, requestMeta(c))),
+  );

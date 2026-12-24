@@ -2078,6 +2078,7 @@ class DemoWorld {
     'PATCH /courses/:cid/members/:uid/student-no',
     'POST /courses/:cid/roster-imports',
     'POST /roster-imports/:id/commit',
+    'POST /roster-imports/:id/confirm-numbers',
     'POST /courses/:cid/tas',
     'DELETE /courses/:cid/tas/:uid',
     'POST /courses/:cid/teachers',
