@@ -116,8 +116,8 @@ export function consentPage(p: {
       const asked = p.requested.includes(scope);
       // What a role is good for comes with the role. An administrator who is something else too decides about that part.
       const required = i === 0 && (kind !== 'admin' || kinds.length === 1);
-      // Never ticked for the person, only pointed out: notifying a whole class, and everything of an administrator.
-      const careful = !required && (kind === 'admin' || scope === 'teacher:announce');
+      // Never ticked for the person, only pointed out: what notifies a class or changes their timetable, and everything of an administrator.
+      const careful = !required && (kind === 'admin' || scope === 'teacher:announce' || scope.endsWith(':timetable'));
       const checked = required || (asked && !careful);
       return html`<label class="scope">
         <input type="checkbox" name="scope" value="${scope}" ${checked ? raw('checked') : ''} ${required ? raw('disabled') : ''} />

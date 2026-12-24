@@ -22,6 +22,7 @@ import {
   learningAlerts,
   mergeRefusals,
   contentReports,
+  personalTimetableHistory,
   oneTimeTokens,
   queueDedupe,
   idempotencyKeys,
@@ -94,6 +95,7 @@ export interface CleanupReport {
   rosterSyncs: number;
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
   reports: number;
+  timetable: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrollments). */
@@ -360,6 +362,11 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   if (numbers.more) unfinished.add('studentNos');
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   const rosterSyncs = await purge('rosterSyncs', schoolRosterSyncs, lt(schoolRosterSyncs.createdAt, t - POLICY.ROSTER_SYNC_RETENTION));
+  const timetable = await purge(
+    'timetableHistory',
+    personalTimetableHistory,
+    lt(personalTimetableHistory.removedAt, new Date(t - POLICY.TIMETABLE_HISTORY_RETENTION)),
+  );
   const reports = await purge(
     'reports',
     contentReports,
@@ -428,6 +435,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     mergeRefusals: refusals,
     rosterSyncs,
     reports,
+    timetable,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

@@ -9,8 +9,8 @@ export type McpKind = (typeof MCP_KINDS)[number];
 
 /** Every scope, by role. The first one of each comes with any other of that role. */
 export const MCP_SCOPES = {
-  student: ['student:read', 'student:records', 'student:plan'],
-  teacher: ['teacher:read', 'teacher:students', 'teacher:draft', 'teacher:announce'],
+  student: ['student:read', 'student:records', 'student:plan', 'student:timetable'],
+  teacher: ['teacher:read', 'teacher:students', 'teacher:draft', 'teacher:timetable', 'teacher:announce'],
   admin: ['admin:read', 'admin:people', 'admin:audit'],
 } as const satisfies Record<McpKind, readonly string[]>;
 export type McpScope = (typeof MCP_SCOPES)[McpKind][number];

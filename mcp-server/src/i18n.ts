@@ -39,6 +39,13 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
       en: 'Add exam dates to your own study plan. Nobody else sees them.',
     },
   },
+  'student:timetable': {
+    label: { 'zh-TW': '新增課程到你的課表', en: 'Add classes to your timetable' },
+    detail: {
+      'zh-TW': '在你自己的課表加入 UniCou 以外的課。只能新增，不能修改或刪除。',
+      en: 'Add classes that are not in UniCou to your own timetable. It can only add, not change or delete.',
+    },
+  },
   'teacher:read': {
     label: { 'zh-TW': '課程、題目與統計', en: 'Courses, questions and statistics' },
     detail: {
@@ -59,6 +66,13 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
     detail: {
       'zh-TW': '只建立草稿，學生看不到，由你在 UniCou 檢查後開放。',
       en: 'Drafts only. Students see nothing until you review and open them in UniCou.',
+    },
+  },
+  'teacher:timetable': {
+    label: { 'zh-TW': '新增課程到你的課表', en: 'Add classes to your timetable' },
+    detail: {
+      'zh-TW': '在你自己的課表加入 UniCou 以外的課。只能新增，不能修改或刪除。',
+      en: 'Add classes that are not in UniCou to your own timetable. It can only add, not change or delete.',
     },
   },
   'teacher:announce': {

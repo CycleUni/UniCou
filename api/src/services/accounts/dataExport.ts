@@ -34,6 +34,7 @@ import {
   gradeSchemes,
   peerReviews,
   personalTimetableEntries,
+  personalTimetableHistory,
   responses,
   schools,
   submissions,
@@ -140,7 +141,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   ]);
   const courseIds = memberships.map((m) => m.course_id);
 
-  const [schoolIdentity, layouts, reminder, studyDates] = await runBatch(db, [
+  const [schoolIdentity, layouts, reminder, studyDates, timetableHistory] = await runBatch(db, [
     db
       .select({
         school_id: userSchoolIdentities.uniauthSchoolId,
@@ -170,6 +171,20 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .from(studyExams)
       .where(eq(studyExams.userId, userId))
       .orderBy(asc(studyExams.examAt)),
+    db
+      .select({
+        action: personalTimetableHistory.action,
+        title: personalTimetableHistory.title,
+        weekday: personalTimetableHistory.weekday,
+        period_from: personalTimetableHistory.periodFrom,
+        period_to: personalTimetableHistory.periodTo,
+        location: personalTimetableHistory.location,
+        teacher: personalTimetableHistory.teacher,
+        removed_at: personalTimetableHistory.removedAt,
+      })
+      .from(personalTimetableHistory)
+      .where(eq(personalTimetableHistory.userId, userId))
+      .orderBy(asc(personalTimetableHistory.removedAt)),
   ]);
 
   /** Activities whose content about this person may leave the system: finished and attributed. */
@@ -505,6 +520,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     },
     school_identity: schoolIdentity[0] ?? null,
     personal_timetable: timetable,
+    personal_timetable_history: timetableHistory.map((h) => ({ ...h, removed_at: h.removed_at.getTime() })),
     study_exams: studyDates,
     review_progress: review,
     question_sets: sets.map((q) => ({

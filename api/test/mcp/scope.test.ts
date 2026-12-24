@@ -14,11 +14,13 @@ const DOC: Record<McpScope, string> = {
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /announcements/{id}',
   'student:records': 'GET /courses/{id}/me/grade, GET /courses/{id}/me/attendance, GET /courses/{id}/me/stats, GET /me/study-plan',
   'student:plan': 'POST /me/study-exams',
+  'student:timetable': 'GET /me/timetable, POST /me/timetable/entries',
   'teacher:read':
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/folders, GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/stats, GET /activities/{id}/exam-stats, GET /activities/{id}/item-analysis, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /courses/{id}/stats/folders, GET /courses/{id}/review-hotspots',
   'teacher:students':
     'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
   'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
+  'teacher:timetable': 'GET /me/timetable, POST /me/timetable/entries',
   'teacher:announce': 'POST /courses/{id}/announcements',
   'admin:read':
     'GET /admin/overview, GET /admin/stats/active-users, GET /admin/stats/timeseries, GET /admin/stats/engagement, GET /admin/stats/retention, GET /admin/stats/alerts, GET /admin/schools, GET /admin/courses, GET /admin/courses/{id}',
@@ -110,6 +112,7 @@ describe('the allowlist', () => {
      GET /me/data-export
      POST /me/data-export
      DELETE /me/study-exams/{id}
+     PUT /me/timetable
      GET /me/passkeys
      POST /auth/logout
      POST /auth/logout-all

@@ -36,6 +36,7 @@ import {
   notifications,
   peerReviews,
   personalTimetableEntries,
+  personalTimetableHistory,
   refreshTokens,
   responses,
   rosterImports,
@@ -242,6 +243,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(rosterImports).set({ createdBy: me }).where(eq(rosterImports.createdBy, other)),
     db.update(exportJobs).set({ requestedBy: me }).where(eq(exportJobs.requestedBy, other)),
     db.update(personalTimetableEntries).set({ userId: me }).where(eq(personalTimetableEntries.userId, other)),
+    db.update(personalTimetableHistory).set({ userId: me }).where(eq(personalTimetableHistory.userId, other)),
     // Own question sets with their results (§22.72); together they may pass the caps, which only stops additions.
     // Their share links keep working, and reports of them follow the owner (§22.82).
     db.update(questionSets).set({ ownerId: me }).where(eq(questionSets.ownerId, other)),

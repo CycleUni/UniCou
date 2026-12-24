@@ -229,6 +229,21 @@ export const ROUTES: Row[] = [
   // :rid is no report of this course: staff get past the role check and find nothing.
   { method: 'POST', path: '/api/v1/courses/:cid/reports/:rid/resolve', expect: { ...staff, ta: 404, owner: 404 } },
   { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
+  {
+    method: 'POST',
+    path: '/api/v1/me/timetable/entries',
+    expect: authed,
+    body: () => ({ title: 'Piano', weekday: 1, period_from: 0, period_to: 0 }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/me/timetable/entries/:iid',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ title: 'Piano', weekday: 1, period_from: 0, period_to: 0 }),
+  },
+  { method: 'DELETE', path: '/api/v1/me/timetable/entries/:iid', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/me/timetable/history', expect: authed },
+  { method: 'POST', path: '/api/v1/me/timetable/history/:iid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
   { method: 'GET', path: '/api/v1/users/:handle{(?:@|%40)[^/]+}', expect: 'pub' },

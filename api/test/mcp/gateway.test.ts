@@ -533,6 +533,19 @@ describe('call', () => {
     expect(entry).toEqual({ ua: 'UniCou-MCP' });
   });
 
+  it('adds a class to the timetable of a student or a teacher, never replaces it, and only with that scope', async () => {
+    const body = { title: 'Piano', weekday: 1, period_from: 0, period_to: 1 };
+    const add = { method: 'POST' as const, path: '/me/timetable/entries', body };
+    for (const role of ['student', 'teacher'] as const) {
+      const u = await createUser({ role });
+      expect(await status(u, role, add)).toBe(201);
+      expect(await status(u, role, add)).toBe(400);
+      expect(await via(u, role, { path: '/me/timetable' })).toMatchObject({ ok: true, data: { body: { entries: [{ title: 'Piano' }] } } });
+      expect(await status(u, [`${role}:read`], add)).toBe('forbidden');
+      expect(await status(u, role, { method: 'PUT' as 'POST', path: '/me/timetable', body: { entries: [] } })).toBe('forbidden');
+    }
+  });
+
   it('a student writes down an exam date of their own', async () => {
     const u = await createUser();
     const body = { title: 'Midterm', exam_at: Date.now() + 86_400_000 };

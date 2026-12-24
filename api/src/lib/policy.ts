@@ -250,6 +250,9 @@ export const POLICY = {
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
   PERSONAL_ENTRIES_MAX: 40,
+  /** How long, and how many, edited and deleted ones can be put back. */
+  TIMETABLE_HISTORY_RETENTION: 30 * DAY,
+  TIMETABLE_HISTORY_MAX: 200,
   /** Friends plus pending requests of one user (SDD §22.13). */
   FRIENDS_MAX: 200,
   /** Usernames (SDD §22.13): length in characters; a–z, 0–9, `_` and `.` (no leading, trailing or double dot). */

@@ -43,6 +43,11 @@ export const MCP_ALLOWED: Readonly<Record<McpScope, readonly (readonly ['GET' | 
     ['GET', '/me/study-plan'],
   ],
   'student:plan': [['POST', '/me/study-exams']],
+  // The same for both: a timetable is the person's own, whatever they are in a course. Reading it tells which periods there are.
+  'student:timetable': [
+    ['GET', '/me/timetable'],
+    ['POST', '/me/timetable/entries'],
+  ],
   'teacher:read': [
     ['GET', '/courses'],
     ['GET', '/courses/{id}'],
@@ -70,6 +75,10 @@ export const MCP_ALLOWED: Readonly<Record<McpScope, readonly (readonly ['GET' | 
   'teacher:draft': [
     ['POST', '/courses/{id}/activities'],
     ['POST', '/courses/{id}/assignments'],
+  ],
+  'teacher:timetable': [
+    ['GET', '/me/timetable'],
+    ['POST', '/me/timetable/entries'],
   ],
   'teacher:announce': [['POST', '/courses/{id}/announcements']],
   'admin:read': [
