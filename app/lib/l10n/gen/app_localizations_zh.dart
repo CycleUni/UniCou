@@ -4667,7 +4667,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String ttPersonalDeleteConfirm(String title) {
-    return '從課表移除「$title」？';
+    return '從課表刪除「$title」？30 天內可以從「已刪除與改過的課」還原。';
   }
 
   @override
@@ -11623,6 +11623,471 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => '沒有答錯的題目';
+
+  @override
+  String get err_aiChanges_errAlreadyUndone => '這項修改已經還原過了';
+
+  @override
+  String get err_aiChanges_errCannotUndo => '這項修改無法還原';
+
+  @override
+  String get err_aiChanges_errChangedSince => '這個項目之後又被修改過，還原會蓋掉後來的內容，因此未還原。若後來的修改也是透過 AI 工具，請先還原較新的那一項。';
+
+  @override
+  String get err_aiChanges_errUndoFailed => '無法還原這項修改，內容維持不變';
+
+  @override
+  String get aiNoticeTitle => '透過 AI 工具（MCP）修改';
+
+  @override
+  String aiNoticeMeta(int count, String time) {
+    return '$count 項 · 最後修改 $time';
+  }
+
+  @override
+  String aiNoticeMetaBy(int count, String name, String time) {
+    return '$count 項 · $name最後修改於 $time';
+  }
+
+  @override
+  String get aiNoticeShow => '查看修改';
+
+  @override
+  String get aiNoticeClose => '關閉提示';
+
+  @override
+  String get aiActionCreate => '已新增';
+
+  @override
+  String get aiActionEdit => '已編輯';
+
+  @override
+  String get aiActionDelete => '已刪除';
+
+  @override
+  String get aiUndo => '還原';
+
+  @override
+  String get aiUndone => '已還原';
+
+  @override
+  String get aiCannotUndo => '無法還原';
+
+  @override
+  String get aiUndoTitle => '還原這項修改？';
+
+  @override
+  String aiUndoCreate(String title) {
+    return '「$title」是透過 AI 工具新增的，還原後會移除。';
+  }
+
+  @override
+  String aiUndoEdit(String title) {
+    return '「$title」會改回修改前的內容：';
+  }
+
+  @override
+  String aiUndoDelete(String title) {
+    return '「$title」會恢復為刪除前的內容：';
+  }
+
+  @override
+  String get aiDismissTitle => '關閉提示？';
+
+  @override
+  String aiDismissMessage(int count) {
+    return '$count 項修改會維持現狀，不會還原。關閉後，這則提示在你的任何裝置上都不再顯示，直到 AI 工具有新的修改。';
+  }
+
+  @override
+  String aiMark(String time) {
+    return '透過 AI 工具（MCP）修改 · $time';
+  }
+
+  @override
+  String get aiValueEmpty => '（空白）';
+
+  @override
+  String aiValueMany(int count) {
+    return '$count 項';
+  }
+
+  @override
+  String get aiValueYes => '是';
+
+  @override
+  String get aiValueNo => '否';
+
+  @override
+  String aiFieldChange(String field, String before, String after) {
+    return '$field：$before → $after';
+  }
+
+  @override
+  String aiFieldOnly(String field, String value) {
+    return '$field：$value';
+  }
+
+  @override
+  String get ttHistoryTitle => '已刪除與改過的課';
+
+  @override
+  String get ttHistoryHint => '自行新增的課在刪除或修改後保留 30 天，期間內可以還原。';
+
+  @override
+  String get ttHistoryEmpty => '最近 30 天沒有刪除或修改過的課';
+
+  @override
+  String ttHistoryDeletedAt(String time) {
+    return '$time 刪除';
+  }
+
+  @override
+  String ttHistoryEditedAt(String time) {
+    return '$time 修改前的內容';
+  }
+
+  @override
+  String ttHistoryUntil(String date) {
+    return '可還原至 $date';
+  }
+
+  @override
+  String get ttHistoryRestore => '還原';
+
+  @override
+  String ttHistoryRestoreDeleted(String title, String when) {
+    return '「$title」（$when）會加回課表。';
+  }
+
+  @override
+  String ttHistoryRestoreEdited(String title, String when) {
+    return '這堂課會改回「$title」（$when）。目前的內容會保留在這份清單中。';
+  }
+
+  @override
+  String ttHistoryRestored(String title) {
+    return '已還原「$title」';
+  }
+
+  @override
+  String get ttHistoryGone => '這個版本已無法還原，清單已更新';
+
+  @override
+  String get ttPersonalGone => '這堂課已不在課表上，課表已更新';
+
+  @override
+  String get aiFieldTitle => '名稱';
+
+  @override
+  String get aiFieldBody => '內文';
+
+  @override
+  String get aiFieldDescription => '說明';
+
+  @override
+  String get aiFieldWeekday => '星期';
+
+  @override
+  String get aiFieldPeriodFrom => '開始節次';
+
+  @override
+  String get aiFieldPeriodTo => '結束節次';
+
+  @override
+  String get aiFieldLocation => '教室';
+
+  @override
+  String get aiFieldTeacher => '授課教師';
+
+  @override
+  String get aiFieldKind => '類型';
+
+  @override
+  String get aiFieldStatus => '狀態';
+
+  @override
+  String get aiFieldDue => '截止時間';
+
+  @override
+  String get aiFieldOpens => '開放時間';
+
+  @override
+  String get aiFieldCloses => '結束時間';
+
+  @override
+  String get aiFieldExamAt => '考試時間';
+
+  @override
+  String get aiFieldScore => '分數';
+
+  @override
+  String get aiFieldMaxScore => '滿分';
+
+  @override
+  String get aiFieldWeight => '比重';
+
+  @override
+  String get aiFieldComment => '評語';
+
+  @override
+  String get aiFieldLeaveType => '假別';
+
+  @override
+  String get aiFieldFolder => '章節';
+
+  @override
+  String get aiFieldGroup => '組別';
+
+  @override
+  String get aiFieldMembers => '成員';
+
+  @override
+  String get aiFieldStudentNo => '學號';
+
+  @override
+  String get aiFieldRole => '身分';
+
+  @override
+  String get aiFieldSemester => '學期';
+
+  @override
+  String get aiFieldPeriods => '節次表';
+
+  @override
+  String get aiFieldMeetings => '上課時間';
+
+  @override
+  String get aiFieldItems => '題目';
+
+  @override
+  String get aiFieldTags => '標籤';
+
+  @override
+  String get aiFieldVisible => '學生可見';
+
+  @override
+  String get aiFieldPinned => '置頂';
+
+  @override
+  String get aiFieldReleased => '公布成績';
+
+  @override
+  String get aiFieldDuration => '時間長度';
+
+  @override
+  String get aiFieldEnabled => '啟用';
+
+  @override
+  String get aiFieldLanguage => '語言';
+
+  @override
+  String get aiFieldStart => '開始日期';
+
+  @override
+  String get aiFieldEnd => '結束日期';
+
+  @override
+  String get aiFieldOrder => '排序';
+
+  @override
+  String get aiFieldInvites => '待加入的名單';
+
+  @override
+  String get aiFieldJoinCode => '加課碼';
+
+  @override
+  String get aiFieldJoinCodeOn => '加課碼啟用';
+
+  @override
+  String get aiFieldFrozen => '名單凍結';
+
+  @override
+  String get aiFieldItemNo => '題號';
+
+  @override
+  String get aiFieldReason => '原因';
+
+  @override
+  String get aiFieldNote => '備註';
+
+  @override
+  String get aiFieldWeights => '配分比重';
+
+  @override
+  String get aiFieldRule => '預警規則';
+
+  @override
+  String get aiFieldShared => '分享';
+
+  @override
+  String get aiFieldProgress => '練習進度';
+
+  @override
+  String get aiFieldSchool => '學校';
+
+  @override
+  String get aiFieldItemCount => '題數';
+
+  @override
+  String get aiFieldPush => '推播通知';
+
+  @override
+  String get aiFieldNotifyPrefs => '通知項目';
+
+  @override
+  String get aiFieldTimetableVisible => '課表公開範圍';
+
+  @override
+  String get aiFieldFriendRequests => '接受好友邀請';
+
+  @override
+  String get aiFieldOpen => '開放';
+
+  @override
+  String get aiFieldReplies => '開放留言';
+
+  @override
+  String get aiFieldHour => '提醒時刻（時）';
+
+  @override
+  String get aiFieldBanned => '停權';
+
+  @override
+  String get aiFieldArchived => '封存';
+
+  @override
+  String get aiFieldNotice => '公告';
+
+  @override
+  String get aiFieldOnTime => '準時時限（分鐘）';
+
+  @override
+  String get aiFieldLate => '遲到時限（分鐘）';
+
+  @override
+  String get aiFieldWeekdays => '上課日';
+
+  @override
+  String get aiFieldTimeOfDay => '點名時間';
+
+  @override
+  String get aiFieldSettings => '設定';
+
+  @override
+  String get aiFieldAuditing => '試聽生';
+
+  @override
+  String get aiFieldRevision => '允許修改';
+
+  @override
+  String get aiFieldUntil => '期限';
+
+  @override
+  String get aiFieldOther => '內容';
+
+  @override
+  String get aiTargetTimetable => '課表';
+
+  @override
+  String get aiTargetProfile => '個人設定';
+
+  @override
+  String get aiTargetNotifications => '通知設定';
+
+  @override
+  String get aiTargetPeriods => '節次表';
+
+  @override
+  String get aiTargetFriend => '好友';
+
+  @override
+  String get aiTargetBlock => '封鎖名單';
+
+  @override
+  String get aiTargetCalendar => '行事曆訂閱';
+
+  @override
+  String get aiTargetQuestionSet => '題庫';
+
+  @override
+  String get aiTargetReview => '複習';
+
+  @override
+  String get aiTargetStudyPlan => '讀書計畫';
+
+  @override
+  String get aiTargetSubmission => '繳交內容';
+
+  @override
+  String get aiTargetMembership => '課程成員身分';
+
+  @override
+  String get aiTargetAnnouncement => '公告';
+
+  @override
+  String get aiTargetDiscussion => '討論';
+
+  @override
+  String get aiTargetMessage => '私訊';
+
+  @override
+  String get aiTargetCourse => '課程設定';
+
+  @override
+  String get aiTargetFolder => '章節';
+
+  @override
+  String get aiTargetActivity => '題目或測驗';
+
+  @override
+  String get aiTargetAssignment => '作業';
+
+  @override
+  String get aiTargetGroup => '分組';
+
+  @override
+  String get aiTargetMember => '學生';
+
+  @override
+  String get aiTargetStaff => '教學團隊';
+
+  @override
+  String get aiTargetRoster => '名單';
+
+  @override
+  String get aiTargetLive => '課堂活動';
+
+  @override
+  String get aiTargetAttendance => '點名';
+
+  @override
+  String get aiTargetSchedule => '點名排程';
+
+  @override
+  String get aiTargetGrade => '成績';
+
+  @override
+  String get aiTargetGradeScheme => '成績計算方式';
+
+  @override
+  String get aiTargetAlert => '預警';
+
+  @override
+  String get aiTargetAdmin => '管理後台';
+
+  @override
+  String get aiTargetOther => '其他';
+
+  @override
+  String aiFieldChanged(String field) {
+    return '$field：已變更';
+  }
+
+  @override
+  String aiFieldPeriodsValue(int n) {
+    return '第 $n 個節次';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

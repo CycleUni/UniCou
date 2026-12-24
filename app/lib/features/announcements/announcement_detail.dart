@@ -14,6 +14,7 @@ import '../../shared/uploads/file_download.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -198,7 +199,12 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
+          AiMarked(
+            courseId: widget.courseId,
+            target: 'announcement',
+            id: a.id,
+            child: Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
+          ),
           const SizedBox(height: 4),
           Text(meta, key: const ValueKey('ann-view-meta'), style: theme.textTheme.bodySmall),
           if (staff) ...[

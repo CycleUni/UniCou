@@ -14,6 +14,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../ai_changes/ai_mark.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'assignment_detail_page.dart';
@@ -128,7 +129,12 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                           a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
                           color: a.mySubmission != null ? context.appColors.accent : null,
                         ),
-                        title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        title: AiMarked(
+                          courseId: _cid,
+                          target: 'assignment',
+                          id: a.id,
+                          child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        ),
                         subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
                         trailing: HwStatusChip(status: a.status),
                         onTap: () => _open(a),

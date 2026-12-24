@@ -1538,7 +1538,7 @@
   "ttPersonalLocation": "Room (optional)",
   "ttPersonalTeacher": "Teacher (optional)",
   "ttPersonalDelete": "Delete",
-  "ttPersonalDeleteConfirm": "Remove \"{title}\" from your timetable?",
+  "ttPersonalDeleteConfirm": "Delete \"{title}\" from your timetable? You can restore it for 30 days under \"Deleted and edited classes\".",
   "@ttPersonalDeleteConfirm": {
     "placeholders": {
       "title": {
@@ -4010,5 +4010,298 @@
   "qsetAdded": "{n, plural, =1{1 question} other{{n} questions}} added to “{course}”",
   "qsetKeysDropped": "The accepted answers of {n, plural, =1{1 open question} other{{n} open questions}} were not carried over: only exams keep answers for open questions.",
   "qsetOpenBank": "Open the question bank",
-  "qsetNoneMissed": "No missed questions"
+  "qsetNoneMissed": "No missed questions",
+  "err_aiChanges_errAlreadyUndone": "This change was already undone",
+  "err_aiChanges_errCannotUndo": "This change can't be undone",
+  "err_aiChanges_errChangedSince": "This was changed again afterwards, and undoing would overwrite that, so nothing was undone. If the later change was also made through an AI tool, undo the newer one first.",
+  "err_aiChanges_errUndoFailed": "The change couldn't be undone. Nothing was altered.",
+  "aiNoticeTitle": "Changed through an AI tool (MCP)",
+  "aiNoticeMeta": "{count, plural, =1{1 change} other{{count} changes}} · last {time}",
+  "@aiNoticeMeta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeMetaBy": "{count, plural, =1{1 change} other{{count} changes}} · last by {name}, {time}",
+  "@aiNoticeMetaBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeShow": "View changes",
+  "aiNoticeClose": "Close notice",
+  "aiActionCreate": "Added",
+  "aiActionEdit": "Edited",
+  "aiActionDelete": "Deleted",
+  "aiUndo": "Undo",
+  "aiUndone": "Undone",
+  "aiCannotUndo": "Can't be undone",
+  "aiUndoTitle": "Undo this change?",
+  "aiUndoCreate": "\"{title}\" was added through an AI tool. Undoing removes it.",
+  "@aiUndoCreate": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoEdit": "\"{title}\" goes back to what it was before:",
+  "@aiUndoEdit": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoDelete": "\"{title}\" comes back as it was before it was deleted:",
+  "@aiUndoDelete": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDismissTitle": "Close this notice?",
+  "aiDismissMessage": "{count, plural, =1{The change stays as it is} other{The {count} changes stay as they are}}; nothing is undone. This notice won't show again on any of your devices until an AI tool makes new changes.",
+  "@aiDismissMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiMark": "Changed through an AI tool (MCP) · {time}",
+  "@aiMark": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiValueEmpty": "(empty)",
+  "aiValueMany": "{count, plural, =1{1 item} other{{count} items}}",
+  "@aiValueMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiValueYes": "Yes",
+  "aiValueNo": "No",
+  "aiFieldChange": "{field}: {before} → {after}",
+  "@aiFieldChange": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldOnly": "{field}: {value}",
+  "@aiFieldOnly": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryTitle": "Deleted and edited classes",
+  "ttHistoryHint": "Classes you added yourself are kept for 30 days after being deleted or edited, and can be restored until then.",
+  "ttHistoryEmpty": "No classes were deleted or edited in the last 30 days",
+  "ttHistoryDeletedAt": "Deleted {time}",
+  "@ttHistoryDeletedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryEditedAt": "As it was before the edit of {time}",
+  "@ttHistoryEditedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryUntil": "Can be restored until {date}",
+  "@ttHistoryUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestore": "Restore",
+  "ttHistoryRestoreDeleted": "\"{title}\" ({when}) goes back on your timetable.",
+  "@ttHistoryRestoreDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestoreEdited": "This class goes back to \"{title}\" ({when}). Its present version is kept in this list.",
+  "@ttHistoryRestoreEdited": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestored": "\"{title}\" was restored",
+  "@ttHistoryRestored": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryGone": "That version can no longer be restored. The list was refreshed.",
+  "ttPersonalGone": "That class is no longer on your timetable, which was refreshed.",
+  "aiFieldTitle": "Name",
+  "aiFieldBody": "Text",
+  "aiFieldDescription": "Description",
+  "aiFieldWeekday": "Day",
+  "aiFieldPeriodFrom": "First period",
+  "aiFieldPeriodTo": "Last period",
+  "aiFieldLocation": "Room",
+  "aiFieldTeacher": "Teacher",
+  "aiFieldKind": "Type",
+  "aiFieldStatus": "Status",
+  "aiFieldDue": "Due",
+  "aiFieldOpens": "Opens",
+  "aiFieldCloses": "Closes",
+  "aiFieldExamAt": "Exam time",
+  "aiFieldScore": "Score",
+  "aiFieldMaxScore": "Full marks",
+  "aiFieldWeight": "Weight",
+  "aiFieldComment": "Comment",
+  "aiFieldLeaveType": "Leave type",
+  "aiFieldFolder": "Chapter",
+  "aiFieldGroup": "Group",
+  "aiFieldMembers": "Members",
+  "aiFieldStudentNo": "Student number",
+  "aiFieldRole": "Role",
+  "aiFieldSemester": "Term",
+  "aiFieldPeriods": "Class periods",
+  "aiFieldMeetings": "Meeting times",
+  "aiFieldItems": "Questions",
+  "aiFieldTags": "Tags",
+  "aiFieldVisible": "Visible to students",
+  "aiFieldPinned": "Pinned",
+  "aiFieldReleased": "Grades released",
+  "aiFieldDuration": "Duration",
+  "aiFieldEnabled": "Enabled",
+  "aiFieldLanguage": "Language",
+  "aiFieldStart": "Start date",
+  "aiFieldEnd": "End date",
+  "aiFieldOrder": "Order",
+  "aiFieldInvites": "People still to join",
+  "aiFieldJoinCode": "Join code",
+  "aiFieldJoinCodeOn": "Join code on",
+  "aiFieldFrozen": "List frozen",
+  "aiFieldItemNo": "Question no.",
+  "aiFieldReason": "Reason",
+  "aiFieldNote": "Note",
+  "aiFieldWeights": "Weights",
+  "aiFieldRule": "Alert rule",
+  "aiFieldShared": "Shared",
+  "aiFieldProgress": "Practice progress",
+  "aiFieldSchool": "School",
+  "aiFieldItemCount": "Questions",
+  "aiFieldPush": "Push notifications",
+  "aiFieldNotifyPrefs": "What to notify about",
+  "aiFieldTimetableVisible": "Who sees the timetable",
+  "aiFieldFriendRequests": "Friend requests",
+  "aiFieldOpen": "Open",
+  "aiFieldReplies": "Comments open",
+  "aiFieldHour": "Reminder hour",
+  "aiFieldBanned": "Banned",
+  "aiFieldArchived": "Archived",
+  "aiFieldNotice": "Notice",
+  "aiFieldOnTime": "On time (minutes)",
+  "aiFieldLate": "Late (minutes)",
+  "aiFieldWeekdays": "Days",
+  "aiFieldTimeOfDay": "Time of day",
+  "aiFieldSettings": "Settings",
+  "aiFieldAuditing": "Auditing",
+  "aiFieldRevision": "Revision allowed",
+  "aiFieldUntil": "Until",
+  "aiFieldOther": "Content",
+  "aiTargetTimetable": "Timetable",
+  "aiTargetProfile": "Settings",
+  "aiTargetNotifications": "Notifications",
+  "aiTargetPeriods": "Class periods",
+  "aiTargetFriend": "Friend",
+  "aiTargetBlock": "Blocked person",
+  "aiTargetCalendar": "Calendar subscription",
+  "aiTargetQuestionSet": "Question set",
+  "aiTargetReview": "Review",
+  "aiTargetStudyPlan": "Study plan",
+  "aiTargetSubmission": "Submission",
+  "aiTargetMembership": "Course membership",
+  "aiTargetAnnouncement": "Announcement",
+  "aiTargetDiscussion": "Discussion",
+  "aiTargetMessage": "Message",
+  "aiTargetCourse": "Course settings",
+  "aiTargetFolder": "Chapter",
+  "aiTargetActivity": "Question or exam",
+  "aiTargetAssignment": "Assignment",
+  "aiTargetGroup": "Group",
+  "aiTargetMember": "Student",
+  "aiTargetStaff": "Teaching staff",
+  "aiTargetRoster": "Roster",
+  "aiTargetLive": "In class",
+  "aiTargetAttendance": "Attendance",
+  "aiTargetSchedule": "Attendance schedule",
+  "aiTargetGrade": "Grade",
+  "aiTargetGradeScheme": "Grade scheme",
+  "aiTargetAlert": "Alert",
+  "aiTargetAdmin": "Admin console",
+  "aiTargetOther": "Other",
+  "aiFieldChanged": "{field}: changed",
+  "@aiFieldChanged": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldPeriodsValue": "Period no. {n}",
+  "@aiFieldPeriodsValue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -14,6 +14,7 @@ import 'package:unicou_app/core/theme/typography.dart';
 import 'package:unicou_app/core/theme/web_fonts.dart';
 import 'package:unicou_app/core/time/clock.dart';
 
+import '../helpers/ai_changes_fixtures.dart';
 import '../helpers/fake_api.dart';
 import '../helpers/fold.dart';
 
@@ -79,6 +80,8 @@ void layoutMatrix(String lang, String role) {
               'expires_in': 60,
               'protocols': ['unicou.v1', 'ticket.t'],
             }),
+        // The recording has none: every page that tells about an AI tool's changes does.
+        'GET /ai-changes': (_) async => json(aiChangesOfEveryKind(now.millisecondsSinceEpoch)),
       }, me: recorded['GET /me'] as Map<String, dynamic>);
       api.language = lang == 'en' ? LanguagePref.en : LanguagePref.zhTw;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

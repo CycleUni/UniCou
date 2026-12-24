@@ -14,6 +14,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -109,6 +110,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
     final l10n = AppLocalizations.of(context);
     // A co-teacher's override, or mine from another screen: read the sheet's rows once.
     listenCourseChanged(ref, widget.courseId, 'attendance', reload, active: () => mounted, onlyId: widget.attendanceId);
+    listenAiUndone(ref, widget.courseId, const {'attendance'}, reload);
     ref.listen(liveProvider(widget.courseId).select((s) => s.lastChange), (_, c) {
       if (c != null && c.attendanceId == widget.attendanceId) {
         // The change carries no rev: fetch it lazily (a stale rev just reloads on 409).
