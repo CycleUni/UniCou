@@ -1513,6 +1513,7 @@ class DemoWorld {
       },
     ),
     'PATCH /groups/:id': (r) => _edit(_groups, r),
+    'GET /courses/:cid/roster-list': (r) => (200, {'saved': false}),
     'GET /courses/:cid/roster-diffs': (r) => (
       200,
       {
@@ -2077,6 +2078,8 @@ class DemoWorld {
     'DELETE /courses/:cid/members/:uid',
     'PATCH /courses/:cid/members/:uid/student-no',
     'POST /courses/:cid/roster-imports',
+    'PUT /courses/:cid/roster-list',
+    'DELETE /courses/:cid/roster-list',
     'POST /roster-imports/:id/commit',
     'POST /roster-imports/:id/confirm-numbers',
     'POST /courses/:cid/tas',

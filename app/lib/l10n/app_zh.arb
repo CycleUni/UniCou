@@ -7745,7 +7745,7 @@
   "v_roster_validation_fileUnsupported": "不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式",
   "v_roster_validation_fileNoStudents": "這個檔案沒有學生資料，請改匯出點名表",
   "importMatchHint": "只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。",
-  "matchBanner": "這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。",
+  "matchBanner": "這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。",
   "matchTotalMatched": "已確認 {n}",
   "@matchTotalMatched": {
     "placeholders": {
@@ -7835,5 +7835,17 @@
   "v_roster_validation_fileMissingColumns": "找不到學號或 Email 欄位，請檢查欄位名稱列",
   "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
   "importWebHint": "Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。",
-  "v_roster_validation_fileNeedsWeb": "這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入"
+  "v_roster_validation_fileNeedsWeb": "這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入",
+  "savedRosterTitle": "已保留的名單",
+  "savedRosterInfo": "{n} 位學生，{date} 保留",
+  "@savedRosterInfo": {"placeholders": {"n": {"type": "int"}, "date": {"type": "String"}}},
+  "savedRosterToConfirm": "{n} 位已加入的學生在保留的名單上，可以確認學號",
+  "@savedRosterToConfirm": {"placeholders": {"n": {"type": "int"}}},
+  "savedRosterNone": "目前沒有新的學號需要確認。",
+  "savedRosterCompare": "與名單比對",
+  "savedRosterDelete": "刪除保留的名單",
+  "savedRosterDeleteConfirm": "刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。",
+  "savedRosterKeepNote": "保留這份名單後，學生加入時不用再選檔案就能比對，仍由您確認。只保存學號、姓名與組別；學期結束、課程封存或保留滿 210 天後刪除。先前保留的名單會被取代。",
+  "savedRosterKeep": "保留名單",
+  "savedRosterKept": "已保留這份名單。學生加入後，可以在匯入名單頁再次比對。"
 }

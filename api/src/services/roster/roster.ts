@@ -37,6 +37,7 @@ import { normaliseEmail, localeOf } from '../accounts/users';
 import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, type ParsedImport, parseImportSource } from './importParse';
 import { MATCH_MODE, previewMatch } from './matchImport';
+import { savedRows } from './savedRoster';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
@@ -487,7 +488,8 @@ function parseChecked(src: ImportSource): ParsedImport {
 }
 
 /** What the App uploads: a comparison by student number when no row has an e-mail (SDD §22.88), else the accounts to add. */
-export function previewRoster(env: Env, cid: string, actorId: string, src: ImportSource) {
+export async function previewRoster(env: Env, cid: string, actorId: string, input: ImportSource & { saved?: true | undefined }) {
+  const src: ImportSource = input.saved ? { rows: await savedRows(env, cid), match: true } : input;
   const parsed = parseChecked(src);
   return parsed.numbersOnly
     ? previewMatch(env, cid, actorId, parsed, fieldOf(src))
