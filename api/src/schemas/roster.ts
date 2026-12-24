@@ -73,8 +73,8 @@ const plainText = (max: number, error: string) =>
     .string()
     .trim()
     .max(max, error)
-    // Postgres JSONB cannot hold U+0000.
-    .refine((s) => !s.includes('\0'), { error });
+    // Postgres JSONB can hold neither U+0000 nor half of a surrogate pair.
+    .refine((s) => !s.includes('\0') && !/\p{Cs}/u.test(s), { error });
 
 const savedRow = z.strictObject({
   student_no: plainText(20, 'roster.validation.studentNoInvalid').refine((s) => s !== '' && !s.includes('@'), {

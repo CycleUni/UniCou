@@ -105,6 +105,7 @@ describe('the kept class list', () => {
     ['a long group', [{ student_no: '1', name: 'A', group: 'g'.repeat(31) }]],
     ['one number twice', ['1a', '1A'].map((student_no) => ({ student_no, name: 'A', group: null }))],
     ['a character JSONB cannot hold', [{ student_no: '1', name: 'A\0', group: null }]],
+    ['half of a surrogate pair', [{ student_no: '1', name: 'A\ud800', group: null }]],
     ['other columns', [{ student_no: '1', name: 'A', group: null, email: 'a@example.edu' }]],
     ['too many groups', Array.from({ length: POLICY.GROUPS_MAX + 1 }, (_, i) => ({ student_no: `${i}`, name: 'A', group: `g${i}` }))],
   ])('refuses %s', async (_, rows) => {
