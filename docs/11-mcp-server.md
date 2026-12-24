@@ -153,6 +153,45 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
+| `open_activity` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/open`（開放題目或考卷，立即通知全班；先預覽再確認，不能還原） |
+| `close_activity` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/close`（停止作答；考卷有延長或補考者除非 force 否則繼續） |
+| `reset_activity` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/reset`（開新的一輪；原作答保留為前一輪、不再計入，不能切回） |
+| `set_live_options` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`PATCH /activities/{id}/live`（公布、顯示姓名、改答、加時、快速題正解；只有顯示姓名與改答可還原） |
+| `start_quick_question` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/quick`（快速出題並立即開放） |
+| `start_discussion` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/rounds`（同儕討論：結束第一輪） |
+| `start_revote` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/rounds`（同儕討論：開始第二輪） |
+| `open_follow_up_question` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/transfer/push`（結束本題並開放延伸題） |
+| `keep_activity_images` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /activities/{id}/keep-images`（延長保留照片作答，不能縮短） |
+| `list_exam_windows` | `teacher:live` | `GET /activities/{id}/windows`（個別延長與補考時段） |
+| `set_exam_window` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`GET /activities/{id}/windows`、`GET /activities/{id}/monitor`、`PUT /activities/{id}/windows/{id}`（設定一位學生的考試時間） |
+| `set_exam_windows` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`GET /activities/{id}/monitor`、`GET /activities/{id}/windows`、`POST /activities/{id}/windows:bulk`（批次設定，沒有單一步驟的還原） |
+| `delete_exam_window` | `teacher:live` | `GET /activities/{id}`、`GET /courses/{c}`、`GET /activities/{id}/windows`、`DELETE /activities/{id}/windows/{id}`（移除個別時間） |
+| `get_exam_monitor` | `teacher:live` | `GET /activities/{id}/monitor`（考試監控（唯讀）：姓名與離開次數等，不含裝置內容與位置） |
+| `list_attendance` | `teacher:live` | `GET /courses/{c}/attendance`（點名單列表） |
+| `get_attendance` | `teacher:live` | `GET /attendance/{id}`（單張點名單；不含座標，拿不到點名碼） |
+| `list_attendance_records` | `teacher:live` | `GET /attendance/{id}/records`（每位學生的狀態，不含座標） |
+| `create_attendance` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/attendance`（建立手動或快速點名（不開放）；GPS 點名只能在 App 建立） |
+| `update_attendance` | `teacher:live` | `GET /attendance/{id}`、`GET /courses/{c}`、`PATCH /attendance/{id}`（修改點名設定） |
+| `delete_attendance` | `teacher:live` | `GET /attendance/{id}`、`GET /courses/{c}`、`DELETE /attendance/{id}`（刪除點名單，App 內 30 天內可還原） |
+| `open_attendance` | `teacher:live` | `GET /attendance/{id}`、`GET /courses/{c}`、`POST /attendance/{id}/open`（開始點名，全班立即可簽到） |
+| `close_attendance` | `teacher:live` | `GET /attendance/{id}`、`GET /courses/{c}`、`POST /attendance/{id}/close`（結束點名，不能重開） |
+| `set_attendance_record` | `teacher:live` | `GET /attendance/{id}`、`GET /courses/{c}`、`GET /attendance/{id}/records/{id}`、`PATCH /attendance/{id}/records/{id}`（修改一位學生的出席狀態，可還原） |
+| `list_attendance_schedules` | `teacher:live` | `GET /courses/{c}/attendance-schedules`（排程列表） |
+| `create_attendance_schedule` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/attendance-schedules`（建立快速點名排程） |
+| `update_attendance_schedule` | `teacher:live` | `GET /attendance-schedules/{id}`、`GET /courses/{c}`、`PATCH /attendance-schedules/{id}`（開關自動開放） |
+| `delete_attendance_schedule` | `teacher:live` | `GET /attendance-schedules/{id}`、`GET /courses/{c}`、`DELETE /attendance-schedules/{id}`（刪除排程並取消未開始的點名單，可還原） |
+| `list_class_sessions` | `teacher:live` | `GET /courses/{c}/class-sessions`（有結果的課堂列表） |
+| `get_class_report` | `teacher:live` | `GET /courses/{c}/class-sessions/{id}/report`（課後報告，不含學生姓名） |
+| `end_class_session` | `teacher:live` | `GET /courses/{c}`、`GET /courses/{c}/live`、`POST /courses/{c}/class-sessions/current/end`（結束這堂課：關閉題目與回饋、清空提問牆） |
+| `draw_students` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/draws`（抽籤，結果顯示在全班畫面） |
+| `get_live_class` | `teacher:live` | `GET /courses/{c}/live`（目前開放的題目與點名、課堂回饋、匿名提問（不含提問者）） |
+| `set_class_feedback` | `teacher:live` | `GET /courses/{c}`、`PUT /courses/{c}/live-feedback`（開關課堂回饋；關閉會刪除票數） |
+| `reset_class_feedback` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/reset`（清除回饋票數） |
+| `start_class_pulse` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/pulse`（發起 30 秒回饋） |
+| `end_class_pulse` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/pulse/end`（提早結束） |
+| `set_class_qa` | `teacher:live` | `GET /courses/{c}`、`PUT /courses/{c}/live-qa`（開關匿名提問牆） |
+| `clear_class_qa` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-qa/clear`（清空提問牆） |
+| `moderate_class_question` | `teacher:live` | `GET /courses/{c}`、`GET /courses/{c}/live`、`PATCH /courses/{c}/live-qa/questions/{id}`（標記已回答、置頂、隱藏；紀錄只含狀態，不含提問內容） |
 
 ### 4.3.3 成績
 

@@ -28,7 +28,8 @@ const DOC: Record<McpScope, string> = {
     'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
   'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
   'teacher:content': '',
-  'teacher:live': '',
+  'teacher:live':
+    'GET /courses/{id}, GET /courses/{id}/live, GET /activities/{id}, GET /activities/{id}/windows, GET /activities/{id}/monitor, GET /courses/{id}/attendance, GET /attendance/{id}, GET /attendance/{id}/records, GET /attendance/{id}/records/{id}, GET /courses/{id}/attendance-schedules, GET /attendance-schedules/{id}, GET /courses/{id}/class-sessions, GET /courses/{id}/class-sessions/{id}/report, POST /activities/{id}/open, POST /activities/{id}/close, POST /activities/{id}/reset, PATCH /activities/{id}/live, POST /activities/{id}/rounds, POST /activities/{id}/transfer/push, POST /courses/{id}/quick, POST /activities/{id}/keep-images, PUT /activities/{id}/windows/{id}, DELETE /activities/{id}/windows/{id}, POST /activities/{id}/windows:bulk, POST /courses/{id}/attendance, PATCH /attendance/{id}, DELETE /attendance/{id}, POST /attendance/{id}/open, POST /attendance/{id}/close, PATCH /attendance/{id}/records/{id}, POST /courses/{id}/attendance-schedules, PATCH /attendance-schedules/{id}, DELETE /attendance-schedules/{id}, POST /courses/{id}/class-sessions/current/end, POST /courses/{id}/draws, PUT /courses/{id}/live-feedback, POST /courses/{id}/live-feedback/reset, POST /courses/{id}/live-feedback/pulse, POST /courses/{id}/live-feedback/pulse/end, PUT /courses/{id}/live-qa, POST /courses/{id}/live-qa/clear, PATCH /courses/{id}/live-qa/questions/{id}',
   'teacher:grades': '',
   'teacher:roster': '',
   'teacher:messages': '',
@@ -78,11 +79,7 @@ describe('the allowlist', () => {
     `POST /attendance/{id}/check-in
      GET /attendance/{id}/code
      GET /attendance/{id}/locations
-     GET /attendance/{id}/records
      PUT /attendance/{id}/records/{id}
-     POST /attendance/{id}/open
-     POST /attendance/{id}/close
-     POST /courses/{id}/attendance
      POST /activities/{id}/responses
      POST /activities/{id}/submission
      GET /activities/{id}/draft
@@ -95,14 +92,10 @@ describe('the allowlist', () => {
      PUT /assignments/{id}/submissions/{id}/grade
      PUT /activities/{id}
      DELETE /activities/{id}
-     POST /activities/{id}/open
-     POST /activities/{id}/close
      PUT /activities/{id}/schedule
-     PATCH /activities/{id}/live
      PATCH /activities/{id}/public
      POST /activities/{id}/grades:bulk
      PATCH /responses/{id}/grade
-     POST /courses/{id}/quick
      PATCH /assignments/{id}
      DELETE /assignments/{id}
      PATCH /announcements/{id}
@@ -119,7 +112,6 @@ describe('the allowlist', () => {
      PUT /courses/{id}/grade-scheme
      PUT /courses/{id}/early-warning/{id}
      POST /courses/{id}/early-warning/handoff
-     GET /courses/{id}/live
      POST /courses/{id}/live/ticket
      POST /me/live/ticket
      GET /me/home

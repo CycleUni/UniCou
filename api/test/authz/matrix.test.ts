@@ -370,8 +370,11 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled' },
   // The fixture's other sheet is already live (A-10), so `open` targets it and is the idempotent 200 path.
   { method: 'POST', path: '/api/v1/attendance/:atid/open', expect: staff },
+  // Only a deleted sheet is restored: of one that is there, staff get 404 like everyone.
+  { method: 'POST', path: '/api/v1/attendance/:atid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/attendance/:atid/close', expect: staff },
   { method: 'GET', path: '/api/v1/attendance/:atid/records', expect: staff },
+  { method: 'GET', path: '/api/v1/attendance/:atid/records/:uid', expect: staff, uid: 'cstudent' },
   {
     method: 'PATCH',
     path: '/api/v1/attendance/:atid/records/:uid',
@@ -399,6 +402,8 @@ export const ROUTES: Row[] = [
       return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
     },
   },
+  { method: 'GET', path: '/api/v1/attendance-schedules/:sid', expect: staff },
+  { method: 'POST', path: '/api/v1/attendance-schedules/:sid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'PATCH', path: '/api/v1/attendance-schedules/:sid', expect: staff, body: () => ({ auto_open: true }) },
   { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
   // live (M2)

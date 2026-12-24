@@ -134,11 +134,25 @@ async function classroom() {
     expect(res.status, await res.clone().text()).toBe(201);
     return (await res.json<{ id: string }>()).id;
   };
+  // Closed at once: its records are stored, and opening it started a class session.
+  const sheet = await make('attendance', { mode: 'quick' });
+  expect((await call('POST', `/attendance/${sheet}/close`, { headers })).status).toBe(200);
+  const day = (ms: number) => new Date(Date.now() + ms).toISOString().slice(0, 10);
+  const session = await d1.prepare('SELECT id FROM class_sessions WHERE course_id = ?').bind(cid).first<{ id: string }>();
   return {
     cid,
     teacher,
     ta,
     student,
+    sheet,
+    session: session?.id ?? '',
+    schedule: await make('attendance-schedules', {
+      mode: 'quick',
+      start_date: day(86_400_000),
+      end_date: day(14 * 86_400_000),
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      time_of_day: '08:10',
+    }),
     aid: await make('activities', question),
     exam: await make('activities', { items: question.items.map((i) => ({ ...i, points: 10 })), kind: 'exam', title: 'Midterm' }),
     hid: await make('assignments', { title: 'Essay', status: 'published' }),
@@ -564,10 +578,16 @@ describe('the role in each course', () => {
             ? c.hid
             : path.startsWith('/announcements')
               ? c.nid
-              : path.endsWith('/exam-stats')
-                ? c.exam
-                : c.aid;
-        return { method, path: path.replace('{id}', id), body: { ...question, title: 'T' } };
+              : path.startsWith('/attendance-schedules')
+                ? c.schedule
+                : path.startsWith('/attendance')
+                  ? c.sheet
+                  : /\/(exam-stats|windows|monitor)$/.test(path)
+                    ? c.exam
+                    : c.aid;
+        // A second id names a student's record or a class session.
+        const second = path.includes('/class-sessions/') ? c.session : c.student.id;
+        return { method, path: path.replace('{id}', id).replace('{id}', second), body: { ...question, title: 'T' } };
       });
 
   it('teacher scopes: owner and TA pass every route, a student of the course none (their open questions least of all)', async () => {
