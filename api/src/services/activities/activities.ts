@@ -54,7 +54,8 @@ import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
 import { makeupDue, myWindowRead, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
-import { firstApplied, nothing, writeCounted, writeTogether } from './statements';
+import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
+import { nothing } from '../../db/read';
 import { myPeerGroup, peerAsInput, peerCriteriaInsert, peerSettingsJson, replacePeer, type PeerConfig } from '../peer/peer';
 
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;

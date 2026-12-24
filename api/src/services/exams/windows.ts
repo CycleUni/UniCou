@@ -24,7 +24,7 @@ import { parseNotifyPrefs } from '../accounts/users';
 import { activeStudentCount } from '../roster/members';
 import { activityRowRead, isLive, loadActivity, type ActivityRow } from '../activities/activities';
 import { configOf } from '../activities/live';
-import { writeCounted, writeTogether } from '../activities/statements';
+import { writeCounted, writeTogether } from '../../lib/writeTogether';
 import { withStudentTitles } from '../activities/titles';
 
 export interface WindowRecord {

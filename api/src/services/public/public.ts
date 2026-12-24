@@ -24,7 +24,7 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { assertOpenToGuests } from '../seb/access';
 import { settingsStmt } from '../seb/settings';
-import { writeTogether } from '../activities/statements';
+import { writeTogether } from '../../lib/writeTogether';
 
 /** No 0/O, 1/I/L: read aloud and typed from a projector. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

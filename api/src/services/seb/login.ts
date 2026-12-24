@@ -26,7 +26,7 @@ import { assertUsable, type SessionResult } from '../accounts/auth';
 import { issueSession, type ClientKind } from '../accounts/sessions';
 import { findUserById } from '../accounts/users';
 import { activityCourseId, loadCourseAccess } from '../courses/membership';
-import { writeTogether } from '../activities/statements';
+import { writeTogether } from '../../lib/writeTogether';
 import { loadSettings, type SebSettings } from './settings';
 import { examSessionScope } from './examSession';
 

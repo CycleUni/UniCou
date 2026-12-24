@@ -19,7 +19,7 @@ import {
   writtenRows,
   type Statement,
 } from '../../db';
-import { read, readTogether, runRead, type Read } from '../../db/read';
+import { nothing, read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
@@ -174,9 +174,6 @@ export async function listMembers(
     student_no_conflicts: found.conflicts,
   };
 }
-
-/** A part of `readTogether` this request does not need. */
-const nothing = <T>(value: T): Read<T> => ({ statements: [], of: () => value });
 
 type MemberJson = ReturnType<typeof toMemberJson> & { duplicates: Duplicate[]; merge_refused: MergeRefusal | null };
 

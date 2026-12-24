@@ -34,7 +34,7 @@ import {
   type ActivityRow,
   type FullActivity,
 } from './activities';
-import { nothing } from './statements';
+import { nothing } from '../../db/read';
 import { openActivity, usableAnswerFiles } from './live';
 import { jsonField } from '../../lib/sql';
 

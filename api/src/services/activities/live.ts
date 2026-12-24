@@ -67,7 +67,8 @@ import {
   type ActivityRow,
   type FullActivity,
 } from './activities';
-import { nothing, writeTogether } from './statements';
+import { writeTogether } from '../../lib/writeTogether';
+import { nothing } from '../../db/read';
 
 function taipeiDate(ms: number): string {
   return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);

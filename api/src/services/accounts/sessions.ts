@@ -12,7 +12,7 @@
  *    again when it ends (seb/examSession.ts) and caps the access token there (the refresh token at EXAM_SESSION_MAX).
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, refreshTokens, users, type Database, runBatch, writtenRows } from '../../db';
+import { createDb, refreshTokens, users, type Database, type Statement, runBatch, writtenRows } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -22,7 +22,7 @@ import { log } from '../../lib/log';
 import { captureError } from '../../lib/sentry';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
-import { writeTogether, type Write } from '../../lib/writeTogether';
+import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
@@ -149,7 +149,7 @@ export async function issueSession(
     /** An exam-only session (Safe Exam Browser sign-in): good for that exam alone, until its end. */
     exam?: ExamScope;
     /** What is written with the new session, in its statement (writeTogether): the audit row, the second factor. */
-    also?: (db: Database, session: { userId: string; familyId: string }) => readonly Write[];
+    also?: (db: Database, session: { userId: string; familyId: string }) => readonly Statement[];
   } = {},
 ): Promise<IssuedSession> {
   const iat = nowSeconds();

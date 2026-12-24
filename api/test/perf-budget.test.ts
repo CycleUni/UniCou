@@ -115,10 +115,10 @@ describe('statements per request', () => {
       // Sign-in with the course role, the list, everything its rows need.
       ['GET assignments (staff)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: lc.staffHeaders }), 3],
       ['GET assignments (student)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: mine }), 3],
-      // The student's own window is read once.
-      ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 3],
-      ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 3],
-      ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 6],
+      // The activity and the student's own window come in one read.
+      ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 2],
+      ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 2],
+      ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 2],
       ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 2],
     ];
     for (const [name, send, budget] of runs) {
