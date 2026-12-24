@@ -100,6 +100,9 @@ export async function flow(
   }
 }
 
+/** In front of the `state`: how the shared address knows the answer is for us (api/src/lib/signInCallback.ts). Not part of the library's. */
+const STATE_PREFIX = 'mcp.';
+
 /** Off to CycleUni. */
 async function toCycleUni(
   env: Env,
@@ -114,8 +117,8 @@ async function toCycleUni(
   const upstream = await helpers.beginUpstream(authRequest, { data, headers });
   const to = new URL(env.ACCOUNT_AUTHORIZE_URL);
   to.searchParams.set('client_id', env.UNIAUTH_CLIENT_ID);
-  to.searchParams.set('redirect_uri', `${env.RESOURCE_URL}/callback`);
-  to.searchParams.set('state', upstream.state);
+  to.searchParams.set('redirect_uri', env.SIGN_IN_CALLBACK_URL);
+  to.searchParams.set('state', STATE_PREFIX + upstream.state);
   to.searchParams.set('code_challenge', challenge);
   to.searchParams.set('code_challenge_method', 'S256');
   if (next.step === 'confirm') {
@@ -146,19 +149,22 @@ export async function startSignIn(request: Request, env: Env, helpers: OAuthHelp
   return toCycleUni(env, helpers, authRequest, { step: 'identify' });
 }
 
-/** GET /mcp/callback: back from CycleUni, to the consent page or, when that is behind us, to the AI app. */
+/** GET /mcp/callback: back from CycleUni (by way of the shared address), to the consent page or, when that is behind us, to the AI app. */
 export async function finishSignIn(request: Request, env: Env, helpers: OAuthHelpers): Promise<Response> {
   const locale = localeOf(request);
-  const { request: authRequest, data, headers } = await helpers.finishUpstream<Upstream>(request);
+  const url = new URL(request.url);
+  const state = url.searchParams.get('state');
+  if (state?.startsWith(STATE_PREFIX)) url.searchParams.set('state', state.slice(STATE_PREFIX.length));
+  const { request: authRequest, data, headers } = await helpers.finishUpstream<Upstream>(new Request(url, request));
   const back = authorizationErrorRedirect(authRequest, 'access_denied');
-  const params = new URL(request.url).searchParams;
+  const params = url.searchParams;
   const code = params.get('code');
   if (params.has('error') || !code) return redirect(back, headers);
 
   // Before the code is spent: this may fetch the client's metadata document, and fail.
   const about = await helpers.describeConsent(authRequest);
   const clientName = plainName(about.clientName);
-  const signedIn = await ask(env.API.signIn({ code, codeVerifier: data.verifier, redirectUri: `${env.RESOURCE_URL}/callback` }));
+  const signedIn = await ask(env.API.signIn({ code, codeVerifier: data.verifier, redirectUri: env.SIGN_IN_CALLBACK_URL }));
   if (!signedIn.ok) return refused(locale, signedIn.code, back, headers);
   const { identity, userId, kinds, displayName } = signedIn.data;
 

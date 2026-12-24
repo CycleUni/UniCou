@@ -26,6 +26,7 @@ export default defineConfig({
           RESOURCE_URL: 'https://unicou.app/mcp',
           ACCOUNT_AUTHORIZE_URL: 'https://cycleuni.com/account/authorize',
           UNIAUTH_CLIENT_ID: 'unicou',
+          SIGN_IN_CALLBACK_URL: 'https://unicou.app/auth/callback',
           GUIDE_URL: 'https://unicou.app/about/guide/mcp',
           DCR_ENABLED: '0',
         },

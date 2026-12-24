@@ -9,7 +9,7 @@ import 'package:unicou_app/shared/account_center/account_center.dart';
 import '../../helpers/fake_api.dart';
 
 const _config = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
-const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/login');
+const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/auth/callback');
 
 void main() {
   late Completer<AccountCenterReturn?> answer;
@@ -27,7 +27,7 @@ void main() {
       exchanged++;
       expect(bodyOf(o), containsPair('code', 'the-code'));
       expect(bodyOf(o), containsPair('code_verifier', 'the-verifier'));
-      expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/login'));
+      expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/auth/callback'));
       return exchange();
     },
     'POST /auth/login': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),

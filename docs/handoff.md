@@ -1,6 +1,6 @@
 # 交接：目前進度與未完成項目
 
-> 最後更新：2026-12-23。接手的人（或代理）先讀這份，再看下面列的文件。
+> 最後更新：2026-12-24。接手的人（或代理）先讀這份，再看下面列的文件。
 
 ## 現況
 
@@ -77,17 +77,17 @@
 - 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
 - 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
 
-## MCP server（2026-12-23，尚未部署）
+## MCP server（2026-12-24 合併）
 
 讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。程式在 `mcp-server/`，由 Worker `unicou` 載入並一起部署，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About PR #9，等 MCP 上線後再合併。
 
-- `main` 上（PR #79）還是獨立 Worker `unicou-mcp` 的版本，**不要部署它**。分支 `feat/mcp-one-address` 改由 `unicou` 直接提供，全部在 `unicou.app/mcp` 底下，沒有子網域。**合併這個分支就會讓 MCP 上線**：合併前先在 UniAuth 加 redirect URI，否則沒有人能完成登入。
+- PR 81 已於 2026-12-24 合併：由 `unicou` 直接提供，全部在 `unicou.app/mcp` 底下，沒有另外的 Worker 或子網域。
+- 登入後回來的網址改成全站共用的 `/auth/callback`（分支 `feat/shared-sign-in-callback`，SDD §22.39）。**UniAuth 的分支 `feat/unicou-shared-callback` 要先合併並部署**，否則網頁版、後台與 MCP 都無法用 CycleUni 登入。之後要做：舊版網頁不再使用時，從 UniAuth 的 `CLIENT_REDIRECT_URIS` 移除 `/login`、`/admin/login/`、`/mcp/callback`。
 
 尚未完成或未驗證：
 
 - 正式環境的 `unicou.app/mcp`：本機測過，部署後照 runbook §12 第 3 步再確認
 - 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
-- UniAuth client `unicou` 還沒加 `https://unicou.app/mcp/callback`
 - Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
 - 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
 - 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
@@ -186,7 +186,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 
 1. 先部署 UniAuth，再套 UniCou 的 D1 migrations，再部署 Worker 與 App（一起更新）。
 2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
-3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/admin/login/`、`https://<站台>/api/v1/auth/sso/callback`。
+3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/auth/callback`（App、後台、MCP 共用）、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
 5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。設成 `"1"` 後後台不接受只用密碼的登入，通行密鑰、Google、Apple、學校帳號都可以（目前是 `"0"`，密碼仍可登入）。
 

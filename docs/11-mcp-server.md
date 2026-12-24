@@ -11,7 +11,7 @@
 | 網址 | 每個人都用 `https://unicou.app/mcp`，沒有其他子網域 | 只要記一個網址，也沒有另外的網域要設定。`/mcp`、`/mcp/*` 和兩份 `/.well-known` 文件由 MCP server 回答（`api/src/mcp/site.ts`）；其他路徑仍是 App |
 | 登入與同意頁 | `https://unicou.app/mcp/authorize`、`/mcp/callback`；OAuth issuer 是 `https://unicou.app` | issuer 不帶路徑，discovery 就在每個 client 都會找的 `/.well-known/oauth-authorization-server`。和 App 同源的影響見 §2.3 |
 | 怎麼分角色 | 先登入，系統依帳號列出可以給的權限；在每門課裡再依當下的課程身分判斷 | 使用者不必知道自己該選哪個端點；A 課助教、B 課學生用同一個連線。安全性不靠端點：每次呼叫都逐課檢查（§3） |
-| 登入 | 沿用 CycleUni 帳號（UniAuth `/account/authorize`，client `unicou`，PKCE） | 不新增帳號系統；UniAuth 只需要多登記一個 redirect URI |
+| 登入 | 沿用 CycleUni 帳號（UniAuth `/account/authorize`，client `unicou`，PKCE） | 不新增帳號系統；登入後回到全站共用的 `/auth/callback`（SDD §22.39），再轉到 `/mcp/callback` |
 | 怎麼讀資料 | `api/src/mcp/gateway.ts` 的 `mcpGateway()` → 既有 HTTP 路由 | 權限、驗證、限流、稽核都在既有路由，不重寫一份 |
 | 協定 | MCP 2026-07-28、無狀態 Streamable HTTP（`@modelcontextprotocol/server`） | 不需要 Durable Object |
 | OAuth | `@cloudflare/workers-oauth-provider` 1.x：`OAuthAuthorizationServer` ＋ 一個 `OAuthResourceServer` | 規格要求的 PKCE、RFC 8414／8707／9207／9728、CIMD 都有 |
@@ -32,7 +32,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 ### 2.1 授權流程
 
 1. AI 工具連 `https://unicou.app/mcp` → 401，`WWW-Authenticate` 指向 `https://unicou.app/.well-known/oauth-protected-resource/mcp`，裡面寫授權伺服器是 `https://unicou.app`。不公布預設 scope：該要什麼因人而異，由同意頁決定。
-2. `/mcp/authorize` 檢查請求後導到 CycleUni 登入（PKCE），回到 `/mcp/callback`。
+2. `/mcp/authorize` 檢查請求後導到 CycleUni 登入（PKCE，`state` 以 `mcp.` 開頭），經共用的 `/auth/callback` 回到 `/mcp/callback`。
 3. gateway 的 `signIn()` 換 code、檢查帳號，回傳這個人的身分種類（`kinds`）與簽章的 `identity`（15 分鐘，JWT 類型 `mcp_identity`）。此時什麼都還沒開通。
 4. 同意頁：帳號、工具名稱、網域、導回位置，以及**只屬於這個人的身分**的權限。學生、教師的第一項是必要的；管理權限與發布公告一律不預先勾選；其餘只勾工具要求的。
 5. 沒有勾管理權限：`open()` 用當下的資料再檢查一次帳號與身分，回傳**簽章的 ticket**；ticket 放進 OAuth props（以 token 加密）。
@@ -167,6 +167,6 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 ## 7. 部署
 
-1. UniAuth 管理後台：client `unicou` 的 redirect URI 加上 `https://unicou.app/mcp/callback`。沒有這一步，登入會停在 CycleUni 的錯誤頁；App 不受影響。
+1. UniAuth 的 `CLIENT_REDIRECT_URIS`（`api/wrangler.jsonc`）有 `https://unicou.app/auth/callback`。沒有這一步，登入會停在 CycleUni 的錯誤頁；App 與管理後台用同一個網址，也會一樣。
 2. 部署 `unicou`（合併到 `main` 就會）。Durable Object `OAuthStore` 會一起建立，不必設定網域。
 3. 照 `docs/runbook-launch.md` §12 驗證。

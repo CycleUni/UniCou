@@ -186,7 +186,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
 - [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行密鑰時 `amr` 含 `passkey`）
-- [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
+- [ ] UniAuth 管理 API 為 client `unicou` 登記 redirect URI（`api/wrangler.jsonc` 的 `CLIENT_REDIRECT_URIS`）：`https://<UniCou 站台>/auth/callback`（精確比對；App、管理後台與 MCP 共用，SDD §22.39）。**要先部署 UniAuth 再部署 UniCou**，否則網頁版、後台與 MCP 都無法用 CycleUni 登入
 - [ ] UniCou 的 migration 已套用（`npm run deploy` 會做；欄位與資料表都在 `0001_init.sql` 之後的基準內）；queue `uniauth-events-unicou` 與 DLQ 已建立
 - [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
 - [ ] 學校帳號登入（SDD §22.42.6）：UniAuth 版本含 `listSsoSchools` 與 authorize 的 `school=`；各校 SSO 設定建在 UniAuth（欄位對應含 `affiliation` 才能自動核准教師）；請校方把回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`；`unicou` 的 `redirect_uris` 加上 `https://<UniCou 站台>/api/v1/auth/sso/callback`
@@ -227,7 +227,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 設計見 `docs/11-mcp-server.md`。前置條件：`AUTH_BACKEND="uniauth"`、`unicou.app` 在同一個 Cloudflare 帳號。
 
-1. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://unicou.app/mcp/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）。先做這一步；沒做時沒有人能完成連接，App 不受影響
+1. UniAuth 的 `CLIENT_REDIRECT_URIS` 有 `https://unicou.app/auth/callback`（全站共用，§10）
 2. 部署 `unicou`（push `main` 就會；`MCP_ENABLED` 為 `"1"`）。Durable Object `OAuthStore` 會一起建立。沒有另外的 Worker 或網域要設定
 3. 驗證：
    - `curl -s https://unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`

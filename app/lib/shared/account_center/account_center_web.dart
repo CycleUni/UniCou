@@ -15,10 +15,12 @@ import 'account_center.dart';
 const _key = 'uc-pkce';
 
 /// Web: a full-page trip through CycleUni's own sign-in (where the passkey lives): authorization code + PKCE, back
-/// to `/login?code&state`. `https://<this origin>/login` is a registered redirect URI there.
+/// to `/login?code&state` by way of `/auth/callback`, the one address of UniCou registered there. The Worker passes the answer on to
+/// the part whose name is in front of the `state` (api/src/lib/signInCallback.ts): `app.` is this one.
 bool get accountCenterRedirectSupported => true;
 
-String get _redirectUri => '${web.window.location.origin}/login';
+String get _redirectUri => '${web.window.location.origin}/auth/callback';
+const _statePrefix = 'app.';
 
 String _random(int bytes) {
   final rnd = Random.secure();
@@ -30,7 +32,7 @@ String _challengeFor(String verifier) => base64Url.encode(sha256.convert(ascii.e
 Future<void> goToAccountCenter(String center, {String? method}) async {
   if (Env.demo) return; // the demo leaves its own folder for nothing
   final verifier = _random(32);
-  final state = _random(32);
+  final state = '$_statePrefix${_random(32)}';
   web.window.sessionStorage.setItem(_key, jsonEncode({'verifier': verifier, 'state': state}));
   web.window.location.assign(_authorizeUrl(center, verifier: verifier, state: state, method: method));
 }
@@ -55,7 +57,7 @@ String _authorizeUrl(String center, {required String verifier, required String s
 }
 
 /// Marks the `state` of a sign-in that runs in a window of its own (see [relayAccountCenterReturn]).
-const _windowState = 'window.';
+const _windowState = '${_statePrefix}window.';
 const _channel = 'unicou-account-center';
 
 /// CycleUni's page in its own window, back to `/login` there; that page hands the code over ([relayAccountCenterReturn]).

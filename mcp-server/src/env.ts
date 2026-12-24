@@ -18,9 +18,11 @@ export interface McpEnv {
   PUBLIC_ORIGIN: string;
   /** The one address people give their AI app, and the only OAuth resource: tokens are bound to exactly this. The pages are below it. */
   RESOURCE_URL: string;
-  /** Where people sign in (UniAuth). The client's redirect URIs must include <RESOURCE_URL>/callback. */
+  /** Where people sign in (UniAuth). The client's redirect URIs must include SIGN_IN_CALLBACK_URL. */
   ACCOUNT_AUTHORIZE_URL: string;
   UNIAUTH_CLIENT_ID: string;
+  /** Where it sends them back to: shared by all of UniCou, passed on to <RESOURCE_URL>/callback when the state starts with `mcp.`. */
+  SIGN_IN_CALLBACK_URL: string;
   /** Where a browser that opens RESOURCE_URL goes. */
   GUIDE_URL: string;
   /** "1" opens dynamic client registration: anonymous writes to the store, deprecated in MCP 2026-07-28 (docs/11 §6). */
