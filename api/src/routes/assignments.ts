@@ -22,6 +22,7 @@ import {
   restoreAssignment,
   MAX_SUBMISSION_FILES,
   mySubmissionRead,
+  readSubmissionGrade,
   submissionsPage,
   submissionsRead,
   submitAssignment,
@@ -173,6 +174,11 @@ export const assignmentRoutes = new Hono<AppEnv>()
       return c.json(submissionsPage(signedInSubmissions.of(c), c.req.valid('query').limit));
     },
   )
+  .get('/:hid/submissions/:uid/grade', requireAuth(), validate('param', submissionParam), byAssignment(STAFF), async (c) => {
+    const { hid, uid } = c.req.valid('param');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readSubmissionGrade(c.env, hid, uid));
+  })
   .put(
     '/:hid/submissions/:uid/grade',
     signedInGrade.guard,

@@ -169,14 +169,18 @@ export const CONTENT_CALLS: readonly McpCall[] = [
   write('POST', '/courses/{id}/question-picks', null),
 
   // ── assignments ──
-  write(
-    'PATCH',
-    '/assignments/{id}',
-    {
+  {
+    scopes: ['teacher:content', 'teacher:grades'],
+    method: 'PATCH',
+    path: '/assignments/{id}',
+    write: {
       target: 'assignment',
       action: 'edit',
       // `status` as listed turns into closed by itself when the assignment is due.
-      fields: (sent) => [...sentOf('title', 'body', 'due_at', 'max_score')(sent), ...('status' in sent ? ['stored_status'] : [])],
+      fields: (sent) => [
+        ...sentOf('title', 'body', 'due_at', 'max_score', 'scores_released')(sent),
+        ...('status' in sent ? ['stored_status'] : []),
+      ],
       read: assignmentRead,
       title: (_f, c) => answerTitle(c),
       undo({ ids, before }) {
@@ -186,9 +190,15 @@ export const CONTENT_CALLS: readonly McpCall[] = [
         return { method: 'PATCH', path: `/assignments/${ids[0]}`, body };
       },
     },
-    // Showing scores is about grades, and files are not handled here.
-    (body) => ('scores_released' in body || 'attachment_ids' in body ? null : body),
-  ),
+    // Showing scores is about grades, the rest is content; files are not handled here.
+    body(body, granted = []) {
+      if ('attachment_ids' in body) return null;
+      const needs = Object.keys(body)
+        .filter((k) => k !== 'rev')
+        .map((k) => (k === 'scores_released' ? 'teacher:grades' : 'teacher:content'));
+      return needs.every((scope) => granted.includes(scope)) ? body : null;
+    },
+  },
   write('DELETE', '/assignments/{id}', {
     target: 'assignment',
     action: 'delete',

@@ -36,8 +36,10 @@ const DOC: Record<McpScope, string> = {
     'GET /courses/terms, GET /courses/{id}/question-sources, GET /courses/{id}/slides, GET /courses/{id}/calibration, GET /activities/{id}/learning, GET /activities/{id}/reasons, GET /activities/{id}/transfer/suggestions, GET /assignments/{id}/feedback-first, POST /courses/{id}/activities, PUT /activities/{id}, POST /activities/{id}/duplicate, DELETE /activities/{id}, POST /activities/{id}/restore, PUT /activities/{id}/schedule, DELETE /activities/{id}/schedule, PUT /activities/{id}/misconceptions, PUT /activities/{id}/learning, PUT /activities/{id}/reasons, POST /courses/{id}/copy-activities, POST /courses/{id}/question-picks, PATCH /assignments/{id}, DELETE /assignments/{id}, POST /assignments/{id}/restore, PUT /assignments/{id}/feedback-first, DELETE /assignments/{id}/feedback-first, POST /courses/{id}/folders, PATCH /folders/{id}, DELETE /folders/{id}, POST /folders/{id}/restore, POST /courses, POST /courses/{id}/copy, PATCH /courses/{id}, PUT /courses/{id}/meetings, PUT /courses/{id}/periods, DELETE /courses/{id}/periods, POST /courses/{id}/archive, POST /courses/{id}/unarchive',
   'teacher:live':
     'GET /courses/{id}, GET /courses/{id}/live, GET /activities/{id}, GET /activities/{id}/windows, GET /activities/{id}/monitor, GET /courses/{id}/attendance, GET /attendance/{id}, GET /attendance/{id}/records, GET /attendance/{id}/records/{id}, GET /courses/{id}/attendance-schedules, GET /attendance-schedules/{id}, GET /courses/{id}/class-sessions, GET /courses/{id}/class-sessions/{id}/report, POST /activities/{id}/open, POST /activities/{id}/close, POST /activities/{id}/reset, PATCH /activities/{id}/live, POST /activities/{id}/rounds, POST /activities/{id}/transfer/push, POST /courses/{id}/quick, POST /activities/{id}/keep-images, PUT /activities/{id}/windows/{id}, DELETE /activities/{id}/windows/{id}, POST /activities/{id}/windows:bulk, POST /courses/{id}/attendance, PATCH /attendance/{id}, DELETE /attendance/{id}, POST /attendance/{id}/open, POST /attendance/{id}/close, PATCH /attendance/{id}/records/{id}, POST /courses/{id}/attendance-schedules, PATCH /attendance-schedules/{id}, DELETE /attendance-schedules/{id}, POST /courses/{id}/class-sessions/current/end, POST /courses/{id}/draws, PUT /courses/{id}/live-feedback, POST /courses/{id}/live-feedback/reset, POST /courses/{id}/live-feedback/pulse, POST /courses/{id}/live-feedback/pulse/end, PUT /courses/{id}/live-qa, POST /courses/{id}/live-qa/clear, PATCH /courses/{id}/live-qa/questions/{id}',
-  'teacher:grades': '',
-  'teacher:roster': '',
+  'teacher:grades':
+    'GET /activities/{id}, GET /activities/{id}/responses, GET /activities/{id}/corrections, GET /courses/{id}/assignments, GET /assignments/{id}/submissions, GET /courses/{id}/grade-scheme, GET /courses/{id}/alert-settings, GET /courses/{id}/alerts, GET /courses/{id}/early-warning, PATCH /responses/{id}/grade, PUT /assignments/{id}/submissions/{id}/grade, PATCH /assignments/{id}, POST /activities/{id}/items/{id}/corrections:preview, POST /activities/{id}/items/{id}/corrections, PUT /courses/{id}/grade-scheme, PUT /courses/{id}/alert-settings, PATCH /courses/{id}/alerts/{id}, POST /courses/{id}/alerts/{id}/care, PUT /courses/{id}/early-warning/{id}',
+  'teacher:roster':
+    'GET /courses/{id}, GET /courses/{id}/members, GET /courses/{id}/staff, GET /courses/{id}/roster-freeze, GET /courses/{id}/roster-diffs, GET /courses/{id}/groups, POST /courses/{id}/members, DELETE /courses/{id}/members/{id}, POST /courses/{id}/members/{id}/restore, PATCH /courses/{id}/members/{id}, PATCH /courses/{id}/members/{id}/student-no, POST /courses/{id}/members/reorder, POST /courses/{id}/invites/renew, POST /courses/{id}/tas, DELETE /courses/{id}/tas/{id}, POST /courses/{id}/teachers, DELETE /courses/{id}/teachers/{id}, POST /courses/{id}/join-code, DELETE /courses/{id}/join-code, POST /courses/{id}/roster-freeze, DELETE /courses/{id}/roster-freeze, POST /courses/{id}/groups, POST /courses/{id}/groups/auto, DELETE /courses/{id}/groups, PATCH /groups/{id}, DELETE /groups/{id}, PUT /groups/{id}/members',
   'teacher:messages':
     'GET /courses/{id}/discussions, GET /discussions/{id}, GET /courses/{id}/messages, GET /courses/{id}/messages/{id}, GET /announcements/{id}, PATCH /announcements/{id}, DELETE /announcements/{id}, POST /announcements/{id}/restore, POST /courses/{id}/discussions, PATCH /discussions/{id}, DELETE /discussions/{id}, POST /discussions/{id}/restore, POST /discussions/{id}/replies, DELETE /discussions/{id}/replies/{id}, POST /discussions/{id}/replies/{id}/restore, POST /courses/{id}/messages/{id}, PUT /courses/{id}/messages/open',
   'teacher:announce': 'POST /courses/{id}/announcements',
@@ -97,18 +99,10 @@ describe('the allowlist', () => {
      PUT /activities/{id}/peer/reviews
      POST /activities/{id}/peer/reviews
      PUT /assignments/{id}/my-submission
-     PUT /assignments/{id}/submissions/{id}/grade
      PATCH /activities/{id}/public
      POST /activities/{id}/grades:bulk
-     PATCH /responses/{id}/grade
      DELETE /courses/{id}
-     POST /courses/{id}/join-code
-     POST /courses/{id}/members
-     PATCH /courses/{id}/members/{id}
-     DELETE /courses/{id}/members/{id}
      POST /courses/{id}/roster-imports
-     PUT /courses/{id}/grade-scheme
-     PUT /courses/{id}/early-warning/{id}
      POST /courses/{id}/early-warning/handoff
      POST /courses/{id}/live/ticket
      POST /me/live/ticket
@@ -226,8 +220,13 @@ describe('what may be written', () => {
   });
   it('an edit of an assignment touches neither its files nor who sees the scores', () => {
     const body = mcpCallFor(['teacher:content'], 'PATCH', `/assignments/${ID}`)?.call.body;
-    expect(body?.({ rev: 1, title: 'a' })).toEqual({ rev: 1, title: 'a' });
-    expect(body?.({ rev: 1, scores_released: true })).toBeNull();
-    expect(body?.({ rev: 1, attachment_ids: [] })).toBeNull();
+    const content = ['teacher:content'] as const;
+    const grades = ['teacher:grades'] as const;
+    expect(body?.({ rev: 1, title: 'a' }, content)).toEqual({ rev: 1, title: 'a' });
+    expect(body?.({ rev: 1, scores_released: true }, content)).toBeNull();
+    // Showing the scores belongs to grades, and nothing else does.
+    expect(body?.({ rev: 1, scores_released: true }, grades)).toEqual({ rev: 1, scores_released: true });
+    expect(body?.({ rev: 1, scores_released: true, title: 'a' }, grades)).toBeNull();
+    expect(body?.({ rev: 1, attachment_ids: [] }, [...content, ...grades])).toBeNull();
   });
 });

@@ -116,16 +116,17 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'teacher:live': {
     label: { 'zh-TW': '上課與點名', en: 'Running a class and attendance' },
     detail: {
-      'zh-TW': '開放和關閉題目與考試、點名、修改出席紀錄。學生立即看得到。',
-      en: 'Open and close questions and exams, take attendance and change attendance records. Students see it at once.',
+      'zh-TW': '開放和關閉題目與考試、個別考試時間、點名與排程、修改出席紀錄、抽籤、課堂回饋與提問牆。學生立即看得到。',
+      en: 'Open and close questions and exams, set individual exam times, take and schedule attendance, change attendance records, draw students, and run class feedback and the Q&A wall. Students see it at once.',
     },
     students: true,
   },
   'teacher:grades': {
     label: { 'zh-TW': '修改成績', en: 'Change grades' },
     detail: {
-      'zh-TW': '評分、更正答案、修改成績計算與預警。每次修改都會標示在 App 裡，30 天內可以還原。',
-      en: 'Grade, correct answers, and change how grades are computed and early warnings. Every change is marked in the app and can be taken back for 30 days.',
+      'zh-TW':
+        '評分、公布作業成績、更正答案、修改成績計算與預警，並讀取作答與繳交。每次修改都會標示在 App 裡；大多可在 30 天內還原，更正答案與關懷訊息不行。',
+      en: 'Grade, release assignment scores, correct answer keys, change how grades are computed and early warnings, and read answers and submissions. Every change is marked in the app. Most can be taken back for 30 days; corrected answer keys and care messages cannot.',
     },
     students: true,
   },

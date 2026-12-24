@@ -210,7 +210,7 @@ export const teacherTools: Tool[] = [
   defineTool('teacher:students', 'get_grades', {
     title: ['成績總表', 'Grades'],
     description:
-      'Get the grade table of a course: the weighting scheme, the assignments, and per student the score of each component (0 to 1), each assignment and the total (0 to 100). Read only: grades are changed in UniCou.',
+      'Get the grade table of a course: the weighting scheme, the assignments, and per student the score of each component (0 to 1), each assignment and the total (0 to 100).',
     input: z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
@@ -235,7 +235,7 @@ export const teacherTools: Tool[] = [
         ...pick(r, 'total_items', 'answered', 'correct', 'answer_rate', 'correct_rate'),
       })),
   }),
-  defineTool('teacher:students', 'list_activity_responses', {
+  defineTool(['teacher:students', 'teacher:grades'], 'list_activity_responses', {
     title: ['學生作答', 'Responses'],
     description:
       'List what students answered in an activity: chosen option ids or written text, whether it was correct, and the score. Names are left out when the activity is anonymous. Get the option texts with get_activity.',
@@ -252,10 +252,9 @@ export const teacherTools: Tool[] = [
       );
     },
   }),
-  defineTool('teacher:students', 'list_submissions', {
+  defineTool(['teacher:students', 'teacher:grades'], 'list_submissions', {
     title: ['作業繳交', 'Submissions'],
-    description:
-      'List who handed in an assignment and when, with score and feedback. File names only: the files are opened and graded in UniCou.',
+    description: 'List who handed in an assignment and when, with score and feedback. File names only: the files are opened in UniCou.',
     input: z.object({ assignment_id: uuid('Assignment id, from list_assignments.'), ...paging }),
     untrusted: true,
     run: async ({ assignment_id, ...page }, api) =>
@@ -264,10 +263,10 @@ export const teacherTools: Tool[] = [
         ...pick(s, 'auditing', 'submitted', 'file_name', 'submitted_at', 'score', 'feedback', 'graded_at'),
       })),
   }),
-  defineTool('teacher:students', 'get_early_warning', {
+  defineTool(['teacher:students', 'teacher:grades'], 'get_early_warning', {
     title: ['學習預警', 'Early warning'],
     description:
-      'Get the students UniCou suggests for an early warning, with the rule each one met and what the teacher decided. A suggestion, not a verdict: the teacher decides in UniCou.',
+      'Get the students UniCou suggests for an early warning, with the rule each one met and what the teacher decided. A suggestion, not a verdict: the teacher decides.',
     input: z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {

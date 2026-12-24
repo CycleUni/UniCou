@@ -33,6 +33,8 @@ export interface ChangeCheck {
 export interface Change {
   /** The UUIDs of the path, in order. */
   ids: readonly string[];
+  /** The course the path names or leads to, unless the rule gives it with `course`. */
+  course: string | null;
   /** The recorded fields before (null: it was not there) and after (null: it is gone). */
   before: Row | null;
   after: Row | null;

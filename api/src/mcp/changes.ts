@@ -132,7 +132,7 @@ async function record(
         : only(write.action === 'create' ? { ...c.sent, ...c.answer } : c.sent, fields);
   // Nothing is different: nothing to tell.
   if (write.action === 'edit' && c.before !== null && same(c.before, after)) return;
-  const change: Change = { ...c, after, read: async (path) => (await readApi(by, path)) ?? {} };
+  const change: Change = { ...c, course, after, read: async (path) => (await readApi(by, path)) ?? {} };
   const undo = (await write.undo?.(change)) ?? null;
   const shown = after ?? c.before ?? {};
   const title = (await write.title?.(shown, change)) ?? (typeof shown.title === 'string' ? shown.title : '');

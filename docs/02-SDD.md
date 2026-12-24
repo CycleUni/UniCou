@@ -1069,6 +1069,9 @@ erDiagram
 | POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
+| GET | `/courses/{cid}/members/{uid}` | S（只有在課的成員，否則 404；不含 email） | R | — | docs/11 §8 |
+| GET | `/courses/{cid}/members/order` | S（全班座位順序） | R | — | docs/11 §8 |
+| POST | `/courses/{cid}/members/{uid}/restore` | S（助教與共同教師只有 O 能復原；body：`group_id`，選填） | 60/min | 已在課回 200 | 移除後 30 天內加回，角色、學號、旁聽與座位（沒被用掉的話）照舊；名單凍結、人數上限與帳號資格照樣檢查（docs/11 §8） |
 | POST | `/courses/{cid}/leave` | 學生本人 | 60/min | 已退出後回 404 | 學生自行退出課程（22.12） |
 | POST | `/courses/{cid}/members/reorder` | S | 30/min | — | T-ROS-07 |
 | GET | `/courses/{cid}/groups` | S / M（M 只見自己組） | R | — | T-ROS-08、S-ROS-01 |
@@ -1077,6 +1080,7 @@ erDiagram
 | PUT | `/groups/{gid}/members` | S（整組覆寫） | 60/min | 天然冪等 | T-ROS-08 |
 | POST | `/courses/{cid}/groups/auto` | S | 10/min | — | T-ROS-09 |
 | DELETE | `/courses/{cid}/groups` | S（解散全部） | 10/min | — | T-ROS-08 |
+| GET / PUT | `/courses/{cid}/groups/layout` | S（全部分組與組員；PUT 整份覆寫，30 天內刪除的組可以復原，沒列出的組刪除） | GET：R；PUT：10/min | 天然冪等 | docs/11 §8 |
 | GET | `/courses/{cid}/tas` | O | R | — | T-AUTH-02 |
 | POST | `/courses/{cid}/tas` | O | 10/min | 已是 TA 回 200 | T-AUTH-02 |
 | DELETE | `/courses/{cid}/tas/{uid}` | O | 10/min | — | T-AUTH-02 |
@@ -1108,6 +1112,7 @@ erDiagram
 | GET | `/activities/{aid}/my-response` | M（依 10.6 路由：結算完成前問 DO） | R | — | S-LIVE-04、S-LIVE-05、S-LIVE-09、S-EXAM-02 |
 | GET | `/activities/{aid}/stats` | S（M 只在 revealed 後取得分布）；結算完成前問 DO，`closed` 後讀 D1＋Edge 快取 | R | — | T-LIVE-04、T-LIVE-05 |
 | GET | `/activities/{aid}/responses?item=&cursor=` | S（匿名題去識別）；路由同上 | R | — | T-LIVE-06、T-LIVE-10、T-LIVE-11 |
+| GET | `/responses/{rid}/grade` | S（誰的作答與分數，不含作答內容） | R | — | docs/11 §8 |
 | PATCH | `/responses/{rid}/grade` | S（score ≤ points；需 `rev`；只在 `closed`，否則 409 `live.errSettling`） | 120/min | 樂觀鎖 | T-EXAM-05 |
 | POST | `/activities/{aid}/grades:bulk` | S（一題全班；只在 `closed`） | 30/min | — | T-EXAM-05 |
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
@@ -1197,6 +1202,7 @@ erDiagram
 | POST | `/assignments/{hid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；不重發通知） | 30/min | — | T-HW-01 |
 | PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
 | GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
+| GET | `/assignments/{hid}/submissions/{uid}/grade` | S（一位學生的分數與評語，不含檔案） | R | — | docs/11 §8 |
 | PUT | `/assignments/{hid}/submissions/{uid}/grade` | S（body: score、feedback；22.26） | 120/min | 天然冪等（PUT 覆蓋） | T-HW-03 |
 
 #### 平台管理（admin）

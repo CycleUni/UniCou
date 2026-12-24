@@ -324,7 +324,11 @@ export const ROUTES: Row[] = [
   // roster
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/members/order', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  // The student is a member: they stay one (putting someone back: test/mcp/roster.test.ts).
+  { method: 'POST', path: '/api/v1/courses/:cid/members/:uid/restore', expect: staff, uid: 'targetStudent' },
   { method: 'POST', path: '/api/v1/courses/:cid/invites/renew', expect: staff },
   // The fixture student has signed in, so staff get 409 (renewal itself: test/routes/invites.test.ts).
   {
@@ -357,6 +361,13 @@ export const ROUTES: Row[] = [
   },
   { method: 'GET', path: '/api/v1/courses/:cid/groups', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/groups', expect: staff, body: () => ({ name: `g-${uuidv7().slice(-8)}` }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/groups/layout', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/groups/layout',
+    expect: staff,
+    body: (f) => ({ groups: [{ id: f.ids.gid, user_ids: [f.users.cstudent.id] }] }),
+  },
   { method: 'POST', path: '/api/v1/courses/:cid/groups/auto', expect: staff, body: () => ({ group_count: 1 }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/groups', expect: staff },
   { method: 'PATCH', path: '/api/v1/groups/:gid', expect: staff, body: () => ({ name: `r-${uuidv7().slice(-8)}` }) },
@@ -701,6 +712,7 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 409, owner: 409 },
     body: (f) => ({ user_ids: [f.ids.targetStudent], extra_sec: 60, reason: 'accommodation' }),
   },
+  { method: 'GET', path: '/api/v1/responses/:rid/grade', expect: staff },
   {
     method: 'PATCH',
     path: '/api/v1/responses/:rid/grade',
@@ -823,6 +835,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/assignments/:hid/keep-files', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/keep-images', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
+  { method: 'GET', path: '/api/v1/assignments/:hid/submissions/:uid/grade', expect: staff, uid: 'cstudent' },
   {
     method: 'PUT',
     path: '/api/v1/assignments/:hid/submissions/:uid/grade',
