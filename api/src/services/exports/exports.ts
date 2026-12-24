@@ -69,7 +69,7 @@ const exportCols = {
 
 const asExportRow = (r: { kind: string; format: string } & Omit<ExportRow, 'kind' | 'format'>): ExportRow => r as ExportRow;
 
-export const toExportJson = (r: ExportRow) => ({
+export const toExportJson = (r: Omit<ExportRow, 'course_id' | 'requested_by' | 'r2_key' | 'attempts'>) => ({
   id: r.id,
   kind: r.kind,
   format: r.format,
@@ -154,17 +154,13 @@ export async function requestExport(
   await env.UNICOU_EXPORT_QUEUE.send({ type: 'export', job_id: id, ...traceField() }, { contentType: 'json' });
   return toExportJson({
     id,
-    course_id: courseId,
-    requested_by: actorId,
     kind: input.kind,
     format: input.format,
     params_json: paramsJson,
     status: 'queued',
-    r2_key: null,
     file_name: null,
     row_count: null,
     error_code: null,
-    attempts: 0,
     created_at: t,
     finished_at: null,
     expires_at: null,

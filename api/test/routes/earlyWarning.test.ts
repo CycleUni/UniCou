@@ -149,6 +149,97 @@ const decide = (lc: LiveCourse, uid: string, body: unknown) =>
   call('PUT', `/courses/${lc.cid}/early-warning/${uid}`, { body, headers: lc.staffHeaders });
 const handoff = (lc: LiveCourse) => call('POST', `/courses/${lc.cid}/early-warning/handoff`, { headers: lc.staffHeaders });
 
+interface UnitSpec {
+  kind?: 'question' | 'exam';
+  /** One entry per question, in order; `draw`: its draw group. */
+  items: { draw?: string }[];
+  settings?: unknown;
+  /** Who was in the answering group when the unit closed; `sender` handed in for all of them. */
+  group?: { sender: number; members: number[] };
+  /** Student (or the group's sender) → questions answered; true = right, false = wrong, null = no key. */
+  answers: Record<number, Record<number, boolean | null>>;
+}
+
+/** A closed unit with several questions, draw groups or a group answer. */
+async function unit(lc: LiveCourse, title: string, spec: UnitSpec) {
+  const aid = crypto.randomUUID();
+  const at = tick();
+  const gid = spec.group === undefined ? null : crypto.randomUUID();
+  await run(
+    `INSERT INTO activities (id, course_id, kind, title, status, answer_mode, settings_json, closed_at, status_changed_at, flushed_at, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'closed', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    aid,
+    lc.cid,
+    spec.kind ?? 'question',
+    title,
+    gid === null ? 'individual' : 'group',
+    JSON.stringify(spec.settings ?? {}),
+    at,
+    at,
+    at,
+    lc.teacher.id,
+    at,
+    at,
+  );
+  const items: string[] = [];
+  for (const [sort, item] of spec.items.entries()) {
+    const iid = crypto.randomUUID();
+    items.push(iid);
+    await run(
+      `INSERT INTO activity_items (id, activity_id, type, sort, draw_group) VALUES (?, ?, 'single', ?, ?)`,
+      iid,
+      aid,
+      sort,
+      item.draw ?? null,
+    );
+  }
+  for (const m of spec.group?.members ?? [])
+    await run(
+      `INSERT INTO activity_group_snapshots (activity_id, run_no, group_id, group_name, user_id) VALUES (?, 1, ?, 'G', ?)`,
+      aid,
+      gid,
+      id(lc, m),
+    );
+  for (const [who, answered] of Object.entries(spec.answers)) {
+    const u = id(lc, Number(who));
+    const key = gid === null ? `u:${u}` : `g:${gid}`;
+    const sub = crypto.randomUUID();
+    await run(
+      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, group_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, ?, 'submitted', ?)`,
+      sub,
+      aid,
+      key,
+      u,
+      gid,
+      at,
+    );
+    for (const [n, ok] of Object.entries(answered))
+      await run(
+        `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id, answer_json, is_correct, submitted_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, '{}', ?, ?)`,
+        crypto.randomUUID(),
+        sub,
+        aid,
+        items[Number(n)],
+        key,
+        u,
+        gid,
+        ok === null ? null : ok ? 1 : 0,
+        at,
+      );
+  }
+  return aid;
+}
+
+/** The rule's reason for student `i` in the draft, which must be what deciding about them alone works out too. */
+async function bothWays(lc: LiveCourse, i: number, rule: string) {
+  const listed = (await draft(lc)).students.find((s) => s.user_id === id(lc, i));
+  const res = await decide(lc, id(lc, i), { decision: 'confirmed' });
+  if (listed === undefined) expect(await errCode(res)).toBe('earlyWarning.errNotListed');
+  else expect((await res.json<Student>()).reasons).toEqual(listed.reasons);
+  return listed?.reasons.find((r) => r.rule === rule);
+}
+
 /** Student 0 misses two sheets, five questions and an assignment; student 1 answers everything wrong; student 2 is fine. */
 async function troubled() {
   const lc = await liveCourse(3);
@@ -196,6 +287,48 @@ describe('GET /courses/:cid/early-warning', () => {
 
     expect(d.students[1]?.reasons).toMatchObject([{ rule: 'correct_rate', value: 0, total: 5, record_count: 5 }]);
     expect(d.students[1]?.reasons[0]?.records.map((r) => r.id)).toEqual([...questions].reverse());
+  });
+
+  it('answer rate over a drawn exam, a group answer and a partly taken last unit', async () => {
+    const lc = await liveCourse(3);
+    await backdate(lc);
+    // The last five questions: two of the exam (drawn from four), the group question, then the last two of `partly`.
+    const partly = await unit(lc, 'partly', { items: [{}, {}, {}], answers: { 0: { 0: null } } });
+    const shared = await unit(lc, 'shared', {
+      items: [{}],
+      group: { sender: 1, members: [0, 1] },
+      answers: { 1: { 0: null } },
+    });
+    const exam = await unit(lc, 'exam', {
+      kind: 'exam',
+      settings: { draw_groups: [{ key: 'a', title: 'A', pick: 2 }] },
+      items: [{ draw: 'a' }, { draw: 'a' }, { draw: 'a' }, { draw: 'a' }],
+      answers: { 1: { 1: null, 3: null } },
+    });
+    // 0: only the group's answer, sent by 1 (their own answer is to a question that is not among the five).
+    const first = await bothWays(lc, 0, 'answer_rate');
+    expect(first).toMatchObject({ value: 20, total: 5, record_count: 2 });
+    expect(first?.records.map((r) => r.id)).toEqual([exam, partly]);
+    // 1: both drawn questions and the group's: 3 of 5.
+    expect(await bothWays(lc, 1, 'answer_rate')).toBeUndefined();
+    const third = await bothWays(lc, 2, 'answer_rate');
+    expect(third).toMatchObject({ value: 0, total: 5, record_count: 3 });
+    expect(third?.records.map((r) => r.id)).toEqual([exam, shared, partly]);
+  });
+
+  it('a wrong group answer counts for every member, not only for who sent it', async () => {
+    const lc = await liveCourse(3);
+    await backdate(lc);
+    const wrong: string[] = [];
+    for (let i = 0; i < 4; i++)
+      wrong.push(await unit(lc, `w${i}`, { items: [{}], group: { sender: 1, members: [0, 1] }, answers: { 1: { 0: false } } }));
+    await unit(lc, 'right', { items: [{}], group: { sender: 1, members: [0, 1] }, answers: { 1: { 0: true } } });
+    for (const i of [0, 1]) {
+      const r = await bothWays(lc, i, 'correct_rate');
+      expect(r).toMatchObject({ value: 20, total: 5, record_count: 4 });
+      expect(r?.records.map((x) => x.id)).toEqual([...wrong].reverse());
+    }
+    expect(await bothWays(lc, 2, 'correct_rate')).toBeUndefined();
   });
 
   it('never reads anonymous activities', async () => {

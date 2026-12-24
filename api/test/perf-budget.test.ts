@@ -110,8 +110,8 @@ describe('statements per request', () => {
     await new Promise((r) => setTimeout(r, 500));
     const app = { 'X-UniCou-App': 'web/9.9.9' };
     const runs: [string, () => Promise<Response>, number][] = [
-      // Sign-in with the course role, the page of students, everything else in one.
-      ['GET grades', () => call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders }), 3],
+      // Sign-in with the course role, then the page of students and everything about them.
+      ['GET grades', () => call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders }), 2],
       // Everything rides the sign-in check.
       ['GET assignments (staff)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: lc.staffHeaders }), 1],
       ['GET assignments (student)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: mine }), 1],

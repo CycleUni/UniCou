@@ -18,13 +18,14 @@ import {
   users,
   runBatch,
 } from '../../db';
+import { readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { attendanceRows } from '../attendance/summary';
 import { inList } from '../../lib/sql';
-import { summaryStats } from '../stats/stats';
-import { decodeCursor } from '../../lib/cursor';
-import { gradePage, homeworkColumns, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
+import { studentPageIds, summaryStatsRead } from '../stats/stats';
+import { type Cursor, decodeCursor } from '../../lib/cursor';
+import { GRADE_CLASS_PAGE, gradePage, homeworkRead, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
 import { POLICY } from '../../lib/policy';
 import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } from '../exams/monitor';
 import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
@@ -322,20 +323,21 @@ export async function exportColumns(
   locale: UiLocale = 'zh-TW',
 ): Promise<ExportColumn[]> {
   if (kind === 'weighted_grades') return weightedColumns(await gradePage(env, courseId, { limit: 1 }), locale);
-  return [...summaryColumns(locale), ...(await homeworkColumns(env, courseId, [])).assignments.map(homeworkColumn(locale))];
+  const db = createDb(env.UNICOU_DB);
+  return [...summaryColumns(locale), ...(await runRead(db, homeworkRead(db, courseId))).assignments.map(homeworkColumn(locale))];
 }
 
 /** `note`: say that running activities are not counted. A file for the school's system must not carry that line. */
 async function* gradeSummary(env: Env, courseId: string, note: boolean, locale: UiLocale): AsyncGenerator<unknown[][]> {
   if (note && (await hasLiveUnits(env, courseId))) yield [[textOf(locale).note]];
-  let cursor;
+  const db = createDb(env.UNICOU_DB);
+  let cursor: Cursor | undefined;
   let header = false;
   for (;;) {
-    const page = await summaryStats(env, courseId, { cursor, limit: 100 });
-    const hw = await homeworkColumns(
-      env,
-      courseId,
-      page.results.map((r) => r.user_id),
+    const q = { cursor, limit: GRADE_CLASS_PAGE };
+    const { page, hw } = await runRead(
+      db,
+      readTogether({ page: summaryStatsRead(db, courseId, q), hw: homeworkRead(db, courseId, studentPageIds(db, courseId, q)) }),
     );
     if (!header) {
       header = true;
@@ -358,7 +360,6 @@ async function* gradeSummary(env: Env, courseId: string, note: boolean, locale: 
       ...hw.assignments.map((a) => homeworkCell(a, hw.of(r.user_id, a.id), locale)),
     ]);
     if (page.next_cursor === null) break;
-    const { decodeCursor } = await import('../../lib/cursor');
     cursor = decodeCursor(page.next_cursor) ?? undefined;
     if (cursor === undefined) break;
   }
@@ -376,7 +377,7 @@ async function* weightedGrades(env: Env, courseId: string, note: boolean, locale
   let cursor;
   let header = false;
   for (;;) {
-    const page = await gradePage(env, courseId, { cursor, limit: 100 });
+    const page = await gradePage(env, courseId, { cursor, limit: GRADE_CLASS_PAGE });
     if (!header) {
       header = true;
       yield [weightedColumns(page, locale).map((c) => c.title)];

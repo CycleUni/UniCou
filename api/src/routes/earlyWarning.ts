@@ -7,24 +7,35 @@
  */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { earlyWarningDecisionBody, earlyWarningStudentParams } from '../schemas/earlyWarning';
-import { decideEarlyWarning, earlyWarningDraft, earlyWarningHandoff } from '../services/alerts/earlyWarning';
+import { alertConfigRead, decideEarlyWarning, decisionRead, earlyWarningDraft, earlyWarningHandoff } from '../services/alerts/earlyWarning';
 import { requestMeta } from './helpers';
 
+// Each page's first read goes with the sign-in check. A bad id reads nothing here and is refused by `validate` right after; the course
+// role is checked before anything read is used.
+const signedInConfig = signedInWith((db, _userId, c) => {
+  const id = params.cid.safeParse(c.req.param()).data;
+  return id && alertConfigRead(db, id.cid);
+});
+const signedInDecision = signedInWith((db, userId, c) => {
+  const id = earlyWarningStudentParams.safeParse(c.req.param()).data;
+  return id && decisionRead(db, id.cid, id.uid, userId);
+});
+
 export const earlyWarningRoutes = new Hono<AppEnv>()
-  .get('/:cid/early-warning', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/early-warning', signedInConfig.guard, validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await earlyWarningDraft(c.env, getCourse(c).courseId));
+    return c.json(await earlyWarningDraft(c.env, getCourse(c).courseId, signedInConfig.of(c)));
   })
 
   .put(
     '/:cid/early-warning/:uid',
-    requireAuth(),
+    signedInDecision.guard,
     validate('param', earlyWarningStudentParams),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -39,6 +50,7 @@ export const earlyWarningRoutes = new Hono<AppEnv>()
           c.req.valid('param').uid,
           getAuth(c).userId,
           c.req.valid('json'),
+          signedInDecision.of(c),
           requestMeta(c),
         ),
       ),

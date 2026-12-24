@@ -4,18 +4,19 @@
  * The review list is the spaced-review queue's (review.ts, §22.52), so the two never disagree or remind twice.
  */
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, itemOptions, responses } from '../../db';
+import { activities, activityItems, createDb, type Database, itemOptions, responses, runBatch } from '../../db';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { parseAnswer } from '../../durable-objects/live/units/learning';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonField } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
-import { countedResponse } from '../roster/counted';
+import { countedAnswer, inClosedActivities } from '../stats/scope';
 import { confidenceSummary } from './analysis';
-import { reviewEntries } from './review';
+import { reviewEntriesRead } from './review';
 
-async function rowsOf(env: Env, courseId: string, own: string | null) {
-  const rows = await createDb(env.UNICOU_DB)
+function answersRead(db: Database, courseId: string, own: string | null) {
+  const rows = db
     .select({
       activity_id: responses.activityId,
       item_id: responses.itemId,
@@ -37,15 +38,15 @@ async function rowsOf(env: Env, courseId: string, own: string | null) {
         isNull(activities.deletedAt),
         eq(activities.answerMode, 'individual'),
         isNotNull(jsonField(responses.answerJson, 'confidence')),
-        countedResponse(courseId, responses.groupId, responses.userId),
-        own === null ? undefined : and(eq(responses.userId, own), eq(activities.revealed, true)),
+        countedAnswer(courseId, responses.groupId, responses.userId),
+        own === null ? inClosedActivities(responses.activityId, courseId) : and(eq(responses.userId, own), eq(activities.revealed, true)),
       ),
     )
     .orderBy(asc(activities.closedAt), asc(responses.activityId), asc(responses.id));
-  return rows;
+  return read([rows], ([list]) => list);
 }
 
-type Row = Awaited<ReturnType<typeof rowsOf>>[number];
+type Row = ReturnType<ReturnType<typeof answersRead>['of']>[number];
 
 function byItem(rows: readonly Row[]): Row[][] {
   const groups = new Map<string, Row[]>();
@@ -58,8 +59,11 @@ function byItem(rows: readonly Row[]): Row[][] {
 }
 
 export async function courseCalibration(env: Env, courseId: string) {
+  const db = createDb(env.UNICOU_DB);
   // An anonymous question with a handful of answers is left out altogether.
-  const items = byItem(await rowsOf(env, courseId, null)).filter((g) => !g[0]?.anonymous || g.length >= POLICY.LEARNING_ANONYMOUS_MIN);
+  const items = byItem(await runRead(db, answersRead(db, courseId, null))).filter(
+    (g) => !g[0]?.anonymous || g.length >= POLICY.LEARNING_ANONYMOUS_MIN,
+  );
   const all = items.flat();
   const summary = confidenceSummary(all);
   const flagged = items
@@ -73,21 +77,17 @@ export async function courseCalibration(env: Env, courseId: string) {
     .slice(0, POLICY.CALIBRATION_ITEMS_MAX);
 
   const ids = flagged.map((x) => x.rows[0]?.item_id ?? '');
-  const db = createDb(env.UNICOU_DB);
-  const prompts = new Map(
+  const [questions, options] =
     ids.length === 0
-      ? []
-      : (
-          await db.select({ id: activityItems.id, prompt: activityItems.prompt }).from(activityItems).where(inList(activityItems.id, ids))
-        ).map((i) => [i.id, i.prompt]),
-  );
-  const options =
-    ids.length === 0
-      ? []
-      : await db
-          .select({ id: itemOptions.id, correct: itemOptions.isCorrect, misconception: itemOptions.misconception })
-          .from(itemOptions)
-          .where(inList(itemOptions.itemId, ids));
+      ? [[], []]
+      : await runBatch(db, [
+          db.select({ id: activityItems.id, prompt: activityItems.prompt }).from(activityItems).where(inList(activityItems.id, ids)),
+          db
+            .select({ id: itemOptions.id, correct: itemOptions.isCorrect, misconception: itemOptions.misconception })
+            .from(itemOptions)
+            .where(inList(itemOptions.itemId, ids)),
+        ]);
+  const prompts = new Map(questions.map((i) => [i.id, i.prompt]));
   const labels = new Map(options.flatMap((o) => (o.correct || o.misconception === null ? [] : [[o.id, o.misconception] as const])));
 
   return {
@@ -122,11 +122,15 @@ export async function courseCalibration(env: Env, courseId: string) {
 
 /** `history` off (the course hides past activities from students) → nothing. */
 export async function myCalibration(env: Env, courseId: string, userId: string, history: boolean) {
-  const [rows, entries] = await Promise.all([
-    history ? rowsOf(env, courseId, userId) : [],
-    // The review queue's own list (§22.52.1): same questions, same dates, same rules about what may be listed.
-    reviewEntries(env, userId, { courseId }),
-  ]);
+  const db = createDb(env.UNICOU_DB);
+  const { rows, entries } = await runRead(
+    db,
+    readTogether({
+      rows: history ? answersRead(db, courseId, userId) : read([], (): Row[] => []),
+      // The review queue's own list (§22.52.1): same questions, same dates, same rules about what may be listed.
+      entries: reviewEntriesRead(db, userId, { courseId }),
+    }),
+  );
   const summary = confidenceSummary(rows);
   const perActivity = new Map<string, Row[]>();
   for (const r of rows) perActivity.set(r.activity_id, [...(perActivity.get(r.activity_id) ?? []), r]);

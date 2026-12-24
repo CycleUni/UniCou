@@ -4,13 +4,15 @@
  * the file, empty: the school's system expects the same columns in the same places.
  */
 import { and, eq, inArray } from 'drizzle-orm';
-import { createDb, exportLayouts, runBatch, users } from '../../db';
+import { createDb, type Database, exportLayouts } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { type ExportLayout, exportLayout, type LayoutKind } from '../../schemas/exports';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { exportColumns, type ExportColumn } from './generators';
-import { uiLocale } from '../../lib/localeText';
+import { localeOf } from '../accounts/users';
 
 function parse(json: string | undefined): ExportLayout | null {
   if (json === undefined) return null;
@@ -18,28 +20,33 @@ function parse(json: string | undefined): ExportLayout | null {
   return r.success ? r.data : null;
 }
 
+export interface SavedLayouts {
+  mine: ExportLayout | null;
+  course: ExportLayout | null;
+}
+
+/** The saved layouts of one kind: the operator's own and the course's; rides the sign-in check. */
+export function savedLayoutsRead(db: Database, courseId: string, userId: string, kind: LayoutKind): Read<SavedLayouts> {
+  const t = exportLayouts;
+  const saved = db
+    .select({ user_id: t.userId, config: t.configJson })
+    .from(t)
+    .where(and(eq(t.courseId, courseId), eq(t.kind, kind), inArray(t.userId, [userId, ''])));
+  return read([saved], ([rows]) => ({
+    mine: parse(rows.find((r) => r.user_id === userId)?.config),
+    course: parse(rows.find((r) => r.user_id === '')?.config),
+  }));
+}
+
 export async function getExportLayouts(
   env: Env,
   courseId: string,
   userId: string,
   kind: LayoutKind,
-): Promise<{ kind: LayoutKind; available: ExportColumn[]; mine: ExportLayout | null; course: ExportLayout | null }> {
-  const t = exportLayouts;
-  const db = createDb(env.UNICOU_DB);
-  // Column titles are shown in the operator's locale, read from their account.
-  const [rows, [operator]] = await runBatch(db, [
-    db
-      .select({ user_id: t.userId, config: t.configJson })
-      .from(t)
-      .where(and(eq(t.courseId, courseId), eq(t.kind, kind), inArray(t.userId, [userId, '']))),
-    db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1),
-  ]);
-  return {
-    kind,
-    available: await exportColumns(env, courseId, kind, uiLocale(operator?.locale)),
-    mine: parse(rows.find((r) => r.user_id === userId)?.config),
-    course: parse(rows.find((r) => r.user_id === '')?.config),
-  };
+  saved: SavedLayouts,
+): Promise<{ kind: LayoutKind; available: ExportColumn[] } & SavedLayouts> {
+  // Column titles are shown in the operator's locale.
+  return { kind, available: await exportColumns(env, courseId, kind, await localeOf(env, userId)), ...saved };
 }
 
 export async function putExportLayout(
@@ -48,6 +55,7 @@ export async function putExportLayout(
   actorId: string,
   kind: LayoutKind,
   input: { scope: 'mine' | 'course'; layout: ExportLayout | null },
+  saved: SavedLayouts,
   meta: RequestMeta,
 ) {
   const db = createDb(env.UNICOU_DB);
@@ -55,7 +63,7 @@ export async function putExportLayout(
   const userId = input.scope === 'mine' ? actorId : '';
   const where = and(eq(t.courseId, courseId), eq(t.kind, kind), eq(t.userId, userId));
   const values = input.layout === null ? null : { configJson: JSON.stringify(input.layout), updatedBy: actorId, updatedAt: now() };
-  await runBatch(db, [
+  await writeTogether(db, [
     values === null
       ? db.delete(t).where(where)
       : db
@@ -72,7 +80,7 @@ export async function putExportLayout(
       ...meta,
     }),
   ]);
-  return getExportLayouts(env, courseId, actorId, kind);
+  return getExportLayouts(env, courseId, actorId, kind, { ...saved, [input.scope]: input.layout });
 }
 
 /**
