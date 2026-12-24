@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { localPage, ToolError, type ToolApi } from './api';
-import { person } from './common';
+import { namesakes, person } from './common';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
 import { everyPage, oneByOne, PEOPLE } from './many';
 import { pick, row, rows, type Row } from './shape';
@@ -50,7 +50,15 @@ interface ExamGrades {
 async function examGrades({ activity_id, item_id, grades }: ExamGrades, api: ToolApi) {
   const activity = await api.get(`/activities/${activity_id}`);
   const found = await everyPage(api, `/activities/${activity_id}/responses`, { item: item_id });
-  return { activity, of: matched(grades, found, 'No answer to this question from') };
+  const of = matched(grades, found, 'No answer to this question from');
+  return {
+    activity,
+    of,
+    others: namesakes(
+      of.map((g) => g.now),
+      found,
+    ),
+  };
 }
 
 async function assignmentOf(api: ToolApi, course_id: string, id: string): Promise<Row> {
@@ -74,7 +82,14 @@ async function submissionGrades({ course_id, assignment_id, grades }: Submission
     score: g.score === undefined ? (now.score ?? null) : g.score,
     feedback: g.feedback ?? now.feedback ?? '',
   }));
-  return { assignment, of };
+  return {
+    assignment,
+    of,
+    others: namesakes(
+      of.map((g) => g.now),
+      handedIn,
+    ),
+  };
 }
 
 const correctionInput = z.object({
@@ -177,7 +192,7 @@ export const gradeTools: Tool[] = [
   defineTool('teacher:grades', 'grade_exam_answers', {
     title: ['批改考試作答', 'Grade exam answers'],
     description:
-      'Set the score of up to 10 students; call it again for more for one question of a closed exam. For questions graded by hand, and to override an automatic score. If the answer key is wrong for everyone use correct_answer_key instead. Read the answers first with list_activity_responses.',
+      'Set the score of up to 10 students for one question of a closed exam; call it again for more. For questions graded by hand, and to override an automatic score. If the answer key is wrong for everyone use correct_answer_key instead. Read the answers first with list_activity_responses.',
     input: z.object({
       activity_id: activityId,
       item_id: itemId,
@@ -194,12 +209,13 @@ export const gradeTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm(args, api) {
-      const { activity, of } = await examGrades(args, api);
+      const { activity, of, others } = await examGrades(args, api);
       const item = rows(activity.items).find((i) => i.id === args.item_id);
       return {
         exam: activity.title,
         question: pick(item, 'prompt', 'points'),
         students: of.map((g) => ({ ...person(g.now), score_now: g.now.score ?? null, new_score: g.score })),
+        ...others,
         note: UNDO,
       };
     },
@@ -216,7 +232,7 @@ export const gradeTools: Tool[] = [
   defineTool('teacher:grades', 'grade_submissions', {
     title: ['批改作業', 'Grade submissions'],
     description:
-      'Set the score, the feedback or both of up to 10 students; call it again for more for one assignment. What is left out stays as it is. Only for students who handed something in: see list_submissions.',
+      'Set the score, the feedback or both of up to 10 students for one assignment; call it again for more. What is left out stays as it is. Only for students who handed something in: see list_submissions.',
     input: z.object({
       course_id: courseId,
       assignment_id: uuid('Assignment id, from list_assignments.'),
@@ -234,7 +250,7 @@ export const gradeTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm(args, api) {
-      const { assignment, of } = await submissionGrades(args, api);
+      const { assignment, of, others } = await submissionGrades(args, api);
       return {
         assignment: pick(assignment, 'title', 'max_score', 'scores_released'),
         students: of.map((g) => ({
@@ -242,6 +258,7 @@ export const gradeTools: Tool[] = [
           now: { score: g.now.score ?? null, feedback: g.now.feedback ?? '' },
           new: { score: g.score, feedback: g.feedback },
         })),
+        ...others,
         note: UNDO,
       };
     },

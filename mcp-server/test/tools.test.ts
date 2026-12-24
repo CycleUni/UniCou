@@ -4,6 +4,7 @@ import { MCP_ALL_SCOPES, type McpCallInput, type McpGatewayRpc } from '../../api
 import design from '../../docs/11-mcp-server.md?raw';
 import { TOOLS } from '../src/tools';
 import { apiFor, Computing, failure } from '../src/tools/api';
+import { AskPerson } from '../src/tools/person';
 import { MAX_BYTES, readable, render, taipei, type Row } from '../src/tools/shape';
 
 const ID = '3f0c1a52-6d6e-4b8a-9a53-0f3f5a0c7e11';
@@ -403,6 +404,43 @@ describe('asking first', () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: { title: 'Physics' } }));
     expect(await run('publish_announcement', { ...args, confirm }, api)).toMatchObject({ needs_confirmation: true });
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+});
+
+describe('asking the person instead of the model', () => {
+  const args = { course_id: ID, title: 'No class', body: 'On Friday.\nSee you.' };
+  const course = (title: string) => fakeApi(({ method }) => ({ status: method === 'GET' ? 200 : 201, body: { id: ID, title } }));
+  const asked = async (more: Row, api: ReturnType<typeof apiFor>) => {
+    const error: unknown = await run('publish_announcement', { ...args, ...more }, api).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    if (!(error instanceof AskPerson)) throw new Error('did not ask');
+    return error;
+  };
+
+  it('takes only their answer, never the confirm code of a model', async () => {
+    const { api, calls } = course('Calculus');
+    const code = (await run('publish_announcement', args, api)).confirm;
+    const question = await asked({ confirm: code }, { ...api, person: { locale: 'zh-TW' } });
+    expect(question.code).toBe(code);
+    expect(question.message).toContain('發布公告');
+    expect(question.message).toContain('course: Calculus\ntitle: No class\nbody: On Friday.\n  See you.');
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    const answered = (agreed: boolean) => ({ ...api, person: { locale: 'en' as const, answer: { code: question.code, agreed } } });
+    expect(await run('publish_announcement', { ...args, confirm: code }, answered(false))).toMatchObject({ done: false });
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    expect(await run('publish_announcement', args, answered(true))).toMatchObject({ id: ID });
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('asks again when something changed while they were reading, and says when it left something out', async () => {
+    const { code } = await asked({}, { ...course('Calculus').api, person: { locale: 'en' } });
+    const { api, calls } = course('Physics');
+    const person = { locale: 'en' as const, answer: { code, agreed: true } };
+    expect((await asked({}, { ...api, person })).message).toContain('Physics');
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    expect((await asked({ body: 'x'.repeat(5000) }, { ...api, person })).message).toContain('Too long to show in full');
   });
 });
 

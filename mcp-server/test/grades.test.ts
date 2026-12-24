@@ -67,6 +67,18 @@ describe('grades', () => {
     ]);
     await expect(runTool('grade_submissions', { ...base, grades: [{ user_id: B, score: 8 }] }, api)).rejects.toThrow('Nothing handed in');
   });
+
+  it('points out another student of the same name', async () => {
+    const both = [A, B].map((user_id, i) => ({ user_id, display_name: 'Ming', seat_no: i + 1, submitted: true, score: 5 }));
+    const { api } = classroomApi({
+      [`GET /courses/${COURSE}/assignments`]: { results: [{ id: ID(6), title: 'Essay' }] },
+      [`GET /assignments/${ID(6)}/submissions`]: { results: both },
+    });
+    const grade = (...ids: string[]) =>
+      runTool('grade_submissions', { course_id: COURSE, assignment_id: ID(6), grades: ids.map((user_id) => ({ user_id, score: 8 })) }, api);
+    expect((await grade(A)).will).toMatchObject({ same_name: { students: [{ user_id: B, seat_no: 2 }] } });
+    expect((await grade(A, B)).will).not.toHaveProperty('same_name');
+  });
 });
 
 describe('correct_answer_key', () => {

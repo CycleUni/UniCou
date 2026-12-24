@@ -1,4 +1,5 @@
 import type { McpErrorCode, McpGatewayRpc, McpMethod } from '../../../api/src/mcp/contract';
+import type { Person } from './person';
 import { ask } from '../gateway';
 import { fitting, row, rows, type Row } from './shape';
 
@@ -32,6 +33,8 @@ export interface ToolApi {
   put(path: string, body?: Row): Promise<Row>;
   patch(path: string, body: Row): Promise<Row>;
   delete(path: string): Promise<Row>;
+  /** Set when the app can ask the person itself; then a model's confirm code counts for nothing. */
+  person?: Person | undefined;
   /** A short code only this connection can get for this text (define.ts, confirmed). */
   seal(text: string): Promise<string>;
 }

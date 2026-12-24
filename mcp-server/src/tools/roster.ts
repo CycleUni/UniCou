@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
-import { person } from './common';
+import { namesakes, person } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
 import { everyPage, oneByOne, PEOPLE } from './many';
 import { pick, row, rows, type Row } from './shape';
@@ -138,7 +138,7 @@ export const rosterTools: Tool[] = [
   }),
   defineTool('teacher:roster', 'add_students', {
     title: ['加入學生', 'Add students'],
-    description: `Add up to 10 students; call it again for more to a course by e-mail address. ${NO_MAIL} Whoever is in the course already stays as they are. While the roster is frozen only auditing students can be added. Whole class lists are imported in UniCou.`,
+    description: `Add up to 10 students to a course by e-mail address; call it again for more. ${NO_MAIL} Whoever is in the course already stays as they are. While the roster is frozen only auditing students can be added. Whole class lists are imported in UniCou.`,
     input: z.object({
       course_id: courseId,
       students: z
@@ -168,15 +168,17 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'remove_students', {
     title: ['移除學生', 'Remove students'],
     description:
-      'Remove up to 10 students; call it again for more from a course. They lose access at once. Their attendance, answers and grades are kept, and restore_student brings them back as they were for 30 days.',
+      'Remove up to 10 students from a course; call it again for more. They lose access at once. Their attendance, answers and grades are kept, and restore_student brings them back as they were for 30 days.',
     input: z.object({ course_id: courseId, user_ids: z.array(userId).min(1).max(PEOPLE) }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, user_ids }, api) {
+      const all = await membersOf(api, course_id);
       const found = await students(api, course_id, user_ids);
       return {
         remove: found.map(person),
         count: found.length,
+        ...namesakes(found, all),
         note: `They lose access to the course at once and leave their group. Their attendance, answers and grades are kept. ${UNDO}`,
       };
     },

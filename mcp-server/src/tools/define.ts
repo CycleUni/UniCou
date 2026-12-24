@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { McpScope } from '../../../api/src/mcp/contract';
 import type { Locale } from '../i18n';
 import type { ToolApi } from './api';
+import { AskPerson, question } from './person';
 import { DEFAULT_LIMIT, MAX_LIMIT, type Row } from './shape';
 
 export interface Tool {
@@ -25,7 +26,7 @@ const UNTRUSTED =
 
 /** What a tool with `confirm` answers the first time. */
 const ASK =
-  'Nothing has been done yet. Show the user what is about to happen and ask. Only after they agree, call the tool again with the same arguments and this confirm code.';
+  'Nothing has been done yet. Stop here: tell the user what is about to happen, ask them, and end your turn. Their first request is not an answer to this. Only after they have replied that they agree, call the tool again with the same arguments and this confirm code.';
 const CONFIRM = z
   .string()
   .max(40)
@@ -34,10 +35,12 @@ const CONFIRM = z
 
 /**
  * Runs a tool in two steps: first what it would do, with a code; then, given the code, the thing itself. The code belongs to this
- * connection, these arguments and what was shown, so it is no use for anything else, or once things have changed.
+ * connection, these arguments and what was shown, so it is no use for anything else, or once things have changed. Where the app can
+ * ask the person, they answer instead of the model (person.ts).
  */
 async function confirmed<A extends Row>(
   name: string,
+  title: Record<Locale, string>,
   { confirm, ...args }: A & { confirm?: string },
   api: ToolApi,
   about: (args: A, api: ToolApi) => Promise<Row>,
@@ -45,6 +48,12 @@ async function confirmed<A extends Row>(
 ): Promise<Row> {
   const will = await about(args as unknown as A, api);
   const code = await api.seal(JSON.stringify([name, args, will]));
+  const { person } = api;
+  if (person !== undefined) {
+    if (person.answer?.code !== code) throw new AskPerson(question(title[person.locale], will, person.locale), code);
+    if (person.answer.agreed) return run(args as unknown as A, api);
+    return { done: false, note: 'The user was asked and did not agree. Nothing has been done. Do not try again unless they ask for it.' };
+  }
   if (confirm === code) return run(args as unknown as A, api);
   return {
     needs_confirmation: true,
@@ -73,10 +82,11 @@ export function defineTool<S extends z.ZodObject>(
   },
 ): Tool {
   const { confirm } = tool;
+  const title = { 'zh-TW': tool.title[0], en: tool.title[1] };
   return {
     name,
     scopes: typeof scopes === 'string' ? [scopes] : scopes,
-    title: { 'zh-TW': tool.title[0], en: tool.title[1] },
+    title,
     description: tool.description + (tool.untrusted ? UNTRUSTED : ''),
     input: confirm === undefined ? tool.input : tool.input.extend({ confirm: CONFIRM }),
     effect: tool.effect ?? 'read',
@@ -86,6 +96,7 @@ export function defineTool<S extends z.ZodObject>(
         ? tool.run(args as z.output<S>, api)
         : confirmed(
             name,
+            title,
             args as z.output<S> & Row,
             api,
             (a, on) => confirm(a, on),
