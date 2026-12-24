@@ -6,6 +6,7 @@
  */
 import type { McpEnv } from '../../../mcp-server/src/env';
 import type { Env } from '../env';
+import { SIGN_IN_CALLBACK } from '../lib/signInCallback';
 import { mcpGateway } from './gateway';
 
 const WELL_KNOWN = ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'];
@@ -23,6 +24,7 @@ function mcpEnv(env: Env, ctx: ExecutionContext, origin: string): McpEnv {
     RESOURCE_URL: `${origin}/mcp`,
     ACCOUNT_AUTHORIZE_URL: new URL('authorize', env.ACCOUNT_CENTER_URL || 'https://cycleuni.com/account/').href,
     UNIAUTH_CLIENT_ID: 'unicou',
+    SIGN_IN_CALLBACK_URL: `${origin}${SIGN_IN_CALLBACK}`,
     GUIDE_URL: `${env.ABOUT_BASE ?? ''}/guide/mcp`,
     DCR_ENABLED: env.MCP_DCR_ENABLED ?? '0',
   };

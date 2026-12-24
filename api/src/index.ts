@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { app } from './app';
 import { withDb } from './db';
 import { sentryOptions } from './lib/sentry';
+import { signInCallback } from './lib/signInCallback';
 import type { Env } from './env';
 import { runCron } from './jobs';
 import { HOURLY_CRON, runHourly } from './jobs/hourly';
@@ -34,7 +35,7 @@ export function cronsFor(cron: string, scheduledTime: number): string[] {
 
 const handler = {
   async fetch(request, env, ctx) {
-    return (await mcpSite(request, env, ctx)) ?? app.fetch(request, env, ctx);
+    return signInCallback(request) ?? (await mcpSite(request, env, ctx)) ?? app.fetch(request, env, ctx);
   },
   scheduled(controller, env, ctx) {
     ctx.waitUntil(

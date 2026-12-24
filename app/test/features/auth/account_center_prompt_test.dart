@@ -10,7 +10,7 @@ import '../../helpers/fake_api.dart';
 
 const _config = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
 const _withGoogle = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleClientId: 'gid');
-const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/login');
+const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/auth/callback');
 
 void main() {
   late Completer<AccountCenterReturn?> answer;
@@ -28,7 +28,7 @@ void main() {
       exchanged++;
       expect(bodyOf(o), containsPair('code', 'the-code'));
       expect(bodyOf(o), containsPair('code_verifier', 'the-verifier'));
-      expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/login'));
+      expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/auth/callback'));
       return exchange();
     },
     'POST /auth/google': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),
