@@ -11,7 +11,7 @@
  *    upload cleanup deletes with their objects. Files that are missing or not usable are dropped (NULL).
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { courses, createDb, files, users, type Database } from '../../db';
+import { courses, createDb, files, users, type Database, runBatch } from '../../db';
 import { assertUploadQuota } from '../files/uploads';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -21,21 +21,19 @@ import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 
 /** The course's school: its own (school-managed) or its primary teacher's; null = none. */
-async function schoolOf(db: Database, cid: string): Promise<{ school: string | null } | null> {
-  const [row] = await db
+const schoolOf = (db: Database, cid: string) =>
+  db
     .select({ school: sql<string | null>`COALESCE(${courses.schoolId}, ${users.schoolId})` })
     .from(courses)
     .leftJoin(users, eq(users.id, courses.ownerId))
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
     .limit(1);
-  return row ?? null;
-}
 
 /** 403 courses.errCrossSchool unless both courses belong to the same school (or both to none). */
 export async function assertSameSchool(env: Env, sourceCid: string, targetCid: string): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  const [a, b] = await Promise.all([schoolOf(db, sourceCid), schoolOf(db, targetCid)]);
-  if (a === null || b === null) throw new AppError('common.errNotFound');
+  const [[a], [b]] = await runBatch(db, [schoolOf(db, sourceCid), schoolOf(db, targetCid)]);
+  if (a === undefined || b === undefined) throw new AppError('common.errNotFound');
   if (a.school !== b.school) throw new AppError('courses.errCrossSchool');
 }
 

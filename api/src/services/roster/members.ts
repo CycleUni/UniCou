@@ -1,6 +1,6 @@
 /** Student membership writes shared by join-by-code, manual add and roster import. */
-import { and, eq, sql } from 'drizzle-orm';
-import { courseMembers, courses, createDb, type Database } from '../../db';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { courseMembers, courses, createDb, rosterFreezes, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 import { frozenFlag } from './counted';
@@ -70,26 +70,54 @@ export async function activeStudentCount(env: Env, courseId: string): Promise<nu
   return row?.n ?? 0;
 }
 
-/** True when an active member of the course already holds [studentNo] in any state (claimed, confirmed, conflict). */
-export async function studentNoHeld(env: Env, courseId: string, studentNo: string): Promise<boolean> {
-  const [row] = await createDb(env.UNICOU_DB)
+/** A row when an active member of the course already holds [studentNo] in any state (claimed, confirmed, conflict). */
+export const studentNoHeldStmt = (db: Database, courseId: string, studentNo: string | null) =>
+  db
     .select({ one: sql<number>`1` })
     .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.studentNo, studentNo), eq(courseMembers.status, 'active')))
+    .where(and(eq(courseMembers.courseId, courseId), sql`${courseMembers.studentNo} = ${studentNo}`, eq(courseMembers.status, 'active')))
     .limit(1);
-  return row !== undefined;
-}
+
+/** A row while the course's roster is frozen (SDD §22.43). */
+export const openFreezeStmt = (db: Database, courseId: string) =>
+  db
+    .select({ id: rosterFreezes.id })
+    .from(rosterFreezes)
+    .where(and(eq(rosterFreezes.courseId, courseId), isNull(rosterFreezes.unfrozenAt)))
+    .limit(1);
+
+/** The account of an e-mail address with its place in the course (`status` null: never a member), in one read. */
+export const accountInCourse = (db: Database, courseId: string, email: string) =>
+  db
+    .select({
+      id: users.id,
+      email: users.email,
+      display_name: users.displayName,
+      role: users.role,
+      is_banned: users.isBanned,
+      activated_at: users.activatedAt,
+      course_role: courseMembers.courseRole,
+      status: courseMembers.status,
+      member_since: courseMembers.createdAt,
+    })
+    .from(users)
+    .leftJoin(courseMembers, and(eq(courseMembers.userId, users.id), eq(courseMembers.courseId, courseId)))
+    .where(and(eq(users.email, email), isNull(users.deletedAt)))
+    .limit(1);
+
+export const membershipStmt = (db: Database, courseId: string, userId: string) =>
+  db
+    .select({ course_role: courseMembers.courseRole, status: courseMembers.status, auditing: courseMembers.auditing })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, userId)))
+    .limit(1);
 
 export async function membershipOf(
   env: Env,
   courseId: string,
   userId: string,
 ): Promise<{ course_role: string; status: string; auditing: boolean } | null> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ course_role: courseMembers.courseRole, status: courseMembers.status, auditing: courseMembers.auditing })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, userId)))
-    .limit(1);
+  const [row] = await membershipStmt(createDb(env.UNICOU_DB), courseId, userId);
   return row ?? null;
 }
 

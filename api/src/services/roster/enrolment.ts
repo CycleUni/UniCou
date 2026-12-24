@@ -7,6 +7,7 @@
  * People who join anyway (join code, or staff adding an auditing student) come in as auditing students. Unfreezing is allowed and recorded.
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { courseMembers, createDb, rosterDiffs, rosterFreezes, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { capped } from '../../lib/caps';
@@ -17,9 +18,9 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
-import { bumpVersion } from '../../lib/cache';
 import { courseNs } from '../courses/courses';
-import { bumpStatsRev, membershipOf } from './members';
+import { oneWrite } from '../courses/oneWrite';
+import { bumpStatsRev, membershipStmt, openFreezeStmt } from './members';
 
 export interface Freeze {
   id: string;
@@ -37,41 +38,43 @@ const FREEZES_SHOWN = 50;
 /** The open freeze first (if any), then the earlier ones, newest first; `truncated` = older freezes than the newest 50 exist. */
 export async function freezeState(env: Env, cid: string): Promise<{ frozen: Freeze | null; history: Freeze[]; truncated: boolean }> {
   const db = createDb(env.UNICOU_DB);
+  const by = alias(users, 'frozen_by_user');
+  const lifter = alias(users, 'unfrozen_by_user');
+  // student_ids_json (the whole class) stays in the database.
   const fetched = await db
-    .select()
+    .select({
+      id: rosterFreezes.id,
+      frozenAt: rosterFreezes.frozenAt,
+      frozenBy: rosterFreezes.frozenBy,
+      frozenByName: by.displayName,
+      studentCount: rosterFreezes.studentCount,
+      unfrozenAt: rosterFreezes.unfrozenAt,
+      unfrozenBy: rosterFreezes.unfrozenBy,
+      unfrozenByName: lifter.displayName,
+    })
     .from(rosterFreezes)
+    .leftJoin(by, eq(by.id, rosterFreezes.frozenBy))
+    .leftJoin(lifter, eq(lifter.id, rosterFreezes.unfrozenBy))
     .where(eq(rosterFreezes.courseId, cid))
     .orderBy(desc(rosterFreezes.frozenAt))
     .limit(FREEZES_SHOWN + 1);
   const rows = fetched.slice(0, FREEZES_SHOWN);
-  const names = await namesOf(
-    env,
-    rows.flatMap((r) => [r.frozenBy, r.unfrozenBy ?? '']),
-  );
   const history = rows.map((r): Freeze => ({
     id: r.id,
     frozen_at: r.frozenAt,
     frozen_by: r.frozenBy,
-    frozen_by_name: names.get(r.frozenBy)?.display_name ?? null,
+    frozen_by_name: r.frozenByName,
     student_count: r.studentCount,
     unfrozen_at: r.unfrozenAt,
     unfrozen_by: r.unfrozenBy,
-    unfrozen_by_name: r.unfrozenBy === null ? null : (names.get(r.unfrozenBy)?.display_name ?? null),
+    unfrozen_by_name: r.unfrozenByName,
   }));
   return { frozen: history.find((f) => f.unfrozen_at === null) ?? null, history, truncated: fetched.length > FREEZES_SHOWN };
 }
 
 export async function isRosterFrozen(env: Env, cid: string): Promise<boolean> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ id: rosterFreezes.id })
-    .from(rosterFreezes)
-    .where(and(eq(rosterFreezes.courseId, cid), isNull(rosterFreezes.unfrozenAt)))
-    .limit(1);
-  return row !== undefined;
-}
-
-export async function assertRosterOpen(env: Env, cid: string): Promise<void> {
-  if (await isRosterFrozen(env, cid)) throw new AppError('roster.errFrozen');
+  const [open] = await openFreezeStmt(createDb(env.UNICOU_DB), cid);
+  return open !== undefined;
 }
 
 /** Idempotent: freezing a frozen roster changes nothing and returns the open freeze. */
@@ -130,11 +133,11 @@ export async function unfreezeRoster(env: Env, cid: string, actorId: string, met
 }
 
 export async function setAuditing(env: Env, cid: string, actorId: string, userId: string, auditing: boolean, meta: RequestMeta) {
-  const member = await membershipOf(env, cid, userId);
-  if (member === null || member.status !== 'active' || member.course_role !== 'student') throw new AppError('common.errNotFound');
-  await assertRosterOpen(env, cid);
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  const [[member], [freeze]] = await runBatch(db, [membershipStmt(db, cid, userId), openFreezeStmt(db, cid)]);
+  if (member?.status !== 'active' || member.course_role !== 'student') throw new AppError('common.errNotFound');
+  if (freeze !== undefined) throw new AppError('roster.errFrozen');
+  const writes = [
     db
       .update(courseMembers)
       .set({ auditing })
@@ -149,8 +152,9 @@ export async function setAuditing(env: Env, cid: string, actorId: string, userId
       details: { auditing },
       ...meta,
     }),
-  ]);
-  await Promise.all([bumpVersion(env, courseNs(cid)), notifyRosterChanged(env, cid, { users: [userId] })]);
+  ];
+  await oneWrite(db, writes, { bump: [courseNs(cid)] });
+  await notifyRosterChanged(env, cid, { users: [userId] });
   return { user_id: userId, auditing };
 }
 
@@ -179,16 +183,6 @@ export function insertRosterDiff(env: Env, cid: string, actorId: string, d: Rost
             ${JSON.stringify(d.missing)}, ${actorId}, ${now()})`);
 }
 
-async function namesOf(env: Env, ids: readonly string[]) {
-  const wanted = [...new Set(ids.filter((i) => i !== ''))];
-  if (wanted.length === 0) return new Map<string, { id: string; display_name: string; email: string }>();
-  const rows = await createDb(env.UNICOU_DB)
-    .select({ id: users.id, display_name: users.displayName, email: users.email })
-    .from(users)
-    .where(inList(users.id, wanted));
-  return new Map(rows.map((r) => [r.id, r]));
-}
-
 /** The latest reports, newest first, each entry with the account's current name, e-mail and student number. */
 export async function listRosterDiffs(env: Env, cid: string) {
   const db = createDb(env.UNICOU_DB);
@@ -204,9 +198,13 @@ export async function listRosterDiffs(env: Env, cid: string) {
     removed: JSON.parse(r.removedJson) as DiffEntry[],
     missing: JSON.parse(r.missingJson) as DiffEntry[],
   }));
+  if (rows.length === 0) return { results: [] };
   const ids = parsed.flatMap((p) => [...p.added, ...p.removed, ...p.missing].flatMap((e) => ('user_id' in e ? [e.user_id] : [])));
-  const [names, members] = await Promise.all([
-    namesOf(env, [...ids, ...rows.map((r) => r.createdBy)]),
+  const [people, members] = await runBatch(db, [
+    db
+      .select({ id: users.id, display_name: users.displayName, email: users.email })
+      .from(users)
+      .where(inList(users.id, [...new Set([...ids, ...rows.map((r) => r.createdBy)])])),
     db
       .select({
         user_id: courseMembers.userId,
@@ -217,6 +215,7 @@ export async function listRosterDiffs(env: Env, cid: string) {
       .from(courseMembers)
       .where(eq(courseMembers.courseId, cid)),
   ]);
+  const names = new Map(people.map((p) => [p.id, p]));
   const memberOf = new Map(members.map((m) => [m.user_id, m]));
   const person = (e: DiffEntry) => {
     if (!('user_id' in e)) return { user_id: null, display_name: null, email: e.email, student_no: e.student_no, active: false };

@@ -2,18 +2,16 @@
  * Course deletion (T-CRS-05; SDD §6.6, §10.2 teardown) and archive (SDD §22.11).
  *
  * Deletion — owner only, recent sign-in (route guards):
- *  1. Soft delete in one batch: courses.deleted_at, join code disabled, scheduled attendance cancelled,
- *     stats_rev bumped, audit `course.delete`. requireCourseRole treats the course as gone at once, so
+ *  1. Soft delete in one statement: courses.deleted_at, join code disabled, scheduled attendance cancelled,
+ *     stats_rev bumped, audit `course.delete`, the caches of the course and of every member's "my courses" list dropped. requireCourseRole treats the course as gone at once, so
  *     no new unit can be opened and no answer/check-in reaches the DO through the API afterwards.
  *  2. CourseLive.teardown: every open unit begins closing with reason `course_deleted` (settlement to D1
  *     continues on DO alarms — accepted data is never dropped), then every socket is closed with 4010.
  *     A failed teardown is logged; the live sweeper retries teardown for deleted courses with live units.
- *  3. Cache invalidation for the course and every member's "my courses" list.
  */
 import { and, eq, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { activities, attendanceSessions, auditEvents, courses, createDb, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
@@ -21,11 +19,11 @@ import { POLICY } from '../../lib/policy';
 import { jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { DAY, now } from '../../lib/time';
 import type { UnitKind } from '../../durable-objects/live/store';
-import { auditInsert, type RequestMeta } from '../admin/audit';
+import type { RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
-import { bumpStatsRev } from '../roster/members';
-import { bumpMemberCourseLists, courseNs, loadCourseView, toCourseJson } from './courses';
+import { courseNs, loadCourseView, memberListsOf, toCourseJson } from './courses';
 import type { CourseRole } from './membership';
+import { auditWhen, oneWrite, wrote } from './oneWrite';
 
 /** D1's view of the course's live units (anything the DO may still hold open). */
 async function liveUnits(env: Env, cid: string): Promise<{ unitId: string; kind: UnitKind }[]> {
@@ -60,31 +58,31 @@ export async function teardownCourseLive(
 export async function deleteCourse(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const [del] = await runBatch(db, [
+  const writes = [
     db
       .update(courses)
-      .set({ deletedAt: t, joinCodeEnabled: false, updatedAt: t, rev: sql`${courses.rev} + 1` })
+      .set({
+        deletedAt: t,
+        joinCodeEnabled: false,
+        updatedAt: t,
+        rev: sql`${courses.rev} + 1`,
+        statsRev: sql`${courses.statsRev} + 1`,
+      })
       .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
     db
       .update(attendanceSessions)
       .set({ status: 'cancelled', statusChangedAt: t })
       .where(and(eq(attendanceSessions.courseId, cid), eq(attendanceSessions.status, 'scheduled'))),
-    bumpStatsRev(db, cid),
-    auditInsert(db, { actorId, courseId: cid, action: 'course.delete', targetType: 'course', targetId: cid, ...meta }),
-  ]);
-  if (writtenRows(del) === 0) return; // concurrent delete already happened
+    auditWhen({ actorId, courseId: cid, action: 'course.delete', targetType: 'course', targetId: cid, ...meta }, wrote(0)),
+  ];
+  const [deleted] = await oneWrite(db, writes, { bump: [courseNs(cid)], bumpSelect: memberListsOf([cid]), bumpWhen: wrote(0) });
+  if (deleted === 0) return; // concurrent delete already happened
 
   try {
     const res = await teardownCourseLive(env, cid);
     log('info', { msg: 'course.teardown', course_id: cid, closed: res.closed.length, kicked: res.kicked });
   } catch (e) {
     log('error', { msg: 'course.teardown_failed', course_id: cid, err: e instanceof Error ? e.message : String(e) });
-  }
-  try {
-    await bumpVersion(env, courseNs(cid));
-    await bumpMemberCourseLists(env, cid);
-  } catch (e) {
-    log('warn', { msg: 'course.delete_cache_bump_failed', course_id: cid, err: String(e) });
   }
 }
 
@@ -99,10 +97,6 @@ export async function deleteCourse(env: Env, cid: string, actorId: string, meta:
 export async function setCourseArchived(env: Env, cid: string, role: CourseRole, archived: boolean, actorId: string, meta: RequestMeta) {
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  if (!archived) {
-    const [c] = await db.select({ gone: courses.ownerDeletedAt }).from(courses).where(eq(courses.id, cid)).limit(1);
-    if (c !== undefined && c.gone !== null) throw new AppError('courses.errOwnerDeleted');
-  }
   const archive = db
     .update(courses)
     .set({
@@ -113,46 +107,38 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
       updatedAt: t,
       rev: sql`${courses.rev} + 1`,
     })
-    .where(and(eq(courses.id, cid), isNull(courses.deletedAt), archived ? isNull(courses.archivedAt) : isNotNull(courses.archivedAt)));
-  // Guarded on this request having archived the course, so an idempotent repeat changes nothing.
-  const [upd] = archived
-    ? await runBatch(db, [
-        archive,
-        db
-          .update(attendanceSessions)
-          .set({ status: 'cancelled', statusChangedAt: t })
-          .where(
-            and(
-              eq(attendanceSessions.courseId, cid),
-              eq(attendanceSessions.status, 'scheduled'),
-              sql`(SELECT ${courses.archivedAt} FROM ${courses} WHERE ${courses.id} = ${cid}) = ${t}`,
-            ),
-          ),
-      ])
-    : await runBatch(db, [archive]);
-  if (writtenRows(upd) > 0) {
-    await auditInsert(db, {
-      actorId,
-      courseId: cid,
-      action: archived ? 'course.archive' : 'course.unarchive',
-      targetType: 'course',
-      targetId: cid,
-      ...meta,
-    });
-    if (archived) {
-      try {
-        const res = await teardownCourseLive(env, cid, 'archive');
-        log('info', { msg: 'course.archive_teardown', course_id: cid, closed: res.closed.length, kicked: res.kicked });
-      } catch (e) {
-        // The live sweeper retries teardown for archived courses that still have live units.
-        log('error', { msg: 'course.archive_teardown_failed', course_id: cid, err: e instanceof Error ? e.message : String(e) });
-      }
-    }
+    .where(
+      and(
+        eq(courses.id, cid),
+        isNull(courses.deletedAt),
+        ...(archived ? [isNull(courses.archivedAt)] : [isNotNull(courses.archivedAt), isNull(courses.ownerDeletedAt)]),
+      ),
+    );
+  // Everything else only when this request archived (or unarchived) the course, so an idempotent repeat changes nothing.
+  const audited = auditWhen(
+    { actorId, courseId: cid, action: archived ? 'course.archive' : 'course.unarchive', targetType: 'course', targetId: cid, ...meta },
+    wrote(0),
+  );
+  const cancelScheduled = db
+    .update(attendanceSessions)
+    .set({ status: 'cancelled', statusChangedAt: t })
+    .where(and(eq(attendanceSessions.courseId, cid), eq(attendanceSessions.status, 'scheduled'), wrote(0)));
+  const [changed] = await oneWrite(db, archived ? [archive, audited, cancelScheduled] : [archive, audited], {
+    bump: [courseNs(cid)],
+    bumpSelect: memberListsOf([cid]),
+    bumpWhen: wrote(0),
+  });
+  if (changed === 0 && !archived) {
+    const [c] = await db.select({ gone: courses.ownerDeletedAt }).from(courses).where(eq(courses.id, cid)).limit(1);
+    if (c !== undefined && c.gone !== null) throw new AppError('courses.errOwnerDeleted');
+  }
+  if (changed !== 0 && archived) {
     try {
-      await bumpVersion(env, courseNs(cid));
-      await bumpMemberCourseLists(env, cid);
+      const res = await teardownCourseLive(env, cid, 'archive');
+      log('info', { msg: 'course.archive_teardown', course_id: cid, closed: res.closed.length, kicked: res.kicked });
     } catch (e) {
-      log('warn', { msg: 'course.archive_cache_bump_failed', course_id: cid, err: String(e) });
+      // The live sweeper retries teardown for archived courses that still have live units.
+      log('error', { msg: 'course.archive_teardown_failed', course_id: cid, err: e instanceof Error ? e.message : String(e) });
     }
   }
   const view = await loadCourseView(env, cid);

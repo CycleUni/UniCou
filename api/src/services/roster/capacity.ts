@@ -6,7 +6,7 @@
  * (READ COMMITTED takes a fresh snapshot per statement). That makes `MAX(seat_no) + 1` and the "count < limit" guards below exact.
  * Different courses never wait for each other. The unique index `ux_cm_course_seat` stays as the backstop.
  */
-import { and, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { courseMembers, raw, runBatch, type Database, type Statement } from '../../db';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -25,15 +25,17 @@ const MARK = 'capacity-exceeded:';
  * adding `extra` more would exceed it. Must come after `lockCourse`. Catch it with `isCapacityExceeded`.
  * The failure is a cast of a marker string, which only the taken branch ever evaluates (a subquery, so it is not constant-folded).
  */
-export function capacityGuard(courseId: string, what: Capped, extra: number): Statement {
+export const capacityGuard = (courseId: string, what: Capped, extra: number): Statement =>
+  raw(sql`SELECT ${capacityCheck(courseId, what, extra)}`);
+
+/** `capacityGuard` as an expression, for the `checks` of a `oneWrite` whose first statement is `lockCourse`. */
+export function capacityCheck(courseId: string, what: Capped, extra: number): SQL {
   const have =
     what === 'roster'
       ? sql`(SELECT COUNT(*) FROM course_members WHERE course_id = ${courseId} AND course_role = 'student' AND status = 'active')`
       : sql`(SELECT COUNT(*) FROM groups WHERE course_id = ${courseId} AND deleted_at IS NULL)`;
   const limit = what === 'roster' ? POLICY.ROSTER_MAX : POLICY.GROUPS_MAX;
-  return raw(
-    sql`SELECT CAST((SELECT ${MARK + what}::text WHERE ${have} + ${sql.raw(String(Math.trunc(extra)))} > ${sql.raw(String(limit))}) AS integer)`,
-  );
+  return sql`CAST((SELECT ${MARK + what}::text WHERE ${have} + ${sql.raw(String(Math.trunc(extra)))} > ${sql.raw(String(limit))}) AS integer)`;
 }
 
 /**
@@ -42,13 +44,15 @@ export function capacityGuard(courseId: string, what: Capped, extra: number): St
  * `ifTaught`: only while the course has an active teacher (a platform admin naming one for a course without any).
  * Pending invitations are active members, so they count. Must come after `lockCourse`; run the batch through `staffBatch`.
  */
-export function staffGuard(courseId: string, userId: string, opts: { ifTaught?: boolean } = {}): Statement {
+export const staffGuard = (courseId: string, userId: string, opts: { ifTaught?: boolean } = {}): Statement =>
+  raw(sql`SELECT ${staffCheck(courseId, userId, opts)}`);
+
+/** `staffGuard` as an expression (see `capacityCheck`); its refusal is `isCapacityExceeded(e, 'staff')`. */
+export function staffCheck(courseId: string, userId: string, opts: { ifTaught?: boolean } = {}): SQL {
   const staff = sql`FROM course_members WHERE course_id = ${courseId} AND course_role IN ('owner', 'ta') AND status = 'active'`;
-  return raw(
-    sql`SELECT CAST((SELECT ${`${MARK}staff`}::text WHERE NOT EXISTS (SELECT 1 ${staff} AND user_id = ${userId})
+  return sql`CAST((SELECT ${`${MARK}staff`}::text WHERE NOT EXISTS (SELECT 1 ${staff} AND user_id = ${userId})
           ${opts.ifTaught === true ? sql`AND EXISTS (SELECT 1 ${staff} AND course_role = 'owner')` : sql``}
-          AND (SELECT COUNT(*) ${staff}) >= ${sql.raw(String(POLICY.COURSE_STAFF_MAX))}) AS integer)`,
-  );
+          AND (SELECT COUNT(*) ${staff}) >= ${sql.raw(String(POLICY.COURSE_STAFF_MAX))}) AS integer)`;
 }
 
 export const staffLimit = () => new AppError('courses.errStaffLimit', { extra: { max: POLICY.COURSE_STAFF_MAX } });
@@ -63,16 +67,14 @@ export async function staffBatch(db: Database, statements: readonly Statement[])
   }
 }
 
-/** Refuses before an account is made for someone who cannot be added anyway; `staffGuard` in the batch is the exact check. */
-export async function assertStaffRoom(db: Database, courseId: string): Promise<void> {
-  const [row] = await db
+/** Active staff of the course, to refuse before an account is made for someone who cannot be added anyway; `staffCheck` is exact. */
+export const staffCountStmt = (db: Database, courseId: string) =>
+  db
     .select({ n: count() })
     .from(courseMembers)
     .where(
       and(eq(courseMembers.courseId, courseId), inArray(courseMembers.courseRole, ['owner', 'ta']), eq(courseMembers.status, 'active')),
     );
-  if ((row?.n ?? 0) >= POLICY.COURSE_STAFF_MAX) throw staffLimit();
-}
 
 /** True when `capacityGuard` for `what` refused the batch (the driver's error, or a DrizzleQueryError wrapping it). */
 export function isCapacityExceeded(e: unknown, what: Capped | 'staff'): boolean {

@@ -1,8 +1,9 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
-import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch, writtenRows } from '../../db';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch } from '../../db';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
-import { bumpVersion, bumpVersions, cached } from '../../lib/cache';
+import { cached } from '../../lib/cache';
 import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -12,21 +13,14 @@ import { outcomeGuard } from '../../middleware/rateLimit';
 import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyCourseChanged, notifyRosterChanged } from '../live/liveClient';
-import { capacityGuard, isCapacityExceeded, lockCourse } from '../roster/capacity';
-import {
-  activeStudentCount,
-  activeStudentCountStmt,
-  bumpStatsRev,
-  isUniqueViolation,
-  membershipOf,
-  studentNoHeld,
-  upsertStudent,
-} from '../roster/members';
+import { capacityCheck, isCapacityExceeded, lockCourse } from '../roster/capacity';
+import { activeStudentCountStmt, bumpStatsRev, isUniqueViolation, upsertStudent } from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
-import type { CourseRole } from './membership';
-import { inList, jsonCol, jsonRows } from '../../lib/sql';
+import { isStaffOf, type CourseRole } from './membership';
+import { auditWhen, oneWrite, wrote } from './oneWrite';
+import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import {
   DEFAULT_REGION,
   REGION_IDS,
@@ -234,19 +228,14 @@ async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
 }
 
 /** The course's own table and the school-level table it would fall back to (owner's school → platform default). */
-async function readCoursePeriodsRow(
-  env: Env,
-  cid: string,
-): Promise<{ periods_json: string | null; school_periods_json: string | null } | null> {
-  const [row] = await createDb(env.UNICOU_DB)
+const coursePeriodsStmt = (db: Database, cid: string) =>
+  db
     .select({ periods_json: courses.periodsJson, school_periods_json: schoolPeriodsSql })
     .from(courses)
     .leftJoin(users, eq(users.id, courses.ownerId))
     .leftJoin(schools, eq(schools.id, users.schoolId))
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
     .limit(1);
-  return row ?? null;
-}
 
 /** Course row plus its timetable, in one D1 round trip. */
 export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseViewRow } & Timetable) | null> {
@@ -375,26 +364,31 @@ export function checkSelectableTerm(region: RegionId, semester: string, at: numb
   return semester === current.code ? current : next;
 }
 
-/**
- * 409 courses.errTermCourseLimit once [ownerId] has created COURSES_PER_TERM_MAX courses in the term (deleted ones
- * included; school-managed ones not). One indexed read; racing creates may pass it together, which only overshoots by
- * the few requests in flight.
- */
-export async function checkTermQuota(env: Env, ownerId: string, region: RegionId, semester: string): Promise<void> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ n: sql<number>`COUNT(*)` })
+/** How many courses [ownerId] has created in each term (deleted ones included; school-managed ones not). */
+const termCounts = (db: Database, ownerId: string) =>
+  db
+    .select({ region: courses.termRegion, semester: courses.semester, n: sql<number>`COUNT(*)` })
     .from(courses)
-    .where(and(eq(courses.ownerId, ownerId), eq(courses.termRegion, region), eq(courses.semester, semester), isNull(courses.schoolId)));
-  if ((row?.n ?? 0) >= POLICY.COURSES_PER_TERM_MAX)
+    .where(and(eq(courses.ownerId, ownerId), isNull(courses.schoolId), isNotNull(courses.semester)))
+    .groupBy(courses.termRegion, courses.semester);
+
+/**
+ * 409 courses.errTermCourseLimit at COURSES_PER_TERM_MAX courses. Racing creates may pass it together, which only overshoots
+ * by the few requests in flight.
+ */
+function checkQuota(have: number | undefined): void {
+  if ((have ?? 0) >= POLICY.COURSES_PER_TERM_MAX)
     throw new AppError('courses.errTermCourseLimit', { extra: { max: POLICY.COURSES_PER_TERM_MAX } });
 }
+const inTerm = (counts: Awaited<ReturnType<typeof termCounts>>, region: RegionId, semester: string) =>
+  counts.find((c) => c.region === region && c.semester === semester)?.n;
 
 /**
  * The same limit for courses in no term (SDD §22.71): those with dates picked by hand or no end that [ownerId] created in
  * the last year, deleted ones included. Asked when a course is created as one or becomes one.
  */
-async function checkDatedQuota(env: Env, ownerId: string, at: number): Promise<void> {
-  const [row] = await createDb(env.UNICOU_DB)
+const datedCount = (db: Database, ownerId: string, at: number) =>
+  db
     .select({ n: sql<number>`COUNT(*)` })
     .from(courses)
     .where(
@@ -405,27 +399,23 @@ async function checkDatedQuota(env: Env, ownerId: string, at: number): Promise<v
         isNull(courses.schoolId),
       ),
     );
-  if ((row?.n ?? 0) >= POLICY.COURSES_PER_TERM_MAX)
-    throw new AppError('courses.errTermCourseLimit', { extra: { max: POLICY.COURSES_PER_TERM_MAX } });
-}
 
 /** The term calendar for [userId]'s next course: their last pick, else their school's, else the platform default. */
-export async function regionOf(env: Env, userId: string): Promise<{ region: RegionId; own: string | null; school: string | null }> {
-  const [row] = await createDb(env.UNICOU_DB)
+export function regionOf(db: Database, userId: string): Read<{ region: RegionId; own: string | null }> {
+  const mine = db
     .select({ own: users.termRegion, school: schools.termRegion })
     .from(users)
     .leftJoin(schools, eq(schools.id, users.schoolId))
     .where(eq(users.id, userId))
     .limit(1);
-  const own = row?.own ?? null;
-  const school = row?.school ?? null;
-  const pick = [own, school].find(isRegion);
-  return { region: pick ?? DEFAULT_REGION, own, school };
+  return read([mine], ([[row]]) => {
+    const own = row?.own ?? null;
+    return { region: [own, row?.school ?? null].find(isRegion) ?? DEFAULT_REGION, own };
+  });
 }
 
 /** GET /courses/terms: the caller's region and, for every region, the two terms a course may be put in now. */
-export async function termChoices(env: Env, userId: string) {
-  const { region } = await regionOf(env, userId);
+export function termChoices({ region }: { region: RegionId }) {
   const t = now();
   return { region, regions: REGION_IDS.map((id) => ({ id, ...selectableTerms(id, t) })) };
 }
@@ -446,18 +436,26 @@ export interface DatesInput {
  * [remember]: the region differs from their saved one, so it is saved.
  */
 export async function newCourseDates(env: Env, ownerId: string, input: DatesInput, at: number) {
-  const mine = await regionOf(env, ownerId);
+  const db = createDb(env.UNICOU_DB);
+  const { mine, terms, dated } = await runRead(
+    db,
+    readTogether({
+      mine: regionOf(db, ownerId),
+      terms: read([termCounts(db, ownerId)], ([counts]) => counts),
+      dated: read([datedCount(db, ownerId, at)], ([[row]]) => row?.n),
+    }),
+  );
   const region = input.region ?? mine.region;
   const mode = input.date_mode ?? 'term';
   const remember = input.region !== undefined && input.region !== mine.own;
   if (mode === 'term') {
     const term = checkSelectableTerm(region, input.semester ?? selectableTerms(region, at).current.code, at);
-    await checkTermQuota(env, ownerId, region, term.code);
+    checkQuota(inTerm(terms, region, term.code));
     return { region, columns: termColumns(region, term), remember };
   }
   const columns = datedColumns(mode, region, input);
   checkDates(columns, at);
-  await checkDatedQuota(env, ownerId, at);
+  checkQuota(dated);
   return { region, columns, remember };
 }
 
@@ -536,7 +534,7 @@ export async function createCourse(
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
-      await runBatch(db, [
+      const writes = [
         db.insert(courses).values({
           id,
           ownerId,
@@ -560,21 +558,46 @@ export async function createCourse(
           ...(managed !== undefined ? { details: { source: 'roster_sync' } } : {}),
           ...meta,
         }),
-      ]);
+      ];
+      await oneWrite(db, writes, { bump: [userCoursesNs(ownerId)] });
       break;
     } catch (e) {
       if (attempt < 5 && isUniqueViolation(e, 'join_code')) continue;
       throw e;
     }
   }
-  await bumpVersion(env, userCoursesNs(ownerId));
   const view = await loadCourseView(env, id);
   if (view === null) throw new AppError('common.errInternal');
   return toCourseJson(view.row, 'owner', view);
 }
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
-export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
+/**
+ * What only staff see of the course, read live (never cached): the join code fields, rev and updated_at, plus student_count —
+ * an empty course shows the "share the join code" prompt until the first student joins. Nothing for anyone else.
+ */
+export function courseStaffRead(db: Database, cid: string, userId: string) {
+  const row = db
+    .select({
+      rev: courses.rev,
+      join_code: courses.joinCode,
+      join_code_enabled: courses.joinCodeEnabled,
+      updated_at: courses.updatedAt,
+      school_id: courses.schoolId,
+      student_count: sql<number>`${activeStudentCountStmt(db, cid)}`,
+    })
+    .from(courses)
+    .where(and(eq(courses.id, cid), isNull(courses.deletedAt), isStaffOf(cid, userId)))
+    .limit(1);
+  return read([row], ([[staff]]) => staff);
+}
+
+export async function getCourseDetail(
+  env: Env,
+  cid: string,
+  role: CourseRole,
+  staff: ReturnType<ReturnType<typeof courseStaffRead>['of']>,
+) {
   // Cache key 'detail8:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`,
   // and no staff-only field (toCachedCourseView). detail6 entries held the raw row (join_code included); the new key
   // orphans them unread, and they expire with their 300 s TTL.
@@ -585,23 +608,6 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
   if (hit === null) throw new AppError('common.errNotFound');
   const base = courseBaseJson(hit.row, role, hit);
   if (role === 'student') return base;
-  // Staff only, read live (never cached): the join code fields, rev and updated_at, plus student_count —
-  // an empty course shows the "share the join code" prompt until the first student joins.
-  const db = createDb(env.UNICOU_DB);
-  const [[staff], [students]] = await runBatch(db, [
-    db
-      .select({
-        rev: courses.rev,
-        join_code: courses.joinCode,
-        join_code_enabled: courses.joinCodeEnabled,
-        updated_at: courses.updatedAt,
-        school_id: courses.schoolId,
-      })
-      .from(courses)
-      .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
-      .limit(1),
-    activeStudentCountStmt(db, cid),
-  ]);
   if (staff === undefined) throw new AppError('common.errNotFound');
   return {
     ...base,
@@ -610,7 +616,7 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
     join_code_enabled: staff.join_code_enabled,
     updated_at: staff.updated_at,
     school_managed: staff.school_id !== null,
-    student_count: students?.n ?? 0,
+    student_count: staff.student_count,
   };
 }
 
@@ -618,7 +624,7 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
  * The date columns an edit changes ({} = none), checked like a new course's and within the quota of where it moves.
  * Saving the dates it already has is no move: a course of an earlier term, or whose own dates are over, can keep them.
  */
-async function movedDates(env: Env, before: CourseRow, input: DatesInput, at: number): Promise<Partial<typeof courses.$inferInsert>> {
+async function movedDates(db: Database, before: CourseRow, input: DatesInput, at: number): Promise<Partial<typeof courses.$inferInsert>> {
   const region = input.region ?? (isRegion(before.term_region) ? before.term_region : DEFAULT_REGION);
   const newRegion = input.region !== undefined && input.region !== before.term_region;
   // A term without a mode is an older App's edit: it moves the course to that term, whatever its dates were.
@@ -628,7 +634,7 @@ async function movedDates(env: Env, before: CourseRow, input: DatesInput, at: nu
     if (!switched && !newRegion && (input.semester === undefined || input.semester === before.semester)) return {};
     const semester = input.semester ?? (switched ? selectableTerms(region, at).current.code : before.semester);
     const term = checkSelectableTerm(region, semester ?? '', at);
-    await checkTermQuota(env, before.owner_id, region, term.code);
+    checkQuota(inTerm(await termCounts(db, before.owner_id), region, term.code));
     return termColumns(region, term);
   }
   if (input.date_mode === undefined) {
@@ -642,7 +648,7 @@ async function movedDates(env: Env, before: CourseRow, input: DatesInput, at: nu
   if (mode === before.date_mode && !newRegion && next.termStartsAt === before.term_starts_at && next.termEndsAt === before.term_ends_at)
     return {};
   checkDates(next, at);
-  if (before.date_mode === 'term') await checkDatedQuota(env, before.owner_id, at);
+  if (before.date_mode === 'term') checkQuota((await datedCount(db, before.owner_id, at))[0]?.n);
   return next;
 }
 
@@ -667,35 +673,47 @@ export async function updateCourse(
   if (input.student_history_enabled !== undefined) set.studentHistoryEnabled = input.student_history_enabled;
   const db = createDb(env.UNICOU_DB);
   const before = await readCourse(env, cid);
-  if (before !== null) Object.assign(set, await movedDates(env, before, input, now()));
-  const [updated] = await db
-    .update(courses)
-    .set({ ...set, rev: sql`${courses.rev} + 1`, updatedAt: now() })
-    .where(and(eq(courses.id, cid), eq(courses.rev, input.rev), isNull(courses.deletedAt)))
-    .returning(courseCols);
-  if (!updated) {
+  if (before !== null) Object.assign(set, await movedDates(db, before, input, now()));
+  if (before === null) throw new AppError('common.errNotFound');
+  // The row read is of the revision being replaced (the UPDATE asks for it again), so these hold for what is written.
+  if (before.rev !== input.rev) throw new AppError('common.errConflict', { extra: { current_rev: before.rev } });
+  const visible = input.visible_to_students ?? before.visible_to_students === 1;
+  const history = input.student_history_enabled ?? before.student_history_enabled === 1;
+  const visibilityChanged = visible !== (before.visible_to_students === 1);
+  const historyChanged = history !== (before.student_history_enabled === 1);
+  const writes: SQLWrapper[] = [
+    db
+      .update(courses)
+      .set({ ...set, rev: sql`${courses.rev} + 1`, updatedAt: now() })
+      .where(and(eq(courses.id, cid), eq(courses.rev, input.rev), isNull(courses.deletedAt))),
+  ];
+  if ((visibilityChanged || historyChanged) && actorId !== undefined)
+    writes.push(
+      auditWhen(
+        {
+          actorId,
+          courseId: cid,
+          action: 'course.settings',
+          targetType: 'course',
+          targetId: cid,
+          details: { visible_to_students: visible, student_history_enabled: history },
+          ...meta,
+        },
+        wrote(0),
+      ),
+    );
+  const [updated] = await oneWrite(db, writes, {
+    bump: [courseNs(cid)],
+    // Students' "my courses" lists filter on visibility (T-CRS-06).
+    ...(visibilityChanged ? { bumpSelect: memberListsOf([cid], 'student') } : {}),
+    bumpWhen: wrote(0),
+  });
+  if (updated === 0) {
     const current = await readCourse(env, cid);
     if (current === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: current.rev } });
   }
-  const row = courseRowOf(updated);
-  const visibilityChanged = before !== null && before.visible_to_students !== row.visible_to_students;
-  const historyChanged = before !== null && before.student_history_enabled !== row.student_history_enabled;
-  if ((visibilityChanged || historyChanged) && actorId !== undefined) {
-    await auditInsert(db, {
-      actorId,
-      courseId: cid,
-      action: 'course.settings',
-      targetType: 'course',
-      targetId: cid,
-      details: { visible_to_students: row.visible_to_students === 1, student_history_enabled: row.student_history_enabled === 1 },
-      ...meta,
-    });
-  }
-  await bumpVersion(env, courseNs(cid));
-  // Students' "my courses" lists filter on visibility (T-CRS-06).
-  if (visibilityChanged) await bumpMemberCourseLists(env, cid, 'student');
-  await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both', rev: row.rev });
+  await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both', rev: before.rev + 1 });
   const view = await loadCourseView(env, cid);
   if (view === null) throw new AppError('common.errNotFound');
   return toCourseJson(view.row, role, view);
@@ -734,18 +752,19 @@ function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<type
 }
 
 /** Course caches + every member's "my courses" list (both carry the timetable). */
-async function bumpTimetable(env: Env, cid: string): Promise<void> {
-  await bumpVersion(env, courseNs(cid));
-  await bumpMemberCourseLists(env, cid);
-  // Meetings and periods are on the course page of every member (and the settings of the staff).
-  await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both' });
-}
+const timetableBump = (cid: string) => ({ bump: [courseNs(cid)], bumpSelect: memberListsOf([cid]), bumpWhen: wrote(0) });
 
-async function readTimetable(env: Env, cid: string): Promise<Timetable> {
-  const view = await loadCourseView(env, cid);
-  if (view === null) throw new AppError('common.errNotFound');
-  return { periods: view.periods, meetings: view.meetings };
-}
+/**
+ * For a write that replaces the meetings: the next one starts after this one is committed, and so deletes the rows this one inserts.
+ * Nothing else would stop two saves at once from leaving both lists (the table has no unique key per course).
+ */
+const oneAfterAnother = (cid: string) => ({ first: lockCourse(cid) });
+
+/** Meetings and periods are on the course page of every member (and the settings of the staff). */
+const notifyTimetable = (env: Env, cid: string) => notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both' });
+
+const asMeetings = (cid: string, rows: ReturnType<typeof meetingRows>): MeetingRow[] =>
+  rows.map((r) => ({ ...r, course_id: cid, location: r.location ?? null }));
 
 /** PUT /courses/{cid}/meetings: replace the whole set (shape, overlaps and count checked by zod; indices here). */
 export async function replaceMeetings(
@@ -755,8 +774,9 @@ export async function replaceMeetings(
   meetings: MeetingInput[],
   meta: RequestMeta,
 ): Promise<Timetable> {
-  const row = await readCoursePeriodsRow(env, cid);
-  if (row === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const [row] = await coursePeriodsStmt(db, cid);
+  if (row === undefined) throw new AppError('common.errNotFound');
   checkMeetingsFit(
     meetings,
     resolvePeriods(parsePeriods(row.periods_json), 'course', parsePeriods(row.school_periods_json)).periods.length,
@@ -764,13 +784,12 @@ export async function replaceMeetings(
 
   const t = now();
   const rows = meetingRows(meetings);
-  const db = createDb(env.UNICOU_DB);
-  const [del, ins, upd, aud] = [
-    ...replaceMeetingsQueries(db, cid, rows, t),
+  const writes = [
     db
       .update(courses)
       .set({ updatedAt: t })
       .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+    ...replaceMeetingsQueries(db, cid, rows, t),
     auditInsert(db, {
       actorId,
       courseId: cid,
@@ -780,11 +799,11 @@ export async function replaceMeetings(
       details: { count: rows.length },
       ...meta,
     }),
-  ] as const;
-  const res = await runBatch(db, [del, ins, upd, aud]);
-  if (writtenRows(res[2]) === 0) throw new AppError('common.errNotFound');
-  await bumpTimetable(env, cid);
-  return readTimetable(env, cid);
+  ];
+  const [updated] = await oneWrite(db, writes, { ...timetableBump(cid), ...oneAfterAnother(cid) });
+  if (updated === 0) throw new AppError('common.errNotFound');
+  await notifyTimetable(env, cid);
+  return timetableOf(row.periods_json, row.school_periods_json, asMeetings(cid, rows));
 }
 
 /**
@@ -801,14 +820,14 @@ export async function setCoursePeriods(
   meetings: MeetingInput[] | undefined,
   meta: RequestMeta,
 ): Promise<Timetable> {
-  const row = await readCoursePeriodsRow(env, cid);
-  if (row === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const [[row], stored] = await runBatch(db, [coursePeriodsStmt(db, cid), meetingsQuery(db, [cid])]);
+  if (row === undefined) throw new AppError('common.errNotFound');
   const length = periods?.length ?? resolvePeriods(null, 'course', parsePeriods(row.school_periods_json)).periods.length;
   if (meetings !== undefined) checkMeetingsFit(meetings, length);
   const t = now();
   const json = periods === null ? null : JSON.stringify(periods);
   const rows = meetings === undefined ? undefined : meetingRows(meetings);
-  const db = createDb(env.UNICOU_DB);
   const update = db
     .update(courses)
     .set({ periodsJson: json, updatedAt: t })
@@ -826,44 +845,39 @@ export async function setCoursePeriods(
           : undefined,
       ),
     );
-  const [res] =
-    rows === undefined ? await runBatch(db, [update]) : await runBatch(db, [update, ...replaceMeetingsQueries(db, cid, rows, t)]);
-  if (writtenRows(res) === 0) {
+  const audited = auditWhen(
+    {
+      actorId,
+      courseId: cid,
+      action: 'course.periods',
+      targetType: 'course',
+      targetId: cid,
+      details: { ...(periods === null ? { cleared: true } : { count: periods.length }), ...(rows ? { meetings: rows.length } : {}) },
+      ...meta,
+    },
+    wrote(0),
+  );
+  const writes = [update, audited, ...(rows === undefined ? [] : replaceMeetingsQueries(db, cid, rows, t))];
+  const [updated] = await oneWrite(db, writes, { ...timetableBump(cid), ...(rows === undefined ? {} : oneAfterAnother(cid)) });
+  if (updated === 0) {
     if ((await readCourse(env, cid)) === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errValidation', { extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' } } });
   }
-  await auditInsert(db, {
-    actorId,
-    courseId: cid,
-    action: 'course.periods',
-    targetType: 'course',
-    targetId: cid,
-    details: { ...(periods === null ? { cleared: true } : { count: periods.length }), ...(rows ? { meetings: rows.length } : {}) },
-    ...meta,
-  });
-  await bumpTimetable(env, cid);
-  return readTimetable(env, cid);
+  await notifyTimetable(env, cid);
+  return timetableOf(json, row.school_periods_json, rows === undefined ? stored : asMeetings(cid, rows));
 }
+
+/** The "my courses" cache namespaces of the active members (all, or one course role) of some courses, for `oneWrite`. */
+export const memberListsOf = (cids: readonly string[], role?: CourseRole): SQL =>
+  sql`SELECT ${userCoursesNs('')}::text || m.user_id FROM course_members m
+       WHERE ${inList(sql`m.course_id`, cids)} AND m.status = 'active' ${role === undefined ? sql`` : sql`AND m.course_role = ${role}`}`;
 
 /** Invalidate the "my courses" cache of the active members (all, or one course role) of one or more courses. Best effort. */
 export async function bumpMemberCourseLists(env: Env, cid: string | readonly string[], role?: CourseRole): Promise<void> {
   const cids = typeof cid === 'string' ? [cid] : cid;
   if (cids.length === 0) return;
   try {
-    const results = await createDb(env.UNICOU_DB)
-      .selectDistinct({ user_id: courseMembers.userId })
-      .from(courseMembers)
-      .where(
-        and(
-          inList(courseMembers.courseId, cids),
-          eq(courseMembers.status, 'active'),
-          role ? eq(courseMembers.courseRole, role) : undefined,
-        ),
-      );
-    await bumpVersions(
-      env,
-      results.map((r) => userCoursesNs(r.user_id)),
-    );
+    await oneWrite(createDb(env.UNICOU_DB), [], { bumpSelect: memberListsOf(cids, role) });
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'cache version bump failed', course_ids: cids, err: String(e) }));
   }
@@ -875,14 +889,14 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
-      await runBatch(db, [
+      const writes = [
         db
           .update(courses)
           .set({ joinCode: code, joinCodeEnabled: true, updatedAt: now() })
           .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
         auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_reset', targetType: 'course', targetId: cid, ...meta }),
-      ]);
-      await bumpVersion(env, courseNs(cid));
+      ];
+      await oneWrite(db, writes, { bump: [courseNs(cid)] });
       await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
       return { join_code: code };
     } catch (e) {
@@ -894,14 +908,14 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
 
 export async function disableJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  const writes = [
     db
       .update(courses)
       .set({ joinCode: null, joinCodeEnabled: false, updatedAt: now() })
       .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_disable', targetType: 'course', targetId: cid, ...meta }),
-  ]);
-  await bumpVersion(env, courseNs(cid));
+  ];
+  await oneWrite(db, writes, { bump: [courseNs(cid)] });
   await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
 }
 
@@ -921,16 +935,24 @@ function joinNeedsStudentNo(env: Env, appHeader: string | undefined): boolean {
  * same person twice, so the student is sent to claim it by signing in with the invited address. Only that address's
  * domain is returned: the join code and a guessed number must not reveal anyone's e-mail.
  */
-async function unclaimedInvitation(env: Env, courseId: string, userId: string, studentNo: string): Promise<{ emailDomain: string } | null> {
-  const [row] = await createDb(env.UNICOU_DB).execute<{ email: string }>(
-    sql`SELECT u.email FROM course_members m JOIN users u ON u.id = m.user_id
-      WHERE m.course_id = ${courseId} AND m.status = 'active' AND m.course_role = 'student' AND m.user_id != ${userId}
-        AND UPPER(m.student_no) = UPPER(${studentNo}) AND u.activated_at IS NULL AND u.deleted_at IS NULL
-        AND (u.invite_expires_at IS NULL OR u.invite_expires_at > ${now()})
-      LIMIT 1`,
-  );
-  return row === undefined ? null : { emailDomain: row.email.slice(row.email.lastIndexOf('@') + 1) };
-}
+const unclaimedInvitation = (db: Database, courseId: SQL, userId: string, studentNo: SQL) =>
+  db
+    .select({ email: users.email })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(
+      and(
+        sql`${courseMembers.courseId} = ${courseId}`,
+        eq(courseMembers.status, 'active'),
+        eq(courseMembers.courseRole, 'student'),
+        ne(courseMembers.userId, userId),
+        sql`UPPER(${courseMembers.studentNo}) = UPPER(${studentNo})`,
+        isNull(users.activatedAt),
+        isNull(users.deletedAt),
+        or(isNull(users.inviteExpiresAt), gt(users.inviteExpiresAt, now())),
+      ),
+    )
+    .limit(1);
 
 export async function joinByCode(
   env: Env,
@@ -945,59 +967,82 @@ export async function joinByCode(
   await guard.check();
 
   const db = createDb(env.UNICOU_DB);
-  const [course] = await db
-    .select({ id: courses.id, archived_at: courses.archivedAt })
-    .from(courses)
-    .where(and(eq(courses.joinCode, code), eq(courses.joinCodeEnabled, true), isNull(courses.deletedAt)))
-    .limit(1);
+  // Everything the checks below need, in one read; they are decided in this order.
+  const byCode = and(eq(courses.joinCode, code), eq(courses.joinCodeEnabled, true), isNull(courses.deletedAt));
+  const cid = sql`(${db.select({ id: courses.id }).from(courses).where(byCode).limit(1)})`;
+  const no = sql`COALESCE(${input.studentNo ?? null}::text, (SELECT p.default_student_no FROM users p WHERE p.id = ${user.id}))`;
+  const [[course], [existing], [profile], [invited], [holder]] = await runBatch(db, [
+    db
+      .select({
+        id: courses.id,
+        archived_at: courses.archivedAt,
+        students: sql<number>`(SELECT COUNT(*) FROM course_members m WHERE m.course_id = ${outer(courses.id)} AND m.course_role = 'student' AND m.status = 'active')`,
+      })
+      .from(courses)
+      .where(byCode)
+      .limit(1),
+    db
+      .select({ status: courseMembers.status })
+      .from(courseMembers)
+      .where(and(sql`${courseMembers.courseId} = ${cid}`, eq(courseMembers.userId, user.id)))
+      .limit(1),
+    db
+      .select({ default_student_no: users.defaultStudentNo, joined: capCount('joined_courses', user.id) })
+      .from(users)
+      .where(eq(users.id, user.id))
+      .limit(1),
+    unclaimedInvitation(db, cid, user.id, no),
+    // A number someone holds (even one in conflict, which the unique index skips) is not taken a second time.
+    db
+      .select({ one: sql<number>`1` })
+      .from(courseMembers)
+      .where(and(sql`${courseMembers.courseId} = ${cid}`, sql`${courseMembers.studentNo} = ${no}`, eq(courseMembers.status, 'active')))
+      .limit(1),
+  ]);
   if (!course) {
     await guard.fail();
     throw new AppError('courses.errJoinCodeInvalid');
   }
   // SDD §22.11: an archived course keeps its join code but refuses new members (existing ones are unaffected).
   if (course.archived_at !== null) {
-    if ((await membershipOf(env, course.id, user.id))?.status === 'active') return { course_id: course.id, already_member: true };
+    if (existing?.status === 'active') return { course_id: course.id, already_member: true };
     throw new AppError('courses.errArchived');
   }
-  const existing = await membershipOf(env, course.id, user.id);
   if (existing?.status === 'active') return { course_id: course.id, already_member: true };
-  if ((await activeStudentCount(env, course.id)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+  if (course.students >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
 
-  const [profile] = await db
-    .select({ default_student_no: users.defaultStudentNo, joined: capCount('joined_courses', user.id) })
-    .from(users)
-    .where(eq(users.id, user.id))
-    .limit(1);
   assertCap('joined_courses', profile?.joined ?? 0, 1);
   const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
   // A teacher or an admin taking a course need not have a student number.
   if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
     throw new AppError('common.errValidation', { extra: { fields: { student_no: 'courses.validation.studentNoRequired' } } });
-  if (studentNo !== null) {
-    const invited = await unclaimedInvitation(env, course.id, user.id, studentNo);
-    if (invited !== null) {
-      // Counts towards the same limit as wrong codes: the answer tells whether a number is on the roster.
-      await guard.fail();
-      throw new AppError('courses.errClaimInvitation', { extra: { email_domain: invited.emailDomain } });
-    }
+  if (studentNo !== null && invited !== undefined) {
+    // Counts towards the same limit as wrong codes: the answer tells whether a number is on the roster.
+    await guard.fail();
+    throw new AppError('courses.errClaimInvitation', { extra: { email_domain: invited.email.slice(invited.email.lastIndexOf('@') + 1) } });
   }
+  // What was typed is remembered (never over a number the profile already has): for next time, and so the roster can match
+  // two members when the number was taken.
+  const remember = input.studentNo !== undefined && (profile?.default_student_no ?? null) === null;
   const write = async (no: string | null) => {
     try {
-      await runBatch(db, [
-        lockCourse(course.id),
-        capacityGuard(course.id, 'roster', 1),
+      const writes = [
         upsertStudent(db, course.id, user.id, no, 'join_code'),
         bumpStatsRev(db, course.id),
-      ]);
+        ...(remember ? [db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id))] : []),
+      ];
+      await oneWrite(db, writes, {
+        first: lockCourse(course.id),
+        checks: [capacityCheck(course.id, 'roster', 1)],
+        bump: [userCoursesNs(user.id), courseNs(course.id)],
+      });
     } catch (e) {
       if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
       throw e;
     }
   };
-  let joinedWithoutNo: boolean;
+  let joinedWithoutNo = studentNo !== null && holder !== undefined;
   try {
-    // A number someone holds (even one in conflict, which the unique index skips) is not taken a second time.
-    joinedWithoutNo = studentNo !== null && (await studentNoHeld(env, course.id, studentNo));
     await write(joinedWithoutNo ? null : studentNo);
   } catch (e) {
     // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
@@ -1005,11 +1050,7 @@ export async function joinByCode(
     joinedWithoutNo = true;
     await write(null);
   }
-  // Remember what was typed (never over a number the profile already has): for next time, and so the roster can match
-  // two members when the number was taken.
-  if (input.studentNo !== undefined && (profile?.default_student_no ?? null) === null)
-    await db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id));
-  await Promise.all([bumpVersions(env, [userCoursesNs(user.id), courseNs(course.id)]), notifyRosterChanged(env, course.id)]);
+  await notifyRosterChanged(env, course.id);
   // Notification center: there is no join-approval queue (joining takes effect at once); staff are told about the
   // two states that wait on them — a number somebody else holds, and a claimed number to confirm.
   if (joinedWithoutNo)
