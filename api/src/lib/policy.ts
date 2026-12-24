@@ -376,6 +376,8 @@ export const POLICY = {
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
+  /** Multi-file zip bundle (SDD §22.27): total inflated XML size across all xlsx files in the bundle. */
+  QUESTION_BUNDLE_UNZIPPED_MAX_BYTES: 64 * MB,
   /**
    * Personal question sets (SDD §22.72): sets per person, stored size of one set's questions (UTF-8 JSON), and its title.
    * Questions per set and the request size are QUESTION_IMPORT_MAX_ROWS and QUESTION_IMPORT_BODY_MAX.

@@ -26,7 +26,7 @@ import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
 import { assertCap, capCount, capped } from '../../lib/caps';
-import { AppError } from '../../lib/errors';
+import { AppError, isAppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
@@ -39,8 +39,12 @@ import { notifyCourseChanged } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { bankMatches, checkImport, type ImportCheck } from './importChecks';
 import { readQti, type ImportNote, type QtiImage, type QtiQuestion } from './qti/read';
+import { readBundle } from './sheetBundle';
 
-export type ImportFormat = 'sheet' | 'qti';
+export type ImportFormat = 'sheet' | 'qti' | 'bundle';
+
+/** Whether invalid rows/items may be skipped on commit (`skip_invalid`). */
+export const skipsInvalid = (format: ImportFormat): boolean => format !== 'sheet';
 
 export type ImportType = 'single' | 'multi' | 'text';
 
@@ -63,9 +67,11 @@ export interface ImportedQuestion {
   errors: { field: string; message: string; detail?: string }[];
   /** Preview only (SDD §22.56.3): what the teacher should look at before importing. */
   checks?: ImportCheck[];
-  /** QTI: the item's file in the package and whether the question has a picture. `warnings` is also used by the
+  /** QTI / bundle: the item's file in the package and whether the question has a picture. `warnings` is also used by the
    * Zuvio single-question sheet compatibility path below (what could not be carried over). */
   source?: string;
+  /** Bundle: original row number in the file, set only when that file produced more than one question. */
+  source_row?: number;
   has_image?: boolean;
   warnings?: ImportNote[];
 }
@@ -104,12 +110,15 @@ const MISCONCEPTION_HEADER =
   /^(?:(?:迷思概念|迷思|misconception)(\d{1,2}|[a-t])|(?:選項|option)(\d{1,2}|[a-t])(?:迷思概念|迷思|misconception))$/;
 
 /** The file's rows (index = row number − 1, blank rows []). xlsx is recognized by its zip signature. */
-export function readRows(bytes: Uint8Array): string[][] {
+export function readRows(bytes: Uint8Array, budget?: { left: number }): string[][] {
   if (isZip(bytes)) {
     try {
-      return readXlsxRows(bytes);
+      return readXlsxRows(bytes, budget);
     } catch (e) {
-      if (e instanceof XlsxReadError) throw new AppError('qimport.errUnreadable');
+      if (e instanceof XlsxReadError) {
+        if (budget !== undefined && budget.left < 0) throw new AppError('qimport.errTooLarge');
+        throw new AppError('qimport.errUnreadable');
+      }
       throw e;
     }
   }
@@ -500,8 +509,75 @@ export interface Parsed {
   images: Map<string, QtiImage>;
 }
 
+const BUNDLE_FILE_ERRORS: Partial<Record<AppError['code'], string>> = {
+  'qimport.errUnreadable': 'qimport.validation.fileUnreadable',
+  'qimport.errNoHeader': 'qimport.validation.fileNotRecognized',
+  'qimport.errEmpty': 'qimport.validation.fileNoQuestions',
+};
+
+function bundleErrorRow(row: number, source: string, message: string): ImportedQuestion {
+  return {
+    row,
+    type: null,
+    prompt: '',
+    options: [],
+    allow_other: false,
+    folder: null,
+    tags: [],
+    errors: [{ field: 'file', message }],
+    source,
+  };
+}
+
 export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>, locale: UiLocale): Parsed {
   if (format === 'sheet') return { preview: parseQuestions(readRows(bytes), existingFolders), media: new Map(), images: new Map() };
+  if (format === 'bundle') {
+    const entries = readBundle(bytes);
+    const budget = { left: POLICY.QUESTION_BUNDLE_UNZIPPED_MAX_BYTES };
+    const rows: ImportedQuestion[] = [];
+    for (const entry of entries) {
+      if (entry.bytes === null) {
+        rows.push(bundleErrorRow(rows.length + 1, entry.name, 'qimport.validation.fileTooLarge'));
+        continue;
+      }
+      try {
+        const sub = parseQuestions(readRows(entry.bytes, budget), existingFolders);
+        const multi = sub.rows.length > 1;
+        for (const q of sub.rows) {
+          rows.push({
+            ...q,
+            row: rows.length + 1,
+            source: entry.name,
+            ...(multi ? { source_row: q.row } : {}),
+          });
+        }
+      } catch (e) {
+        if (!isAppError(e)) throw e;
+        const message = BUNDLE_FILE_ERRORS[e.code];
+        if (message === undefined) throw e;
+        rows.push(bundleErrorRow(rows.length + 1, entry.name, message));
+      }
+    }
+    if (rows.length === 0) throw new AppError('qimport.errEmpty');
+    if (rows.length > POLICY.QUESTION_IMPORT_MAX_ROWS)
+      throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
+    const errorCount = rows.filter((r) => r.errors.length > 0).length;
+    const newFolders = [
+      ...new Set(rows.flatMap((q) => (q.errors.length === 0 && q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : []))),
+    ];
+    return {
+      preview: {
+        format,
+        total: rows.length,
+        valid_count: rows.length - errorCount,
+        error_count: errorCount,
+        new_folders: newFolders,
+        rows,
+      },
+      media: new Map(),
+      images: new Map(),
+    };
+  }
   const pkg = readQti(bytes, locale);
   const rows: ImportedQuestion[] = pkg.questions.map((q) => ({
     row: q.row,
@@ -719,7 +795,7 @@ export async function commitQuestionImport(
   const t = now();
   const format = opts.format ?? 'sheet';
   const hash =
-    idemKey === undefined ? null : await importHash(courseId, status, bytes, format === 'qti' ? opts.skipInvalid === true : undefined);
+    idemKey === undefined ? null : await importHash(courseId, status, bytes, skipsInvalid(format) ? opts.skipInvalid === true : undefined);
   if (idemKey !== undefined && hash !== null) {
     const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
     if (hit !== null) return { result: hit, replayed: true };
@@ -727,8 +803,8 @@ export async function commitQuestionImport(
   const existing = await courseFolders(env, courseId);
   const parsed = parseUpload(bytes, format, new Set(existing.keys()), await actorLocale(env, actorId));
   const { preview } = parsed;
-  // A sheet can be fixed and sent again; a package from another system usually cannot, so its bad items may be left out.
-  const skip = format === 'qti' && opts.skipInvalid === true && preview.valid_count > 0;
+  // A sheet can be fixed and sent again; a package or bundle usually cannot, so its bad items may be left out.
+  const skip = skipsInvalid(format) && opts.skipInvalid === true && preview.valid_count > 0;
   if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
@@ -791,7 +867,7 @@ export async function commitQuestionImport(
         count: written.ids.length,
         status,
         folders_created: newFolders.length,
-        ...(format === 'qti' ? { format, skipped: preview.error_count, files: fileIds.size } : {}),
+        ...(skipsInvalid(format) ? { format, skipped: preview.error_count, files: fileIds.size } : {}),
       },
       ...meta,
     }),
@@ -800,7 +876,7 @@ export async function commitQuestionImport(
     created: written.ids.length,
     folders_created: newFolders.length,
     status,
-    ...(format === 'qti' ? { skipped: preview.error_count } : {}),
+    ...(skipsInvalid(format) ? { skipped: preview.error_count } : {}),
   };
   const k = questionImportKeys;
   const keyStmts =
