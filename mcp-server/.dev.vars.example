@@ -1,9 +1,0 @@
-# Copy to .dev.vars for `wrangler dev` (npm run dev does it for you on first run). Never commit .dev.vars.
-# wrangler.jsonc's vars are production values; these override them locally.
-PUBLIC_ORIGIN=http://localhost:8788
-RESOURCE_URL=http://localhost:8788/mcp
-# To sign in against a local UniAuth, point this at it and add http://localhost:8788/callback to its `unicou` client.
-ACCOUNT_AUTHORIZE_URL=https://cycleuni.com/account/authorize
-GUIDE_URL=http://localhost:5173/about/guide/mcp
-# Local clients (MCP Inspector) usually have no metadata document on the web, so they register themselves.
-DCR_ENABLED=1

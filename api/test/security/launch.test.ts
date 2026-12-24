@@ -95,7 +95,14 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.vars.APP_ORIGINS).toBe('');
     expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
     for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);
-    expect(cfg.assets.run_worker_first).toEqual(['/api/*']);
+    // The API, and the MCP server's paths (test/mcp/site.test.ts). Never '/' or a page of the App: each load would count as a request.
+    expect(cfg.assets.run_worker_first).toEqual([
+      '/api/*',
+      '/mcp',
+      '/mcp/*',
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-authorization-server',
+    ]);
   });
 
   it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), (KV and Hyperdrive are pinned by id: auto-provisioning would name the KV unicou-unicou-kv)', () => {

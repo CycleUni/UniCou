@@ -1,10 +1,9 @@
 import { d1 } from '../pg';
-/** The McpGateway entrypoint (docs/11-mcp-server.md §2, §3): opening, checking, renewing and calling, and who is refused. */
+/** The MCP server's gateway (docs/11-mcp-server.md §2, §3): opening, checking, renewing and calling, and who is refused. */
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env as testBindings } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../src/env';
-import { McpGateway as WrappedGateway } from '../../src/index';
 import { signJwt, verifyJwt } from '../../src/lib/jwt';
 import { POLICY } from '../../src/lib/policy';
 import { nowSeconds, setClock } from '../../src/lib/time';
@@ -18,9 +17,10 @@ import {
   type McpKind,
   type McpScope,
 } from '../../src/mcp/contract';
-import { McpGateway } from '../../src/mcp/gateway';
+import { mcpGateway } from '../../src/mcp/gateway';
 import { MCP_ALLOWED } from '../../src/mcp/scope';
 import { signIdentity, signTicket, type IdentityExtra, type TicketExtra } from '../../src/mcp/ticket';
+import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 
@@ -51,12 +51,12 @@ const mcpEnv = (rpc: Stub = {}, over: Partial<Env> = {}): Env =>
 /** One RPC on a gateway of its own, with its background work finished. */
 async function rpc<T>(e: Env, fn: (g: McpGatewayRpc) => Promise<T>): Promise<T> {
   const ctx = createExecutionContext();
-  const r = await fn(new McpGateway(ctx, e));
+  const r = await fn(mcpGateway(e, ctx));
   await waitOnExecutionContext(ctx);
   return r;
 }
 
-const signInBody = { code: 'one-time-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://mcp.unicou.app/callback' };
+const signInBody = { code: 'one-time-code', codeVerifier: 'v'.repeat(43), redirectUri: 'https://unicou.app/mcp/callback' };
 
 interface SignIn {
   user?: Partial<UniAuthUser>;
@@ -166,24 +166,9 @@ describe('settings', () => {
     expect(await of({ AUTH_BACKEND: 'local' })).toMatchObject({ enabled: false });
   });
 
-  it('the entrypoint the Worker exports (wrapped by Sentry) answers, and never throws', async () => {
-    const ctx = createExecutionContext();
-    const g = new WrappedGateway(ctx, mcpEnv());
-    expect(await g.settings()).toMatchObject({ enabled: true });
-    expect(await g.check('garbage')).toEqual({ ok: false, code: 'revoked' });
-    await waitOnExecutionContext(ctx);
-  });
-
   it('has no other method the MCP server could call', () => {
-    expect(Object.getOwnPropertyNames(McpGateway.prototype).sort()).toEqual([
-      'call',
-      'check',
-      'constructor',
-      'open',
-      'renew',
-      'settings',
-      'signIn',
-    ]);
+    const g = mcpGateway(mcpEnv(), createExecutionContext());
+    expect(Object.keys(g).sort()).toEqual(['call', 'check', 'open', 'renew', 'settings', 'signIn']);
   });
 });
 
@@ -450,6 +435,16 @@ describe('renew', () => {
 });
 
 describe('call', () => {
+  it('says when new terms have to be accepted first, and goes on once they are', async () => {
+    const u = await createUser({ termsAccepted: false });
+    expect(await status(u, 'student', { path: '/courses' })).toBe('terms_required');
+    await d1
+      .prepare('INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)')
+      .bind(u.id, await currentTermsVersion(mcpEnv()), Date.now())
+      .run();
+    expect(await status(u, 'student', { path: '/courses' })).toBe(200);
+  });
+
   it('needs the scope in the ticket and in the token presented now', async () => {
     const c = await classroom();
     const path = `/courses/${c.cid}/members`;

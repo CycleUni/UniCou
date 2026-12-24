@@ -1,11 +1,8 @@
 /**
- * The only door of the MCP server (../../../mcp-server, a Worker of its own) into this API: Service Binding RPC
- * (docs/11-mcp-server.md §2, §3; contract.ts). It opens and checks connections, and makes calls by sending a request to the app
- * itself, so permissions, validation, rate limits and audit stay those of the routes.
- *
- * Every public method can be called by the other Worker: helpers are functions of this module, never methods.
+ * The only door of the MCP server (../../../mcp-server) into this API (docs/11-mcp-server.md §2, §3; contract.ts). It opens and
+ * checks connections, and makes calls by sending a request to the app itself, so permissions, validation, rate limits and audit stay
+ * those of the routes. Both run in this Worker, but the MCP server is given only this object (site.ts), never the bindings.
  */
-import { WorkerEntrypoint } from 'cloudflare:workers';
 import { z } from 'zod';
 import { API_PREFIX, app } from '../app';
 import { withDb } from '../db';
@@ -81,7 +78,7 @@ const CODES: Partial<Record<ErrorCode, McpErrorCode>> = {
   'auth.errTermsRequired': 'terms_required',
 };
 
-/** Nothing is thrown across RPC: a known refusal becomes its code, anything else is reported and answered 'unavailable'. */
+/** Nothing is thrown to the MCP server: a known refusal becomes its code, anything else is reported and answered 'unavailable'. */
 async function run<T>(ctx: ExecutionContext, method: string, fn: () => Promise<McpResult<T>>): Promise<McpResult<T>> {
   try {
     return await withDb(ctx, fn);
@@ -151,46 +148,41 @@ async function answerOf(res: Response): Promise<McpResult<McpCallOutput>> {
   } catch {
     // No JSON (an empty answer): null.
   }
-  // The app re-reads the account on every request, so this is where a ban or "sign out everywhere" since check() shows.
+  // The app re-reads the account on every request, so this is where a ban, "sign out everywhere" or new terms since check() show.
   if (res.status === 401) return no('revoked');
-  if ((body as { error?: { code?: unknown } } | null)?.error?.code === 'auth.errAccountDisabled') return no('account_disabled');
+  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  if (code === 'auth.errAccountDisabled') return no('account_disabled');
+  if (code === 'auth.errTermsRequired') return no('terms_required');
   return { ok: true, data: { status: res.status, body } };
 }
 
-export class McpGateway extends WorkerEntrypoint<Env> implements McpGatewayRpc {
-  settings(): Promise<{ enabled: boolean; adminPasskeyRequired: boolean }> {
-    return Promise.resolve({ enabled: enabled(this.env), adminPasskeyRequired: adminTwoStepRequired(this.env) });
-  }
+/** The five calls and the settings; nothing else of the API is reachable for the MCP server. */
+export function mcpGateway(env: Env, ctx: ExecutionContext): McpGatewayRpc {
+  return {
+    settings: () => Promise.resolve({ enabled: enabled(env), adminPasskeyRequired: adminTwoStepRequired(env) }),
 
-  signIn(input: McpSignInInput): Promise<McpResult<McpIdentity>> {
-    return run(this.ctx, 'signIn', async () => {
-      if (!enabled(this.env)) return no('disabled');
-      // Judged before the code is spent.
-      const parsed = signInInput.safeParse(input);
-      if (parsed.success) return signInForConsent(this.env, parsed.data);
-      const codeOnly = parsed.error.issues.every((i) => i.path[0] === 'code' || i.path[0] === 'codeVerifier');
-      return no(codeOnly ? 'invalid_code' : 'forbidden');
-    });
-  }
+    signIn: (input: McpSignInInput): Promise<McpResult<McpIdentity>> =>
+      run(ctx, 'signIn', async () => {
+        if (!enabled(env)) return no('disabled');
+        // Judged before the code is spent.
+        const parsed = signInInput.safeParse(input);
+        if (parsed.success) return signInForConsent(env, parsed.data);
+        const codeOnly = parsed.error.issues.every((i) => i.path[0] === 'code' || i.path[0] === 'codeVerifier');
+        return no(codeOnly ? 'invalid_code' : 'forbidden');
+      }),
 
-  open(input: McpOpenInput): Promise<McpResult<McpConnection>> {
-    return run(this.ctx, 'open', async () => {
-      if (!enabled(this.env)) return no('disabled');
-      const parsed = openInput.safeParse(input);
-      const approved = parsed.success ? mcpScopesOf(parsed.data.scopes) : null;
-      return approved === null || !parsed.success ? no('forbidden') : openConnection(this.env, { ...parsed.data, scopes: approved });
-    });
-  }
+    open: (input: McpOpenInput): Promise<McpResult<McpConnection>> =>
+      run(ctx, 'open', async () => {
+        if (!enabled(env)) return no('disabled');
+        const parsed = openInput.safeParse(input);
+        const approved = parsed.success ? mcpScopesOf(parsed.data.scopes) : null;
+        return approved === null || !parsed.success ? no('forbidden') : openConnection(env, { ...parsed.data, scopes: approved });
+      }),
 
-  check(ticket: string): Promise<McpResult<{ userId: string }>> {
-    return run(this.ctx, 'check', () => withTicket(this.env, ticket, (t) => checkConnection(this.env, t)));
-  }
+    check: (ticket) => run(ctx, 'check', () => withTicket(env, ticket, (t) => checkConnection(env, t))),
 
-  renew(ticket: string): Promise<McpResult<McpConnection>> {
-    return run(this.ctx, 'renew', () => withTicket(this.env, ticket, (t) => renewConnection(this.env, t)));
-  }
+    renew: (ticket) => run(ctx, 'renew', () => withTicket(env, ticket, (t) => renewConnection(env, t))),
 
-  call(ticket: string, input: McpCallInput): Promise<McpResult<McpCallOutput>> {
-    return run(this.ctx, 'call', () => withTicket(this.env, ticket, (t) => dispatch(this.env, this.ctx, t, input)));
-  }
+    call: (ticket, input) => run(ctx, 'call', () => withTicket(env, ticket, (t) => dispatch(env, ctx, t, input))),
+  };
 }

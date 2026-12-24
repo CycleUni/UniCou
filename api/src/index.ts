@@ -9,19 +9,18 @@ import { HOURLY_CRON, runHourly } from './jobs/hourly';
 import { dispatchQueue } from './queues';
 import { CourseLive as CourseLiveClass } from './durable-objects/live/CourseLive';
 import { JobAlarm as JobAlarmClass } from './durable-objects/JobAlarm';
-import { McpGateway as McpGatewayClass } from './mcp/gateway';
+import { mcpSite } from './mcp/site';
 
 // The two Durable Objects that run application code (every live RPC, the job alarms) report their errors to Sentry too; disabled
 // without SENTRY_DSN like the Worker. The other three hold no logic worth the wrapper.
 export const CourseLive = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), CourseLiveClass);
 export const JobAlarm = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), JobAlarmClass);
 
-/** The MCP server's door (docs/11-mcp-server.md): Service Binding RPC from the Worker unicou-mcp. */
-export const McpGateway = Sentry.withSentry((env: Env) => sentryOptions(env), McpGatewayClass);
-
 export { UserLive } from './durable-objects/live/UserLive';
 export { JobLock } from './durable-objects/JobLock';
 export { RateLimiter } from './durable-objects/RateLimiter';
+/** Grants, token hashes and pending consents of the MCP server (docs/11-mcp-server.md §6). */
+export { OAuthStore } from '../../mcp-server/src/store';
 
 /**
  * One cron trigger only (the Workers Free plan allows 5 per account): the hourly one also runs the two daily
@@ -34,7 +33,9 @@ export function cronsFor(cron: string, scheduledTime: number): string[] {
 }
 
 const handler = {
-  fetch: app.fetch,
+  async fetch(request, env, ctx) {
+    return (await mcpSite(request, env, ctx)) ?? app.fetch(request, env, ctx);
+  },
   scheduled(controller, env, ctx) {
     ctx.waitUntil(
       withDb(ctx, async () => {
