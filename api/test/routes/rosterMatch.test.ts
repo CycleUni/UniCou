@@ -245,7 +245,7 @@ describe('when a comparison is made', () => {
     expect(await kind({ csv })).toContain('csvMissingEmailColumn');
   });
 
-  it('an uploaded file is compared; text/csv from older Apps is not', async () => {
+  it('takes no files but csv text, which is never compared', async () => {
     const s = await setup();
     const send = (type: string) =>
       app.request(
@@ -253,7 +253,7 @@ describe('when a comparison is made', () => {
         { method: 'POST', headers: { ...s.h, Origin: APP_ORIGIN, 'Content-Type': type }, body: '學號,姓名\n10900001,王小明' },
         testEnv(),
       );
-    expect((await (await send('application/octet-stream')).json<Preview>()).mode).toBe('match');
+    expect((await send('application/octet-stream')).status).toBe(415);
     expect((await send('text/csv')).status).toBe(400);
   });
 });

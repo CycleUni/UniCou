@@ -591,6 +591,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_roster_validation_emailDomainInvalid' => l.v_roster_validation_emailDomainInvalid,
   'v_roster_validation_emailDomainRequired' => l.v_roster_validation_emailDomainRequired,
   'v_roster_validation_fileMissingColumns' => l.v_roster_validation_fileMissingColumns,
+  'v_roster_validation_fileNeedsWeb' => l.v_roster_validation_fileNeedsWeb,
   'v_roster_validation_fileNoStudents' => l.v_roster_validation_fileNoStudents,
   'v_roster_validation_fileUnreadable' => l.v_roster_validation_fileUnreadable,
   'v_roster_validation_fileUnsupported' => l.v_roster_validation_fileUnsupported,

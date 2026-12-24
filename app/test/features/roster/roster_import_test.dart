@@ -27,7 +27,6 @@ void main() {
   testWidgets('upload → preview marks error rows → confirm → counts → back to a reloaded roster', (tester) async {
     var memberLoads = 0;
     String? uploaded;
-    String? contentType;
     final api = await signedInApi({
       ...courseRoutes(),
       'GET /courses/c1/members': (o) async {
@@ -35,8 +34,8 @@ void main() {
         return json({'results': <Object>[], 'next_cursor': null});
       },
       'POST /courses/c1/roster-imports': (o) async {
-        uploaded = utf8.decode(o.data as List<int>);
-        contentType = o.contentType;
+        uploaded = bodyOf(o)['csv'] as String;
+        expect(bodyOf(o)['match'], isTrue);
         return json(preview(), 201);
       },
       'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 2, 'pending_invitations': 1}),
@@ -56,7 +55,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     expect(uploaded, csv);
-    expect(contentType, 'application/octet-stream');
     expect(find.text('錯誤 1'), findsOneWidget);
     expect(find.text('Email 格式不正確'), findsOneWidget);
     expect(find.text('確認匯入 2 位'), findsOneWidget);
@@ -216,7 +214,7 @@ void main() {
       api,
       location: '/courses/c1/roster/import',
       size: const Size(1280, 2000),
-      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('點名表.rtf', Uint8List(4)))],
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('名單.csv', utf8.encode(csv)))],
     );
     await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
@@ -334,6 +332,25 @@ void main() {
       'match': true,
     });
     expect(find.byKey(const ValueKey('match-banner')), findsOneWidget);
+  });
+
+  testWidgets('without the converter (the native apps) only UTF-8 csv is taken, and the page points to the web App', (tester) async {
+    final api = await signedInApi(courseRoutes());
+    final c = await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      size: const Size(1280, 2000),
+      extra: [
+        rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('big5.csv', Uint8List.fromList([0xbe, 0xc7, 0xb8, 0xb9]))),
+      ],
+    );
+    expect(c.read(rosterFileExtensionsProvider), {'csv', 'txt'});
+    expect(find.textContaining('請用瀏覽器開啟網頁版'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('file-error')), findsOneWidget);
+    expect(api.calls('POST', '/courses/c1/roster-imports'), isEmpty);
   });
 
   testWidgets('why a file was refused is shown on the page', (tester) async {

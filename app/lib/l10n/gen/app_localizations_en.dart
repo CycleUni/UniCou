@@ -9392,7 +9392,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
@@ -12094,4 +12094,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_roster_validation_fileMissingColumns => 'No student ID or email column was found. Check the row of column names';
+
+  @override
+  String get importIntroCsv => 'Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.';
+
+  @override
+  String get importWebHint => 'To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.';
+
+  @override
+  String get v_roster_validation_fileNeedsWeb => 'This file is not UTF-8 text. Open UniCou in a web browser to import it';
 }

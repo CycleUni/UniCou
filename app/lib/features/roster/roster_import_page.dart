@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +50,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     super.dispose();
   }
 
+  /// School files can be read here: the web App. Its demo reads none, but should not send people to the web App either.
+  bool get _converts => kIsWeb || ref.watch(rosterConverterProvider) != null;
+
   RosterRepository get _repo => ref.read(rosterRepositoryProvider);
 
   Future<void> _guard(Future<void> Function() action) async {
@@ -72,7 +76,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     if (file == null) return;
     final convert = ref.read(rosterConverterProvider);
     final preview = convert == null
-        ? await _repo.preview(widget.courseId, file.bytes)
+        ? await _repo.previewCsv(widget.courseId, file.bytes)
         : await _repo.previewConverted(widget.courseId, await convert(file.bytes));
     if (!mounted) return;
     _fileName = file.name;
@@ -135,7 +139,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
             constraints: const BoxConstraints(maxWidth: 960),
             child: switch (_step) {
               _Step.pick => FileDropArea(
-                extensions: rosterFileExtensions,
+                extensions: ref.watch(rosterFileExtensionsProvider),
                 onFile: _busy || _source != _Source.file
                     ? null
                     : (file, name) => _load(() async => PickedRoster(name, await file.readAsBytes())),
@@ -212,7 +216,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   ];
 
   List<Widget> _fileInput(AppLocalizations l10n) => [
-    Text(l10n.importIntro),
+    Text(_converts ? l10n.importIntro : l10n.importIntroCsv),
     const SizedBox(height: 8),
     UObjectCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -246,7 +250,11 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     const FileDropHint(),
     const SizedBox(height: 16),
     // Below the button, so that it stays on a small screen.
-    Text(l10n.importReportHint, key: const ValueKey('import-report-hint'), style: Theme.of(context).textTheme.bodyMedium),
+    Text(
+      _converts ? l10n.importReportHint : l10n.importWebHint,
+      key: const ValueKey('import-report-hint'),
+      style: Theme.of(context).textTheme.bodyMedium,
+    ),
   ];
 
   Widget _previewStep(AppLocalizations l10n, ImportPreview p) {

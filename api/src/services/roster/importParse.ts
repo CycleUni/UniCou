@@ -1,6 +1,6 @@
 /**
- * Roster import sources (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10) as raw rows; previewImport() validates them. A file is
- * read by convert/ (in the web App before the upload, or here); csv text needs a header row; pasted text is one student
+ * Roster import sources (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10) as raw rows; previewImport() validates them. A file
+ * is converted in the browser before the upload (convert/); csv text needs a header row; pasted text is one student
  * per line (number or e-mail, name, optional group) with no header needed.
  *
  * Rows with an e-mail become accounts. Rows that only have a student number are compared with the numbers the course's
@@ -9,15 +9,12 @@
 import { parseCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { normaliseEmail } from '../accounts/users';
-import { convertRoster, type FileRow, headerColumn, readableName, type RosterKind, tableRows } from './convert/convert';
-import { RosterFileError } from './convert/error';
-import { UNREADABLE_CHAR } from './convert/fileRows';
+import { type FileRow, headerColumn, readableName, type RosterKind, tableRows } from './convert/table';
+import { UNREADABLE_CHAR } from './convert/unreadable';
 
 export type { RosterKind };
 
 export interface ImportSource {
-  /** An uploaded file as it is. */
-  file?: Uint8Array | undefined;
   /** What the web App read from a file. */
   rows?: FileRow[] | undefined;
   source?: RosterKind | undefined;
@@ -80,14 +77,7 @@ function pastedRows(text: string): FileRow[] {
 function readSource(src: ImportSource): { kind: RosterKind; rows: FileRow[]; hasEmail: boolean; hasStudentNo: boolean } {
   if (src.rows !== undefined) return { kind: src.source ?? 'table', rows: src.rows, hasEmail: true, hasStudentNo: true };
   if (src.paste !== undefined) return { kind: 'table', rows: pastedRows(src.paste), hasEmail: true, hasStudentNo: true };
-  if (src.file === undefined) return { kind: 'table', ...tableRows(parseCsv(src.csv ?? '')) };
-  try {
-    const { source, rows } = convertRoster(src.file);
-    return { kind: source, rows, hasEmail: true, hasStudentNo: true };
-  } catch (e) {
-    if (e instanceof RosterFileError) throw invalid('csv', e.key);
-    throw e;
-  }
+  return { kind: 'table', ...tableRows(parseCsv(src.csv ?? '')) };
 }
 
 export function parseImportSource(src: ImportSource): ParsedImport {

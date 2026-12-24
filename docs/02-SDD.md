@@ -1065,7 +1065,7 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
 | POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
-| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；原始檔（§22.87）或 JSON `{rows\|csv\|paste, match?}`（§22.88） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；CSV 或 JSON `{rows\|csv\|paste, match?}`（§22.87、§22.88） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | POST | `/roster-imports/{iid}/confirm-numbers` | S | 10/min | 條件式 UPDATE（只成功一次） | 學號比對的確認（§22.88） |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
@@ -5801,10 +5801,10 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 ### 22.87 名單匯入：檔案格式與轉檔程式（不需 migration）
 
-轉檔程式只有一份：`api/src/services/roster/convert/`（不依賴 API 其他程式碼），依內容（不看副檔名）判斷格式與編碼。
+學校系統的檔案只在**網頁版**轉檔；伺服器只收 UniCou 自己的格式，不處理也不接收原始檔。轉檔程式在 `api/src/services/roster/convert/`（與 API 共用測試環境與 xlsx 讀取程式；API 本身只用到其中的 `table.ts`），依內容（不看副檔名）判斷格式與編碼。
 
 - **網頁版**：`scripts/build-site.sh` 用 esbuild 打包成 `/roster/convert.js`（約 19 KB，`Cache-Control: no-cache`，與 API 同時更新）。老師選檔後才下載，在瀏覽器轉檔，只送出 `{rows, source, match: true}`；報表中的班級、出缺席紀錄不會離開老師的電腦。腳本載入失敗時顯示連線錯誤，不會改送原始檔。示範網站（22.79）不載入。
-- **iOS／Android**：沒有瀏覽器環境，把檔案**原樣**以 `application/octet-stream` 上傳，由 API 執行同一份程式。
+- **iOS、Android、macOS、Windows**：沒有瀏覽器環境，只收 UTF-8 的 CSV（送出 `{csv, match: true}`）與貼上的名單，並提示其他檔案改用網頁版。Big5 的 CSV 在 App 內就拒絕（`fileNeedsWeb`），不會送出亂碼。
 - `text/csv`、不帶 `match` 的 JSON `{csv}`／`{paste}` 是舊版 App 的格式，行為不變；校務名單同步也不變。
 
 | 檔案 | 處理 |

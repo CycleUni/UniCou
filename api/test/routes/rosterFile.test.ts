@@ -1,14 +1,12 @@
 /** Roster files as schools export them (SDD §22.87). Every person below is made up. */
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { app } from '../../src/app';
 import { convertRoster } from '../../src/services/roster/convert/convert';
 import { decodeBig5 } from '../../src/services/roster/convert/fileRows';
-import { API, APP_ORIGIN, call, testEnv } from '../helpers/app';
+import { call } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
 const DOMAIN = 'school.edu.tw';
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 interface Preview {
   import_id: string;
@@ -32,27 +30,19 @@ function xlsx(rows: string[][], merges: string[] = []): Uint8Array {
   return zipSync({ 'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>${body}</sheetData>${merged}</worksheet>`) });
 }
 
-async function send(file: Uint8Array | string, opts: { domain?: string | null; type?: string } = {}) {
+/** As the web App does it: convert, then send the rows. */
+async function send(file: Uint8Array | string, opts: { domain?: string | null } = {}) {
+  const { source, rows } = convertRoster(typeof file === 'string' ? strToU8(file) : file);
   const t = await createUser({ role: 'teacher' });
   const h = await bearer(t);
   const cid = await createCourse(t);
-  const q = opts.domain === null ? '' : `?email_domain=${opts.domain ?? DOMAIN}`;
-  const res = await app.request(
-    `${API}/api/v1/courses/${cid}/roster-imports${q}`,
-    { method: 'POST', headers: { ...h, Origin: APP_ORIGIN, 'Content-Type': opts.type ?? 'application/octet-stream' }, body: file },
-    testEnv(),
-  );
-  return { res, h };
+  const domain = opts.domain === null ? {} : { email_domain: opts.domain ?? DOMAIN };
+  return { res: await call('POST', `/courses/${cid}/roster-imports`, { headers: h, body: { source, rows, ...domain } }), h };
 }
-async function preview(file: Uint8Array | string, opts: { domain?: string | null; type?: string } = {}) {
+async function preview(file: Uint8Array | string, opts: { domain?: string | null } = {}) {
   const { res } = await send(file, opts);
   expect(res.status).toBe(201);
   return res.json<Preview>();
-}
-async function refusal(file: Uint8Array | string, opts: { domain?: string | null } = {}) {
-  const { res } = await send(file, opts);
-  expect(res.status).toBe(400);
-  return (await res.json<{ error: { extra?: { fields?: unknown }; fields?: unknown } }>()).error;
 }
 const people = (p: Preview) => p.rows.map((r) => [r.line, r.student_no, r.name, r.email]);
 const at = (no: string) => `${no.toLowerCase()}@${DOMAIN}`;
@@ -65,7 +55,6 @@ describe('Chihlee course system reports', () => {
         ['資一A', '10900001', '王小明'],
         ['資一B', '1090002X', 'Mary Ann Lee'],
       ]),
-      { type: XLSX },
     );
     expect(p.source).toBe('chihlee');
     expect(people(p)).toEqual([
@@ -141,7 +130,6 @@ describe('Chihlee course system reports', () => {
     const student = (cell: string) => `<tr><td rowspan="2">${cell}</td><td>8</td><td>曠課</td></tr><tr><td>9</td><td>病假</td></tr>`;
     const p = await preview(
       `<html><head><meta charset="utf-8"></head><body>${page(student('10900001        王小明        資一A'))}${page(student('10900002&nbsp;&nbsp;&nbsp;Mary Lee&nbsp;&nbsp;資一B'))}</body></html>`,
-      { type: 'application/vnd.ms-excel' },
     );
     expect(p.rows.map((r) => [r.student_no, r.name])).toEqual([
       ['10900001', '王小明'],
@@ -151,9 +139,9 @@ describe('Chihlee course system reports', () => {
     expect(JSON.stringify(p)).not.toMatch(/曠課|病假/);
   });
 
-  it('says a seating chart has no students', async () => {
+  it('says a seating chart has no students', () => {
     const chart = xlsx([['選修課程座位表\n(115學年度 第1學期)'], ['', '7a'], ['', '6a']]);
-    expect(JSON.stringify(await refusal(chart))).toContain('roster.validation.fileNoStudents');
+    expect(() => convertRoster(chart)).toThrow('roster.validation.fileNoStudents');
   });
 
   it('RTF (also saved as .doc): Big5 bytes, a school-made character, a blank name and a page header in between', () => {
@@ -305,7 +293,7 @@ describe('ordinary files', () => {
     ['xml', strToU8('<?xml version="1.0"?><other/>'), 'fileUnsupported'],
     ['broken xlsx', new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), 'fileUnreadable'],
     ['not text', new Uint8Array([0xff, 0xfe, 0x41, 0x00]), 'fileUnreadable'],
-  ])('refuses %s with its own message', async (_, bytes, key) => {
-    expect(JSON.stringify(await refusal(bytes))).toContain(`roster.validation.${key}`);
+  ])('refuses %s with its own message', (_, bytes, key) => {
+    expect(() => convertRoster(bytes)).toThrow(`roster.validation.${key}`);
   });
 });

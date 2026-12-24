@@ -7,11 +7,9 @@ import { parseCsv } from '../../../lib/csv';
 import { decodeEntities } from '../../../lib/xml';
 import { elements, isZip, readXlsxRows, XlsxReadError } from '../../../lib/xlsxRead';
 import { RosterFileError } from './error';
+import { UNREADABLE_CHAR } from './unreadable';
 import { readRtfPieces } from './rtf';
 import { readXlsRows } from './xls';
-
-/** Stands for a character the school made itself: its code means nothing outside the school's own fonts. */
-export const UNREADABLE_CHAR = '〓';
 
 const refuse = (key: string) => new RosterFileError(key);
 

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -492,13 +491,16 @@ class RosterRepository {
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
-  /// Uploads a roster file unchanged; the API recognizes its format.
-  Future<ImportPreview> preview(String cid, Uint8List file) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/roster-imports',
-      data: file,
-      options: Options(contentType: 'application/octet-stream'),
-    );
+  /// Sends a csv file as text, where files are not converted (the native apps). Only UTF-8: anything else would turn names into
+  /// other characters.
+  Future<ImportPreview> previewCsv(String cid, Uint8List file) => apiCall(() async {
+    final String csv;
+    try {
+      csv = utf8.decode(file);
+    } on FormatException {
+      throw const AppError(code: 'common.errValidation', fields: {'csv': 'roster.validation.fileNeedsWeb'});
+    }
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'csv': csv, 'match': true});
     return ImportPreview.fromJson(res.data!);
   });
 

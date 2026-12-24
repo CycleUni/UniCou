@@ -9137,7 +9137,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -11763,6 +11763,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_roster_validation_fileMissingColumns => '找不到學號或 Email 欄位，請檢查欄位名稱列';
+
+  @override
+  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+
+  @override
+  String get importWebHint => 'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。';
+
+  @override
+  String get v_roster_validation_fileNeedsWeb => '這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

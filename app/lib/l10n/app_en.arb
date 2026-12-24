@@ -2922,7 +2922,7 @@
   "faqJoinQ": "How do students join my course?",
   "faqJoinA": "Select \"Invite students\" in the course and provide the join code, or import the roster under \"Roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.",
   "faqZuvioQ": "Can I import my Zuvio data?",
-  "faqZuvioA": "Questions, yes. Download each question's data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported from Excel, CSV or Zuvio's attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.",
+  "faqZuvioA": "Questions, yes. Download each question's data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio's attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.",
   "faqAppQ": "Do students have to install an app?",
   "faqAppA": "No. They can check in and answer in their phone's browser.",
   "faqProxyQ": "How do I make it harder to check in for a friend?",
@@ -4047,5 +4047,8 @@
   "matchMissingNote": "They may have entered no ID or a wrong one, or may not be on this list. Nobody is removed.",
   "matchDone": "{n, plural, =1{Confirmed 1 student's ID} other{Confirmed {n} students' IDs}}",
   "matchChanged": "{n, plural, =1{1 student} other{{n} students}} changed after the preview and were not confirmed. Import the file again to see the latest state.",
-  "v_roster_validation_fileMissingColumns": "No student ID or email column was found. Check the row of column names"
+  "v_roster_validation_fileMissingColumns": "No student ID or email column was found. Check the row of column names",
+  "importIntroCsv": "Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.",
+  "importWebHint": "To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.",
+  "v_roster_validation_fileNeedsWeb": "This file is not UTF-8 text. Open UniCou in a web browser to import it"
 }

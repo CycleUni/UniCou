@@ -8,7 +8,7 @@ import 'roster_converter_stub.dart' if (dart.library.js_interop) 'roster_convert
 /// Reads a roster file in the browser and returns JSON: `{source, rows}`, or `{error: <validation key>}`.
 typedef RosterConverter = Future<String> Function(Uint8List file);
 
-/// The web App converts every file itself, so only student numbers, names, groups and account cells are sent. Null where
-/// the script cannot run (the native apps send the file and the API runs the same code) and in the demo, which may load
-/// nothing from outside its folder (SDD §22.79).
+/// The web App converts every file itself, so only student numbers, names, groups and account cells are sent. Null in the
+/// native apps, which take csv text and pasted lists only, and in the demo, which may load nothing from outside its folder
+/// (SDD §22.79).
 final rosterConverterProvider = Provider<RosterConverter?>((ref) => Env.demo ? null : createRosterConverter());

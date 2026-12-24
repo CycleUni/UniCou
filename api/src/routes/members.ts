@@ -2,7 +2,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { readCapped } from '../lib/body';
+import { readCappedText } from '../lib/body';
 import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
 import { getAuth, requireAuth } from '../middleware/auth';
@@ -42,27 +42,22 @@ import {
 import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
 import { requestMeta } from './helpers';
 
-const ROSTER_FILE_TYPE =
-  /^(text\/(csv|plain)|application\/(octet-stream|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel))\b/i;
-
 /**
- * Accepts a raw file (csv, xlsx or a school report; `?email_domain=` optional) or JSON `{csv | paste, email_domain?}`;
- * both capped at ROSTER_IMPORT_BODY_MAX.
+ * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{rows | csv | paste, match?, email_domain?}`; both capped
+ * at ROSTER_IMPORT_BODY_MAX. Other files are converted in the browser and arrive as `rows` (SDD §22.87).
  */
 async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
   const ct = c.req.header('content-type') ?? '';
-  const file = await readCapped(c.req.raw, BODY_LIMITS.rosterImport);
-  if (ROSTER_FILE_TYPE.test(ct)) {
+  const text = await readCappedText(c.req.raw, BODY_LIMITS.rosterImport);
+  if (/^text\/(csv|plain)\b/i.test(ct)) {
     const q = rosterImportQuery.safeParse(c.req.query());
     if (!q.success) throw validationError(issuesToFields(q.error.issues));
-    // text/csv is what Apps before SDD §22.88 send: they cannot show a comparison by student number.
-    const { email_domain } = q.data;
-    return /^text\//i.test(ct) ? { csv: new TextDecoder().decode(file), email_domain } : { file, email_domain, match: true };
+    return { csv: text, email_domain: q.data.email_domain };
   }
   if (/^application\/json\b/i.test(ct)) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(new TextDecoder().decode(file));
+      parsed = JSON.parse(text);
     } catch {
       throw validationError({ _: 'common.validation.invalidJson' });
     }
