@@ -50,6 +50,8 @@ const ANSWER: Answer = ({ path }) => ({
   status: 200,
   body: {
     id: ID,
+    course_id: ID,
+    qa: { questions: [{ id: ID }] },
     entries: [{ id: ID }],
     periods: { periods: [{ label: '1' }] },
     replies: [{ id: ID }],
@@ -114,6 +116,20 @@ const ARGS: Row = {
   ask_reason: true,
   what: 'folder',
   meetings: [{ weekday: 'Monday', from_period: '1' }],
+  student_ids: [ID],
+  question_id: ID,
+  session_id: ID,
+  show_names: true,
+  answered: true,
+  turn_on: true,
+  auto_open: true,
+  attendance_status: 'late',
+  window_reason: 'other',
+  extra_minutes: 10,
+  start_date: '2026-09-14',
+  end_date: '2026-09-21',
+  weekdays: ['Monday'],
+  time_of_day: '08:10',
 };
 
 /** The `| tool | scope | API |` rows of docs/11 §4. A tool for two roles names a scope of each. */

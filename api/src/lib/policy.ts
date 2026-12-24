@@ -253,7 +253,7 @@ export const POLICY = {
   /** How long, and how many, edited and deleted ones can be put back. */
   TIMETABLE_HISTORY_RETENTION: 30 * DAY,
   TIMETABLE_HISTORY_MAX: 200,
-  /** How long a deleted activity, assignment or folder can be put back. */
+  /** How long a deleted activity, assignment, folder, attendance sheet or schedule can be put back. */
   DELETED_RESTORE_WINDOW: 30 * DAY,
   /** What was changed through an AI tool (docs/11 §8): how long it is shown and can be taken back, and how much one change may hold. */
   AI_CHANGE_RETENTION: 30 * DAY,
