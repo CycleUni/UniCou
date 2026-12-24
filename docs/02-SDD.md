@@ -5493,7 +5493,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`authz/matrix.test.ts` 的「student personal data sweep」以學生、被移除的學生與訪客讀取每一條 GET，確認沒有同學的 email 或學號，且只有六個公開端點可被共用快取。新增 GET 路由會自動納入。其他：`db/queryErrors`、`lib/photoLocation`、`lib/sentry`、`routes/uploads`、`routes/admin`、`jobs/cleanup`。
 
-### 22.77 降低資料庫、Durable Object 與排程用量（不需 migration）
+### 22.77 降低資料庫、Durable Object 與排程用量（migration 0019 只刪除沒用到的索引）
 
 目標是在免費方案上撐最多的人。用量、額度與升級時機見 `docs/database.md`「成本與免費方案」。
 
@@ -5502,6 +5502,16 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 每個請求仍然重新讀登入狀態、角色與課程身分，沒有跨請求記憶，所以撤銷登入、移除成員、隱藏課程在下一個請求就生效。
 - 檢查的順序與錯誤碼不變。路由的資料先讀出來，但檢查沒過就不使用。
 - 沒有預先讀到的資源，守門程式自己查詢；`sebGate` 不會因此放行。
+
+**一次寫入只送一句**（`lib/writeTogether.ts`、`services/courses/oneWrite.ts`）：交易的 BEGIN 與 COMMIT 各算一句，所以改兩張表原本要 4 句。現在把各個寫入放進同一句的 CTE，一樣是全部成功或全部不做。
+
+- `writeTogether`：各寫入互不相依時用。`writeCounted` 另外回傳第一個寫入改到幾列，後面的寫入可用 `firstApplied` 當條件，第一個沒改到列就不做。
+- `oneWrite`、`oneWriteRow`：後面的寫入要看前面有沒有改到列時用（`wrote(i)`、`auditWhen`）。
+- 同一句裡的各個寫入看到的是同一份舊資料，也不保證先後。後一個寫入要讀到前一個的結果，或兩個寫入會改到同一列時，仍用 `runBatch` 的交易。
+- 寫完不再重讀一次組回應：回應用寫入的值，或 `RETURNING` 的值。
+- 沒有變動就不寫：公告已讀、全部已讀、討論區已讀，沒有新內容時不碰資料庫。
+
+**統計只讀一門課的列**（`services/stats/scope.ts`）：`responses` 與 `attendance_records` 放所有課程的列，索引在活動與點名單上。直接 JOIN 時 Postgres 會高估列數而掃整張表，所以先用 `= ANY(ARRAY(SELECT …))` 找出課程的活動，再走索引。新增統計時照用。清單參數一律用 `lib/sql.ts` 的 `inList`（`= ANY($1)`）：長度不同仍是同一句，Postgres 可以重用查詢計畫。
 
 **公告內文放 Cache API**（`services/announcements/announcements.ts`、`lib/cache.ts` 的 `cachedRevision`）：
 
