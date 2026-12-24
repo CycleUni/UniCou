@@ -21,8 +21,9 @@ class AwayFromList {
     _reconnects = live.reconnectRevision;
   }
 
-  /// What is pushed covers every list this is used on; this only bounds how long a miss could last.
-  static const maxAge = Duration(minutes: 5);
+  /// What is pushed covers every list this is used on; this bounds how long a miss could last, above all on a connection that looks
+  /// open but lets nothing through (a phone that changed networks), which nothing here can tell from a quiet one.
+  static const maxAge = Duration(minutes: 1);
 
   final WidgetRef _ref;
   final String _courseId;

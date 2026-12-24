@@ -21,6 +21,7 @@ scripts/e2e/serve.sh                            # http://localhost:8791，另開
 | 指令 | 內容 | 時間 |
 | --- | --- | --- |
 | `node scripts/e2e/journeys.mjs --lang zh,en` | 一個上課日的完整流程（教師、助教、兩位學生），每步檢查結果 | 每個語言約 2.5 分鐘（`--only <正規表示式>` 可只跑部分步驟） |
+| `node scripts/e2e/two-devices.mjs [--lang en]` | 別人改了公告或作業後，回到清單看得到新內容：即時連線正常、被切斷、看似連著但收不到訊息 | 約 3 分鐘 |
 | `node scripts/e2e/screens.mjs` | 每個頁面 × 中英文 × 四種視窗的截圖 | 約 10 分鐘 |
 | `node scripts/e2e/account.mjs [--js]` | 帳號頁各項目進出，找空白頁（`--js` 為不支援 WasmGC 的瀏覽器） | 約 1 分鐘 |
 | `node scripts/e2e/retries.mjs` | 每頁閒置 15 秒的請求數：正常、API 回 500、離線 | 約 30 分鐘（`--only <正規表示式>` 可只跑部分頁面） |
