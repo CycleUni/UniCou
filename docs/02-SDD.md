@@ -5633,8 +5633,8 @@ App 把選到的檔案**原樣**送到 `POST /courses/{cid}/roster-imports`，�
 | 課程座位表 | 沒有學生資料，以 `fileNoStudents` 拒絕 |
 | 二進位 `.xls`、PDF、Word／RTF、XML | 拒絕，並說明要改匯出哪種格式 |
 
-- **只讀學號、姓名、Email**。缺曠與請假紀錄不讀取也不回傳。「班級」是學生的原班級，不當成組別。
+- **只讀學號、姓名、Email**。缺曠與請假紀錄不讀取也不回傳。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
 - **Email**：致理報表沒有信箱，必須填寫網域（T-ROS-06），否則回 `emailDomainRequired`。App 保留已選的檔案，改網域後可以重新預覽。致理學生信箱的帳號是否等於學號尚未確認，因此不預填網域。
-- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 xlsx 內的 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒改用 xlsx。
+- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 xlsx 內的 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名（改匯出 xlsx 可能仍是同一個造字，不能解決）。
 - 回應新增 `source`：`table`、`chihlee`、`zuvio_attendance`。
 - **測試**：`api/test/routes/rosterFile.test.ts`（人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。

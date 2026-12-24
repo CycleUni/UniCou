@@ -11573,7 +11573,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importUnclearNames(int n) {
-    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請改用 Excel（.xlsx）檔案重新匯入。';
+    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。';
   }
 
   @override

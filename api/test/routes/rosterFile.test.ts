@@ -87,16 +87,15 @@ describe('Chihlee course system reports', () => {
     expect(people(p).map((r) => r[2])).toEqual(['王小明', '李小華']);
   });
 
-  it('a roll-call sheet with an added e-mail or group column is read as a table', async () => {
+  it('keeps e-mail and group columns the teacher added, with the name still under 座號', async () => {
     const p = await preview(
       xlsx([
         ['班級', '學號', '座號', '姓名', 'Email', '組別'],
-        ['資一A', '10900001', '', '王小明', 'ming@example.edu', '第 1 組'],
+        ['資一A', '10900001', '王小明', '', 'ming@example.edu', '第 1 組'],
       ]),
       { domain: null },
     );
-    expect(p.source).toBe('table');
-    expect(p.rows[0]).toMatchObject({ student_no: '10900001', name: '王小明', email: 'ming@example.edu', group: '第 1 組' });
+    expect(p.rows).toMatchObject([{ student_no: '10900001', name: '王小明', email: 'ming@example.edu', group: '第 1 組' }]);
   });
 
   it('空白點名表 csv: every record repeats the labels, and the first student is kept', async () => {
@@ -194,6 +193,25 @@ describe('Zuvio attendance download', () => {
     expect(people(p)).toEqual([
       [2, '10900001', '王小明', 'someone@mail.example.edu'],
       [3, '1090002X', 'Mary (Ann) Lee', at('1090002X')],
+    ]);
+  });
+
+  it('an odd or blank student number does not cut off the students after it', async () => {
+    const p = await preview(
+      xlsx([
+        ['編號', '學號', '信箱', '姓名', '準時次數'],
+        ['1', 'chihlee_12', 'a@example.edu', '甲（12）', '3'],
+        ['2', '', 'b@example.edu', '乙', '3'],
+        ['3', 'chihlee_10900003', 'c@example.edu', '丙（10900003）', '3'],
+        [],
+        ['*請假（未註記請假事由）'],
+      ]),
+      { domain: null },
+    );
+    expect(p.rows.map((r) => [r.student_no, r.name, r.email])).toEqual([
+      ['12', '甲', 'a@example.edu'],
+      [null, '乙', 'b@example.edu'],
+      ['10900003', '丙', 'c@example.edu'],
     ]);
   });
 });

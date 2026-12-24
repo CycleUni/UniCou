@@ -7686,7 +7686,7 @@
   "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表時，格式請選「Excel 活頁簿－只限資料」，並在上方填寫學生信箱的網域。Zuvio 的出缺席檔也可以匯入。只會讀取學號、姓名與 Email。",
   "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。Email 是由學號加上您填寫的網域產生，請確認學生會用這個 Email 登入。",
   "importFromZuvio": "已從 Zuvio 出缺席檔讀取學生名單，出缺席紀錄不會匯入。",
-  "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請改用 Excel（.xlsx）檔案重新匯入。",
+  "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
   "@importUnclearNames": {
     "placeholders": {
       "n": {

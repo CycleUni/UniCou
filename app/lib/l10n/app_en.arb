@@ -3986,7 +3986,7 @@
   "importReportHint": "Chihlee teachers: when exporting a roll-call sheet from the course system, choose the format Excel 活頁簿－只限資料 (workbook, data only), and fill in the students' email domain above. Zuvio's attendance file works too. Only student IDs, names and emails are read.",
   "importFromChihlee": "Student IDs and names were read from the school report; classes and absences are not imported. Emails were made from the student ID and the domain you entered, so check that students sign in with this address.",
   "importFromZuvio": "Students were read from Zuvio's attendance file; attendance records are not imported.",
-  "importUnclearNames": "{n, plural, =1{1 name has} other{{n} names have}} a character that could not be read, shown as 〓. Import an Excel (.xlsx) file instead.",
+  "importUnclearNames": "{n, plural, =1{1 name has} other{{n} names have}} a character that could not be read, shown as 〓. Correct the name in the file and import it again.",
   "importNameUnclear": "The name has a character that could not be read",
   "importPreviewAgain": "Preview {name} again",
   "v_roster_validation_fileUnreadable": "This file could not be read. Download it again and retry",

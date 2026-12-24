@@ -7,10 +7,13 @@
 export interface ReportStudent {
   /** Row in the file, 1-based. */
   line: number;
-  student_no: string;
+  /** Null when the file leaves it blank (Zuvio, where the e-mail still identifies the student). */
+  student_no: string | null;
   name: string;
   /** The file's own e-mail; null when the report has none. */
   email: string | null;
+  /** Only from a column the teacher added. */
+  group?: string | null;
 }
 
 /** Letters are allowed (some numbers end in one) and the length varies by admission type (docs/09 §8). */
@@ -21,7 +24,7 @@ const trimmed = (r: readonly string[]) => r.map((c) => c.trim());
 /** The first cell that can be a name: 空白點名表1 puts it under 座號 and leaves 姓名 empty. */
 const nameIn = (cells: readonly string[]) => cells.find((c) => c !== '' && !/^\d+$/.test(c)) ?? '';
 
-/** Zuvio's attendance download: only the summary block, which ends at the first row without a student (docs/09 §7). */
+/** Zuvio's attendance download: only the summary block, which ends at the first blank row (docs/09 §7). */
 function zuvioAttendance(rows: readonly string[][]): ReportStudent[] | null {
   const at = rows.findIndex((r) => r.length > 0);
   const head = trimmed(rows[at] ?? []);
@@ -30,14 +33,16 @@ function zuvioAttendance(rows: readonly string[][]): ReportStudent[] | null {
   const out: ReportStudent[] = [];
   for (let i = at + 1; i < rows.length; i++) {
     const cells = trimmed(rows[i] ?? []);
+    // Never stop at an odd student number: everyone after it would be lost without a word.
+    if (!cells.some((c) => c !== '') || cells[no] === '學號') break;
     // `<school>_<number>`
     const studentNo = (cells[no] ?? '').replace(/^[A-Za-z]+_/, '');
-    if (!STUDENT_NO.test(studentNo)) break;
+    if (studentNo === '' && !cells[email]) continue;
     // `name（number）`
     const label = cells[name] ?? '';
     const paren = Math.max(label.lastIndexOf('('), label.lastIndexOf('（'));
-    const bare = paren > 0 && label.slice(paren + 1, -1) === studentNo ? label.slice(0, paren).trim() : label;
-    out.push({ line: i + 1, student_no: studentNo, name: bare, email: cells[email] || null });
+    const bare = paren > 0 && studentNo !== '' && label.slice(paren + 1, -1) === studentNo ? label.slice(0, paren).trim() : label;
+    out.push({ line: i + 1, student_no: studentNo || null, name: bare, email: cells[email] || null });
   }
   return out;
 }
@@ -53,16 +58,21 @@ function labelledRecords(rows: readonly string[][]): ReportStudent[] {
   });
 }
 
-/** 空白點名表 as xlsx: a real header row, then one student per row and a signature line. */
+/**
+ * 空白點名表 as xlsx: a real header row, then one student per row and a signature line. E-mail and group columns are
+ * the teacher's own additions; the name still has to be looked for, so this is not left to the ordinary table reader.
+ */
 function rollCallSheet(rows: readonly string[][]): ReportStudent[] {
   const head = rows.findIndex((r) => LABELS.every((l, k) => (r[k] ?? '').trim() === l));
   if (head < 0) return [];
-  // Someone added their own columns: read it as an ordinary table, which knows them.
-  if (rows[head]?.some((c) => /mail|信箱|電子郵件|帳號|組別|組名|分組/i.test(c))) return [];
+  const added = (label: RegExp) => (rows[head] ?? []).findIndex((c, k) => k >= LABELS.length && label.test(c.trim()));
+  const email = added(/^(e-?mail|電子郵件|信箱|帳號)$/i);
+  const group = added(/^(group|group_name|組別|組名|分組)$/i);
   return rows.flatMap((r, i) => {
     const cells = trimmed(r);
     const no = cells[1] ?? '';
-    return i > head && STUDENT_NO.test(no) ? [{ line: i + 1, student_no: no, name: nameIn(cells.slice(2, 4)), email: null }] : [];
+    if (i <= head || !STUDENT_NO.test(no)) return [];
+    return [{ line: i + 1, student_no: no, name: nameIn(cells.slice(2, 4)), email: cells[email] || null, group: cells[group] || null }];
   });
 }
 

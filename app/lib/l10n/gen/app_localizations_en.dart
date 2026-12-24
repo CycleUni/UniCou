@@ -11895,7 +11895,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String importUnclearNames(int n) {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n names have', one: '1 name has');
-    return '$_temp0 a character that could not be read, shown as 〓. Import an Excel (.xlsx) file instead.';
+    return '$_temp0 a character that could not be read, shown as 〓. Correct the name in the file and import it again.';
   }
 
   @override

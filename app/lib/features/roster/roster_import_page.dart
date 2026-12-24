@@ -210,6 +210,16 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     Text(l10n.importGroupNote, style: Theme.of(context).textTheme.bodyMedium),
     const SizedBox(height: 16),
     ErrorBanner(error: _error),
+    // The banner leaves field errors to their fields, and a picked file has none.
+    if (ErrorCodeMapper.fieldError(l10n, _error, 'csv') case final reason?)
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          reason,
+          key: const ValueKey('file-error'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
     const SizedBox(height: 16),
     Align(
       child: _busy

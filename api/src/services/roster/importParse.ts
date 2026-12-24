@@ -129,7 +129,12 @@ function fromFile(bytes: Uint8Array, domain: string | undefined): { kind: Roster
     throw invalid('email_domain', 'roster.validation.emailDomainRequired');
   return {
     kind: report.kind,
-    rows: report.students.map((s) => ({ line: s.line, name: s.name, group: null, ...account(s.email ?? '', s.student_no, domain) })),
+    rows: report.students.map((s) => ({
+      line: s.line,
+      name: s.name,
+      group: s.group ?? null,
+      ...account(s.email ?? '', s.student_no, domain),
+    })),
   };
 }
 

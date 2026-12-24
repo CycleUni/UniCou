@@ -233,4 +233,27 @@ void main() {
     expect(find.byKey(const ValueKey('import-unclear-names')), findsOneWidget);
     expect(find.textContaining('姓名含有無法辨識的字'), findsWidgets);
   });
+
+  testWidgets('why a file was refused is shown on the page', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => FakeResponse.error(
+        400,
+        'common.errValidation',
+        extra: {
+          'fields': {'csv': 'roster.validation.fileOldXls'},
+        },
+      ),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      size: const Size(1280, 900),
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('a.xls', Uint8List(4)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('無法讀取舊版 Excel'), findsOneWidget);
+  });
 }
