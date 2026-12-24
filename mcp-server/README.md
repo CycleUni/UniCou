@@ -35,7 +35,7 @@ npm run dev                         # http://localhost:8787，MCP 的網址是 h
 cd ../mcp-server && npm run check   # lint、typecheck、format、測試
 ```
 
-- 要真的登入，`api/.dev.vars` 要設 `AUTH_BACKEND=uniauth`、接得到 UniAuth，而且 `ACCOUNT_CENTER_URL` 指到的 UniAuth 要在 client `unicou` 登記 `http://localhost:8787/mcp/callback`。
+- 要真的登入，`api/.dev.vars` 要設 `AUTH_BACKEND=uniauth`、接得到 UniAuth，而且 `ACCOUNT_CENTER_URL` 指到的 UniAuth 要在 client `unicou` 登記 `http://localhost:8787/auth/callback`（全站共用，再轉到 `/mcp/callback`）。
 - 用 Chrome 或 Firefox 測試。OAuth 的 cookie 是 `__Host-` 開頭且帶 `Secure`，Safari 在 `http://localhost` 不接受。
 - 可以用 MCP Inspector 連。`.dev.vars.example` 開了動態註冊（`MCP_DCR_ENABLED=1`），正式環境是關的。
 
@@ -50,7 +50,7 @@ cd ../mcp-server && npm run check   # lint、typecheck、format、測試
 
 ## 部署
 
-跟著 `unicou` 一起部署，沒有另外的步驟。第一次之前要在 UniAuth 管理後台把 `https://unicou.app/mcp/callback` 加進 client `unicou` 的 redirect URI（docs/11 §7）。
+跟著 `unicou` 一起部署，沒有另外的步驟。登入用全站共用的 `https://unicou.app/auth/callback`，UniAuth 要有登記（docs/11 §7）。
 
 要關閉所有連線，把 API 的 `MCP_ENABLED` 設為 `"0"`：已發出的 token 下一個請求就會失效。
 
