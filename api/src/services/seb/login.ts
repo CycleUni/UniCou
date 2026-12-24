@@ -1,4 +1,3 @@
-import { runBatch } from '../../db';
 /**
  * Signing the student in inside Safe Exam Browser or Take a Test (docs/05-seb-api.md §4). Both start with an empty
  * cookie jar, so without this the student types their password again in the exam browser. Instead the student's
@@ -27,6 +26,7 @@ import { assertUsable, type SessionResult } from '../accounts/auth';
 import { issueSession, type ClientKind } from '../accounts/sessions';
 import { findUserById } from '../accounts/users';
 import { activityCourseId, loadCourseAccess } from '../courses/membership';
+import { writeTogether } from '../activities/statements';
 import { loadSettings, type SebSettings } from './settings';
 import { examSessionScope } from './examSession';
 
@@ -68,7 +68,8 @@ export async function createLogin(env: Env, s: SebSettings, userId: string, shor
   const id = uuidv7();
   const at = now();
   const db = sebDb(env.UNICOU_DB);
-  await runBatch(db, [
+  // The UPDATE cannot see the row added next to it: both read the table as it was.
+  await writeTogether(db, [
     db
       .update(sebLogins)
       .set({ usedAt: at })

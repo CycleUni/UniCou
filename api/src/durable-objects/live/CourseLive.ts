@@ -15,7 +15,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -71,7 +71,7 @@ import {
   type RpcResult,
 } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
-import { runBatch, statusRank, type Stmt, type UnitAdapter } from './units/adapter';
+import { runBatch, statusRank, withStatsBump, type Stmt, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { awaitsRevote, markFirst, parseAnswer, storedAnswer, supportsLearning, type Confidence, type TwoRound } from './units/learning';
 import { asksReason } from '../../services/learning/explainSetting';
@@ -2396,24 +2396,15 @@ export class CourseLive extends DurableObject<Env> {
     if (intent.kind === 'attendance') {
       const s = attendanceSessions;
       const [res] = await this.batch(db, [
-        db
-          .update(s)
-          .set({ deletedAt: t })
-          .where(and(eq(s.id, unitId), eq(s.status, 'closed'), isNull(s.deletedAt))),
-        db
-          .update(courses)
-          .set({ statsRev: sql`${courses.statsRev} + 1` })
-          .where(
-            and(
-              eq(courses.id, intent.course_id),
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(s)
-                  .where(and(eq(s.id, unitId), eq(s.deletedAt, t))),
-              ),
-            ),
-          ),
+        // The run leaves the course statistics, only if this applied (SDD §12.2).
+        withStatsBump(
+          db
+            .update(s)
+            .set({ deletedAt: t })
+            .where(and(eq(s.id, unitId), eq(s.status, 'closed'), isNull(s.deletedAt)))
+            .returning({ id: s.id }),
+          intent.course_id,
+        ),
       ]);
       if (writtenRows(res) === 1) {
         if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
@@ -2425,24 +2416,15 @@ export class CourseLive extends DurableObject<Env> {
     }
     const a = activities;
     const [res] = await this.batch(db, [
-      db
-        .update(a)
-        .set({ deletedAt: t, updatedAt: t })
-        .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt))),
-      db
-        .update(courses)
-        .set({ statsRev: sql`${courses.statsRev} + 1` })
-        .where(
-          and(
-            eq(courses.id, intent.course_id),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(a)
-                .where(and(eq(a.id, unitId), eq(a.deletedAt, t))),
-            ),
-          ),
-        ),
+      // The run leaves the course statistics, only if this applied (SDD §12.2).
+      withStatsBump(
+        db
+          .update(a)
+          .set({ deletedAt: t, updatedAt: t })
+          .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt)))
+          .returning({ id: a.id }),
+        intent.course_id,
+      ),
     ]);
     if (writtenRows(res) === 1) {
       if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
@@ -2460,53 +2442,43 @@ export class CourseLive extends DurableObject<Env> {
     const input = { courseId, activityId, runNo };
     const db = this.db;
     const [res] = await this.batch(db, [
-      db
-        .update(activities)
-        .set({
-          status: 'ready',
-          runNo: next,
-          revealed: false,
-          openedAt: null,
-          endsAt: null,
-          closedAt: null,
-          hardCloseAt: null,
-          closeReason: null,
-          flushedAt: null,
-          responseCount: null,
-          submissionCount: null,
-          classSessionId: null,
-          // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
-          generalEndedAt: null,
-          firstRevealedAt: null,
-          makeupBaseJson: null,
-          statusChangedAt: t,
-          rev: sql`${activities.rev} + 1`,
-          updatedAt: t,
-        })
-        .where(
-          and(
-            eq(activities.id, input.activityId),
-            eq(activities.courseId, input.courseId),
-            eq(activities.runNo, input.runNo),
-            eq(activities.status, 'closed'),
-            isNull(activities.deletedAt),
-          ),
-        ),
-      // The closed run leaves the course statistics (SDD §12.2).
-      db
-        .update(courses)
-        .set({ statsRev: sql`${courses.statsRev} + 1` })
-        .where(
-          and(
-            eq(courses.id, input.courseId),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(activities)
-                .where(and(eq(activities.id, input.activityId), eq(activities.runNo, next), eq(activities.statusChangedAt, t))),
+      // The run leaves the course statistics, only if this applied (SDD §12.2).
+      withStatsBump(
+        db
+          .update(activities)
+          .set({
+            status: 'ready',
+            runNo: next,
+            revealed: false,
+            openedAt: null,
+            endsAt: null,
+            closedAt: null,
+            hardCloseAt: null,
+            closeReason: null,
+            flushedAt: null,
+            responseCount: null,
+            submissionCount: null,
+            classSessionId: null,
+            // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
+            generalEndedAt: null,
+            firstRevealedAt: null,
+            makeupBaseJson: null,
+            statusChangedAt: t,
+            rev: sql`${activities.rev} + 1`,
+            updatedAt: t,
+          })
+          .where(
+            and(
+              eq(activities.id, input.activityId),
+              eq(activities.courseId, input.courseId),
+              eq(activities.runNo, input.runNo),
+              eq(activities.status, 'closed'),
+              isNull(activities.deletedAt),
             ),
-          ),
-        ),
+          )
+          .returning({ id: activities.id }),
+        input.courseId,
+      ),
     ]);
     return writtenRows(res) === 1;
   }
@@ -4036,40 +4008,30 @@ export class CourseLive extends DurableObject<Env> {
     try {
       const db = this.db;
       const [res] = await runBatch(db, [
-        db
-          .update(activities)
-          .set({
-            status: 'open',
-            flushedAt: null,
-            statusChangedAt: t,
-            hardCloseAt: hard,
-            makeupBaseJson: JSON.stringify({ user_ids: input.userIds }),
-            generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${activities.closedAt}, ${input.generalEndedAt})`,
-          })
-          .where(
-            and(
-              eq(activities.id, input.activityId),
-              eq(activities.runNo, input.runNo),
-              eq(activities.status, 'closed'),
-              isNull(activities.firstRevealedAt),
-              isNull(activities.deletedAt),
-            ),
-          ),
-        // The run leaves the statistics while it is open again (SDD §10.3.7), and comes back at its verify.
-        db
-          .update(courses)
-          .set({ statsRev: sql`${courses.statsRev} + 1` })
-          .where(
-            and(
-              eq(courses.id, input.courseId),
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(activities)
-                  .where(and(eq(activities.id, input.activityId), eq(activities.status, 'open'), eq(activities.statusChangedAt, t))),
+        // The run leaves the course statistics, only if this applied (SDD §12.2).
+        withStatsBump(
+          db
+            .update(activities)
+            .set({
+              status: 'open',
+              flushedAt: null,
+              statusChangedAt: t,
+              hardCloseAt: hard,
+              makeupBaseJson: JSON.stringify({ user_ids: input.userIds }),
+              generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${activities.closedAt}, ${input.generalEndedAt})`,
+            })
+            .where(
+              and(
+                eq(activities.id, input.activityId),
+                eq(activities.runNo, input.runNo),
+                eq(activities.status, 'closed'),
+                isNull(activities.firstRevealedAt),
+                isNull(activities.deletedAt),
               ),
-            ),
-          ),
+            )
+            .returning({ id: activities.id }),
+          input.courseId,
+        ),
       ]);
       if (writtenRows(res) !== 1) {
         this.store.deleteUnit(input.activityId);

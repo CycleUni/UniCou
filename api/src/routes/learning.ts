@@ -31,44 +31,45 @@ import {
   viewDecision,
 } from '../services/learning/decisionCard';
 import { activityLearningReport, pushTransfer, runRound, saveLearningSettings } from '../services/learning/learning';
+import { activityOf, signedInActivity } from './activityReads';
 
 const aidParam = z.object({ aid: uuid });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
 
 export const activityLearningRoutes = new Hono<AppEnv>()
-  .get('/:aid/learning', requireAuth(), validate('param', aidParam), byActivity(STAFF), async (c) => {
+  .get('/:aid/learning', signedInActivity.guard, validate('param', aidParam), byActivity(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await activityLearningReport(c.env, c.req.valid('param').aid));
+    return c.json(await activityLearningReport(c.env, activityOf(c)));
   })
   .put(
     '/:aid/learning',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live-patch', '120/min'),
     validate('json', learningSettingsBody),
-    async (c) => c.json(await saveLearningSettings(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await saveLearningSettings(c.env, activityOf(c), c.req.valid('json'))),
   )
   .post(
     '/:aid/rounds',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', roundsBody),
-    async (c) => c.json(await runRound(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await runRound(c.env, activityOf(c), c.req.valid('json'))),
   )
   .post(
     '/:aid/transfer/push',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     noBody(),
-    async (c) => c.json(await pushTransfer(c.env, c.req.valid('param').aid)),
+    async (c) => c.json(await pushTransfer(c.env, activityOf(c))),
   );
 
 /** SDD §22.57.2: 404 while the DECISION_CARD_ENABLED var is off. */
@@ -78,46 +79,46 @@ const decisionCards: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 export const decisionRoutes = new Hono<AppEnv>()
-  .get('/:aid/decision', requireAuth(), validate('param', aidParam), byActivity(STAFF), decisionCards, async (c) => {
+  .get('/:aid/decision', signedInActivity.guard, validate('param', aidParam), byActivity(STAFF), decisionCards, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await viewDecision(c.env, c.req.valid('param').aid));
+    return c.json(await viewDecision(c.env, activityOf(c)));
   })
   .post(
     '/:aid/decision',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     decisionCards,
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     noBody(),
-    async (c) => c.json(await takeDecision(c.env, c.req.valid('param').aid)),
+    async (c) => c.json(await takeDecision(c.env, activityOf(c))),
   )
   .post(
     '/:aid/decision/action',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     decisionCards,
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', decisionActionBody),
-    async (c) => c.json(await actOnDecision(c.env, c.req.valid('param').aid, c.req.valid('json').action)),
+    async (c) => c.json(await actOnDecision(c.env, activityOf(c), c.req.valid('json').action)),
   )
   .put(
     '/:aid/decision/reason',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     decisionCards,
     requireActiveCourse(),
     platformRateLimit('activities-live-patch', '120/min'),
     validate('json', decisionReasonBody),
-    async (c) => c.json(await saveOverrideReason(c.env, c.req.valid('param').aid, c.req.valid('json').reason)),
+    async (c) => c.json(await saveOverrideReason(c.env, activityOf(c), c.req.valid('json').reason)),
   )
-  .get('/:aid/transfer/suggestions', requireAuth(), validate('param', aidParam), byActivity(STAFF), decisionCards, async (c) => {
+  .get('/:aid/transfer/suggestions', signedInActivity.guard, validate('param', aidParam), byActivity(STAFF), decisionCards, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await transferSuggestions(c.env, c.req.valid('param').aid));
+    return c.json(await transferSuggestions(c.env, activityOf(c)));
   });
 
 export const courseLearningRoutes = new Hono<AppEnv>()

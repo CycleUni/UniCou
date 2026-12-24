@@ -547,7 +547,7 @@ export class Store {
       .toArray();
     for (const r of rows) {
       this.sql.exec(
-        `UPDATE live_answers SET is_correct = ? WHERE activity_id = ? AND run_no = ? AND respondent_key = ? AND item_id = ?`,
+        `UPDATE live_answers SET is_correct = ?1 WHERE activity_id = ?2 AND run_no = ?3 AND respondent_key = ?4 AND item_id = ?5 AND is_correct IS NOT ?1`,
         grade(r.answer_json),
         activityId,
         runNo,
@@ -635,8 +635,21 @@ export class Store {
 
   /** Replace the unit's windows with `rows` (the Worker always sends the run's full set). */
   replaceExamWindows(activityId: string, rows: readonly ExamWindowRow[]): void {
-    this.sql.exec(`DELETE FROM live_exam_windows WHERE activity_id = ?`, activityId);
-    for (const r of rows) this.upsert('live_exam_windows', { ...r }, ['activity_id', 'user_id']);
+    // Only the differences are written (every written row counts): a change is usually one student's, the set comes whole.
+    const held = new Map(
+      this.sql
+        .exec<Record<string, SqlStorageValue>>(`SELECT * FROM live_exam_windows WHERE activity_id = ?`, activityId)
+        .toArray()
+        .map((r) => [r.user_id as string, r]),
+    );
+    const keep = new Set(rows.map((r) => r.user_id));
+    for (const userId of held.keys())
+      if (!keep.has(userId)) this.sql.exec(`DELETE FROM live_exam_windows WHERE activity_id = ? AND user_id = ?`, activityId, userId);
+    for (const r of rows) {
+      const old = held.get(r.user_id);
+      if (old === undefined || Object.entries(r).some(([k, v]) => old[k] !== v))
+        this.upsert('live_exam_windows', { ...r }, ['activity_id', 'user_id']);
+    }
   }
 
   // idempotency: kept as long as the unit's data (deleteUnit), which is IDEMPOTENCY_TTL after it closed. No sweep of its own.

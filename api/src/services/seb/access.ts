@@ -17,7 +17,6 @@ import {
   looksLikeSeb,
   recordBlock,
   recordPass,
-  recordUserAgent,
   suppliesSebKeys,
   type KeySource,
   type Pass,
@@ -27,7 +26,7 @@ import {
 import { embedsLogin, launchKeys } from './login';
 import { inAllowlist } from './network';
 import { checkNonce, currentNonce, H_NONCE } from './nonce';
-import { configKeyFor, loadSettings, type SebSettings } from './settings';
+import { configKeyFor, loadSettings, settingsOf, type SebSettings } from './settings';
 
 /** Either way in (SEB or Take a Test) set to `required` keeps students out; `record` and `off` never do. */
 const isEnforced = (s: SebSettings) => s.mode === 'required' || s.tat.mode === 'required';
@@ -101,8 +100,8 @@ const note = async (env: Env, activityId: string, userId: string, v: Verdict & {
 async function passed(env: Env, activityId: string, userId: string, how: Pass | null, req: SebRequest): Promise<void> {
   if (how === null) return;
   const userAgent = req.header('User-Agent');
-  await recordPass(env, { activityId, userId, method: how.method, userAgent });
-  if (how.method !== 'take_a_test' && !looksLikeSeb(userAgent)) await recordUserAgent(env, { activityId, userId, userAgent });
+  const oddBrowser = how.method !== 'take_a_test' && !looksLikeSeb(userAgent);
+  await recordPass(env, { activityId, userId, method: how.method, userAgent, oddBrowser });
 }
 
 /**
@@ -200,9 +199,8 @@ export async function assertSebFileAccess(env: Env, fileId: string, userId: stri
 }
 
 /** Public play has no course student to verify or exempt: an activity that requires SEB is not shown to guests. */
-export async function assertOpenToGuests(env: Env, activityId: string): Promise<void> {
-  const s = await loadSettings(env, activityId);
-  if (s !== null && isEnforced(s)) throw refuse('seb.required');
+export function assertOpenToGuests(row: typeof sebSettings.$inferSelect | undefined): void {
+  if (row !== undefined && isEnforced(settingsOf(row))) throw refuse('seb.required');
 }
 
 /** What the live channel keeps for an activity: whether questions are withheld, and from whom they are not. */

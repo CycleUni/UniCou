@@ -296,36 +296,41 @@ export async function hydratePeerReviews(d1: Hyperdrive, activityId: string, run
 }
 
 /** Criteria and mode of a peer activity from D1 (adopting a unit whose DO copy was lost). */
+export const peerCriteriaStmt = (db: Database, activityId: string) =>
+  db
+    .select({
+      id: peerCriteria.id,
+      name: peerCriteria.name,
+      max_score: peerCriteria.maxScore,
+      descriptions_json: peerCriteria.descriptionsJson,
+      rating_enabled: peerCriteria.ratingEnabled,
+      comment_enabled: peerCriteria.commentEnabled,
+    })
+    .from(peerCriteria)
+    .where(eq(peerCriteria.activityId, activityId))
+    .orderBy(asc(peerCriteria.sort), asc(peerCriteria.id));
+
+/** The definition from the criteria rows and the activity's `settings_json` peer_mode. */
+export const peerConfigOf = (mode: unknown, criteria: Awaited<ReturnType<typeof peerCriteriaStmt>>): PeerConfig => ({
+  mode: mode === 'intra' ? 'intra' : 'inter',
+  criteria: criteria.map((r) => ({
+    id: r.id,
+    name: r.name,
+    max_score: r.max_score,
+    descriptions: r.descriptions_json === null ? null : (JSON.parse(r.descriptions_json) as string[]),
+    rating_enabled: r.rating_enabled,
+    comment_enabled: r.comment_enabled,
+  })),
+});
+
 export async function loadPeerConfig(d1: Hyperdrive, activityId: string): Promise<PeerConfig> {
   const db = createDb(d1);
-  const [crit, act] = await runBatch(db, [
-    db
-      .select({
-        id: peerCriteria.id,
-        name: peerCriteria.name,
-        max_score: peerCriteria.maxScore,
-        descriptions_json: peerCriteria.descriptionsJson,
-        rating_enabled: peerCriteria.ratingEnabled,
-        comment_enabled: peerCriteria.commentEnabled,
-      })
-      .from(peerCriteria)
-      .where(eq(peerCriteria.activityId, activityId))
-      .orderBy(asc(peerCriteria.sort), asc(peerCriteria.id)),
+  const [criteria, act] = await runBatch(db, [
+    peerCriteriaStmt(db, activityId),
     db
       .select({ mode: sql<string | null>`${jsonField(activities.settingsJson, 'peer_mode')}` })
       .from(activities)
       .where(eq(activities.id, activityId)),
   ]);
-  const mode = act[0]?.mode === 'intra' ? 'intra' : 'inter';
-  return {
-    mode,
-    criteria: crit.map((r) => ({
-      id: r.id,
-      name: r.name,
-      max_score: r.max_score,
-      descriptions: r.descriptions_json === null ? null : (JSON.parse(r.descriptions_json) as string[]),
-      rating_enabled: r.rating_enabled,
-      comment_enabled: r.comment_enabled,
-    })),
-  };
+  return peerConfigOf(act[0]?.mode, criteria);
 }

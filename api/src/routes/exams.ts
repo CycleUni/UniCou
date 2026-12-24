@@ -3,7 +3,7 @@
  * Creation, play and whole-paper hand-in reuse /courses/{cid}/activities, /activities/{aid}/open and
  * /activities/{aid}/submission. Mounted at /activities and /responses.
  */
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
@@ -12,7 +12,6 @@ import { BY_ACTIVITY, getCourse, MEMBER, requireActiveCourse, requireCourseRole,
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { AppError } from '../lib/errors';
 import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schemas/activities';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
@@ -20,7 +19,6 @@ import { monitorEventsBody } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
-import { getActivityRow } from '../services/activities/activities';
 import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
@@ -29,6 +27,7 @@ import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/gr
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
+import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 
 const aidParam = z.object({ aid: uuid });
@@ -39,12 +38,6 @@ const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCach
 const byActivity = requireCourseRole(STAFF, BY_ACTIVITY);
 const asStudent = requireCourseRole(['student'], BY_ACTIVITY);
 const asMember = requireCourseRole(MEMBER, BY_ACTIVITY);
-
-async function activityRow(c: Context<AppEnv>) {
-  const r = await getActivityRow(c.env, c.req.param('aid') ?? '');
-  if (r === null) throw new AppError('common.errNotFound');
-  return r;
-}
 
 export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-05: grade one item for the whole class at once.
@@ -61,14 +54,14 @@ export const examActivityRoutes = new Hono<AppEnv>()
   // Like grading, allowed on an archived course (it corrects existing results).
   .put(
     '/:aid/items/:iid/correct-text',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', itemParam),
     byActivity,
     platformRateLimit('grade', '120/min'),
     validate('json', textKeyBody),
     async (c) => {
       const p = c.req.valid('param');
-      return c.json(await setTextKey(c.env, p.aid, p.iid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+      return c.json(await setTextKey(c.env, activityOf(c), p.iid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
     },
   )
   // SDD §22.58: retroactive corrections. Like grading, allowed on an archived course. The preview writes nothing.
@@ -123,23 +116,21 @@ export const examActivityRoutes = new Hono<AppEnv>()
     c.json(await itemAnalysis(c.env, c.req.valid('param').aid)),
   )
   // Answers worth a look (SDD §22.55): names students, so never cached. Computed on request; changes nothing.
-  .get('/:aid/answer-patterns', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/answer-patterns', signedInActivity.guard, validate('param', aidParam), byActivity, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await answerPatterns(c.env, c.req.valid('param').aid));
+    return c.json(await answerPatterns(c.env, activityOf(c)));
   })
   // T-EXAM-09 / S-EXAM-03 (SDD §22.28): the student's App reports leaving the paper and the devices that
   // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
   .post(
     '/:aid/monitor-events',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', aidParam),
     asStudent,
     platformRateLimit('exam-monitor', '60/min'),
     validate('json', monitorEventsBody),
     async (c) =>
-      c.json(
-        await recordMonitorEvents(c.env, await activityRow(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null),
-      ),
+      c.json(await recordMonitorEvents(c.env, activityRowOf(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null)),
   )
   // SDD §22.70: the App's best-effort server copy of a paper in progress (students; the exam open for them). Not a
   // response: it only becomes a submission if the exam settles without the student's own hand-in. The SEB gate
@@ -162,23 +153,23 @@ export const examActivityRoutes = new Hono<AppEnv>()
   })
   // T-EXAM-14 (SDD §22.32.3): individual extensions and make-up periods of the current run. Staff only; writes need an
   // active course.
-  .get('/:aid/windows', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/windows', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listWindows(c.env, c.req.valid('param').aid));
+    return c.json(await listWindows(c.env, activityRowOf(c)));
   })
   .post(
     '/:aid/windows:bulk',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', aidParam),
     byActivity,
     requireActiveCourse(),
     platformRateLimit('exam-windows', '60/min'),
     validate('json', examWindowsBulkBody),
-    async (c) => c.json(await bulkWindows(c.env, c.req.valid('param').aid, c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
+    async (c) => c.json(await bulkWindows(c.env, activityRowOf(c), c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
   )
   .put(
     '/:aid/windows/:uid',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', windowParam),
     byActivity,
     requireActiveCourse(),
@@ -186,12 +177,12 @@ export const examActivityRoutes = new Hono<AppEnv>()
     validate('json', examWindowBody),
     async (c) => {
       const p = c.req.valid('param');
-      return c.json(await putWindow(c.env, p.aid, p.uid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+      return c.json(await putWindow(c.env, activityRowOf(c), p.uid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
     },
   )
   .delete(
     '/:aid/windows/:uid',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', windowParam),
     byActivity,
     requireActiveCourse(),
@@ -199,14 +190,14 @@ export const examActivityRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => {
       const p = c.req.valid('param');
-      await deleteWindow(c.env, p.aid, p.uid, getAuth(c).userId, requestMeta(c));
+      await deleteWindow(c.env, activityRowOf(c), p.uid, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
-  .get('/:aid/monitor', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await monitorView(c.env, await activityRow(c)));
+    return c.json(await monitorView(c.env, activityRowOf(c)));
   });
 
 export const responseRoutes = new Hono<AppEnv>().patch(
