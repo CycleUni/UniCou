@@ -126,6 +126,8 @@ describe('a call', () => {
     expect(await text(404, { error: { code: 'common.errNotFound' } })).toContain('list tools');
     expect(await text(429, null)).toContain('Wait a minute');
     expect(await text(500, { error: { code: 'x', stack: 'at secret.ts:1' } })).toBe('UniCou had a problem. Try again in a minute.');
+    await env.API.testAnswer(userId, { call: 'terms_required' });
+    expect((await callTool(tokens.access_token, 'get_my_grade', { course_id: COURSE })).content[0]?.text).toContain('accept the terms');
     await env.API.testAnswer(userId, { call: 'throw' });
     expect((await callTool(tokens.access_token, 'get_my_grade', { course_id: COURSE })).content[0]?.text).toContain(
       'temporarily unavailable',

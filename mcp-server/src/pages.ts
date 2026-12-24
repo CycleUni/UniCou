@@ -152,7 +152,7 @@ export function consentPage(p: {
       </div>
     </dl>
     ${about.redirectIsLoopback ? html`<p class="warn">${t.loopback}</p>` : ''}
-    <form method="post" action="/authorize">
+    <form method="post" action="/mcp/authorize">
       <input type="hidden" name="handle" value="${p.handle}" />
       <h2>${t.scopes}</h2>
       ${groups}

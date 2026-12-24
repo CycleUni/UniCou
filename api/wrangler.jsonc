@@ -15,7 +15,9 @@
   "name": "unicou",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: the MCP server's OAuth library fetches client metadata documents from addresses the client names
+  // (CIMD). The flag keeps every fetch() of this Worker on the public Internet; without it the library switches CIMD off.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
@@ -35,14 +37,21 @@
     "binding": "UNICOU_ASSETS",
     "not_found_handling": "single-page-application",
     "html_handling": "auto-trailing-slash",
-    "run_worker_first": ["/api/*"],
+    // After /api/*: the MCP server's (src/mcp/site.ts has the same list). Without them the App's index.html would answer. Not "/" or true: every page load would then count as a request.
+    "run_worker_first": [
+      "/api/*",
+      "/mcp",
+      "/mcp/*",
+      "/.well-known/oauth-protected-resource/mcp",
+      "/.well-known/oauth-authorization-server",
+    ],
   },
   // Non-secret configuration (production values; .dev.vars overrides locally). The Flutter build reads the
   // public ones from here too (app/tool/defines.dart), like UniBooks' client/scripts/set-env.js.
   "vars": {
     "ENVIRONMENT": "production",
-    // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
-    // origin); the Worker itself takes its origin from each request. Empty: native builds refuse to start.
+    // The site's public origin. Native app builds use it (their API base, since a phone app has no page
+    // origin) and the MCP server (<SITE_ORIGIN>/mcp); the API takes its origin from each request. Empty: native builds refuse to start.
     "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
@@ -99,9 +108,12 @@
     // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
-    // docs/11-mcp-server.md: "1" = AI tools can connect through the MCP server (Worker unicou-mcp, the McpGateway entrypoint; needs
-    // AUTH_BACKEND "uniauth"). Anything else: every connection stops working at once and none can be made.
+    // docs/11-mcp-server.md: "1" = AI tools can connect through the MCP server at <SITE_ORIGIN>/mcp (needs AUTH_BACKEND
+    // "uniauth", and <SITE_ORIGIN>/mcp/callback among the redirect URIs of UniAuth's client `unicou`). Anything else: every
+    // connection stops working at once and none can be made.
     "MCP_ENABLED": "1",
+    // "1" opens dynamic client registration: anonymous writes, deprecated in MCP 2026-07-28 (docs/11 §6). Local development only.
+    "MCP_DCR_ENABLED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "357464662760-3t6quh8pseaglvhkju42m4mbaqvb9266.apps.googleusercontent.com",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
@@ -153,6 +165,9 @@
       { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
       { "name": "UNICOU_JOB_ALARM", "class_name": "JobAlarm" },
+      // The MCP server's grants, tokens (hashes only) and pending consents. Not KV: its daily writes are shared by the whole account
+      // (mcp-server/src/store.ts).
+      { "name": "UNICOU_MCP_OAUTH", "class_name": "OAuthStore" },
     ],
   },
   // UniAuth (the CycleUni account, ../UniAuth): Service Binding RPC to its UniCouClient entrypoint, typed in
@@ -191,6 +206,12 @@
     // Signed-out sign-in and refresh ceilings per IP (POLICY.LOGIN_IP_LIMIT / AUTH_IP_LIMIT): counted here, before
     // any Durable Object, so a flood of sign-ins writes no DO rows.
     { "name": "UNICOU_LIMIT_6000_PER_MIN", "namespace_id": "2010", "simple": { "limit": 6000, "period": 60 } },
+    // MCP server: consent page and callback, per IP (a campus shares one NAT).
+    { "name": "UNICOU_MCP_AUTHORIZE_LIMIT", "namespace_id": "2012", "simple": { "limit": 30, "period": 60 } },
+    // Its token endpoint, per IP: hosted AI apps call it for all their users from a few addresses.
+    { "name": "UNICOU_MCP_TOKEN_LIMIT", "namespace_id": "2013", "simple": { "limit": 300, "period": 60 } },
+    // MCP requests, per person.
+    { "name": "UNICOU_MCP_USER_LIMIT", "namespace_id": "2014", "simple": { "limit": 60, "period": 60 } },
   ],
   "version_metadata": { "binding": "UNICOU_VERSION_METADATA" },
   "analytics_engine_datasets": [
@@ -211,5 +232,6 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
+    { "tag": "v3", "new_sqlite_classes": ["OAuthStore"] },
   ],
 }

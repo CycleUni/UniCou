@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { decideConsent, finishSignIn, flow, startSignIn } from './authorize';
-import type { Env } from './env';
+import type { Env, McpEnv } from './env';
 import { originRefused } from './mcp';
 import { oauth } from './oauth';
 import { kvOn } from './store';
-
-export { OAuthStore } from './store';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -16,7 +14,7 @@ app.use(
     crossOriginOpenerPolicy: false,
     // MCP clients in a browser read these answers from their own origin.
     crossOriginResourcePolicy: false,
-    // Nothing leaves in a Referer: /callback's URL holds a code.
+    // Nothing leaves in a Referer: /mcp/callback's URL holds a code.
     referrerPolicy: 'no-referrer',
     // The pages set their own.
     xFrameOptions: false,
@@ -27,20 +25,9 @@ app.use(async (c, next) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
 });
 
-// RESOURCE_URL shares its origin with the App. Only the MCP server answers there, whatever routes are added later.
-app.use(async (c, next) => {
-  const { origin, pathname } = new URL(c.req.url);
-  if (origin === c.env.PUBLIC_ORIGIN || pathname === '/mcp' || pathname === '/.well-known/oauth-protected-resource/mcp') return next();
-  return c.json({ error: 'not_found' }, 404);
-});
-
-app.get('/', (c) => c.redirect(c.env.GUIDE_URL, 302));
-app.get('/health', (c) => c.json({ ok: true }));
-app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
-
-app.get('/authorize', (c) => flow(c.req.raw, c.env, startSignIn));
-app.post('/authorize', (c) => flow(c.req.raw, c.env, decideConsent));
-app.get('/callback', (c) => flow(c.req.raw, c.env, finishSignIn));
+app.get('/mcp/authorize', (c) => flow(c.req.raw, c.env, startSignIn));
+app.post('/mcp/authorize', (c) => flow(c.req.raw, c.env, decideConsent));
+app.get('/mcp/callback', (c) => flow(c.req.raw, c.env, finishSignIn));
 
 const serve = (request: Request, env: Env, ctx: ExecutionContext) => oauth(env).resourceServer.fetch(request, env, ctx);
 app.all('/mcp', (c) => {
@@ -53,7 +40,7 @@ app.all('/mcp', (c) => {
 app.all('/.well-known/oauth-protected-resource/mcp', (c) => serve(c.req.raw, c.env, c.executionCtx as ExecutionContext));
 
 // Everything else is the authorization server's: discovery, tokens, revocation, registration when it is on, and 404.
-app.use('/oauth/*', async (c, next) => {
+app.use('/mcp/oauth/*', async (c, next) => {
   const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
   if ((await c.env.TOKEN_LIMIT.limit({ key: ip })).success) return next();
   // Not `invalid_grant` or a 4xx an OAuth client gives up on: it should come back.
@@ -66,6 +53,7 @@ app.onError((error, c) => {
   return c.json({ error: 'server_error' }, 500);
 });
 
-export default {
-  fetch: (request, env, ctx) => app.fetch(request, { ...env, OAUTH_KV: kvOn(env.OAUTH_STORE) }, ctx),
-} satisfies ExportedHandler<Env>;
+/** The whole MCP server. The `unicou` Worker calls it for the addresses that are its own (api/src/mcp/site.ts). */
+export function serveMcpSite(request: Request, env: McpEnv, ctx: ExecutionContext): Response | Promise<Response> {
+  return app.fetch(request, { ...env, OAUTH_KV: kvOn(env.OAUTH_STORE) }, ctx);
+}
