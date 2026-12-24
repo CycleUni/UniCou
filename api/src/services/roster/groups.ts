@@ -20,7 +20,7 @@ import { notifyGroupsChanged } from '../live/liveClient';
 import { oneWrite, type OneWriteOptions } from '../courses/oneWrite';
 import { capacityCheck, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
-import type { ImportGroup, PreviewRow } from './roster';
+import type { ImportGroup } from './roster';
 import { localeOf } from '../accounts/users';
 
 interface GroupRow {
@@ -557,7 +557,7 @@ export async function autoGroups(
 
 // ── import (T-ROS-10) ───────────────────────────────────
 /** Groups named by the valid rows of an import preview, with whether each already exists. */
-export function importGroups(current: readonly GroupName[], rows: readonly PreviewRow[]): ImportGroup[] {
+export function importGroups(current: readonly GroupName[], rows: readonly { status: string; group: string | null }[]): ImportGroup[] {
   const counts = new Map<string, number>();
   for (const r of rows) if (r.status !== 'error' && r.group !== null) counts.set(r.group, (counts.get(r.group) ?? 0) + 1);
   const existing = new Set(current.map((r) => r.name));

@@ -125,9 +125,10 @@ function firstSheetPath(files: Record<string, Uint8Array>): string {
 
 /**
  * Rows of the first worksheet, indexed by row number − 1 (blank or missing rows are []), so callers can
- * report spreadsheet row numbers. Cell text is untrimmed.
+ * report spreadsheet row numbers. Cell text is untrimmed. When `budget` is given, each wanted part's
+ * `originalSize` is subtracted from `budget.left` before inflating, throwing XlsxReadError below 0.
  */
-export function readXlsxRows(bytes: Uint8Array): string[][] {
+export function readXlsxRows(bytes: Uint8Array, budget?: { left: number }): string[][] {
   if (!isZip(bytes)) throw new XlsxReadError('not a zip');
   let files: Record<string, Uint8Array>;
   let total = 0;
@@ -142,6 +143,10 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
         if (!wanted) return false;
         total += f.originalSize;
         if (f.originalSize > PART_MAX || total > TOTAL_MAX) throw new XlsxReadError('part too large');
+        if (budget !== undefined) {
+          budget.left -= f.originalSize;
+          if (budget.left < 0) throw new XlsxReadError('budget exceeded');
+        }
         return true;
       },
     });

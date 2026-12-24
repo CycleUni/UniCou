@@ -36,8 +36,17 @@ export const emailDomain = z
       .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'roster.validation.emailDomainInvalid'),
   );
 
+/** Lengths are checked row by row in the preview, where one bad row does not refuse the file; these only bound the size. */
+const fileRow = z.strictObject({
+  line: z.number().int().min(1).max(1_000_000),
+  name: z.string().max(1000),
+  student_no: z.string().max(1000).nullable(),
+  account: z.string().max(1000),
+  group: z.string().max(1000).nullable(),
+});
+
 /**
- * Exactly one of `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
+ * Exactly one of `rows` (a file the web App converted, SDD §22.87), `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
  * (T-ROS-05: lines of "<student_no or email>\t<name>[\t<group>]" (Chinese header aliases work too)). Raw text/csv bodies are accepted too
  * (`?email_domain=` in the query string).
  */
@@ -45,9 +54,22 @@ export const rosterImportBody = z
   .object({
     csv: z.string().min(1, 'roster.validation.csvEmpty').optional(),
     paste: z.string().min(1, 'roster.validation.pasteEmpty').optional(),
+    rows: z.array(fileRow).min(1, 'roster.validation.csvEmpty').max(POLICY.ROSTER_MAX, 'roster.validation.csvTooManyRows').optional(),
+    /** What the converted file was. */
+    source: z.enum(['table', 'chihlee', 'zuvio_attendance']).optional(),
+    /** The App shows a comparison by student number when no row has an e-mail (SDD §22.88). */
+    match: z.boolean().optional(),
     email_domain: emailDomain.optional(),
   })
-  .refine((b) => (b.csv === undefined) !== (b.paste === undefined), { error: 'roster.validation.csvEmpty', path: ['csv'] });
+  .refine((b) => [b.csv, b.paste, b.rows].filter((x) => x !== undefined).length === 1, {
+    error: 'roster.validation.csvEmpty',
+    path: ['csv'],
+  });
+
+/** Members whose typed-in number staff confirm from a comparison preview. */
+export const confirmNumbersBody = z
+  .strictObject({ user_ids: z.array(uuid).max(POLICY.ROSTER_MAX, 'group.validation.tooManyMembers') })
+  .refine((b) => new Set(b.user_ids).size === b.user_ids.length, { error: 'common.validation.duplicateIds', path: ['user_ids'] });
 
 export const rosterImportQuery = z.object({ email_domain: emailDomain.optional() });
 

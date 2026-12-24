@@ -1066,8 +1066,9 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
 | POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
-| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；CSV 或 JSON `{rows\|csv\|paste, match?}`（§22.87、§22.88） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
+| POST | `/roster-imports/{iid}/confirm-numbers` | S | 10/min | 條件式 UPDATE（只成功一次） | 學號比對的確認（§22.88） |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
 | GET | `/courses/{cid}/members/{uid}` | S（只有在課的成員，否則 404；不含 email） | R | — | docs/11 §8 |
 | GET | `/courses/{cid}/members/order` | S（全班座位順序） | R | — | docs/11 §8 |
@@ -3129,6 +3130,19 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - **App**：題庫列表右上的「匯入題目」圖示開啟 `/courses/{cid}/activities/import`：說明欄位與限制、下載 Excel／CSV 範本（依介面語言）、選擇 .xlsx／.csv → 預覽（總題數、可匯入、錯誤列數、將新增的章節；錯誤列排在最前，標出「第 N 列」與「欄位：原因」）；正解顯示為字母加選項文字（例如「A（玉山）」），方便看出數字被當成位置；有錯誤時匯入按鈕停用並提示修正檔案後重選；沒有錯誤時可選「已儲存（可直接播放）」或「草稿」再匯入，完成後回題庫並重新載入列表與章節（不論從哪個返回方式離開）。檔案以位元組（非串流）送出，存取權杖過期而重送時仍可重送同一份檔案。
 - **測試**：`api/test/routes/questionOther.test.ts`（定義檢查、作答與驗證、即時與結算的 `other_count`、匿名的作答清單、匯出欄位、考卷拒絕開放「其他」、規則前的考卷資料 0 分）、`api/test/routes/questionImport.test.ts`（範本可直接預覽且為文字格式、CSV BOM、xlsx 逐列錯誤與列號、選項欄的字母欄名、正解模稜兩可、整份拒絕、寫入與章節、Idempotency-Key 重送與不符、檔案層級錯誤與上限、標籤 API）、`api/test/lib/xlsxRead.test.ts`、`api/test/do/draw.test.ts`（答「其他」的人抽點，開放中與結算後），授權矩陣三列；前端 `test/features/live/other_answer_test.dart`（含考卷編輯器不顯示開關、控制台與投影逐題逐頁載入與改答案後更新）、`test/features/live/console_ext_test.dart`（抽「其他」）、`test/features/exam/exam_answer_test.dart`（「其他」空白不能交卷）、`test/features/activities/question_import_test.dart`（重送帶同一個 Idempotency-Key）。
 
+**一次匯入多個檔案（Zuvio 單題下載；不需 migration）**
+
+目的：Zuvio 的「下載數據」一檔一題，老師要能一次選完，趕在 2027-01-22 備份截止前搬完題庫。只還原題目；作答、點名與成績不匯入，也不儲存上傳的檔案。
+
+- **考慮過的做法**：App 逐檔呼叫 API（30/min 會被擋，跨檔重複檢查與冪等也失效）、`multipart/form-data`（boundary 每次不同，同一個鍵重送會被當成換了檔案）、打包成一個 zip 走現有兩支端點（採用：全部在同一個 batch，位元組固定，冪等照舊）。
+- **格式**：`format: 'bundle'`。`application/zip` 裡有 `.xlsx`／`.csv` 且沒有任何 `.xml`／`.qti` 時才是多檔包，其餘照舊當 QTI（智慧大師的匯出同時含 XML 與 CSV）。略過 `__MACOSX/`、`._*`、`~$*` 與其他副檔名。
+- **合併**（`services/activities/sheetBundle.ts`）：每個檔案各自經過 `parseQuestions`，依 zip 內順序合併；`row` 重編為 1…N，`source` 是檔名，一檔多題時另有 `source_row`（檔案內的列號）。重複檢查因此跨檔有效。
+- **讀不懂的檔案**不影響其他檔案：變成一列 `field: file` 的錯誤（`fileUnreadable`、`fileNotRecognized`、`fileNoQuestions`、`fileTooLarge`）。同儕互評與出缺席檔沿用 `notQuestionFile`。與 QTI 相同，`?skip_invalid=1` 時匯入其餘題目並回 `skipped`；`new_folders` 只算可匯入的題目。
+- **上限**：上傳 20 MB（同 QTI）、每檔 1 MB、200 個檔案、合計 200 題、所有 xlsx 解開合計 `QUESTION_BUNDLE_UNZIPPED_MAX_BYTES`（64 MB）；超過回 `qimport.errTooLarge` 或 `qimport.errTooManyRows`。
+- **個人題目集**（22.72）的匯入同樣適用。
+- **App**：檔案選擇器可多選。選一個檔案時行為不變；選多個時只收 `.xlsx`／`.csv`，打包一次（zip STORE，檔名 UTF-8，同名檔加編號），預覽與匯入送同一份位元組。預覽每題標出檔名。
+- **未驗證**：有設正解的 Zuvio 檔沒有真實樣本，正解對不上時留空並提示（docs/09 §13.3）；計分考卷、題組與批次匯出的 `.tar.gz` 不支援。
+
 ### 22.28 考卷作答監控（T-EXAM-09、S-EXAM-03，D-07）
 
 考卷進行中，學生端偵測離開作答畫面與多裝置開啟並回報，教師在控制台即時看到，考卷結束後仍可查看。**自 22.30 起為每份考卷的設定（T-EXAM-11，預設關閉）**；以下各項只適用於開啟監控的考卷，未開啟者學生端不告知、不偵測，伺服器 409 `exam.errMonitorOff`。依 D-07：離開超過 5 秒（`POLICY.EXAM_MONITOR_SUSPICIOUS_MS`）記為可疑，**只記錄，不自動交卷、不扣分、不做任何處置**。
@@ -4197,7 +4211,7 @@ App：
 
 - `site/welcome/`（中、英），由 `scripts/build-site.sh` 經 `scripts/build-welcome.mjs` 放到 `/welcome/`。純靜態、無 script、無外部資源。不用 `/about/`，那個路徑屬於說明中心。
 - `SUPPORT_EMAIL`、`PRICING_NOTE`（`api/wrangler.jsonc` vars）填入聯絡信箱與價格說明；空值時頁面顯示「待填」。上線前必須填。
-- 頁面寫明沒有 Zuvio 自動匯入工具，只列手動搬家方式。
+- 頁面的「從 Zuvio 搬過來」說明題目可多檔匯入（22.27），名單與過去紀錄的處理方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
 
@@ -5808,7 +5822,51 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **部署前提**：UniAuth 的 client `unicou` 要有 redirect URI `https://<站台>/api/v1/auth/sso/callback`。沒有的話，手機與桌面 App 的「用 CycleUni 帳號登入」會失敗。**Cloudflare 上的 Turnstile widget 不能刪**：UniAuth 的登入頁用同一個 site key。
 
-### 22.87 AI 工具可以編輯，以及修改紀錄與還原（2026-12-24；migration 0020、0021）
+### 22.87 名單匯入：檔案格式與轉檔程式（不需 migration）
+
+學校系統的檔案只在**網頁版**轉檔；伺服器只收 UniCou 自己的格式，不處理也不接收原始檔。轉檔程式在 `api/src/services/roster/convert/`（與 API 共用測試環境與 xlsx 讀取程式；API 本身只用到其中的 `table.ts`），依內容（不看副檔名）判斷格式與編碼。
+
+- **網頁版**：`scripts/build-site.sh` 用 esbuild 打包成 `/roster/convert.js`（約 19 KB，`Cache-Control: no-cache`，與 API 同時更新）。老師選檔後才下載，在瀏覽器轉檔，只送出 `{rows, source, match: true}`；報表中的班級、出缺席紀錄不會離開老師的電腦。腳本載入失敗時顯示連線錯誤，不會改送原始檔。示範網站（22.79）不載入。
+- **iOS、Android、macOS、Windows**：沒有瀏覽器環境，只收 UTF-8 的 CSV（送出 `{csv, match: true}`）與貼上的名單，並提示其他檔案改用網頁版。Big5 的 CSV 在 App 內就拒絕（`fileNeedsWeb`），不會送出亂碼。
+- `text/csv`、不帶 `match` 的 JSON `{csv}`／`{paste}` 是舊版 App 的格式，行為不變；校務名單同步也不變。
+
+| 檔案 | 處理 |
+|---|---|
+| xlsx、xls（Excel 97-2003）、csv（UTF-8 或 Big5） | 欄位名稱列可以在前 20 列內的任何一列，上方的課程資訊略過；沒有學號也沒有 Email 欄時以 `fileMissingColumns` 拒絕 |
+| 致理空白點名表 1、2（xlsx、xls、doc、rtf、csv、xml） | `.doc` 的內容其實是 RTF。排版用的 xls 每頁重複表頭，且表頭與資料不同欄；點名表 1 的 xlsx 把姓名放在「座號」欄。取學號之後第一個非空白、非數字的儲存格 |
+| 致理空白缺曠總表（xlsx、xls、doc、rtf）、缺曠總表（副檔名 `.xls`、內容是 HTML） | 學號、姓名、班級在同一格；合併儲存格與分頁造成的重複只取一次 |
+| Zuvio 出缺席檔（xlsx） | 只讀彙總區；去掉 `<學校>_` 前綴，拆開「姓名（學號）」。檔案內的學校信箱**不使用**（22.88） |
+| 課程座位表、空白缺曠總表的 XML | 檔案裡沒有學生資料，以 `fileNoStudents` 拒絕 |
+| PDF、Crystal Reports 原始檔、其他 XML | 以 `fileUnsupported` 或 `fileUnreadable` 拒絕 |
+
+- 缺曠與請假紀錄不讀取。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
+- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名。
+- 回應的 `source`：`table`、`chihlee`、`zuvio_attendance`。
+- **測試**：`api/test/routes/rosterFile.test.ts`、`api/test/services/rosterXls.test.ts`（檔案在測試中組成，人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。
+
+### 22.88 只有學號的名單：與學生自填的學號比對（不需 migration）
+
+在串接學校系統之前，學生一律用個人帳號，以加課碼加入並自填學號（22.69）。因此不再用「學號＋網域」產生 Email：匯入學校信箱會先建立另一個成員，之後用個人帳號加入的學生會撞上 `courses.errClaimInvitation`。
+
+- **何時比對**：請求帶 `match: true`、沒有 `email_domain`，且沒有任何一列含 `@`。有 Email 的名單仍走原本的帳號流程（T-ROS-02）。App 已移除網域欄位；API 仍接受 `email_domain`，供舊版 App 使用。
+- **預覽**（`mode: "match"`）：學號不分大小寫與現有學生比對，不建立帳號、不建立邀請、不加入任何人。
+
+| `status` | 意義 | App |
+|---|---|---|
+| `matched` | 學號已確認 | 只顯示 |
+| `confirm` | 學生自填，姓名相同（忽略空白與全半形） | 預設勾選 |
+| `name_differs` | 學生自填，姓名不同；並列兩個姓名 | 預設不勾，可全選 |
+| `conflict` | 可能不只一人：學號衝突、大小寫不同的同一學號，或另一位沒有學號的成員填過這個學號或姓名相同 | 不可勾，到名單處理 |
+| `not_joined` | 沒有成員持有這個學號 | 只顯示 |
+| `error` | 該列有錯 | 只顯示 |
+
+- 學號與顯示名稱都是學生自己填的，先加入的人不一定是本人，所以**一律由老師確認**；有第二個人主張同一學號或姓名時不提供確認。
+- **確認**：`POST /roster-imports/{iid}/confirm-numbers`，body `{user_ids}`，必須是該預覽中 `confirm` 或 `name_differs` 的成員。寫入時再檢查成員仍在課程中、學號與姓名未變、仍是 `claimed`、沒有別人填同一學號；不符的略過並計入 `changed`。一份預覽只能確認一次，兩種預覽的 commit 不能互用（409 `roster.errImportNotPending`）。稽核 `roster.student_no_match` 只記人數。不產生名單差異報告。
+- **組別**：只套用到已確認或這次確認的成員。
+- **不保存未加入者**：`roster_imports.rows_json` 只存已是成員的列。學生加入前匯入會全部顯示「尚未加入」，加入後需要再匯入一次。
+- **測試**：`api/test/routes/rosterMatch.test.ts`、`app/test/features/roster/roster_import_test.dart`。
+
+### 22.89 AI 工具可以編輯，以及修改紀錄與還原（2026-12-24；migration 0020、0021）
 
 使用者自己看得到、改得到的，AI 工具（MCP）大多也能做；例外、工具清單與把關見 docs/11 §3、§4。這裡只記資料與路由。
 

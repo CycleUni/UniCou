@@ -2183,13 +2183,13 @@ abstract class AppLocalizations {
   /// No description provided for @importIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。'**
+  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
   String get importIntro;
 
   /// No description provided for @importPick.
   ///
   /// In zh, this message translates to:
-  /// **'選擇 CSV 檔'**
+  /// **'選擇名單檔案'**
   String get importPick;
 
   /// No description provided for @importParsing.
@@ -5741,7 +5741,7 @@ abstract class AppLocalizations {
   /// No description provided for @importModeFile.
   ///
   /// In zh, this message translates to:
-  /// **'CSV 檔案'**
+  /// **'檔案'**
   String get importModeFile;
 
   /// No description provided for @importModePaste.
@@ -5767,18 +5767,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'預覽'**
   String get importPastePreview;
-
-  /// No description provided for @importEmailDomain.
-  ///
-  /// In zh, this message translates to:
-  /// **'Email 網域'**
-  String get importEmailDomain;
-
-  /// No description provided for @importEmailDomainHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw'**
-  String get importEmailDomainHint;
 
   /// No description provided for @importGroupNote.
   ///
@@ -11612,6 +11600,54 @@ abstract class AppLocalizations {
   /// **'標籤'**
   String get qimpFieldTags;
 
+  /// No description provided for @qimpFieldFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案'**
+  String get qimpFieldFile;
+
+  /// No description provided for @qimpZuvioHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。'**
+  String get qimpZuvioHint;
+
+  /// No description provided for @qimpFilesPicked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選擇 {n} 個檔案'**
+  String qimpFilesPicked(int n);
+
+  /// No description provided for @qimpBundleSetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入的題目'**
+  String get qimpBundleSetTitle;
+
+  /// No description provided for @qimpSourceRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'{file}，第 {row} 列'**
+  String qimpSourceRow(String file, int row);
+
+  /// No description provided for @qimpMixedFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。'**
+  String get qimpMixedFiles;
+
+  /// No description provided for @qimpFilesTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'這些檔案合計超過 20 MB，請分批匯入。'**
+  String get qimpFilesTooLarge;
+
+  /// No description provided for @qimpTooManyFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多選 {max} 個檔案，請分批匯入。'**
+  String qimpTooManyFiles(int max);
+
   /// No description provided for @err_qimport_errUnreadable.
   ///
   /// In zh, this message translates to:
@@ -11797,6 +11833,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'匯入狀態需為草稿或可開放作答'**
   String get v_qimport_validation_status;
+
+  /// No description provided for @v_qimport_validation_fileUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv'**
+  String get v_qimport_validation_fileUnreadable;
+
+  /// No description provided for @v_qimport_validation_fileNotRecognized.
+  ///
+  /// In zh, this message translates to:
+  /// **'看不出這是題目檔'**
+  String get v_qimport_validation_fileNotRecognized;
+
+  /// No description provided for @v_qimport_validation_fileNoQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案中沒有題目'**
+  String get v_qimport_validation_fileNoQuestions;
+
+  /// No description provided for @v_qimport_validation_fileTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案超過 1 MB'**
+  String get v_qimport_validation_fileTooLarge;
 
   /// No description provided for @liveItemOf.
   ///
@@ -16577,7 +16637,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepRosterHint.
   ///
   /// In zh, this message translates to:
-  /// **'在課程的「名單」匯入 CSV，或把名單貼上。'**
+  /// **'在課程的「名單」匯入名單檔案，或把名單貼上。'**
   String get onboardingStepRosterHint;
 
   /// No description provided for @onboardingStepClass.
@@ -16691,7 +16751,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -22285,6 +22345,186 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'第 {n} 個節次'**
   String aiFieldPeriodsValue(int n);
+
+  /// No description provided for @importReportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。'**
+  String get importReportHint;
+
+  /// No description provided for @importFromChihlee.
+  ///
+  /// In zh, this message translates to:
+  /// **'已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。'**
+  String get importFromChihlee;
+
+  /// No description provided for @importFromZuvio.
+  ///
+  /// In zh, this message translates to:
+  /// **'已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。'**
+  String get importFromZuvio;
+
+  /// No description provided for @importUnclearNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。'**
+  String importUnclearNames(int n);
+
+  /// No description provided for @importNameUnclear.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名含有無法辨識的字'**
+  String get importNameUnclear;
+
+  /// No description provided for @v_roster_validation_fileUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個檔案，請重新下載後再試'**
+  String get v_roster_validation_fileUnreadable;
+
+  /// No description provided for @v_roster_validation_fileUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式'**
+  String get v_roster_validation_fileUnsupported;
+
+  /// No description provided for @v_roster_validation_fileNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個檔案沒有學生資料，請改匯出點名表'**
+  String get v_roster_validation_fileNoStudents;
+
+  /// No description provided for @importMatchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。'**
+  String get importMatchHint;
+
+  /// No description provided for @matchBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。'**
+  String get matchBanner;
+
+  /// No description provided for @matchTotalMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n}'**
+  String matchTotalMatched(int n);
+
+  /// No description provided for @matchTotalConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號姓名相符 {n}'**
+  String matchTotalConfirm(int n);
+
+  /// No description provided for @matchTotalNameDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名不同 {n}'**
+  String matchTotalNameDiffers(int n);
+
+  /// No description provided for @matchTotalConflicts.
+  ///
+  /// In zh, this message translates to:
+  /// **'需到名單處理 {n}'**
+  String matchTotalConflicts(int n);
+
+  /// No description provided for @matchTotalNotJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未加入 {n}'**
+  String matchTotalNotJoined(int n);
+
+  /// No description provided for @matchStatusMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號已確認過'**
+  String get matchStatusMatched;
+
+  /// No description provided for @matchStatusConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號與姓名相符'**
+  String get matchStatusConfirm;
+
+  /// No description provided for @matchStatusNameDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。'**
+  String matchStatusNameDiffers(String name);
+
+  /// No description provided for @matchStatusConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能有不只一位學生使用這個學號或姓名，請到名單處理'**
+  String get matchStatusConflict;
+
+  /// No description provided for @matchStatusNotJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未加入課程，或還沒填寫學號'**
+  String get matchStatusNotJoined;
+
+  /// No description provided for @matchSelectDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選姓名不同的 {n} 位'**
+  String matchSelectDiffers(int n);
+
+  /// No description provided for @matchConfirmButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認 {n} 位的學號'**
+  String matchConfirmButton(int n);
+
+  /// No description provided for @matchGroupsButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用組別'**
+  String get matchGroupsButton;
+
+  /// No description provided for @matchMissingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。'**
+  String get matchMissingNote;
+
+  /// No description provided for @matchDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n} 位學生的學號'**
+  String matchDone(int n);
+
+  /// No description provided for @matchChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。'**
+  String matchChanged(int n);
+
+  /// No description provided for @v_roster_validation_fileMissingColumns.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到學號或 Email 欄位，請檢查欄位名稱列'**
+  String get v_roster_validation_fileMissingColumns;
+
+  /// No description provided for @importIntroCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
+  String get importIntroCsv;
+
+  /// No description provided for @importWebHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。'**
+  String get importWebHint;
+
+  /// No description provided for @v_roster_validation_fileNeedsWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入'**
+  String get v_roster_validation_fileNeedsWeb;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

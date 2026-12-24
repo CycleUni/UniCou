@@ -49,7 +49,15 @@ const sameAsTemplate = {
 };
 
 /// May quote Chinese in another language: the language's own name, or an example of what to type.
-const mayQuoteChinese = {'languageZhTw', 'importIntro', 'qimpIntro', 'importGroupNote'};
+const mayQuoteChinese = {
+  'languageZhTw',
+  'importIntro',
+  'importIntroCsv',
+  'importReportHint',
+  'qimpIntro',
+  'importGroupNote',
+  'qimpZuvioHint',
+};
 
 final _cjk = RegExp(r'[\u3400-\u4dbf\u4e00-\u9fff]');
 

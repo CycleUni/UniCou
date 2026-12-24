@@ -1,0 +1,214 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
+import 'roster_repository.dart';
+
+/// Preview of a list that only has student numbers (SDD §22.88). Rows whose number and name both agree start selected;
+/// a different name is for staff to judge, so it does not.
+class RosterMatchView extends StatefulWidget {
+  const RosterMatchView({
+    super.key,
+    required this.preview,
+    required this.busy,
+    required this.onRestart,
+    required this.onConfirm,
+    this.fileName,
+    this.error,
+  });
+
+  final ImportPreview preview;
+  final String? fileName;
+  final bool busy;
+  final Object? error;
+  final VoidCallback onRestart;
+  final void Function(List<String> userIds) onConfirm;
+
+  @override
+  State<RosterMatchView> createState() => _RosterMatchViewState();
+}
+
+/// What staff have to look at comes first.
+const _order = ['name_differs', 'confirm', 'conflict', 'error', 'not_joined', 'matched'];
+
+class _RosterMatchViewState extends State<RosterMatchView> {
+  late final List<ImportRow> _rows = [
+    for (final s in _order) ...widget.preview.rows.where((r) => r.status == s),
+    ...widget.preview.rows.where((r) => !_order.contains(r.status)),
+  ];
+  late final Set<String> _chosen = _ids('confirm');
+  late final Set<String> _differs = _ids('name_differs');
+
+  Set<String> _ids(String status) => {
+    for (final r in widget.preview.rows)
+      if (r.status == status) ?r.userId,
+  };
+
+  void _set(Iterable<String> ids, bool on) => setState(() => on ? _chosen.addAll(ids) : _chosen.removeAll(ids));
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final p = widget.preview;
+    final s = p.summary;
+    final errors = s['errors'] ?? 0;
+    final conflicts = s['conflicts'] ?? 0;
+    final unclear = p.rows.where((r) => r.nameUnclear).length;
+    final enabled = !widget.busy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            itemCount: _rows.length + 1,
+            itemBuilder: (context, i) => i > 0
+                ? Padding(padding: const EdgeInsets.only(bottom: 12), child: _row(l10n, _rows[i - 1], enabled))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: UCard(
+                          key: const ValueKey('match-banner'),
+                          color: context.appColors.cautionSoft,
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(AppIcons.circleAlert, size: 18, color: context.appColors.onCautionSoft),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(l10n.matchBanner, style: TextStyle(color: context.appColors.onCautionSoft)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (widget.fileName != null) ...[
+                        Text(widget.fileName!, style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                      ],
+                      Wrap(
+                        key: const ValueKey('match-summary'),
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          PaperTag(l10n.importTotal(s['total'] ?? 0)),
+                          PaperTag(l10n.matchTotalConfirm(s['confirm'] ?? 0)),
+                          PaperTag(l10n.matchTotalNameDiffers(s['name_differs'] ?? 0)),
+                          PaperTag(l10n.matchTotalMatched(s['matched'] ?? 0)),
+                          PaperTag(l10n.matchTotalNotJoined(s['not_joined'] ?? 0)),
+                          if (conflicts > 0)
+                            PaperTag(l10n.matchTotalConflicts(conflicts), variant: PaperTagVariant.brick, icon: AppIcons.circleAlert),
+                          if (errors > 0) PaperTag(l10n.importErrors(errors), variant: PaperTagVariant.brick),
+                        ],
+                      ),
+                      if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
+                      if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
+                      if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
+                      if (unclear > 0) ...[
+                        const SizedBox(height: 8),
+                        Text(l10n.importUnclearNames(unclear), key: const ValueKey('import-unclear-names')),
+                      ],
+                      if (p.missing.isNotEmpty)
+                        UExpander(
+                          key: const ValueKey('import-missing'),
+                          title: Text(l10n.importMissing(p.missing.length)),
+                          subtitle: Text(l10n.matchMissingNote),
+                          children: [for (final m in p.missing) URow(dense: true, title: Text(m.label))],
+                        ),
+                      if (p.groups.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(l10n.importGroupsTitle, style: Theme.of(context).textTheme.titleSmall),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          key: const ValueKey('import-groups'),
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final g in p.groups)
+                              PaperTag(
+                                [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
+                                icon: g.exists ? null : AppIcons.sparkles,
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (_differs.length > 1)
+                        UCheckRow(
+                          key: const ValueKey('match-select-differs'),
+                          title: Text(l10n.matchSelectDiffers(_differs.length)),
+                          value: _chosen.containsAll(_differs),
+                          onChanged: enabled ? (v) => _set(_differs, v) : null,
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ErrorBanner(error: widget.error),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UButton.quiet(onPressed: enabled ? widget.onRestart : null, label: Text(l10n.importChooseAnother)),
+                  SubmitButton(
+                    key: const ValueKey('confirm-numbers'),
+                    label: _chosen.isEmpty && p.groups.isNotEmpty ? l10n.matchGroupsButton : l10n.matchConfirmButton(_chosen.length),
+                    busy: widget.busy,
+                    onPressed: _chosen.isEmpty && p.groups.isEmpty ? null : () => widget.onConfirm(_chosen.toList()),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(AppLocalizations l10n, ImportRow r, bool enabled) {
+    final scheme = Theme.of(context).colorScheme;
+    final id = r.userId;
+    final title = Text([?r.studentNo, if (r.name != null && r.name!.isNotEmpty) r.name!, ?r.group].join(' · '));
+    final detail = Text(
+      r.isError
+          ? ErrorCodeMapper.field(l10n, r.error ?? '')
+          : [
+              switch (r.status) {
+                'matched' => l10n.matchStatusMatched,
+                'confirm' => l10n.matchStatusConfirm,
+                'name_differs' => l10n.matchStatusNameDiffers(r.displayName ?? ''),
+                'conflict' => l10n.matchStatusConflict,
+                'not_joined' => l10n.matchStatusNotJoined,
+                _ => r.status,
+              },
+              if (r.email.isNotEmpty) r.email,
+              if (r.nameUnclear) l10n.importNameUnclear,
+            ].join('\n'),
+      style: r.isError ? TextStyle(color: scheme.error) : null,
+    );
+    final open = id != null && (r.status == 'confirm' || r.status == 'name_differs');
+    return UObjectCard(
+      key: ValueKey('match-row-${r.line}'),
+      frame: r.isError ? scheme.error : null,
+      child: open
+          ? UCheckRow(title: title, subtitle: detail, value: _chosen.contains(id), onChanged: enabled ? (v) => _set([id], v) : null)
+          : URow(title: title, subtitle: detail),
+    );
+  }
+}

@@ -422,8 +422,8 @@
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
   "memberNotActivated": "邀請中",
-  "importIntro": "請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。",
-  "importPick": "選擇 CSV 檔",
+  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importPick": "選擇名單檔案",
   "importParsing": "解析中…",
   "importTotal": "共 {n} 列",
   "importNew": "新帳號 {n}",
@@ -1685,13 +1685,11 @@
   "seatMoveUp": "上移",
   "seatMoveDown": "下移",
   "rosterGroups": "分組",
-  "importModeFile": "CSV 檔案",
+  "importModeFile": "檔案",
   "importModePaste": "貼上名單",
   "importPasteIntro": "從試算表複製「學號或 Email、姓名、組別（選填）」欄位後貼上，每列一位學生。",
   "importPasteLabel": "名單內容",
   "importPastePreview": "預覽",
-  "importEmailDomain": "Email 網域",
-  "importEmailDomainHint": "只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw",
   "importGroupNote": "可新增 group（或組別）欄，匯入時一併分組。",
   "importGroupsTitle": "組別",
   "importGroupChip": "{name}（{n} 人）",
@@ -3942,6 +3940,38 @@
   "qimpFieldOther": "開放其他",
   "qimpFieldFolder": "章節",
   "qimpFieldTags": "標籤",
+  "qimpFieldFile": "檔案",
+  "qimpZuvioHint": "從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。",
+  "qimpFilesPicked": "已選擇 {n} 個檔案",
+  "@qimpFilesPicked": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpBundleSetTitle": "匯入的題目",
+  "qimpSourceRow": "{file}，第 {row} 列",
+  "@qimpSourceRow": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      },
+      "row": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpMixedFiles": "一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。",
+  "qimpFilesTooLarge": "這些檔案合計超過 20 MB，請分批匯入。",
+  "qimpTooManyFiles": "一次最多選 {max} 個檔案，請分批匯入。",
+  "@qimpTooManyFiles": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "err_qimport_errUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
   "err_qimport_errNoHeader": "第一列需要「題型」與「題目」欄位，請參考範本",
   "err_qimport_errEmpty": "檔案中沒有題目，請確認檔案內容後再試。",
@@ -3973,6 +4003,10 @@
   "v_qimport_validation_tagTooLong": "每個標籤最多 30 個字",
   "v_qimport_validation_fileEmpty": "請選擇檔案",
   "v_qimport_validation_status": "匯入狀態需為草稿或可開放作答",
+  "v_qimport_validation_fileUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
+  "v_qimport_validation_fileNotRecognized": "看不出這是題目檔",
+  "v_qimport_validation_fileNoQuestions": "檔案中沒有題目",
+  "v_qimport_validation_fileTooLarge": "檔案超過 1 MB",
   "liveItemOf": "第 {n} / {total} 題",
   "@liveItemOf": {
     "placeholders": {
@@ -5745,7 +5779,7 @@
   "v_gradebook_validation_sourceGone": "選擇的成績項目已不存在",
   "onboardingTitle": "開課設定：三個步驟",
   "onboardingStepRoster": "匯入名單",
-  "onboardingStepRosterHint": "在課程的「名單」匯入 CSV，或把名單貼上。",
+  "onboardingStepRosterHint": "在課程的「名單」匯入名單檔案，或把名單貼上。",
   "onboardingStepClass": "開第一堂課",
   "onboardingStepClassHint": "在「點名」開一次快速點名，或在「題目」出一題給學生作答。",
   "onboardingStepExport": "匯出成績",
@@ -5764,7 +5798,7 @@
   "faqJoinQ": "學生如何加入課程？",
   "faqJoinA": "可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
-  "faqZuvioA": "目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。",
+  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
   "faqProxyQ": "如何降低代為簽到的情形？",
@@ -8034,5 +8068,112 @@
         "type": "int"
       }
     }
-  }
+  },
+  "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。",
+  "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。",
+  "importFromZuvio": "已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。",
+  "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
+  "@importUnclearNames": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importNameUnclear": "姓名含有無法辨識的字",
+  "v_roster_validation_fileUnreadable": "無法讀取這個檔案，請重新下載後再試",
+  "v_roster_validation_fileUnsupported": "不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式",
+  "v_roster_validation_fileNoStudents": "這個檔案沒有學生資料，請改匯出點名表",
+  "importMatchHint": "只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。",
+  "matchBanner": "這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。",
+  "matchTotalMatched": "已確認 {n}",
+  "@matchTotalMatched": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalConfirm": "學號姓名相符 {n}",
+  "@matchTotalConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalNameDiffers": "姓名不同 {n}",
+  "@matchTotalNameDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalConflicts": "需到名單處理 {n}",
+  "@matchTotalConflicts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalNotJoined": "尚未加入 {n}",
+  "@matchTotalNotJoined": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchStatusMatched": "學號已確認過",
+  "matchStatusConfirm": "學號與姓名相符",
+  "matchStatusNameDiffers": "姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。",
+  "@matchStatusNameDiffers": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "matchStatusConflict": "可能有不只一位學生使用這個學號或姓名，請到名單處理",
+  "matchStatusNotJoined": "尚未加入課程，或還沒填寫學號",
+  "matchSelectDiffers": "全選姓名不同的 {n} 位",
+  "@matchSelectDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchConfirmButton": "確認 {n} 位的學號",
+  "@matchConfirmButton": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchGroupsButton": "套用組別",
+  "matchMissingNote": "可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。",
+  "matchDone": "已確認 {n} 位學生的學號",
+  "@matchDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchChanged": "{n} 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。",
+  "@matchChanged": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "v_roster_validation_fileMissingColumns": "找不到學號或 Email 欄位，請檢查欄位名稱列",
+  "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importWebHint": "Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。",
+  "v_roster_validation_fileNeedsWeb": "這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入"
 }

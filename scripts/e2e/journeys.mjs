@@ -115,6 +115,24 @@ async function run(lang) {
       await teacher.api('POST', C('/tas'), { email: 'ta@unicou.test' });
     });
 
+    await step('roster: a list of student numbers is read in the browser and confirms the chosen students', async () => {
+      const file = { name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(`\uFEFF學號,姓名\nS200,${accountsName.student}\nS201,Somebody else\nS299,Not here yet`) };
+      const uploads = [];
+      teacher.page.on('request', (r) => r.url().endsWith('/roster-imports') && uploads.push(r.postData()));
+      await teacher.go(C('/roster/import'));
+      await teacher.upload(teacher.t('importPick'), file);
+      // Not see(): it would wait on the example's text box, which goes away with the first page.
+      await until('the comparison', async () => (await teacher.text()).includes(teacher.t('matchBanner')));
+      await teacher.see(teacher.t('matchTotalNotJoined', { n: 1 }), { exact: false });
+      await teacher.shot(`journeys-${lang}/roster-match`);
+      if (uploads.length !== 1 || JSON.parse(uploads[0]).rows?.length !== 3) throw new Error('the file itself was uploaded');
+      await teacher.button(teacher.t('matchConfirmButton', { n: 1 }));
+      await teacher.see(teacher.t('matchDone', { n: 1 }), { exact: false });
+      const { results } = await teacher.api('GET', C('/members?role=student'));
+      const states = results.map((m) => `${m.student_no} ${m.student_no_state}`).sort().join();
+      if (states !== 'S200 confirmed,S201 claimed') throw new Error(states);
+    });
+
     await step('timetable: the class time set by the teacher is in the student’s timetable', async () => {
       const weekday = new Date().getDay();
       await teacher.api('PUT', C('/meetings'), { meetings: [{ weekday, period_from: 2, period_to: 3, location: 'R204' }] });
