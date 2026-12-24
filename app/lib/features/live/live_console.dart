@@ -12,6 +12,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/two_panes.dart';
 import '../../core/platform/keep_awake.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/realtime/reload_gate.dart';
@@ -575,9 +576,21 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     super.dispose();
   }
 
+  late final _ledger = HintLedger.of(context, widget.courseId);
+
+  /// Settled, then the key or the names were shown from elsewhere (the phone remote, a TA): only the activity itself moved.
+  Future<void> _refreshSettled() async {
+    try {
+      final a = await _ledger.during(() => _repo.get(_aid));
+      if (mounted) setState(() => _activity = a);
+    } on Object {
+      // Keep what is shown; the next hint retries.
+    }
+  }
+
   Future<void> _refreshAll({bool again = false}) async {
     try {
-      final results = await Future.wait([_repo.get(_aid), _repo.stats(_aid)]);
+      final results = await _ledger.during(() => Future.wait([_repo.get(_aid), _repo.stats(_aid)]));
       if (!mounted) return;
       setState(() {
         _activity = results[0] as Activity?;
@@ -679,6 +692,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
     try {
       final s = await call();
+      await _ledger.during(() async {}); // the hint of this write is in its answer
       final a = _activity;
       if (!mounted || a == null) return;
       setState(
@@ -1020,6 +1034,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final l10n = AppLocalizations.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // While it is live the channel itself says what moved (above).
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'activities',
+      _refreshSettled,
+      // A write of this console brings the new state in its answer.
+      active: () => mounted && _busy.isEmpty && ref.read(liveProvider(widget.courseId)).activities[_aid] == null,
+      ledger: _ledger,
+      onlyId: _aid,
+    );
     final a = _activity;
     if (a == null) {
       final body = _loadError == null
