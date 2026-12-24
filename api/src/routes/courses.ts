@@ -32,9 +32,9 @@ import { copyActivities } from '../services/courses/copy';
 import { copyCourse } from '../services/courses/copyCourse';
 import { requireIdempotencyKey } from '../middleware/idempotency';
 import { APP_HEADER } from '../services/exams/appVersion';
-import { pickQuestions, questionSources } from '../services/exams/questionPicks';
+import { pickQuestions, questionSourcesRead } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
-import { createSampleCourse, deleteSampleCourse } from '../services/courses/sample';
+import { createSampleCourse, deleteSampleCourse, sampleRead } from '../services/courses/sample';
 import {
   createCourse,
   createFolder,
@@ -66,6 +66,9 @@ const signedInCourse = signedInWith((db, userId, c) =>
 const signedInBadges = signedInWith((db, userId, c) => courseBadges(db, c.req.param('cid') ?? '', userId));
 const signedInTerms = signedInWith((db, userId) => regionOf(db, userId));
 
+const signedInSample = signedInWith((db, userId) => sampleRead(db, userId));
+const signedInSources = signedInWith((db, userId, c) => questionSourcesRead(db, c.req.param('cid') ?? '', userId));
+
 export const courseRoutes = new Hono<AppEnv>()
   // `archived=true`: the archived list (SDD §22.11); default: active courses only.
   .get('/', signedInList.guard, validate('query', listCoursesQuery), async (c) => {
@@ -89,12 +92,12 @@ export const courseRoutes = new Hono<AppEnv>()
   // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
   .post(
     '/sample',
-    requireAuth(),
+    signedInSample.guard,
     requireGlobalRole('teacher', 'admin'),
     platformRateLimit('course-create', '30/min'),
     noBody(),
     async (c) => {
-      const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
+      const r = await createSampleCourse(c.env, getAuth(c).userId, signedInSample.of(c), getAuth(c).locale, requestMeta(c));
       return c.json(r.course, r.created ? 201 : 200);
     },
   )
@@ -302,8 +305,8 @@ export const courseRoutes = new Hono<AppEnv>()
 
   // T-EXAM-08 (SDD §22.31): build an exam from other courses' questions — eligible sources, then a snapshot of
   // the picked items (pictures copied into this course). The target must be active; a source may be archived.
-  .get('/:cid/question-sources', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) =>
-    c.json(await questionSources(c.env, getCourse(c).courseId, getAuth(c).userId)),
+  .get('/:cid/question-sources', signedInSources.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) =>
+    c.json(signedInSources.of(c)),
   )
   .post(
     '/:cid/question-picks',

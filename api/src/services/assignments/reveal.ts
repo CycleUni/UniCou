@@ -6,7 +6,7 @@
  * deadline cannot be moved or the switch turned off once it has passed, so a score once shown stays shown. The coursework grade is not touched: it counts an assignment only once the
  * teacher releases it.
  */
-import { and, eq, notExists, or } from 'drizzle-orm';
+import { and, type AnyColumn, eq, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Database } from '../../db';
 import { files } from '../../db';
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
@@ -36,25 +36,23 @@ export function scoreVisible(released: boolean, gate: Gate | undefined, reply: R
   return at >= gate.until;
 }
 
-/** The switched-on assignments among `ids`. */
-export async function gatesOf(db: Database, ids: readonly string[]): Promise<Map<string, Gate>> {
-  return ids.length === 0 ? new Map() : gateMap(await gateRows(db, ids));
-}
+/** Assignments: their ids, or a sub-select of them (every assignment of a course), so a read need not wait for the ids. */
+export type AssignmentIds = readonly string[] | { of: SQLWrapper };
 
-export function gateRows(db: Database, ids: readonly string[]) {
-  return db.select().from(assignmentReveals).where(inList(assignmentReveals.assignmentId, ids));
+/** An array, so that Postgres looks the few ids up instead of reading a whole small table. */
+export const among = (column: SQLWrapper, ids: AssignmentIds): SQL =>
+  'of' in ids ? sql`${column} = ANY(ARRAY(${ids.of}))` : inList(column, ids);
+
+export function gateRows(db: Database, ids: AssignmentIds) {
+  return db.select().from(assignmentReveals).where(among(assignmentReveals.assignmentId, ids));
 }
 
 export function gateMap(rows: readonly (typeof assignmentReveals.$inferSelect)[]): Map<string, Gate> {
   return new Map(rows.map((r) => [r.assignmentId, { until: r.untilAt, allow_revision: r.allowRevision }]));
 }
 
-/** One student's own rows, by assignment id. */
-export async function repliesOf(db: Database, userId: string, ids: readonly string[]): Promise<Map<string, Reply>> {
-  return ids.length === 0 ? new Map() : replyMap(await replyRows(db, userId, ids));
-}
-
-export function replyRows(db: Database, userId: string, ids: readonly string[]) {
+/** One student's own rows. */
+export function replyRows(db: Database, userId: string, ids: AssignmentIds) {
   const r = assignmentRevealReplies;
   return db
     .select({
@@ -69,7 +67,7 @@ export function replyRows(db: Database, userId: string, ids: readonly string[]) 
     })
     .from(r)
     .leftJoin(files, eq(files.id, r.revisionFileId))
-    .where(and(eq(r.userId, userId), inList(r.assignmentId, ids)));
+    .where(and(eq(r.userId, userId), among(r.assignmentId, ids)));
 }
 
 function replyMap(rows: readonly ({ assignment_id: string } & Reply)[]): Map<string, Reply> {
@@ -97,8 +95,8 @@ export function myReveals(
   };
 }
 
-/** SQL condition: no response record points at this file, so a resubmission may orphan it (the original version is kept). */
-export function notKeptByReply(db: Database, userId: string, fileId: string) {
+/** SQL condition: no response record of the student points at this file (a column), so a resubmission may orphan it (the original version is kept). */
+export function notKeptByReply(db: Database, userId: string, fileId: AnyColumn) {
   const r = assignmentRevealReplies;
   return notExists(
     db

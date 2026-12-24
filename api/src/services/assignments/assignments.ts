@@ -8,32 +8,24 @@
  * change it at any time; a resubmission keeps the grade. Students see their own score and feedback only once staff
  * release the assignment's scores (`scores_released`, like an exam's `revealed`).
  */
-import { and, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm';
-import {
-  assignments,
-  assignmentSubmissions,
-  attachments,
-  courseMembers,
-  createDb,
-  type Database,
-  files,
-  users,
-  runBatch,
-  writtenRows,
-  type Statement,
-} from '../../db';
+import { and, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { assignments, assignmentSubmissions, attachments, courseMembers, createDb, type Database, files, users, firstRow } from '../../db';
+import { assignmentReveals } from '../../db/reveal';
+import { read, readTogether } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
+import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { isStaffOf } from '../courses/membership';
+import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { retentionJson, retentionMap, retentionRows } from './fileRetention';
 import { countedStudents } from '../roster/counted';
-import { gateMap, gateRows, gatesOf, myReveals, notKeptByReply, replyRows } from './reveal';
+import { among, type AssignmentIds, gateMap, gateRows, myReveals, notKeptByReply, replyRows } from './reveal';
 import { changedTargets, homeSpec, notifyContent, sized } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -68,6 +60,11 @@ const assignmentCols = {
   created_at: assignments.createdAt,
   updated_at: assignments.updatedAt,
 };
+
+/** The same as RETURNING of a write, and the row it gives back through JSON (flags come as 0 / 1). */
+const returned = sql`id, course_id, title, body, due_at, status, rev, max_score, scores_released, created_by, created_at, updated_at`;
+type ReturnedRow = Omit<AssignmentRow, 'scores_released'> & { scores_released: number };
+const fromReturned = (row: ReturnedRow): AssignmentRow => ({ ...row, scores_released: row.scores_released !== 0 });
 
 export function effectiveStatus(a: Pick<AssignmentRow, 'status' | 'due_at'>, at: number): AssignmentRow['status'] {
   return a.status === 'published' && a.due_at !== null && a.due_at <= at ? 'closed' : a.status;
@@ -142,35 +139,29 @@ export function staffTodo(db: Database, courseIds: readonly string[], since: num
     .limit(limit);
 }
 
-async function attachmentsOf(
-  env: Env,
-  ids: string[],
-): Promise<Map<string, { file_id: string; name: string | null; content_type: string }[]>> {
-  return ids.length === 0 ? new Map() : attachmentMap(await attachmentRows(createDb(env.UNICOU_DB), ids));
+interface BriefFile {
+  file_id: string;
+  name: string | null;
+  content_type: string;
 }
 
-function attachmentRows(db: Database, ids: readonly string[]) {
+function attachmentRows(db: Database, ids: AssignmentIds) {
   return db
     .select({ owner_id: attachments.ownerId, file_id: files.id, name: files.originalName, content_type: files.contentType })
     .from(attachments)
     .innerJoin(files, eq(files.id, attachments.fileId))
-    .where(and(eq(attachments.ownerType, 'assignment'), inList(attachments.ownerId, ids)))
+    .where(and(eq(attachments.ownerType, 'assignment'), among(attachments.ownerId, ids)))
     .orderBy(attachments.sort);
 }
 
 function attachmentMap(rows: Awaited<ReturnType<typeof attachmentRows>>) {
-  const out = new Map<string, { file_id: string; name: string | null; content_type: string }[]>();
+  const out = new Map<string, BriefFile[]>();
   for (const r of rows)
     out.set(r.owner_id, [...(out.get(r.owner_id) ?? []), { file_id: r.file_id, name: r.name, content_type: r.content_type }]);
   return out;
 }
 
-function toJson(
-  a: AssignmentRow,
-  at: number,
-  attachments: { file_id: string; name: string | null; content_type: string }[],
-  staff: boolean,
-) {
+function toJson(a: AssignmentRow, at: number, attachments: BriefFile[], staff: boolean) {
   return {
     id: a.id,
     course_id: a.course_id,
@@ -189,39 +180,49 @@ function toJson(
   };
 }
 
-async function mustGet(env: Env, id: string): Promise<AssignmentRow> {
-  const [a] = await createDb(env.UNICOU_DB)
-    .select(assignmentCols)
-    .from(assignments)
-    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
-    .limit(1);
-  if (!a) throw new AppError('common.errNotFound');
-  return a;
+/**
+ * The files of a new brief, in its order: committed `assignment_brief` files of the same course. Undefined: the request does not touch
+ * the attachments.
+ */
+async function filesToAttach(db: Database, courseId: string, fileIds: string[] | undefined): Promise<BriefFile[] | undefined> {
+  if (fileIds === undefined) return undefined;
+  const unique = [...new Set(fileIds)];
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({ file_id: files.id, name: files.originalName, content_type: files.contentType })
+    .from(files)
+    .where(
+      and(inList(files.id, unique), eq(files.courseId, courseId), eq(files.purpose, 'assignment_brief'), eq(files.status, 'committed')),
+    );
+  const byId = new Map(rows.map((r) => [r.file_id, r]));
+  const found = unique.flatMap((x) => byId.get(x) ?? []);
+  if (found.length !== unique.length) throw new AppError('hw.errFileInvalid');
+  return found;
 }
 
-/** Brief attachments must be committed `assignment_brief` files of the same course. */
-async function attachmentStmts(db: Database, courseId: string, assignmentId: string, fileIds: string[] | undefined): Promise<Statement[]> {
-  if (fileIds === undefined) return [];
-  const unique = [...new Set(fileIds)];
-  if (unique.length > 0) {
-    const [ok] = await db
-      .select({ n: sql<number>`COUNT(*)` })
-      .from(files)
-      .where(
-        and(inList(files.id, unique), eq(files.courseId, courseId), eq(files.purpose, 'assignment_brief'), eq(files.status, 'committed')),
-      );
-    if ((ok?.n ?? 0) !== unique.length) throw new AppError('hw.errFileInvalid');
-  }
+/**
+ * Writes making `list` the attachments of the assignment, for `oneWrite` after the assignment's own write; they apply only when that one
+ * hit. Rows that stay are updated, never deleted and inserted again: the parts of one statement run in no fixed order.
+ */
+function attachmentWrites(db: Database, id: string, list: BriefFile[] | undefined): SQLWrapper[] {
+  if (list === undefined) return [];
+  const keep = list.map((f) => f.file_id);
   return [
-    db.delete(attachments).where(and(eq(attachments.ownerType, 'assignment'), eq(attachments.ownerId, assignmentId))),
-    ...(unique.length > 0
+    db
+      .delete(attachments)
+      .where(and(eq(attachments.ownerType, 'assignment'), eq(attachments.ownerId, id), notInList(attachments.fileId, keep), wrote(0))),
+    ...(keep.length > 0
       ? [
           // insert().select(sql) lists every column in table order: owner_type, owner_id, file_id, sort.
           db
             .insert(attachments)
             .select(
-              sql`SELECT 'assignment', ${assignmentId}, ${jsonValue()}, CAST(${jsonIndex()} AS BIGINT) FROM ${jsonRows(JSON.stringify(unique))}`,
-            ),
+              sql`SELECT 'assignment', ${id}, ${jsonValue()}, CAST(${jsonIndex()} AS BIGINT) FROM ${jsonRows(JSON.stringify(keep))} WHERE ${wrote(0)}`,
+            )
+            .onConflictDoUpdate({
+              target: [attachments.ownerType, attachments.ownerId, attachments.fileId],
+              set: { sort: sql`excluded.sort` },
+            }),
         ]
       : []),
   ];
@@ -245,24 +246,29 @@ export async function createAssignment(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    db.insert(assignments).values({
-      id,
-      courseId,
-      title: input.title,
-      body: input.body,
-      dueAt: input.due_at ?? null,
-      status: input.status,
-      maxScore: input.max_score ?? null,
-      createdBy: actorId,
-      createdAt: capped('assignments', t, courseId),
-      updatedAt: t,
-    }),
-    ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),
-    auditInsert(db, { actorId, courseId, action: 'assignment.create', targetType: 'assignment', targetId: id, ...meta }),
-  ]);
-  const a = await mustGet(env, id);
-  const atts = (await attachmentsOf(env, [id])).get(id) ?? [];
+  const atts = (await filesToAttach(db, courseId, input.attachment_ids)) ?? [];
+  const row = await oneWriteRow<ReturnedRow>(
+    db,
+    [
+      db.insert(assignments).values({
+        id,
+        courseId,
+        title: input.title,
+        body: input.body,
+        dueAt: input.due_at ?? null,
+        status: input.status,
+        maxScore: input.max_score ?? null,
+        createdBy: actorId,
+        createdAt: capped('assignments', t, courseId),
+        updatedAt: t,
+      }),
+      ...attachmentWrites(db, id, atts.length > 0 ? atts : undefined),
+      auditInsert(db, { actorId, courseId, action: 'assignment.create', targetType: 'assignment', targetId: id, ...meta }),
+    ],
+    returned,
+  );
+  if (row === undefined) throw new AppError('common.errInternal');
+  const a = fromReturned(row);
   await notifyAssignment(env, null, a, atts, actorId);
   return toJson(a, t, atts, true);
 }
@@ -282,7 +288,7 @@ async function notifyAssignment(
   env: Env,
   before: AssignmentRow | null,
   after: AssignmentRow | null,
-  atts: { file_id: string; name: string | null; content_type: string }[],
+  atts: BriefFile[],
   actorId?: string,
 ): Promise<void> {
   const a = after ?? before;
@@ -343,9 +349,23 @@ async function notifyAssignment(
     });
 }
 
+/** What an edit starts from: the row, its attachments and the highest score given. Rides the sign-in check (PATCH). */
+export function editRead(db: Database, id: string) {
+  const row = db
+    .select({
+      ...assignmentCols,
+      top: sql<number | null>`(SELECT MAX(s.score) FROM assignment_submissions s WHERE s.assignment_id = ${id})`,
+    })
+    .from(assignments)
+    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
+    .limit(1);
+  return read([row, attachmentRows(db, [id])], ([[a], atts]) => (a === undefined ? null : { a, atts: attachmentMap(atts).get(id) ?? [] }));
+}
+
 export async function updateAssignment(
   env: Env,
   id: string,
+  found: ReturnType<ReturnType<typeof editRead>['of']>,
   input: {
     rev: number;
     title?: string | undefined;
@@ -357,17 +377,15 @@ export async function updateAssignment(
     scores_released?: boolean | undefined;
   },
 ) {
-  const a = await mustGet(env, id);
+  if (found === null) throw new AppError('common.errNotFound');
+  const { a } = found;
   const t = now();
   const db = createDb(env.UNICOU_DB);
   // Lowering full marks below a score already given would leave that score out of range.
-  if (typeof input.max_score === 'number') {
-    const [top] = await db
-      .select({ max: sql<number | null>`MAX(${assignmentSubmissions.score})` })
-      .from(assignmentSubmissions)
-      .where(eq(assignmentSubmissions.assignmentId, id));
-    if (top?.max != null && top.max > input.max_score) throw validationError({ max_score: 'hw.validation.maxBelowScores' });
-  }
+  if (typeof input.max_score === 'number' && a.top !== null && a.top > input.max_score)
+    throw validationError({ max_score: 'hw.validation.maxBelowScores' });
+  const attached = await filesToAttach(db, a.course_id, input.attachment_ids);
+  if (a.rev !== input.rev) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   // Undefined fields are left out of SET (= keep); due_at: null clears it.
   const update = db
     .update(assignments)
@@ -382,33 +400,47 @@ export async function updateAssignment(
       updatedAt: t,
     })
     .where(and(eq(assignments.id, id), eq(assignments.rev, input.rev), isNull(assignments.deletedAt)));
-  const [res] = await runBatch(db, [update, ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids))]);
-  if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
-  const fresh = await mustGet(env, id);
-  const atts = (await attachmentsOf(env, [id])).get(id) ?? [];
+  const row = await oneWriteRow<ReturnedRow>(db, [update, ...attachmentWrites(db, id, attached)], returned);
+  if (row === undefined) {
+    // Edited or deleted since the sign-in check read it.
+    const current = await db
+      .select({ rev: assignments.rev })
+      .from(assignments)
+      .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
+      .limit(1)
+      .then(firstRow);
+    if (current === undefined) throw new AppError('common.errNotFound');
+    throw new AppError('common.errConflict', { extra: { current_rev: current.rev } });
+  }
+  const fresh = fromReturned(row);
+  const atts = attached ?? found.atts;
   await notifyAssignment(env, a, fresh, atts);
   return toJson(fresh, t, atts, true);
 }
 
-export async function deleteAssignment(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const a = await mustGet(env, id);
-  const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    db
-      .update(assignments)
-      .set({ deletedAt: now(), updatedAt: now() })
-      .where(and(eq(assignments.id, id), isNull(assignments.deletedAt))),
-    auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.delete', targetType: 'assignment', targetId: id, ...meta }),
-  ]);
-  await notifyAssignment(env, a, null, []);
+export async function deleteAssignment(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta): Promise<void> {
+  const row = await oneWriteRow<ReturnedRow>(
+    createDb(env.UNICOU_DB),
+    [
+      createDb(env.UNICOU_DB)
+        .update(assignments)
+        .set({ deletedAt: now(), updatedAt: now() })
+        .where(and(eq(assignments.id, id), isNull(assignments.deletedAt))),
+      auditWhen({ actorId, courseId, action: 'assignment.delete', targetType: 'assignment', targetId: id, ...meta }, wrote(0)),
+    ],
+    returned,
+  );
+  // Somebody else deleted it a moment ago, and told the course.
+  if (row === undefined) return;
+  await notifyAssignment(env, fromReturned(row), null, []);
 }
 
-export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
-  const a = await mustGet(env, id);
+/** A page of the course's active students with what each handed in; rides the sign-in check, the role is checked before its use. */
+export function submissionsRead(db: Database, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
   const cm = courseMembers;
   const s = assignmentSubmissions;
   const key = sql`COALESCE(${cm.seatNo}, 1000000000)`;
-  const results = await createDb(env.UNICOU_DB)
+  const page = db
     .select({
       id: sql<string>`${cm.userId}`.as('id'),
       user_id: cm.userId,
@@ -425,14 +457,19 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       score: s.score,
       feedback: s.feedback,
       graded_at: s.gradedAt,
+      // Every file of the submission; an array, so that Postgres looks the few ids up instead of reading all files.
+      files_json: sql<string | null>`(SELECT json_agg(json_build_array(f.id, f.original_name, f.size_bytes))::text FROM files f
+        WHERE f.status = 'committed' AND f.id = ANY(ARRAY(SELECT jsonb_array_elements_text(${s.fileIdsJson}::jsonb)) || ${s.fileId}))`,
     })
-    .from(cm)
+    .from(assignments)
+    .innerJoin(cm, eq(cm.courseId, assignments.courseId))
     .innerJoin(users, eq(users.id, cm.userId))
     .leftJoin(s, and(eq(s.assignmentId, id), eq(s.userId, cm.userId)))
     .leftJoin(files, eq(files.id, s.fileId))
     .where(
       and(
-        eq(cm.courseId, a.course_id),
+        eq(assignments.id, id),
+        isNull(assignments.deletedAt),
         eq(cm.courseRole, 'student'),
         eq(cm.status, 'active'),
         q.cursor ? or(sql`${key} > ${q.cursor.k}`, and(sql`${key} = ${q.cursor.k}`, gt(cm.userId, q.cursor.id))) : undefined,
@@ -440,13 +477,13 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
     )
     .orderBy(key, cm.userId)
     .limit(q.limit + 1);
-  const infos = await fileInfos(
-    env,
-    results.flatMap((r) => (r.file_id === null ? [] : submissionFileIds({ fileId: r.file_id, fileIdsJson: r.file_ids_json ?? '[]' }))),
-  );
+  return read([page], ([rows]) => rows);
+}
+
+export function submissionsPage(results: ReturnType<ReturnType<typeof submissionsRead>['of']>, limit: number) {
   return toPage(
     results,
-    q.limit,
+    limit,
     (r) => r.seat_no ?? 1_000_000_000,
     (r) => ({
       user_id: r.user_id,
@@ -460,7 +497,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
             file_id: r.file_id,
             file_name: r.file_name,
             size_bytes: r.size_bytes,
-            files: submissionFileIds({ fileId: r.file_id, fileIdsJson: r.file_ids_json ?? '[]' }).flatMap((x) => infos.get(x) ?? []),
+            files: filesInOrder({ fileId: r.file_id, fileIdsJson: r.file_ids_json ?? '[]' }, r.files_json),
             submitted_at: r.submitted_at,
             version: r.version,
             score: r.score,
@@ -473,15 +510,21 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
 }
 
 // ── shared / student ────────────────────────────────────
-export async function listAssignments(
-  env: Env,
-  courseId: string,
-  viewer: { staff: boolean; userId: string },
-): Promise<Page<ReturnType<typeof toJson>>> {
-  const t = now();
+/**
+ * The course's assignments with the viewer's own submissions, in ONE statement that rides the sign-in check: every part finds the
+ * assignments by course, so none waits for their ids. Drafts are read for staff only.
+ */
+export function assignmentsRead(db: Database, courseId: string, userId: string) {
   const s = assignmentSubmissions;
-  const db = createDb(env.UNICOU_DB);
-  const results = await db
+  const ofCourse: AssignmentIds = {
+    of: db
+      .select({ id: assignments.id })
+      .from(assignments)
+      .where(and(eq(assignments.courseId, courseId), isNull(assignments.deletedAt))),
+  };
+  const mine = sql`FROM assignment_submissions ms JOIN assignments ma ON ma.id = ms.assignment_id
+    WHERE ma.course_id = ${courseId} AND ma.deleted_at IS NULL AND ms.user_id = ${userId}`;
+  const list = db
     .select({
       ...assignmentCols,
       my_file_id: s.fileId,
@@ -494,39 +537,54 @@ export async function listAssignments(
       my_graded_at: s.gradedAt,
     })
     .from(assignments)
-    .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, viewer.userId)))
+    .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, userId)))
     .leftJoin(files, eq(files.id, s.fileId))
     .where(
       and(
         eq(assignments.courseId, courseId),
         isNull(assignments.deletedAt),
-        viewer.staff ? undefined : inArray(assignments.status, ['published', 'closed']),
+        or(inArray(assignments.status, ['published', 'closed']), isStaffOf(courseId, userId)),
       ),
     )
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
-  const ids = results.map((r) => r.id);
-  const myFileIds = results.flatMap((r) =>
-    viewer.staff || r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }),
-  );
+  return readTogether({
+    list: read([list], ([rows]) => rows),
+    att: read([attachmentRows(db, ofCourse)], ([rows]) => rows),
+    retention: read([retentionRows(db, ofCourse)], ([rows]) => rows),
+    // An array, so that Postgres looks the few ids up instead of reading all files.
+    files: read(
+      [
+        db
+          .select({ id: files.id, name: files.originalName, size: files.sizeBytes })
+          .from(files)
+          .where(
+            and(
+              sql`${files.id} = ANY(ARRAY(SELECT ms.file_id ${mine}) || ARRAY(SELECT jsonb_array_elements_text(ms.file_ids_json::jsonb) ${mine}))`,
+              eq(files.status, 'committed'),
+            ),
+          ),
+      ],
+      ([rows]) => rows,
+    ),
+    gates: read([gateRows(db, ofCourse)], ([rows]) => rows),
+    replies: read([replyRows(db, userId, ofCourse)], ([rows]) => rows),
+  });
+}
+
+export function listAssignments(
+  own: ReturnType<ReturnType<typeof assignmentsRead>['of']>,
+  viewer: { staff: boolean },
+): Page<ReturnType<typeof toJson>> {
+  const t = now();
   // Feedback-first (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
   // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
-  // One statement for all of it (an empty list matches nothing).
-  const [attRows, retentionRead, infoRows, gateRead, replyRead] =
-    ids.length === 0
-      ? [[], [], [], [], []]
-      : await runBatch(db, [
-          attachmentRows(db, ids),
-          retentionRows(db, ids),
-          fileInfoRows(db, myFileIds),
-          gateRows(db, ids),
-          replyRows(db, viewer.userId, viewer.staff ? [] : ids),
-        ]);
-  const att = attachmentMap(attRows);
-  const retention = retentionMap(retentionRead);
-  const myInfos = fileInfoMap(infoRows);
+  const results = own.list.filter((r) => viewer.staff || r.status !== 'draft');
+  const att = attachmentMap(own.att);
+  const retention = retentionMap(own.retention);
+  const myInfos = fileInfoMap(own.files);
   const hidden = results.filter((r) => !r.scores_released && r.my_graded_at !== null).map((r) => r.id);
-  const mine = viewer.staff ? undefined : myReveals(gateRead, replyRead, hidden);
-  const gates = mine?.gates ?? gateMap(gateRead);
+  const mine = viewer.staff ? undefined : myReveals(own.gates, own.replies, hidden);
+  const gates = mine?.gates ?? gateMap(own.gates);
   return {
     results: results.map((r) => ({
       ...toJson(r, t, att.get(r.id) ?? [], viewer.staff),
@@ -581,93 +639,117 @@ export function submissionFileIds(row: { fileId: string; fileIdsJson: string }):
   return [row.fileId];
 }
 
-/** `{ file_id, file_name, size_bytes }` for each id, in the given order (ids with no file row are left out). */
-async function fileInfos(env: Env, ids: string[]) {
-  return fileInfoMap(ids.length === 0 ? [] : await fileInfoRows(createDb(env.UNICOU_DB), ids));
+interface FileInfo {
+  id: string;
+  name: string | null;
+  size: number;
+}
+/** `files_json` of `submissionsRead`. */
+const filesOf = (json: string | null): FileInfo[] =>
+  (JSON.parse(json ?? '[]') as [string, string | null, number][]).map(([id, name, size]) => ({ id, name, size }));
+
+function filesInOrder(row: Parameters<typeof submissionFileIds>[0], json: string | null) {
+  const infos = fileInfoMap(filesOf(json));
+  return submissionFileIds(row).flatMap((x) => infos.get(x) ?? []);
 }
 
-function fileInfoRows(db: Database, ids: readonly string[]) {
-  return db
-    .select({ id: files.id, name: files.originalName, size: files.sizeBytes })
-    .from(files)
-    .where(and(inList(files.id, [...new Set(ids)]), eq(files.status, 'committed')));
-}
+/** `{ file_id, file_name, size_bytes }` by id. */
+const fileInfoMap = (rows: readonly FileInfo[]) =>
+  new Map(rows.map((r) => [r.id, { file_id: r.id, file_name: r.name, size_bytes: r.size }]));
 
-function fileInfoMap(rows: Awaited<ReturnType<typeof fileInfoRows>>) {
-  return new Map(rows.map((r) => [r.id, { file_id: r.id, file_name: r.name, size_bytes: r.size }]));
+/** The assignment as one student hands it in: what they handed in before and the feedback-first switch. Rides the sign-in check. */
+export function mySubmissionRead(db: Database, id: string, userId: string) {
+  const s = assignmentSubmissions;
+  const row = db
+    .select({
+      course_id: assignments.courseId,
+      status: assignments.status,
+      due_at: assignments.dueAt,
+      file_id: s.fileId,
+      file_ids_json: s.fileIdsJson,
+      version: s.version,
+      until: assignmentReveals.untilAt,
+    })
+    .from(assignments)
+    .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, userId)))
+    .leftJoin(assignmentReveals, eq(assignmentReveals.assignmentId, assignments.id))
+    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
+    .limit(1);
+  return read([row], ([[found]]) => found);
 }
 
 /**
  * S-HW-01: PUT semantics — the same files again change nothing; a different set replaces the old one (a file left out
  * is dropped). One to MAX_SUBMISSION_FILES files, each the student's own, committed, for this course.
  */
-export async function submitAssignment(env: Env, id: string, userId: string, fileIds: string[], meta: RequestMeta) {
+export async function submitAssignment(
+  env: Env,
+  id: string,
+  userId: string,
+  a: ReturnType<ReturnType<typeof mySubmissionRead>['of']>,
+  fileIds: string[],
+  meta: RequestMeta,
+) {
   const ids = [...new Set(fileIds)];
   const [first] = ids;
   if (first === undefined || ids.length > MAX_SUBMISSION_FILES) throw new AppError('hw.errFileInvalid');
-  const a = await mustGet(env, id);
+  if (a === undefined) throw new AppError('common.errNotFound');
   const t = now();
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
   const db = createDb(env.UNICOU_DB);
-  const found = await db
-    .select({ id: files.id, owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
-    .from(files)
-    .where(inArray(files.id, ids));
-  if (
-    found.length !== ids.length ||
-    found.some(
-      (f) => f.owner_id !== userId || f.course_id !== a.course_id || f.purpose !== 'assignment_submission' || f.status !== 'committed',
-    )
-  ) {
-    throw new AppError('hw.errFileInvalid');
-  }
-  const s = assignmentSubmissions;
-  const [prev] = await db
-    .select({ file_id: s.fileId, file_ids_json: s.fileIdsJson, version: s.version })
-    .from(s)
-    .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
-    .limit(1);
-  const prevIds = prev ? submissionFileIds({ fileId: prev.file_id, fileIdsJson: prev.file_ids_json }) : [];
+  // Checked by the write itself; the two answers below that write nothing ask for it first.
+  const usable = sql<number>`(SELECT COUNT(*) FROM files f WHERE ${inList(sql`f.id`, ids)} AND f.owner_id = ${userId}
+    AND f.course_id = ${a.course_id} AND f.purpose = 'assignment_submission' AND f.status = 'committed') = ${ids.length}`;
+  const assertUsable = async () => {
+    const [row] = (await db.execute(sql`SELECT 1 AS ok WHERE ${usable}`)) as unknown as unknown[];
+    if (row === undefined) throw new AppError('hw.errFileInvalid');
+  };
+  const prev = a.file_id === null || a.version === null ? undefined : { version: a.version };
+  const prevIds = a.file_id === null ? [] : submissionFileIds({ fileId: a.file_id, fileIdsJson: a.file_ids_json ?? '[]' });
   if (prev && prevIds.length === ids.length && prevIds.every((x, i) => x === ids[i])) {
+    await assertUsable();
     return { file_id: first, file_ids: ids, version: prev.version, replaced: false };
   }
   // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
   // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
-  const gate = prev && (await gatesOf(db, [id])).get(id);
-  if (gate && t < gate.until) throw new AppError('hw.errRevealLocked');
+  if (prev && a.until !== null && t < a.until) {
+    await assertUsable();
+    throw new AppError('hw.errRevealLocked');
+  }
   const dropped = prevIds.filter((x) => !ids.includes(x));
-  const json = JSON.stringify(ids);
-  await runBatch(db, [
-    db
-      .insert(s)
-      .values({ assignmentId: id, userId, fileId: first, fileIdsJson: json, submittedAt: t, version: 1 })
-      .onConflictDoUpdate({
-        target: [s.assignmentId, s.userId],
-        set: {
-          fileId: sql`excluded.file_id`,
-          fileIdsJson: sql`excluded.file_ids_json`,
-          submittedAt: sql`excluded.submitted_at`,
-          version: sql`${s.version} + 1`,
+  const written = await oneWriteRow<{ version: number }>(
+    db,
+    [
+      sql`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at, version)
+        SELECT ${id}, ${userId}, ${first}, ${JSON.stringify(ids)}, ${t}::bigint, 1 WHERE ${usable}
+        ON CONFLICT (assignment_id, user_id) DO UPDATE SET file_id = excluded.file_id, file_ids_json = excluded.file_ids_json,
+          submitted_at = excluded.submitted_at, version = assignment_submissions.version + 1`,
+      ...(dropped.length > 0
+        ? [
+            db
+              .update(files)
+              .set({ status: 'orphaned' })
+              .where(and(inList(files.id, dropped), eq(files.status, 'committed'), notKeptByReply(db, userId, files.id), wrote(0))),
+          ]
+        : []),
+      auditWhen(
+        {
+          actorId: userId,
+          courseId: a.course_id,
+          action: 'assignment.submit',
+          targetType: 'assignment',
+          targetId: id,
+          details: { version: (prev?.version ?? 0) + 1, files: ids.length },
+          ...meta,
         },
-      }),
-    ...dropped.map((old) =>
-      db
-        .update(files)
-        .set({ status: 'orphaned' })
-        .where(and(eq(files.id, old), eq(files.status, 'committed'), notKeptByReply(db, userId, old))),
-    ),
-    auditInsert(db, {
-      actorId: userId,
-      courseId: a.course_id,
-      action: 'assignment.submit',
-      targetType: 'assignment',
-      targetId: id,
-      details: { version: (prev?.version ?? 0) + 1, files: ids.length },
-      ...meta,
-    }),
-  ]);
-  const version = (prev?.version ?? 0) + 1;
+        wrote(0),
+      ),
+    ],
+    sql`version`,
+  );
+  if (written === undefined) throw new AppError('hw.errFileInvalid');
+  const { version } = written;
   // Staff see the row change: who, when, which version. No file names or contents (they read the list for those).
   await notifyContent(env, a.course_id, 'submission.changed', [
     {
@@ -684,6 +766,29 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   return { file_id: first, file_ids: ids, version, replaced: prev !== undefined };
 }
 
+/** The assignment, the student's submission and place in the course, and the feedback-first switch. Rides the sign-in check. */
+export function gradeRead(db: Database, id: string, userId: string) {
+  const s = assignmentSubmissions;
+  const cm = courseMembers;
+  const row = db
+    .select({
+      course_id: assignments.courseId,
+      max_score: assignments.maxScore,
+      scores_released: assignments.scoresReleased,
+      version: s.version,
+      status: cm.status,
+      role: cm.courseRole,
+      until: assignmentReveals.untilAt,
+    })
+    .from(assignments)
+    .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, userId)))
+    .leftJoin(cm, and(eq(cm.courseId, assignments.courseId), eq(cm.userId, userId)))
+    .leftJoin(assignmentReveals, eq(assignmentReveals.assignmentId, assignments.id))
+    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
+    .limit(1);
+  return read([row], ([[found]]) => found);
+}
+
 /**
  * T-HW-03: grade one student's submission (PUT semantics; staff may change it any time). `score` needs the
  * assignment's full marks (409 hw.errNoMaxScore) and must be within 0..max_score; a student without a
@@ -694,11 +799,12 @@ export async function gradeSubmission(
   env: Env,
   id: string,
   userId: string,
+  a: ReturnType<ReturnType<typeof gradeRead>['of']>,
   actorId: string,
   input: { score: number | null; feedback: string },
   meta: RequestMeta,
 ) {
-  const a = await mustGet(env, id);
+  if (a === undefined) throw new AppError('common.errNotFound');
   if (input.score !== null) {
     if (a.max_score === null) throw new AppError('hw.errNoMaxScore');
     if (input.score > a.max_score) throw validationError({ score: 'hw.validation.scoreRange' });
@@ -707,20 +813,13 @@ export async function gradeSubmission(
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const s = assignmentSubmissions;
-  const cm = courseMembers;
-  const [sub] = await db
-    .select({ version: s.version, status: cm.status, role: cm.courseRole })
-    .from(s)
-    .leftJoin(cm, and(eq(cm.courseId, a.course_id), eq(cm.userId, s.userId)))
-    .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
-    .limit(1);
-  if (!sub) throw new AppError('hw.errNotSubmitted');
-  // A removed student is off the submissions list (listSubmissions): not gradable either.
-  if (sub.status !== 'active' || sub.role !== 'student') throw new AppError('common.errNotFound');
+  if (a.version === null) throw new AppError('hw.errNotSubmitted');
+  // A removed student is off the submissions list: not gradable either.
+  if (a.status !== 'active' || a.role !== 'student') throw new AppError('common.errNotFound');
   // Neither a score nor feedback: the submission goes back to not graded.
   const cleared = score === null && input.feedback === '';
   const gradedAt = cleared ? null : t;
-  await runBatch(db, [
+  await oneWrite(db, [
     db
       .update(s)
       .set({ score, feedback: input.feedback, gradedBy: cleared ? null : actorId, gradedAt })
@@ -741,7 +840,7 @@ export async function gradeSubmission(
   const targets: ContentTarget[] = [
     { to: 'staff', data: { course_id: a.course_id, id, op: 'grade', updated_at: t, author_id: actorId, rows: [row] } },
   ];
-  if (a.scores_released || (await gatesOf(db, [id])).has(id))
+  if (a.scores_released || a.until !== null)
     targets.push(...changedTargets(a.course_id, { scope: 'assignments', audience: `user:${userId}`, id }));
   await notifyContent(env, a.course_id, 'submission.changed', targets);
   return { user_id: userId, score, feedback: input.feedback, graded_at: gradedAt };

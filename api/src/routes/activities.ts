@@ -3,9 +3,10 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { uiLocale } from '../lib/localeText';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { BY_ACTIVITY, getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
-import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
+import { IDEMPOTENCY_HEADER, optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
@@ -56,7 +57,7 @@ import {
 } from '../services/activities/live';
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
-import { commitQuestionImport, previewQuestionImport } from '../services/activities/questionImport';
+import { commitQuestionImport, importRead, previewQuestionImport } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
 import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
@@ -98,6 +99,11 @@ const IMPORT_MAX = { sheet: BODY_LIMITS.questionImport, qti: BODY_LIMITS.qtiImpo
 const questionFileBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<void>) => next(), {
   [Symbol.for('unicou.validates')]: 'json',
 });
+
+// Rides the sign-in check (SDD §22.77): used after the course role was checked, and the key's format by optionalIdempotencyKey.
+const signedInImport = signedInWith((db, userId, c) =>
+  importRead(db, c.req.param('cid') ?? '', userId, c.req.header(IDEMPOTENCY_HEADER)?.toLowerCase()),
+);
 
 export const courseActivityRoutes = new Hono<AppEnv>()
   .get(
@@ -145,7 +151,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   )
   .post(
     '/:cid/question-imports/preview',
-    requireAuth(),
+    signedInImport.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -153,12 +159,21 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     questionFileBody,
     async (c) => {
       const file = await readQuestionFile(c, IMPORT_MAX);
-      return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format, getAuth(c).userId));
+      return c.json(
+        await previewQuestionImport(
+          c.env,
+          getCourse(c).courseId,
+          signedInImport.of(c),
+          file.bytes,
+          file.format,
+          uiLocale(getAuth(c).locale),
+        ),
+      );
     },
   )
   .post(
     '/:cid/question-imports',
-    requireAuth(),
+    signedInImport.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -174,11 +189,12 @@ export const courseActivityRoutes = new Hono<AppEnv>()
         c.env,
         getCourse(c).courseId,
         getAuth(c).userId,
+        signedInImport.of(c),
         file.bytes,
         q.status,
         requestMeta(c),
         c.get('idemKey'),
-        { format: file.format, skipInvalid: q.skip_invalid === '1' },
+        { format: file.format, skipInvalid: q.skip_invalid === '1', locale: uiLocale(getAuth(c).locale) },
       );
       if (replayed) c.header(REPLAYED_HEADER, 'true');
       return c.json(result, replayed ? 200 : 201);

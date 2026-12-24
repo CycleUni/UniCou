@@ -9,18 +9,20 @@
  * the course's `messages_open` is on; staff may always reply. A thread "awaits a reply" while its last message is the
  * student's. No push (D-18).
  */
-import { and, asc, desc, eq, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import {
   courseMembers,
   courseMessages,
   courses,
   createDb,
+  type Database,
   discussionReplies,
   discussionTopics,
   userBlocks,
   users,
-  runBatch,
+  writtenRows,
 } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
@@ -28,6 +30,8 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { isStaffOf } from '../courses/membership';
+import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { discussionData, homeSpec, notifyContent, sized, toMembers } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
 import { notify } from '../notify/inbox';
@@ -91,21 +95,17 @@ function topicJson(row: TopicRow) {
 }
 export type TopicJson = ReturnType<typeof topicJson>;
 
-async function topicRow(env: Env, id: string): Promise<TopicRow> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select(topicCols)
-    .from(t)
-    .leftJoin(users, eq(users.id, t.authorId))
-    .where(and(eq(t.id, id), isNull(t.deletedAt)))
-    .limit(1);
-  if (!row) throw new AppError('common.errNotFound');
-  return row;
-}
+/** `topicCols` for RETURNING of an edit, whose row comes back through JSON (flags as 0 / 1). */
+const returnedTopic = sql`id, course_id, title, body, author_id, replies_open, created_at, updated_at,
+  (SELECT display_name FROM users WHERE id = discussion_topics.author_id) AS author_name,
+  (SELECT COUNT(*) FROM discussion_replies r WHERE r.topic_id = discussion_topics.id AND r.deleted_at IS NULL) AS reply_count,
+  (SELECT MAX(r.created_at) FROM discussion_replies r WHERE r.topic_id = discussion_topics.id AND r.deleted_at IS NULL) AS last_reply_at`;
+type ReturnedTopic = Omit<TopicRow, 'replies_open'> & { replies_open: number };
 
 // ── topics ──────────────────────────────────────────────
-/** Newest first; cursor key = created_at. */
-export async function listTopics(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }): Promise<Page<TopicJson>> {
-  const rows = await createDb(env.UNICOU_DB)
+/** Newest first; cursor key = created_at. Rides the sign-in check: use the answer only after the course role was checked. */
+export function topicsRead(db: Database, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) {
+  const page = db
     .select(topicCols)
     .from(t)
     .leftJoin(users, eq(users.id, t.authorId))
@@ -118,7 +118,7 @@ export async function listTopics(env: Env, courseId: string, q: { cursor?: Curso
     )
     .orderBy(desc(t.createdAt), desc(t.id))
     .limit(q.limit + 1);
-  return toPage(rows, q.limit, (x) => x.created_at, topicJson);
+  return read([page], ([rows]): Page<TopicJson> => toPage(rows, q.limit, (x) => x.created_at, topicJson));
 }
 
 export async function createTopic(
@@ -131,19 +131,35 @@ export async function createTopic(
   const id = uuidv7();
   const at = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    db.insert(t).values({
-      id,
-      courseId,
-      title: input.title,
-      body: input.body,
-      authorId: actorId,
-      createdAt: capped('topics', at, courseId),
-      updatedAt: at,
-    }),
-    auditInsert(db, { actorId, courseId, action: 'discussion.create', targetType: 'discussion', targetId: id, ...meta }),
-  ]);
-  const created = topicJson(await topicRow(env, id));
+  const written = await oneWriteRow<{ author_name: string | null }>(
+    db,
+    [
+      db.insert(t).values({
+        id,
+        courseId,
+        title: input.title,
+        body: input.body,
+        authorId: actorId,
+        createdAt: capped('topics', at, courseId),
+        updatedAt: at,
+      }),
+      auditInsert(db, { actorId, courseId, action: 'discussion.create', targetType: 'discussion', targetId: id, ...meta }),
+    ],
+    sql`(SELECT display_name FROM users WHERE id = discussion_topics.author_id) AS author_name`,
+  );
+  const created = topicJson({
+    id,
+    course_id: courseId,
+    title: input.title,
+    body: input.body,
+    author_id: actorId,
+    author_name: written?.author_name ?? null,
+    replies_open: true,
+    created_at: at,
+    updated_at: at,
+    reply_count: 0,
+    last_reply_at: null,
+  });
   await notifyContent(
     env,
     courseId,
@@ -163,50 +179,55 @@ export async function createTopic(
 export async function updateTopic(
   env: Env,
   id: string,
+  courseId: string,
   actorId: string,
   input: { title?: string | undefined; body?: string | undefined; replies_open?: boolean | undefined },
   meta: RequestMeta,
 ): Promise<TopicJson> {
-  const row = await topicRow(env, id);
   const db = createDb(env.UNICOU_DB);
+  const { title, body } = input;
   // Opening or closing replies is not an edit of the text: it leaves updated_at (and so `edited`) alone.
-  const textChanged = (input.title !== undefined && input.title !== row.title) || (input.body !== undefined && input.body !== row.body);
-  await runBatch(db, [
-    db
-      .update(t)
-      .set({ title: input.title, body: input.body, repliesOpen: input.replies_open, ...(textChanged ? { updatedAt: now() } : {}) })
-      .where(and(eq(t.id, id), isNull(t.deletedAt))),
-    auditInsert(db, { actorId, courseId: row.course_id, action: 'discussion.update', targetType: 'discussion', targetId: id, ...meta }),
-  ]);
-  const updated = topicJson(await topicRow(env, id));
+  const textChanged = or(title === undefined ? undefined : ne(t.title, title), body === undefined ? undefined : ne(t.body, body));
+  const row = await oneWriteRow<ReturnedTopic>(
+    db,
+    [
+      db
+        .update(t)
+        .set({
+          title,
+          body,
+          repliesOpen: input.replies_open,
+          ...(textChanged === undefined ? {} : { updatedAt: sql`CASE WHEN ${textChanged} THEN ${now()}::bigint ELSE ${t.updatedAt} END` }),
+        })
+        .where(and(eq(t.id, id), isNull(t.deletedAt))),
+      auditWhen({ actorId, courseId, action: 'discussion.update', targetType: 'discussion', targetId: id, ...meta }, wrote(0)),
+    ],
+    returnedTopic,
+  );
+  if (row === undefined) throw new AppError('common.errNotFound');
+  const updated = topicJson({ ...row, replies_open: row.replies_open !== 0 });
   await notifyContent(
     env,
-    row.course_id,
+    courseId,
     'discussion.changed',
-    toMembers(
-      discussionData(row.course_id, 'topic_update', { id, updated_at: updated.updated_at, title: updated.title }, { item: updated }),
-    ),
+    toMembers(discussionData(courseId, 'topic_update', { id, updated_at: updated.updated_at, title: updated.title }, { item: updated })),
   );
   return updated;
 }
 
-export async function deleteTopic(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const row = await topicRow(env, id);
+export async function deleteTopic(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta): Promise<void> {
   const at = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  const [gone] = await oneWrite(db, [
     db
       .update(t)
       .set({ deletedAt: at, updatedAt: at })
       .where(and(eq(t.id, id), isNull(t.deletedAt))),
-    auditInsert(db, { actorId, courseId: row.course_id, action: 'discussion.delete', targetType: 'discussion', targetId: id, ...meta }),
+    auditWhen({ actorId, courseId, action: 'discussion.delete', targetType: 'discussion', targetId: id, ...meta }, wrote(0)),
   ]);
-  await notifyContent(
-    env,
-    row.course_id,
-    'discussion.changed',
-    toMembers(discussionData(row.course_id, 'topic_delete', { id, updated_at: at })),
-  );
+  // Somebody else deleted it a moment ago, and told the course.
+  if (gone === 0) return;
+  await notifyContent(env, courseId, 'discussion.changed', toMembers(discussionData(courseId, 'topic_delete', { id, updated_at: at })));
 }
 
 // ── replies ─────────────────────────────────────────────
@@ -245,20 +266,22 @@ function replyJson(row: ReplyRow, viewer: Viewer) {
 export type ReplyJson = ReturnType<typeof replyJson>;
 
 /**
- * A member who blocked someone no longer sees that person's replies; staff see every reply, since they moderate
+ * The topic with every reply, oldest first, in one statement that rides the sign-in check; the answer is made for one role once
+ * that was checked. A member who blocked someone no longer sees that person's replies; staff see every reply, since they moderate
  * the course.
  */
-async function replyRows(env: Env, topic: TopicRow, viewer: Viewer, only?: string): Promise<ReplyRow[]> {
-  const db = createDb(env.UNICOU_DB);
-  const notBlocked = viewer.staff
-    ? undefined
-    : notExists(
-        db
-          .select({ one: sql`1` })
-          .from(userBlocks)
-          .where(and(eq(userBlocks.blockerId, viewer.userId), eq(userBlocks.blockedId, r.authorId))),
-      );
-  const rows = await db
+export function topicRead(db: Database, id: string, userId: string) {
+  const topic = db
+    .select(topicCols)
+    .from(t)
+    .leftJoin(users, eq(users.id, t.authorId))
+    .where(and(eq(t.id, id), isNull(t.deletedAt)))
+    .limit(1);
+  const blocked = db
+    .select({ one: sql`1` })
+    .from(userBlocks)
+    .where(and(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, r.authorId)));
+  const replies = db
     .select({
       id: r.id,
       body: r.body,
@@ -267,34 +290,64 @@ async function replyRows(env: Env, topic: TopicRow, viewer: Viewer, only?: strin
       author_name: users.displayName,
       author_role: courseMembers.courseRole,
       student_no: courseMembers.studentNo,
+      blocked: sql<number>`${exists(blocked)}`,
     })
     .from(r)
+    .innerJoin(t, eq(t.id, r.topicId))
     .leftJoin(users, eq(users.id, r.authorId))
-    .leftJoin(courseMembers, and(eq(courseMembers.courseId, topic.course_id), eq(courseMembers.userId, r.authorId)))
-    .where(and(eq(r.topicId, topic.id), isNull(r.deletedAt), only === undefined ? undefined : eq(r.id, only), notBlocked))
+    .leftJoin(courseMembers, and(eq(courseMembers.courseId, t.courseId), eq(courseMembers.userId, r.authorId)))
+    .where(and(eq(r.topicId, id), isNull(t.deletedAt), isNull(r.deletedAt)))
     .orderBy(asc(r.createdAt), asc(r.id));
-  return rows;
+  return read([topic, replies], ([[row], rows]) => (staff: boolean): TopicJson & { replies: ReplyJson[] } => {
+    if (row === undefined) throw new AppError('common.errNotFound');
+    const shown = rows.filter((x) => staff || x.blocked === 0);
+    return { ...topicJson(row), replies: shown.map((x) => replyJson(x, { userId, staff })) };
+  });
 }
 
-async function repliesOf(env: Env, topic: TopicRow, viewer: Viewer, only?: string): Promise<ReplyJson[]> {
-  return (await replyRows(env, topic, viewer, only)).map((x) => replyJson(x, viewer));
+/** What a reply needs of its topic, and the writer as the reply shows them. Rides the sign-in check (POST …/replies). */
+export function replyToRead(db: Database, topicId: string, userId: string) {
+  const row = db
+    .select({
+      course_id: t.courseId,
+      title: t.title,
+      author_id: t.authorId,
+      replies_open: t.repliesOpen,
+      my_name: users.displayName,
+      my_role: courseMembers.courseRole,
+      my_student_no: courseMembers.studentNo,
+    })
+    .from(t)
+    .leftJoin(users, eq(users.id, userId))
+    .leftJoin(courseMembers, and(eq(courseMembers.courseId, t.courseId), eq(courseMembers.userId, userId)))
+    .where(and(eq(t.id, topicId), isNull(t.deletedAt)))
+    .limit(1);
+  return read([row], ([[found]]) => found);
 }
 
-/** The topic with every reply, oldest first. */
-export async function getTopic(env: Env, id: string, viewer: Viewer): Promise<TopicJson & { replies: ReplyJson[] }> {
-  const topic = await topicRow(env, id);
-  return { ...topicJson(topic), replies: await repliesOf(env, topic, viewer) };
-}
-
-export async function addReply(env: Env, topicId: string, viewer: Viewer, body: string): Promise<ReplyJson> {
-  const topic = await topicRow(env, topicId);
+export async function addReply(
+  env: Env,
+  topicId: string,
+  topic: ReturnType<ReturnType<typeof replyToRead>['of']>,
+  viewer: Viewer,
+  body: string,
+): Promise<ReplyJson> {
+  if (topic === undefined) throw new AppError('common.errNotFound');
   if (!topic.replies_open && !viewer.staff) throw new AppError('discuss.errClosed');
   const id = uuidv7();
+  const at = now();
   await createDb(env.UNICOU_DB)
     .insert(r)
-    .values({ id, topicId, authorId: viewer.userId, body, createdAt: capped('replies', now(), topicId) });
-  const [row] = await replyRows(env, topic, viewer, id);
-  if (!row) throw new AppError('common.errNotFound');
+    .values({ id, topicId, authorId: viewer.userId, body, createdAt: capped('replies', at, topicId) });
+  const row: ReplyRow = {
+    id,
+    body,
+    created_at: at,
+    author_id: viewer.userId,
+    author_name: topic.my_name,
+    author_role: topic.my_role,
+    student_no: topic.my_student_no,
+  };
   const base = { id: topicId, updated_at: row.created_at, reply_id: id, author_id: viewer.userId };
   const targets: ContentTarget[] = [
     { to: 'staff', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, true)] }) },
@@ -330,14 +383,15 @@ export async function addReply(env: Env, topicId: string, viewer: Viewer, body: 
 /** Authors remove their own replies; staff remove any. */
 export async function deleteReply(env: Env, courseId: string, topicId: string, replyId: string, viewer: Viewer): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  const [row] = await db
-    .select({ author_id: r.authorId })
-    .from(r)
-    .where(and(eq(r.id, replyId), eq(r.topicId, topicId), isNull(r.deletedAt)))
-    .limit(1);
-  if (!row) throw new AppError('common.errNotFound');
-  if (row.author_id !== viewer.userId && !viewer.staff) throw new AppError('common.errForbidden');
-  await db.update(r).set({ deletedAt: now() }).where(eq(r.id, replyId));
+  const reply = and(eq(r.id, replyId), eq(r.topicId, topicId), isNull(r.deletedAt));
+  const gone = await db
+    .update(r)
+    .set({ deletedAt: now() })
+    .where(and(reply, viewer.staff ? undefined : eq(r.authorId, viewer.userId)));
+  if (writtenRows(gone) === 0) {
+    const [row] = await db.select({ id: r.id }).from(r).where(reply).limit(1);
+    throw new AppError(row === undefined ? 'common.errNotFound' : 'common.errForbidden');
+  }
   await notifyContent(
     env,
     courseId,
@@ -347,10 +401,8 @@ export async function deleteReply(env: Env, courseId: string, topicId: string, r
 }
 
 // ── messages to the teacher ─────────────────────────────
-async function messagesOpen(env: Env, courseId: string): Promise<boolean> {
-  const [row] = await createDb(env.UNICOU_DB).select({ open: courses.messagesOpen }).from(courses).where(eq(courses.id, courseId)).limit(1);
-  return row?.open ?? false;
-}
+const openStmt = (db: Database, courseId: string) =>
+  db.select({ open: courses.messagesOpen }).from(courses).where(eq(courses.id, courseId)).limit(1);
 
 export async function setMessagesOpen(
   env: Env,
@@ -360,42 +412,44 @@ export async function setMessagesOpen(
   meta: RequestMeta,
 ): Promise<{ open: boolean }> {
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    db.update(courses).set({ messagesOpen: open }).where(eq(courses.id, courseId)),
-    auditInsert(db, {
-      actorId,
-      courseId,
-      action: open ? 'messages.open' : 'messages.close',
-      targetType: 'course',
-      targetId: courseId,
-      ...meta,
-    }),
+  const [changed] = await oneWrite(db, [
+    db
+      .update(courses)
+      .set({ messagesOpen: open })
+      .where(and(eq(courses.id, courseId), ne(courses.messagesOpen, open))),
+    auditWhen(
+      {
+        actorId,
+        courseId,
+        action: open ? 'messages.open' : 'messages.close',
+        targetType: 'course',
+        targetId: courseId,
+        ...meta,
+      },
+      wrote(0),
+    ),
   ]);
-  await notifyContent(env, courseId, 'message.open', toMembers({ course_id: courseId, open, updated_at: now() }));
+  if (changed !== 0) await notifyContent(env, courseId, 'message.open', toMembers({ course_id: courseId, open, updated_at: now() }));
   return { open };
 }
 
-/** A student of the course (active or since removed: their thread stays readable to staff), or 404. */
-async function studentOf(env: Env, courseId: string, studentId: string) {
-  const [row] = await createDb(env.UNICOU_DB)
+/** A student of the course (active or since removed: their thread stays readable to staff). */
+const studentStmt = (db: Database, courseId: string, studentId: string) =>
+  db
     .select({ id: users.id, display_name: users.displayName, student_no: courseMembers.studentNo, seat_no: courseMembers.seatNo })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, studentId), eq(courseMembers.courseRole, 'student')))
     .limit(1);
-  if (!row) throw new AppError('common.errNotFound');
-  return row;
-}
 
-/** Staff: every thread of the course, the latest first, with its last message. */
-export async function listThreads(env: Env, courseId: string) {
-  const db = createDb(env.UNICOU_DB);
+/** Staff: every thread of the course, the latest first, with its last message. Rides the sign-in check; read for staff only. */
+export function threadsRead(db: Database, courseId: string, userId: string) {
   const latest = db
     .select({ id: sql<string>`MAX(${m.id})` })
     .from(m)
     .where(eq(m.courseId, courseId))
     .groupBy(m.studentId);
-  const rows = await db
+  const threads = db
     .select({
       student_id: m.studentId,
       display_name: users.displayName,
@@ -409,34 +463,35 @@ export async function listThreads(env: Env, courseId: string) {
     .from(m)
     .leftJoin(users, eq(users.id, m.studentId))
     .leftJoin(courseMembers, and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, m.studentId)))
-    .where(inArray(m.id, latest))
+    .where(and(inArray(m.id, latest), isStaffOf(courseId, userId)))
     .orderBy(desc(m.createdAt), desc(m.id));
-  return {
-    open: await messagesOpen(env, courseId),
+  return read([threads, openStmt(db, courseId)], ([rows, [course]]) => ({
+    open: course?.open ?? false,
     threads: rows.map((x) => ({
       student: { id: x.student_id, display_name: x.display_name ?? null, student_no: x.student_no, seat_no: x.seat_no },
       last: { body: x.body, from_student: x.sender_id === x.student_id, created_at: x.created_at },
       count: x.count,
       awaiting_reply: x.sender_id === x.student_id,
     })),
-  };
+  }));
 }
 
-/** One student's thread, oldest first. Students only read their own. */
-export async function getThread(env: Env, courseId: string, studentId: string, viewer: Viewer) {
-  if (!viewer.staff && studentId !== viewer.userId) throw new AppError('common.errNotFound');
-  const student = await studentOf(env, courseId, studentId);
-  const rows = await createDb(env.UNICOU_DB)
+/** One student's thread, oldest first. Students only read their own. Rides the sign-in check; the answer is made for the checked role. */
+export function threadRead(db: Database, courseId: string, studentId: string, userId: string) {
+  const thread = db
     .select({ id: m.id, body: m.body, created_at: m.createdAt, sender_id: m.senderId, sender_name: users.displayName })
     .from(m)
     .leftJoin(users, eq(users.id, m.senderId))
-    .where(and(eq(m.courseId, courseId), eq(m.studentId, studentId)))
+    .where(and(eq(m.courseId, courseId), eq(m.studentId, studentId), studentId === userId ? undefined : isStaffOf(courseId, userId)))
     .orderBy(asc(m.createdAt), asc(m.id));
-  return {
-    open: await messagesOpen(env, courseId),
-    student: viewer.staff ? student : { id: student.id, display_name: student.display_name },
-    messages: rows.map((x) => messageJson(x, studentId, viewer)),
-  };
+  return read([studentStmt(db, courseId, studentId), thread, openStmt(db, courseId)], ([[student], rows, [course]]) => (staff: boolean) => {
+    if (student === undefined || (!staff && studentId !== userId)) throw new AppError('common.errNotFound');
+    return {
+      open: course?.open ?? false,
+      student: staff ? student : { id: student.id, display_name: student.display_name },
+      messages: rows.map((x) => messageJson(x, studentId, { userId, staff })),
+    };
+  });
 }
 
 function messageJson(
@@ -454,26 +509,42 @@ function messageJson(
   };
 }
 
-export async function sendMessage(env: Env, courseId: string, studentId: string, viewer: Viewer, body: string) {
+/** What a new message needs: whether messages are open, the thread's student and the writer's name. Rides the sign-in check. */
+export function messageToRead(db: Database, courseId: string, studentId: string, userId: string) {
+  const me = db.select({ name: users.displayName }).from(users).where(eq(users.id, userId)).limit(1);
+  return read([openStmt(db, courseId), studentStmt(db, courseId, studentId), me], ([[course], [student], [writer]]) => ({
+    open: course?.open ?? false,
+    student,
+    name: writer?.name ?? null,
+  }));
+}
+
+export async function sendMessage(
+  env: Env,
+  courseId: string,
+  studentId: string,
+  own: ReturnType<ReturnType<typeof messageToRead>['of']>,
+  viewer: Viewer,
+  body: string,
+) {
   if (!viewer.staff) {
     if (studentId !== viewer.userId) throw new AppError('common.errNotFound');
-    if (!(await messagesOpen(env, courseId))) throw new AppError('discuss.errMessagesClosed');
+    if (!own.open) throw new AppError('discuss.errMessagesClosed');
   }
-  const student0 = await studentOf(env, courseId, studentId);
+  const { student: student0, name } = own;
+  if (student0 === undefined) throw new AppError('common.errNotFound');
   const id = uuidv7();
   const at = now();
-  const db = createDb(env.UNICOU_DB);
-  await db
+  await createDb(env.UNICOU_DB)
     .insert(m)
     .values({ id, courseId, studentId, senderId: viewer.userId, body, createdAt: capped('messages', at, courseId, { sub: studentId }) });
-  const [me] = await db.select({ name: users.displayName }).from(users).where(eq(users.id, viewer.userId)).limit(1);
   // Only course staff and this student hear it: another student's socket is never named. No `mine`: each side computes it.
   const item = {
     id,
     body,
     created_at: at,
     from_student: viewer.userId === studentId,
-    sender: { id: viewer.userId, display_name: me?.name ?? null },
+    sender: { id: viewer.userId, display_name: name },
   };
   const base = { course_id: courseId, id, student_id: studentId, op: 'send', updated_at: at };
   const student = { id: studentId, display_name: student0.display_name, student_no: student0.student_no, seat_no: student0.seat_no };
@@ -492,12 +563,12 @@ export async function sendMessage(env: Env, courseId: string, studentId: string,
         to: viewer.userId === studentId ? 'staff' : 'users',
         op: 'create',
         id,
-        by: me?.name,
+        by: name,
         authorId: viewer.userId,
         studentId,
         userIds: [studentId],
       }),
     ],
   );
-  return messageJson({ id, body, created_at: at, sender_id: viewer.userId, sender_name: me?.name ?? null }, studentId, viewer);
+  return messageJson({ id, body, created_at: at, sender_id: viewer.userId, sender_name: name }, studentId, viewer);
 }

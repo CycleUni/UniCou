@@ -5,9 +5,9 @@
  * else is in it (otherwise it is an ordinary course and goes through the ordinary delete, with a recent sign-in).
  */
 import { and, count, eq, isNull, ne } from 'drizzle-orm';
-import { courseMembers, courses, createDb, users } from '../../db';
+import { courseMembers, courses, createDb, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { createActivityBody } from '../../schemas/activities';
@@ -18,6 +18,7 @@ import { effectiveAttendanceDefaults } from '../accounts/prefs';
 import { createAttendance } from '../attendance/attendance';
 import { createCourse, loadCourseView, toCourseJson, userCoursesNs } from './courses';
 import { deleteCourse } from './lifecycle';
+import { oneWrite } from './oneWrite';
 
 const CONTENT = {
   'zh-TW': {
@@ -57,13 +58,14 @@ const CONTENT = {
 const choices = (labels: readonly string[], correct: readonly number[]) =>
   labels.map((label, i) => ({ label, is_correct: correct.includes(i) }));
 
-async function existingSample(env: Env, ownerId: string): Promise<string | null> {
-  const [row] = await createDb(env.UNICOU_DB)
+/** The id of the teacher's sample course, if they have one. Rides the sign-in check. */
+export function sampleRead(db: Database, ownerId: string) {
+  const row = db
     .select({ id: courses.id })
     .from(courses)
     .where(and(eq(courses.ownerId, ownerId), eq(courses.isSample, true), isNull(courses.deletedAt)))
     .limit(1);
-  return row?.id ?? null;
+  return read([row], ([[had]]) => had?.id ?? null);
 }
 
 async function ownerJson(env: Env, cid: string) {
@@ -73,15 +75,16 @@ async function ownerJson(env: Env, cid: string) {
 }
 
 /** The teacher's sample course, made if there is none (`created` false: the one they already have). */
-export async function createSampleCourse(env: Env, ownerId: string, meta: RequestMeta) {
-  const had = await existingSample(env, ownerId);
+export async function createSampleCourse(env: Env, ownerId: string, had: string | null, locale: string | null, meta: RequestMeta) {
   if (had !== null) return { created: false, course: await ownerJson(env, had) };
 
   const db = createDb(env.UNICOU_DB);
-  const [user] = await db.select({ locale: users.locale }).from(users).where(eq(users.id, ownerId)).limit(1);
-  const text = CONTENT[user?.locale === 'en' ? 'en' : 'zh-TW'];
+  const text = CONTENT[locale === 'en' ? 'en' : 'zh-TW'];
   const { id } = await createCourse(env, ownerId, { title: text.title, description: text.description }, meta);
-  await db.update(courses).set({ isSample: true, joinCodeEnabled: false, updatedAt: now() }).where(eq(courses.id, id));
+  // The course list of the teacher was made without the sample mark: its version goes up with it.
+  await oneWrite(db, [db.update(courses).set({ isSample: true, joinCodeEnabled: false, updatedAt: now() }).where(eq(courses.id, id))], {
+    bump: [userCoursesNs(ownerId)],
+  });
 
   // A manual sheet is closed from the start: it never opens, and with no students it holds no record.
   const sheet = createAttendanceBody.parse({ mode: 'manual', title: text.attendance, show_on_home: false });
@@ -110,7 +113,6 @@ export async function createSampleCourse(env: Env, ownerId: string, meta: Reques
   ];
   for (const a of activities) await createActivity(env, id, ownerId, createActivityBody.parse(a), meta);
 
-  await bumpVersion(env, userCoursesNs(ownerId));
   return { created: true, course: await ownerJson(env, id) };
 }
 
