@@ -46,6 +46,27 @@ describe('projector cursor', () => {
     expect(await theirs.json()).toMatchObject({ activity_id: null });
   });
 
+  it('tells the remote at once that a projector page came or went, and the projector nothing', async () => {
+    const lc = await liveCourse(0);
+    const ta = await createUser({ role: 'teacher' });
+    await addMember(lc.cid, ta, 'ta');
+    const open = async (who: { id: string }, device: string) => {
+      const s = (await connect(lc, who)).socket as TestSocket;
+      s.send('hello', { device_id: device });
+      await s.next('snapshot');
+      return s;
+    };
+    const [remote, wall, other] = [await open(lc.teacher, 'phone'), await open(lc.teacher, 'lectern'), await open(ta, 'ta')];
+    wall.send('view', { mode: 'projector' });
+    expect((await remote.next('projector.cursor')).data).toEqual({ activity_id: null, item: 0, screens: 1 });
+    wall.send('view', { mode: 'projector' }); // said again: nothing new
+    wall.send('view', { mode: 'console' });
+    expect((await remote.next('projector.cursor')).data).toMatchObject({ screens: 0 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(cursors(remote).length).toBeLessThanOrEqual(2);
+    expect(cursors(other)).toHaveLength(0);
+  });
+
   it('refuses students, strangers, and an activity of another course', async () => {
     const lc = await liveCourse(1);
     const elsewhere = await liveCourse(0);

@@ -102,12 +102,15 @@ class ActivityPageNav extends StatelessWidget {
                   for (final p in _pages[group]!)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: UChip(
-                        key: ValueKey('act-nav-$p'),
-                        label: _pageLabel(l10n, p),
-                        selected: p == current,
-                        showCheck: false,
-                        onSelected: (_) => open(p),
+                      child: _InView(
+                        when: p == current,
+                        child: UChip(
+                          key: ValueKey('act-nav-$p'),
+                          label: _pageLabel(l10n, p),
+                          selected: p == current,
+                          showCheck: false,
+                          onSelected: (_) => open(p),
+                        ),
                       ),
                     ),
                 ],
@@ -118,4 +121,42 @@ class ActivityPageNav extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls its row so that the chosen page's chip is on screen: on a phone the row is wider than the window.
+class _InView extends StatefulWidget {
+  const _InView({required this.when, required this.child});
+  final bool when;
+  final Widget child;
+
+  @override
+  State<_InView> createState() => _InViewState();
+}
+
+class _InViewState extends State<_InView> {
+  @override
+  void initState() {
+    super.initState();
+    _show();
+  }
+
+  @override
+  void didUpdateWidget(_InView old) {
+    super.didUpdateWidget(old);
+    if (!old.when) _show();
+  }
+
+  void _show() {
+    if (!widget.when) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = Scrollable.maybeOf(context, axis: Axis.horizontal);
+      final box = context.findRenderObject();
+      // Only this row: Scrollable.ensureVisible would also scroll the page around it.
+      if (row != null && box != null) row.position.ensureVisible(box, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

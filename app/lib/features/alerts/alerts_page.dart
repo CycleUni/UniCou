@@ -91,7 +91,14 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
       );
     });
     // Another teacher handled an alert, or the nightly check found one (docs/02-SDD.md 9.4.6): the list is read once.
-    listenCourseChanged(ref, widget.courseId, 'alerts', () => ref.invalidate(alertListProvider(widget.courseId)), active: () => mounted);
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'alerts',
+      () => ref.invalidate(alertListProvider(widget.courseId)),
+      active: () => mounted,
+      ledger: ref.watch(hintLedgerProvider((widget.courseId, 'alerts'))),
+    );
     final counts = list.value?.counts;
     String withCount(String label, String s) => counts == null ? label : '$label ${counts[s]}';
     return UPage(

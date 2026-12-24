@@ -56,6 +56,18 @@ void main() {
     expect(correctionOps(const ActivityItem(type: 'text', requireImage: true)), ['full_credit']);
   });
 
+  testWidgets('on a phone the chosen page of the row is scrolled into view', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json(examJson(status: 'closed', items: [examItem('i1')])),
+      'GET /activities/q1/answer-patterns': (o) async => json(const <String, Object?>{}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/answer-patterns', size: const Size(320, 800));
+    final chip = tester.getRect(find.byKey(const ValueKey('act-nav-answer-patterns')));
+    expect(chip.left, greaterThanOrEqualTo(0));
+    expect(chip.right, lessThanOrEqualTo(320));
+  });
+
   testWidgets('preview writes nothing; applying needs a reason and the frozen-roster tick, and sends what was previewed', (tester) async {
     final previews = <Map<String, dynamic>>[];
     final applied = <Map<String, dynamic>>[];

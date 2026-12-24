@@ -96,6 +96,8 @@ export const patchRecordBody = z
   });
 
 export const listQuery = pageQuery;
+/** Without `view`: every sheet by creation time (installed App versions). */
+export const sheetListQuery = pageQuery.extend({ view: z.enum(['recent', 'upcoming']).optional() });
 
 // ── schedules (T-ATT-09) ────────────────────────────────
 function isTimeZone(tz: string): boolean {

@@ -1676,7 +1676,11 @@ class DemoWorld {
         'results': <Object>[],
       },
     ),
-    'GET /courses/:cid/attendance': (_) => (200, _page),
+    'GET /courses/:cid/attendance': (r) {
+      final rows = _isMain(r.p[0]) ? _rows(recorded('/courses/$cid/attendance')) : <Map<String, dynamic>>[];
+      final upcoming = r.q['view'] == 'upcoming';
+      return (200, {'results': rows.where((x) => (x['status'] == 'scheduled') == upcoming).toList(), 'next_cursor': null});
+    },
     'GET /courses/:cid/live': (_) => (200, {'server_now': now(), 'attendance': <Object>[], 'activities': <Object>[]}),
     'GET /courses/:cid/attendance/summary': (r) =>
         (200, _isMain(r.p[0]) ? recorded('/courses/$cid/attendance/summary') : {'closed_sessions': 0, ..._none}),

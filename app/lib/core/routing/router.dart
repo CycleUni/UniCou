@@ -22,6 +22,7 @@ import '../auth/session.dart';
 import '../layout/selection_gate.dart';
 import '../update/last_route.dart';
 import 'app_shell.dart';
+import 'finish_pushes.dart';
 import 'first_page.dart';
 import 'guards.dart';
 import 'routes.dart';
@@ -41,7 +42,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(sebLockProvider, (_, _) => refresh.value++);
   ref.listen(openBookExamsProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     observers: [FirstPage()],
@@ -83,4 +84,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  finishPushesClosedByBrowser(router);
+  return router;
 });

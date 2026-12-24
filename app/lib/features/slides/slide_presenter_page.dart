@@ -285,7 +285,7 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
                 icon: AppIcons.refreshCw,
               ),
             ],
-            if (a != null && phase == 'closed' && !revealed && a.items.any((i) => i.isChoice))
+            if (a != null && phase == 'closed' && !revealed && a.items.any((i) => i.canReveal))
               button('reveal', l10n.remoteReveal, () => _reveal(a), icon: AppIcons.eye, busyKey: 'reveal'),
             if (a != null) button('results', l10n.slidesResults, () => _results(a.id)),
             if (!open) ...[

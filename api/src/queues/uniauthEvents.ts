@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { createDb, runBatch, users } from '../db';
 import type { Env } from '../env';
 import { log } from '../lib/log';
+import { writeTogether } from '../lib/writeTogether';
 import { writeQueueMetric } from '../lib/metrics';
 import { captureError } from '../lib/sentry';
 import { processOnce } from './dedupe';
@@ -148,12 +149,6 @@ export function isStaleStanding(stored: number | null | undefined, incoming: num
   return incoming !== undefined && stored !== null && stored !== undefined && incoming <= stored;
 }
 
-async function isStale(db: ReturnType<typeof createDb>, userId: string, incoming: number | undefined): Promise<boolean> {
-  if (incoming === undefined) return false;
-  const [row] = await db.select({ v: users.uniauthStandingVersion }).from(users).where(eq(users.id, userId)).limit(1);
-  return isStaleStanding(row?.v, incoming);
-}
-
 function recordStandingVersion(db: ReturnType<typeof createDb>, userId: string, version: number | undefined) {
   if (version === undefined) return [];
   return [
@@ -177,14 +172,18 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
     case 'account.signed_out': {
       // Signed out everywhere in the account center: end every session here now (no standing version on this event).
       const [u] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, event.userId)).limit(1);
-      await runBatch(db, revokeAllForUser(db, event.userId));
+      await writeTogether(db, revokeAllForUser(db, event.userId));
       await kickUserLiveIfOpen(env, event.userId, u?.homeLiveUntil, 4001);
       return;
     }
     case 'account.locked':
     case 'sanction.created': {
-      if (await isStale(db, event.userId, event.standing?.version)) return;
-      const [u] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, event.userId)).limit(1);
+      const [u] = await db
+        .select({ homeLiveUntil: users.homeLiveUntil, v: users.uniauthStandingVersion })
+        .from(users)
+        .where(eq(users.id, event.userId))
+        .limit(1);
+      if (isStaleStanding(u?.v, event.standing?.version)) return;
       // The version is stored in the same transaction as the sign-out, so a retry after a failure is not taken for a repeat.
       await runBatch(db, [...revokeAllForUser(db, event.userId), ...recordStandingVersion(db, event.userId, event.standing?.version)]);
       await kickUserLiveIfOpen(env, event.userId, u?.homeLiveUntil, 4003);

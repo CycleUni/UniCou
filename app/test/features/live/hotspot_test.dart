@@ -83,6 +83,30 @@ void main() {
     expect(ActivityItem.fromJson(_item('matrix')).isUnsupported, isTrue);
   });
 
+  testWidgets('the console can show the right spot, as it can the right option', (tester) async {
+    final patches = <Map<String, dynamic>>[];
+    final row = {
+      ...activityRow(status: 'open'),
+      'items': [_item('hotspot')],
+    };
+    final api = await signedInApi({
+      ...activityRoutes(list: [row]),
+      'GET /activities/q1': (o) async => json(row),
+      'PATCH /activities/q1/live': (o) async {
+        patches.add(bodyOf(o));
+        return json({'activity_id': 'q1', 'run_no': 1, 'phase': 'open', 'opened_at': 0, 'ends_at': null, 'revealed': true});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false, size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('live-reveal')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(patches, [
+      {'revealed': true},
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('student taps the picture and submits where', (tester) async {
     final png = (await tester.runAsync(_png))!;
     Map<String, dynamic>? sent;

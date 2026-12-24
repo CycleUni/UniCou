@@ -7,7 +7,7 @@ import { setWebSession } from '../lib/session';
 import type { RequestMeta } from '../services/admin/audit';
 import type { ClientKind, IssuedSession } from '../services/accounts/sessions';
 import { examSessionJson } from '../services/seb/examScope';
-import { loadMe, type UserRow } from '../services/accounts/users';
+import { loadMe, type Me, type UserRow } from '../services/accounts/users';
 
 export function requestMeta(c: Context<AppEnv>): RequestMeta {
   const ua = c.req.header('User-Agent');
@@ -31,9 +31,15 @@ export function assertClientAllowed(c: Context<AppEnv>, client: ClientKind): voi
   if (!originAllowed(c)) throw new AppError('auth.errClientMismatch');
 }
 
-/** web → cookies + {access_expires_at}; native / web_bearer → tokens in the body, no cookies. */
-export async function sessionResponse(c: Context<AppEnv>, s: IssuedSession, user: UserRow, status: 200 | 201 = 200): Promise<Response> {
-  const me = s.exam === null ? await loadMe(c.env, user) : { ...(await loadMe(c.env, user)), exam_session: examSessionJson(s.exam) };
+/** web → cookies + {access_expires_at}; native / web_bearer → tokens in the body, no cookies. [account]: the row, or the profile when it was read already. */
+export async function sessionResponse(
+  c: Context<AppEnv>,
+  s: IssuedSession,
+  account: UserRow | Me,
+  status: 200 | 201 = 200,
+): Promise<Response> {
+  const profile = 'terms' in account ? account : await loadMe(c.env, account);
+  const me = s.exam === null ? profile : { ...profile, exam_session: examSessionJson(s.exam) };
   const accessExpiresAt = s.accessExp * 1000;
   if (s.clientKind === 'web') {
     setWebSession(c, { access: s.accessToken, refresh: s.refreshToken, accessExp: s.accessExp, refreshExp: s.refreshExp, now: s.issuedAt });

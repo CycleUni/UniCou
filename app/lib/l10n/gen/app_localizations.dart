@@ -3692,6 +3692,12 @@ abstract class AppLocalizations {
   /// **'作答已結束'**
   String get liveEnded;
 
+  /// No description provided for @liveEndedUnanswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答已結束，未送出答案'**
+  String get liveEndedUnanswered;
+
   /// No description provided for @liveAnonymousNotice.
   ///
   /// In zh, this message translates to:
@@ -4177,6 +4183,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已繳交作業'**
   String get hwSubmitDone;
+
+  /// No description provided for @hwFilesNotAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚有 {count} 個檔案未加入，請確認後再新增'**
+  String hwFilesNotAdded(int count);
 
   /// No description provided for @hwAddFile.
   ///
@@ -5263,6 +5275,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'依每週固定時間建立點名單。'**
   String get attSchedulesHint;
+
+  /// No description provided for @attScheduleUpcoming.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未開放的點名單'**
+  String get attScheduleUpcoming;
+
+  /// No description provided for @attUpcomingMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示更多'**
+  String get attUpcomingMore;
 
   /// No description provided for @attScheduleAutoOpen.
   ///
@@ -11282,6 +11306,12 @@ abstract class AppLocalizations {
   /// **'尚無學生傳訊息'**
   String get msgEmptyStaff;
 
+  /// No description provided for @msgEmptyWithStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無訊息'**
+  String get msgEmptyWithStudent;
+
   /// No description provided for @msgAwaiting.
   ///
   /// In zh, this message translates to:
@@ -13471,6 +13501,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'結束考試'**
   String get examStopTitle;
+
+  /// No description provided for @examStopConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後所有學生立即停止作答，畫面上的答案會自動交卷。'**
+  String get examStopConfirm;
+
+  /// No description provided for @formCheckFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未儲存，請修正標示的欄位'**
+  String get formCheckFields;
+
+  /// No description provided for @attMinutesRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入分鐘數'**
+  String get attMinutesRequired;
 
   /// No description provided for @examStopExtended.
   ///

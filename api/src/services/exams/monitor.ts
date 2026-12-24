@@ -31,6 +31,7 @@ import {
   users,
   raw,
   runBatch,
+  type Database,
   type Statement,
 } from '../../db';
 import type { Env } from '../../env';
@@ -147,15 +148,13 @@ async function assertMonitorWindow(env: Env, r: ActivityRow, userId: string): Pr
   throw new AppError('exam.errMonitorSubmitted');
 }
 
-async function studentRef(env: Env, courseId: string, userId: string): Promise<MonitorStudentRef> {
-  const [m] = await createDb(env.UNICOU_DB)
+const studentRefStmt = (db: Database, courseId: string, userId: string) =>
+  db
     .select({ display_name: users.displayName, seat_no: courseMembers.seatNo, student_no: courseMembers.studentNo })
     .from(users)
     .leftJoin(courseMembers, and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, users.id)))
     .where(eq(users.id, userId))
     .limit(1);
-  return { user_id: userId, display_name: m?.display_name ?? '', seat_no: m?.seat_no ?? null, student_no: m?.student_no ?? null };
-}
 
 const toJson = (r: typeof examMonitorEvents.$inferSelect, who: MonitorStudentRef): MonitorEventJson => ({
   ...who,
@@ -214,7 +213,7 @@ export async function recordMonitorEvents(
     eq(examMonitorSignals.userId, userId),
   );
   // The per-student cap counts events and signals together.
-  const [counted, countedSignals, known] = await runBatch(db, [
+  const [counted, countedSignals, known, [me]] = await runBatch(db, [
     db
       .select({ n: sql<number>`count(*)` })
       .from(examMonitorEvents)
@@ -228,6 +227,7 @@ export async function recordMonitorEvents(
       .from(examMonitorEvents)
       .where(and(scope, eq(examMonitorEvents.clientId, `device:${body.device_id}`)))
       .limit(1),
+    studentRefStmt(db, r.course_id, userId),
   ]);
   const room = POLICY.EXAM_MONITOR_MAX_PER_USER - (counted[0]?.n ?? 0) - (countedSignals[0]?.n ?? 0);
   const openFor = r.opened_at === null ? MAX_LEAVE_MS : Math.max(0, t - r.opened_at);
@@ -297,7 +297,7 @@ export async function recordMonitorEvents(
   let stored: (typeof examMonitorEvents.$inferSelect)[] = [];
   let storedSignals: (typeof examMonitorSignals.$inferSelect)[] = [];
   if (kept.length > 0 || keptSignals.length > 0) {
-    const inserts: Statement[] = kept.map((row) => db.insert(examMonitorEvents).values(row).onConflictDoNothing().returning());
+    const inserts: Statement[] = kept.length > 0 ? [db.insert(examMonitorEvents).values(kept).onConflictDoNothing().returning()] : [];
     const device = kept.find((row) => row.id === deviceRowId);
     if (device !== undefined) {
       // Same batch (one D1 transaction): only if this request's device row went in and it made 2+ devices.
@@ -317,19 +317,28 @@ export async function recordMonitorEvents(
       );
     }
     const nEvents = inserts.length;
-    for (const row of keptSignals) inserts.push(db.insert(examMonitorSignals).values(row).onConflictDoNothing().returning());
+    if (keptSignals.length > 0) inserts.push(db.insert(examMonitorSignals).values(keptSignals).onConflictDoNothing().returning());
     const [first, ...rest] = inserts;
     if (first !== undefined) {
-      // One student's reports run one after another (a device row and the count of devices must see each other: READ COMMITTED).
+      // One student's new devices run one after another (a device row and the count of devices must see each other: READ
+      // COMMITTED). Leaves and signals count nothing, so a report without a new device takes no lock.
       const lock = raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`monitor:${r.id}:${userId}`}, 0))`);
-      const out = ((await runBatch(db, [lock, first, ...rest])) as unknown[][]).slice(1);
+      const out =
+        device === undefined
+          ? ((await runBatch(db, [first, ...rest])) as unknown[][])
+          : ((await runBatch(db, [lock, first, ...rest])) as unknown[][]).slice(1);
       stored = out.slice(0, nEvents).flat() as typeof stored;
       storedSignals = out.slice(nEvents).flat() as typeof storedSignals;
     }
   }
   const shown = stored.filter((s) => s.kind !== 'device');
   if (shown.length > 0 || away !== null || back) {
-    const who = await studentRef(env, r.course_id, userId);
+    const who: MonitorStudentRef = {
+      user_id: userId,
+      display_name: me?.display_name ?? '',
+      seat_no: me?.seat_no ?? null,
+      student_no: me?.student_no ?? null,
+    };
     const pushes: { type: string; data: unknown }[] = [];
     const awayNow = away !== null ? { away: true, at: away.at } : back ? { away: false, at: t } : null;
     if (awayNow !== null) pushes.push({ type: 'monitor.away', data: { activity_id: r.id, run_no: r.run_no, ...who, ...awayNow } });
@@ -409,7 +418,11 @@ function signalTotalsOf(rows: Awaited<ReturnType<typeof signalsByKind>>): Map<st
 
 /** The device types that opened one run's papers, per student, in the order they first opened it. */
 async function devicesOf(env: Env, activityId: string, runNo: number): Promise<Map<string, MonitorDevice[]>> {
-  const rows = await createDb(env.UNICOU_DB)
+  return devicesByUser(await deviceRows(createDb(env.UNICOU_DB), activityId, runNo));
+}
+
+function deviceRows(db: Database, activityId: string, runNo: number) {
+  return db
     .select({
       user_id: examMonitorEvents.userId,
       client: examMonitorEvents.client,
@@ -419,6 +432,9 @@ async function devicesOf(env: Env, activityId: string, runNo: number): Promise<M
     .from(examMonitorEvents)
     .where(and(eq(examMonitorEvents.activityId, activityId), eq(examMonitorEvents.runNo, runNo), eq(examMonitorEvents.kind, 'device')))
     .orderBy(examMonitorEvents.receivedAt, examMonitorEvents.id);
+}
+
+function devicesByUser(rows: Awaited<ReturnType<typeof deviceRows>>): Map<string, MonitorDevice[]> {
   const out = new Map<string, MonitorDevice[]>();
   for (const r of rows) {
     const list = out.get(r.user_id) ?? [];
@@ -588,7 +604,7 @@ export async function monitorView(env: Env, r: ActivityRow) {
     seat_no: courseMembers.seatNo,
     student_no: courseMembers.studentNo,
   };
-  const [[events, signalFeed, totals, roster], devices, live, windowRows, signalRows] = await Promise.all([
+  const [[events, signalFeed, totals, roster, deviceRead, windowRows, signalRows], live] = await Promise.all([
     runBatch(db, [
       db
         .select({ e: examMonitorEvents, ...who })
@@ -612,12 +628,13 @@ export async function monitorView(env: Env, r: ActivityRow) {
         .from(courseMembers)
         .innerJoin(users, eq(users.id, courseMembers.userId))
         .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'))),
+      deviceRows(db, r.id, r.run_no),
+      activeWindows(db, r),
+      signalsByKind(db, r.id, r.run_no),
     ]),
-    devicesOf(env, r.id, r.run_no),
     papersOf(env, r),
-    activeWindows(db, r),
-    signalsByKind(db, r.id, r.run_no),
   ]);
+  const devices = devicesByUser(deviceRead);
   const sig = signalTotalsOf(signalRows);
   // T-EXAM-14 (SDD §22.32.3 #9): each student's window, and how many are running / still to come.
   const tNow = now();

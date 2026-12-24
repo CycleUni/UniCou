@@ -248,7 +248,16 @@ Future<bool?> decideExamStop(BuildContext context, WidgetRef ref, String activit
     );
     return ok ? true : null;
   }
-  if (holders.isEmpty) return false;
+  if (holders.isEmpty) {
+    final ok = await confirm(
+      context,
+      title: l10n.examStopTitle,
+      message: l10n.examStopConfirm,
+      confirmLabel: l10n.examStopTitle,
+      destructive: true,
+    );
+    return ok ? false : null;
+  }
   final choice = await showUDialog<bool>(
     context: context,
     builder: (context) => UDialog(

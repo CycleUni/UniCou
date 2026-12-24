@@ -5,6 +5,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/time/clock.dart';
 import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
@@ -259,11 +260,12 @@ final archivedCoursesProvider = FutureProvider<List<CourseSummary>>((ref) {
 
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
-final courseProvider = FutureProvider.family<CourseDetail, String>(
+final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
+  final repo = ref.watch(coursesRepositoryProvider);
   // ignore: deprecated_member_use
-  (ref, cid) => ref.watch(coursesRepositoryProvider).get(cid, open: !ref.exists(courseBadgesProvider(cid))),
-  retry: noRetry,
-);
+  final open = !ref.exists(courseBadgesProvider(cid));
+  return ref.read(hintLedgerProvider((cid, 'course'))).during(() => repo.get(cid, open: open));
+}, retry: noRetry);
 
 /// The opened course is archived (read-only): staff create/open actions hide. False until it has loaded.
 final courseArchivedProvider = Provider.family<bool, String>(
@@ -287,10 +289,10 @@ class QuestionSource {
   final bool archived;
 }
 
-final foldersProvider = FutureProvider.family<List<Folder>, String>(
-  (ref, cid) => ref.watch(coursesRepositoryProvider).folders(cid),
-  retry: noRetry,
-);
+final foldersProvider = FutureProvider.family<List<Folder>, String>((ref, cid) {
+  final repo = ref.watch(coursesRepositoryProvider);
+  return ref.read(hintLedgerProvider((cid, 'folders'))).during(() => repo.folders(cid));
+}, retry: noRetry);
 
 /// T-CRS-07 / T-EXAM-08: courses the user may copy questions from into [cid] (same school, staff there).
 final questionSourcesProvider = FutureProvider.autoDispose.family<List<QuestionSource>, String>(

@@ -10,7 +10,7 @@
  *    contract as enqueuePush). Failures are logged, not thrown.
  *  - Push is suppressed, the inbox row is not, when the recipient turned push off
  *    (user_notification_prefs.push_enabled, default on) or is sitting an exam right now
- *    (examSuppressedUserIds). The consumer re-checks push_enabled at send time.
+ *    (examSuppressedRead). The consumer re-checks push_enabled at send time.
  *  - Every inserted row also goes live to the recipient's UserLive socket when one may be open
  *    (users.home_live_until), inbox-only kinds included and regardless of push suppression: that is the
  *    App updating its own unread dot, not a push. Marking read goes live the same way, so the user's
@@ -35,7 +35,7 @@ import {
   type Database,
 } from '../../db';
 import { userLiveName, type NotificationLiveItem } from '../../durable-objects/live/UserLive';
-import { read } from '../../db/read';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { AppEnv, Env } from '../../env';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -116,7 +116,7 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
   if (courseId === null) return '/notifications';
   switch (kind) {
     case 'announcement':
-      return `/courses/${courseId}/announcements`;
+      return refId === null ? `/courses/${courseId}/announcements` : `/courses/${courseId}/announcements/${refId}`;
     case 'assignment_published':
     case 'assignment_due_changed':
     case 'assignment_due_soon':
@@ -133,9 +133,9 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
       return `/courses/${courseId}/stats/alerts`;
     case 'student_no_conflict':
     case 'join_pending':
-      return `/courses/${courseId}/members`;
+      return `/courses/${courseId}/roster`;
     case 'export_done':
-      return `/courses/${courseId}/exports`;
+      return `/courses/${courseId}/stats/exports`;
     case 'site_notice':
       return '/notifications';
   }
@@ -150,40 +150,40 @@ const INSERT_CHUNK = 500;
  * A student answering in the ordinary app whose paper has not reached the database yet is not
  * covered by either; the push then still arrives, which is the pre-inbox behavior.
  */
-export async function examSuppressedUserIds(db: Database, userIds: readonly string[], at: number): Promise<Set<string>> {
-  if (userIds.length === 0) return new Set();
-  const ids = [...new Set(userIds)];
-  const [papers, seb] = await Promise.all([
-    db
-      .selectDistinct({ user_id: submissions.userId })
-      .from(submissions)
-      .innerJoin(activities, eq(activities.id, submissions.activityId))
-      .where(
-        and(
-          inList(submissions.userId, ids),
-          eq(submissions.status, 'in_progress'),
-          eq(activities.kind, 'exam'),
-          inArray(activities.status, ['open', 'closing']),
-          isNull(activities.deletedAt),
+function examSuppressedRead(db: Database, ids: readonly string[], at: number): Read<Set<string>> {
+  return read(
+    [
+      db
+        .selectDistinct({ user_id: submissions.userId })
+        .from(submissions)
+        .innerJoin(activities, eq(activities.id, submissions.activityId))
+        .where(
+          and(
+            inList(submissions.userId, ids),
+            eq(submissions.status, 'in_progress'),
+            eq(activities.kind, 'exam'),
+            inArray(activities.status, ['open', 'closing']),
+            isNull(activities.deletedAt),
+          ),
         ),
-      ),
-    db
-      .selectDistinct({ user_id: refreshTokens.userId })
-      .from(refreshTokens)
-      .innerJoin(activities, eq(activities.id, refreshTokens.examActivityId))
-      .where(
-        and(
-          inList(refreshTokens.userId, ids),
-          isNotNull(refreshTokens.examActivityId),
-          isNull(refreshTokens.revokedAt),
-          sql`${refreshTokens.expiresAt} > ${at}`,
-          eq(activities.kind, 'exam'),
-          inArray(activities.status, ['open', 'closing']),
-          isNull(activities.deletedAt),
+      db
+        .selectDistinct({ user_id: refreshTokens.userId })
+        .from(refreshTokens)
+        .innerJoin(activities, eq(activities.id, refreshTokens.examActivityId))
+        .where(
+          and(
+            inList(refreshTokens.userId, ids),
+            isNotNull(refreshTokens.examActivityId),
+            isNull(refreshTokens.revokedAt),
+            sql`${refreshTokens.expiresAt} > ${at}`,
+            eq(activities.kind, 'exam'),
+            inArray(activities.status, ['open', 'closing']),
+            isNull(activities.deletedAt),
+          ),
         ),
-      ),
-  ]);
-  return new Set([...papers, ...seb].map((r) => r.user_id));
+    ],
+    ([papers, seb]) => new Set([...papers, ...seb].map((r) => r.user_id)),
+  );
 }
 
 /**
@@ -218,10 +218,11 @@ export async function notifyMany(env: Env, userIds: readonly string[], input: No
     const refId = input.refId ?? null;
     const link = input.link ?? linkFor(input.kind, courseId, refId);
     const db = createDb(env.UNICOU_DB);
-    // One batch lookup for every recipient, before the insert: rendering needs each locale, and the
+    const pushes = shouldPush(input.kind, input.push);
+    // One lookup for everything about the recipients, before the insert: rendering needs each locale, and the
     // same map then serves the live gate and push eligibility below. A recipient with no user row
-    // renders in the zh-TW default and is inserted exactly as before (but never goes live or pushes).
-    const people = await db
+    // renders in the zh-TW default and is inserted all the same (but never goes live or pushes).
+    const peopleStmt = db
       .select({
         id: users.id,
         locale: users.locale,
@@ -234,6 +235,26 @@ export async function notifyMany(env: Env, userIds: readonly string[], input: No
       .from(users)
       .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, users.id))
       .where(inList(users.id, recipients));
+    const titleStmt = db
+      .select({ title: courses.title })
+      .from(courses)
+      .where(eq(courses.id, courseId ?? ''))
+      .limit(1);
+    const {
+      people,
+      suppressed,
+      title: courseTitle,
+    } = await runRead(
+      db,
+      readTogether({
+        people: read([peopleStmt], ([rows]) => rows),
+        suppressed: pushes ? examSuppressedRead(db, recipients, t) : read([], () => new Set<string>()),
+        title:
+          input.courseTitle === undefined && courseId !== null
+            ? read([titleStmt], ([[row]]) => row?.title ?? null)
+            : read([], () => input.courseTitle ?? null),
+      }),
+    );
     const person = new Map<string, RecipientInfo>(people.map((p) => [p.id, p]));
     const prepared = recipients.map((userId) => {
       const locale: NotifyLocale = person.get(userId)?.locale === 'en' ? 'en' : 'zh-TW';
@@ -268,14 +289,8 @@ export async function notifyMany(env: Env, userIds: readonly string[], input: No
       inserted.push(...rows);
     }
     if (inserted.length > 0) {
-      const courseTitle =
-        input.courseTitle !== undefined
-          ? input.courseTitle
-          : courseId
-            ? ((await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1))[0]?.title ?? null)
-            : null;
       // Enqueue must-deliver FCM pushes BEFORE the live DO fan-out so free-plan subrequest budgets never starve pushes.
-      if (shouldPush(input.kind, input.push)) await pushInserted(env, db, inserted, input, link, t, person, rendered, courseTitle);
+      if (pushes) await pushInserted(env, inserted, input, link, person, rendered, suppressed, courseTitle);
       const liveWork = liveInserted(env, inserted, input, courseId, refId, link, t, person, rendered, courseTitle);
       try {
         getContext<AppEnv>().executionCtx.waitUntil(liveWork);
@@ -362,17 +377,14 @@ async function liveInserted(
  */
 async function pushInserted(
   env: Env,
-  db: Database,
   inserted: readonly { id: string; user_id: string }[],
   input: NotifyInput,
   link: string,
-  t: number,
   person: ReadonlyMap<string, RecipientInfo>,
   rendered: ReadonlyMap<string, RenderedText>,
+  suppressed: ReadonlySet<string>,
   courseTitle: string | null,
 ): Promise<void> {
-  const ids = inserted.map((r) => r.user_id);
-  const suppressed = await examSuppressedUserIds(db, ids, t);
   const items: (DeliverItem & { dedupe_key: string })[] = [];
   for (const row of inserted) {
     const p = person.get(row.user_id);
@@ -457,13 +469,13 @@ export interface NotificationJson {
 }
 
 /** Newest first; cursor key = created_at (id breaks ties), as the other lists. Own rows only. */
-export async function listNotifications(
-  env: Env,
+export function notificationsRead(
+  db: Database,
   userId: string,
   q: { cursor?: Cursor | undefined; limit: number; courseId?: string | undefined; read: ReadFilter },
-): Promise<{ items: NotificationJson[]; next_cursor: string | null }> {
+): Read<{ items: NotificationJson[]; next_cursor: string | null }> {
   const n = notifications;
-  const rows = await createDb(env.UNICOU_DB)
+  const page = db
     .select({
       id: n.id,
       kind: n.kind,
@@ -488,13 +500,15 @@ export async function listNotifications(
     )
     .orderBy(desc(n.createdAt), desc(n.id))
     .limit(q.limit + 1);
-  const more = rows.length > q.limit;
-  const slice = more ? rows.slice(0, q.limit) : rows;
-  const last = slice.at(-1);
-  return {
-    items: slice.map((r) => ({ ...r, course_color: null })),
-    next_cursor: more && last ? encodeCursor({ k: last.created_at, id: last.id }) : null,
-  };
+  return read([page], ([rows]) => {
+    const more = rows.length > q.limit;
+    const slice = more ? rows.slice(0, q.limit) : rows;
+    const last = slice.at(-1);
+    return {
+      items: slice.map((r) => ({ ...r, course_color: null })),
+      next_cursor: more && last ? encodeCursor({ k: last.created_at, id: last.id }) : null,
+    };
+  });
 }
 
 /**
@@ -516,13 +530,13 @@ export function hasUnreadQuery(db: Database, userId: string) {
 export const hasUnreadRead = (db: Database, userId: string) =>
   read([hasUnreadQuery(db, userId)], ([[row]]) => ({ has_unread: (row?.has_unread ?? 0) !== 0 }));
 
-/** Mark one of the caller's own notifications read; someone else's (or a missing one) is a 404. */
+/** Mark one of the caller's own notifications read; someone else's (or a missing one) is a 404. One read already is not written again. */
 export async function markNotificationRead(env: Env, userId: string, id: string): Promise<{ ok: true }> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .update(notifications)
-    .set({ readAt: sql`COALESCE(${notifications.readAt}, ${now()})` })
-    .where(and(eq(notifications.id, id), eq(notifications.userId, userId)))
-    .returning({ id: notifications.id });
+  const [row] = await createDb(env.UNICOU_DB).execute(sql`
+    WITH marked AS (
+      UPDATE notifications SET read_at = ${now()} WHERE id = ${id} AND user_id = ${userId} AND read_at IS NULL
+    )
+    SELECT 1 AS x FROM notifications WHERE id = ${id} AND user_id = ${userId}`);
   if (row === undefined) throw new AppError('common.errNotFound');
   await liveNotificationRead(env, userId, id);
   return { ok: true };
@@ -567,13 +581,13 @@ async function liveNotificationRead(env: Env, userId: string, id: string | null)
   }
 }
 
-export async function getNotificationPrefs(env: Env, userId: string): Promise<{ push_enabled: boolean }> {
-  const [row] = await createDb(env.UNICOU_DB)
+export function notificationPrefsRead(db: Database, userId: string): Read<{ push_enabled: boolean }> {
+  const prefs = db
     .select({ push_enabled: userNotificationPrefs.pushEnabled })
     .from(userNotificationPrefs)
     .where(eq(userNotificationPrefs.userId, userId))
     .limit(1);
-  return { push_enabled: row?.push_enabled ?? true };
+  return read([prefs], ([[row]]) => ({ push_enabled: row?.push_enabled ?? true }));
 }
 
 export async function putNotificationPrefs(env: Env, userId: string, pushEnabled: boolean): Promise<{ push_enabled: boolean }> {
@@ -581,7 +595,11 @@ export async function putNotificationPrefs(env: Env, userId: string, pushEnabled
   await createDb(env.UNICOU_DB)
     .insert(userNotificationPrefs)
     .values({ userId, pushEnabled, updatedAt: t })
-    .onConflictDoUpdate({ target: userNotificationPrefs.userId, set: { pushEnabled, updatedAt: t } });
+    .onConflictDoUpdate({
+      target: userNotificationPrefs.userId,
+      set: { pushEnabled, updatedAt: t },
+      setWhere: ne(userNotificationPrefs.pushEnabled, pushEnabled),
+    });
   return { push_enabled: pushEnabled };
 }
 

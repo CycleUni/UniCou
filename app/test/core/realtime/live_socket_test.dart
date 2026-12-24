@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/core/errors/app_error.dart';
+import 'package:unicou_app/core/platform/device_id.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
 
 import '../../helpers/fake_live.dart';
@@ -241,7 +243,7 @@ void main() {
     });
   });
 
-  for (final (code, reason) in [(4003, LiveStop.forbidden), (4010, LiveStop.courseGone), (4009, LiveStop.replaced)]) {
+  for (final (code, reason) in [(4003, LiveStop.forbidden), (4010, LiveStop.courseGone)]) {
     test('close $code stops for good ($reason)', () {
       fakeAsync((t) {
         final h = Harness()..socket.start();
@@ -260,6 +262,34 @@ void main() {
       });
     });
   }
+
+  test('two running copies of the App (two tabs) never share the id the server replaces sockets by', () {
+    final a = ProviderContainer(), b = ProviderContainer();
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+    expect(a.read(liveClientIdProvider), a.read(liveClientIdProvider));
+    expect(a.read(liveClientIdProvider), isNot(b.read(liveClientIdProvider)));
+  });
+
+  test('close 4009 (too many pages open) does not redial by itself, only once the page is used again', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4009);
+      t.elapse(const Duration(minutes: 1));
+      expect(h.socket.stopReason, LiveStop.replaced);
+      expect(h.connector.connections, hasLength(1));
+      h.socket.resume();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      expect(h.connector.connections, hasLength(2));
+      expect(h.socket.status.value, LiveStatus.open);
+      expect(h.socket.stopReason, LiveStop.none);
+    });
+  });
 
   test('a server close 1000 (restart / deploy) is not terminal: it redials like any dropped socket', () {
     fakeAsync((t) {

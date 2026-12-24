@@ -156,7 +156,14 @@ export function pager<T>(
       empty.hidden = seen > 0;
       moreBtn.hidden = next === null;
     } catch (e) {
-      if (mine === ticket) toast(errText(e), 'error');
+      if (mine !== ticket) return;
+      toast(errText(e), 'error');
+      // The server refused this very query: the rows of the previous one would look like its answer.
+      if (reset && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) {
+        render([], true);
+        next = null;
+        empty.hidden = moreBtn.hidden = true;
+      }
     } finally {
       if (mine === ticket) {
         moreBtn.disabled = false;

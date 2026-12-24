@@ -1,25 +1,27 @@
 /**
  * Default course groups (T-ROS-08～10, S-ROS-01; SDD §8.3 groups / group_members). A student belongs to at
- * most one group per course (`ux_gm_course_user`); every write that adds members first removes them from
- * their previous group in the same db.batch, so moves are atomic. Live group activities copy these groups
+ * most one group per course (`ux_gm_course_user`); every write that adds members takes them out
+ * of their previous group in the same statement, so moves are atomic. Live group activities copy these groups
  * into activity_group_snapshots when they open (D-14), so edits here never affect a running activity.
  */
-import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, isNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users, runBatch, type Statement } from '../../db';
+import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { defaultGroupNameText, renderDisplayName, renderGroupName } from '../../lib/defaultNames';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
-import { inList, jsonCol, jsonRows, jsonValue } from '../../lib/sql';
+import { inList, jsonCol, jsonRows, jsonValue, notInList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyGroupsChanged } from '../live/liveClient';
-import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
+import { oneWrite, type OneWriteOptions } from '../courses/oneWrite';
+import { capacityCheck, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
 import type { ImportGroup, PreviewRow } from './roster';
+import { localeOf } from '../accounts/users';
 
 interface GroupRow {
   id: string;
@@ -69,33 +71,16 @@ const toMember = (m: MemberRow, staff: boolean, locale: UiLocale): GroupMemberJs
  */
 export const defaultGroupName = defaultGroupNameText;
 
-/** The viewer's stored locale, for rendering default group and placeholder names. */
-async function actorLocale(env: Env, actorId: string): Promise<UiLocale> {
-  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
-  return uiLocale(row?.locale);
-}
-
-export async function groupCourseId(env: Env, gid: string): Promise<string | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ course_id: groups.courseId })
-    .from(groups)
-    .where(and(eq(groups.id, gid), isNull(groups.deletedAt)))
-    .limit(1);
-  return r?.course_id ?? null;
-}
-
-export async function activeGroupCount(env: Env, cid: string): Promise<number> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ n: sql<number>`COUNT(*)` })
+/** The names of the course's groups (at most GROUPS_MAX rows): also how many there are. */
+export const groupNamesStmt = (db: Database, cid: string) =>
+  db
+    .select({ name: groups.name, default_number: groups.defaultNumber })
     .from(groups)
     .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
-  return r?.n ?? 0;
-}
+type GroupName = Awaited<ReturnType<typeof groupNamesStmt>>[number];
 
 /** Seat order with unseated students last; user id breaks ties. */
 const seatOrder = [sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId] as const;
-
-type Batch = [Statement, ...Statement[]];
 
 const groupCols = {
   id: groups.id,
@@ -181,7 +166,7 @@ export async function listGroups(
   let u: MemberRow[] | null = null;
   if (viewer.staff) [g, m, u] = await runBatch(db, [gQuery, mQuery, uQuery]);
   else [g, m] = await runBatch(db, [gQuery, mQuery]);
-  const locale = await actorLocale(env, viewer.userId);
+  const locale = await localeOf(env, viewer.userId);
   const groupsOut = g.map((row) => ({
     id: row.id,
     name: renderGroupName(row.name, row.default_number, locale),
@@ -194,13 +179,15 @@ export async function listGroups(
 
 async function getGroup(env: Env, gid: string, locale: UiLocale = 'zh-TW'): Promise<GroupJson> {
   const db = createDb(env.UNICOU_DB);
-  const [row] = await db
-    .select(groupCols)
-    .from(groups)
-    .where(and(eq(groups.id, gid), isNull(groups.deletedAt)))
-    .limit(1);
+  const [[row], results] = await runBatch(db, [
+    db
+      .select(groupCols)
+      .from(groups)
+      .where(and(eq(groups.id, gid), isNull(groups.deletedAt)))
+      .limit(1),
+    groupedMembers(db, eq(groupMembers.groupId, gid)),
+  ]);
   if (!row) throw new AppError('common.errNotFound');
-  const results = await groupedMembers(db, eq(groupMembers.groupId, gid));
   return {
     id: row.id,
     name: renderGroupName(row.name, row.default_number, locale),
@@ -210,10 +197,9 @@ async function getGroup(env: Env, gid: string, locale: UiLocale = 'zh-TW'): Prom
   };
 }
 
-/** Every id must be an active student of the course (400 fields.user_ids otherwise). */
-async function assertStudents(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
-  if (userIds.length === 0) return;
-  const [r] = await createDb(env.UNICOU_DB)
+/** How many of the ids are active students of the course: every one must be (`assertStudents`). */
+const studentsAmong = (db: Database, cid: string, userIds: readonly string[]) =>
+  db
     .select({ n: sql<number>`COUNT(*)` })
     .from(courseMembers)
     .where(
@@ -224,32 +210,39 @@ async function assertStudents(env: Env, cid: string, userIds: readonly string[])
         inList(courseMembers.userId, userIds),
       ),
     );
-  if ((r?.n ?? 0) !== userIds.length)
+
+/** 400 fields.user_ids unless every id is an active student of the course. */
+function assertStudents(found: { n: number } | undefined, userIds: readonly string[]): void {
+  if ((found?.n ?? 0) !== userIds.length)
     throw new AppError('common.errValidation', { extra: { fields: { user_ids: 'group.validation.notStudent' } } });
 }
 
-/** Removes the users from whatever group they are in, then adds them to `gid` (one batch with the caller's other writes). */
-function moveMembers(db: Database, cid: string, gid: string, userIds: readonly string[]): Statement[] {
+/**
+ * Puts the users in `gid`, out of whatever group of the course they are in: a student has one row per course
+ * (ux_gm_course_user), so a move changes that row, and someone already there costs no write.
+ */
+function moveMembers(db: Database, cid: string, gid: string, userIds: readonly string[]): SQLWrapper[] {
   if (userIds.length === 0) return [];
-  const ids = JSON.stringify(userIds);
-  return [
-    db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), inList(groupMembers.userId, userIds))),
-    // INSERT … SELECT FROM json_each: one bound list instead of one parameter per user (D1 100-parameter cap).
-    // insert().select(sql) lists every column in table order (group_id, user_id, course_id).
-    db.insert(groupMembers).select(sql`SELECT ${gid}, ${jsonValue()}, ${cid} FROM ${jsonRows(ids)}`),
-  ];
+  // insert().select(sql) lists every column in table order (group_id, user_id, course_id).
+  return [seated(db, sql`SELECT ${gid}, ${jsonValue()}, ${cid} FROM ${jsonRows(JSON.stringify(userIds))}`)];
 }
+
+const seated = (db: Database, rows: SQL) =>
+  db
+    .insert(groupMembers)
+    .select(rows)
+    .onConflictDoUpdate({
+      target: [groupMembers.courseId, groupMembers.userId],
+      set: { groupId: sql`excluded.group_id` },
+      setWhere: sql`${groupMembers.groupId} <> excluded.group_id`,
+    });
 
 /**
  * The next default group number: past the group count, skipping any number already used — by a marked
  * default group, or by a chosen name that reads as that default in either language (rows from before
  * 0012 included) — so a course never shows two groups with the same number.
  */
-async function nextDefaultNumber(env: Env, cid: string): Promise<number> {
-  const results = await createDb(env.UNICOU_DB)
-    .select({ name: groups.name, default_number: groups.defaultNumber })
-    .from(groups)
-    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
+function nextDefaultNumber(results: readonly GroupName[]): number {
   const taken = new Set(results.map((r) => r.name));
   const used = new Set(results.map((r) => r.default_number).filter((n) => n !== null));
   let n = results.length + 1;
@@ -257,9 +250,9 @@ async function nextDefaultNumber(env: Env, cid: string): Promise<number> {
   return n;
 }
 
-async function runGroupBatch(db: Database, queries: Batch): Promise<void> {
+async function writeGroups(db: Database, writes: readonly SQLWrapper[], options?: OneWriteOptions): Promise<void> {
   try {
-    await runBatch(db, queries);
+    await oneWrite(db, writes, options);
   } catch (e) {
     if (isCapacityExceeded(e, 'groups')) throw new AppError('group.errTooMany');
     if (isUniqueViolation(e, 'groups.')) throw new AppError('group.errNameTaken');
@@ -275,17 +268,16 @@ export async function createGroup(
   input: { name?: string | undefined; user_ids?: string[] | undefined },
   meta: RequestMeta,
 ): Promise<GroupJson> {
-  if ((await activeGroupCount(env, cid)) >= POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
+  const db = createDb(env.UNICOU_DB);
   const userIds = input.user_ids ?? [];
-  await assertStudents(env, cid, userIds);
+  const [existing, [students]] = await runBatch(db, [groupNamesStmt(db, cid), studentsAmong(db, cid, userIds)]);
+  if (existing.length >= POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
+  assertStudents(students, userIds);
   const id = uuidv7();
   // No name typed: a marked default group (0012), stored canonically and rendered per viewer locale.
-  const defaultNumber = input.name === undefined ? await nextDefaultNumber(env, cid) : null;
+  const defaultNumber = input.name === undefined ? nextDefaultNumber(existing) : null;
   const name = input.name ?? defaultGroupName(defaultNumber ?? 1);
-  const db = createDb(env.UNICOU_DB);
-  await runGroupBatch(db, [
-    lockCourse(cid),
-    capacityGuard(cid, 'groups', 1),
+  const writes = [
     db.insert(groups).values({
       id,
       courseId: cid,
@@ -304,22 +296,22 @@ export async function createGroup(
       details: { members: userIds.length },
       ...meta,
     }),
-  ]);
+  ];
+  await writeGroups(db, writes, { first: lockCourse(cid), checks: [capacityCheck(cid, 'groups', 1)] });
   await notifyGroupsChanged(env, cid);
-  return getGroup(env, id, await actorLocale(env, actorId));
+  return getGroup(env, id, await localeOf(env, actorId));
 }
 
 export async function updateGroup(
   env: Env,
+  cid: string,
   gid: string,
   actorId: string,
   input: { name?: string | undefined; sort?: number | undefined },
   meta: RequestMeta,
 ): Promise<GroupJson> {
-  const cid = await groupCourseId(env, gid);
-  if (cid === null) throw new AppError('common.errNotFound');
   const db = createDb(env.UNICOU_DB);
-  await runGroupBatch(db, [
+  await writeGroups(db, [
     db
       .update(groups)
       .set({
@@ -332,17 +324,22 @@ export async function updateGroup(
     auditInsert(db, { actorId, courseId: cid, action: 'group.update', targetType: 'group', targetId: gid, ...meta }),
   ]);
   await notifyGroupsChanged(env, cid);
-  return getGroup(env, gid, await actorLocale(env, actorId));
+  return getGroup(env, gid, await localeOf(env, actorId));
 }
 
 /** PUT semantics: the group ends up with exactly `userIds` (others leave it; newcomers leave their old group). */
-export async function setGroupMembers(env: Env, gid: string, actorId: string, userIds: string[], meta: RequestMeta): Promise<GroupJson> {
-  const cid = await groupCourseId(env, gid);
-  if (cid === null) throw new AppError('common.errNotFound');
-  await assertStudents(env, cid, userIds);
+export async function setGroupMembers(
+  env: Env,
+  cid: string,
+  gid: string,
+  actorId: string,
+  userIds: string[],
+  meta: RequestMeta,
+): Promise<GroupJson> {
   const db = createDb(env.UNICOU_DB);
-  await runGroupBatch(db, [
-    db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
+  if (userIds.length > 0) assertStudents((await studentsAmong(db, cid, userIds))[0], userIds);
+  await writeGroups(db, [
+    db.delete(groupMembers).where(and(eq(groupMembers.groupId, gid), notInList(groupMembers.userId, userIds))),
     ...moveMembers(db, cid, gid, userIds),
     auditInsert(db, {
       actorId,
@@ -355,14 +352,12 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
     }),
   ]);
   await notifyGroupsChanged(env, cid);
-  return getGroup(env, gid, await actorLocale(env, actorId));
+  return getGroup(env, gid, await localeOf(env, actorId));
 }
 
-export async function deleteGroup(env: Env, gid: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const cid = await groupCourseId(env, gid);
-  if (cid === null) return;
+export async function deleteGroup(env: Env, cid: string, gid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  await oneWrite(db, [
     db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
     db
       .update(groups)
@@ -373,20 +368,17 @@ export async function deleteGroup(env: Env, gid: string, actorId: string, meta: 
   await notifyGroupsChanged(env, cid);
 }
 
-function disband(db: Database, cid: string, t: number) {
-  return [
-    db.delete(groupMembers).where(eq(groupMembers.courseId, cid)),
-    db
-      .update(groups)
-      .set({ deletedAt: t })
-      .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt))),
-  ] as const;
-}
+const retireGroups = (db: Database, cid: string, t: number) =>
+  db
+    .update(groups)
+    .set({ deletedAt: t })
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
 
 export async function disbandAll(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    ...disband(db, cid, now()),
+  await oneWrite(db, [
+    db.delete(groupMembers).where(eq(groupMembers.courseId, cid)),
+    retireGroups(db, cid, now()),
     auditInsert(db, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
   ]);
   await notifyGroupsChanged(env, cid);
@@ -440,18 +432,26 @@ export async function autoGroups(
   const members = shuffle(results.map((r) => r.user_id)).map((uid, i) => ({ g: newGroups[i % newGroups.length]?.id ?? '', u: uid }));
   const t = now();
   // INSERT … SELECT FROM json_each: the class can exceed D1's 100-parameter cap as a multi-row VALUES list.
-  await runGroupBatch(db, [
-    ...disband(db, cid, t),
+  const writes = [
+    // Members no longer in the class; everyone else moves to a new group below.
+    db.delete(groupMembers).where(
+      and(
+        eq(groupMembers.courseId, cid),
+        notInList(
+          groupMembers.userId,
+          members.map((m) => m.u),
+        ),
+      ),
+    ),
     // insert().select(sql) lists every column in table order; deleted_at is NULL, default_number last (0012).
     db.insert(groups).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'sort')}, ${t}, NULL, ${jsonCol('j', 'number')}
               FROM ${jsonRows(JSON.stringify(newGroups), 'j', ['email', 'g', 'group', 'id', 'name', 'number', 'sort', 'u'])}`,
     ),
-    db
-      .insert(groupMembers)
-      .select(
-        sql`SELECT ${jsonCol('j', 'g')}, ${jsonCol('j', 'u')}, ${cid} FROM ${jsonRows(JSON.stringify(members), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}`,
-      ),
+    seated(
+      db,
+      sql`SELECT ${jsonCol('j', 'g')}, ${jsonCol('j', 'u')}, ${cid} FROM ${jsonRows(JSON.stringify(members), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}`,
+    ),
     auditInsert(db, {
       actorId,
       courseId: cid,
@@ -461,22 +461,20 @@ export async function autoGroups(
       details: { groups: input.group_count, students: members.length },
       ...meta,
     }),
-  ]);
+  ];
+  // The old groups go first: a new one may take the name of an old one (unique among the groups not deleted). The lock is a statement
+  // of its own so that a second tap retires the groups the first one made, instead of colliding with their names.
+  await writeGroups(db, writes, { first: [lockCourse(cid), retireGroups(db, cid, t)] });
   await notifyGroupsChanged(env, cid);
   return listGroups(env, cid, { userId: actorId, staff: true });
 }
 
 // ── import (T-ROS-10) ───────────────────────────────────
 /** Groups named by the valid rows of an import preview, with whether each already exists. */
-export async function importGroups(env: Env, cid: string, rows: readonly PreviewRow[]): Promise<ImportGroup[]> {
+export function importGroups(current: readonly GroupName[], rows: readonly PreviewRow[]): ImportGroup[] {
   const counts = new Map<string, number>();
   for (const r of rows) if (r.status !== 'error' && r.group !== null) counts.set(r.group, (counts.get(r.group) ?? 0) + 1);
-  if (counts.size === 0) return [];
-  const results = await createDb(env.UNICOU_DB)
-    .select({ name: groups.name })
-    .from(groups)
-    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), inList(groups.name, [...counts.keys()])));
-  const existing = new Set(results.map((r) => r.name));
+  const existing = new Set(current.map((r) => r.name));
   return [...counts.entries()].map(([name, n]) => ({ name, rows: n, exists: existing.has(name) }));
 }
 

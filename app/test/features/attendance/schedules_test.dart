@@ -32,6 +32,10 @@ void main() {
     expect(countScheduleDates(DateTime(2026, 11, 2), DateTime(2026, 11, 25), {1, 3}), 8);
     expect(countScheduleDates(DateTime(2026, 11, 2), DateTime(2026, 11, 2), {1}), 1);
     expect(countScheduleDates(DateTime(2026, 11, 3), DateTime(2026, 11, 8), {1}), 0);
+    // Today's time has passed: the server makes no sheet for it.
+    final now = DateTime(2026, 11, 2, 9, 44);
+    expect(countScheduleDates(now, DateTime(2026, 11, 25), {1, 3}, at: const TimeOfDay(hour: 8, minute: 10), now: now), 7);
+    expect(countScheduleDates(now, DateTime(2026, 11, 25), {1, 3}, at: const TimeOfDay(hour: 10, minute: 0), now: now), 8);
   });
 
   testWidgets('console → schedules: list shows the pattern, window and counts', (tester) async {
@@ -261,5 +265,25 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance', size: _wide);
     await connectLive(tester, api);
     expect(find.text('預定 ${dateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
+  });
+
+  testWidgets('the sheets still to open are listed under the schedules, not in the history', (tester) async {
+    final at = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final api = await staffApi(
+      [scheduleJson()],
+      {
+        'GET /courses/c1/attendance': (o) async => json({
+          'results': [
+            if (o.queryParameters['view'] == 'upcoming')
+              {...sheetJson(id: 'sch', status: 'scheduled', records: 0), 'opened_at': null, 'scheduled_open_at': at},
+          ],
+          'next_cursor': null,
+        }),
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
+    expect(find.text('尚未開放的點名單'), findsOneWidget);
+    expect(find.text('預定 ${dateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
+    expect(find.text('0 筆'), findsNothing);
   });
 }

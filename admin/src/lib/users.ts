@@ -59,7 +59,7 @@ export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved
       if (active.checked !== u.is_active) body.is_active = active.checked;
       if (banned.checked !== u.is_banned) body.is_banned = banned.checked;
       if (Object.keys(body).length === 0) return close();
-      if ((body.is_banned === true || body.is_active === false) && !(await confirmDialog(t('停用或停權會立即登出「{name}」的所有裝置，確定？', { name: u.display_name })))) return;
+      if ((body.is_banned === true || body.is_active === false) && !(await confirmDialog(t('停用或停權會立即登出「{name}」的所有裝置，待審的教師申請也會撤回，確定？', { name: u.display_name })))) return;
       await patchUser(u, body);
       toast(t('已儲存'));
       close();

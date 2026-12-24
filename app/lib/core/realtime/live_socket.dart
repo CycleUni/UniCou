@@ -30,7 +30,7 @@ class LiveEnvelope {
 
 enum LiveStatus { idle, connecting, open, reconnecting, closed }
 
-/// Why the socket stopped for good (no reconnect).
+/// Why the socket stopped (no reconnect by itself); [replaced] alone dials again once the page is used.
 ///
 /// [courseGone] is close 4010 after `course.deleted`; [courseArchived] is the same close code after
 /// `course.archived` (the course still exists, read-only).
@@ -210,6 +210,7 @@ class LiveSocket {
   Future<void> _connect() async {
     final gen = ++_generation;
     _wasOpen = false;
+    stopReason = LiveStop.none;
     status.value = LiveStatus.connecting;
     final List<String> protocols;
     try {
@@ -293,7 +294,12 @@ class LiveSocket {
       case LiveClose.courseGone:
         return _terminal(_archived ? LiveStop.courseArchived : LiveStop.courseGone);
       case LiveClose.replaced:
-        return _terminal(LiveStop.replaced);
+        // The person has more pages open than the server keeps (their oldest is closed). Redialling by itself would push
+        // out the next one in turn, so it waits until this page is used again ([resume]).
+        stopReason = LiveStop.replaced;
+        _owed = true;
+        status.value = LiveStatus.closed;
+        return;
       case LiveClose.expired:
         // Ticket / connection lifetime: a fresh ticket is fetched on every connect, so retry at once. Twice in a
         // row within [expiredLoopWindow] is not a lifetime ending but a loop (clock skew, a role that keeps

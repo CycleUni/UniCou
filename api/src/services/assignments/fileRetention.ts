@@ -6,8 +6,9 @@
  * The stored objects are deleted by the daily cleanup itself (expireSubmissionFiles); the file rows stay as `expired`.
  */
 import { notifyCourseChanged } from '../live/liveClient';
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
-import { assignmentFileRetention, assignmentSubmissions, assignments, courses, createDb, files } from '../../db';
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { assignmentFileRetention, assignmentSubmissions, assignments, courses, createDb, files, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -15,6 +16,8 @@ import { inList } from '../../lib/sql';
 import { DAY, now } from '../../lib/time';
 import { pushStaffExpiry } from '../notify/staffExpiry';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { oneWrite } from '../courses/oneWrite';
+import { among, type AssignmentIds } from './reveal';
 
 const RETAIN = POLICY.HW_FILE_RETENTION_DAYS * DAY;
 const NOTICE = POLICY.HW_FILE_NOTICE_DAYS * DAY;
@@ -27,18 +30,13 @@ export function filesExpireAt(a: { due_at: number | null; created_at: number }, 
   return keepUntil ?? (a.due_at ?? a.created_at) + RETAIN;
 }
 
-/** The retention rows of [ids] by assignment. */
-export async function retentionOf(env: Env, ids: string[]) {
-  const out = new Map<string, { keep_until: number | null; expired_at: number | null }>();
-  if (ids.length === 0) return out;
+export function retentionRows(db: Database, ids: AssignmentIds) {
   const r = assignmentFileRetention;
-  const rows = await createDb(env.UNICOU_DB)
-    .select({ id: r.assignmentId, keep_until: r.keepUntil, expired_at: r.expiredAt })
-    .from(r)
-    .where(inArray(r.assignmentId, ids));
-  for (const x of rows) out.set(x.id, x);
-  return out;
+  return db.select({ id: r.assignmentId, keep_until: r.keepUntil, expired_at: r.expiredAt }).from(r).where(among(r.assignmentId, ids));
 }
+
+export const retentionMap = (rows: readonly { id: string; keep_until: number | null; expired_at: number | null }[]) =>
+  new Map(rows.map((x) => [x.id, x]));
 
 /** `files_expire_at` / `files_expired` for an assignment's JSON. */
 export function retentionJson(
@@ -48,36 +46,51 @@ export function retentionJson(
   return { files_expire_at: filesExpireAt(a, row?.keep_until ?? null), files_expired: row?.expired_at != null };
 }
 
-/** Staff: keep the submitted files another year (once, never beyond the maximum). */
-export async function keepFiles(env: Env, id: string, actorId: string, meta: RequestMeta) {
-  const db = createDb(env.UNICOU_DB);
-  const [a] = await db
-    .select({ id: assignments.id, course_id: assignments.courseId, due_at: assignments.dueAt, created_at: assignments.createdAt })
+/** An assignment's dates and what became of its files; rides the sign-in check (POST …/keep-files). */
+export function keepRead(db: Database, id: string) {
+  const r = assignmentFileRetention;
+  const row = db
+    .select({ due_at: assignments.dueAt, created_at: assignments.createdAt, keep_until: r.keepUntil, expired_at: r.expiredAt })
     .from(assignments)
+    .leftJoin(r, eq(r.assignmentId, assignments.id))
     .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
     .limit(1);
-  if (!a) throw new AppError('common.errNotFound');
-  const row = (await retentionOf(env, [id])).get(id);
-  if (row?.expired_at != null) throw new AppError('hw.errFilesExpired');
+  return read([row], ([[found]]) => found);
+}
+
+/** Staff: keep the submitted files another year (once, never beyond the maximum). */
+export async function keepFiles(
+  env: Env,
+  id: string,
+  courseId: string,
+  a: ReturnType<ReturnType<typeof keepRead>['of']>,
+  actorId: string,
+  meta: RequestMeta,
+) {
+  if (a === undefined) throw new AppError('common.errNotFound');
+  if (a.expired_at !== null) throw new AppError('hw.errFilesExpired');
   const base = a.due_at ?? a.created_at;
-  const current = filesExpireAt(a, row?.keep_until ?? null);
+  const current = filesExpireAt(a, a.keep_until);
   const next = Math.min(current + RETAIN, base + MAX_KEEP);
   if (next <= current) throw new AppError('hw.errKeepMax');
   const r = assignmentFileRetention;
-  await db
-    .insert(r)
-    .values({ assignmentId: id, keepUntil: next, notifiedAt: null })
-    .onConflictDoUpdate({ target: r.assignmentId, set: { keepUntil: next, notifiedAt: null } });
-  await auditInsert(db, {
-    actorId,
-    courseId: a.course_id,
-    action: 'assignment.keep_files',
-    targetType: 'assignment',
-    targetId: id,
-    details: { files_expire_at: next },
-    ...meta,
-  });
-  await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'staff', id });
+  const db = createDb(env.UNICOU_DB);
+  await oneWrite(db, [
+    db
+      .insert(r)
+      .values({ assignmentId: id, keepUntil: next, notifiedAt: null })
+      .onConflictDoUpdate({ target: r.assignmentId, set: { keepUntil: next, notifiedAt: null } }),
+    auditInsert(db, {
+      actorId,
+      courseId,
+      action: 'assignment.keep_files',
+      targetType: 'assignment',
+      targetId: id,
+      details: { files_expire_at: next },
+      ...meta,
+    }),
+  ]);
+  await notifyCourseChanged(env, courseId, { scope: 'assignments', audience: 'staff', id });
   return { files_expire_at: next, files_expired: false };
 }
 
@@ -124,27 +137,24 @@ export async function expireSubmissionFiles(env: Env): Promise<{ assignments: nu
          AND f.id IN (SELECT s.file_id FROM assignment_submissions s WHERE s.assignment_id = ${a.id}
                       UNION SELECT j.value FROM assignment_submissions s, jsonb_array_elements_text(s.file_ids_json::jsonb) AS j(value)
                        WHERE s.assignment_id = ${a.id})`)) as unknown as { id: string; r2_key: string }[];
-    if (rows.length > 0) {
-      await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
-      await db
-        .update(files)
-        .set({ status: 'expired' })
-        .where(
-          and(
-            inList(
-              files.id,
-              rows.map((r) => r.id),
-            ),
-            eq(files.status, 'committed'),
-          ),
-        );
-    }
+    if (rows.length > 0) await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
     filesRemoved += rows.length;
+    const ids = rows.map((r) => r.id);
     const r = assignmentFileRetention;
-    await db
-      .insert(r)
-      .values({ assignmentId: a.id, expiredAt: t })
-      .onConflictDoUpdate({ target: r.assignmentId, set: { expiredAt: t } });
+    await oneWrite(db, [
+      db
+        .insert(r)
+        .values({ assignmentId: a.id, expiredAt: t })
+        .onConflictDoUpdate({ target: r.assignmentId, set: { expiredAt: t } }),
+      ...(ids.length > 0
+        ? [
+            db
+              .update(files)
+              .set({ status: 'expired' })
+              .where(and(inList(files.id, ids), eq(files.status, 'committed'))),
+          ]
+        : []),
+    ]);
   }
   return { assignments: Math.min(due.length, BATCH), files: filesRemoved, backlog: due.length > BATCH };
 }

@@ -359,6 +359,57 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('settled: a key shown from the phone remote reaches the console; its own reveal is not read again', (tester) async {
+    var revealed = false;
+    late final FakeApi api;
+    void hint() => api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'activities', 'id': 'q1'});
+    api = await staffApi({
+      'GET /activities/q1': (o) async => json({...closedActivity(), 'revealed': revealed}),
+      'PATCH /activities/q1/live': (o) async {
+        revealed = bodyOf(o)['revealed'] as bool;
+        hint(); // the server tells before it answers
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return json({'activity_id': 'q1', 'phase': 'closed', 'revealed': revealed, 'show_names': false, 'allow_revise': false});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
+    await connectLive(tester, api);
+    bool shown() => tester.widget<UChip>(find.byKey(const ValueKey('live-reveal'))).selected;
+    final reads = api.calls('GET', '/activities/q1').length;
+    expect(shown(), isFalse);
+    revealed = true;
+    hint();
+    await tester.pumpAndSettle();
+    expect(shown(), isTrue);
+    expect(api.calls('GET', '/activities/q1'), hasLength(reads + 1));
+    await tapKey(tester, 'live-reveal');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(shown(), isFalse);
+    expect(api.calls('PATCH', '/activities/q1/live'), hasLength(1));
+    expect(api.calls('GET', '/activities/q1'), hasLength(reads + 1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('settled quick question: its key given on the phone remote brings the new marks and counts', (tester) async {
+    final api = await staffApi(const {}, activity: {...closedActivity(), 'kind': 'quick'});
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
+    await connectLive(tester, api);
+    final reads = [
+      for (final p in const ['', '/stats', '/responses']) api.calls('GET', '/activities/q1$p').length,
+    ];
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'activities', 'id': 'q1'});
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final p in const ['', '/stats', '/responses']) api.calls('GET', '/activities/q1$p').length,
+      ],
+      [for (final n in reads) n + 1],
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('draw from the console: the reveal shows once even when the event follows (T-INT-01)', (tester) async {
     Map<String, dynamic>? sent;
     final api = await staffApi({

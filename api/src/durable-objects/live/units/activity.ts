@@ -6,19 +6,10 @@
 import type { NumericSpec } from '../policies/numeric';
 import type { OrderingSpec } from '../policies/ordering';
 import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
-import {
-  activities,
-  activityGroupSnapshots,
-  activityItems,
-  courses,
-  examItemAssignments,
-  responses,
-  submissions,
-  type Database,
-} from '../../../db';
+import { activities, activityGroupSnapshots, activityItems, examItemAssignments, responses, submissions, type Database } from '../../../db';
 import { inList, jsonCol, jsonColumnRows, jsonRows, jsonValue } from '../../../lib/sql';
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
-import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
+import { withStatsBump, type FlushRow, type RunStmt, type Stmt, type UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
 import type { ExamSettings } from '../policies/exam';
 import type { HotspotSpec, ItemType } from '../policies/questionTypes';
@@ -117,46 +108,42 @@ export function activityOpenStmts(
   },
 ): Stmt[] {
   const snapshot = (f.groups ?? []).flatMap((g) => g.user_ids.map((u) => ({ g: g.id, n: g.name, u })));
-  /** The open below applied (same transaction, so later statements can depend on it). */
-  const openedNow = exists(
-    db
-      .select({ one: sql`1` })
-      .from(activities)
-      .where(and(eq(activities.id, f.id), eq(activities.status, 'open'), eq(activities.statusChangedAt, f.t))),
-  );
-  return [
-    db
-      .update(activities)
-      .set({
-        status: 'open',
-        openedAt: f.t,
-        endsAt: f.endsAt,
-        hardCloseAt: f.hardCloseAt,
-        closedAt: null,
-        flushedAt: null,
-        closeReason: null,
-        responseCount: null,
-        submissionCount: null,
-        classSessionId: sql`COALESCE(${f.classSessionId}, ${activities.classSessionId})`,
-        folderId: sql`COALESCE(${activities.folderId}, ${f.folderId})`,
-        allowRevise: f.allowRevise,
-        durationSec: f.durationSec,
-        // A (re)open starts a new class period for everyone (SDD §22.32.1).
-        generalEndedAt: null,
-        makeupBaseJson: null,
-        statusChangedAt: f.t,
-        updatedAt: f.t,
-      })
-      .where(
-        and(
-          eq(activities.id, f.id),
-          eq(activities.runNo, f.runNo),
-          isNull(activities.deletedAt),
-          eq(activities.status, f.reopen ? 'closed' : 'ready'),
-        ),
+  const open = db
+    .update(activities)
+    .set({
+      status: 'open',
+      openedAt: f.t,
+      endsAt: f.endsAt,
+      hardCloseAt: f.hardCloseAt,
+      closedAt: null,
+      flushedAt: null,
+      closeReason: null,
+      responseCount: null,
+      submissionCount: null,
+      classSessionId: sql`COALESCE(${f.classSessionId}, ${activities.classSessionId})`,
+      folderId: sql`COALESCE(${activities.folderId}, ${f.folderId})`,
+      allowRevise: f.allowRevise,
+      durationSec: f.durationSec,
+      // A (re)open starts a new class period for everyone (SDD §22.32.1).
+      generalEndedAt: null,
+      makeupBaseJson: null,
+      statusChangedAt: f.t,
+      updatedAt: f.t,
+    })
+    .where(
+      and(
+        eq(activities.id, f.id),
+        eq(activities.runNo, f.runNo),
+        isNull(activities.deletedAt),
+        eq(activities.status, f.reopen ? 'closed' : 'ready'),
       ),
+    );
+  // Re-opening changes what the course statistics may include (SDD §10.3.7).
+  if (f.reopen) return [withStatsBump(open.returning({ id: activities.id }), f.courseId)];
+  return [
+    open,
     // D-14: the group snapshot lands in the same transaction as the open, and only if the open applied.
-    ...(!f.reopen && snapshot.length > 0
+    ...(snapshot.length > 0
       ? [
           db
             .insert(activityGroupSnapshots)
@@ -167,15 +154,6 @@ export function activityOpenStmts(
                                     AND ${activities.status} = 'open' AND ${activities.statusChangedAt} = ${f.t})`,
             )
             .onConflictDoNothing(),
-        ]
-      : []),
-    // Re-opening changes what the course statistics may include (SDD §10.3.7).
-    ...(f.reopen
-      ? [
-          db
-            .update(courses)
-            .set({ statsRev: sql`${courses.statsRev} + 1` })
-            .where(and(eq(courses.id, f.courseId), openedNow)),
         ]
       : []),
   ];
@@ -333,43 +311,43 @@ export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: 
   const run = (t: typeof responses | typeof submissions) => and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no));
   const exam = c.kind === 'exam';
   return [
-    db
-      .update(activities)
-      .set({
-        status: 'closed',
-        closedAt: unit.effective_end_at,
-        flushedAt: now,
-        statusChangedAt: now,
-        responseCount: unit.sealed_count,
-        submissionCount: unit.sealed_sub_count,
-        closeReason: sql`COALESCE(${activities.closeReason}, ${unit.close_reason})`,
-        revealed: c.revealed,
-        allowRevise: c.allow_revise,
-        showNames: c.show_names,
-        endsAt: unit.ends_at,
-        // SDD §22.32: the class period ended no later than the close; a reveal while open counts as the first reveal.
-        ...(exam
-          ? {
-              generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${c.general_ended_at ?? unit.effective_end_at})`,
-              ...(c.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now})` } : {}),
-              makeupBaseJson: null,
-            }
-          : {}),
-      })
-      .where(
-        and(
-          eq(activities.id, unit.unit_id),
-          eq(activities.runNo, unit.run_no),
-          inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
-          sql`(SELECT COUNT(*) FROM ${responses} WHERE ${run(responses)}) = ${unit.sealed_count}`,
-          sql`(SELECT COALESCE(SUM(${responses.rev}), 0) FROM ${responses} WHERE ${run(responses)}) = ${unit.sealed_rev_sum}`,
-          sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${run(submissions)}) = ${unit.sealed_sub_count}`,
-        ),
-      ),
-    db
-      .update(courses)
-      .set({ statsRev: sql`${courses.statsRev} + 1` })
-      .where(and(eq(courses.id, courseId), verifiedNow(db, unit, now))),
+    withStatsBump(
+      db
+        .update(activities)
+        .set({
+          status: 'closed',
+          closedAt: unit.effective_end_at,
+          flushedAt: now,
+          statusChangedAt: now,
+          responseCount: unit.sealed_count,
+          submissionCount: unit.sealed_sub_count,
+          closeReason: sql`COALESCE(${activities.closeReason}, ${unit.close_reason})`,
+          revealed: c.revealed,
+          allowRevise: c.allow_revise,
+          showNames: c.show_names,
+          endsAt: unit.ends_at,
+          // SDD §22.32: the class period ended no later than the close; a reveal while open counts as the first reveal.
+          ...(exam
+            ? {
+                generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${c.general_ended_at ?? unit.effective_end_at})`,
+                ...(c.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now})` } : {}),
+                makeupBaseJson: null,
+              }
+            : {}),
+        })
+        .where(
+          and(
+            eq(activities.id, unit.unit_id),
+            eq(activities.runNo, unit.run_no),
+            inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
+            sql`(SELECT COUNT(*) FROM ${responses} WHERE ${run(responses)}) = ${unit.sealed_count}`,
+            sql`(SELECT COALESCE(SUM(${responses.rev}), 0) FROM ${responses} WHERE ${run(responses)}) = ${unit.sealed_rev_sum}`,
+            sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${run(submissions)}) = ${unit.sealed_sub_count}`,
+          ),
+        )
+        .returning({ id: activities.id }),
+      courseId,
+    ),
     // M5-B06: exam submission scores, in the same transaction and only if the verify applied.
     ...(exam ? [examScores(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now }), assignmentsStmt(db, unit, now)] : []),
   ];
@@ -387,30 +365,30 @@ function makeupVerifyStmts(db: Database, unit: UnitRow, c: ActivityConfig, cours
     and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no), inList(t.respondentKey, keys));
   const run = (t: typeof responses | typeof submissions) => and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no));
   return [
-    db
-      .update(activities)
-      .set({
-        status: 'closed',
-        flushedAt: now,
-        statusChangedAt: now,
-        responseCount: sql`(SELECT COUNT(*) FROM ${responses} WHERE ${run(responses)})`,
-        submissionCount: sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${run(submissions)})`,
-        makeupBaseJson: null,
-      })
-      .where(
-        and(
-          eq(activities.id, unit.unit_id),
-          eq(activities.runNo, unit.run_no),
-          inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
-          sql`(SELECT COUNT(*) FROM ${responses} WHERE ${mine(responses)}) = ${unit.sealed_count}`,
-          sql`(SELECT COALESCE(SUM(${responses.rev}), 0) FROM ${responses} WHERE ${mine(responses)}) = ${unit.sealed_rev_sum}`,
-          sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${mine(submissions)}) = ${unit.sealed_sub_count}`,
-        ),
-      ),
-    db
-      .update(courses)
-      .set({ statsRev: sql`${courses.statsRev} + 1` })
-      .where(and(eq(courses.id, courseId), verifiedNow(db, unit, now))),
+    withStatsBump(
+      db
+        .update(activities)
+        .set({
+          status: 'closed',
+          flushedAt: now,
+          statusChangedAt: now,
+          responseCount: sql`(SELECT COUNT(*) FROM ${responses} WHERE ${run(responses)})`,
+          submissionCount: sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${run(submissions)})`,
+          makeupBaseJson: null,
+        })
+        .where(
+          and(
+            eq(activities.id, unit.unit_id),
+            eq(activities.runNo, unit.run_no),
+            inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
+            sql`(SELECT COUNT(*) FROM ${responses} WHERE ${mine(responses)}) = ${unit.sealed_count}`,
+            sql`(SELECT COALESCE(SUM(${responses.rev}), 0) FROM ${responses} WHERE ${mine(responses)}) = ${unit.sealed_rev_sum}`,
+            sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${mine(submissions)}) = ${unit.sealed_sub_count}`,
+          ),
+        )
+        .returning({ id: activities.id }),
+      courseId,
+    ),
     examScoresForKeys(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now, keys: keysOf(c.makeup?.user_ids ?? []) }),
     assignmentsStmt(db, unit, now),
   ];

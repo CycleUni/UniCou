@@ -78,8 +78,12 @@ export async function refreshCounts(): Promise<void> {
 /** Copies each header's text onto its column's cells (data-label) so CSS can show them as card rows on phones. */
 function labelCells(): void {
   const apply = (table: HTMLTableElement) => {
-    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent ?? '');
-    for (const td of table.querySelectorAll<HTMLTableCellElement>('tbody td')) if (!td.dataset.label) td.dataset.label = heads[td.cellIndex] ?? '';
+    // A hidden header has no cells under it. Compared each time: a column can be shown or hidden later.
+    const heads = [...table.querySelectorAll('thead th:not([hidden])')].map((th) => th.textContent ?? '');
+    for (const td of table.querySelectorAll<HTMLTableCellElement>('tbody td')) {
+      const label = heads[td.cellIndex] ?? '';
+      if (td.dataset.label !== label) td.dataset.label = label;
+    }
   };
   for (const table of document.querySelectorAll('table')) {
     apply(table);

@@ -11,7 +11,7 @@ import { inList, jsonArrayHas, jsonCol, jsonField, jsonIndex, jsonLookup, jsonRo
 const db = drizzle(postgres(env.UNICOU_DB.connectionString, { max: 1, fetch_types: false, types: { bigint: asNumber, boolean: asFlag } }));
 const T = 1_790_000_000_000;
 
-describe('inList / notInList (json_each, SDD §12.3)', () => {
+describe('inList / notInList (one bound array, SDD §12.3)', () => {
   it('handles more than D1’s 100-parameter limit with a single binding', async () => {
     const rows = Array.from({ length: 250 }, (_, i) => ({
       id: `sql-${String(i).padStart(3, '0')}`,
@@ -41,6 +41,19 @@ describe('inList / notInList (json_each, SDD §12.3)', () => {
       .from(users)
       .where(inList(users.id, ["x') OR 1=1 --"]));
     expect(got).toEqual([]);
+    // Everything an array literal gives a meaning to arrives as the text it is.
+    const odd = ['a,b', '{x}', 'say "hi"', 'back\\slash', 'NULL', '', ' space ', "it's"];
+    const rows = await db.execute<{ v: string }>(
+      sql`SELECT v.v FROM (VALUES ${sql.join(
+        [...odd, 'other', 'a'].map((x) => sql`(${x}::text)`),
+        sql`, `,
+      )}) AS v(v) WHERE ${inList(sql`v.v`, odd)}`,
+    );
+    expect(rows.map((r) => r.v)).toEqual(odd);
+    const left = await db.execute<{ v: number }>(
+      sql`SELECT v.v FROM (VALUES (1::bigint), (2), (3)) AS v(v) WHERE ${notInList(sql`v.v`, [1, 3])}`,
+    );
+    expect(left.map((r) => r.v)).toEqual([2]);
   });
 });
 

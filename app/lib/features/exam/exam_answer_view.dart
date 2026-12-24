@@ -135,9 +135,13 @@ String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
 /// time is up), revising when allowed, and — once settled and revealed — the score, the key and each
 /// item's explanation.
 class ExamAnswerView extends ConsumerStatefulWidget {
-  const ExamAnswerView({super.key, required this.courseId, required this.activityId});
+  const ExamAnswerView({super.key, required this.courseId, required this.activityId, this.paper, this.mine});
   final String courseId;
   final String activityId;
+
+  /// The paper and my answers as the page around this one just read them (null: this view reads them itself).
+  final Activity? paper;
+  final Future<MyResponse>? mine;
 
   @override
   ConsumerState<ExamAnswerView> createState() => _ExamAnswerViewState();
@@ -147,12 +151,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   final Map<String, _Input> _inputs = {};
   Activity? _exam;
   Object? _loadError;
+  bool _handedOver = false;
   MySubmission? _submission;
   final Map<String, MyAnswer> _mine = {};
 
   /// Local changes not handed in yet (kept over a refresh, saved as the draft).
   bool _dirty = false;
   bool _restored = false;
+
+  /// Something was written on this page itself (not only restored from the draft) since it opened or was handed in.
+  bool _written = false;
   bool _editing = false;
   bool _busy = false;
   bool _autoTried = false;
@@ -268,10 +276,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   Future<void> _load({bool initial = false}) async {
     try {
-      final a = await _repo.get(_aid);
+      // What the page read to learn that this is an exam serves the first load.
+      final paper = _handedOver ? null : widget.paper;
+      final myRead = _handedOver ? null : widget.mine;
+      _handedOver = true;
+      final a = paper ?? await _repo.get(_aid);
       MyResponse? mine;
       try {
-        mine = await _repo.myResponse(_aid);
+        mine = await (myRead ?? _repo.myResponse(_aid));
       } on Object {
         // The paper itself still shows; answers come with the next refresh.
       }
@@ -295,6 +307,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ..clear()
             ..addEntries([for (final r in mine.results) MapEntry(r.itemId, r)]);
         }
+        // Over, with a paper of mine at the server: that one is shown, not changes on this device it never got.
+        if (a.status == 'closed' && mine != null && (_submission?.handedIn ?? false) && !owed) _dirty = _restored = _editing = false;
         if (!_dirty) {
           for (final i in _inputs.values) {
             i.clear();
@@ -376,7 +390,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   void _changed(VoidCallback f) {
     setState(() {
       f();
-      _dirty = true;
+      _dirty = _written = true;
       _key = null; // a different paper is a different request (body hash)
       _error = null;
     });
@@ -401,7 +415,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         }
         _mine.clear();
         _submission = null;
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _autoTried = false;
@@ -409,9 +423,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       _load();
       return;
     }
-    // T-EXAM-14: my time ran out while others still write (the server flips my copy to closed / time up), maybe before
-    // my own countdown fired: hand in what is on the paper now, inside the grace period.
-    if (prev?.phase == 'open' && next.phase != 'open' && next.endedReason == 'time_up') _timeUp();
+    // My time ran out while others still write (T-EXAM-14), or the teacher ended the exam, maybe before my own countdown
+    // fired: hand in what is on the paper now, inside the grace period. The server's draft can be 24 s old.
+    // Ended by the teacher, a page nothing was written on sends nothing: the paper may be open on another device or tab,
+    // and the server's draft counts.
+    if (prev?.phase == 'open' && next.phase != 'open' && (next.endedReason == 'time_up' || _written)) _timeUp();
     if (next.revealed != (prev?.revealed ?? next.revealed)) spreadFetch(_loadIfMounted);
     // Handed in on another device.
     if (!_busy && next.submissionRev > (prev?.submissionRev ?? 0) && !(_submission?.handedIn ?? false)) _load();
@@ -505,7 +521,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         for (final e in answers.entries) {
           _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
         }
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _key = null;
@@ -561,7 +577,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (mounted && (next == SendState.delivered || next == SendState.refused || next == SendState.reopened)) _scrollToReceipt();
     if (next == SendState.delivered) {
       setState(() {
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _key = null;
@@ -1317,7 +1333,15 @@ class _AnswerBar extends StatelessWidget {
                     );
                   }
                   final at = st.savedAt;
-                  if (at == null) return const SizedBox.shrink();
+                  // Its line is kept from the start: appearing on the first answer, it moved the options under the finger.
+                  if (at == null) {
+                    return ExcludeSemantics(
+                      child: Visibility.maintain(
+                        visible: false,
+                        child: Text(l10n.examDraftSavedAt('00:00'), style: theme.textTheme.labelMedium),
+                      ),
+                    );
+                  }
                   return Semantics(
                     liveRegion: true,
                     child: Text(

@@ -2,11 +2,11 @@
  * Attendance unit ↔ D1 (SDD §10.3.4, §10.3.5, §10.3.8). Only `records` is flushed; rows with rev ≥ 1
  * overwrite the class-wide `absent` (rev 0) defaults created with the attendance session.
  */
-import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
-import { attendanceRecords, attendanceSessions, courses, type Database } from '../../../db';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { attendanceRecords, attendanceSessions, type Database } from '../../../db';
 import { inList, jsonCol, jsonRows } from '../../../lib/sql';
 import type { CheckinRow, Store, UnitRow } from '../store';
-import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
+import { withStatsBump, type FlushRow, type RunStmt, type Stmt, type UnitAdapter } from './adapter';
 
 export const ATTENDANCE_STEPS = ['records'] as const;
 
@@ -133,44 +133,28 @@ export function flushChunkStmt(db: Database, attendanceId: string, rows: readonl
 export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: number): Stmt[] {
   const live = and(eq(attendanceRecords.attendanceId, unit.unit_id), sql`${attendanceRecords.rev} >= 1`);
   return [
-    db
-      .update(attendanceSessions)
-      .set({
-        status: 'closed',
-        closedAt: unit.effective_end_at,
-        flushedAt: now,
-        statusChangedAt: now,
-        recordCount: sql`${unit.sealed_count}`,
-        closeReason: sql`COALESCE(${attendanceSessions.closeReason}, ${unit.close_reason})`,
-      })
-      .where(
-        and(
-          eq(attendanceSessions.id, unit.unit_id),
-          inArray(attendanceSessions.status, ['closing', 'flushing', 'flush_failed']),
-          sql`(SELECT COUNT(*) FROM ${attendanceRecords} WHERE ${live}) = ${unit.sealed_count}`,
-          sql`(SELECT COALESCE(SUM(${attendanceRecords.rev}), 0) FROM ${attendanceRecords} WHERE ${live}) = ${unit.sealed_rev_sum}`,
-        ),
-      ),
-    db
-      .update(courses)
-      .set({ statsRev: sql`${courses.statsRev} + 1` })
-      .where(
-        and(
-          eq(courses.id, courseId),
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(attendanceSessions)
-              .where(
-                and(
-                  eq(attendanceSessions.id, unit.unit_id),
-                  eq(attendanceSessions.status, 'closed'),
-                  eq(attendanceSessions.flushedAt, now),
-                ),
-              ),
+    withStatsBump(
+      db
+        .update(attendanceSessions)
+        .set({
+          status: 'closed',
+          closedAt: unit.effective_end_at,
+          flushedAt: now,
+          statusChangedAt: now,
+          recordCount: sql`${unit.sealed_count}`,
+          closeReason: sql`COALESCE(${attendanceSessions.closeReason}, ${unit.close_reason})`,
+        })
+        .where(
+          and(
+            eq(attendanceSessions.id, unit.unit_id),
+            inArray(attendanceSessions.status, ['closing', 'flushing', 'flush_failed']),
+            sql`(SELECT COUNT(*) FROM ${attendanceRecords} WHERE ${live}) = ${unit.sealed_count}`,
+            sql`(SELECT COALESCE(SUM(${attendanceRecords.rev}), 0) FROM ${attendanceRecords} WHERE ${live}) = ${unit.sealed_rev_sum}`,
           ),
-        ),
-      ),
+        )
+        .returning({ id: attendanceSessions.id }),
+      courseId,
+    ),
   ];
 }
 

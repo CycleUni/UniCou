@@ -20,6 +20,7 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
+import '../exam/exam_list.dart' show examHandedIn;
 import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import '../roster/member_status.dart' show MyStudentNoBanner;
@@ -117,23 +118,38 @@ class CourseShell extends ConsumerWidget {
     // which also tells a removed one. Staff hear every roster write and read the course only while it is still empty (the
     // "invite students" banner); no listener otherwise, so a busy roster costs the shell nothing.
     if (role == CourseRole.student || course.value?.studentCount == 0) {
-      listenCourseChanged(ref, courseId, 'roster', () => ref.invalidate(courseProvider(courseId)), active: () => ref.context.mounted);
+      listenCourseChanged(
+        ref,
+        courseId,
+        'roster',
+        () => ref.invalidate(courseProvider(courseId)),
+        active: () => ref.context.mounted,
+        ledger: ref.watch(hintLedgerProvider((courseId, 'course'))),
+      );
     }
     // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
     // the read-only banner shows. `course.deleted` is unchanged.
     ref.listen(courseArchivedLiveProvider, (_, e) {
-      if (e?.courseId == courseId) invalidateCourseArchive(ref, courseId);
+      if (e?.courseId == courseId) invalidateCourseArchive(ref.invalidate, courseId);
     });
     final archived = course.value?.isArchived ?? false;
-    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away.
+    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away. The hint above comes with it:
+    // the two share one read.
     if (course.value?.studentCount == 0) {
-      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) => ref.invalidate(courseProvider(courseId)));
+      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) {
+        spreadChanged(courseReadKey(courseId, 'roster', ref), () {
+          if (ref.context.mounted) ref.invalidate(courseProvider(courseId));
+        });
+      });
     }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     // Counts on Assignments (to hand in), Exams (running now) and Discussions (new posts by others).
     final badges = ref.watch(courseBadgesProvider(courseId));
-    final openExams = ref.watch(liveProvider(courseId).select((s) => s.activities.values.where((a) => a.isExam && a.isOpen).length));
+    final openExams = ref.watch(
+      liveProvider(courseId)
+          .select((s) => s.activities.values.where((a) => a.isExam && a.isOpen && !(role == CourseRole.student && examHandedIn(a))).length),
+    );
     // Renewal is refused on an archived course, so there is nothing to remind about there.
     final invitesExpiring = course.value?.isArchived ?? false ? null : badges?.invitesExpiring;
     int? countOf(String path) => switch (path) {
@@ -171,6 +187,7 @@ class CourseShell extends ConsumerWidget {
     if (selected < 0 && compact && hubBranchPaths.contains(courseTabs[current].path)) selected = visible.length - 1;
     final blocked = isStudent && courseTabs[current].staffOnly;
     return AdaptiveScaffold(
+      documentTitle: course.value?.title,
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       // D26: the title carries the viewer's role in this course (teacher / TA / student), so the frame says
       // which side of the course this is without opening a tab.

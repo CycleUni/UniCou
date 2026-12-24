@@ -5,8 +5,9 @@
  * the client keeps (stored here only as a hash). Their answers count in that activity's live results,
  * never in course statistics (they are not course members).
  */
-import { and, count, eq, isNull } from 'drizzle-orm';
-import { activities, createDb, guests, users, runBatch } from '../../db';
+import { and, count, eq, isNull, type SQL } from 'drizzle-orm';
+import { activities, createDb, guests, users } from '../../db';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { randomToken, sha256Hex } from '../../lib/crypto';
@@ -17,11 +18,13 @@ import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { hitLimit, outcomeGuard, throttled } from '../../middleware/rateLimit';
-import { getActivityFor, loadActivity } from '../activities/activities';
+import { activityRead, found, getActivityFor, type FullActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { assertOpenToGuests } from '../seb/access';
+import { settingsStmt } from '../seb/settings';
+import { writeTogether } from '../../lib/writeTogether';
 
 /** No 0/O, 1/I/L: read aloud and typed from a projector. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -33,7 +36,7 @@ function newCode(): string {
 }
 
 /** Single-question live kinds, answered alone, with no image items (guests cannot upload). */
-function eligible(a: Awaited<ReturnType<typeof loadActivity>>): boolean {
+function eligible(a: FullActivity): boolean {
   const r = a.row;
   return (
     (r.kind === 'question' || r.kind === 'quick') &&
@@ -42,8 +45,12 @@ function eligible(a: Awaited<ReturnType<typeof loadActivity>>): boolean {
   );
 }
 
-export async function setPublic(env: Env, id: string, enabled: boolean): Promise<{ public_enabled: boolean; public_code: string | null }> {
-  const a = await loadActivity(env, id);
+export async function setPublic(
+  env: Env,
+  a: FullActivity,
+  enabled: boolean,
+): Promise<{ public_enabled: boolean; public_code: string | null }> {
+  const { id } = a.row;
   if (!enabled) {
     await createDb(env.UNICOU_DB)
       .update(activities)
@@ -74,6 +81,8 @@ export async function setPublic(env: Env, id: string, enabled: boolean): Promise
 export interface Guest {
   id: string;
   activityId: string;
+  /** The activity's course. */
+  courseId: string;
   displayName: string;
   /** Placeholder marker (0012): 'guest' when no nickname was typed; null = the guest's own nickname. */
   displayNameKind: string | null;
@@ -84,29 +93,44 @@ export interface Guest {
 export const guestDisplayName = (g: Guest, locale: UiLocale = g.locale): string =>
   renderDisplayName(g.displayName, g.displayNameKind, locale);
 
-async function guestByToken(env: Env, token: string): Promise<Guest | null> {
+const guestCols = {
+  id: guests.id,
+  activity_id: guests.activityId,
+  display_name: users.displayName,
+  display_name_kind: users.displayNameKind,
+  locale: users.locale,
+  course_id: activities.courseId,
+  public_enabled: activities.publicEnabled,
+};
+
+/** The one guest [which] names, with their activity (its columns null once it is deleted). */
+async function guestWhere(
+  env: Env,
+  which: SQL | undefined,
+): Promise<{ guest: Omit<Guest, 'courseId'>; courseId: string | null; open: boolean } | null> {
   const [row] = await createDb(env.UNICOU_DB)
-    .select({
-      id: guests.id,
-      activity_id: guests.activityId,
-      display_name: users.displayName,
-      display_name_kind: users.displayNameKind,
-      locale: users.locale,
-    })
+    .select(guestCols)
     .from(guests)
     .innerJoin(users, eq(users.id, guests.id))
-    .where(eq(guests.tokenHash, await sha256Hex(token)))
+    .leftJoin(activities, and(eq(activities.id, guests.activityId), isNull(activities.deletedAt)))
+    .where(which)
     .limit(1);
   return !row
     ? null
     : {
-        id: row.id,
-        activityId: row.activity_id,
-        displayName: row.display_name,
-        displayNameKind: row.display_name_kind,
-        locale: uiLocale(row.locale),
+        guest: {
+          id: row.id,
+          activityId: row.activity_id,
+          displayName: row.display_name,
+          displayNameKind: row.display_name_kind,
+          locale: uiLocale(row.locale),
+        },
+        courseId: row.course_id,
+        open: row.public_enabled === true,
       };
 }
+
+const guestByToken = async (env: Env, token: string) => guestWhere(env, eq(guests.tokenHash, await sha256Hex(token)));
 
 async function publicActivityByCode(env: Env, code: string): Promise<string> {
   const [row] = await createDb(env.UNICOU_DB)
@@ -141,8 +165,12 @@ export async function joinPublic(
   }
   if (input.guest_token !== undefined) {
     const g = await guestByToken(env, input.guest_token);
-    if (g !== null && g.activityId === activityId)
-      return { activity_id: activityId, guest_token: input.guest_token, display_name: guestDisplayName(g, locale) };
+    if (g !== null && g.guest.activityId === activityId)
+      return {
+        activity_id: activityId,
+        guest_token: input.guest_token,
+        display_name: renderDisplayName(g.guest.displayName, g.guest.displayNameKind, locale),
+      };
   }
   // Caps on new guests only (a guest token that is still good returned above): a rate per minute and a total.
   await hitLimit(env, 'public-guests-minute', POLICY.PUBLIC_GUESTS_PER_MINUTE, activityId);
@@ -157,7 +185,7 @@ export async function joinPublic(
   const t = now();
   const tokenHash = await sha256Hex(token);
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  await writeTogether(db, [
     db.insert(users).values({
       id,
       email: `guest-${id}@guest.invalid`,
@@ -181,55 +209,35 @@ export async function joinPublic(
 /** The guest behind a request for activity [activityId]; the activity must still be public. */
 export async function requireGuest(env: Env, activityId: string, token: string | undefined): Promise<Guest> {
   const g = token === undefined || token === '' ? null : await guestByToken(env, token);
-  if (g === null || g.activityId !== activityId) throw new AppError('public.errGuestInvalid');
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ public_enabled: activities.publicEnabled })
-    .from(activities)
-    .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))
-    .limit(1);
-  if (row?.public_enabled !== true) throw new AppError('public.errCodeInvalid');
-  return g;
+  if (g === null || g.guest.activityId !== activityId) throw new AppError('public.errGuestInvalid');
+  if (!g.open || g.courseId === null) throw new AppError('public.errCodeInvalid');
+  return { ...g.guest, courseId: g.courseId };
 }
 
-/** The guest [guestId] of [activityId] (ticketed WebSocket upgrade), with its course; the activity must still be public. */
-export async function requireGuestById(env: Env, activityId: string, guestId: string): Promise<Guest & { courseId: string }> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({
-      id: guests.id,
-      activity_id: guests.activityId,
-      display_name: users.displayName,
-      display_name_kind: users.displayNameKind,
-      locale: users.locale,
-      course_id: activities.courseId,
-      public_enabled: activities.publicEnabled,
-    })
-    .from(guests)
-    .innerJoin(users, eq(users.id, guests.id))
-    .innerJoin(activities, and(eq(activities.id, guests.activityId), isNull(activities.deletedAt)))
-    .where(and(eq(guests.id, guestId), eq(guests.activityId, activityId)))
-    .limit(1);
-  if (!row) throw new AppError('public.errGuestInvalid');
-  if (!row.public_enabled) throw new AppError('public.errCodeInvalid');
-  return {
-    id: row.id,
-    activityId: row.activity_id,
-    displayName: row.display_name,
-    displayNameKind: row.display_name_kind,
-    locale: uiLocale(row.locale),
-    courseId: row.course_id,
-  };
+/** The guest [guestId] of [activityId] (ticketed WebSocket upgrade); the activity must still be public. */
+export async function requireGuestById(env: Env, activityId: string, guestId: string): Promise<Guest> {
+  const g = await guestWhere(env, and(eq(guests.id, guestId), eq(guests.activityId, activityId)));
+  if (g === null || g.courseId === null) throw new AppError('public.errGuestInvalid');
+  if (!g.open) throw new AppError('public.errCodeInvalid');
+  return { ...g.guest, courseId: g.courseId };
 }
 
 /** GET /public/activities/{aid}: the question (key only once revealed), the guest's answer, and results once revealed. */
 export async function publicView(env: Env, activityId: string, guest: Guest) {
-  await assertOpenToGuests(env, activityId);
+  const db = createDb(env.UNICOU_DB);
+  const now_ = await runRead(
+    db,
+    readTogether({ seb: read([settingsStmt(db, activityId)], ([rows]) => rows[0]), activity: activityRead(db, activityId) }),
+  );
+  assertOpenToGuests(now_.seb);
+  const a = found(now_.activity);
   // Closed ones stay visible to the guest (their answer and, when revealed, the results).
-  const activity = await getActivityFor(env, activityId, { staff: false, studentHistory: true, userId: guest.id });
-  const mine = await myResponse(env, activityId, guest.id);
+  const activity = await getActivityFor(env, activityId, { staff: false, studentHistory: true, userId: guest.id, locale: guest.locale }, a);
+  const mine = await myResponse(env, activityId, guest.id, a);
   let stats: unknown = null;
   if ((activity as { revealed?: boolean }).revealed === true) {
     try {
-      stats = await activityStats(env, activityId, { staff: false, userId: guest.id });
+      stats = await activityStats(env, activityId, { staff: false, userId: guest.id }, a);
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
     }
@@ -248,4 +256,4 @@ export const submitPublicAnswer = (
   guest: Guest,
   input: { item_id: string; answer: { options: string[] } | { text: string } },
   idemKey: string,
-) => submitAnswer(env, activityId, guestActor(guest), input, idemKey);
+) => submitAnswer(env, activityId, guestActor(guest), input, idemKey, guest.courseId);

@@ -139,10 +139,10 @@ export interface CleanupReport {
 }
 
 /**
- * Delete at most CRON_BATCH_LIMIT rows of [table] matching [where]; the rest wait for the next hourly run.
+ * Delete at most [limit] rows of [table] matching [where]; the rest wait for the next round.
  * Returns the count and whether the limit was hit.
  */
-async function purgeBefore(db: Database, table: PgTable, where: SQL | undefined): Promise<{ n: number; more: boolean }> {
+async function purgeBefore(db: Database, table: PgTable, where: SQL | undefined, limit: number): Promise<{ n: number; more: boolean }> {
   const res = await db.delete(table).where(
     inArray(
       sql`ctid`,
@@ -150,11 +150,11 @@ async function purgeBefore(db: Database, table: PgTable, where: SQL | undefined)
         .select({ r: sql`ctid` })
         .from(table)
         .where(where)
-        .limit(POLICY.CRON_BATCH_LIMIT),
+        .limit(limit),
     ),
   );
   const n = writtenRows(res);
-  return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
+  return { n, more: n >= limit };
 }
 
 /**
@@ -260,15 +260,17 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
 }
 
 /**
- * The daily run: `cleanup` rounds until no step reports a backlog, a step fails (it would fail again), or the budget runs out.
- * Returns the last round's report and how many rounds ran.
+ * The daily run: a full `cleanup` round, then rounds of only the steps that reported a backlog, until none does, a step fails (it
+ * would fail again), or the budget runs out. (A round is about 50 statements, so one long table must not repeat the other steps.)
+ * Returns the last round's report (0 for a step that round left out) and how many rounds ran.
  */
 export async function cleanupUntilDone(env: Env): Promise<CleanupReport & { rounds: number }> {
   const started = Date.now();
   let rounds = 0;
   let report: CleanupReport;
+  let unfinished: ReadonlySet<string> | undefined;
   do {
-    report = await cleanup(env);
+    ({ report, unfinished } = await cleanupRound(env, unfinished));
     rounds++;
   } while (
     report.backlog &&
@@ -279,25 +281,32 @@ export async function cleanupUntilDone(env: Env): Promise<CleanupReport & { roun
   return { ...report, rounds };
 }
 
+/** One full round: every step once. */
 export async function cleanup(env: Env): Promise<CleanupReport> {
+  return (await cleanupRound(env)).report;
+}
+
+/** Every step once, or only the steps named in [only]; `unfinished` names the steps that left rows behind. */
+async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ report: CleanupReport; unfinished: ReadonlySet<string> }> {
   const db = createDb(env.UNICOU_DB);
   const failedSteps: string[] = [];
-  let backlog = false;
-  /** Run one step; a throw is logged and reported, counts as backlog, and yields [fallback] so later steps still run. */
+  const unfinished = new Set<string>();
+  /** Run one step (skipped when not in [only]); a throw is logged and reported, counts as backlog, and yields [fallback] so later steps still run. */
   const safe = async <T>(name: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+    if (only && !only.has(name)) return fallback;
     try {
       return await fn();
     } catch (e) {
       failedSteps.push(name);
-      backlog = true;
+      unfinished.add(name);
       log('error', { msg: 'cleanup.step_failed', step: name, err: e instanceof Error ? e.message : String(e) });
       captureError(e, { route: `cron:cleanup:${name}` });
       return fallback;
     }
   };
-  const purge = async (name: string, table: PgTable, where: SQL | undefined): Promise<number> => {
-    const r = await safe(name, () => purgeBefore(db, table, where), { n: 0, more: false });
-    if (r.more) backlog = true;
+  const purge = async (name: string, table: PgTable, where: SQL | undefined, limit: number = POLICY.CRON_BATCH_LIMIT): Promise<number> => {
+    const r = await safe(name, () => purgeBefore(db, table, where, limit), { n: 0, more: false });
+    if (r.more) unfinished.add(name);
     return r.n;
   };
 
@@ -313,19 +322,19 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
         .limit(POLICY.CRON_BATCH_LIMIT + 1);
       const keys = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.key);
       if (keys.length > 0) await db.delete(queueDedupe).where(inList(queueDedupe.key, keys));
-      if (results.length > POLICY.CRON_BATCH_LIMIT) backlog = true;
+      if (results.length > POLICY.CRON_BATCH_LIMIT) unfinished.add('queueDedupe');
       return keys.length;
     },
     0,
   );
   const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0, more: false });
-  if (files.more) backlog = true;
+  if (files.more) unfinished.add('files');
   await safe('slides', () => purgeSlides(env), 0);
   const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, schedules: 0, backlog: false });
-  if (coords.backlog) backlog = true;
+  if (coords.backlog) unfinished.add('coords');
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
-  const refresh = await purge('refreshTokens', refreshTokens, lt(refreshTokens.expiresAt, t));
+  const refresh = await purge('refreshTokens', refreshTokens, lt(refreshTokens.expiresAt, t), POLICY.CLEANUP_TOKEN_BATCH);
   // iOS never expires an unused push token and Android only after 270 days; the app re-registers weekly while used.
   const staleDevices = await purge('deviceTokens', deviceTokens, lt(deviceTokens.updatedAt, t - PUSH_TOKEN_STALE));
   const ott = await purge('oneTimeTokens', oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
@@ -348,7 +357,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     ),
   );
   const numbers = await safe('studentNos', () => purgeStudentNumbers(db, t), { n: 0, more: false });
-  if (numbers.more) backlog = true;
+  if (numbers.more) unfinished.add('studentNos');
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   const rosterSyncs = await purge('rosterSyncs', schoolRosterSyncs, lt(schoolRosterSyncs.createdAt, t - POLICY.ROSTER_SYNC_RETENTION));
   const reports = await purge(
@@ -358,16 +367,16 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   );
   // Before the purge, so a course that just started teaching again keeps its invitations.
   const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
-  if (renewals.backlog) backlog = true;
+  if (renewals.backlog) unfinished.add('inviteRenewal');
   const invites = await safe('invitations', () => purgeExpiredInvitations(env), { deleted: 0, kept: 0, backlog: false });
-  if (invites.backlog) backlog = true;
+  if (invites.backlog) unfinished.add('invitations');
   const audit = await purge('auditEvents', auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * DAY));
   // Passkey ceremonies live WEBAUTHN_CHALLENGE_TTL; a second-factor mark is bound to a refresh family, so none outlives REFRESH_TTL.
   const challenges = await purge('webauthnChallenges', webauthnChallenges, lt(webauthnChallenges.expiresAt, t));
   const factors = await purge('sessionSecondFactors', sessionSecondFactors, lt(sessionSecondFactors.verifiedAt, t - POLICY.REFRESH_TTL));
   const exportsExpired = await safe('exportsExpire', () => expireExports(env), 0);
   const stuck = await safe('exportsStuck', () => failStuckExports(db, now()), { n: 0, more: false });
-  if (stuck.more) backlog = true;
+  if (stuck.more) unfinished.add('exportsStuck');
   // Failed / expired: `expires_at` for an expired export, else when it failed (`finished_at`), else when it was requested.
   const exportRows = await purge(
     'exportJobs',
@@ -378,29 +387,29 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     ),
   );
   const guestRes = await safe('guests', () => purgeGuests(db, t), { n: 0, more: false });
-  if (guestRes.more) backlog = true;
+  if (guestRes.more) unfinished.add('guests');
   // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
   const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
-  if (deletedGuests.more) backlog = true;
+  if (deletedGuests.more) unfinished.add('deletedGuests');
   const courseAlerts =
     (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
     (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
   // Submitted homework files past their retention: objects deleted, rows kept as `expired` (SDD §12.6).
   const hwExpired = await safe('hwFilesExpire', () => expireSubmissionFiles(env), { assignments: 0, files: 0, backlog: false });
-  if (hwExpired.backlog) backlog = true;
+  if (hwExpired.backlog) unfinished.add('hwFilesExpire');
   const hwNotice = await safe('hwFilesNotice', () => noticeExpiringFiles(env), { assignments: 0, pushed: 0 });
   const images = await safe('answerImagesExpire', () => expireAnswerImages(env), { files: 0, backlog: false });
-  if (images.backlog) backlog = true;
+  if (images.backlog) unfinished.add('answerImagesExpire');
   const imagesNotice = await safe('answerImagesNotice', () => noticeExpiringImages(env), { activities: 0, pushed: 0 });
   // The deleted courses go whole (rows, files, objects); what they leave for the steps above is nothing.
   const purged = await safe('purgeCourses', () => purgeDeletedCourses(env), { courses: 0, objects: 0, backlog: false });
-  if (purged.backlog) backlog = true;
+  if (purged.backlog) unfinished.add('purgeCourses');
   const resealed = await safe('reseal', () => resealSecrets(env), 0);
-  return {
+  const report: CleanupReport = {
     queueDedupe: queueDedupeN,
     exportsExpired,
     filesDeleted: files.pending + files.orphaned,
@@ -440,6 +449,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     courseObjectsDeleted: purged.objects,
     secretsResealed: resealed,
     failedSteps,
-    backlog,
+    backlog: unfinished.size > 0,
   };
+  return { report, unfinished };
 }

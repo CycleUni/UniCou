@@ -7,7 +7,7 @@
  */
 import { notifyCourseChanged } from '../live/liveClient';
 import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import { attendanceSchedules, attendanceSessions, createDb, runBatch, writtenRows } from '../../db';
+import { attendanceSchedules, attendanceSessions, createDb, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -16,6 +16,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { jsonCol, jsonRows } from '../../lib/sql';
+import { auditWhen, oneWrite, wrote } from '../courses/oneWrite';
 
 export interface ScheduleInput {
   mode: 'quick' | 'gps';
@@ -159,18 +160,9 @@ const invalid = (field: string, key: string, extra: Record<string, unknown> = {}
   new AppError('common.errValidation', { extra: { fields: { [field]: key }, ...extra } });
 
 // ── CRUD ────────────────────────────────────────────────
-export async function scheduleCourseId(env: Env, sid: string): Promise<string | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ course_id: attendanceSchedules.courseId })
-    .from(attendanceSchedules)
-    .where(and(eq(attendanceSchedules.id, sid), isNull(attendanceSchedules.deletedAt)))
-    .limit(1);
-  return r?.course_id ?? null;
-}
-
-async function countsFor(env: Env, courseId: string): Promise<Map<string, ScheduleCounts>> {
+const countsStmt = (db: Database, courseId: string, sid?: string) => {
   const s = attendanceSessions;
-  const results = await createDb(env.UNICOU_DB)
+  return db
     .select({
       schedule_id: s.scheduleId,
       scheduled: sql<number>`SUM(CASE WHEN ${s.status} = 'scheduled' THEN 1 ELSE 0 END)`,
@@ -179,21 +171,22 @@ async function countsFor(env: Env, courseId: string): Promise<Map<string, Schedu
       next_open_at: sql<number | null>`MIN(CASE WHEN ${s.status} = 'scheduled' THEN ${s.scheduledOpenAt} END)`,
     })
     .from(s)
-    .where(and(eq(s.courseId, courseId), isNotNull(s.scheduleId)))
+    .where(and(eq(s.courseId, courseId), sid === undefined ? isNotNull(s.scheduleId) : eq(s.scheduleId, sid)))
     .groupBy(s.scheduleId);
-  return new Map(results.map((r) => [r.schedule_id as string, r]));
-}
+};
 
 export async function listSchedules(env: Env, courseId: string) {
   const t = attendanceSchedules;
-  const [rows, counts] = await Promise.all([
-    createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const [rows, countRows] = await runBatch(db, [
+    db
       .select()
       .from(t)
       .where(and(eq(t.courseId, courseId), isNull(t.deletedAt)))
       .orderBy(desc(t.createdAt), desc(t.id)),
-    countsFor(env, courseId),
+    countsStmt(db, courseId),
   ]);
+  const counts = new Map(countRows.map((r) => [r.schedule_id, r]));
   return { results: rows.map((r) => toScheduleJson(toScheduleRow(r), counts.get(r.id) ?? NO_COUNTS)) };
 }
 
@@ -213,29 +206,32 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
   const sessions = times.map((x) => ({ id: uuidv7(), title: `${x.date} ${input.time_of_day}`, at: x.at }));
   const db = createDb(env.UNICOU_DB);
   const ss = attendanceSessions;
-  await runBatch(db, [
-    db.insert(attendanceSchedules).values({
-      id,
-      courseId,
-      mode: input.mode,
-      startDate: input.start_date,
-      endDate: input.end_date,
-      weekdays: mask,
-      timeOfDay: input.time_of_day,
-      timezone: input.timezone,
-      onTimeMin: input.on_time_min,
-      lateMin: input.late_min,
-      recordLate: input.record_late,
-      codeRequired: input.code_required,
-      radiusM: radius,
-      centerLat: center?.lat ?? null,
-      centerLng: center?.lng ?? null,
-      centerAccuracyM: center?.accuracy_m ?? null,
-      showOnHome: input.show_on_home,
-      autoOpen: input.auto_open,
-      createdBy: actorId,
-      createdAt: capped('attendance_schedules', t, courseId),
-    }),
+  // Every column, so the row is known without reading it back.
+  const values: typeof attendanceSchedules.$inferSelect = {
+    id,
+    courseId,
+    mode: input.mode,
+    startDate: input.start_date,
+    endDate: input.end_date,
+    weekdays: mask,
+    timeOfDay: input.time_of_day,
+    timezone: input.timezone,
+    onTimeMin: input.on_time_min,
+    lateMin: input.late_min,
+    recordLate: input.record_late,
+    codeRequired: input.code_required,
+    radiusM: radius,
+    centerLat: center?.lat ?? null,
+    centerLng: center?.lng ?? null,
+    centerAccuracyM: center?.accuracy_m ?? null,
+    showOnHome: input.show_on_home,
+    autoOpen: input.auto_open,
+    createdBy: actorId,
+    createdAt: t,
+    deletedAt: null,
+  };
+  await oneWrite(db, [
+    db.insert(attendanceSchedules).values({ ...values, createdAt: capped('attendance_schedules', t, courseId) }),
     // Records are not created here: openAttendance() fills the class-wide `absent` rows from the roster at open time.
     // INSERT … SELECT FROM json_each: as a multi-row VALUES insert, up to ATT_SCHEDULE_MAX_SESSIONS rows would exceed
     // D1's 100-parameter cap. insert().select(sql) lists every column in table order, so the SELECT supplies each one
@@ -258,48 +254,63 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
     }),
   ]);
   await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both' });
-  const [created] = await db.select().from(attendanceSchedules).where(eq(attendanceSchedules.id, id)).limit(1);
-  if (!created) throw new AppError('common.errInternal');
-  const row = toScheduleRow(created);
   return {
-    ...toScheduleJson(row, { scheduled: sessions.length, started: 0, cancelled: 0, next_open_at: sessions[0]?.at ?? null }),
+    ...toScheduleJson(toScheduleRow(values), {
+      scheduled: sessions.length,
+      started: 0,
+      cancelled: 0,
+      next_open_at: sessions[0]?.at ?? null,
+    }),
     created_sessions: sessions.map((s) => ({ id: s.id, title: s.title, scheduled_open_at: s.at })),
   };
 }
 
 /** PATCH /attendance-schedules/{sid} {auto_open}: turns automatic opening on or off for the sheets not yet opened. */
-export async function updateSchedule(env: Env, sid: string, actorId: string, input: { auto_open: boolean }, meta: RequestMeta) {
-  const courseId = await scheduleCourseId(env, sid);
-  if (courseId === null) throw new AppError('common.errNotFound');
+export async function updateSchedule(
+  env: Env,
+  courseId: string,
+  sid: string,
+  actorId: string,
+  input: { auto_open: boolean },
+  meta: RequestMeta,
+) {
   const db = createDb(env.UNICOU_DB);
   const t = attendanceSchedules;
-  const res = await db
-    .update(t)
-    .set({ autoOpen: input.auto_open })
-    .where(and(eq(t.id, sid), isNull(t.deletedAt), ne(t.autoOpen, input.auto_open)));
-  if (writtenRows(res) === 1)
-    await auditInsert(db, {
-      actorId,
-      courseId,
-      action: 'attendance.schedule.update',
-      targetType: 'attendance_schedule',
-      targetId: sid,
-      details: { auto_open: input.auto_open },
-      ...meta,
-    });
+  await oneWrite(db, [
+    db
+      .update(t)
+      .set({ autoOpen: input.auto_open })
+      .where(and(eq(t.id, sid), isNull(t.deletedAt), ne(t.autoOpen, input.auto_open))),
+    auditWhen(
+      {
+        actorId,
+        courseId,
+        action: 'attendance.schedule.update',
+        targetType: 'attendance_schedule',
+        targetId: sid,
+        details: { auto_open: input.auto_open },
+        ...meta,
+      },
+      wrote(0),
+    ),
+  ]);
   await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'staff' });
-  const [row] = await db.select().from(t).where(eq(t.id, sid)).limit(1);
+  const [[row], [counts]] = await runBatch(db, [db.select().from(t).where(eq(t.id, sid)).limit(1), countsStmt(db, courseId, sid)]);
   if (!row || row.deletedAt !== null) throw new AppError('common.errNotFound');
-  return toScheduleJson(toScheduleRow(row), (await countsFor(env, courseId)).get(sid) ?? NO_COUNTS);
+  return toScheduleJson(toScheduleRow(row), counts ?? NO_COUNTS);
 }
 
 /** Soft-deletes the schedule and cancels its not-yet-started sheets (conditional on `scheduled`, so a sheet the cron opens concurrently stays open). */
-export async function deleteSchedule(env: Env, sid: string, actorId: string, meta: RequestMeta): Promise<{ cancelled: number }> {
-  const courseId = await scheduleCourseId(env, sid);
-  if (courseId === null) throw new AppError('common.errNotFound');
+export async function deleteSchedule(
+  env: Env,
+  courseId: string,
+  sid: string,
+  actorId: string,
+  meta: RequestMeta,
+): Promise<{ cancelled: number }> {
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const [cancel] = await runBatch(db, [
+  const [cancelled = 0] = await oneWrite(db, [
     db
       .update(attendanceSessions)
       .set({ status: 'cancelled', statusChangedAt: t, deletedAt: t })
@@ -311,5 +322,5 @@ export async function deleteSchedule(env: Env, sid: string, actorId: string, met
     auditInsert(db, { actorId, courseId, action: 'attendance.schedule.delete', targetType: 'attendance_schedule', targetId: sid, ...meta }),
   ]);
   await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both' });
-  return { cancelled: writtenRows(cancel) };
+  return { cancelled };
 }

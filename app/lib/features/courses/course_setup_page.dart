@@ -17,12 +17,20 @@ import 'meetings_editor.dart';
 /// Right after a course is created: the two things a new course needs before class, as numbered steps —
 /// when it meets (a range of class periods; the period table itself is optional) and how students join (the
 /// join code). Everything here also lives in the settings tab; "skip" is always allowed.
-class CourseSetupPage extends ConsumerWidget {
+class CourseSetupPage extends ConsumerStatefulWidget {
   const CourseSetupPage({super.key, required this.courseId});
   final String courseId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CourseSetupPage> createState() => _CourseSetupPageState();
+}
+
+class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
+  final _times = GlobalKey<MeetingTimesCardState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final courseId = widget.courseId;
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final course = ref.watch(courseProvider(courseId));
@@ -30,6 +38,11 @@ class CourseSetupPage extends ConsumerWidget {
       // Students may have joined while this page was open: the course page must not say that there are none.
       ref.invalidate(courseProvider(courseId));
       context.go(Routes.course(courseId));
+    }
+
+    // Class times added here but not saved yet go in now; a problem with them keeps the page open.
+    Future<void> finish() async {
+      if ((await _times.currentState?.saveEdits() ?? true) && context.mounted) done();
     }
 
     return UPage(
@@ -56,7 +69,7 @@ class CourseSetupPage extends ConsumerWidget {
                     Text(l10n.courseSetupIntro, style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 20),
                     _Step(number: 1, title: l10n.courseSetupStepTimes, hint: l10n.courseSetupStepTimesHint),
-                    MeetingTimesCard(course: c),
+                    MeetingTimesCard(key: _times, course: c),
                     const SizedBox(height: 8),
                     UExpander(
                       key: const ValueKey('setup-periods'),
@@ -69,7 +82,7 @@ class CourseSetupPage extends ConsumerWidget {
                     const SizedBox(height: 28),
                     UButton(
                       key: const ValueKey('setup-done'),
-                      onPressed: done,
+                      onPressed: finish,
                       icon: AppIcons.check,
                       label: Text(l10n.courseSetupDone),
                       expand: true,

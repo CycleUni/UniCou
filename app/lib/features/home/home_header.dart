@@ -60,13 +60,16 @@ class HomeHeader extends ConsumerWidget {
 
               // Logo, gaps, the dot, the bell, the scan button and the account button are fixed; the date keeps its
               // measured width and the greeting gets what is left, capped at 180 (left out when
-              // that is next to nothing). A long name therefore truncates in the greeting alone — it
+              // that is next to nothing). A long name therefore drops out of the greeting alone — it
               // never squeezes the date or pushes the buttons, which the Spacer pins right.
               final fixed = 22 + 8 + textWidth('·', dateStyle) + 8 + 12 + 2 + (scan ? 3 : 2) * context.ui.minTarget;
               final dateWidth = textWidth(dateText, dateStyle);
               final dateShown = dateWidth.clamp(0.0, (constraints.maxWidth - fixed).clamp(0.0, double.infinity));
               final room = constraints.maxWidth - fixed - dateShown - 12;
               final greetingMax = room < 40 ? 0.0 : room.clamp(0.0, 180.0);
+              // Half a name reads worse than none: where the name does not fit, the greeting stands alone.
+              final full = homeGreetingLine(l10n, now, name);
+              final greeting = textWidth(full, greetingStyle) <= greetingMax ? full : homeGreetingLine(l10n, now, '');
               return Row(
                 children: [
                   // The logo stands in for the app name; the page itself is announced by the header's label.
@@ -84,7 +87,7 @@ class HomeHeader extends ConsumerWidget {
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: greetingMax),
                       child: Text(
-                        homeGreetingLine(l10n, now, name),
+                        greeting,
                         key: const ValueKey('home-greeting'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

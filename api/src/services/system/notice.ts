@@ -3,13 +3,14 @@
  * the status page). Kept in platform_settings; the audit log is its history. Plain text, never push.
  */
 import { and, asc, eq, gt, isNotNull, isNull, notLike } from 'drizzle-orm';
-import { createDb, platformSettings, runBatch, users } from '../../db';
+import { createDb, platformSettings, users } from '../../db';
 import { notifyMany } from '../notify/inbox';
 import type { Env } from '../../env';
 import { bumpVersion, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import type { PutSiteNoticeBody } from '../../schemas/admin';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 
@@ -51,7 +52,7 @@ export async function publishNotice(env: Env, actorId: string, input: PutSiteNot
   const notice: SiteNotice = { id: uuidv7(), ...input, published_at: t };
   const db = createDb(env.UNICOU_DB);
   const values = { valueJson: JSON.stringify(notice), updatedAt: t, updatedBy: actorId };
-  await runBatch(db, [
+  await writeTogether(db, [
     db
       .insert(platformSettings)
       .values({ key: KEY, ...values })
@@ -109,7 +110,7 @@ export async function withdrawNotice(env: Env, actorId: string, meta: RequestMet
   const current = await storedNotice(env);
   if (current === null) return;
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  await writeTogether(db, [
     db.delete(platformSettings).where(eq(platformSettings.key, KEY)),
     auditInsert(db, { actorId, action: 'site_notice.withdraw', targetType: 'site_notice', targetId: current.id, ...meta }),
   ]);

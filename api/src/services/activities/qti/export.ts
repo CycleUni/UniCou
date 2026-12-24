@@ -5,16 +5,17 @@
  */
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from 'fflate';
-import { activities, activityItems, createDb, files, itemOptions, users } from '../../../db';
+import { activities, activityItems, createDb, files, itemOptions, runBatch } from '../../../db';
 import { itemType } from '../../../db/itemType';
 import { textKeyAnswers } from '../../../durable-objects/live/policies/exam';
 import { isNewItemType } from '../../../durable-objects/live/policies/questionTypes';
 import type { Env } from '../../../env';
 import { AppError } from '../../../lib/errors';
-import { localized, uiLocale, type UiLocale } from '../../../lib/localeText';
+import { localized, type UiLocale } from '../../../lib/localeText';
 import { POLICY } from '../../../lib/policy';
 import { inList } from '../../../lib/sql';
 import { escapeXml } from '../../../lib/xml';
+import { localeOf } from '../../accounts/users';
 import { audit, type RequestMeta } from '../../admin/audit';
 
 export interface ExportedItem {
@@ -131,44 +132,45 @@ export async function exportQti(
   meta: RequestMeta,
 ): Promise<{ body: ReadableStream<Uint8Array>; skipped: number; count: number }> {
   const db = createDb(env.UNICOU_DB);
-  const [actor] = await db.select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
-  const locale = uiLocale(actor?.locale);
+  const locale = await localeOf(env, actorId);
   const inBank = and(
     eq(activities.courseId, courseId),
     isNull(activities.deletedAt),
     ne(activities.kind, 'peer'),
     ...(folderId === undefined ? [] : [eq(activities.folderId, folderId)]),
   );
-  const rows = await db
-    .select({
-      id: activityItems.id,
-      kind: activities.kind,
-      type: itemType,
-      prompt: activityItems.prompt,
-      require_image: activityItems.requireImage,
-      allow_other: activityItems.allowOther,
-      media_file_id: activityItems.mediaFileId,
-      correct_text: activityItems.correctText,
-    })
-    .from(activityItems)
-    .innerJoin(activities, eq(activities.id, activityItems.activityId))
-    .where(inBank)
-    .orderBy(asc(activities.createdAt), asc(activities.id), asc(activityItems.sort))
-    .limit(POLICY.QTI_EXPORT_ITEMS_MAX + 1);
+  const [rows, options] = await runBatch(db, [
+    db
+      .select({
+        id: activityItems.id,
+        kind: activities.kind,
+        type: itemType,
+        prompt: activityItems.prompt,
+        require_image: activityItems.requireImage,
+        allow_other: activityItems.allowOther,
+        media_file_id: activityItems.mediaFileId,
+        correct_text: activityItems.correctText,
+      })
+      .from(activityItems)
+      .innerJoin(activities, eq(activities.id, activityItems.activityId))
+      .where(inBank)
+      .orderBy(asc(activities.createdAt), asc(activities.id), asc(activityItems.sort))
+      .limit(POLICY.QTI_EXPORT_ITEMS_MAX + 1),
+    db
+      .select({
+        item_id: itemOptions.itemId,
+        label: itemOptions.label,
+        is_correct: itemOptions.isCorrect,
+        media_file_id: itemOptions.mediaFileId,
+      })
+      .from(itemOptions)
+      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+      .innerJoin(activities, eq(activities.id, activityItems.activityId))
+      .where(inBank)
+      .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
+  ]);
   if (rows.length > POLICY.QTI_EXPORT_ITEMS_MAX)
     throw new AppError('qimport.errExportTooLarge', { extra: { max: POLICY.QTI_EXPORT_ITEMS_MAX } });
-  const options = await db
-    .select({
-      item_id: itemOptions.itemId,
-      label: itemOptions.label,
-      is_correct: itemOptions.isCorrect,
-      media_file_id: itemOptions.mediaFileId,
-    })
-    .from(itemOptions)
-    .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
-    .innerJoin(activities, eq(activities.id, activityItems.activityId))
-    .where(inBank)
-    .orderBy(asc(itemOptions.sort), asc(itemOptions.id));
   const byItem = new Map<string, typeof options>();
   for (const o of options) byItem.set(o.item_id, [...(byItem.get(o.item_id) ?? []), o]);
 

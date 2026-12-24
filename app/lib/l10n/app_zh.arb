@@ -845,6 +845,7 @@
   "liveGoCheckIn": "前往簽到",
   "liveNoneOpen": "目前沒有作答中的題目",
   "liveEnded": "作答已結束",
+  "liveEndedUnanswered": "作答已結束，未送出答案",
   "liveAnonymousNotice": "匿名作答：教師看不到你的姓名",
   "liveTextHint": "輸入回答",
   "liveCorrect": "答對",
@@ -1027,6 +1028,14 @@
   "hwReuploadHint": "重新繳交後，將以本次的全部檔案取代前一次繳交的內容。",
   "hwPastDue": "已超過繳交期限，無法再上傳",
   "hwSubmitDone": "已繳交作業",
+  "hwFilesNotAdded": "尚有 {count} 個檔案未加入，請確認後再新增",
+  "@hwFilesNotAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hwAddFile": "新增附件",
   "hwSubmit": "繳交作業",
   "hwResubmit": "重新繳交",
@@ -1438,6 +1447,8 @@
   "attSchedules": "排程點名",
   "attSchedulesEmpty": "尚無排程點名",
   "attSchedulesHint": "依每週固定時間建立點名單。",
+  "attScheduleUpcoming": "尚未開放的點名單",
+  "attUpcomingMore": "顯示更多",
   "attScheduleAutoOpen": "依排程自動開放",
   "attScheduleNew": "新增排程",
   "attScheduleCreate": "建立排程",
@@ -3772,6 +3783,7 @@
   "msgClosedBody": "教師開啟私訊後才能傳送訊息",
   "msgEmptyStudent": "可在此向教師提問，訊息僅教師與助教可查看",
   "msgEmptyStaff": "尚無學生傳訊息",
+  "msgEmptyWithStudent": "尚無訊息",
   "msgAwaiting": "待回覆",
   "msgHint": "輸入訊息…",
   "err_discuss_errClosed": "這個主題已關閉留言",
@@ -4544,6 +4556,9 @@
     }
   },
   "examStopTitle": "結束考試",
+  "examStopConfirm": "結束後所有學生立即停止作答，畫面上的答案會自動交卷。",
+  "formCheckFields": "尚未儲存，請修正標示的欄位",
+  "attMinutesRequired": "請輸入分鐘數",
   "examStopExtended": "以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：",
   "examStopClassPeriod": "結束班級時段",
   "examStopEveryone": "全部結束",

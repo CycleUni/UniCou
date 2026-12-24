@@ -127,7 +127,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
           LiveBanner(courseId: widget.courseId, state: live),
           if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
           OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-          TodayExams(courseId: widget.courseId),
+          TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
         ],
       ),
       body: Column(
@@ -306,6 +306,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// One key per answer attempt, reused on every retry; a changed answer gets a new one.
   String? _key;
 
+  /// The first read of my answers: an exam's own view takes it over with [_rest] instead of reading both again.
+  Future<MyResponse>? _mineRead;
+
   /// Seen as a scored exam once (M5-F04): stays on the exam paper through settling.
   bool _isExam = false;
 
@@ -378,7 +381,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           _groupKnown = true;
         }
       });
-      if (a.revealed) await _fetchStats();
+      if (a.revealed && !a.isExam) await _fetchStats();
     } on Object catch (e) {
       // SDD §22.32.5: only an exam asks for a newer App; its own paper view shows the notice.
       final update = e is AppError && e.code == appUpdateRequiredCode;
@@ -388,7 +391,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   Future<void> _fetchMine() async {
     try {
-      final res = await _repo.myResponse(_aid);
+      final res = await (_mineRead = _repo.myResponse(_aid));
       if (!mounted) return;
       setState(() {
         if (res.answerMode == 'group') {
@@ -453,7 +456,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (marks.keys.any((id) => !_mine.containsKey(id))) _afterClassWide();
   }
 
+  /// Nothing can be sent any more: the inputs show what the server has, not a change that was never sent.
+  void _showSent() {
+    _editing = false;
+    for (final e in _inputs.entries) {
+      final sent = _mine[e.key];
+      sent == null ? e.value.clear() : e.value.fill(sent.answer);
+    }
+  }
+
   void _onLive(LiveActivity? prev, LiveActivity? next) {
+    if (prev != null && prev.isOpen && !(next?.isOpen ?? false) && !_isExam && !_busy) {
+      // A send still waiting in the outbox keeps its answer on screen: it may yet be accepted.
+      if (!(ref.read(outboxProvider)[_aid]?.pending ?? false)) {
+        setState(_showSent);
+        if (_mine.isEmpty && (prev.mine.isNotEmpty || prev.submissionRev > 0)) unawaited(_fetchMine());
+      }
+    }
     if (next == null) {
       if (prev == null) return;
       final done = _usable(ref.read(liveProvider(widget.courseId)).settled[_aid]);
@@ -903,12 +922,26 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // The key shown (or hidden) after the question closed: the live channel no longer holds it.
+    ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['activities']), (_, _) {
+      final s = ref.read(liveProvider(widget.courseId));
+      if (s.changedId['activities'] != _aid || s.activities[_aid] != null || _isExam) return;
+      if (ref.read(courseProvider(widget.courseId)).value?.studentHistoryEnabled != true) return;
+      spreadFetch(() async {
+        if (!mounted) return;
+        await _fetchRest();
+        if (mounted && _rest != null) setState(() => _settledLive = null);
+        if (mounted) await _fetchMine();
+      });
+    });
     ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
     final live = liveState.activities[_aid] ?? _settledLive;
     final rest = _rest;
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
-    if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
+    if (_isExam) {
+      return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid, paper: rest, mine: _mineRead);
+    }
     final kind = live?.kind ?? rest?.kind;
     if (kind != null && !knownActivityKinds.contains(kind)) {
       return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
@@ -998,8 +1031,11 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-              const SizedBox(height: 8),
+              // A question saved without a title is named after the start of its prompt, which stands right below.
+              if (isSet || !titleRepeatsPrompt(title, items.first.prompt)) ...[
+                Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 8),
+              ],
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 8,
@@ -1093,7 +1129,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   liveRegion: true,
                   container: true,
                   child: Text(
-                    settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
+                    settlingStatuses.contains(phase) || phase == 'closed'
+                        ? (answered ? l10n.liveEnded : l10n.liveEndedUnanswered)
+                        : actStatusLabel(l10n, phase),
                     key: const ValueKey('activity-closed'),
                     textAlign: TextAlign.center,
                   ),

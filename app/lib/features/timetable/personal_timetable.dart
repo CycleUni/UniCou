@@ -123,7 +123,13 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
   Future<void> _save({bool delete = false}) async {
     final l10n = AppLocalizations.of(context);
     if (delete) {
-      final ok = await confirm(context, title: l10n.ttPersonalDelete, message: l10n.ttPersonalDeleteConfirm(widget.existing!.title));
+      final ok = await confirm(
+        context,
+        title: l10n.ttPersonalDelete,
+        message: l10n.ttPersonalDeleteConfirm(widget.existing!.title),
+        confirmLabel: l10n.delete,
+        destructive: true,
+      );
       if (!ok || !mounted) return;
     }
     final container = ProviderScope.containerOf(context, listen: false);

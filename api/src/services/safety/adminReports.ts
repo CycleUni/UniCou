@@ -7,12 +7,13 @@
  */
 import { and, desc, eq, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { contentReports as cr, courses, createDb, discussionReplies, discussionTopics, runBatch, users } from '../../db';
+import { contentReports as cr, courses, createDb, discussionReplies, discussionTopics, users } from '../../db';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
+import { writeTogether } from '../../lib/writeTogether';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import type { ReportKind } from './safety';
 
@@ -211,7 +212,7 @@ export async function stopReportedShare(env: Env, reportId: string, actorId: str
     .limit(1);
   if (row === undefined) throw new AppError('common.errNotFound');
   if (!row.shared) return;
-  await runBatch(db, [
+  await writeTogether(db, [
     db
       .update(questionSets)
       .set({ shareToken: null })

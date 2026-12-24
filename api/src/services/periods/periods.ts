@@ -125,11 +125,18 @@ export interface SchoolPeriodsJson extends EffectivePeriods {
 
 /** The platform default (admin, platform scope). `own` is false when it falls back to the built-in table. */
 export async function getDefaultPeriods(env: Env): Promise<SchoolPeriodsJson> {
-  const [row] = await createDb(env.UNICOU_DB)
+  const [row] = await defaultPeriodsStmt(createDb(env.UNICOU_DB));
+  return defaultPeriodsJson(row);
+}
+
+const defaultPeriodsStmt = (db: Database) =>
+  db
     .select({ value_json: platformSettings.valueJson, updated_at: platformSettings.updatedAt, updated_by: platformSettings.updatedBy })
     .from(platformSettings)
     .where(eq(platformSettings.key, SCHOOL_PERIODS_KEY))
     .limit(1);
+
+function defaultPeriodsJson(row: Awaited<ReturnType<typeof defaultPeriodsStmt>>[number] | undefined): SchoolPeriodsJson {
   const table = parsePeriods(row?.value_json);
   return {
     ...schoolLevel(table),
@@ -141,16 +148,19 @@ export async function getDefaultPeriods(env: Env): Promise<SchoolPeriodsJson> {
 
 /** One school's table; inherits the default when the school has none. Null when the school does not exist. */
 export async function getSchoolPeriods(env: Env, schoolId: string): Promise<SchoolPeriodsJson | null> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ periods_json: schools.periodsJson, updated_at: schools.updatedAt, updated_by: schools.updatedBy })
-    .from(schools)
-    .where(eq(schools.id, schoolId))
-    .limit(1);
+  const db = createDb(env.UNICOU_DB);
+  const [[row], [byDefault]] = await runBatch(db, [
+    db
+      .select({ periods_json: schools.periodsJson, updated_at: schools.updatedAt, updated_by: schools.updatedBy })
+      .from(schools)
+      .where(eq(schools.id, schoolId))
+      .limit(1),
+    defaultPeriodsStmt(db),
+  ]);
   if (!row) return null;
   const own = parsePeriods(row.periods_json);
   if (own) return { ...schoolLevel(own), own: true, updated_at: row.updated_at, updated_by: row.updated_by };
-  const inherited = await getDefaultPeriods(env);
-  return { ...inherited, own: false, updated_at: null, updated_by: null };
+  return { ...defaultPeriodsJson(byDefault), own: false, updated_at: null, updated_by: null };
 }
 
 /**
@@ -247,13 +257,16 @@ export async function setSchoolPeriods(
   meta: RequestMeta,
 ): Promise<SchoolPeriodsJson | null> {
   const db = createDb(env.UNICOU_DB);
-  const [exists] = await db
-    .select({ x: sql`1` })
-    .from(schools)
-    .where(eq(schools.id, schoolId))
-    .limit(1);
+  const [[exists], [byDefault]] = await runBatch(db, [
+    db
+      .select({ x: sql`1` })
+      .from(schools)
+      .where(eq(schools.id, schoolId))
+      .limit(1),
+    defaultPeriodsStmt(db),
+  ]);
   if (!exists) return null;
-  const length = periods?.length ?? (await readDefaultPeriods(env))?.length ?? BUILTIN_PERIODS.length;
+  const length = (periods ?? parsePeriods(byDefault?.value_json) ?? BUILTIN_PERIODS).length;
   const scope: Scope = { kind: 'school', id: schoolId };
   const res = await db
     .update(schools)

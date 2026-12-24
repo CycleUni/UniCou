@@ -7,6 +7,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveStatus;
 import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../shared/paging/paged.dart';
 import '../safety/safety_repository.dart' show blockedUsersProvider;
@@ -232,6 +233,15 @@ class MessageThreadNotifier extends AsyncNotifier<MessageThread> {
     final fold = foldThread(cur, e, me: ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null)));
     if (fold.fetch) return spreadFetch(_read);
     if (!identical(fold.thread, cur)) state = AsyncData(fold.thread);
+  }
+
+  /// The viewer's own message, from the answer to sending it (the socket's copy of it is then known already). Without an open
+  /// channel the other side's messages may be missing too: read them.
+  void sent(DirectMessage m) {
+    final cur = state.value;
+    if (cur == null || ref.read(liveProvider(key.$1)).status != LiveStatus.open) return ref.invalidateSelf();
+    if (cur.messages.any((x) => x.id == m.id)) return;
+    state = AsyncData(MessageThread(open: cur.open, student: cur.student, messages: [...cur.messages, m.withMine(true)]));
   }
 
   Future<void> _read() async {

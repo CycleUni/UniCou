@@ -5,14 +5,16 @@
  */
 import { asc, eq } from 'drizzle-orm';
 import { createDb, personalTimetableEntries as pte, runBatch, type Database } from '../../db';
-import { runRead, type Read } from '../../db/read';
+import { readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
+import { versionsRead } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import type { PersonalEntryInput } from '../../schemas/timetable';
+import { listMyCourses, userCoursesNs } from '../courses/courses';
 import { deriveMeeting } from '../courses/meetings';
-import { type EffectivePeriods, userPeriodsRead } from '../periods/periods';
+import { type EffectivePeriods, SCHOOL_PERIODS_NS, userPeriodsRead } from '../periods/periods';
 
 export interface PersonalEntryJson {
   id: string;
@@ -52,6 +54,19 @@ export function personalEntriesRead(db: Database, userId: string): Read<{ period
 export function listPersonalEntries(env: Env, userId: string) {
   const db = createDb(env.UNICOU_DB);
   return runRead(db, personalEntriesRead(db, userId));
+}
+
+/** Somebody's week: their classes added by hand and their courses, whose cached list needs no statement of its own then. */
+export async function weekOfUser(env: Env, userId: string) {
+  const db = createDb(env.UNICOU_DB);
+  const { personal } = await runRead(
+    db,
+    readTogether({
+      versions: versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]),
+      personal: personalEntriesRead(db, userId),
+    }),
+  );
+  return { personal, courses: await listMyCourses(env, userId) };
 }
 
 /** PUT /me/timetable: replaces every entry; ranges must lie inside the user's table. */

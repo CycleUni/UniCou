@@ -890,7 +890,7 @@ erDiagram
 | device_id NULL | 用戶端產生的安裝 ID（僅記錄，不綁定） |
 | updated_by, updated_at, rev | 建立時 `rev=0`（全班 absent）；DO 每次簽到或覆寫 +1，轉存時只寫入較大 rev |
 
-索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）；`ix_ar_flag (attendance_id, gps_flag) WHERE gps_flag='out_of_range'`。
+索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）。（`ix_ar_flag` 沒有任何查詢使用，已由 migration `0019` 移除。）
 
 **attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`code_required`（預設 0，migration 0001_init.sql；展開的點名單繼承，開放時要有人投影點名碼）、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`auto_open`（預設 0，見 22.17）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
 
@@ -942,7 +942,7 @@ erDiagram
 
 
 **exam_monitor_signals**（migration 0001_init.sql，22.68）：離開以外的監控訊號。`id INTEGER PK`（rowid，不另建索引）、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('clipboard','fullscreen_exit','blur','multi_window','screenshot','recording')`、`action NULL CHECK IN ('paste','copy','cut')`（只有 `clipboard` 有）、`client_id`（用戶端事件 id）、`device_id NULL`、`client NULL`、`at`（第一次發生的裝置時間，僅供參考）、`count CHECK 1～1000`（App 合併的次數）、`suspicious CHECK IN (0,1)`、`received_at`。唯一索引 `ux_ems_client (activity_id, run_no, user_id, client_id)`（去重，也是依輪次讀取的前綴）。每則寫入兩列（表＋索引）。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。0154 另給 `exam_monitor_events` 加 `picker NULL CHECK = 1`（在 UniCou 自己的選取視窗開始、且超過 2 分鐘的離開），並刪除 `seb_settings.browser_json`（SEB 頁舊的瀏覽器行為記錄設定，22.68）。
-**exam_windows**（migration 0001_init.sql，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_starts (makeup_starts_at)`、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
+**exam_windows**（migration 0001_init.sql，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
 
 **exam_item_assignments**（migration 0001_init.sql，T-EXAM-13，22.32.2）：`activity_id`、`run_no`、`user_id`、`item_id`、`draw_group`；PK `(activity_id, run_no, user_id, item_id)`，索引 `ix_eia_item (activity_id, run_no, item_id)`。只存抽題組的題目，由結算的 verify 批次從 `submissions.assigned_json` 展開寫入，可隨時重建。
 
@@ -1139,7 +1139,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/attendance?cursor=` | S | R | — | T-ATT-06 |
+| GET | `/courses/{cid}/attendance?view=&cursor=` | S（`view=recent`：依開放時間新到舊，排程單只列一天內要開的；`view=upcoming`：所有尚未開放的排程單，最近的在前；不帶＝舊版 App，全部依建立時間） | R | — | T-ATT-06、T-ATT-09 |
 | POST | `/courses/{cid}/attendance` | S（mode, on_time_min?, late_min?, record_late?, code_required?（沒帶＝老師上次的選擇，11.2）, radius_m?（GPS，50～500，預設 100）, center?, show_on_home?（預設 true）） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
 | GET | `/attendance/{atid}` | S；單張點名單（含 `show_on_home`、`rev`） | R | — | T-ATT-03（點名中面板讀取首頁開關） |
 | PATCH | `/attendance/{atid}` | S（title, on_time_min, late_min, record_late, code_required, radius_m；只在 `scheduled` 或尚未開放時；需 `rev`）；`show_on_home` 任何狀態皆可改（含開放中），只帶 `show_on_home` 時 `rev` 可省略 | 30/min | 樂觀鎖 | T-ATT-01、T-ATT-04、22.10 |
@@ -1313,7 +1313,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | 4001 | ticket／連線壽命到期 | 重新取 ticket 後重連 |
 | 4003 | 無權限（被移出課程、停權） | 不重連，導回課程列表 |
 | 4008 | 訊息頻率超限 | 退避重連（最少 10 秒） |
-| 4009 | 同一裝置的新連線取代舊連線 | 舊連線不重連 |
+| 4009 | 同一個執行中的 App（同一分頁）的新連線取代舊連線，或同一人超過連線數上限時關閉最舊的 | 不自動重連；使用者回到該頁時再連 |
 | 4010 | 課程已刪除 | 不重連 |
 
 ---
@@ -1687,7 +1687,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 ```
 
 - 計時以 DO 的 `Date.now()` 為準（C-SYS-03）。用戶端倒數只是顯示。
-- 寬限 1.5 秒只用於「伺服器收到時間」，不延長顯示倒數。
+- 寬限 1.5 秒只用於「伺服器收到時間」，不延長顯示倒數。考卷由教師手動結束（或課堂結束）時沒有倒數可預告，寬限改為 `EXAM_STOP_GRACE_MS`（5 秒）；只結束班級時段而仍有人延長作答時，班級學生也適用。
 
 ### 10.5 倒數與排程（alarm 多工）
 
@@ -1734,8 +1734,8 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 - 連線身分存於 `ws.serializeAttachment({user_id, course_role, device_id, connected_at, expires_at})`，喚醒後以 `deserializeAttachment` 取回。
 - `setWebSocketAutoResponse("ping" → "pong")`：心跳不喚醒 DO。
 - 連線壽命 `LIVE_CONN_MAX_AGE`（2 小時）到期以 4001 關閉，強迫重新取 ticket（因此停權、退選最晚 2 小時生效；`kick()` 可立即生效）。
-- 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會重連），所以斷網重連不會被擋，單一帳號也堆不了連線。
-- 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。
+- 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會自動重連，使用者回到該頁時才連），所以斷網重連不會被擋，單一帳號也堆不了連線。
+- 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。`hello.device_id` 是每次開啟 App（每個瀏覽器分頁）各自的代號，不是裝置代號：同一瀏覽器的主控台與投影、或開了兩次的考卷都要能同時連線。
 - `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則。
 
 **用戶端（Flutter `LiveSocket`）**
@@ -2413,7 +2413,7 @@ dio
 
 - **不支援離線作答／簽到**：作答與簽到依賴伺服器時間（C-SYS-03），離線時按鈕停用並顯示「目前離線」。按下之後才斷線的送出意圖會保存並補送（22.47）。
 - **送出重試**：作答、交卷、簽到在呼叫端先產生 Idempotency-Key 並保存於 provider 狀態；網路錯誤或 5xx 時自動重試 3 次（1、2、4 秒），使用者手動重試也沿用同一 key；仍連不上時改由背景補送（22.47），是否逾時由伺服器收到時判定。
-- 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：以 userId + activityId 為 key（同一台裝置換帳號不互相覆蓋）、輸入停頓 400 ms 後才寫入（離開頁面、App 進背景與交卷前立即寫入）；寫入失敗要顯示警告而非吞掉；作答列顯示「已儲存 hh:mm」。考卷另以約每 10–15 秒及換題時把草稿送到伺服器（22.70，盡力而為、不阻擋作答）。原規則：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
+- 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：以 userId + activityId 為 key（同一台裝置換帳號不互相覆蓋）、輸入停頓 400 ms 後才寫入（離開頁面、App 進背景與交卷前立即寫入）；寫入失敗要顯示警告而非吞掉；作答列顯示「已儲存 hh:mm」。考卷另以每 24 秒及換題時把草稿送到伺服器（22.70，盡力而為、不阻擋作答）。原規則：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
 - 唯讀資料（課程列表、題庫）只做記憶體快取（Riverpod `keepAlive` + 5 分鐘），不做持久化離線快取（A-18 之外不擴充）。
 - 429：讀 `retryAfter` 顯示倒數並暫停該操作。
 - 503 `common.errUnavailable`：不登出，顯示「服務暫時無法使用」並允許重試。
@@ -4489,10 +4489,10 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **開放、停止、公布**：沿用既有的 `POST /activities/{aid}/open`、`/close`、`PATCH /activities/{aid}/live`，權限不變。
 - **投影游標**：`GET`／`PUT /courses/{cid}/projector`（課程教職員；PUT 120/min）。PUT body `{activity_id, item}`（strict，`item` 0–999；活動不屬於該課程回 404），兩者都回 `{activity_id, item, screens}`，`screens` 是這個帳號目前連著的投影頁數。游標存在 CourseLive 的 `meta`（`projector:<user_id>`），**每個帳號一份**：助教的指令動不到老師的投影。
-- **事件**：PUT 後對該帳號在這門課的連線送 `projector.cursor`（seq 0，不進事件緩衝，重連後用 GET 取回）。內容只有 id 與索引，不含題目（§22.45）；學生收不到。
+- **事件**：PUT 後對該帳號在這門課的連線送 `projector.cursor`（seq 0，不進事件緩衝，重連後用 GET 取回）。內容只有 id 與索引，不含題目（§22.45）；學生收不到。投影頁連上或離開時，該帳號的其他教職員頁（遙控器）也立刻收到一次，只在連線之間轉送，不寫入。
 - **投影頁**：開啟時回報自己顯示的題目；收到游標就換題或換小題（同一個頁面，全螢幕不中斷）；用鍵盤或簡報筆換小題也回報。被遙控器換到尚未開放的題目時只顯示「下一題準備好了」，開放後才出現題目。
 - **遙控器**（`/courses/{cid}/live/remote`，即時分頁上方的「手機遙控投影」）：開放作答、停止作答、公布答案、下一題四顆大按鈕固定在畫面下方。「下一題」在題組裡是下一小題，否則把下一個「已儲存」的題目（依建立順序）放上投影，**不會**自動開放。測驗與互評只能換小題，其餘仍在主控台操作。停止作答不先詢問，改為提供「復原」。
-- 同一個瀏覽器的兩個分頁共用 device id，第二個即時連線會取代第一個（既有規則），所以遙控器要在另一台裝置上開。
+- 同一個瀏覽器的兩個分頁各自連線（§10.8），遙控器與投影可以在同一台電腦上開。
 
 **測試**：`api/test/routes/projector.test.ts`、授權矩陣；App `test/features/live/projector_remote_test.dart`。
 
@@ -5312,7 +5312,8 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **儲存**：只存 CourseLive DO 的 SQLite（`live_exam_drafts`，每人每輪一列，覆寫），**不寫 D1**，因此每次儲存沒有 D1 寫入成本；Worker 端只用既有的課程身分查詢。逐題用 `acceptAnswer` 驗證（影像答案要是本人已上傳的檔案），不符的題目不存並在回應 `rejected` 列出（App 保留本機版本）；不屬於該生考卷（抽題）的題目整份拒絕 `exam.errItemNotAssigned`。`seq` 較小的請求不覆蓋較新的草稿。
 - **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
 - **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
-- **App**：本機草稿仍是主要備份（16.8）；伺服器草稿約每 10–15 秒、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
+- **App**：本機草稿仍是主要備份（16.8）；伺服器草稿每 24 秒（有變更時）、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
+- **教師結束考試**：App 收到考卷離開 `open`（倒數到期、個別時間到、教師結束都一樣）就立刻把畫面上的答案交卷，不等下一次草稿；寬限內送達即為正式交卷。沒寫過字的頁面在教師結束時不送出（同一份考卷可能開在另一台裝置或分頁），結束後才收到的空白卷也以伺服器草稿的答案為準。沒趕上時由最後的草稿結算，且考卷關閉後畫面顯示伺服器收到的答案，不再顯示只留在裝置上的修改。
 
 ### 22.71 自訂日期與無限期課程（migration 0013_course_dates.sql）
 
@@ -5493,7 +5494,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`authz/matrix.test.ts` 的「student personal data sweep」以學生、被移除的學生與訪客讀取每一條 GET，確認沒有同學的 email 或學號，且只有六個公開端點可被共用快取。新增 GET 路由會自動納入。其他：`db/queryErrors`、`lib/photoLocation`、`lib/sentry`、`routes/uploads`、`routes/admin`、`jobs/cleanup`。
 
-### 22.77 降低資料庫、Durable Object 與排程用量（不需 migration）
+### 22.77 降低資料庫、Durable Object 與排程用量（migration 0019 只刪除沒用到的索引）
 
 目標是在免費方案上撐最多的人。用量、額度與升級時機見 `docs/database.md`「成本與免費方案」。
 
@@ -5502,6 +5503,16 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 每個請求仍然重新讀登入狀態、角色與課程身分，沒有跨請求記憶，所以撤銷登入、移除成員、隱藏課程在下一個請求就生效。
 - 檢查的順序與錯誤碼不變。路由的資料先讀出來，但檢查沒過就不使用。
 - 沒有預先讀到的資源，守門程式自己查詢；`sebGate` 不會因此放行。
+
+**一次寫入只送一句**（`lib/writeTogether.ts`、`services/courses/oneWrite.ts`）：交易的 BEGIN 與 COMMIT 各算一句，所以改兩張表原本要 4 句。現在把各個寫入放進同一句的 CTE，一樣是全部成功或全部不做。
+
+- `writeTogether`：各寫入互不相依時用。`writeCounted` 另外回傳第一個寫入改到幾列，後面的寫入可用 `firstApplied` 當條件，第一個沒改到列就不做。
+- `oneWrite`、`oneWriteRow`：後面的寫入要看前面有沒有改到列時用（`wrote(i)`、`auditWhen`）。
+- 同一句裡的各個寫入看到的是同一份舊資料，也不保證先後。後一個寫入要讀到前一個的結果，或兩個寫入會改到同一列時，仍用 `runBatch` 的交易。
+- 寫完不再重讀一次組回應：回應用寫入的值，或 `RETURNING` 的值。
+- 沒有變動就不寫：公告已讀、全部已讀、討論區已讀，沒有新內容時不碰資料庫。
+
+**統計只讀一門課的列**（`services/stats/scope.ts`）：`responses` 與 `attendance_records` 放所有課程的列，索引在活動與點名單上。直接 JOIN 時 Postgres 會高估列數而掃整張表，所以先用 `= ANY(ARRAY(SELECT …))` 找出課程的活動，再走索引。新增統計時照用。清單參數一律用 `lib/sql.ts` 的 `inList`（`= ANY($1)`）：長度不同仍是同一句，Postgres 可以重用查詢計畫。
 
 **公告內文放 Cache API**（`services/announcements/announcements.ts`、`lib/cache.ts` 的 `cachedRevision`）：
 

@@ -11,7 +11,7 @@ import { shownCards } from '../../durable-objects/live/policies/ordering';
 import { assertOrderingEnabled } from './ordering';
 import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
-import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -27,7 +27,9 @@ import {
   writtenRows,
   type Statement,
 } from '../../db';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
+import { peerConfigOf, peerCriteriaStmt } from '../../durable-objects/live/units/peer';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -35,7 +37,7 @@ import { uuidv7 } from '../../lib/ids';
 import { defaultTitleText, renderActivityTitle, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
 import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
-import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
+import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
@@ -50,17 +52,11 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
-import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
+import { makeupDue, myWindowRead, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
-import {
-  loadPeerDefinition,
-  myPeerGroup,
-  peerAsInput,
-  peerCriteriaInsert,
-  peerSettingsJson,
-  replacePeer,
-  type PeerConfig,
-} from '../peer/peer';
+import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
+import { nothing } from '../../db/read';
+import { myPeerGroup, peerAsInput, peerCriteriaInsert, peerSettingsJson, replacePeer, type PeerConfig } from '../peer/peer';
 
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
@@ -257,34 +253,56 @@ const optionRowCols = {
 
 const liveActivity = (id: string) => and(eq(activities.id, id), isNull(activities.deletedAt));
 
+/** The activity's own row (null: gone or never there), for routes that need no items; rides the sign-in check like `activityRead`. */
+export const activityRowRead = (db: Database, id: string): Read<ActivityRow | null> =>
+  read([db.select(activityRowCols).from(activities).where(liveActivity(id)).limit(1)], ([rows]) => rows[0] ?? null);
+
 export async function getActivityRow(env: Env, id: string): Promise<ActivityRow | null> {
-  const [row] = await createDb(env.UNICOU_DB).select(activityRowCols).from(activities).where(liveActivity(id)).limit(1);
-  return row ?? null;
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, activityRowRead(db, id));
+}
+
+const peerModeOf = (settingsJson: string | null): unknown =>
+  settingsJson === null ? null : (JSON.parse(settingsJson) as { peer_mode?: unknown }).peer_mode;
+
+/** The activity with its items, options and peer criteria, all in one statement; null: gone or never there. */
+export function activityRead(db: Database, id: string): Read<FullActivity | null> {
+  return read(
+    [
+      db.select(activityRowCols).from(activities).where(liveActivity(id)),
+      db
+        .select(itemRowCols)
+        .from(activityItems)
+        .where(eq(activityItems.activityId, id))
+        .orderBy(asc(activityItems.sort), asc(activityItems.id)),
+      db
+        .select(optionRowCols)
+        .from(itemOptions)
+        .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+        .where(eq(activityItems.activityId, id))
+        .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
+      peerCriteriaStmt(db, id),
+    ],
+    ([[row], items, options, criteria]) =>
+      row === undefined
+        ? null
+        : {
+            row,
+            items: items.map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })),
+            ...(row.kind === 'peer' ? { peer: peerConfigOf(peerModeOf(row.settings_json), criteria) } : {}),
+          },
+  );
+}
+
+/** An activity a read found, or 404. */
+export function found<T>(a: T | null): T {
+  if (a === null) throw new AppError('common.errNotFound');
+  return a;
 }
 
 export async function loadActivity(env: Env, id: string): Promise<FullActivity> {
   const db = createDb(env.UNICOU_DB);
-  const [a, items, options] = await runBatch(db, [
-    db.select(activityRowCols).from(activities).where(liveActivity(id)),
-    db
-      .select(itemRowCols)
-      .from(activityItems)
-      .where(eq(activityItems.activityId, id))
-      .orderBy(asc(activityItems.sort), asc(activityItems.id)),
-    db
-      .select(optionRowCols)
-      .from(itemOptions)
-      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
-      .where(eq(activityItems.activityId, id))
-      .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
-  ]);
-  const row: ActivityRow | null = a[0] ?? null;
-  if (row === null) throw new AppError('common.errNotFound');
-  return {
-    row,
-    items: items.map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })),
-    ...(row.kind === 'peer' ? { peer: await loadPeerDefinition(env, id) } : {}),
-  };
+  return found(await runRead(db, activityRead(db, id)));
 }
 
 /** Items back in input form (duplicate, readiness). */
@@ -497,63 +515,69 @@ export interface MyGroup {
   group_name: string;
 }
 
-/** The student's group in the D-14 snapshot of a run (null: in none, cannot answer), named for the viewer. */
-export async function snapshotGroupOf(
-  env: Env,
-  activityId: string,
-  runNo: number,
-  userId: string,
-  locale: UiLocale = 'zh-TW',
-): Promise<MyGroup | null> {
+/** The student's group in the D-14 snapshot of the activity's current run (null: in none, cannot answer), to be named for the viewer. */
+export function myGroupRead(db: Database, activityId: string, userId: string): Read<(locale: UiLocale) => MyGroup | null> {
   const s = activityGroupSnapshots;
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ group_id: s.groupId, group_name: s.groupName, default_number: groups.defaultNumber, current_name: groups.name })
-    .from(s)
-    .leftJoin(groups, eq(groups.id, s.groupId))
-    .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo), eq(s.userId, userId)))
-    .limit(1);
-  if (!row) return null;
-  return { group_id: row.group_id, group_name: renderSnapshotGroupName(row.group_name, row.default_number, row.current_name, locale) };
+  return read(
+    [
+      db
+        .select({ group_id: s.groupId, group_name: s.groupName, default_number: groups.defaultNumber, current_name: groups.name })
+        .from(s)
+        .innerJoin(activities, and(eq(activities.id, s.activityId), eq(activities.runNo, s.runNo)))
+        .leftJoin(groups, eq(groups.id, s.groupId))
+        .where(and(eq(s.activityId, activityId), eq(s.userId, userId)))
+        .limit(1),
+    ],
+    ([[row]]) =>
+      (locale) =>
+        row === undefined
+          ? null
+          : { group_id: row.group_id, group_name: renderSnapshotGroupName(row.group_name, row.default_number, row.current_name, locale) },
+  );
 }
 
-/** Snapshotted groups of a run with their members (D-14), named for the viewer. */
-export async function snapshotGroups(
-  env: Env,
-  activityId: string,
-  runNo: number,
-  locale: UiLocale = 'zh-TW',
-): Promise<{ id: string; name: string; user_ids: string[] }[]> {
+type SnapshotGroup = { id: string; name: string; user_ids: string[] };
+
+/** Snapshotted groups of a run with their members (D-14), to be named for the viewer. */
+export function snapshotGroupsRead(db: Database, activityId: string, runNo: number, locale: UiLocale = 'zh-TW'): Read<SnapshotGroup[]> {
   const s = activityGroupSnapshots;
-  const results = await createDb(env.UNICOU_DB)
-    .select({
-      group_id: s.groupId,
-      group_name: s.groupName,
-      user_id: s.userId,
-      default_number: groups.defaultNumber,
-      current_name: groups.name,
-    })
-    .from(s)
-    .leftJoin(groups, eq(groups.id, s.groupId))
-    .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
-    .orderBy(asc(s.groupId), asc(s.userId));
-  const byId = new Map<string, { id: string; name: string; user_ids: string[] }>();
-  for (const m of results) {
-    const g = byId.get(m.group_id) ?? {
-      id: m.group_id,
-      name: renderSnapshotGroupName(m.group_name, m.default_number, m.current_name, locale),
-      user_ids: [],
-    };
-    g.user_ids.push(m.user_id);
-    byId.set(m.group_id, g);
-  }
-  return [...byId.values()];
+  return read(
+    [
+      db
+        .select({
+          group_id: s.groupId,
+          group_name: s.groupName,
+          user_id: s.userId,
+          default_number: groups.defaultNumber,
+          current_name: groups.name,
+        })
+        .from(s)
+        .leftJoin(groups, eq(groups.id, s.groupId))
+        .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
+        .orderBy(asc(s.groupId), asc(s.userId)),
+    ],
+    ([rows]) => {
+      const byId = new Map<string, SnapshotGroup>();
+      for (const m of rows) {
+        const g = byId.get(m.group_id) ?? {
+          id: m.group_id,
+          name: renderSnapshotGroupName(m.group_name, m.default_number, m.current_name, locale),
+          user_ids: [],
+        };
+        g.user_ids.push(m.user_id);
+        byId.set(m.group_id, g);
+      }
+      return [...byId.values()];
+    },
+  );
 }
 
 /**
- * T-QST-10: item / option images must be committed uploads of this course with the matching purpose
- * (item_media / option_media). Throws a field-level validation error otherwise.
+ * What a write refers to, in one read: the folder must be one of this course, and item / option images (T-QST-10) committed
+ * uploads of this course with the matching purpose (item_media / option_media). Throws a field-level validation error otherwise,
+ * the folder's first.
  */
-async function assertMedia(env: Env, courseId: string, items: readonly ItemInput[]): Promise<void> {
+async function assertRefs(env: Env, courseId: string, folderId: string | null | undefined, items: readonly ItemInput[]): Promise<void> {
   const refs: { field: string; id: string; purpose: 'item_media' | 'option_media' | 'explanation' }[] = [];
   items.forEach((it, i) => {
     if (it.media_file_id) refs.push({ field: `items.${i}.media_file_id`, id: it.media_file_id, purpose: 'item_media' });
@@ -562,14 +586,25 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
       if (o.media_file_id) refs.push({ field: `items.${i}.options.${j}.media_file_id`, id: o.media_file_id, purpose: 'option_media' });
     });
   });
-  if (refs.length === 0) return;
-  const results: { id: string; purpose: string }[] = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const folder = db
+    .select({ x: sql<number>`1` })
+    .from(folders)
+    .where(and(eq(folders.id, folderId ?? ''), eq(folders.courseId, courseId), isNull(folders.deletedAt)))
+    .limit(1);
+  const media = db
     .select({ id: files.id, purpose: files.purpose })
     .from(files)
     .where(and(inList(files.id, [...new Set(refs.map((r) => r.id))]), eq(files.courseId, courseId), eq(files.status, 'committed')));
-  const ok = new Map(results.map((f) => [f.id, f.purpose]));
+  const inFolder = folderId !== null && folderId !== undefined;
+  const reads = readTogether({
+    folderOk: inFolder ? read([folder], ([rows]) => rows.length > 0) : nothing(true),
+    usable: refs.length > 0 ? read([media], ([rows]) => new Map<string, string>(rows.map((f) => [f.id, f.purpose]))) : nothing(new Map()),
+  });
+  const { folderOk, usable } = await runRead(db, reads);
+  if (!folderOk) throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
   const fields: Record<string, string> = {};
-  for (const r of refs) if (ok.get(r.id) !== r.purpose) fields[r.field] = 'activities.validation.mediaNotUsable';
+  for (const r of refs) if (usable.get(r.id) !== r.purpose) fields[r.field] = 'activities.validation.mediaNotUsable';
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
@@ -628,70 +663,61 @@ function assertNoExamOrdering(kind: string, items: readonly { type: string }[] |
     throw new AppError('common.errValidation', { extra: { fields: { [`items.${i}.type`]: 'exam.validation.orderingNotInExam' } } });
 }
 
-function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]): Statement[] {
-  const stmts: Statement[] = [];
-  items.forEach((it, i) => {
-    const itemId = uuidv7();
-    stmts.push(
-      db.insert(activityItems).values({
-        id: itemId,
-        activityId,
-        sort: i,
-        ...storedType(it),
-        prompt: it.prompt,
-        maxChars: it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
-        requireImage: it.type === 'image' || it.require_image === true,
-        mediaFileId: it.media_file_id ?? null,
-        points: it.points ?? null,
-        explanationFileId: it.explanation_file_id ?? null,
-        allowOther: it.type === 'single' && it.allow_other === true,
-        correctText: it.correct_text ?? null,
-        drawGroup: it.draw_group ?? null,
-      }),
-    );
-    if (it.options.length > 0) {
-      // One statement for all options (json_each), whatever their number. insert().select(sql) lists every
-      // column in table order: id, item_id, sort, label, media_file_id, is_correct, misconception.
-      const opts = JSON.stringify(
-        it.options.map((o) => ({
-          id: uuidv7(),
-          label: o.label,
-          ok: o.is_correct ? 1 : 0,
-          m: o.media_file_id ?? null,
-          c: o.misconception ?? null,
-        })),
-      );
-      stmts.push(
-        db
-          .insert(itemOptions)
-          .select(
-            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS BIGINT), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')}, ${jsonCol('j', 'c')} FROM ${jsonRows(opts, 'j', ['c', 'id', 'label', 'm', 'ok'])}`,
-          ),
-      );
-    }
+/**
+ * The items and their options: one insert each, however many there are, and only [when] it holds. insert().select(sql) lists every column in table order.
+ */
+function itemStmts(db: Database, activityId: string, items: readonly ItemInput[], when: SQL = sql`TRUE`): Statement[] {
+  if (items.length === 0) return [];
+  const ids = items.map(() => uuidv7());
+  const rows = items.map((it, i) => {
+    const stored = storedType(it);
+    return {
+      id: ids[i],
+      sort: i,
+      type: stored.type,
+      ext: stored.extType,
+      kind: stored.extKind,
+      spec: stored.specJson,
+      prompt: it.prompt,
+      media: it.media_file_id ?? null,
+      points: it.points ?? null,
+      correct: it.correct_text ?? null,
+      image: it.type === 'image' || it.require_image === true,
+      max: it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
+      explanation: it.explanation_file_id ?? null,
+      other: it.type === 'single' && it.allow_other === true,
+      draw: it.draw_group ?? null,
+    };
   });
-  return stmts;
-}
-
-/** `EXISTS` guard: the activity row still carries the values the guarded UPDATE of this batch wrote. */
-function guardApplied(db: Database, activityId: string, guard: { updatedAt: number; rev: number }) {
-  return exists(
-    db
-      .select({ x: sql`1` })
-      .from(activities)
-      .where(and(eq(activities.id, activityId), eq(activities.updatedAt, guard.updatedAt), eq(activities.rev, guard.rev))),
+  const options = items.flatMap((it, i) =>
+    it.options.map((o, sort) => ({
+      id: uuidv7(),
+      item: ids[i],
+      sort,
+      label: o.label,
+      media: o.media_file_id ?? null,
+      correct: o.is_correct,
+      idea: o.misconception ?? null,
+    })),
   );
-}
-
-async function assertFolder(env: Env, courseId: string, folderId: string | null | undefined): Promise<void> {
-  if (folderId === null || folderId === undefined) return;
-  const [f] = await createDb(env.UNICOU_DB)
-    .select({ x: sql`1` })
-    .from(folders)
-    .where(and(eq(folders.id, folderId), eq(folders.courseId, courseId), isNull(folders.deletedAt)))
-    .limit(1);
-  if (f === undefined)
-    throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
+  const c = (key: string) => jsonCol('j', key);
+  const stmts: Statement[] = [
+    db.insert(activityItems).select(
+      sql`SELECT ${c('id')}, ${activityId}, ${c('sort')}, ${c('type')}, ${c('prompt')}, ${c('media')}, ${c('points')}, ${c('correct')},
+                 ${c('image')}, ${c('max')}, ${c('explanation')}, ${c('other')}, ${c('draw')}, ${c('ext')}, ${c('spec')}, NULL, ${c('kind')}
+            FROM ${jsonRows(JSON.stringify(rows), 'j', ['media:text', 'points:double precision', 'correct:text', 'explanation:text', 'draw:text', 'ext:text', 'spec:text', 'kind:text'])}
+           WHERE ${when}`,
+    ),
+  ];
+  if (options.length > 0)
+    stmts.push(
+      db.insert(itemOptions).select(
+        sql`SELECT ${c('id')}, ${c('item')}, ${c('sort')}, ${c('label')}, ${c('media')}, ${c('correct')}, ${c('idea')}
+              FROM ${jsonRows(JSON.stringify(options), 'j', ['media:text', 'idea:text'])}
+             WHERE ${when}`,
+      ),
+    );
+  return stmts;
 }
 
 /** `question` / `quick` hold exactly one item; `set` holds 1…ITEMS_PER_ACTIVITY_MAX (schema-checked). */
@@ -733,7 +759,12 @@ function defaultTitle(kind: string, items: readonly ItemInput[]): { title: strin
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
-export async function createActivity(
+export async function createActivity(env: Env, courseId: string, actorId: string, input: CreateActivityInput, meta: RequestMeta) {
+  return toActivityJson(await insertActivity(env, courseId, actorId, input, meta), 'staff', { locale: await localeOf(env, actorId) });
+}
+
+/** Checks and stores a new activity; the answer is the stored one, for a caller that goes on with it. */
+export async function insertActivity(
   env: Env,
   courseId: string,
   actorId: string,
@@ -741,7 +772,7 @@ export async function createActivity(
   meta: RequestMeta,
   /** `titleKind`/`titleArg`: a caller-made default title (quick, duplicate), marked as the system's (0012). */
   extra: { settingsJson?: string; titleKind?: DefaultTitleKind | null; titleArg?: string | null } = {},
-) {
+): Promise<FullActivity> {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
   assertNoExamOrdering(input.kind, input.items);
@@ -758,8 +789,7 @@ export async function createActivity(
     });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
-  await assertFolder(env, courseId, input.folder_id);
-  await assertMedia(env, courseId, input.items);
+  await assertRefs(env, courseId, input.folder_id, input.items);
   // A system default title is marked (0012) and stored as the Chinese canonical text; it renders in
   // each viewer's locale. A title the teacher typed is never marked, even if it matches a default.
   const fallback = input.title === undefined && extra.titleKind === undefined ? defaultTitle(input.kind, input.items) : null;
@@ -771,7 +801,7 @@ export async function createActivity(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  await writeTogether(db, [
     db.insert(activities).values({
       id,
       courseId,
@@ -803,7 +833,7 @@ export async function createActivity(
   await notifyExamRow(env, { course_id: courseId, id, kind: input.kind, status: input.status });
   // Co-staff with the activity list or the question bank open re-read (exams are the exam screens' own scope).
   if (input.kind !== 'exam') await notifyCourseChanged(env, courseId, { scope: 'activities', audience: 'staff', id });
-  return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
+  return loadActivity(env, id);
 }
 
 // ── read ────────────────────────────────────────────────
@@ -941,6 +971,10 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
     .limit(limit);
 }
 
+/** An activity with what a student's view of it may need besides (their group in the run, their exam window), in one statement. */
+const studentRead = (db: Database, id: string, userId: string) =>
+  readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), window: myWindowRead(db, id, userId) });
+
 export async function getActivityFor(
   env: Env,
   id: string,
@@ -950,21 +984,26 @@ export async function getActivityFor(
     userId?: string;
     app?: string | null | undefined;
     itemTypes?: string | null | undefined;
+    /** The viewer's language when the caller knows it (a guest's); otherwise it is looked up. */
+    locale?: UiLocale;
   },
+  /** The activity when the caller has just read it: one played alone and no exam, so there is no group or window to read. */
+  known?: FullActivity,
 ) {
-  let a = await loadActivity(env, id);
+  const db = createDb(env.UNICOU_DB);
+  const own =
+    known === undefined && !view.staff && view.userId !== undefined ? await runRead(db, studentRead(db, id, view.userId)) : undefined;
+  let a = known ?? (own === undefined ? await loadActivity(env, id) : found(own.activity));
   if (!view.staff) {
     // T-EXAM-14: a student with a window on this run still sees a closed exam when history is off (their make-up card).
-    const window = a.row.kind === 'exam' && view.userId !== undefined ? await myWindowRow(env, a.row, view.userId) : null;
+    const window = a.row.kind === 'exam' ? (own?.window ?? null) : null;
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
-    const locale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
+    const locale = view.locale ?? (view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId));
     if (a.row.kind === 'exam' && view.userId !== undefined) {
       const inMakeup = makeupUsers(a.row);
       const due =
-        window !== null &&
-        (a.row.status === 'closed' || (inMakeup !== null && !inMakeup.includes(view.userId))) &&
-        (await makeupDueFor(env, a.row, view.userId));
+        window !== null && (a.row.status === 'closed' || (inMakeup !== null && !inMakeup.includes(view.userId))) && makeupDue(window);
       // SDD §22.32.5 #4: opening a paper that needs a current App (proctored, drawn, or with a window).
       if (isLive(a.row.status) || due) {
         const s = examSettingsOf(a.row.settings_json);
@@ -992,19 +1031,26 @@ export async function getActivityFor(
           userId: view.userId,
           answered,
           locale,
-          myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId, locale),
+          myGroup: own?.group(locale) ?? null,
         });
       return toActivityJson(a, 'student', { userId: view.userId, answered, locale });
     }
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
     if (a.row.kind === 'exam' && view.userId !== undefined)
-      return examStudentView(env, a, toActivityJson(a, 'student', { userId: view.userId, locale }), view.userId);
+      return examStudentView(
+        env,
+        a,
+        toActivityJson(a, 'student', { userId: view.userId, locale }),
+        view.userId,
+        // Opening the make-up above does not change the window itself.
+        window,
+      );
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
       return toActivityJson(a, 'student', {
         userId: view.userId,
         locale,
-        myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId, locale),
+        myGroup: own?.group(locale) ?? null,
       });
     // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
     if (a.row.kind === 'peer' && view.userId !== undefined)
@@ -1013,14 +1059,14 @@ export async function getActivityFor(
   const json = toActivityJson(
     a,
     view.staff ? 'staff' : 'student',
-    view.userId === undefined ? {} : { userId: view.userId, locale: await localeOf(env, view.userId) },
+    view.userId === undefined ? {} : { userId: view.userId, locale: view.locale ?? (await localeOf(env, view.userId)) },
   );
   return view.staff ? { ...json, ...(await imageRetentionJson(env, a.row, a.items)) } : json;
 }
 
 // ── edit (T-QST-06) ─────────────────────────────────────
-export async function updateActivity(env: Env, id: string, input: UpdateActivityInput, viewerId?: string) {
-  const a = await loadActivity(env, id);
+export async function updateActivity(env: Env, a: FullActivity, input: UpdateActivityInput, viewerId?: string) {
+  const { id } = a.row;
   const r = a.row;
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   const editable = r.status === 'draft' || r.status === 'ready';
@@ -1063,8 +1109,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   if (r.run_no > 1 && input.items !== undefined) throw new AppError('live.errNotEditable');
   // D-05: once played anonymously, an activity can never become named.
   if (played && r.anonymous === 1 && input.anonymous === false) throw new AppError('live.errNotEditable');
-  await assertFolder(env, r.course_id, input.folder_id);
-  if (input.items !== undefined) await assertMedia(env, r.course_id, input.items);
+  await assertRefs(env, r.course_id, input.folder_id, input.items ?? []);
 
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
   const items = input.items;
@@ -1082,42 +1127,53 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const guard = { updatedAt: t, rev: input.rev + 1 };
+  // An outdated copy can never apply (`rev` only grows): refused without sending the write.
+  if (input.rev < r.rev) throw new AppError('common.errConflict', { extra: { current_rev: r.rev } });
   // A field left undefined is not SET (= the former COALESCE(NULL, col) / CASE WHEN 0 … ELSE col).
-  const queries: [Statement, ...Statement[]] = [
-    db
-      .update(activities)
-      .set({
-        title: input.title ?? undefined,
-        // A typed title is the teacher's own, even when it matches a default: the marker goes (0012).
-        ...(input.title !== undefined ? { titleKind: null, titleArg: null } : {}),
-        ...(input.folder_id !== undefined ? { folderId: input.folder_id ?? null } : {}),
-        status: editable ? (status ?? undefined) : undefined,
-        answerMode: input.answer_mode ?? undefined,
-        anonymous: input.anonymous,
-        allowRevise: input.allow_revise,
-        showNames: input.show_names,
-        ...(input.duration_sec !== undefined ? { durationSec: input.duration_sec ?? null } : {}),
-        // Tags are bank metadata: editable in any state, like the title and folder.
-        ...(input.tags !== undefined ? { tagsJson: tagsJsonOf(input.tags) } : {}),
-        settingsJson: settingsJson ?? undefined,
-        rev: sql`${activities.rev} + 1`,
-        updatedAt: t,
-      })
-      .where(and(eq(activities.id, id), eq(activities.rev, input.rev), isNull(activities.deletedAt), eq(activities.status, r.status))),
-    // Replace items only if the guarded UPDATE applied (same transaction).
-    ...(editable && items
-      ? [db.delete(activityItems).where(and(eq(activityItems.activityId, id), guardApplied(db, id, guard))), ...itemStmts(db, id, items)]
-      : []),
-    ...(editable && input.peer ? replacePeer(db, id, input.peer, guard) : []),
-  ];
-  const res = await runBatch(db, queries);
-  if (writtenRows(res[0]) === 0) {
+  const update = db
+    .update(activities)
+    .set({
+      title: input.title ?? undefined,
+      // A typed title is the teacher's own, even when it matches a default: the marker goes (0012).
+      ...(input.title !== undefined ? { titleKind: null, titleArg: null } : {}),
+      ...(input.folder_id !== undefined ? { folderId: input.folder_id ?? null } : {}),
+      status: editable ? (status ?? undefined) : undefined,
+      answerMode: input.answer_mode ?? undefined,
+      anonymous: input.anonymous,
+      allowRevise: input.allow_revise,
+      showNames: input.show_names,
+      ...(input.duration_sec !== undefined ? { durationSec: input.duration_sec ?? null } : {}),
+      // Tags are bank metadata: editable in any state, like the title and folder.
+      ...(input.tags !== undefined ? { tagsJson: tagsJsonOf(input.tags) } : {}),
+      settingsJson: settingsJson ?? undefined,
+      rev: sql`${activities.rev} + 1`,
+      updatedAt: t,
+    })
+    .where(and(eq(activities.id, id), eq(activities.rev, input.rev), isNull(activities.deletedAt), eq(activities.status, r.status)));
+  let fresh: FullActivity | undefined;
+  if (editable && items) {
+    // One statement: the items are replaced only if its own UPDATE applied, whoever else is saving at the same moment.
+    const replaced = await writeCounted(db, update.returning({ id: activities.id }), [
+      db.delete(activityItems).where(and(eq(activityItems.activityId, id), firstApplied)),
+      ...itemStmts(db, id, items, firstApplied),
+    ]);
+    if (replaced > 0) fresh = await loadActivity(env, id);
+  } else {
+    const [written] = await runBatch(db, [
+      update.returning(activityRowCols),
+      ...(editable && input.peer ? replacePeer(db, id, input.peer, guard) : []),
+    ]);
+    const [row] = written as ActivityRow[];
+    // The row as written, with the items it kept (nobody else changed those: the UPDATE matched this very `rev`). Peer settings
+    // are written after the row, so they are read again.
+    if (row !== undefined) fresh = editable && input.peer ? await loadActivity(env, id) : { ...a, row };
+  }
+  if (fresh === undefined) {
     const cur = await getActivityRow(env, id);
     if (cur === null) throw new AppError('common.errNotFound');
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  const fresh = await loadActivity(env, id);
   await notifyExamRow(env, fresh.row, r.status);
   if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
   return toActivityJson(fresh, 'staff', {
@@ -1129,9 +1185,9 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
  * SDD §22.48.2: misconception tags are notes for the analysis, not part of the paper, so unlike the rest of a question
  * they can still be written once it has been played. Only `item_options.misconception` changes.
  */
-export async function setMisconceptions(env: Env, id: string, input: MisconceptionsInput) {
-  const a = await loadActivity(env, id);
+export async function setMisconceptions(env: Env, a: FullActivity, input: MisconceptionsInput) {
   const r = a.row;
+  const { id } = r;
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   const own = new Set(a.items.flatMap((i) => i.options.map((o) => o.id)));
   if (input.options.some((o) => !own.has(o.option_id))) throw new AppError('common.errNotFound');
@@ -1174,9 +1230,8 @@ export async function setMisconceptions(env: Env, id: string, input: Misconcepti
   return toActivityJson(await loadActivity(env, id), 'staff');
 }
 
-export async function deleteActivity(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const r = await getActivityRow(env, id);
-  if (r === null) throw new AppError('common.errNotFound');
+export async function deleteActivity(env: Env, r: ActivityRow, actorId: string, meta: RequestMeta): Promise<void> {
+  const { id } = r;
   if (isLive(r.status)) {
     // Live in D1: the DO decides. Settling records a delete intent applied behind the verify; still `open`
     // there is refused with the same errStillOpen as before.
@@ -1199,16 +1254,14 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
     .set({ deletedAt: t, updatedAt: t })
     .where(and(eq(activities.id, id), eq(activities.status, r.status), isNull(activities.deletedAt)));
   const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
-  if (r.status === 'closed') await runBatch(db, [del, bumpStatsRev(db, r.course_id), log]);
-  else await runBatch(db, [del, log]);
+  await writeTogether(db, r.status === 'closed' ? [del, bumpStatsRev(db, r.course_id), log] : [del, log]);
   await notifyExamRow(env, r);
   if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
   if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
 }
 
-export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {
-  const a = await loadActivity(env, id);
-  return createActivity(
+export async function duplicateActivity(env: Env, a: FullActivity, actorId: string, meta: RequestMeta) {
+  const copy = await insertActivity(
     env,
     a.row.course_id,
     actorId,
@@ -1235,4 +1288,5 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
       titleArg: a.row.title_arg ?? null,
     },
   );
+  return toActivityJson(copy, 'staff', { locale: await localeOf(env, actorId) });
 }

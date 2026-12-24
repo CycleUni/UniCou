@@ -59,6 +59,7 @@ class AdaptiveScaffold extends StatefulWidget {
     required this.onDestinationSelected,
     required this.body,
     this.title,
+    this.documentTitle,
     this.leading,
     this.actions = const [],
     this.userMenu,
@@ -70,6 +71,9 @@ class AdaptiveScaffold extends StatefulWidget {
   final ValueChanged<int> onDestinationSelected;
   final Widget body;
   final Widget? title;
+
+  /// The browser tab's name where [title] is more than a text.
+  final String? documentTitle;
   final Widget? leading;
   final List<Widget> actions;
 
@@ -111,6 +115,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
     final contents = size.isCompact && contentsOnCompact && destinations.length >= 2;
     if (size.isCompact || destinations.length < 2) {
       return UPage(
+        documentTitle: widget.documentTitle,
         title: title,
         leading: leading,
         // No title: the shell has no head of its own (its pages bring theirs).
@@ -139,6 +144,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
             extended: MediaQuery.sizeOf(context).width >= WindowSize.labelledRailMinWidth,
           );
     return UPage(
+      documentTitle: widget.documentTitle,
       title: title,
       leading: leading,
       actions: title == null ? const [] : [...actions, ?menu],

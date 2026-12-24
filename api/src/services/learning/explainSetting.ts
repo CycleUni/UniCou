@@ -3,11 +3,9 @@ import { eq } from 'drizzle-orm';
 import type { Database } from '../../db';
 import { activityExplain } from '../../db/explain';
 
+export const reasonStmt = (db: Database, activityId: string) =>
+  db.select({ id: activityExplain.activityId }).from(activityExplain).where(eq(activityExplain.activityId, activityId)).limit(1);
+
 export async function asksReason(db: Database, activityId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: activityExplain.activityId })
-    .from(activityExplain)
-    .where(eq(activityExplain.activityId, activityId))
-    .limit(1);
-  return row !== undefined;
+  return (await reasonStmt(db, activityId)).length > 0;
 }

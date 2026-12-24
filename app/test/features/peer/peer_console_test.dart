@@ -48,6 +48,12 @@ void main() {
     ];
     expect(order, orderedEquals([...order]..sort()));
 
+    // The chips keep the groups' own order, whoever leads.
+    final chips = [
+      for (final g in ['g1', 'g2', 'g3']) tester.getTopLeft(find.byKey(ValueKey('peer-target-$g'))).dx,
+    ];
+    expect(chips, orderedEquals([...chips]..sort()));
+
     // Single presenter: picking group 1 then group 2 replaces it.
     await tapKey(tester, 'peer-target-g1');
     expect(puts.last, {

@@ -4,11 +4,12 @@
  *  - Play: the D-14 group snapshot of the run decides the groups; the DO owns targets and reviews while live.
  *  - Results: DO while live, D1 after settle; staff only (no student history of group peer review is kept).
  */
-import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
   activities,
   activityGroupSnapshots,
+  courseMembers,
   createDb,
   groups,
   peerCriteria,
@@ -23,16 +24,18 @@ import type { Env } from '../../env';
 import type { PeerTargetsState, SubmitPeerReviewResult, LivePeerReview } from '../../durable-objects/live/CourseLive';
 import type { Actor } from '../../durable-objects/live/protocol';
 import type { LiveGroup } from '../../durable-objects/live/units/activity';
-import { loadPeerConfig, type PeerConfig, type PeerMode } from '../../durable-objects/live/units/peer';
+import type { PeerConfig, PeerMode } from '../../durable-objects/live/units/peer';
 import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import type { PeerReviewBody, PeerSettingsInput } from '../../schemas/peer';
 import { liveStub, unwrap } from '../live/liveClient';
-import { auditorIds } from '../roster/counted';
 import { computePeerResults, type PeerResults } from './results';
 import { notifyCourseStudents } from '../notify/inbox';
+import { localeOf } from '../accounts/users';
+import { found, getActivityRow, snapshotGroupsRead, type ActivityRow, type FullActivity } from '../activities/activities';
+import { read, readTogether, runRead } from '../../db/read';
 
 export type { PeerConfig };
 
@@ -88,10 +91,6 @@ export function replacePeer(db: Database, activityId: string, settings: PeerSett
       })
       .where(and(eq(activities.id, activityId), eq(activities.updatedAt, guard.updatedAt), eq(activities.rev, guard.rev))),
   ] as const;
-}
-
-export async function loadPeerDefinition(env: Env, activityId: string): Promise<PeerConfig> {
-  return loadPeerConfig(env.UNICOU_DB, activityId);
 }
 
 /** Definition back in input form (duplicate). */
@@ -186,41 +185,21 @@ export async function myPeerGroup(
 }
 
 // ── live (T-PEER-03, S-PEER-01/02) ──────────────────────
-interface PeerRow {
-  id: string;
-  course_id: string;
-  title: string;
-  kind: string;
-  status: string;
-  run_no: number;
-  anonymous: boolean;
-  settings_json: string | null;
-}
-
-async function peerRow(env: Env, id: string): Promise<PeerRow> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({
-      id: activities.id,
-      course_id: activities.courseId,
-      title: activities.title,
-      kind: activities.kind,
-      status: activities.status,
-      run_no: activities.runNo,
-      anonymous: activities.anonymous,
-      settings_json: activities.settingsJson,
-    })
-    .from(activities)
-    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
-    .limit(1);
-  if (!r) throw new AppError('common.errNotFound');
+function assertPeer(r: ActivityRow): void {
   if (r.kind !== 'peer') throw new AppError('peer.errNotPeer');
-  return r;
 }
 
 const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
 
-export async function setPeerTargets(env: Env, id: string, groupIds: string[]): Promise<PeerTargetsState> {
-  const r = await peerRow(env, id);
+export async function setPeerTargets(
+  env: Env,
+  id: string,
+  groupIds: string[],
+  /** The activity's row when the caller has just read it. */
+  known?: ActivityRow,
+): Promise<PeerTargetsState> {
+  const r = known ?? found(await getActivityRow(env, id));
+  assertPeer(r);
   if (r.status === 'closing' || r.status === 'flushing' || r.status === 'flush_failed') throw new AppError('live.errSettling');
   if (r.status !== 'open') throw new AppError('live.errClosed');
   const state = unwrap(await liveStub(env, r.course_id).setPeerTargets({ courseId: r.course_id, activityId: id, groupIds }));
@@ -238,12 +217,13 @@ export async function setPeerTargets(env: Env, id: string, groupIds: string[]): 
 
 export async function submitPeerReview(
   env: Env,
-  id: string,
+  r: ActivityRow,
   actor: Actor,
   body: PeerReviewBody,
   idemKey: string,
 ): Promise<SubmitPeerReviewResult> {
-  const r = await peerRow(env, id);
+  assertPeer(r);
+  const { id } = r;
   const bodyHash = await sha256Hex(JSON.stringify(body));
   return unwrap(
     await liveStub(env, r.course_id).submitPeerReview({
@@ -260,43 +240,22 @@ export async function submitPeerReview(
 }
 
 // ── results (T-PEER-04) ─────────────────────────────────
-async function snapshotGroupsOf(env: Env, activityId: string, runNo: number, locale: UiLocale): Promise<LiveGroup[]> {
-  const s = activityGroupSnapshots;
-  const results = await createDb(env.UNICOU_DB)
-    .select({
-      group_id: s.groupId,
-      group_name: s.groupName,
-      user_id: s.userId,
-      default_number: groups.defaultNumber,
-      current_name: groups.name,
-    })
-    .from(s)
-    .leftJoin(groups, eq(groups.id, s.groupId))
-    .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
-    .orderBy(asc(s.groupId), asc(s.userId));
-  const byId = new Map<string, LiveGroup>();
-  for (const m of results) {
-    const g = byId.get(m.group_id) ?? {
-      id: m.group_id,
-      name: renderSnapshotGroupName(m.group_name, m.default_number, m.current_name, locale),
-      user_ids: [],
-    };
-    g.user_ids.push(m.user_id);
-    byId.set(m.group_id, g);
-  }
-  return [...byId.values()];
-}
+/** The course's auditing students (roster/counted.ts auditorIds, as a statement to read along with others). */
+const auditorsStmt = (db: Database, courseId: string) =>
+  db
+    .select({ id: courseMembers.userId })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.auditing, true)));
 
-export async function peerResults(env: Env, id: string, opts: { hideReviewers: boolean; viewerId?: string }): Promise<PeerResults> {
-  const [viewer] =
-    opts.viewerId === undefined
-      ? []
-      : await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, opts.viewerId)).limit(1);
-  const locale = uiLocale(viewer?.locale);
-  const r = await peerRow(env, id);
-  const def = await loadPeerDefinition(env, id);
+export async function peerResults(env: Env, a: FullActivity, opts: { hideReviewers: boolean; viewerId?: string }): Promise<PeerResults> {
+  const locale = opts.viewerId === undefined ? uiLocale(undefined) : await localeOf(env, opts.viewerId);
+  const r = a.row;
+  const { id } = r;
+  assertPeer(r);
+  const def = a.peer;
+  if (def === undefined) throw new AppError('common.errInternal');
   let source: 'live' | 'd1' | 'none' = 'none';
-  let phase = r.status;
+  let phase: string = r.status;
   let reviews: LivePeerReview[] = [];
   let groupList: LiveGroup[] = [];
   let targets: { group_id: string; group_name: string; opened_at: number }[] = [];
@@ -310,9 +269,13 @@ export async function peerResults(env: Env, id: string, opts: { hideReviewers: b
       targets = live.targets;
     } else console.error(JSON.stringify({ level: 'error', msg: 'live.statusLag', activity_id: id, d1_status: r.status }));
   }
+  const db = createDb(env.UNICOU_DB);
+  // An auditing student's ratings are not part of the results (SDD §22.43), live or settled.
+  const auditorsRead = read([auditorsStmt(db, r.course_id)], ([rows]) => new Set(rows.map((x) => x.id)));
+  let auditors: Set<string>;
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
     const pr = peerReviews;
-    reviews = await createDb(env.UNICOU_DB)
+    const reviewsStmt = db
       .select({
         id: pr.id,
         activity_id: pr.activityId,
@@ -329,19 +292,27 @@ export async function peerResults(env: Env, id: string, opts: { hideReviewers: b
       .from(pr)
       .where(and(eq(pr.activityId, id), eq(pr.runNo, r.run_no)))
       .orderBy(asc(pr.submittedAt), asc(pr.id));
-    groupList = await snapshotGroupsOf(env, id, r.run_no, locale);
+    const settled = await runRead(
+      db,
+      readTogether({
+        reviews: read([reviewsStmt], ([rows]) => rows),
+        groups: snapshotGroupsRead(db, id, r.run_no, locale),
+        auditors: auditorsRead,
+      }),
+    );
+    reviews = settled.reviews;
+    groupList = settled.groups;
+    auditors = settled.auditors;
     source = 'd1';
-  }
-  // An auditing student's ratings are not part of the results (SDD §22.43), live or settled.
-  const auditors = await auditorIds(env, r.course_id);
+  } else auditors = reviews.length === 0 ? new Set() : await runRead(db, auditorsRead);
   reviews = reviews.filter((x) => !auditors.has(x.reviewer_id));
-  const anonymous = r.anonymous;
+  const anonymous = r.anonymous === 1;
   const showReviewers = !anonymous && !opts.hideReviewers;
   const ids = new Set<string>(def.mode === 'intra' ? groupList.flatMap((g) => g.user_ids) : []);
   if (showReviewers) for (const x of reviews) ids.add(x.reviewer_id);
   const names = new Map<string, string>();
   if (ids.size > 0) {
-    const results = await createDb(env.UNICOU_DB)
+    const results = await db
       .select({ id: users.id, display_name: users.displayName, display_name_kind: users.displayNameKind })
       .from(users)
       .where(inList(users.id, [...ids]));

@@ -124,7 +124,14 @@ void main() {
       await tester.pumpAndSettle();
       // A class of 1000 sits on this tab: none of these may send it to the API.
       expect(api.calls('GET', '/courses/c1/activities'), hasLength(reads));
-      expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget); // ended: still listed, to look at
+      // The open question has the room; with nothing left to answer the ended exam is listed, to look at.
+      expect(find.byKey(const ValueKey('live-exam-q1')), findsNothing);
+      api.live.last
+        ..push('activity.closed', seq: 6, data: {'activity_id': 'q2', 'closed_at': 0, 'reason': 'manual'})
+        ..push('activity.settled', seq: 7, data: {'activity_id': 'q2'})
+        ..push('attendance.closed', seq: 8, data: {'attendance_id': 'a1', 'closed_at': 0});
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget);
     });
   });
 }

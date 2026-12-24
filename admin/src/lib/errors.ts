@@ -51,6 +51,7 @@ const MESSAGES: Record<string, Msg> = {
   'common.errForbidden': '你沒有權限執行此操作。',
   'common.errForbiddenOrigin': '請求來源不被允許。',
   'common.errNotFound': '找不到資料。',
+  'common.validation.invalidId': 'ID 格式不正確，請貼上完整的 ID。',
   'common.errConflict': '資料已被其他人更新，已重新載入最新內容。',
   'common.errValidation': '輸入內容不正確。',
   'common.errThrottled': '操作太頻繁，請稍後再試。',

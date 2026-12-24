@@ -793,10 +793,14 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         if (didPop) return;
         if (await _canLeave() && context.mounted) Navigator.of(context).pop();
       },
-      child: UPage(
-        strip: ActivityPageNav(beforeLeave: _canLeave),
-        title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'),
-        body: body,
+      child: BrowserLeaveGuard(
+        isDirty: () => _dirtyRows.isNotEmpty,
+        confirm: _canLeave,
+        child: UPage(
+          strip: ActivityPageNav(beforeLeave: _canLeave),
+          title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'),
+          body: body,
+        ),
       ),
     );
   }

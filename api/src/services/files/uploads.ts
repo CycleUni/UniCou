@@ -5,7 +5,7 @@
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
  */
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
-import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows } from '../../db';
+import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows, type Database } from '../../db';
 import type { Env } from '../../env';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -18,8 +18,9 @@ import { clearPhotoLocation, HEADER_MAX } from '../../lib/photoLocation';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { loadVisibleCourseAccess, type CourseRole } from '../courses/membership';
+import { accessStmt, loadVisibleCourseAccess, visibleAccess, type CourseRole } from '../courses/membership';
 import { fileDrawnFor } from '../exams/exams';
 import { assertSebFileAccess } from '../seb/access';
 import { examCourseOnly, type ExamScope } from '../seb/examScope';
@@ -106,8 +107,13 @@ export async function assertUploadQuota(
   ticket = true,
 ): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  const live = inArray(files.status, ['pending', 'committed']);
-  const [row] = await db
+  const [row] = await usageStmt(db, userId, courseId);
+  checkUploadQuota(row, size, adding, ticket);
+}
+
+/** What the course, and this account in it, hold now. */
+function usageStmt(db: Database, userId: string, courseId: string) {
+  return db
     .select({
       mine: sql<number>`COALESCE(SUM(${files.sizeBytes}) FILTER (WHERE ${files.ownerId} = ${userId}), 0)`,
       course: sql<number>`COALESCE(SUM(${files.sizeBytes}), 0)`,
@@ -115,7 +121,15 @@ export async function assertUploadQuota(
       count: sql<number>`COUNT(*) FILTER (WHERE ${files.ownerId} = ${userId})`,
     })
     .from(files)
-    .where(and(eq(files.courseId, courseId), live));
+    .where(and(eq(files.courseId, courseId), inArray(files.status, ['pending', 'committed'])));
+}
+
+function checkUploadQuota(
+  row: Awaited<ReturnType<typeof usageStmt>>[number] | undefined,
+  size: number,
+  adding: number,
+  ticket: boolean,
+): void {
   const mine = row?.mine ?? 0;
   const course = row?.course ?? 0;
   if (ticket && (row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX)
@@ -133,7 +147,12 @@ export async function createUpload(
   input: { purpose: Purpose; course_id: string; content_type: string; size: number; name?: string | undefined },
 ) {
   const rule = PURPOSES[input.purpose];
-  const access = await loadVisibleCourseAccess(env, input.course_id, userId);
+  const db = createDb(env.UNICOU_DB);
+  const [[member], [usage]] = await runBatch(db, [
+    accessStmt(db, 'courses', input.course_id, userId),
+    usageStmt(db, userId, input.course_id),
+  ]);
+  const access = visibleAccess(member, userId);
   if (access === null) throw new AppError('common.errNotFound');
   if (!rule.roles.includes(access.role)) throw new AppError('common.errForbidden');
   const ct = input.content_type.toLowerCase();
@@ -141,23 +160,21 @@ export async function createUpload(
   const max = rule.maxBytes(ct);
   if (input.size > max) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: max } });
 
-  await assertUploadQuota(env, userId, input.course_id, input.size);
+  checkUploadQuota(usage, input.size, 1, true);
 
   const id = uuidv7();
   const t = now();
-  await createDb(env.UNICOU_DB)
-    .insert(files)
-    .values({
-      id,
-      ownerId: userId,
-      courseId: input.course_id,
-      purpose: input.purpose,
-      r2Key: `c/${input.course_id}/${input.purpose}/${id}`,
-      contentType: ct,
-      sizeBytes: input.size,
-      originalName: input.name?.slice(0, 200) ?? null,
-      createdAt: t,
-    });
+  await db.insert(files).values({
+    id,
+    ownerId: userId,
+    courseId: input.course_id,
+    purpose: input.purpose,
+    r2Key: `c/${input.course_id}/${input.purpose}/${id}`,
+    contentType: ct,
+    sizeBytes: input.size,
+    originalName: input.name?.slice(0, 200) ?? null,
+    createdAt: t,
+  });
   const ttl = POLICY.UPLOAD_TOKEN_TTL / 1000;
   const token = await signJwt(env.SECRET_KEY, 'upload', userId, { fid: id, ct, max: input.size } satisfies UploadExtra, {
     ttlSeconds: ttl,
@@ -266,11 +283,8 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
   }
   if (stored === null) throw new AppError('upload.errAlreadyUploaded'); // replayed PUT (carried over: If-None-Match: *)
   const db = createDb(env.UNICOU_DB);
-  const [res] = await runBatch(db, [
-    db
-      .update(files)
-      .set({ status: 'committed', committedAt: now(), sizeBytes: len })
-      .where(and(eq(files.id, fid), eq(files.status, 'pending'))),
+  // The commit last: its count is the result.
+  const res = await writeTogether(db, [
     auditInsert(db, {
       actorId: file.owner_id,
       courseId: file.course_id,
@@ -280,6 +294,10 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
       details: { purpose: file.purpose, size: len },
       ...meta,
     }),
+    db
+      .update(files)
+      .set({ status: 'committed', committedAt: now(), sizeBytes: len })
+      .where(and(eq(files.id, fid), eq(files.status, 'pending'))),
   ]);
   if (writtenRows(res) === 0) throw new AppError('upload.errAlreadyUploaded');
   return { file_id: fid, size: len };

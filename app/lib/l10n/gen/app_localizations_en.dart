@@ -1936,6 +1936,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveEnded => 'Answering has ended';
 
   @override
+  String get liveEndedUnanswered => 'Answering has ended. You did not submit an answer';
+
+  @override
   String get liveAnonymousNotice => 'Anonymous: staff cannot see your name';
 
   @override
@@ -2205,6 +2208,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwSubmitDone => 'Assignment submitted';
+
+  @override
+  String hwFilesNotAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count files were', one: '1 file was');
+    return '$_temp0 not added. Check and add again';
+  }
 
   @override
   String get hwAddFile => 'Add file';
@@ -2802,6 +2811,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attSchedulesHint => 'Creates attendance sheets at a fixed weekly time.';
+
+  @override
+  String get attScheduleUpcoming => 'Sheets still to open';
+
+  @override
+  String get attUpcomingMore => 'Show more';
 
   @override
   String get attScheduleAutoOpen => 'Open automatically on schedule';
@@ -6261,6 +6276,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get msgEmptyStaff => 'No messages from students yet';
 
   @override
+  String get msgEmptyWithStudent => 'No messages yet';
+
+  @override
   String get msgAwaiting => 'Awaiting reply';
 
   @override
@@ -7502,6 +7520,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examStopTitle => 'End the exam';
+
+  @override
+  String get examStopConfirm => 'Everyone stops writing at once, and the answers on their screens are handed in.';
+
+  @override
+  String get formCheckFields => 'Not saved. Check the marked fields';
+
+  @override
+  String get attMinutesRequired => 'Enter the minutes';
 
   @override
   String get examStopExtended => 'These students have extra time and keep writing until their own end after the class period ends:';

@@ -19,7 +19,7 @@ import { courseMembers, createDb, responses, submissions, users, runBatch } from
 import type { Env } from '../../env';
 import { examOrder, examSettingsOf, isKeyedText, orderSeed } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
-import { isSettling, loadActivity } from '../activities/activities';
+import { isSettling, type FullActivity } from '../activities/activities';
 import { notAuditor } from '../roster/counted';
 
 export const ANSWER_PATTERN = {
@@ -154,9 +154,9 @@ export function analyzePatterns(papers: readonly PatternPaper[]): PatternReason[
   return papers.map((p) => [fast(p, classMedian), samePosition(p), reversedDifficulty(p, easiness)].filter((r) => r !== null));
 }
 
-export async function answerPatterns(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function answerPatterns(env: Env, a: FullActivity) {
   const r = a.row;
+  const { id } = r;
   // An exam is never anonymous (a database constraint); said here too, because this names students.
   if (r.kind !== 'exam' || r.anonymous) throw new AppError('exam.errNotExam');
   if (r.status === 'open') throw new AppError('live.errStillOpen');

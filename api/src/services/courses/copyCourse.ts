@@ -6,13 +6,13 @@
  * attendance, announcements, discussions, the join code (a new one is made), meetings / schedules / other dates,
  * auto-dated folders, SEB settings (reported as `seb_not_copied`).
  *
- * Never half a course: every row of the new course is written in one D1 batch. Before it, files are copied to new R2
+ * Never half a course: every row of the new course is written in one statement (`oneWrite`). Before it, files are copied to new R2
  * objects (the new course owns its files, so deleting the old one cannot break it), at most COPY_MEDIA_FILES_MAX /
  * COPY_MEDIA_BYTES_MAX per request to stay inside the Workers subrequest limit; progress is kept in course_copies under
  * the Idempotency-Key and the request answers 202 until the last file is there. Uncommitted files are ordinary pending
  * uploads: an abandoned copy is removed by the hourly cleanup.
  */
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
 import {
   activities,
   activityItems,
@@ -30,11 +30,9 @@ import {
   users,
   type Database,
   runBatch,
-  type Statement,
 } from '../../db';
 import { sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
 import { sha256Hex } from '../../lib/crypto';
 import { assertCap } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -47,6 +45,7 @@ import { copyPeerCriteria } from '../peer/peer';
 import { isUniqueViolation } from '../roster/members';
 import { activityCopyStatements } from './copy';
 import { generateJoinCode, loadCourseView, newCourseDates, rememberRegion, toCourseJson, userCoursesNs, type DatesInput } from './courses';
+import { oneWrite } from './oneWrite';
 import { isRegion } from './terms';
 import { copyFileObjects, QUESTION_FILE_PURPOSES, usableFiles, type SourceFile } from './mediaCopy';
 
@@ -81,10 +80,10 @@ async function done(env: Env, resultJson: string, status: 200 | 201) {
 }
 
 /** What the copy reads from the source course (undeleted rows only), in list order. */
-async function loadSource(db: Database, cid: string) {
+async function loadSource(db: Database, cid: string, actorId: string) {
   const inCourse = and(eq(activities.courseId, cid), isNull(activities.deletedAt));
   const hwInCourse = and(eq(assignments.courseId, cid), isNull(assignments.deletedAt));
-  const [course, folderRows, acts, items, options, hw, hwFiles] = await runBatch(db, [
+  const [course, folderRows, acts, items, options, hw, hwFiles, [actor], [seb]] = await runBatch(db, [
     db
       .select()
       .from(courses)
@@ -124,13 +123,29 @@ async function loadSource(db: Database, cid: string) {
       .from(attachments)
       .innerJoin(assignments, and(eq(assignments.id, attachments.ownerId), eq(attachments.ownerType, 'assignment')))
       .where(hwInCourse),
+    db.select({ school: users.schoolId }).from(users).where(eq(users.id, actorId)).limit(1),
+    db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(sebSettings)
+      .innerJoin(activities, eq(activities.id, sebSettings.activityId))
+      .where(and(inCourse, sql`(${sebSettings.mode} <> 'off' OR ${sebSettings.tatMode} <> 'off')`)),
   ]);
   const fileIds = [
     ...items.flatMap((i) => [i.media, i.explanation]),
     ...options.map((o) => o.media),
     ...hwFiles.map((f) => f.file_id),
   ].filter((x): x is string => x !== null);
-  return { course: course[0], folders: folderRows, activities: acts, items, options, assignments: hw, fileIds: [...new Set(fileIds)] };
+  return {
+    course: course[0],
+    folders: folderRows,
+    activities: acts,
+    items,
+    options,
+    assignments: hw,
+    fileIds: [...new Set(fileIds)],
+    actorSchool: actor?.school ?? null,
+    sebCount: seb?.n ?? 0,
+  };
 }
 
 /** The next files to copy: within the per-request budget, always at least one. */
@@ -154,25 +169,25 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   );
   let job = await loadJob(db, actorId, key);
   if (job === null) {
-    await db
+    const [made] = await db
       .insert(courseCopies)
       .values({ actorId, idemKey: key, sourceCourseId: cid, bodyHash: hash, newCourseId: uuidv7(), createdAt: now() })
-      .onConflictDoNothing();
-    job = await loadJob(db, actorId, key);
+      .onConflictDoNothing()
+      .returning();
+    job = made ?? (await loadJob(db, actorId, key));
     if (job === null) throw new AppError('common.errInternal');
   }
   if (job.bodyHash !== hash) throw new AppError('common.errIdempotencyMismatch');
   if (job.resultJson !== null) return done(env, job.resultJson, 200);
   const newCid = job.newCourseId;
 
-  const src = await loadSource(db, cid);
+  const src = await loadSource(db, cid, actorId);
   if (src.course === undefined) throw new AppError('common.errNotFound');
   // SDD §22.73: only a source from before the caps can exceed them. Its folders are as many as it has (dated ones are not capped).
   assertCap('activities', 0, src.activities.length);
   assertCap('assignments', 0, src.assignments.length);
   // The new course belongs to the actor's school; content stays inside one school (as for copy-activities).
-  const [actor] = await db.select({ school: users.schoolId }).from(users).where(eq(users.id, actorId)).limit(1);
-  if (src.course.schoolId !== null && src.course.schoolId !== (actor?.school ?? null)) throw new AppError('courses.errCrossSchool');
+  if (src.course.schoolId !== null && src.course.schoolId !== src.actorSchool) throw new AppError('courses.errCrossSchool');
   // SDD §22.62, §22.71: the new course's region (the source's unless another is picked), dates (the current term unless
   // others are picked, also when the source had its own) and quota, before any file is copied.
   const srcRegion = src.course.termRegion;
@@ -242,17 +257,6 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   const itemOf = new Map(itemMap.map((m) => [m.o, m.n]));
   const optMap = src.options.map((o) => ({ o: o.id, n: uuidv7(), i: itemOf.get(o.item_id) ?? '' }));
   const hwMap = src.assignments.map((a) => ({ o: a.id, n: uuidv7() }));
-  const [seb] = await db
-    .select({ n: sql<number>`COUNT(*)` })
-    .from(sebSettings)
-    .innerJoin(activities, eq(activities.id, sebSettings.activityId))
-    .where(
-      and(
-        eq(activities.courseId, cid),
-        isNull(activities.deletedAt),
-        sql`(${sebSettings.mode} <> 'off' OR ${sebSettings.tatMode} <> 'off')`,
-      ),
-    );
   const result: CopyResult = {
     course_id: newCid,
     copied: {
@@ -262,13 +266,13 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       files: fileMap.size,
       files_missing: missing,
     },
-    seb_not_copied: seb?.n ?? 0,
+    seb_not_copied: src.sebCount,
   };
   const c = src.course;
   const fileJson = JSON.stringify(Object.fromEntries(fileMap));
   const hwJson = JSON.stringify(hwMap);
   const peer = await copyPeerCriteria(db, actMap);
-  const statements = (joinCode: string): Statement[] => [
+  const statements = (joinCode: string): SQLWrapper[] => [
     db.insert(courses).values({
       id: newCid,
       ownerId: actorId,
@@ -302,7 +306,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       options: optMap,
       files: fileMap,
     }),
-    ...peer,
+    ...(peer as unknown as SQLWrapper[]),
     // id, course_id, title, body, due_at, status, rev, created_by, max_score, scores_released, created_at, updated_at, deleted_at.
     db.insert(assignments).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${newCid}, a.title, a.body, NULL, 'draft', 0, ${actorId}, a.max_score, 0, ${t}, ${t}, NULL
@@ -345,7 +349,8 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   ];
   for (let attempt = 0; ; attempt++) {
     try {
-      await runBatch(db, statements(generateJoinCode()) as [Statement, ...Statement[]]);
+      // Every row is copied from the source course's or from a value here, none from another new row.
+      await oneWrite(db, statements(generateJoinCode()), { bump: [userCoursesNs(actorId)] });
       break;
     } catch (e) {
       // The same request running twice: the other one created the course (its id is the job's), this batch rolled back.
@@ -355,6 +360,5 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       throw e;
     }
   }
-  await bumpVersion(env, userCoursesNs(actorId));
   return done(env, JSON.stringify(result), 201);
 }

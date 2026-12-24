@@ -450,6 +450,8 @@ export const POLICY = {
    * them, shifted by at most this much, so a late open never turns late arrivals into on-time ones.
    */
   ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
+  /** The attendance history shows a scheduled sheet this long before it opens; later ones are in the upcoming list. */
+  ATT_UPCOMING_WINDOW: 24 * HOUR,
 
   /**
    * Scheduled activity play (cron, SDD §10.3): without a close time an open that keeps failing is given up this long
@@ -461,6 +463,8 @@ export const POLICY = {
 
   // ── Live interaction (DO) ──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** The same when the teacher ends an exam: no countdown warned the class, so every paper is sent on hearing of it. */
+  EXAM_STOP_GRACE_MS: 5 * SECOND,
   /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
   LIVE_RECEIVED_TOLERANCE_MS: 250,
   /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
@@ -711,6 +715,8 @@ export const POLICY = {
   CLEANUP_BUDGET: 10 * MINUTE,
   /** …and after this many rounds: the hourly cleanup it replaced ran 24 a day. */
   CLEANUP_MAX_ROUNDS: 24,
+  /** Expired refresh tokens deleted per round: one is left per access TTL and device in use, more than CRON_BATCH_LIMIT × rounds a day. */
+  CLEANUP_TOKEN_BATCH: 5000,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 

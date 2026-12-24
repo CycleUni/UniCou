@@ -136,7 +136,7 @@ describe('flush', () => {
     const s = await openSheet(lc);
     await checkIn(lc, lc.students[0] ?? lc.teacher, s.id);
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
-    failD1((op, sql) => op === 'batch' && sql.includes('attendance_records'));
+    failD1((op, sql) => op === 'batch' && /insert into "attendance_records"/i.test(sql)); // the write only: pages still read
     await drainAlarms(lc.stub, { until: clock() + POLICY.LIVE_FLUSH_FAILED_AFTER * 2 });
     expect(await unitPhase(lc.stub, s.id)).toBe('flush_failed');
     expect((await d1Sheet(s.id))?.status).toBe('flush_failed');

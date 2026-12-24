@@ -221,7 +221,8 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     final endsAt = liveAct?.endsAt ?? a.endsAt;
     final allowRevise = _allowRevise ?? liveAct?.allowRevise ?? a.allowRevise;
     final current = _pending ?? {for (final t in livePeer?.targets ?? results?.currentTargets ?? const <PeerTarget>[]) t.groupId};
-    final groups = results?.groups ?? const <PeerTarget>[];
+    // In the order they were made (ids are time-ordered), not by rank: the results arrive ranked, and a chip must not move under the finger as scores come in.
+    final groups = [...?results?.groups]..sort((x, y) => x.groupId.compareTo(y.groupId));
     final reviewers = results?.reviewerCount ?? livePeer?.reviewerCount ?? 0;
 
     final header = Wrap(
@@ -257,11 +258,13 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
-          UButton.secondary(
-            key: const ValueKey('live-extend-60'),
-            onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
-            label: Text(l10n.liveExtend(60)),
-          ),
+          // On an untimed review it would start a countdown instead.
+          if (endsAt != null)
+            UButton.secondary(
+              key: const ValueKey('live-extend-60'),
+              onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
+              label: Text(l10n.liveExtend(60)),
+            ),
           UChip(
             key: const ValueKey('live-allow-revise'),
             label: l10n.actAllowRevise,

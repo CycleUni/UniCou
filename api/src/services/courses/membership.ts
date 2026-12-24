@@ -1,15 +1,17 @@
 /** Course membership lookup for requireCourseRole (one indexed PK lookup + course row). */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import {
   activities,
   announcements,
   assignments,
+  attendanceSchedules,
   attendanceSessions,
   courseMembers,
   courses,
   createDb,
   discussionTopics,
   folders,
+  groups,
   rosterImports,
   type Database,
 } from '../../db';
@@ -32,7 +34,16 @@ export interface CourseAccess {
 }
 
 /** The tables a course route's path may name instead of the course itself. */
-const RESOURCES = { activities, attendance: attendanceSessions, announcements, assignments, discussions: discussionTopics } as const;
+const RESOURCES = {
+  activities,
+  attendance: attendanceSessions,
+  announcements,
+  assignments,
+  discussions: discussionTopics,
+  folders,
+  groups,
+  'attendance-schedules': attendanceSchedules,
+} as const;
 export type CourseResource = 'courses' | keyof typeof RESOURCES;
 
 /** The user's membership of the course that `id` is, or belongs to (one statement either way). */
@@ -67,6 +78,14 @@ export function accessStmt(db: Database, resource: CourseResource, id: string, u
     )
     .limit(1);
 }
+
+/**
+ * In SQL: the user teaches or assists in the course. For a staff-only part of a read that is sent before the role is known (with
+ * the sign-in check): for a student Postgres skips that part. The route still checks the role before anything is answered.
+ */
+export const isStaffOf = (courseId: string, userId: string): SQL =>
+  sql`EXISTS (SELECT 1 FROM course_members sm WHERE sm.course_id = ${courseId} AND sm.user_id = ${userId}
+        AND sm.status = 'active' AND sm.course_role IN ('owner', 'ta'))`;
 
 type AccessRow = Awaited<ReturnType<typeof accessStmt>>[number];
 
@@ -113,15 +132,6 @@ export async function loadVisibleCourseAccess(
   resource: CourseResource = 'courses',
 ): Promise<CourseAccess | null> {
   return visibleAccess(await readAccess(env, resource, id, userId), userId);
-}
-
-export async function folderCourseId(env: Env, folderId: string): Promise<string | null> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ course_id: folders.courseId })
-    .from(folders)
-    .where(and(eq(folders.id, folderId), isNull(folders.deletedAt)))
-    .limit(1);
-  return row?.course_id ?? null;
 }
 
 export async function rosterImportCourseId(env: Env, importId: string): Promise<string | null> {

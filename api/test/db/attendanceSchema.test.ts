@@ -52,7 +52,7 @@ describe('baseline migration (attendance tables)', () => {
     expect(att.get('ix_att_unsettled')).toEqual({ unique: false, partial: true });
     const rec = await indexes('attendance_records');
     expect(rec.get('ix_ar_user')).toEqual({ unique: false, partial: false });
-    expect(rec.get('ix_ar_flag')).toEqual({ unique: false, partial: true });
+    expect(rec.get('ix_ar_flag')).toBeUndefined(); // dropped in 0019: nothing read it
     expect((await indexes('class_sessions')).get('ux_cs_course_open')).toEqual({ unique: true, partial: true });
   });
 

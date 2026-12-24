@@ -636,6 +636,7 @@
   "liveGoCheckIn": "Check in",
   "liveNoneOpen": "No question is live right now",
   "liveEnded": "Answering has ended",
+  "liveEndedUnanswered": "Answering has ended. You did not submit an answer",
   "liveAnonymousNotice": "Anonymous: staff cannot see your name",
   "liveTextHint": "Enter your answer",
   "liveCorrect": "Correct",
@@ -717,6 +718,14 @@
   "hwReuploadHint": "Submitting again replaces the previous submission with these files",
   "hwPastDue": "The deadline has passed; uploads are closed",
   "hwSubmitDone": "Assignment submitted",
+  "hwFilesNotAdded": "{count, plural, =1{1 file was} other{{count} files were}} not added. Check and add again",
+  "@hwFilesNotAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hwAddFile": "Add file",
   "hwSubmit": "Submit assignment",
   "hwResubmit": "Resubmit",
@@ -905,6 +914,8 @@
   "attSchedules": "Scheduled attendance",
   "attSchedulesEmpty": "No scheduled attendance yet",
   "attSchedulesHint": "Creates attendance sheets at a fixed weekly time.",
+  "attScheduleUpcoming": "Sheets still to open",
+  "attUpcomingMore": "Show more",
   "attScheduleAutoOpen": "Open automatically on schedule",
   "attScheduleNew": "New schedule",
   "attScheduleCreate": "Create schedule",
@@ -1983,6 +1994,7 @@
   "msgClosedBody": "You can write once your teacher turns messages on",
   "msgEmptyStudent": "Ask the teacher here. Messages are visible only to the teacher and TAs.",
   "msgEmptyStaff": "No messages from students yet",
+  "msgEmptyWithStudent": "No messages yet",
   "msgAwaiting": "Awaiting reply",
   "msgHint": "Write a message…",
   "err_discuss_errClosed": "Replies to this topic are closed",
@@ -2355,6 +2367,9 @@
   "examWindowsNamesTitle": "Could not finish",
   "examWindowsLatestEnd": "The last one ends at {time}.",
   "examStopTitle": "End the exam",
+  "examStopConfirm": "Everyone stops writing at once, and the answers on their screens are handed in.",
+  "formCheckFields": "Not saved. Check the marked fields",
+  "attMinutesRequired": "Enter the minutes",
   "examStopExtended": "These students have extra time and keep writing until their own end after the class period ends:",
   "examStopClassPeriod": "End class period",
   "examStopEveryone": "End for everyone",

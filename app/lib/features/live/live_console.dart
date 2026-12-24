@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/two_panes.dart';
 import '../../core/platform/keep_awake.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/realtime/reload_gate.dart';
@@ -36,6 +38,7 @@ import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
+import '../exam/exam_models.dart';
 import '../exam/exam_windows.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
@@ -573,9 +576,23 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     super.dispose();
   }
 
-  Future<void> _refreshAll() async {
+  late final _ledger = HintLedger.of(context, widget.courseId);
+
+  /// Settled, then the key or the names were shown from elsewhere (the phone remote, a TA): only the activity itself moved, but a
+  /// quick question may have got its key with it, and then every answer was marked again.
+  Future<void> _refreshSettled() async {
+    if (_activity?.isQuick ?? false) return _refreshAll();
     try {
-      final results = await Future.wait([_repo.get(_aid), _repo.stats(_aid)]);
+      final a = await _ledger.during(() => _repo.get(_aid));
+      if (mounted) setState(() => _activity = a);
+    } on Object {
+      // Keep what is shown; the next hint retries.
+    }
+  }
+
+  Future<void> _refreshAll({bool again = false}) async {
+    try {
+      final results = await _ledger.during(() => Future.wait([_repo.get(_aid), _repo.stats(_aid)]));
       if (!mounted) return;
       setState(() {
         _activity = results[0] as Activity?;
@@ -583,6 +600,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _anonymous = _activity!.anonymous;
         _loadError = null;
       });
+      // Opened or reset while this was being read: read the new run.
+      final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
+      if (!again && live != null && live.runNo > _activity!.runNo) return await _refreshAll(again: true);
       await Future.wait([_answers.now(), _others.now()]);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -653,14 +673,16 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       );
     }
     final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
-    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null) || otherMoved) {
+    // A changed answer keeps the count; the new stats say that the list moved too.
+    if (prev?.answeredCount != next.answeredCount || !identical(prev?.stats, next.stats) || otherMoved) {
       _answers.poke();
     }
     // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
     if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
-    if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
-      // Replayed / reset: a new run starts empty.
-      _refreshAll();
+    // The first live state of a page just opened is no change: only another run, or a question opened since it was read.
+    if (prev == null ? a != null && (a.runNo != next.runNo || !a.isLive) : prev.runNo != next.runNo) {
+      // Replayed / reset: a new run starts empty. A replay from here reads once it is done (see [_rerun]).
+      if (!_busy.contains('rerun')) _refreshAll();
     }
   }
 
@@ -672,6 +694,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
     try {
       final s = await call();
+      await _ledger.during(() async {}); // the hint of this write is in its answer
       final a = _activity;
       if (!mounted || a == null) return;
       setState(
@@ -957,14 +980,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     Activity a, {
     required bool open,
     required bool settling,
-    required bool anyChoice,
+    required bool canReveal,
     required bool quickChoice,
     required ActivityItem? item,
   }) {
     // The on/off settings in their own row, apart from the one-off actions above.
     return <Widget>[
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
-      if (anyChoice || a.isExam)
+      if (canReveal || a.isExam)
         UChip(
           key: const ValueKey('live-reveal'),
           label: l10n.liveReveal,
@@ -1013,6 +1036,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final l10n = AppLocalizations.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // While it is live the channel itself says what moved (above).
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'activities',
+      _refreshSettled,
+      // A write of this console brings the new state in its answer.
+      active: () => mounted && _busy.isEmpty && ref.read(liveProvider(widget.courseId)).activities[_aid] == null,
+      ledger: _ledger,
+      onlyId: _aid,
+    );
     final a = _activity;
     if (a == null) {
       final body = _loadError == null
@@ -1044,12 +1078,20 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final item = a.item;
     final open = phase == 'open';
     final settling = settlingStatuses.contains(phase);
-    final anyChoice = a.items.any((i) => i.isChoice);
+    final canReveal = a.items.any((i) => i.canReveal);
     final quickChoice = a.isQuick && (item?.isChoice ?? false);
-    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
+    // A make-up reopens the exam for a few: what runs is their window, not the class's old deadline, and there is nothing
+    // to extend for the class.
+    final windows = a.isExam && open ? ref.watch(examWindowsProvider((courseId: widget.courseId, activityId: _aid))).value : null;
+    final makeup = windows?.makeupOpen ?? false;
+    final makeupEnds = [for (final w in windows?.makeupNow ?? const <ExamWindow>[]) ?w.makeupEndsAt];
+    final endsAt = makeup ? (makeupEnds.isEmpty ? null : makeupEnds.reduce(math.max)) : (liveAct?.endsAt ?? a.endsAt);
+    final timed = endsAt != null && !makeup;
 
     final header = _Header(
-      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
+      activity: a,
+      endsAt: endsAt,
+      makeup: makeup,
       phase: phase,
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
@@ -1058,7 +1100,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
     final actions = _actions(l10n, a, phase: phase, open: open, timed: timed, settling: settling);
     // The on/off settings in their own row, apart from the one-off actions above.
-    final toggles = _toggles(l10n, a, open: open, settling: settling, anyChoice: anyChoice, quickChoice: quickChoice, item: item);
+    final toggles = _toggles(l10n, a, open: open, settling: settling, canReveal: canReveal, quickChoice: quickChoice, item: item);
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1257,10 +1299,16 @@ class _Header extends StatelessWidget {
     required this.phase,
     required this.offsetMs,
     required this.answered,
+    required this.endsAt,
+    this.makeup = false,
     this.roster,
     this.group = false,
   });
   final Activity activity;
+
+  /// What the countdown runs to; during a [makeup], the end of its last window.
+  final int? endsAt;
+  final bool makeup;
   final String phase;
   final int offsetMs;
   final int answered;
@@ -1273,7 +1321,6 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final endsAt = activity.endsAt;
     return Wrap(
       spacing: 16,
       runSpacing: 8,
@@ -1295,8 +1342,10 @@ class _Header extends StatelessWidget {
           PaperTag(actKindLabel(l10n, activity), key: const ValueKey('live-kind')),
         if (phase == 'open')
           endsAt == null
-              ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
-              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
+              ? makeup
+                    ? const SizedBox.shrink()
+                    : Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
+              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt!, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
         Text(
           group
               ? (roster == null ? l10n.liveAnsweredGroups(answered) : l10n.liveAnsweredGroupsOf(answered, roster!))

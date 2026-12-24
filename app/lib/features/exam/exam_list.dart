@@ -25,18 +25,27 @@ int _startOfToday() {
 
 /// One exam in a list: what it is called, whether it runs (and how long it has left) and the way to its page.
 class _ExamEntry {
-  const _ExamEntry({required this.id, required this.title, required this.open, this.endsAt});
+  const _ExamEntry({required this.id, required this.title, required this.open, this.endsAt, this.handedIn = false});
   final String id;
   final String title;
   final bool open;
   final int? endsAt;
+
+  /// My paper is in (it may still be open to a revision).
+  final bool handedIn;
 }
+
+/// Known from the live copy: my accepted answers, or a hand-in of this visit.
+bool examHandedIn(LiveActivity a) => a.mine.isNotEmpty || a.submissionRev > 0;
 
 /// The exams opened today, on the student's live tab: the open ones with their time left, the ended ones to look
 /// at, and the way to every exam of the course. Several exams never share one screen: each opens its own page.
 class TodayExams extends ConsumerStatefulWidget {
-  const TodayExams({super.key, required this.courseId});
+  const TodayExams({super.key, required this.courseId, this.openOnly = false});
   final String courseId;
+
+  /// Something else is being answered below: the ended ones stay on the exams tab and leave it the room.
+  final bool openOnly;
 
   @override
   ConsumerState<TodayExams> createState() => _TodayExamsState();
@@ -98,8 +107,10 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
       for (final e in _seen.entries) e.key: _ExamEntry(id: e.key, title: e.value, open: false),
       for (final a in _today) a.id: _ExamEntry(id: a.id, title: a.title, open: isOpen(a), endsAt: a.myEndsAt ?? a.endsAt),
       // The live channel knows first (an exam opened a second ago) and has the running state.
-      for (final a in open.values) a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.myEndsAt ?? a.endsAt),
+      for (final a in open.values)
+        a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.myEndsAt ?? a.endsAt, handedIn: examHandedIn(a)),
     };
+    if (widget.openOnly) entries.removeWhere((_, e) => !e.open);
     if (entries.isEmpty) return const SizedBox.shrink();
     final list = entries.values.toList()..sort((a, b) => (a.open == b.open) ? 0 : (a.open ? -1 : 1));
     return Padding(
@@ -151,7 +162,14 @@ class _ExamCard extends StatelessWidget {
                 Text(exam.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
                 Row(
                   children: [
-                    Text(exam.open ? l10n.liveExamInProgress : l10n.actStatusClosed, style: theme.textTheme.bodyMedium),
+                    Text(
+                      exam.handedIn
+                          ? l10n.examStatusSubmitted
+                          : exam.open
+                          ? l10n.liveExamInProgress
+                          : l10n.actStatusClosed,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                     if (exam.open && endsAt != null) ...[
                       Text(' · ', style: theme.textTheme.bodyMedium),
                       Countdown(endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.bodyMedium),
@@ -162,7 +180,7 @@ class _ExamCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          exam.open
+          exam.open && !exam.handedIn
               ? UButton(key: ValueKey('live-exam-open-${exam.id}'), onPressed: open, label: Text(l10n.liveExamOpen))
               : UButton.secondary(key: ValueKey('live-exam-open-${exam.id}'), onPressed: open, label: Text(l10n.examsView)),
         ],

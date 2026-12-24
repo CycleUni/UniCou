@@ -3,9 +3,10 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { uiLocale } from '../lib/localeText';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { BY_ACTIVITY, getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
-import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
+import { IDEMPOTENCY_HEADER, optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
@@ -56,7 +57,8 @@ import {
 } from '../services/activities/live';
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
-import { commitQuestionImport, previewQuestionImport } from '../services/activities/questionImport';
+import { commitQuestionImport, importRead, previewQuestionImport } from '../services/activities/questionImport';
+import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
@@ -98,6 +100,11 @@ const IMPORT_MAX = { sheet: BODY_LIMITS.questionImport, qti: BODY_LIMITS.qtiImpo
 const questionFileBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<void>) => next(), {
   [Symbol.for('unicou.validates')]: 'json',
 });
+
+// Rides the sign-in check (SDD §22.77): used after the course role was checked, and the key's format by optionalIdempotencyKey.
+const signedInImport = signedInWith((db, userId, c) =>
+  importRead(db, c.req.param('cid') ?? '', userId, c.req.header(IDEMPOTENCY_HEADER)?.toLowerCase()),
+);
 
 export const courseActivityRoutes = new Hono<AppEnv>()
   .get(
@@ -145,7 +152,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   )
   .post(
     '/:cid/question-imports/preview',
-    requireAuth(),
+    signedInImport.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -153,12 +160,21 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     questionFileBody,
     async (c) => {
       const file = await readQuestionFile(c, IMPORT_MAX);
-      return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format, getAuth(c).userId));
+      return c.json(
+        await previewQuestionImport(
+          c.env,
+          getCourse(c).courseId,
+          signedInImport.of(c),
+          file.bytes,
+          file.format,
+          uiLocale(getAuth(c).locale),
+        ),
+      );
     },
   )
   .post(
     '/:cid/question-imports',
-    requireAuth(),
+    signedInImport.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -174,11 +190,12 @@ export const courseActivityRoutes = new Hono<AppEnv>()
         c.env,
         getCourse(c).courseId,
         getAuth(c).userId,
+        signedInImport.of(c),
         file.bytes,
         q.status,
         requestMeta(c),
         c.get('idemKey'),
-        { format: file.format, skipInvalid: q.skip_invalid === '1' },
+        { format: file.format, skipInvalid: q.skip_invalid === '1', locale: uiLocale(getAuth(c).locale) },
       );
       if (replayed) c.header(REPLAYED_HEADER, 'true');
       return c.json(result, replayed ? 200 : 201);
@@ -243,112 +260,112 @@ export const activityRoutes = new Hono<AppEnv>()
   })
   .put(
     '/:aid',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities', '60/min'),
     validate('json', updateActivityBody),
-    async (c) => c.json(await updateActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), getAuth(c).userId)),
+    async (c) => c.json(await updateActivity(c.env, activityOf(c), c.req.valid('json'), getAuth(c).userId)),
   )
   // SDD §22.48.2: the one part of a question that can still change after it has been played.
   .put(
     '/:aid/misconceptions',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities', '60/min'),
     validate('json', misconceptionsBody),
-    async (c) => c.json(await setMisconceptions(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await setMisconceptions(c.env, activityOf(c), c.req.valid('json'))),
   )
   .delete(
     '/:aid',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities', '60/min'),
     noBody(),
     async (c) => {
-      await deleteActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c));
+      await deleteActivity(c.env, activityRowOf(c), getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )
   .post(
     '/:aid/keep-images',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities', '60/min'),
     noBody(),
-    async (c) => c.json(await keepImages(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c))),
+    async (c) => c.json(await keepImages(c.env, activityRowOf(c), getAuth(c).userId, requestMeta(c))),
   )
   .post(
     '/:aid/duplicate',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-dup', '30/min'),
     noBody(),
-    async (c) => c.json(await duplicateActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c)), 201),
+    async (c) => c.json(await duplicateActivity(c.env, activityOf(c), getAuth(c).userId, requestMeta(c)), 201),
   )
   .post(
     '/:aid/open',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', openActivityBody, { optional: true }),
-    async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c))),
   )
   // T-LIVE-14: scheduled play (ready ⇄ scheduled).
   .put(
     '/:aid/schedule',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', scheduleActivityBody),
-    async (c) => c.json(await scheduleActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await scheduleActivity(c.env, activityOf(c), c.req.valid('json'))),
   )
   .delete(
     '/:aid/schedule',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities-live', '60/min'),
     noBody(),
-    async (c) => c.json(await unscheduleActivity(c.env, c.req.valid('param').aid)),
+    async (c) => c.json(await unscheduleActivity(c.env, activityOf(c))),
   )
   .post(
     '/:aid/close',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities-live', '60/min'),
     validate('json', closeActivityBody, { optional: true }),
-    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), activityRowOf(c))),
   )
   .patch(
     '/:aid/live',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities-live-patch', '120/min'),
     validate('json', liveActivityBody),
-    async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c))),
   )
   // Public play: anyone with the code / QR may answer without signing in (off by default).
   .patch(
     '/:aid/public',
-    requireAuth(),
+    signedInActivity.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities-live-patch', '120/min'),
     validate('json', setPublicBody),
-    async (c) => c.json(await setPublic(c.env, c.req.valid('param').aid, c.req.valid('json').enabled)),
+    async (c) => c.json(await setPublic(c.env, activityOf(c), c.req.valid('json').enabled)),
   )
   .post(
     '/:aid/responses',
@@ -392,19 +409,26 @@ export const activityRoutes = new Hono<AppEnv>()
   // T-LIVE-13: clear records (closed → ready, run_no + 1).
   .post(
     '/:aid/reset',
-    requireAuth(),
+    signedInActivityRow.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-reset', '10/min'),
     validate('json', resetActivityBody, { optional: true }),
-    async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c), c.req.valid('json'))),
+    async (c) => c.json(await resetActivity(c.env, activityRowOf(c), getAuth(c).userId, requestMeta(c), c.req.valid('json'))),
   )
   // T-LIVE-11: review page data (settled runs, D1).
-  .get('/:aid/review', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', reviewQuery), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await reviewActivity(c.env, c.req.valid('param').aid, c.req.valid('query'), getAuth(c).userId));
-  })
+  .get(
+    '/:aid/review',
+    signedInActivity.guard,
+    validate('param', aidParam),
+    byActivity(STAFF),
+    validate('query', reviewQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await reviewActivity(c.env, activityOf(c), c.req.valid('query'), getAuth(c).userId));
+    },
+  )
   // T-LIVE-12: single-activity export (activity_result job).
   .post(
     '/:aid/export',
@@ -414,7 +438,17 @@ export const activityRoutes = new Hono<AppEnv>()
     rateLimit('export', POLICY.EXPORT_LIMIT),
     validate('json', activityExportBody, { optional: true }),
     async (c) =>
-      c.json(await exportActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').format, requestMeta(c)), 202),
+      c.json(
+        await exportActivity(
+          c.env,
+          getCourse(c).courseId,
+          c.req.valid('param').aid,
+          getAuth(c).userId,
+          c.req.valid('json').format,
+          requestMeta(c),
+        ),
+        202,
+      ),
   )
   // Lock-screen "question open" pilot: this device shows the question (and, on iOS, its Live Activity's push token).
   .put(
@@ -446,11 +480,18 @@ export const activityRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId));
   })
-  .get('/:aid/stats', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
+  .get('/:aid/stats', signedInActivity.guard, validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await activityStats(c.env, c.req.valid('param').aid, viewOf(c)));
+    return c.json(await activityStats(c.env, c.req.valid('param').aid, viewOf(c), activityOf(c)));
   })
-  .get('/:aid/responses', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', responsesQuery), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await activityResponses(c.env, c.req.valid('param').aid, c.req.valid('query'), getAuth(c).userId));
-  });
+  .get(
+    '/:aid/responses',
+    signedInActivity.guard,
+    validate('param', aidParam),
+    byActivity(STAFF),
+    validate('query', responsesQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await activityResponses(c.env, c.req.valid('param').aid, c.req.valid('query'), getAuth(c).userId, activityOf(c)));
+    },
+  );

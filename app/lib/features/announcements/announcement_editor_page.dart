@@ -136,7 +136,10 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
       final store = ref.read(localStoreProvider);
       await store.setString(key, jsonEncode({'title': _title.text, 'body': _body.text, 'saved_at': DateTime.now().millisecondsSinceEpoch}));
       await store.dropLegacy(_legacyDraftKey);
-      if (mounted) toast.show(l10n.annDraftSaved);
+      if (!mounted) return;
+      // Attachments are not part of a draft: with any changed, leaving still asks.
+      if (_filesOf(_snapshot()) == _filesOf(_baseline)) setState(() => _baseline = _snapshot());
+      toast.show(l10n.annDraftSaved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -151,7 +154,14 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
     } on Object {
       // Nothing to discard if storage is blocked.
     }
-    if (mounted) setState(() => _draftRestored = false);
+    if (!mounted) return;
+    // Back to the announcement as it is (empty for a new one).
+    setState(() {
+      _title.text = widget.announcement?.title ?? '';
+      _body.text = widget.announcement?.body ?? '';
+      _draftRestored = false;
+      if (_filesOf(_snapshot()) == _filesOf(_baseline)) _baseline = _snapshot();
+    });
   }
 
   String _snapshot() => jsonEncode([
@@ -162,6 +172,8 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
   ]);
 
   bool get _dirty => _snapshot() != _baseline;
+
+  static String _filesOf(String snapshot) => jsonEncode((jsonDecode(snapshot) as List).sublist(2));
 
   @override
   void dispose() {

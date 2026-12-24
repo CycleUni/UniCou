@@ -10,7 +10,7 @@
  * staff and the other a student of the same course, or when one of the other account's courses has something live
  * right now.
  */
-import { and, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   activities,
   announcements,
@@ -46,7 +46,9 @@ import {
   users,
   raw,
   runBatch,
+  type Database,
 } from '../../db';
+import { read } from '../../db/read';
 import { scoreCorrectionChanges } from '../../db/regrade';
 import { assignmentRevealReplies } from '../../db/reveal';
 import { questionSets } from '../../db/questionSets';
@@ -68,15 +70,16 @@ import { findUserById } from './users';
 const AUDIT_OVERRIDES_MAX = 2000;
 
 /** GET /me/identities. */
-export async function signInMethods(env: Env, userId: string) {
-  const [rows, user] = await Promise.all([
-    createDb(env.UNICOU_DB)
-      .select({ provider: userIdentities.provider, email: userIdentities.email, created_at: userIdentities.createdAt })
-      .from(userIdentities)
-      .where(eq(userIdentities.userId, userId)),
-    findUserById(env, userId),
-  ]);
-  return { identities: rows, has_password: user?.password_hash !== null && user?.password_hash !== undefined };
+export function signInMethodsRead(db: Database, userId: string) {
+  const identities = db
+    .select({ provider: userIdentities.provider, email: userIdentities.email, created_at: userIdentities.createdAt })
+    .from(userIdentities)
+    .where(eq(userIdentities.userId, userId));
+  const withPassword = db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), isNull(users.deletedAt), isNotNull(users.passwordHash)));
+  return read([identities, withPassword], ([rows, password]) => ({ identities: rows, has_password: password.length > 0 }));
 }
 
 /**

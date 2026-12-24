@@ -284,7 +284,7 @@ describe('question sets: limits', () => {
     expect((await send(`${SETS}/preview`, 'a'.repeat(POLICY.QUESTION_IMPORT_BODY_MAX + 1), 'text/csv', h)).status).toBe(413);
   });
 
-  it('lists, reads, edits and saves progress in one statement after the sign-in read', async () => {
+  it('lists and reads with the sign-in read, edits and saves progress in one statement after it', async () => {
     const { h } = await person();
     const made = await create(h);
     const count = async (send_: () => Promise<Response>) => {
@@ -297,8 +297,8 @@ describe('question sets: limits', () => {
       }
       return n;
     };
-    expect(await count(() => call('GET', SETS, { headers: h }))).toBe(2);
-    expect(await count(() => call('GET', `${SETS}/${made.id}`, { headers: h }))).toBe(2);
+    expect(await count(() => call('GET', SETS, { headers: h }))).toBe(1);
+    expect(await count(() => call('GET', `${SETS}/${made.id}`, { headers: h }))).toBe(1);
     expect(await count(() => call('PATCH', `${SETS}/${made.id}`, { body: { rev: 0, title: 'x' }, headers: h }))).toBe(2);
     // auth, BEGIN, lock, update, COMMIT
     expect(await count(() => call('PATCH', `${SETS}/${made.id}`, { body: { rev: 1, items: [TEXT] }, headers: h }))).toBe(5);
@@ -575,8 +575,8 @@ describe('question sets: add to a course', () => {
       setQueryProbe(undefined);
     });
     expect(first.status).toBe(201);
-    // auth, course role, claim, set + folder, BEGIN, activities, items, options, audit, COMMIT, stored answer
-    expect(sent).toBe(11);
+    // auth, course role, claim, set + folder, one write (activities, items, options, audit), stored answer
+    expect(sent).toBe(6);
     const again = await go(ids);
     expect(again.headers.get('Idempotent-Replayed')).toBe('true');
     expect(await again.json()).toEqual(await first.json());

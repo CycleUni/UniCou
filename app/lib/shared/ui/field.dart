@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -401,4 +403,22 @@ class USelect<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the first field in error below [root] into view (a field a lazy list has not built yet is not found).
+void showFirstFieldError(BuildContext root) {
+  Element? found;
+  void visit(Element e) {
+    if (found != null) return;
+    final w = e.widget;
+    if (w is InputDecorator && w.decoration.errorText != null) {
+      found = e;
+      return;
+    }
+    e.visitChildren(visit);
+  }
+
+  (root as Element).visitChildren(visit);
+  final at = found;
+  if (at != null) unawaited(Scrollable.ensureVisible(at, alignment: 0.2, duration: const Duration(milliseconds: 200)));
 }

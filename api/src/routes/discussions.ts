@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -15,12 +15,14 @@ import {
   createTopic,
   deleteReply,
   deleteTopic,
-  getThread,
-  getTopic,
-  listThreads,
-  listTopics,
+  messageToRead,
+  replyToRead,
   sendMessage,
   setMessagesOpen,
+  threadRead,
+  threadsRead,
+  topicRead,
+  topicsRead,
   updateTopic,
 } from '../services/discussions/discussions';
 import { requestMeta } from './helpers';
@@ -44,16 +46,28 @@ const byTopic = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, { resource: 'discussions', id: (c) => c.req.param('did') });
 const viewer = (c: Parameters<typeof getAuth>[0]) => ({ userId: getAuth(c).userId, staff: isStaff(getCourse(c).role) });
 
+// What each route reads rides the sign-in check (SDD §22.77); its answer is used after the course role was checked. A query that
+// does not parse is refused by the route's own validation.
+const signedInTopics = signedInWith((db, _userId, c) => {
+  const q = pageQuery.safeParse(c.req.query());
+  return q.success ? topicsRead(db, c.req.param('cid') ?? '', q.data) : undefined;
+});
+const signedInTopic = signedInWith((db, userId, c) => topicRead(db, c.req.param('did') ?? '', userId));
+const signedInReplyTo = signedInWith((db, userId, c) => replyToRead(db, c.req.param('did') ?? '', userId));
+const signedInThreads = signedInWith((db, userId, c) => threadsRead(db, c.req.param('cid') ?? '', userId));
+const signedInThread = signedInWith((db, userId, c) => threadRead(db, c.req.param('cid') ?? '', c.req.param('uid') ?? '', userId));
+const signedInMessageTo = signedInWith((db, userId, c) => messageToRead(db, c.req.param('cid') ?? '', c.req.param('uid') ?? '', userId));
+
 export const courseDiscussionRoutes = new Hono<AppEnv>()
   .get(
     '/:cid/discussions',
-    requireAuth(),
+    signedInTopics.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     validate('query', pageQuery),
-    async (c) => {
+    (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await listTopics(c.env, getCourse(c).courseId, c.req.valid('query')));
+      return c.json(signedInTopics.of(c));
     },
   )
   .post(
@@ -68,9 +82,9 @@ export const courseDiscussionRoutes = new Hono<AppEnv>()
     async (c) => c.json(await createTopic(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
   // Messages to the teacher: staff see every thread; a student has one thread, their own (:uid = themself).
-  .get('/:cid/messages', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/messages', signedInThreads.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listThreads(c.env, getCourse(c).courseId));
+    return c.json(signedInThreads.of(c));
   })
   .put(
     '/:cid/messages/open',
@@ -81,13 +95,13 @@ export const courseDiscussionRoutes = new Hono<AppEnv>()
     validate('json', z.object({ open: z.boolean() })),
     async (c) => c.json(await setMessagesOpen(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').open, requestMeta(c))),
   )
-  .get('/:cid/messages/:uid', requireAuth(), validate('param', params.cidUid), requireCourseRole(MEMBER), async (c) => {
+  .get('/:cid/messages/:uid', signedInThread.guard, validate('param', params.cidUid), requireCourseRole(MEMBER), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getThread(c.env, getCourse(c).courseId, c.req.valid('param').uid, viewer(c)));
+    return c.json(signedInThread.of(c)(isStaff(getCourse(c).role)));
   })
   .post(
     '/:cid/messages/:uid',
-    requireAuth(),
+    signedInMessageTo.guard,
     validate('param', params.cidUid),
     requireCourseRole(MEMBER),
     requireActiveCourse(),
@@ -95,13 +109,23 @@ export const courseDiscussionRoutes = new Hono<AppEnv>()
     validate('json', text),
     idempotentCreate(),
     async (c) =>
-      c.json(await sendMessage(c.env, getCourse(c).courseId, c.req.valid('param').uid, viewer(c), c.req.valid('json').body), 201),
+      c.json(
+        await sendMessage(
+          c.env,
+          getCourse(c).courseId,
+          c.req.valid('param').uid,
+          signedInMessageTo.of(c),
+          viewer(c),
+          c.req.valid('json').body,
+        ),
+        201,
+      ),
   );
 
 export const discussionRoutes = new Hono<AppEnv>()
-  .get('/:did', requireAuth(), validate('param', didParam), byTopic(MEMBER), async (c) => {
+  .get('/:did', signedInTopic.guard, validate('param', didParam), byTopic(MEMBER), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getTopic(c.env, c.req.valid('param').did, viewer(c)));
+    return c.json(signedInTopic.of(c)(isStaff(getCourse(c).role)));
   })
   .patch(
     '/:did',
@@ -110,22 +134,25 @@ export const discussionRoutes = new Hono<AppEnv>()
     byTopic(STAFF),
     platformRateLimit('discussions', '30/min'),
     validate('json', updateBody),
-    async (c) => c.json(await updateTopic(c.env, c.req.valid('param').did, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+    async (c) =>
+      c.json(
+        await updateTopic(c.env, c.req.valid('param').did, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)),
+      ),
   )
   .delete('/:did', requireAuth(), validate('param', didParam), byTopic(STAFF), noBody(), async (c) => {
-    await deleteTopic(c.env, c.req.valid('param').did, getAuth(c).userId, requestMeta(c));
+    await deleteTopic(c.env, c.req.valid('param').did, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
     return c.body(null, 204);
   })
   .post(
     '/:did/replies',
-    requireAuth(),
+    signedInReplyTo.guard,
     validate('param', didParam),
     byTopic(MEMBER),
     requireActiveCourse(),
     platformRateLimit('discussion-replies', '30/min'),
     validate('json', text),
     idempotentCreate(),
-    async (c) => c.json(await addReply(c.env, c.req.valid('param').did, viewer(c), c.req.valid('json').body), 201),
+    async (c) => c.json(await addReply(c.env, c.req.valid('param').did, signedInReplyTo.of(c), viewer(c), c.req.valid('json').body), 201),
   )
   .delete('/:did/replies/:replyId', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
     await deleteReply(c.env, getCourse(c).courseId, c.req.valid('param').did, c.req.valid('param').replyId, viewer(c));

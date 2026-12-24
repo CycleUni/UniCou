@@ -1898,6 +1898,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveEnded => '作答已結束';
 
   @override
+  String get liveEndedUnanswered => '作答已結束，未送出答案';
+
+  @override
   String get liveAnonymousNotice => '匿名作答：教師看不到你的姓名';
 
   @override
@@ -2165,6 +2168,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwSubmitDone => '已繳交作業';
+
+  @override
+  String hwFilesNotAdded(int count) {
+    return '尚有 $count 個檔案未加入，請確認後再新增';
+  }
 
   @override
   String get hwAddFile => '新增附件';
@@ -2748,6 +2756,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attSchedulesHint => '依每週固定時間建立點名單。';
+
+  @override
+  String get attScheduleUpcoming => '尚未開放的點名單';
+
+  @override
+  String get attUpcomingMore => '顯示更多';
 
   @override
   String get attScheduleAutoOpen => '依排程自動開放';
@@ -6114,6 +6128,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get msgEmptyStaff => '尚無學生傳訊息';
 
   @override
+  String get msgEmptyWithStudent => '尚無訊息';
+
+  @override
   String get msgAwaiting => '待回覆';
 
   @override
@@ -7315,6 +7332,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examStopTitle => '結束考試';
+
+  @override
+  String get examStopConfirm => '結束後所有學生立即停止作答，畫面上的答案會自動交卷。';
+
+  @override
+  String get formCheckFields => '尚未儲存，請修正標示的欄位';
+
+  @override
+  String get attMinutesRequired => '請輸入分鐘數';
 
   @override
   String get examStopExtended => '以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：';

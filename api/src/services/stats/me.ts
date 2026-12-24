@@ -5,6 +5,7 @@
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
+  activities,
   activityGroupSnapshots,
   activityItems,
   attendanceRecords,
@@ -12,10 +13,12 @@ import {
   createDb,
   folders,
   responses,
-  runBatch,
+  type Database,
 } from '../../db';
+import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
-import { attributedActs, groupExpandOn } from './stats';
+import { answerTally, attributedActivity, groupExpandOn } from './stats';
+import { inAnswersOf } from './scope';
 import { itemShare, shareCount } from './applicable';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -75,58 +78,79 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
 /** S-GRD-01: own answering and attendance rates, overall and per folder. */
 export async function myStats(env: Env, courseId: string, userId: string) {
   const db = createDb(env.UNICOU_DB);
-  const acts = attributedActs(db, courseId);
-  const items = db.$with('items').as(
-    db
-      // Items per student (applicable.ts).
-      .select({ folder_id: acts.folder_id, n: shareCount(sql`SUM(${itemShare('activity_items')})`).as('n') })
-      .from(activityItems)
-      .innerJoin(acts, eq(acts.id, activityItems.activityId))
-      .groupBy(acts.folder_id),
-  );
-  const resp = db.$with('resp').as(
-    db
-      .select({
-        folder_id: acts.folder_id,
-        answered: sql<number>`COUNT(*)`.as('answered'),
-        correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 THEN 1 ELSE 0 END)`.as('correct'),
-        keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL THEN 1 ELSE 0 END)`.as('keyless'),
-      })
-      .from(responses)
-      .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
-      .leftJoin(activityGroupSnapshots, groupExpandOn)
-      .where(sql`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId}) = ${userId}`)
-      .groupBy(acts.folder_id),
-  );
+  return runRead(db, myStatsRead(db, courseId, userId));
+}
+
+export function myStatsRead(db: Database, courseId: string, userId: string) {
+  const scope = attributedActivity(courseId);
+  const items = db
+    // Items per student (applicable.ts).
+    .select({ folder_id: activities.folderId, n: shareCount(sql`SUM(${itemShare('activity_items')})`).as('n') })
+    .from(activityItems)
+    .innerJoin(activities, eq(activities.id, activityItems.activityId))
+    .where(scope)
+    .groupBy(activities.folderId)
+    .as('items');
+  const resp = db
+    .select({ folder_id: activities.folderId, ...answerTally })
+    .from(responses)
+    .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
+    .leftJoin(activityGroupSnapshots, groupExpandOn)
+    .where(
+      and(
+        scope,
+        inAnswersOf(responses.id, courseId, userId),
+        sql`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId}) = ${userId}`,
+      ),
+    )
+    .groupBy(activities.folderId)
+    .as('resp');
   const s = attendanceSessions;
   const ar = attendanceRecords;
-  const [folderRows, att] = await runBatch(db, [
-    db
-      .with(acts, items, resp)
-      .select({
-        folder_id: items.folder_id,
-        folder_name: folders.name,
-        total_items: items.n,
-        answered: sql<number>`COALESCE(${resp.answered}, 0)`.as('answered'),
-        correct: sql<number>`COALESCE(${resp.correct}, 0)`.as('correct'),
-        keyless: sql<number>`COALESCE(${resp.keyless}, 0)`.as('keyless'),
-      })
-      .from(items)
-      .leftJoin(resp, sql`${resp.folder_id} IS NOT DISTINCT FROM ${items.folder_id}`)
-      .leftJoin(folders, eq(folders.id, items.folder_id))
-      .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, items.folder_id),
-    db
-      .select({
-        closed_sessions: sql<number>`COUNT(*)`.as('closed_sessions'),
-        on_time: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END), 0)`.as('on_time'),
-        late: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END), 0)`.as('late'),
-        absent: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END), 0)`.as('absent'),
-        leave: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END), 0)`.as('leave'),
-      })
-      .from(s)
-      .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, userId)))
-      .where(and(eq(s.courseId, courseId), eq(s.status, 'closed'), isNull(s.deletedAt))),
-  ]);
+  const folderRead = db
+    .select({
+      folder_id: items.folder_id,
+      folder_name: folders.name,
+      total_items: items.n,
+      answered: sql<number>`COALESCE(${resp.answered}, 0)`.as('answered'),
+      correct: sql<number>`COALESCE(${resp.correct}, 0)`.as('correct'),
+      keyless: sql<number>`COALESCE(${resp.keyless}, 0)`.as('keyless'),
+    })
+    .from(items)
+    .leftJoin(resp, sql`${resp.folder_id} IS NOT DISTINCT FROM ${items.folder_id}`)
+    .leftJoin(folders, eq(folders.id, items.folder_id))
+    .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, items.folder_id);
+  const attendance = db
+    .select({
+      closed_sessions: sql<number>`COUNT(*)`.as('closed_sessions'),
+      on_time: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END), 0)`.as('on_time'),
+      late: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END), 0)`.as('late'),
+      absent: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END), 0)`.as('absent'),
+      leave: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END), 0)`.as('leave'),
+    })
+    .from(s)
+    .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, userId)))
+    .where(and(eq(s.courseId, courseId), eq(s.status, 'closed'), isNull(s.deletedAt)));
+  return read([folderRead, attendance], ([folderRows, att]) => myStatsOf(folderRows, att[0]));
+}
+
+interface FolderRow {
+  folder_id: string | null;
+  folder_name: string | null;
+  total_items: number;
+  answered: number;
+  correct: number;
+  keyless: number;
+}
+interface AttendanceTally {
+  closed_sessions: number;
+  on_time: number;
+  late: number;
+  absent: number;
+  leave: number;
+}
+
+function myStatsOf(folderRows: readonly FolderRow[], att: AttendanceTally | undefined) {
   const sum = folderRows.reduce(
     (acc, f) => ({
       total_items: acc.total_items + f.total_items,
@@ -136,7 +160,7 @@ export async function myStats(env: Env, courseId: string, userId: string) {
     }),
     { total_items: 0, answered: 0, correct: 0, keyless: 0 },
   );
-  const a = att[0] ?? { closed_sessions: 0, on_time: 0, late: 0, absent: 0, leave: 0 };
+  const a = att ?? { closed_sessions: 0, on_time: 0, late: 0, absent: 0, leave: 0 };
   return {
     total_items: sum.total_items,
     answered: sum.answered,

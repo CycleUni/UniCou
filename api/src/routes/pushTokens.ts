@@ -2,10 +2,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { registerDeviceToken, unregisterDeviceToken } from '../services/notify/deviceTokens';
+import { knownDeviceRead, registerDeviceToken, unregisterDeviceToken } from '../services/notify/deviceTokens';
 
 /** FCM registration tokens: URL-safe characters plus ':' (path segment, so no '/'). */
 const tokenParam = z.object({
@@ -16,14 +16,21 @@ const registerBody = z.object({
   app_version: z.string().trim().min(1).max(40, 'push.validation.appVersionInvalid').optional(),
 });
 
+// A bad token reads nothing here and is refused by `validate` right after.
+const signedInDevice = signedInWith((db, userId, c) => {
+  const p = tokenParam.safeParse(c.req.param()).data;
+  return p && knownDeviceRead(db, userId, p.token);
+});
+
 export const pushTokenRoutes = new Hono<AppEnv>()
   .put(
     '/:token',
-    requireAuth(),
+    signedInDevice.guard,
     validate('param', tokenParam),
     platformRateLimit('push-tokens', '10/min'),
     validate('json', registerBody),
-    async (c) => c.json(await registerDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token, c.req.valid('json'))),
+    async (c) =>
+      c.json(await registerDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token, c.req.valid('json'), signedInDevice.of(c))),
   )
   .delete(
     '/:token',

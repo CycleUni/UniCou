@@ -23,18 +23,18 @@ import {
   updateCourseBody,
   updateFolderBody,
 } from '../schemas/courses';
-import { courseNs, userCoursesNs } from '../services/courses/courses';
+import { userCoursesNs } from '../services/courses/courses';
 import { SCHOOL_PERIODS_NS } from '../services/periods/periods';
 import { versionsRead } from '../lib/cache';
-import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
+import { courseBadges, coursePageRead, markDiscussionsSeen, newDiscussionsRead } from '../services/courses/badges';
 import { courseTicket } from './live';
 import { copyActivities } from '../services/courses/copy';
 import { copyCourse } from '../services/courses/copyCourse';
 import { requireIdempotencyKey } from '../middleware/idempotency';
 import { APP_HEADER } from '../services/exams/appVersion';
-import { pickQuestions, questionSources } from '../services/exams/questionPicks';
+import { pickQuestions, questionSourcesRead } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
-import { createSampleCourse, deleteSampleCourse } from '../services/courses/sample';
+import { createSampleCourse, deleteSampleCourse, sampleRead } from '../services/courses/sample';
 import {
   createCourse,
   createFolder,
@@ -47,19 +47,28 @@ import {
   replaceMeetings,
   resetJoinCode,
   setCoursePeriods,
+  regionOf,
   termChoices,
   updateCourse,
   updateFolder,
 } from '../services/courses/courses';
-import { folderCourseId } from '../services/courses/membership';
 import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
-const folderCourse = requireCourseRole(STAFF, (c) => folderCourseId(c.env, c.req.param('fid') ?? ''));
+const folderCourse = requireCourseRole(STAFF, { resource: 'folders', id: (c) => c.req.param('fid') });
 
 // The versions of what these routes read through the cache ride the sign-in check (SDD §22.77), so a hit is one statement.
 const signedInList = signedInWith((db, userId) => versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]));
-const signedInCourse = signedInWith((db, _userId, c) => versionsRead(db, [courseNs(c.req.param('cid') ?? ''), SCHOOL_PERIODS_NS]));
+// So does everything a course page shows that is read live, whoever asks; the route checks the role before it answers with any of it.
+const signedInCourse = signedInWith((db, userId, c) =>
+  coursePageRead(db, c.req.param('cid') ?? '', userId, c.req.query('open') === 'true'),
+);
+const signedInNewDiscussions = signedInWith((db, userId, c) => newDiscussionsRead(db, c.req.param('cid') ?? '', userId));
+const signedInBadges = signedInWith((db, userId, c) => courseBadges(db, c.req.param('cid') ?? '', userId));
+const signedInTerms = signedInWith((db, userId) => regionOf(db, userId));
+
+const signedInSample = signedInWith((db, userId) => sampleRead(db, userId));
+const signedInSources = signedInWith((db, userId, c) => questionSourcesRead(db, c.req.param('cid') ?? '', userId));
 
 export const courseRoutes = new Hono<AppEnv>()
   // `archived=true`: the archived list (SDD §22.11); default: active courses only.
@@ -69,7 +78,7 @@ export const courseRoutes = new Hono<AppEnv>()
   })
 
   // SDD §22.62: the caller's term calendar and each region's current and next term, for the course form's pickers.
-  .get('/terms', requireAuth(), async (c) => c.json(await termChoices(c.env, getAuth(c).userId)))
+  .get('/terms', signedInTerms.guard, (c) => c.json(termChoices(signedInTerms.of(c))))
 
   .post(
     '/',
@@ -84,12 +93,12 @@ export const courseRoutes = new Hono<AppEnv>()
   // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
   .post(
     '/sample',
-    requireAuth(),
+    signedInSample.guard,
     requireGlobalRole('teacher', 'admin'),
     platformRateLimit('course-create', '30/min'),
     noBody(),
     async (c) => {
-      const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
+      const r = await createSampleCourse(c.env, getAuth(c).userId, signedInSample.of(c), getAuth(c).locale, requestMeta(c));
       return c.json(r.course, r.created ? 201 : 200);
     },
   )
@@ -113,36 +122,31 @@ export const courseRoutes = new Hono<AppEnv>()
     requireCourseRole(MEMBER),
     validate('query', courseDetailQuery),
     async (c) => {
-      signedInCourse.of(c);
+      const live = signedInCourse.of(c);
       const course = getCourse(c);
       const student = course.role === 'student';
-      // One after another: reads awaited together hang through Hyperdrive (see db/index.ts), which left this request pending until the App gave up.
-      const detail = await getCourseDetail(c.env, course.courseId, course.role);
-      const opened = c.req.valid('query').open
-        ? ([await courseBadges(c.env, course.courseId, getAuth(c).userId, student), await courseTicket(c, course.courseId)] as const)
-        : null;
+      const detail = await getCourseDetail(c.env, course.courseId, course.role, live.staff);
       const body = student ? detail : { ...detail, is_primary: course.primary };
-      if (opened === null) return c.json(body);
+      if (live.badges === null) return c.json(body);
       c.header('Cache-Control', 'private, no-store');
-      return c.json({ ...body, badges: opened[0], live_ticket: opened[1] });
+      return c.json({ ...body, badges: live.badges(student), live_ticket: await courseTicket(c, course.courseId) });
     },
   )
 
   // Tab counts (SDD §22.24 addendum): announcements unread, assignments to hand in, discussions new since looked.
-  .get('/:cid/badges', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+  .get('/:cid/badges', signedInBadges.guard, validate('param', params.cid), requireCourseRole(MEMBER), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const course = getCourse(c);
-    return c.json(await courseBadges(c.env, course.courseId, getAuth(c).userId, course.role === 'student'));
+    return c.json(signedInBadges.of(c)(getCourse(c).role === 'student'));
   })
   .put(
     '/:cid/discussions/seen',
-    requireAuth(),
+    signedInNewDiscussions.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     platformRateLimit('discussions-seen', '60/min'),
     noBody(),
     async (c) => {
-      await markDiscussionsSeen(c.env, getCourse(c).courseId, getAuth(c).userId);
+      if (signedInNewDiscussions.of(c) > 0) await markDiscussionsSeen(c.env, getCourse(c).courseId, getAuth(c).userId);
       return c.body(null, 204);
     },
   )
@@ -302,8 +306,8 @@ export const courseRoutes = new Hono<AppEnv>()
 
   // T-EXAM-08 (SDD §22.31): build an exam from other courses' questions — eligible sources, then a snapshot of
   // the picked items (pictures copied into this course). The target must be active; a source may be archived.
-  .get('/:cid/question-sources', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) =>
-    c.json(await questionSources(c.env, getCourse(c).courseId, getAuth(c).userId)),
+  .get('/:cid/question-sources', signedInSources.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) =>
+    c.json(signedInSources.of(c)),
   )
   .post(
     '/:cid/question-picks',

@@ -222,6 +222,49 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('sorting again reads the new run once, though the channel tells of it too', (tester) async {
+    var run = 1;
+    late final FakeApi api;
+    api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json({
+        ...activityJson(status: run == 1 ? 'closed' : 'open'),
+        'run_no': run,
+        'items': [_item(withKey: true)],
+      }),
+      'GET /activities/q1/stats': (o) async => json({'source': 'd1', 'phase': 'closed', 'stats': _stats(diagnosed: run == 1)}),
+      'POST /activities/q1/reset': (o) async => json({...activityJson(status: 'ready'), 'status': 'ready'}),
+      'POST /activities/q1/open': (o) async {
+        run = 2;
+        api.live.last.push(
+          'activity.opened',
+          seq: 9,
+          data: {
+            ...liveActivity(items: [_item()]),
+            'run_no': 2,
+          },
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        return json({'activity_id': 'q1', 'run_no': 2, 'phase': 'open', 'revealed': false, 'allow_revise': false});
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/live/q1',
+      size: const Size(390, 2400),
+      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
+      settle: false,
+    );
+    await connectLive(tester, api);
+    final before = api.calls('GET', '/activities/q1').length;
+    await _tap(tester, 'live-rerun-order');
+    await pumpFrames(tester);
+    expect(run, 2);
+    expect(api.calls('GET', '/activities/q1'), hasLength(before + 1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a read without a diagnosis is not repeated on every rebuild, only when the phase changes', (tester) async {
     for (final failing in [false, true]) {
       final api = await signedInApi({

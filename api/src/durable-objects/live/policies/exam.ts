@@ -311,6 +311,8 @@ export interface ExamTiming {
   endsAt: number | null;
   effectiveEndAt: number | null;
   closeReason: string | null;
+  /** How the class period ended, when it ended on its own ({@link ExamTiming.generalEndedAt}). */
+  generalEndReason?: string | null;
   /** The class period ended (extension phase, or a closed / make-up run). */
   generalEndedAt: number | null;
   /** A restricted make-up reopen: only make-up windows count. */
@@ -358,6 +360,11 @@ export function examAccess(
   return { open: true, ends_at: ends.some((e) => e === null) ? null : Math.max(...(ends as number[])), state };
 }
 
+/** How long after an exam ended a paper is still taken: longer when a person ended it, as no countdown said so. */
+export function examCloseGrace(reason: string | null): number {
+  return reason === 'manual' || reason === 'session_end' ? POLICY.EXAM_STOP_GRACE_MS : POLICY.LIVE_SUBMIT_GRACE_MS;
+}
+
 /**
  * Hand-in window (SDD §10.4 rules 1, 2 and 5 for a whole paper, with the individual windows of §22.32.1).
  * Returns the rejection code or null. `personal` absent = no window.
@@ -365,11 +372,13 @@ export function examAccess(
 export function examWindow(
   input: ExamTiming & { handedIn: boolean; allowRevise: boolean; personal?: PersonalWindow | null },
 ): 'live.errClosed' | 'live.errTimeUp' | 'live.errAlreadyAnswered' | null {
-  const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
   if (input.phase !== 'open' && input.phase !== 'closing') return 'live.errClosed';
-  if (input.phase === 'closing' && (input.effectiveEndAt === null || input.now > input.effectiveEndAt + grace))
+  if (input.phase === 'closing' && (input.effectiveEndAt === null || input.now > input.effectiveEndAt + examCloseGrace(input.closeReason)))
     return input.closeReason === 'timer' ? 'live.errTimeUp' : 'live.errClosed';
-  if (!examAccess(input, input.personal ?? null).open) return 'live.errTimeUp';
+  // The class period was ended while others still write: the class gets the same moment to send its papers.
+  const justEnded =
+    !input.makeup && input.generalEndedAt !== null && input.now <= input.generalEndedAt + examCloseGrace(input.generalEndReason ?? 'timer');
+  if (!justEnded && !examAccess(input, input.personal ?? null).open) return 'live.errTimeUp';
   if (input.handedIn && !input.allowRevise) return 'live.errAlreadyAnswered';
   return null;
 }

@@ -81,6 +81,42 @@ describe('attendance schedules (T-ATT-09)', () => {
     expect(att.results.filter((r) => r.schedule_id === s.id)).toHaveLength(s.created_sessions.length);
   });
 
+  it('a term of scheduled sheets does not bury today: recent lists the next day only, upcoming the rest, soonest first', async () => {
+    const lc = await liveCourse(1);
+    const add = (start: number, end: number) =>
+      call('POST', `/courses/${lc.cid}/attendance-schedules`, {
+        body: {
+          mode: 'quick',
+          start_date: taipeiDate(start),
+          end_date: taipeiDate(end),
+          weekdays: [0, 1, 2, 3, 4, 5, 6],
+          time_of_day: '08:10',
+        },
+        headers: lc.staffHeaders,
+      });
+    expect((await add(2, 11)).status).toBe(201);
+    const manual = await call('POST', `/courses/${lc.cid}/attendance`, { body: { mode: 'manual' }, headers: lc.staffHeaders });
+    expect(manual.status).toBe(201);
+    type Sheet = { id: string; status: string; scheduled_open_at: number | null };
+    const read = async (q: string) =>
+      (await call('GET', `/courses/${lc.cid}/attendance?${q}`, { headers: lc.staffHeaders })).json<{
+        results: Sheet[];
+        next_cursor: string | null;
+      }>();
+    expect((await read('view=recent')).results.map((r) => r.id)).toEqual([(await manual.json<{ id: string }>()).id]);
+    const seen: number[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Awaited<ReturnType<typeof read>> = await read(`view=upcoming&limit=4${cursor === null ? '' : `&cursor=${cursor}`}`);
+      seen.push(...page.results.map((r) => r.scheduled_open_at ?? 0));
+      cursor = page.next_cursor;
+    } while (cursor !== null);
+    expect(seen).toHaveLength(10);
+    expect(seen).toEqual([...new Set(seen)].sort((a, b) => a - b));
+    // Installed App versions send no view and still get everything.
+    expect((await read('limit=100')).results).toHaveLength(11);
+  });
+
   it('show_on_home=false is stored on the schedule and inherited by every expanded sheet', async () => {
     const lc = await liveCourse(1);
     const start = taipeiDate(1);

@@ -142,6 +142,15 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final courses = ref.watch(coursesProvider).value ?? const [];
     return UPage(
       title: Text(l10n.notificationsTitle),
+      // Opened by its address or reloaded: no page underneath to go back to.
+      leading: Navigator.of(context).canPop()
+          ? null
+          : UIconButton(
+              key: const ValueKey('notifications-home'),
+              tooltip: l10n.navHome,
+              icon: AppIcons.house,
+              onPressed: () => context.go(Routes.home),
+            ),
       actions: [
         UButton.quiet(
           key: const ValueKey('notifications-mark-all-read'),

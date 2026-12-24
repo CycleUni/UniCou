@@ -187,6 +187,25 @@ void main() {
       expect(top('home-todo') < top('home-announcements'), isTrue);
     });
 
+    testWidgets('a name that does not fit is left out of the greeting instead of being cut', (tester) async {
+      for (final (width, text) in [(420.0, '早安'), (1200.0, '早安，王大明老師')]) {
+        await pumpApp(
+          tester,
+          const HomePage(),
+          size: Size(width, 2400),
+          overrides: [
+            homeProvider.overrideWith(
+              () => _FixedHome(HomeSummary.fromJson(busyHome(mondayMorning), receivedAt: mondayMorning.millisecondsSinceEpoch)),
+            ),
+            clockProvider.overrideWithValue(() => mondayMorning),
+            authStateProvider.overrideWith(() => _SignedInAs('王大明老師')),
+            attendanceCameraProvider.overrideWithValue(const AttendanceCamera(available: true, autoStart: true, open: _noCamera)),
+          ],
+        );
+        expect(tester.widget<Text>(find.byKey(const ValueKey('home-greeting'))).data, text, reason: '$width');
+      }
+    });
+
     for (final (width, scale) in [(320.0, 1.3), (320.0, 1.0), (390.0, 1.3)]) {
       testWidgets('no overflow at ${width.toInt()} px with text scale $scale', (tester) async {
         final summary = HomeSummary.fromJson(busyHome(mondayMorning), receivedAt: mondayMorning.millisecondsSinceEpoch);

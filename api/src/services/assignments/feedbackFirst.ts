@@ -5,20 +5,21 @@
  * scores at any time (the ordinary `scores_released`), and after the deadline every score shows by itself.
  * The original submission is never replaced by a revision.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { assignments, assignmentSubmissions, courseMembers, courses, createDb, files, users, runBatch, writtenRows } from '../../db';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { assignments, assignmentSubmissions, courseMembers, courses, createDb, type Database, files, users, writtenRows } from '../../db';
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { parseNotifyPrefs } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { auditWhen, oneWrite, wrote } from '../courses/oneWrite';
 import { enqueueDeliveries } from '../notify/push';
 import { notifyCourseChanged } from '../live/liveClient';
 import { effectiveStatus } from './assignments';
-import { gatesOf, repliesOf, scoreVisible } from './reveal';
+import { type Reply, scoreVisible } from './reveal';
 
 const DAY = 86_400_000;
 /** The deadline is at most this far ahead. */
@@ -37,30 +38,43 @@ export const feedbackPoints = (feedback: string): string[] =>
     .map((l) => l.trim())
     .filter((l) => l !== '');
 
-async function assignmentOf(env: Env, id: string) {
-  const [a] = await createDb(env.UNICOU_DB)
-    .select({
-      id: assignments.id,
-      course_id: assignments.courseId,
-      title: assignments.title,
-      status: assignments.status,
-      due_at: assignments.dueAt,
-      max_score: assignments.maxScore,
-      released: assignments.scoresReleased,
-    })
+/** The assignment and its switch: `until` is null while the feature is off. */
+const headCols = {
+  id: assignments.id,
+  course_id: assignments.courseId,
+  title: assignments.title,
+  status: assignments.status,
+  due_at: assignments.dueAt,
+  max_score: assignments.maxScore,
+  released: assignments.scoresReleased,
+  until: assignmentReveals.untilAt,
+  allow_revision: assignmentReveals.allowRevision,
+  reminded_at: assignmentReveals.remindedAt,
+};
+
+/** Rides the sign-in check, like the reads below; each answer is used after the course role was checked. */
+export function revealHeadRead(db: Database, id: string) {
+  const head = db
+    .select(headCols)
     .from(assignments)
+    .leftJoin(assignmentReveals, eq(assignmentReveals.assignmentId, assignments.id))
     .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
     .limit(1);
-  if (!a) throw new AppError('common.errNotFound');
-  return a;
+  return read([head], ([[row]]) => row);
+}
+type Head = ReturnType<ReturnType<typeof revealHeadRead>['of']>;
+
+function found<T>(row: T | undefined): T {
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return row;
 }
 
 /** Submissions of the course's active students, with who they are and what they did with the feedback. */
-function roster(env: Env, id: string, courseId: string) {
+function roster(db: Database, id: string) {
   const cm = courseMembers;
   const s = assignmentSubmissions;
   const r = assignmentRevealReplies;
-  return createDb(env.UNICOU_DB)
+  return db
     .select({
       user_id: cm.userId,
       display_name: users.displayName,
@@ -78,7 +92,11 @@ function roster(env: Env, id: string, courseId: string) {
       result: r.result,
     })
     .from(s)
-    .innerJoin(cm, and(eq(cm.courseId, courseId), eq(cm.userId, s.userId), eq(cm.courseRole, 'student'), eq(cm.status, 'active')))
+    .innerJoin(assignments, eq(assignments.id, s.assignmentId))
+    .innerJoin(
+      cm,
+      and(eq(cm.courseId, assignments.courseId), eq(cm.userId, s.userId), eq(cm.courseRole, 'student'), eq(cm.status, 'active')),
+    )
     .innerJoin(users, eq(users.id, cm.userId))
     .leftJoin(r, and(eq(r.assignmentId, s.assignmentId), eq(r.userId, s.userId)))
     .leftJoin(files, eq(files.id, r.revisionFileId))
@@ -95,13 +113,13 @@ const ready = (r: Pick<RosterRow, 'score' | 'feedback' | 'graded_at'>) =>
 // ── staff ───────────────────────────────────────────────
 
 /** The switch and the tracking list: not opened / opened with no response / completed. Records stay listed after switching off. */
-export async function revealOverview(env: Env, id: string) {
-  const a = await assignmentOf(env, id);
-  const db = createDb(env.UNICOU_DB);
-  const [[gate], rows] = await Promise.all([
-    db.select().from(assignmentReveals).where(eq(assignmentReveals.assignmentId, id)).limit(1),
-    roster(env, id, a.course_id),
-  ]);
+export const overviewRead = (db: Database, id: string) =>
+  readTogether({ head: revealHeadRead(db, id), rows: read([roster(db, id)], ([rows]) => rows) });
+type Overview = ReturnType<ReturnType<typeof overviewRead>['of']>;
+
+export function revealOverview(own: Overview) {
+  const a = found(own.head);
+  const { rows } = own;
   const results = rows
     .filter((r) => r.graded_at !== null || r.opened_at !== null)
     .map((r) => ({
@@ -120,10 +138,10 @@ export async function revealOverview(env: Env, id: string) {
     }));
   const count = (f: (r: (typeof results)[number]) => boolean) => results.filter(f).length;
   return {
-    enabled: gate !== undefined,
-    until: gate?.untilAt ?? null,
-    allow_revision: gate?.allowRevision ?? false,
-    reminded_at: gate?.remindedAt ?? null,
+    enabled: a.until !== null,
+    until: a.until,
+    allow_revision: a.allow_revision ?? false,
+    reminded_at: a.reminded_at,
     scores_released: a.released,
     /** Handed in but without a score or written feedback: switching on waits for these. */
     ungraded: rows.filter((r) => !ready(r)).length,
@@ -145,26 +163,26 @@ export async function revealOverview(env: Env, id: string) {
 export async function setReveal(
   env: Env,
   id: string,
+  own: Overview,
   actorId: string,
   input: { until: number; allow_revision: boolean },
   meta: RequestMeta,
 ) {
-  const a = await assignmentOf(env, id);
+  const a = found(own.head);
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const existing = (await gatesOf(db, [id])).get(id);
   // Past the deadline every score has been shown: moving it would hide them again.
-  if (existing !== undefined && t >= existing.until) throw new AppError('hw.errRevealClosed');
-  if (existing === undefined) {
+  if (a.until !== null && t >= a.until) throw new AppError('hw.errRevealClosed');
+  if (a.until === null) {
     if (a.max_score === null) throw new AppError('hw.errNoMaxScore');
     if (a.released) throw new AppError('hw.errRevealReleased');
     if (effectiveStatus(a, t) !== 'closed') throw new AppError('hw.errRevealStillOpen');
-    const rows = await roster(env, id, a.course_id);
+    const { rows } = own;
     const ungraded = rows.filter((r) => !ready(r)).length;
     if (rows.length === 0 || ungraded > 0) throw new AppError('hw.errRevealUngraded', { extra: { count: ungraded } });
   }
   if (input.until <= t || input.until > t + REVEAL_MAX_MS) throw validationError({ until: 'hw.validation.revealUntil' });
-  await runBatch(db, [
+  await oneWrite(db, [
     db
       .insert(assignmentReveals)
       .values({ assignmentId: id, untilAt: input.until, allowRevision: input.allow_revision, enabledBy: actorId, createdAt: t })
@@ -183,75 +201,104 @@ export async function setReveal(
     }),
   ]);
   await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'both', id });
-  return revealOverview(env, id);
+  return revealOverview({ ...own, head: { ...a, until: input.until, allow_revision: input.allow_revision } });
 }
 
 /** Switch off: back to the ordinary release switch. Responses are kept. */
-export async function removeReveal(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const a = await assignmentOf(env, id);
-  const db = createDb(env.UNICOU_DB);
-  const gate = (await gatesOf(db, [id])).get(id);
-  if (gate === undefined) return;
+export async function removeReveal(env: Env, id: string, head: Head, actorId: string, meta: RequestMeta): Promise<void> {
+  const a = found(head);
+  if (a.until === null) return;
   // Past the deadline every score has been shown; switching off would hide them again (release them instead).
-  if (now() >= gate.until) throw new AppError('hw.errRevealClosed');
-  await runBatch(db, [
+  if (now() >= a.until) throw new AppError('hw.errRevealClosed');
+  const db = createDb(env.UNICOU_DB);
+  await oneWrite(db, [
     db.delete(assignmentReveals).where(eq(assignmentReveals.assignmentId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.reveal_off', targetType: 'assignment', targetId: id, ...meta }),
   ]);
   await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'both', id });
 }
 
+/** Whom a reminder goes to: the active students with graded work who have not responded; and the course's title if students see it. */
+export function remindRead(db: Database, id: string) {
+  const cm = courseMembers;
+  const s = assignmentSubmissions;
+  const r = assignmentRevealReplies;
+  return readTogether({
+    head: revealHeadRead(db, id),
+    waiting: read(
+      [
+        db
+          .select({ user_id: users.id, locale: users.locale, prefs: users.notifyPrefsJson })
+          .from(s)
+          .innerJoin(assignments, eq(assignments.id, s.assignmentId))
+          .innerJoin(
+            cm,
+            and(eq(cm.courseId, assignments.courseId), eq(cm.userId, s.userId), eq(cm.courseRole, 'student'), eq(cm.status, 'active')),
+          )
+          .innerJoin(users, eq(users.id, cm.userId))
+          .leftJoin(r, and(eq(r.assignmentId, s.assignmentId), eq(r.userId, s.userId)))
+          .where(and(eq(s.assignmentId, id), isNotNull(s.gradedAt), isNull(r.respondedAt))),
+      ],
+      ([rows]) => rows,
+    ),
+    course: read(
+      [
+        db
+          .select({ title: courses.title })
+          .from(assignments)
+          .innerJoin(courses, eq(courses.id, assignments.courseId))
+          .where(and(eq(assignments.id, id), eq(courses.visibleToStudents, true)))
+          .limit(1),
+      ],
+      ([[row]]) => row,
+    ),
+  });
+}
+
 /** One push to those who have not responded. The text is the assignment's title: never a score or the feedback. */
-export async function remindReveal(env: Env, id: string, actorId: string, meta: RequestMeta) {
-  const a = await assignmentOf(env, id);
+export async function remindReveal(
+  env: Env,
+  id: string,
+  own: ReturnType<ReturnType<typeof remindRead>['of']>,
+  actorId: string,
+  meta: RequestMeta,
+) {
+  const a = found(own.head);
+  const { waiting, course } = own;
   const t = now();
-  const db = createDb(env.UNICOU_DB);
-  const gate = (await gatesOf(db, [id])).get(id);
-  if (gate === undefined || a.status === 'draft') throw new AppError('hw.errRevealOff');
-  if (t >= gate.until || a.released) throw new AppError('hw.errRevealClosed');
-  const [rows, [course]] = await Promise.all([
-    roster(env, id, a.course_id),
-    db
-      .select({ title: courses.title })
-      .from(courses)
-      .where(and(eq(courses.id, a.course_id), eq(courses.visibleToStudents, true)))
-      .limit(1),
-  ]);
-  const waiting = rows.filter((r) => r.graded_at !== null && r.responded_at === null);
+  if (a.until === null || a.status === 'draft') throw new AppError('hw.errRevealOff');
+  if (t >= a.until || a.released) throw new AppError('hw.errRevealClosed');
   if (waiting.length === 0) return { students: 0, pushed: false };
   // Students cannot see the course, so nobody is told: the reminder is not spent.
   if (course === undefined) return { students: waiting.length, pushed: false };
-  const claimed = await db
-    .update(assignmentReveals)
-    .set({ remindedAt: t })
-    .where(
-      and(
-        eq(assignmentReveals.assignmentId, id),
-        sql`(${assignmentReveals.remindedAt} IS NULL OR ${assignmentReveals.remindedAt} <= ${t - REMIND_EVERY_MS})`,
+  const db = createDb(env.UNICOU_DB);
+  const [claimed] = await oneWrite(db, [
+    db
+      .update(assignmentReveals)
+      .set({ remindedAt: t })
+      .where(
+        and(
+          eq(assignmentReveals.assignmentId, id),
+          sql`(${assignmentReveals.remindedAt} IS NULL OR ${assignmentReveals.remindedAt} <= ${t - REMIND_EVERY_MS})`,
+        ),
       ),
-    );
-  if (writtenRows(claimed) === 0) throw new AppError('hw.errRevealRemindedRecently');
-  await auditInsert(db, {
-    actorId,
-    courseId: a.course_id,
-    action: 'assignment.reveal_remind',
-    targetType: 'assignment',
-    targetId: id,
-    details: { students: waiting.length },
-    ...meta,
-  });
-  const people = await db
-    .select({ user_id: users.id, locale: users.locale, prefs: users.notifyPrefsJson })
-    .from(users)
-    .where(
-      inList(
-        users.id,
-        waiting.map((r) => r.user_id),
-      ),
-    );
+    auditWhen(
+      {
+        actorId,
+        courseId: a.course_id,
+        action: 'assignment.reveal_remind',
+        targetType: 'assignment',
+        targetId: id,
+        details: { students: waiting.length },
+        ...meta,
+      },
+      wrote(0),
+    ),
+  ]);
+  if (claimed === 0) throw new AppError('hw.errRevealRemindedRecently');
   const pushed = await enqueueDeliveries(
     env,
-    people
+    waiting
       .filter((r) => parseNotifyPrefs(r.prefs).score_change)
       .map((r) => ({
         dedupe_key: `push:feedback:${id}:${t}:${r.user_id}`,
@@ -271,56 +318,97 @@ export async function remindReveal(env: Env, id: string, actorId: string, meta: 
 export async function resolveReply(
   env: Env,
   id: string,
+  courseId: string,
   userId: string,
   actorId: string,
   result: 'accepted' | 'rejected',
   meta: RequestMeta,
 ) {
-  const a = await assignmentOf(env, id);
   const db = createDb(env.UNICOU_DB);
   const r = assignmentRevealReplies;
-  const mine = and(eq(r.assignmentId, id), eq(r.userId, userId));
-  const [row] = await db.select({ responded_at: r.respondedAt }).from(r).where(mine).limit(1);
-  if (row?.responded_at == null) throw new AppError('hw.errRevealNoResponse');
   const t = now();
-  await runBatch(db, [
-    db.update(r).set({ result, resolvedBy: actorId, resolvedAt: t }).where(mine),
-    auditInsert(db, {
-      actorId,
-      courseId: a.course_id,
-      action: 'assignment.reveal_result',
-      targetType: 'assignment',
-      targetId: id,
-      details: { user_id: userId, result },
-      ...meta,
-    }),
+  const [resolved] = await oneWrite(db, [
+    db
+      .update(r)
+      .set({ result, resolvedBy: actorId, resolvedAt: t })
+      .where(and(eq(r.assignmentId, id), eq(r.userId, userId), isNotNull(r.respondedAt))),
+    auditWhen(
+      {
+        actorId,
+        courseId,
+        action: 'assignment.reveal_result',
+        targetType: 'assignment',
+        targetId: id,
+        details: { user_id: userId, result },
+        ...meta,
+      },
+      wrote(0),
+    ),
   ]);
-  await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
+  if (resolved === 0) throw new AppError('hw.errRevealNoResponse');
+  await notifyCourseChanged(env, courseId, { scope: 'feedback_first', audience: 'staff', id });
   return { user_id: userId, result, resolved_at: t };
 }
 
 // ── student ─────────────────────────────────────────────
 
-/** The caller's graded submission of a switched-on assignment. */
-async function mine(env: Env, id: string, userId: string) {
-  const a = await assignmentOf(env, id);
-  const db = createDb(env.UNICOU_DB);
-  const gate = (await gatesOf(db, [id])).get(id);
-  if (gate === undefined || a.status === 'draft') throw new AppError('hw.errRevealOff');
+/** The assignment with its switch, the caller's submission and what they did with the feedback: one row. Rides the sign-in check. */
+export function myFeedbackRead(db: Database, id: string, userId: string) {
   const s = assignmentSubmissions;
-  const [sub] = await db
-    .select({ file_id: s.fileId, score: s.score, feedback: s.feedback, graded_at: s.gradedAt })
-    .from(s)
-    .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
+  const r = assignmentRevealReplies;
+  const row = db
+    .select({
+      ...headCols,
+      file_id: s.fileId,
+      score: s.score,
+      feedback: s.feedback,
+      graded_at: s.gradedAt,
+      opened_at: r.openedAt,
+      responded_at: r.respondedAt,
+      point: r.point,
+      note: r.note,
+      revision_file_id: r.revisionFileId,
+      revision_file_name: files.originalName,
+      result: r.result,
+    })
+    .from(assignments)
+    .leftJoin(assignmentReveals, eq(assignmentReveals.assignmentId, assignments.id))
+    .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, userId)))
+    .leftJoin(r, and(eq(r.assignmentId, assignments.id), eq(r.userId, userId)))
+    .leftJoin(files, eq(files.id, r.revisionFileId))
+    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
     .limit(1);
-  if (!sub) throw new AppError('hw.errNotSubmitted');
-  if (sub.graded_at === null) throw new AppError('hw.errRevealNotGraded');
-  return { a, db, gate, sub: { ...sub, graded_at: sub.graded_at } };
+  return read([row], ([[found_]]) => found_);
+}
+type MyFeedback = ReturnType<ReturnType<typeof myFeedbackRead>['of']>;
+
+/** The caller's graded submission of a switched-on assignment. */
+function mine(own: MyFeedback) {
+  const a = found(own);
+  if (a.until === null || a.status === 'draft') throw new AppError('hw.errRevealOff');
+  if (a.file_id === null || a.feedback === null) throw new AppError('hw.errNotSubmitted');
+  if (a.graded_at === null) throw new AppError('hw.errRevealNotGraded');
+  const reply: Reply | undefined =
+    a.opened_at === null
+      ? undefined
+      : {
+          opened_at: a.opened_at,
+          responded_at: a.responded_at,
+          point: a.point,
+          note: a.note ?? '',
+          revision_file_id: a.revision_file_id,
+          revision_file_name: a.revision_file_name,
+          result: a.result,
+        };
+  return {
+    a,
+    gate: { until: a.until, allow_revision: a.allow_revision ?? false },
+    sub: { file_id: a.file_id, score: a.score, feedback: a.feedback, graded_at: a.graded_at },
+    reply,
+  };
 }
 
-async function view(env: Env, id: string, userId: string) {
-  const { a, db, gate, sub } = await mine(env, id, userId);
-  const reply = (await repliesOf(db, userId, [id])).get(id);
+function view({ a, gate, sub, reply }: ReturnType<typeof mine>) {
   const revealed = scoreVisible(a.released, gate, reply, now());
   return {
     until: gate.until,
@@ -347,12 +435,16 @@ async function view(env: Env, id: string, userId: string) {
 }
 
 /** The student opens the feedback: the first time is recorded (open rate). */
-export async function openFeedback(env: Env, id: string, userId: string) {
-  const { a, db } = await mine(env, id, userId);
+export async function openFeedback(env: Env, id: string, userId: string, own: MyFeedback) {
+  const m = mine(own);
+  if (m.reply !== undefined) return view(m);
+  const db = createDb(env.UNICOU_DB);
   const opened = await db.insert(assignmentRevealReplies).values({ assignmentId: id, userId, openedAt: now() }).onConflictDoNothing();
+  // Opened (and maybe answered) by another request since the sign-in check.
+  if (writtenRows(opened) === 0) return view(mine(await runRead(db, myFeedbackRead(db, id, userId))));
   // Only the first open changes what staff count; a burst of them (a class opening at once) is merged by the Durable Object.
-  if (writtenRows(opened) > 0) await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
-  return view(env, id, userId);
+  await notifyCourseChanged(env, m.a.course_id, { scope: 'feedback_first', audience: 'staff', id });
+  return view(m);
 }
 
 /**
@@ -363,14 +455,17 @@ export async function respondToFeedback(
   env: Env,
   id: string,
   userId: string,
+  own: MyFeedback,
   input: { point: string; note: string; file_id?: string | undefined },
   meta: RequestMeta,
 ) {
-  const { a, db, gate, sub } = await mine(env, id, userId);
+  const m = mine(own);
+  const { a, gate, sub, reply: prev } = m;
+  const db = createDb(env.UNICOU_DB);
   const fileId = input.file_id ?? null;
-  const prev = (await repliesOf(db, userId, [id])).get(id);
+  let fileName: string | null = null;
   if (prev?.responded_at != null) {
-    if (prev.point === input.point && prev.note === input.note && prev.revision_file_id === fileId) return view(env, id, userId);
+    if (prev.point === input.point && prev.note === input.note && prev.revision_file_id === fileId) return view(m);
     throw new AppError('hw.errRevealResponded');
   }
   const t = now();
@@ -381,7 +476,7 @@ export async function respondToFeedback(
   if (fileId !== null) {
     if (!gate.allow_revision) throw new AppError('hw.errRevealNoRevision');
     const [file] = await db
-      .select({ id: files.id })
+      .select({ name: files.originalName })
       .from(files)
       .where(
         and(
@@ -394,24 +489,39 @@ export async function respondToFeedback(
       )
       .limit(1);
     if (!file || fileId === sub.file_id) throw new AppError('hw.errFileInvalid');
+    fileName = file.name;
   }
   const r = assignmentRevealReplies;
   const values = { respondedAt: t, point: input.point, note: input.note, originalFileId: sub.file_id, revisionFileId: fileId };
-  const written = await db
-    .insert(r)
-    .values({ assignmentId: id, userId, openedAt: t, ...values })
-    .onConflictDoUpdate({ target: [r.assignmentId, r.userId], set: values, setWhere: isNull(r.respondedAt) });
+  const [written] = await oneWrite(db, [
+    db
+      .insert(r)
+      .values({ assignmentId: id, userId, openedAt: t, ...values })
+      .onConflictDoUpdate({ target: [r.assignmentId, r.userId], set: values, setWhere: isNull(r.respondedAt) }),
+    auditWhen(
+      {
+        actorId: userId,
+        courseId: a.course_id,
+        action: 'assignment.reveal_respond',
+        targetType: 'assignment',
+        targetId: id,
+        details: { revised: fileId !== null },
+        ...meta,
+      },
+      wrote(0),
+    ),
+  ]);
   // Another request of the same student got there first.
-  if (writtenRows(written) === 0) throw new AppError('hw.errRevealResponded');
-  await auditInsert(db, {
-    actorId: userId,
-    courseId: a.course_id,
-    action: 'assignment.reveal_respond',
-    targetType: 'assignment',
-    targetId: id,
-    details: { revised: fileId !== null },
-    ...meta,
-  });
+  if (written === 0) throw new AppError('hw.errRevealResponded');
   await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
-  return view(env, id, userId);
+  const reply: Reply = {
+    opened_at: prev?.opened_at ?? t,
+    responded_at: t,
+    point: input.point,
+    note: input.note,
+    revision_file_id: fileId,
+    revision_file_name: fileName,
+    result: null,
+  };
+  return view({ ...m, reply });
 }

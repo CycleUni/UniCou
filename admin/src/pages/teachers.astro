@@ -50,7 +50,7 @@ import Layout from '../layouts/Layout.astro';
     withdrawn: ['已撤回', 'muted'],
   };
   const CLOSED_VIA: Record<NonNullable<App['closed_via']>, Msg> = {
-    self: '申請人撤回',
+    self: '申請人撤回', // or, on an approved row, SELF_APPROVED
     admin: '管理員審核',
     sso: '學校帳號登入（自動）',
     roster: '選課名單同步（自動）',
@@ -58,6 +58,7 @@ import Layout from '../layouts/Layout.astro';
     ban: '停權或停用（自動）',
     delete: '帳號刪除（自動）',
   };
+  const SELF_APPROVED: Msg = '自助核准（未經審核）';
   const REASON_MAX = 500;
 
   const me = await bootstrap();
@@ -95,7 +96,7 @@ import Layout from '../layouts/Layout.astro';
       return cell;
     }
     const by = a.reviewed_by?.display_name;
-    const via: Msg | null = a.auto_rule === 'staff_email' ? '學校教職員信箱網域（自動）' : a.closed_via ? CLOSED_VIA[a.closed_via] : null;
+    const via: Msg | null = a.auto_rule === 'staff_email' ? '學校教職員信箱網域（自動）' : a.closed_via === 'self' && a.status === 'approved' ? SELF_APPROVED : a.closed_via ? CLOSED_VIA[a.closed_via] : null;
     cell.append(
       h('div', { class: 'sub' }, via ? t(via) : ''),
       h('div', { class: 'sub' }, by ? t('{name}・{time}', { name: by, time: fmtTime(a.reviewed_at) }) : fmtTime(a.reviewed_at)),

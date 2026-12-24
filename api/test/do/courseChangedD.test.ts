@@ -7,7 +7,7 @@ import { POLICY } from '../../src/lib/policy';
 import worker from '../../src/index';
 import { call, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
-import { connect, liveCourse, openSocket, type LiveCourse } from '../helpers/live';
+import { connect, createQuestion, drainAlarms, liveCourse, openSocket, playQuestion, type LiveCourse } from '../helpers/live';
 
 async function open(lc: LiveCourse, user: { id: string }) {
   const socket = (await connect(lc, user)).socket;
@@ -67,6 +67,27 @@ describe('attendance', () => {
     expect(staff.messages.length).toBeGreaterThan(before.staff);
     expect(sa.messages.length).toBeGreaterThan(before.a);
     expect(sb.messages.length).toBe(before.b);
+  });
+});
+
+describe('a closed question', () => {
+  it('the key shown afterwards reaches the class and the projector; names reach staff only', async () => {
+    const lc = await liveCourse(1);
+    const [st = lc.teacher] = lc.students;
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    await drainAlarms(lc.stub);
+    const staff = await open(lc, lc.teacher);
+    const s = await open(lc, st);
+    const patch = (body: Data) => call('PATCH', `/activities/${q.id}/live`, { body, headers: lc.staffHeaders });
+    expect((await patch({ show_names: true })).status).toBe(200);
+    await staff.next('course.changed');
+    await wait(100);
+    expect(scopes(s)).toEqual([]);
+    expect((await patch({ revealed: true })).status).toBe(200);
+    await s.next('course.changed');
+    expect(scopes(s)).toEqual(['activities']);
   });
 });
 

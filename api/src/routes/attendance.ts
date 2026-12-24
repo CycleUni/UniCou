@@ -13,6 +13,7 @@ import {
   createScheduleBody,
   patchScheduleBody,
   listQuery,
+  sheetListQuery,
   openAttendanceBody,
   patchRecordBody,
   updateAttendanceBody,
@@ -33,7 +34,7 @@ import {
   readAttendance,
   updateAttendance,
 } from '../services/attendance/attendance';
-import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId, updateSchedule } from '../services/attendance/schedules';
+import { createSchedule, deleteSchedule, listSchedules, updateSchedule } from '../services/attendance/schedules';
 import { rememberAttendanceShowOnHome, resolveAttendanceSettings } from '../services/accounts/prefs';
 import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
@@ -55,7 +56,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
-    validate('query', listQuery),
+    validate('query', sheetListQuery),
     async (c) => c.json(await listAttendance(c.env, getCourse(c).courseId, c.req.valid('query'))),
   )
   .post(
@@ -169,11 +170,11 @@ export const attendanceRoutes = new Hono<AppEnv>()
   )
   .get('/:atid/records', requireAuth(), validate('param', atidParam), byAttendance(STAFF), validate('query', listQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listRecords(c.env, c.req.valid('param').atid, c.req.valid('query')));
+    return c.json(await listRecords(c.env, getCourse(c).courseId, c.req.valid('param').atid, c.req.valid('query')));
   })
   .get('/:atid/locations', requireAuth(), validate('param', atidParam), byAttendance(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listLocations(c.env, c.req.valid('param').atid));
+    return c.json(await listLocations(c.env, getCourse(c).courseId, c.req.valid('param').atid));
   })
   .patch(
     '/:atid/records/:uid',
@@ -229,18 +230,21 @@ export const attendanceScheduleRoutes = new Hono<AppEnv>()
     '/:sid',
     requireAuth(),
     validate('param', sidParam),
-    requireCourseRole(STAFF, (c) => scheduleCourseId(c.env, c.req.param('sid') ?? '')),
+    requireCourseRole(STAFF, { resource: 'attendance-schedules', id: (c) => c.req.param('sid') }),
     requireActiveCourse(),
     platformRateLimit('attendance-schedules', '10/min'),
     validate('json', patchScheduleBody),
-    async (c) => c.json(await updateSchedule(c.env, c.req.valid('param').sid, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+    async (c) => {
+      const sid = c.req.valid('param').sid;
+      return c.json(await updateSchedule(c.env, getCourse(c).courseId, sid, getAuth(c).userId, c.req.valid('json'), requestMeta(c)));
+    },
   )
   .delete(
     '/:sid',
     requireAuth(),
     validate('param', sidParam),
-    requireCourseRole(STAFF, (c) => scheduleCourseId(c.env, c.req.param('sid') ?? '')),
+    requireCourseRole(STAFF, { resource: 'attendance-schedules', id: (c) => c.req.param('sid') }),
     platformRateLimit('attendance-schedules', '10/min'),
     noBody(),
-    async (c) => c.json(await deleteSchedule(c.env, c.req.valid('param').sid, getAuth(c).userId, requestMeta(c))),
+    async (c) => c.json(await deleteSchedule(c.env, getCourse(c).courseId, c.req.valid('param').sid, getAuth(c).userId, requestMeta(c))),
   );

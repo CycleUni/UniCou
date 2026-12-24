@@ -6,6 +6,7 @@
  */
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { createDb, folders, raw, runBatch, writtenRows, type Database } from '../../db';
+import { read, type Read } from '../../db/read';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -14,6 +15,7 @@ import type { UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now, toIso } from '../../lib/time';
 import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../../schemas/questionSets';
+import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { checkImport } from '../activities/importChecks';
 import { parseUpload, questionInserts, type ImportedQuestion, type ImportFormat, type ImportPreview } from '../activities/questionImport';
@@ -50,17 +52,18 @@ export const shareJson = (token: string | null, at: Date | null): ShareState | n
   token === null ? null : { token, shared_at: at?.getTime() ?? 0 };
 
 /** Metadata only: the questions are never read for the list. */
-export async function listQuestionSets(env: Env, userId: string): Promise<{ sets: QuestionSetMeta[] }> {
-  const rows = await createDb(env.UNICOU_DB)
+export function questionSetsRead(db: Database, userId: string): Read<{ sets: QuestionSetMeta[] }> {
+  const sets = db
     .select(metaCols)
     .from(questionSets)
     .where(eq(questionSets.ownerId, userId))
     .orderBy(desc(questionSets.updatedAt), desc(questionSets.id));
-  return { sets: rows.map(metaJson) };
+  return read([sets], ([rows]) => ({ sets: rows.map(metaJson) }));
 }
 
-export async function getQuestionSet(env: Env, userId: string, id: string) {
-  const [row] = await createDb(env.UNICOU_DB)
+/** One set with its answers and results; undefined when it is not theirs. */
+export function questionSetRead(db: Database, userId: string, id: string) {
+  const set = db
     .select({
       ...metaCols,
       items: questionSets.itemsJson,
@@ -71,7 +74,17 @@ export async function getQuestionSet(env: Env, userId: string, id: string) {
     .from(questionSets)
     .where(owned(userId, id))
     .limit(1);
-  if (row === undefined) throw new AppError('common.errNotFound');
+  return read([set], ([[row]]) => row && setJson(row));
+}
+
+type SetRow = MetaRow & {
+  items: SetItem[];
+  progress: ProgressMap | null;
+  token: string | null;
+  shared_at: Date | null;
+};
+
+function setJson(row: SetRow) {
   const { items, progress, token, shared_at, ...meta } = row;
   // Results of questions edited out since the last practice are left out here instead of read and checked on every write.
   const kept: ProgressMap = {};
@@ -334,7 +347,7 @@ export async function addSetToCourse(
       options: it.options.map((o) => ({ ...o, mediaId: null })),
     })),
   );
-  await runBatch(db, [
+  await oneWrite(db, [
     ...written.stmts,
     auditInsert(db, {
       actorId: userId,

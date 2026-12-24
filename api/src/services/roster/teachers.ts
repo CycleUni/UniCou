@@ -9,17 +9,17 @@
  * At most COURSE_STAFF_MAX staff in all (SDD §22.73); promoting a TA adds nobody and is never refused.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { courseMembers, courses, createDb, users, runBatch } from '../../db';
+import { courseMembers, courses, createDb, users, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import { findUserByEmail, normaliseEmail } from '../accounts/users';
+import { normaliseEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { liveStub, notifyRosterChanged } from '../live/liveClient';
-import { lockCourse, staffBatch, staffGuard } from './capacity';
-import { membershipOf } from './members';
+import { oneWrite } from '../courses/oneWrite';
+import { accountInCourse, membershipStmt } from './members';
+import { staffWrite } from './staffWrite';
 
 export interface StaffJson {
   user_id: string;
@@ -60,6 +60,8 @@ export async function listStaff(env: Env, cid: string): Promise<{ results: Staff
   return { results };
 }
 
+const ownerStmt = (db: Database, cid: string) => db.select({ owner_id: courses.ownerId }).from(courses).where(eq(courses.id, cid)).limit(1);
+
 export async function addTeacher(
   env: Env,
   cid: string,
@@ -67,18 +69,15 @@ export async function addTeacher(
   rawEmail: string,
   meta: RequestMeta,
 ): Promise<{ teacher: StaffJson; already_member: boolean }> {
-  const user = await findUserByEmail(env, normaliseEmail(rawEmail));
-  if (user === null || user.is_banned === 1) throw new AppError('teachers.errNoAccount');
+  const db = createDb(env.UNICOU_DB);
+  const [[user], [course]] = await runBatch(db, [accountInCourse(db, cid, normaliseEmail(rawEmail)), ownerStmt(db, cid)]);
+  if (user === undefined || user.is_banned) throw new AppError('teachers.errNoAccount');
   if (user.role !== 'teacher') throw new AppError('teachers.errNotTeacher');
-  const existing = await membershipOf(env, cid, user.id);
-  const already = existing?.status === 'active' && existing.course_role === 'owner';
+  const already = user.status === 'active' && user.course_role === 'owner';
+  const t = now();
   if (!already) {
-    if (existing !== null && existing.course_role === 'student') throw new AppError('tas.errNotEligible');
-    const db = createDb(env.UNICOU_DB);
-    const t = now();
-    await staffBatch(db, [
-      lockCourse(cid),
-      staffGuard(cid, user.id),
+    if (user.course_role === 'student') throw new AppError('tas.errNotEligible');
+    const writes = [
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'owner', joinedVia: 'invite', status: 'active', createdAt: t })
@@ -89,16 +88,23 @@ export async function addTeacher(
           setWhere: sql`${courseMembers.courseRole} IN ('ta', 'owner')`,
         }),
       auditInsert(db, { actorId, courseId: cid, action: 'course.teacher_add', targetType: 'user', targetId: user.id, ...meta }),
-    ]);
-    await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
+    ];
+    await staffWrite(db, writes, cid, user.id);
     // A promoted TA's open sockets still carry the TA role: make them reconnect as a teacher.
-    if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
+    if (user.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
     await notifyRosterChanged(env, cid);
   }
-  const { results } = await listStaff(env, cid);
-  const teacher = results.find((r) => r.user_id === user.id);
-  if (teacher === undefined) throw new AppError('common.errInternal');
-  return { teacher, already_member: already };
+  return {
+    teacher: {
+      user_id: user.id,
+      display_name: user.display_name,
+      email: user.email,
+      level: user.id === course?.owner_id ? 'primary' : 'teacher',
+      // A promoted TA or a returning teacher keeps the day they were first added.
+      added_at: user.member_since ?? t,
+    },
+    already_member: already,
+  };
 }
 
 /**
@@ -114,19 +120,18 @@ export async function removeTeacher(
 ): Promise<void> {
   if (!actor.primary && actor.id !== userId) throw new AppError('courses.errPrimaryOnly');
   const db = createDb(env.UNICOU_DB);
-  const [course] = await db.select({ owner_id: courses.ownerId }).from(courses).where(eq(courses.id, cid)).limit(1);
+  const [[course], [existing]] = await runBatch(db, [ownerStmt(db, cid), membershipStmt(db, cid, userId)]);
   if (course?.owner_id === userId) throw new AppError('teachers.errPrimary');
-  const existing = await membershipOf(env, cid, userId);
-  if (existing === null || existing.course_role !== 'owner') throw new AppError('common.errNotFound');
+  if (existing === undefined || existing.course_role !== 'owner') throw new AppError('common.errNotFound');
   if (existing.status === 'removed') return;
-  await runBatch(db, [
+  const writes = [
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: now() })
       .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.courseRole, 'owner'))),
     auditInsert(db, { actorId: actor.id, courseId: cid, action: 'course.teacher_remove', targetType: 'user', targetId: userId, ...meta }),
-  ]);
-  await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
+  ];
+  await oneWrite(db, writes, { bump: [userCoursesNs(userId), courseNs(cid)] });
   await notifyRosterChanged(env, cid, { users: [userId], kick: [userId] });
 }
 
