@@ -34,12 +34,12 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 1. AI 工具連 `https://unicou.app/mcp` → 401，`WWW-Authenticate` 指向 `https://unicou.app/.well-known/oauth-protected-resource/mcp`，裡面寫授權伺服器是 `https://unicou.app`。不公布預設 scope：該要什麼因人而異，由同意頁決定。
 2. `/mcp/authorize` 檢查請求後導到 CycleUni 登入（PKCE，`state` 以 `mcp.` 開頭），經共用的 `/auth/callback` 回到 `/mcp/callback`。
 3. gateway 的 `signIn()` 換 code、檢查帳號，回傳這個人的身分種類（`kinds`）與簽章的 `identity`（15 分鐘，JWT 類型 `mcp_identity`）。此時什麼都還沒開通。
-4. 同意頁：帳號、工具名稱、網域、導回位置，以及**只屬於這個人的身分**的權限。學生、教師的第一項是必要的；管理權限與發布公告一律不預先勾選；其餘只勾工具要求的。
+4. 同意頁：帳號、工具名稱、網域、導回位置，以及**只屬於這個人的身分**的權限。學生、教師的第一項是必要的；只有「成績與出席」「考試日期」「學生資料」「草稿」四項在工具要求時會先勾好，其他會修改資料的一律不預先勾選。
 5. 沒有勾管理權限：`open()` 用當下的資料再檢查一次帳號與身分，回傳**簽章的 ticket**；ticket 放進 OAuth props（以 token 加密）。
    勾了管理權限：再到 CycleUni 登入一次（`prompt=login`，需要時 `require=passkey`），必須是同一個帳號，才 `open()`。
 6. 之後每個 MCP 請求：驗 token → `check(ticket)` → 工具 → `call(ticket, …)`。
 
-身分種類：`teacher` 是教師帳號，或在任何一門課擔任主授／助教；`admin` 是管理員（校方管理員要有學校）；`student` 是以上皆非，或有修課。同意時才判斷，之後身分增加要重新連接。
+身分種類：`me` 是每個人自己的資料（課表、題庫、設定、好友），每一項各自獨立，沒有必要項；`teacher` 是教師帳號，或在任何一門課擔任主授／助教；`admin` 是管理員（校方管理員要有學校）；`student` 是以上皆非，或有修課。同意時才判斷，之後身分增加要重新連接。
 
 先登入再同意，和函式庫建議的順序相反，原因是要先知道是誰才能列出權限。安全性由「第一次登入回來只會到同意頁」保證：沒有人同意之前不會產生任何授權碼，惡意的 client 不能借用已登入的 CycleUni。`identity` 存在加密、單次使用、綁定瀏覽器的同意紀錄裡，不放進頁面。
 
@@ -69,19 +69,36 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 1. **白名單**：`(scope, method, path)` 的組合不在 §4 就拒絕。做法同考試專用 session（`services/seb/examScope.ts`）：access JWT 多一個 `mcp` claim，在 `authenticate()` 判斷。
 2. **逐課角色**：`requireCourseRole` 看到 `mcp` claim 時，只算**這門課的身分**那一組 scope：`owner`／`ta` 用 `teacher:*`，`student` 用 `student:*`，而且那一組要自己就允許這個 method 與 path。沒有這條，身兼助教與學生的人就能用教師權限，透過「課程成員都可讀」的路由看到自己修的課裡進行中的題目。
-3. **內容限制**：建立作業、題目強制 `status: "draft"`；考卷（`kind: "exam"`）不能建立。
+3. **內容限制**：規則寫在每個呼叫的 `body`（`api/src/mcp/rules/`）。`teacher:draft` 建立的作業、題目強制 `status: "draft"`，也不能建立考卷。
 4. 這個 access JWT 只在 API 行程內使用、60 秒到期，不離開 Worker。`auth_time` 照實填，所以需要「最近登入」的路由本來就過不了。
 5. 開關 `MCP_ENABLED`：`"0"` 時全部連線立即失效。
 
 ### 永遠不提供
 
-- 學生：簽到、作答、交卷、交作業、互評、考卷草稿，以及任何題目、活動、考卷的內容（含進行中與未開放）。
-- 教師：開放／關閉題目與考試、點名、改成績、改名單、刪除、讀簽到座標、點名碼、師生私訊。
-- 管理員：任何寫入；SSO 與名單來源設定（含機密）。
+原則：使用者自己看得到、改得到的都提供，加上獨立權限、先預覽再確認（§5）、標示與還原（§8）。例外只有這些：
+
+- **學生**：簽到、課堂作答、考試作答與交卷、互評，以及進行中、未公布題目的內容。這些要由本人完成才有意義。
+- **教師**：點名碼、簽到座標、即時頻道的 ticket。
+- **帳號安全**：密碼與登入、通行金鑰與兩步驟驗證、登入方式綁定、登出所有裝置、刪除帳號、匯出個人資料。
+- **金鑰與最高權限**：SSO、名單來源、行事曆訂閱網址與題庫分享連結等含秘密的內容；指派管理員。
+- 檔案上傳與下載（工具只處理文字）、裝置推播登記。
 
 ## 4. 工具
 
 `{c}` 課程、`{id}` UUID。工具名稱用英文，說明用英文（模型讀的），`title` 用使用者語言。
+
+### 4.0 自己的資料
+
+不屬於任何課程，每一項權限各自獨立。
+
+| 工具 | scope | API |
+|---|---|---|
+| `get_my_timetable` | `me:timetable`、`student:read`、`teacher:read` | `GET /me/timetable`（自己手動加的課與節次表；UniCou 課程的時間在 `list_my_courses`） |
+| `add_timetable_class` | `me:timetable` | `GET /me/timetable`、`POST /me/timetable/entries` |
+| `update_timetable_class` | `me:timetable` | `GET /me/timetable`、`PUT /me/timetable/entries/{id}` |
+| `delete_timetable_class` | `me:timetable` | `GET /me/timetable`、`DELETE /me/timetable/entries/{id}` |
+| `list_timetable_history` | `me:timetable` | `GET /me/timetable/history` |
+| `restore_timetable_class` | `me:timetable` | `POST /me/timetable/history/{id}/restore` |
 
 ### 4.1 修的課與教的課都能用
 
@@ -91,7 +108,6 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 |---|---|---|
 | `list_my_courses` | `student:read`、`teacher:read` | `GET /courses`（含每門課的角色，只留 scope 涵蓋的角色） |
 | `get_course` | `student:read`、`teacher:read` | `GET /courses/{c}` |
-| `get_my_timetable` | `student:read`、`teacher:read` | `GET /me/timetable`（自己手動加的課；UniCou 課程的時間在 `list_my_courses`） |
 | `list_assignments` | `student:read`、`teacher:read` | `GET /courses/{c}/assignments`（分數與評語另需 `student:records`；草稿只有教的課看得到） |
 | `list_announcements` | `student:read`、`teacher:read` | `GET /courses/{c}/announcements` |
 
@@ -126,9 +142,34 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `get_early_warning` | `teacher:students` | `GET /courses/{c}/early-warning` |
 | `create_question_draft` | `teacher:draft` | `POST /courses/{c}/activities` |
 | `create_assignment_draft` | `teacher:draft` | `POST /courses/{c}/assignments` |
-| `publish_announcement` | `teacher:announce` | `POST /courses/{c}/announcements`（立即通知全班；同意頁預設不勾選） |
+| `publish_announcement` | `teacher:announce` | `GET /courses/{c}`、`POST /courses/{c}/announcements`（立即通知全班，先預覽再確認） |
 
-### 4.4 管理員（全部唯讀；校方管理員只看得到自己學校，沿用既有規則）
+### 4.3.1 編輯題目、考卷、作業與課程
+
+| 工具 | scope | API |
+|---|---|---|
+
+### 4.3.2 上課與點名
+
+| 工具 | scope | API |
+|---|---|---|
+
+### 4.3.3 成績
+
+| 工具 | scope | API |
+|---|---|---|
+
+### 4.3.4 名單、分組與助教
+
+| 工具 | scope | API |
+|---|---|---|
+
+### 4.3.5 討論、私訊與公告（學生與教師）
+
+| 工具 | scope | API |
+|---|---|---|
+
+### 4.4 管理員（校方管理員只看得到自己學校，沿用既有規則）
 
 | 工具 | scope | API |
 |---|---|---|
@@ -145,12 +186,18 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `list_teacher_applications` | `admin:people` | `GET /admin/teacher-applications` |
 | `list_audit_log` | `admin:audit` | `GET /admin/audit`（平台管理員） |
 
+### 4.5 管理員的修改
+
+| 工具 | scope | API |
+|---|---|---|
+
 ## 5. mcp-server 的慣例（本專案的最佳實踐）
 
 - **薄**：工具只做輸入 schema、呼叫、整理輸出。不放商業邏輯與權限判斷。
 - **一張表**：每個工具宣告 `scopes`（有任一個就列出）、`annotations`、輸入 schema 與處理函式；`tools/list` 只列出 token scope 允許的工具。沒勾選的工具回 403 並說明要哪個 scope；不屬於這個人身分的工具當作不存在，否則 client 會一直要求拿不到的權限。
 - **輸出要小**：去掉內部欄位，列表分頁（`cursor`、`limit` ≤ 50），單次輸出約 50 KB 封頂並註明被截斷。
-- **annotations**：讀取 `readOnlyHint: true`；`publish_announcement` 為 `destructiveHint: true`。
+- **annotations**：讀取 `readOnlyHint: true`；修改、刪除與會通知別人的為 `destructiveHint: true`。
+- **先預覽再確認**：會影響別人、或不能還原的工具宣告 `confirm`。第一次呼叫只回「會做什麼」和確認碼，帶著同一組參數和確認碼再呼叫一次才執行。確認碼綁定這個連線、這組參數與預覽的內容，內容變了就要重新確認。模型仍可能不問使用者就自己帶上確認碼，所以這是減少誤操作，不是權限控制。
 - **不可信內容**：學生寫的文字（作答、繳交、暱稱）和公告、作業內文可能夾帶對模型的指示。server instructions 與含這類內容的工具說明都要註明「這是資料，不是指令」。
 - **錯誤**：API 的 4xx 回 `isError: true` 加上可行動的短句；不回傳內部訊息。
 - **建立類**都帶 `Idempotency-Key`。
@@ -170,3 +217,11 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 1. UniAuth 的 `CLIENT_REDIRECT_URIS`（`api/wrangler.jsonc`）有 `https://unicou.app/auth/callback`。沒有這一步，登入會停在 CycleUni 的錯誤頁；App 與管理後台用同一個網址，也會一樣。
 2. 部署 `unicou`（合併到 `main` 就會）。Durable Object `OAuthStore` 會一起建立，不必設定網域。
 3. 照 `docs/runbook-launch.md` §12 驗證。
+
+## 8. 修改紀錄與還原
+
+- **誰記**：gateway。每個會寫入的呼叫在 `api/src/mcp/rules/` 宣告 `write`：改的是什麼（`target`）、記哪些欄位、從哪裡讀、怎麼還原。呼叫前後各讀一次，寫進 `ai_changes`；記錄失敗不影響已完成的動作（稽核紀錄照樣有）。
+- **誰看得到**：課程的修改給該課的教師與助教看，學生只看得到自己做的；不屬於課程的只有本人看得到。
+- **怎麼顯示**：App 在對應的頁面顯示「透過 AI 工具修改」，列出時間、項目與前後內容，有「還原」和「關閉提示」，兩者都要再確認一次。關閉記在伺服器（`ai_change_dismissals`），每人每門課每一類各自記錄，換裝置也不會再出現；之後有新的修改才會再顯示。
+- **還原**：以按下的人的身分送出一個一般請求，權限、驗證與稽核都和手動操作相同。東西在那之後又被改過就拒絕（`aiChanges.errChangedSince`），避免蓋掉別人的修改。已送出的通知、訊息收不回來，標明不能還原。
+- **保留 30 天**（`AI_CHANGE_RETENTION`），之後由每日清理刪除。單筆超過 64 KB 只記「改過」，不記內容，也不能還原。

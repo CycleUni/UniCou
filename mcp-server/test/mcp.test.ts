@@ -160,16 +160,17 @@ describe('a call', () => {
 
   it('logs the tool, status and time, and nothing about the content', async () => {
     const { userId, tokens } = await connect(['teacher'], ['teacher:announce']);
+    await env.API.testRoute(userId, `GET /courses/${COURSE}`, 200, { id: COURSE, title: 'Calculus' });
     await env.API.testRoute(userId, `POST /courses/${COURSE}/announcements`, 201, { id: 'a1', title: 'SECRET-TITLE' });
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
-    await callTool(tokens.access_token, 'publish_announcement', {
-      course_id: COURSE,
-      title: 'SECRET-TITLE',
-      body: 'SECRET-BODY',
-    });
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '{}')).toEqual({
+    const args = { course_id: COURSE, title: 'SECRET-TITLE', body: 'SECRET-BODY' };
+    const asked = await callTool(tokens.access_token, 'publish_announcement', args);
+    const { confirm } = JSON.parse(asked.content[0]?.text ?? '{}') as { confirm: string };
+    expect((await callTool(tokens.access_token, 'publish_announcement', { ...args, confirm })).isError).toBeUndefined();
+    expect(lines).toHaveLength(2);
+    expect(lines.join()).not.toContain('SECRET');
+    expect(JSON.parse(lines[1] ?? '{}')).toEqual({
       event: 'tool',
       tool: 'publish_announcement',
       status: 'ok',

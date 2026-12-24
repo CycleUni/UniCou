@@ -5,6 +5,7 @@
  * student numbers past their retention (SDD §22.69), what a deleted activity leaves behind (jobs/deletedData.ts), and every deleted course whole, rows and stored files (jobs/purgeCourses.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
+import { aiChanges } from '../db/aiChanges';
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import {
@@ -96,6 +97,7 @@ export interface CleanupReport {
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
   reports: number;
   timetable: number;
+  aiChange: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrollments). */
@@ -367,6 +369,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     personalTimetableHistory,
     lt(personalTimetableHistory.removedAt, new Date(t - POLICY.TIMETABLE_HISTORY_RETENTION)),
   );
+  const aiChange = await purge('aiChanges', aiChanges, lt(aiChanges.createdAt, new Date(t - POLICY.AI_CHANGE_RETENTION)));
   const reports = await purge(
     'reports',
     contentReports,
@@ -436,6 +439,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     rosterSyncs,
     reports,
     timetable,
+    aiChange,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

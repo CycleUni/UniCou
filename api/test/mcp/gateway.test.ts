@@ -18,7 +18,7 @@ import {
   type McpScope,
 } from '../../src/mcp/contract';
 import { mcpGateway } from '../../src/mcp/gateway';
-import { MCP_ALLOWED } from '../../src/mcp/scope';
+import { mcpCallsOf } from '../../src/mcp/scope';
 import { signIdentity, signTicket, type IdentityExtra, type TicketExtra } from '../../src/mcp/ticket';
 import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -177,7 +177,7 @@ describe('signing in', () => {
     const u = await createUser();
     const r = await signIn(u);
     if (!r.ok) throw new Error(r.code);
-    expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en', kinds: ['student'] });
+    expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en', kinds: ['me', 'student'] });
     const none = "SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'auth.mcp_connect'";
     expect(await d1.prepare(none).bind(u.id).first()).toEqual({ n: 0 });
     // Neither a ticket nor an access token.
@@ -187,22 +187,25 @@ describe('signing in', () => {
   });
 
   it('offers the roles the account has now', async () => {
-    expect(await kindsOf(await createUser())).toEqual(['student']);
-    expect(await kindsOf(await createUser({ role: 'teacher' }))).toEqual(['teacher']);
-    expect(await kindsOf(await createUser({ role: 'admin' }))).toEqual(['admin']);
+    expect(await kindsOf(await createUser())).toEqual(['me', 'student']);
+    expect(await kindsOf(await createUser({ role: 'teacher' }))).toEqual(['me', 'teacher']);
+    expect(await kindsOf(await createUser({ role: 'admin' }))).toEqual(['me', 'admin']);
     // A school admin without a school administers nothing.
-    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school' }))).toEqual(['student']);
-    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() }))).toEqual(['admin']);
+    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school' }))).toEqual(['me', 'student']);
+    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() }))).toEqual([
+      'me',
+      'admin',
+    ]);
 
     const c = await classroom();
-    expect(await kindsOf(c.student)).toEqual(['student']);
-    expect(await kindsOf(c.ta)).toEqual(['student', 'teacher']);
+    expect(await kindsOf(c.student)).toEqual(['me', 'student']);
+    expect(await kindsOf(c.ta)).toEqual(['me', 'student', 'teacher']);
     const all = await createUser({ role: 'admin' });
     await addMember(c.cid, all, 'student', 7);
     await createCourse(all);
-    expect(await kindsOf(all)).toEqual(['student', 'teacher', 'admin']);
+    expect(await kindsOf(all)).toEqual(['me', 'student', 'teacher', 'admin']);
     await d1.prepare('UPDATE courses SET deleted_at = 1 WHERE id = ?').bind(c.cid).run();
-    expect(await kindsOf(c.ta)).toEqual(['student']);
+    expect(await kindsOf(c.ta)).toEqual(['me', 'student']);
   });
 
   it('refuses banned, deactivated and unconfirmed accounts, and terms not accepted', async () => {
@@ -481,7 +484,7 @@ describe('call', () => {
     // Teachers add classes by hand too; the friends list stays out for them as well.
     expect(await status(c.teacher, 'teacher', { path: '/me/timetable' })).toBe(200);
     expect(await status(c.teacher, 'teacher', { path: '/me/timetable', query: { friends: '1' } })).toBe('forbidden');
-    expect(await q({ path: course, method: 'DELETE' as 'GET' })).toBe('forbidden');
+    expect(await q({ path: course, method: 'DELETE' })).toBe('forbidden');
     expect(await q({ path: course, idempotencyKey: 'not-a-uuid' })).toBe('forbidden');
     expect(await q({ path: course, clientIp: '1.2.3.4, evil' })).toBe('forbidden');
   });
@@ -533,19 +536,6 @@ describe('call', () => {
     expect(entry).toEqual({ ua: 'UniCou-MCP' });
   });
 
-  it('adds a class to the timetable of a student or a teacher, never replaces it, and only with that scope', async () => {
-    const body = { title: 'Piano', weekday: 1, period_from: 0, period_to: 1 };
-    const add = { method: 'POST' as const, path: '/me/timetable/entries', body };
-    for (const role of ['student', 'teacher'] as const) {
-      const u = await createUser({ role });
-      expect(await status(u, role, add)).toBe(201);
-      expect(await status(u, role, add)).toBe(400);
-      expect(await via(u, role, { path: '/me/timetable' })).toMatchObject({ ok: true, data: { body: { entries: [{ title: 'Piano' }] } } });
-      expect(await status(u, [`${role}:read`], add)).toBe('forbidden');
-      expect(await status(u, role, { method: 'PUT' as 'POST', path: '/me/timetable', body: { entries: [] } })).toBe('forbidden');
-    }
-  });
-
   it('a student writes down an exam date of their own', async () => {
     const u = await createUser();
     const body = { title: 'Midterm', exam_at: Date.now() + 86_400_000 };
@@ -561,8 +551,12 @@ describe('the role in each course', () => {
   /** Every allowlisted call about one course, with this classroom's ids. */
   const rows = (kind: 'student' | 'teacher', c: Awaited<ReturnType<typeof classroom>>) =>
     MCP_SCOPES[kind]
-      .flatMap((s) => MCP_ALLOWED[s])
-      .filter(([, path]) => path.includes('{id}'))
+      .flatMap((s) => mcpCallsOf(s))
+      // What changes or deletes something has tests of its own.
+      .filter(
+        ([method, path]) =>
+          path.includes('{id}') && (method === 'GET' || /^\/courses\/\{id\}\/(activities|assignments|announcements)$/.test(path)),
+      )
       .map(([method, path]) => {
         const id = path.startsWith('/courses')
           ? c.cid
@@ -674,7 +668,7 @@ describe('administrators', () => {
     const [ownCourse, foreignCourse] = [await createCourse(mine), await createCourse(theirs)];
     const platform = await createUser({ role: 'admin' });
     const school = await createUser({ role: 'admin', adminScope: 'school', schoolId: own });
-    for (const [method, path] of MCP_SCOPES.admin.flatMap((s) => MCP_ALLOWED[s])) {
+    for (const [method, path] of MCP_SCOPES.admin.flatMap((s) => mcpCallsOf(s)).filter(([m]) => m === 'GET')) {
       const p = path.replace('{id}', ownCourse);
       expect.soft([p, await status(platform, 'admin', { method, path: p })]).toEqual([p, 200]);
       expect.soft([p, await status(school, 'admin', { method, path: p })]).toEqual([p, p === '/admin/audit' ? 403 : 200]);

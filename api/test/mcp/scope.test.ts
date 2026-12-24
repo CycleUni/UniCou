@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { MCP_KINDS, MCP_SCOPES, type McpScope } from '../../src/mcp/contract';
-import { MCP_ALLOWED, mcpBody, mcpCourseAllows, mcpOfClaim, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from '../../src/mcp/scope';
+import { MCP_CALLS } from '../../src/mcp/rules';
+import { mcpCallFor, mcpCallsOf, mcpCourseAllows, mcpOfClaim, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from '../../src/mcp/scope';
 
 const ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const ALL: McpScope[] = MCP_KINDS.flatMap((k) => [...MCP_SCOPES[k]]);
@@ -10,42 +11,61 @@ const fill = (path: string) => path.replaceAll('{id}', ID);
 
 /** The document's rows, written out again so that a change of the list has to be made on purpose in both places. */
 const DOC: Record<McpScope, string> = {
+  'me:timetable':
+    'GET /me/timetable, GET /me/timetable/history, POST /me/timetable/entries, PUT /me/timetable/entries/{id}, DELETE /me/timetable/entries/{id}, POST /me/timetable/history/{id}/restore',
+  'me:library': '',
+  'me:settings': '',
+  'me:social': '',
   'student:read':
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /announcements/{id}',
   'student:records': 'GET /courses/{id}/me/grade, GET /courses/{id}/me/attendance, GET /courses/{id}/me/stats, GET /me/study-plan',
   'student:plan': 'POST /me/study-exams',
-  'student:timetable': 'GET /me/timetable, POST /me/timetable/entries',
+  'student:work': '',
+  'student:messages': '',
   'teacher:read':
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/folders, GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/stats, GET /activities/{id}/exam-stats, GET /activities/{id}/item-analysis, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /courses/{id}/stats/folders, GET /courses/{id}/review-hotspots',
   'teacher:students':
     'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
   'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
-  'teacher:timetable': 'GET /me/timetable, POST /me/timetable/entries',
+  'teacher:content': '',
+  'teacher:live': '',
+  'teacher:grades': '',
+  'teacher:roster': '',
+  'teacher:messages': '',
   'teacher:announce': 'POST /courses/{id}/announcements',
   'admin:read':
     'GET /admin/overview, GET /admin/stats/active-users, GET /admin/stats/timeseries, GET /admin/stats/engagement, GET /admin/stats/retention, GET /admin/stats/alerts, GET /admin/schools, GET /admin/courses, GET /admin/courses/{id}',
   'admin:people': 'GET /admin/users, GET /admin/teacher-applications',
   'admin:audit': 'GET /admin/audit',
+  'admin:manage': '',
 };
-const ROWS = ALL.flatMap((scope) => DOC[scope].split(', ').map((call) => [scope, ...(call.split(' ') as [string, string])] as const));
+/** Its calls. The order says nothing. */
+const documented = (scope: McpScope) => (DOC[scope] === '' ? [] : DOC[scope].split(', '));
+const ROWS = ALL.flatMap((scope) => documented(scope).map((call) => [scope, ...(call.split(' ') as [string, string])] as const));
 
 describe('the allowlist', () => {
   it('is the document’s, row for row', () => {
-    for (const scope of ALL) expect(MCP_ALLOWED[scope].map((r) => r.join(' ')).join(', ')).toBe(DOC[scope]);
+    for (const scope of ALL)
+      expect(
+        mcpCallsOf(scope)
+          .map((r) => r.join(' '))
+          .sort(),
+        scope,
+      ).toEqual(documented(scope).sort());
   });
 
   it.each(ROWS)('%s: %s %s', (scope, method, path) => {
     const p = fill(path);
     expect(mcpScopeAllows([scope], method, p)).toBe(true);
     // Only with a scope that lists it.
-    const others = ALL.filter((s) => !DOC[s].split(', ').includes(`${method} ${path}`));
+    const others = ALL.filter((s) => !documented(s).includes(`${method} ${path}`));
     expect(mcpScopeAllows(others, method, p)).toBe(false);
     expect(mcpScopeAllows([], method, p)).toBe(false);
     // Neither another method nor anything around the path.
-    const other = method === 'GET' ? 'POST' : 'GET';
-    const both = ALL.some((s) => DOC[s].split(', ').includes(`${other} ${path}`));
-    expect(mcpScopeAllows(ALL, other, p)).toBe(both);
-    for (const m of ['HEAD', 'PUT', 'PATCH', 'DELETE', method.toLowerCase()]) expect(mcpScopeAllows(ALL, m, p)).toBe(false);
+    for (const m of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+      expect(mcpScopeAllows(ALL, m, p), m).toBe(ROWS.some(([, m2, path2]) => m2 === m && path2 === path));
+    }
+    for (const m of ['HEAD', 'OPTIONS', method.toLowerCase()]) expect(mcpScopeAllows(ALL, m, p)).toBe(false);
     for (const x of [`${p}/`, `${p}/x`, `/x${p}`, `${p}?a=1`, `${p}\n`, p.toUpperCase(), `/api/v1${p}`]) {
       expect(mcpScopeAllows(ALL, method, x), x).toBe(false);
     }
@@ -149,6 +169,13 @@ describe('the allowlist', () => {
     expect(mcpScopeAllows(ALL, method, fill(path))).toBe(false);
   });
 
+  it('every call that writes says what is written down about it, and is listed once', () => {
+    const writes = MCP_CALLS.filter((c) => c.method !== 'GET');
+    for (const c of writes) expect(c.write, `${c.method} ${c.path}`).toBeDefined();
+    const names = writes.map((c) => `${c.method} ${c.path}`);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it('an id is one UUID', () => {
     for (const id of ['x', '', '..', `${ID}${ID}`, `${ID}/me`, `${ID}%2f`, ID.replace('-', '')]) {
       expect(mcpScopeAllows(ALL, 'GET', `/courses/${id}`), id).toBe(false);
@@ -191,6 +218,7 @@ describe('scopes and the claim', () => {
 });
 
 describe('what may be written', () => {
+  const mcpBody = (path: string, body: Record<string, unknown>) => mcpCallFor(['teacher:draft'], 'POST', path)?.call.body?.(body);
   const activities = `/courses/${ID}/activities`;
   it('questions and assignments are drafts whatever is asked', () => {
     expect(mcpBody(activities, { items: [] })).toEqual({ items: [], kind: 'question', status: 'draft' });

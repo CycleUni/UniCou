@@ -4,43 +4,38 @@
  * those of the routes. Both run in this Worker, but the MCP server is given only this object (site.ts), never the bindings.
  */
 import { z } from 'zod';
-import { API_PREFIX, app } from '../app';
 import { withDb } from '../db';
 import type { Env } from '../env';
 import { readCappedText } from '../lib/body';
 import { AppError, type ErrorCode } from '../lib/errors';
-import { signJwt } from '../lib/jwt';
 import { log } from '../lib/log';
 import { captureError } from '../lib/sentry';
-import type { AccessExtra } from '../middleware/auth';
-import { IDEMPOTENCY_HEADER } from '../middleware/idempotency';
 import { uuid } from '../schemas/common';
 import { adminTwoStepRequired } from '../services/accounts/passkeys';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { checkConnection, openConnection, renewConnection, signInForConsent } from './connections';
-import type {
-  McpCallInput,
-  McpCallOutput,
-  McpConnection,
-  McpErrorCode,
-  McpGatewayRpc,
-  McpIdentity,
-  McpOpenInput,
-  McpResult,
-  McpSignInInput,
+import { recorded } from './changes';
+import {
+  MCP_ALL_SCOPES,
+  type McpCallInput,
+  type McpCallOutput,
+  type McpConnection,
+  type McpErrorCode,
+  type McpGatewayRpc,
+  type McpIdentity,
+  type McpOpenInput,
+  type McpResult,
+  type McpSignInInput,
 } from './contract';
-import { mcpBody, mcpEnabled, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from './scope';
+import { callApi, type Caller } from './internal';
+import { mcpCallFor, mcpEnabled, mcpQueryAllowed, mcpScopesOf } from './scope';
 import { readTicket, type Ticket } from './ticket';
 
-/** The access token of one call never leaves this Worker; it only has to outlive the request. */
-const CALL_TOKEN_TTL_SECONDS = 60;
 /** What is read of an answer. Lists are paged well below it; the MCP server shows about 50 KB of it. */
 const MAX_ANSWER_BYTES = 512 * 1024;
-/** Never resolved: the request goes straight to the app. https, so the origin guard sees a normal request. */
-const INTERNAL_ORIGIN = 'https://mcp.unicou.internal';
 
 const clientIp = z.union([z.ipv4(), z.ipv6()]).optional();
-const scopes = z.array(z.string().max(64)).min(1).max(16);
+const scopes = z.array(z.string().max(64)).min(1).max(MCP_ALL_SCOPES.length);
 const signInInput = z.strictObject({
   code: z.string().min(1).max(512),
   codeVerifier: z.string().min(43).max(128),
@@ -54,7 +49,7 @@ const openInput = z.strictObject({
 });
 const callInput = z.strictObject({
   scopes,
-  method: z.enum(['GET', 'POST']),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   // The allowlist is anchored anyway; this keeps anything a URL parser could read differently away from it.
   path: z
     .string()
@@ -108,28 +103,19 @@ async function dispatch(env: Env, ctx: ExecutionContext, t: Ticket, raw: McpCall
   const input = parsed.data;
   const granted = t.scopes.filter((s) => input.scopes.includes(s));
   const query = input.query ?? {};
-  if (!mcpScopeAllows(granted, input.method, input.path) || !mcpQueryAllowed(query)) return no('forbidden');
-  const body = input.method === 'POST' ? mcpBody(input.path, input.body ?? {}) : undefined;
+  const found = mcpCallFor(granted, input.method, input.path);
+  if (found === null || !mcpQueryAllowed(query)) return no('forbidden');
+  const { call } = found;
+  // A rule about the body holds for a request without one too.
+  const body = call.body === undefined ? input.body : call.body(input.body ?? {});
   if (body === null) return no('forbidden');
-
-  const extra: AccessExtra = { auth_time: t.at, fam: t.gid, tv: t.tv, mcp: { scopes: granted } };
-  const token = await signJwt(env.SECRET_KEY, 'access', t.sub, extra, { ttlSeconds: CALL_TOKEN_TTL_SECONDS });
-  const url = new URL(`${INTERNAL_ORIGIN}${API_PREFIX}${input.path}`);
-  url.search = new URLSearchParams(query).toString();
-  const res = await app.fetch(
-    new Request(url, {
-      method: input.method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'User-Agent': 'UniCou-MCP',
-        ...(input.clientIp === undefined ? {} : { 'CF-Connecting-IP': input.clientIp }),
-        ...(input.idempotencyKey === undefined ? {} : { [IDEMPOTENCY_HEADER]: input.idempotencyKey }),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }),
-    env,
-    ctx,
+  const by: Caller = {
+    ...{ env, ctx, userId: t.sub, clientIp: input.clientIp },
+    session: { auth_time: t.at, fam: t.gid, tv: t.tv, mcp: { scopes: granted } },
+  };
+  const request = { method: input.method, path: input.path, ...(body === undefined || input.method === 'GET' ? {} : { body }) };
+  const res = await recorded(by, found, input.path, body ?? {}, () =>
+    callApi(by, request, { query, idempotencyKey: input.idempotencyKey }),
   );
   return answerOf(res);
 }

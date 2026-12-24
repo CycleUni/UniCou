@@ -243,6 +243,10 @@ export const ROUTES: Row[] = [
   },
   { method: 'DELETE', path: '/api/v1/me/timetable/entries/:iid', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/me/timetable/history', expect: authed },
+  // What an AI tool changed: behaviour in test/mcp/changes.test.ts.
+  { method: 'GET', path: '/api/v1/ai-changes', expect: authed },
+  { method: 'PUT', path: '/api/v1/ai-changes/dismissals', expect: authed, body: () => ({ target: 'timetable', until: 1 }) },
+  { method: 'POST', path: '/api/v1/ai-changes/:iid/undo', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/me/timetable/history/:iid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
