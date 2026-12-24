@@ -870,6 +870,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/stats/retention', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/alerts', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/alerts/export', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/users/:uid', expect: adminOnly, uid: 'adminTarget' },
   {
     method: 'PATCH',
     path: '/api/v1/admin/users/:uid',
@@ -888,6 +889,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/admin/site-notice', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/trust-pack', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/teacher-applications/:appId', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
   {
     method: 'POST',
@@ -1403,6 +1405,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/stats/alerts': filtered,
   'GET /api/v1/admin/stats/alerts/export': filtered,
   'GET /api/v1/admin/users': filtered,
+  'GET /api/v1/admin/users/:uid': ownSchoolOnly,
   'PATCH /api/v1/admin/users/:uid': ownSchoolOnly,
   'GET /api/v1/admin/courses': filtered,
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
@@ -1418,6 +1421,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'DELETE /api/v1/admin/site-notice': platformOnly,
   'GET /api/v1/admin/trust-pack': filtered,
   'GET /api/v1/admin/teacher-applications': filtered,
+  'GET /api/v1/admin/teacher-applications/:appId': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/reject': ownSchoolOnly,
   'GET /api/v1/admin/schools': filtered,

@@ -135,8 +135,9 @@ async function answerOf(res: Response): Promise<McpResult<McpCallOutput>> {
     // No JSON (an empty answer): null.
   }
   // The app re-reads the account on every request, so this is where a ban, "sign out everywhere" or new terms since check() show.
-  if (res.status === 401) return no('revoked');
   const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  // A sign-in too old for this one call does not end the connection.
+  if (res.status === 401 && code !== 'auth.errRecentSignInRequired') return no('revoked');
   if (code === 'auth.errAccountDisabled') return no('account_disabled');
   if (code === 'auth.errTermsRequired') return no('terms_required');
   return { ok: true, data: { status: res.status, body } };

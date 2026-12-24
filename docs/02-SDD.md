@@ -1196,8 +1196,10 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/admin/users?q=&role=&cursor=` | A | R | — | C-AUTH-03 |
+| GET | `/admin/users/{uid}` | A（school admin 只看自己學校，否則 404；不含 email） | R | — | MCP 預覽與紀錄（docs/11 §4.5） |
 | PATCH | `/admin/users/{uid}` | A＋近期登入（role、admin_scope、school_id、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01、C-AUTH-03 |
 | GET | `/admin/teacher-applications?status=&school_id=&no_school=&q=&cursor=&limit=` | A（school admin 只看申請自己學校者） | R | — | C-AUTH-10（22.33） |
+| GET | `/admin/teacher-applications/{appId}` | A（school admin 只看申請自己學校者，否則 404） | R | — | MCP 預覽與紀錄（docs/11 §4.5） |
 | POST | `/admin/teacher-applications/{appId}/approve` | A＋近期登入 | 30/min（與 `/admin/users` 共用） | 已結案 409 | C-AUTH-10、T-AUTH-01（22.33） |
 | POST | `/admin/teacher-applications/{appId}/reject` | A＋近期登入（body `{reason}`） | 30/min（同上） | 已結案 409 | C-AUTH-10（22.33） |
 | GET | `/admin/reports?status=&kind=&cursor=&limit=` | A（僅平台） | R | — | 檢舉（22.63） |

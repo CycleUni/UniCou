@@ -50,6 +50,10 @@ async function courseOfPath(by: Caller, path: string, ids: readonly string[]): P
   return (await loadVisibleCourseAccess(by.env, id, by.userId, resource as CourseResource))?.courseId ?? null;
 }
 
+/** As JSON, whatever order the keys are in: the database does not keep it. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_key, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+
 const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v ?? null)).byteLength;
 
 /**
@@ -226,7 +230,7 @@ export async function undoAiChange(by: Caller, id: string): Promise<void> {
   if (change.check !== null) {
     const fields = Object.keys(change.after ?? change.before ?? {});
     const current = await readThing(by, change.check, fields);
-    if (JSON.stringify(current) !== JSON.stringify(change.after === null ? null : only(change.after, fields)))
+    if (canonical(current) !== canonical(change.after === null ? null : only(change.after, fields)))
       throw new AppError('aiChanges.errChangedSince');
   }
   // Claimed first, so that two presses do it once; given back if it does not work out.
