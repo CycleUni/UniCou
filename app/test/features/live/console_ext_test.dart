@@ -391,6 +391,25 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('settled quick question: its key given on the phone remote brings the new marks and counts', (tester) async {
+    final api = await staffApi(const {}, activity: {...closedActivity(), 'kind': 'quick'});
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
+    await connectLive(tester, api);
+    final reads = [
+      for (final p in const ['', '/stats', '/responses']) api.calls('GET', '/activities/q1$p').length,
+    ];
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'activities', 'id': 'q1'});
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final p in const ['', '/stats', '/responses']) api.calls('GET', '/activities/q1$p').length,
+      ],
+      [for (final n in reads) n + 1],
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('draw from the console: the reveal shows once even when the event follows (T-INT-01)', (tester) async {
     Map<String, dynamic>? sent;
     final api = await staffApi({

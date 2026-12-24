@@ -32,26 +32,46 @@ export function projectorCursor(
   set: ProjectorCursor | undefined,
   ts: number,
 ): ProjectorState {
-  const key = `projector:${userId}`;
-  if (set !== undefined) store.setMeta(key, JSON.stringify({ activity_id: set.activity_id, item: set.item }));
-  const saved = store.meta(key);
+  if (set !== undefined) store.setMeta(keyOf(userId), JSON.stringify({ activity_id: set.activity_id, item: set.item }));
+  const mine = socketsOf(sockets, userId);
+  const state = stateOf(store, mine, userId);
+  if (set !== undefined) {
+    // Connection-local (seq 0): not buffered or replayed; a reconnecting page reads the cursor again.
+    tell(mine, state, ts);
+  }
+  return state;
+}
+
+/** A projector page came or went: this account's other staff pages (the remote) hear it now, not at their next poll. */
+export function projectorSeen(store: Store, sockets: Socket[], userId: string, ts: number): void {
+  const mine = socketsOf(sockets, userId);
+  // Not the projectors: a page just opened may still be on its way to say what it shows, and must not follow the last one.
+  const others = mine.filter(({ att }) => att.view !== 'projector');
+  if (others.length > 0) tell(others, stateOf(store, mine, userId), ts);
+}
+
+const keyOf = (userId: string) => `projector:${userId}`;
+
+const socketsOf = (sockets: Socket[], userId: string) =>
+  sockets.filter(({ ws, att }) => att.uid === userId && att.staff && ws.readyState === WebSocket.READY_STATE_OPEN);
+
+function stateOf(store: Store, mine: Socket[], userId: string): ProjectorState {
+  const saved = store.meta(keyOf(userId));
   const cursor = saved === null ? null : (JSON.parse(saved) as ProjectorCursor);
-  const mine = sockets.filter(({ ws, att }) => att.uid === userId && att.staff && ws.readyState === WebSocket.READY_STATE_OPEN);
-  const state: ProjectorState = {
+  return {
     activity_id: cursor?.activity_id ?? null,
     item: cursor?.item ?? 0,
     screens: mine.filter(({ att }) => att.view === 'projector').length,
   };
-  if (set !== undefined) {
-    // Connection-local (seq 0): not buffered or replayed; a reconnecting page reads the cursor again.
-    const msg = JSON.stringify({ v: 1, type: PROJECTOR_EVENT, seq: 0, ts, data: state });
-    for (const { ws } of mine) {
-      try {
-        ws.send(msg);
-      } catch {
-        // already closing
-      }
+}
+
+function tell(to: Socket[], state: ProjectorState, ts: number): void {
+  const msg = JSON.stringify({ v: 1, type: PROJECTOR_EVENT, seq: 0, ts, data: state });
+  for (const { ws } of to) {
+    try {
+      ws.send(msg);
+    } catch {
+      // already closing
     }
   }
-  return state;
 }

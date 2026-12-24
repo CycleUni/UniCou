@@ -52,7 +52,7 @@ import { deadlineClock } from './policies/receivedAt';
 import { SCHEMA_VERSION, schemaIsCurrent } from './schemaVersion';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, wsRatePersist, type WindowState } from './policies/wsRate';
-import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
+import { projectorCursor, projectorSeen, type ProjectorCursor, type ProjectorState } from './projector';
 import {
   attNumber,
   CLOSE,
@@ -4920,8 +4920,10 @@ export class CourseLive extends DurableObject<Env> {
       }
       case 'view': {
         if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
+          const moved = (att.view === 'projector') !== (data.mode === 'projector');
           att.view = data.mode;
           persist(true);
+          if (moved) projectorSeen(this.store, this.sockets(), att.uid, t);
           await this.scheduleAlarm();
         } else persist();
         return;

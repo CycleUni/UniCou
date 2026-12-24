@@ -578,8 +578,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
 
   late final _ledger = HintLedger.of(context, widget.courseId);
 
-  /// Settled, then the key or the names were shown from elsewhere (the phone remote, a TA): only the activity itself moved.
+  /// Settled, then the key or the names were shown from elsewhere (the phone remote, a TA): only the activity itself moved, but a
+  /// quick question may have got its key with it, and then every answer was marked again.
   Future<void> _refreshSettled() async {
+    if (_activity?.isQuick ?? false) return _refreshAll();
     try {
       final a = await _ledger.during(() => _repo.get(_aid));
       if (mounted) setState(() => _activity = a);
