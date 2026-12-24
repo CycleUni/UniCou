@@ -135,6 +135,9 @@ String headersFor(Map<String, Object?> defines) => [
   // Copied in the same way (zxing-wasm, the QR decoder of the check-in camera).
   '/zxing/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  // Built from api/src/services/roster/convert: it must match the API that reads its rows (SDD §22.82).
+  '/roster/*',
+  '  Cache-Control: no-cache',
   '',
 ].join('\n');
 

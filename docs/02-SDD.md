@@ -1068,8 +1068,9 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
 | POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
-| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；原始檔（xlsx、csv、學校報表，§22.82）或 JSON `{csv\|paste}` | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；原始檔（§22.82）或 JSON `{rows\|csv\|paste, match?}`（§22.83） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
+| POST | `/roster-imports/{iid}/confirm-numbers` | S | 10/min | 條件式 UPDATE（只成功一次） | 學號比對的確認（§22.83） |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
 | POST | `/courses/{cid}/leave` | 學生本人 | 60/min | 已退出後回 404 | 學生自行退出課程（22.12） |
 | POST | `/courses/{cid}/members/reorder` | S | 30/min | — | T-ROS-07 |
@@ -5620,21 +5621,46 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
 
-### 22.82 名單匯入：Excel、Big5 與學校報表（不需 migration）
+### 22.82 名單匯入：檔案格式與轉檔程式（不需 migration）
 
-App 把選到的檔案**原樣**送到 `POST /courses/{cid}/roster-imports`，由 API 依內容（不看副檔名）判斷格式與編碼。JSON `{csv}`、`{paste}` 與校務名單同步的行為不變。
+轉檔程式只有一份：`api/src/services/roster/convert/`（不依賴 API 其他程式碼），依內容（不看副檔名）判斷格式與編碼。
+
+- **網頁版**：`scripts/build-site.sh` 用 esbuild 打包成 `/roster/convert.js`（約 19 KB，`Cache-Control: no-cache`，與 API 同時更新）。老師選檔後才下載，在瀏覽器轉檔，只送出 `{rows, source, match: true}`；報表中的班級、出缺席紀錄不會離開老師的電腦。腳本載入失敗時顯示連線錯誤，不會改送原始檔。示範網站（22.79）不載入。
+- **iOS／Android**：沒有瀏覽器環境，把檔案**原樣**以 `application/octet-stream` 上傳，由 API 執行同一份程式。
+- `text/csv`、不帶 `match` 的 JSON `{csv}`／`{paste}` 是舊版 App 的格式，行為不變；校務名單同步也不變。
 
 | 檔案 | 處理 |
 |---|---|
-| xlsx、csv（UTF-8 或 Big5） | 欄位名稱列可以在前 20 列內的任何一列，上方的課程資訊略過 |
-| 致理空白點名表 1、2（xlsx、csv） | csv 沒有表頭列，每一列都重複欄位名稱；點名表 1 的 xlsx 把姓名放在「座號」欄。取學號之後第一個非空白、非數字的儲存格 |
-| 致理空白缺曠總表（xlsx）、缺曠總表（副檔名 `.xls`、內容是 HTML） | 學號、姓名、班級在同一格；合併儲存格與分頁造成的重複只取一次 |
-| Zuvio 出缺席檔（xlsx） | 只讀彙總區；去掉 `<學校>_` 前綴，拆開「姓名（學號）」，優先使用檔案內的信箱 |
-| 課程座位表 | 沒有學生資料，以 `fileNoStudents` 拒絕 |
-| 二進位 `.xls`、PDF、Word／RTF、XML | 拒絕，並說明要改匯出哪種格式 |
+| xlsx、xls（Excel 97-2003）、csv（UTF-8 或 Big5） | 欄位名稱列可以在前 20 列內的任何一列，上方的課程資訊略過；沒有學號也沒有 Email 欄時以 `fileMissingColumns` 拒絕 |
+| 致理空白點名表 1、2（xlsx、xls、doc、rtf、csv、xml） | `.doc` 的內容其實是 RTF。排版用的 xls 每頁重複表頭，且表頭與資料不同欄；點名表 1 的 xlsx 把姓名放在「座號」欄。取學號之後第一個非空白、非數字的儲存格 |
+| 致理空白缺曠總表（xlsx、xls、doc、rtf）、缺曠總表（副檔名 `.xls`、內容是 HTML） | 學號、姓名、班級在同一格；合併儲存格與分頁造成的重複只取一次 |
+| Zuvio 出缺席檔（xlsx） | 只讀彙總區；去掉 `<學校>_` 前綴，拆開「姓名（學號）」。檔案內的學校信箱**不使用**（22.83） |
+| 課程座位表、空白缺曠總表的 XML | 檔案裡沒有學生資料，以 `fileNoStudents` 拒絕 |
+| PDF、Crystal Reports 原始檔、其他 XML | 以 `fileUnsupported` 或 `fileUnreadable` 拒絕 |
 
-- **只讀學號、姓名、Email**。缺曠與請假紀錄不讀取也不回傳。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
-- **Email**：致理報表沒有信箱，必須填寫網域（T-ROS-06），否則回 `emailDomainRequired`。App 保留已選的檔案，改網域後可以重新預覽。致理學生信箱的帳號是否等於學號尚未確認，因此不預填網域。
-- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 xlsx 內的 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名（改匯出 xlsx 可能仍是同一個造字，不能解決）。
-- 回應新增 `source`：`table`、`chihlee`、`zuvio_attendance`。
-- **測試**：`api/test/routes/rosterFile.test.ts`（人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。
+- 缺曠與請假紀錄不讀取。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
+- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名。
+- 回應的 `source`：`table`、`chihlee`、`zuvio_attendance`。
+- **測試**：`api/test/routes/rosterFile.test.ts`、`api/test/services/rosterXls.test.ts`（檔案在測試中組成，人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。
+
+### 22.83 只有學號的名單：與學生自填的學號比對（不需 migration）
+
+在串接學校系統之前，學生一律用個人帳號，以加課碼加入並自填學號（22.69）。因此不再用「學號＋網域」產生 Email：匯入學校信箱會先建立另一個成員，之後用個人帳號加入的學生會撞上 `courses.errClaimInvitation`。
+
+- **何時比對**：請求帶 `match: true`、沒有 `email_domain`，且沒有任何一列含 `@`。有 Email 的名單仍走原本的帳號流程（T-ROS-02）。App 已移除網域欄位；API 仍接受 `email_domain`，供舊版 App 使用。
+- **預覽**（`mode: "match"`）：學號不分大小寫與現有學生比對，不建立帳號、不建立邀請、不加入任何人。
+
+| `status` | 意義 | App |
+|---|---|---|
+| `matched` | 學號已確認 | 只顯示 |
+| `confirm` | 學生自填，姓名相同（忽略空白與全半形） | 預設勾選 |
+| `name_differs` | 學生自填，姓名不同；並列兩個姓名 | 預設不勾，可全選 |
+| `conflict` | 可能不只一人：學號衝突、大小寫不同的同一學號，或另一位沒有學號的成員填過這個學號或姓名相同 | 不可勾，到名單處理 |
+| `not_joined` | 沒有成員持有這個學號 | 只顯示 |
+| `error` | 該列有錯 | 只顯示 |
+
+- 學號與顯示名稱都是學生自己填的，先加入的人不一定是本人，所以**一律由老師確認**；有第二個人主張同一學號或姓名時不提供確認。
+- **確認**：`POST /roster-imports/{iid}/confirm-numbers`，body `{user_ids}`，必須是該預覽中 `confirm` 或 `name_differs` 的成員。寫入時再檢查成員仍在課程中、學號與姓名未變、仍是 `claimed`、沒有別人填同一學號；不符的略過並計入 `changed`。一份預覽只能確認一次，兩種預覽的 commit 不能互用（409 `roster.errImportNotPending`）。稽核 `roster.student_no_match` 只記人數。不產生名單差異報告。
+- **組別**：只套用到已確認或這次確認的成員。
+- **不保存未加入者**：`roster_imports.rows_json` 只存已是成員的列。學生加入前匯入會全部顯示「尚未加入」，加入後需要再匯入一次。
+- **測試**：`api/test/routes/rosterMatch.test.ts`、`app/test/features/roster/roster_import_test.dart`。

@@ -1099,7 +1099,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose an Excel (.xlsx) or CSV file. The row of column names needs name (or 姓名), and email or student_no (or 學號). With student IDs only, fill in the email domain above first.';
+      'Choose an Excel or CSV file, or a roster exported from your school system. In an ordinary table, the row of column names needs name (or 姓名), and student_no (or 學號) or email.';
 
   @override
   String get importPick => 'Choose roster file';
@@ -3078,12 +3078,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importPastePreview => 'Preview';
-
-  @override
-  String get importEmailDomain => 'Email domain';
-
-  @override
-  String get importEmailDomainHint => 'With student IDs only, emails become ID@domain, e.g. school.edu.tw';
 
   @override
   String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
@@ -9298,7 +9292,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepRoster => 'Import your roster';
 
   @override
-  String get onboardingStepRosterHint => 'In the course\'s Roster, import a CSV file or paste the list.';
+  String get onboardingStepRosterHint => 'In the course\'s Roster, import a roster file or paste the list.';
 
   @override
   String get onboardingStepClass => 'Run your first class';
@@ -11883,14 +11877,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importReportHint =>
-      'Chihlee teachers: when exporting a roll-call sheet from the course system, choose the format Excel 活頁簿－只限資料 (workbook, data only), and fill in the students\' email domain above. Zuvio\'s attendance file works too. Only student IDs, names and emails are read.';
+      'Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
 
   @override
-  String get importFromChihlee =>
-      'Student IDs and names were read from the school report; classes and absences are not imported. Emails were made from the student ID and the domain you entered, so check that students sign in with this address.';
+  String get importFromChihlee => 'Student IDs and names were read from the school report; classes and absences are not imported.';
 
   @override
-  String get importFromZuvio => 'Students were read from Zuvio\'s attendance file; attendance records are not imported.';
+  String get importFromZuvio =>
+      'Student IDs and names were read from Zuvio\'s attendance file; school email addresses and attendance records are not imported.';
 
   @override
   String importUnclearNames(int n) {
@@ -11902,19 +11896,93 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importNameUnclear => 'The name has a character that could not be read';
 
   @override
-  String importPreviewAgain(String name) {
-    return 'Preview $name again';
-  }
-
-  @override
   String get v_roster_validation_fileUnreadable => 'This file could not be read. Download it again and retry';
 
   @override
-  String get v_roster_validation_fileOldXls => 'Old Excel files (.xls) cannot be read. Export it as an Excel workbook (.xlsx) instead';
+  String get v_roster_validation_fileUnsupported => 'This kind of file is not supported. Use Excel, CSV, Word or RTF';
 
   @override
-  String get v_roster_validation_fileUnsupported => 'This kind of file is not supported. Use Excel (.xlsx) or CSV';
+  String get v_roster_validation_fileNoStudents => 'This file has no student data. Export a roll-call sheet instead';
 
   @override
-  String get v_roster_validation_fileNoStudents => 'A seating chart has no student data. Export a roll-call sheet instead';
+  String get importMatchHint =>
+      'A list with only student IDs is compared with the IDs students entered after joining; no accounts are created. Have students join with the join code and their own account.';
+
+  @override
+  String get matchBanner =>
+      'This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created. Students who have not joined are not saved: import the list again after they join.';
+
+  @override
+  String matchTotalMatched(int n) {
+    return 'Confirmed $n';
+  }
+
+  @override
+  String matchTotalConfirm(int n) {
+    return 'ID and name match $n';
+  }
+
+  @override
+  String matchTotalNameDiffers(int n) {
+    return 'Different name $n';
+  }
+
+  @override
+  String matchTotalConflicts(int n) {
+    return 'Settle on the roster $n';
+  }
+
+  @override
+  String matchTotalNotJoined(int n) {
+    return 'Not joined $n';
+  }
+
+  @override
+  String get matchStatusMatched => 'ID already confirmed';
+
+  @override
+  String get matchStatusConfirm => 'ID and name match';
+
+  @override
+  String matchStatusNameDiffers(String name) {
+    return 'Different name: the account shows \"$name\". Select it only if this is the same person.';
+  }
+
+  @override
+  String get matchStatusConflict => 'More than one student may be using this ID or name. Settle it on the roster';
+
+  @override
+  String get matchStatusNotJoined => 'Has not joined the course, or has not entered a student ID';
+
+  @override
+  String matchSelectDiffers(int n) {
+    return 'Select all $n with a different name';
+  }
+
+  @override
+  String matchConfirmButton(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: 'Confirm $n IDs', one: 'Confirm 1 ID');
+    return '$_temp0';
+  }
+
+  @override
+  String get matchGroupsButton => 'Apply groups';
+
+  @override
+  String get matchMissingNote => 'They may have entered no ID or a wrong one, or may not be on this list. Nobody is removed.';
+
+  @override
+  String matchDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: 'Confirmed $n students\' IDs', one: 'Confirmed 1 student\'s ID');
+    return '$_temp0';
+  }
+
+  @override
+  String matchChanged(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 changed after the preview and were not confirmed. Import the file again to see the latest state.';
+  }
+
+  @override
+  String get v_roster_validation_fileMissingColumns => 'No student ID or email column was found. Check the row of column names';
 }

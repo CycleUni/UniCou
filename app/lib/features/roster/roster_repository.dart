@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -184,7 +185,8 @@ class AddMemberResult {
   final bool alreadyMember;
 }
 
-/// One previewed CSV row (T-ROS-02). `status`: new_account / existing_account / already_member / error.
+/// One previewed row (T-ROS-02). `status`: new_account / existing_account / already_member / error; in a comparison by
+/// student number: matched / confirm / name_differs / conflict / not_joined / error (SDD §22.83).
 class ImportRow {
   const ImportRow({
     required this.line,
@@ -197,6 +199,8 @@ class ImportRow {
     this.auditing = false,
     this.claimedBy,
     this.nameUnclear = false,
+    this.userId,
+    this.displayName,
   });
 
   factory ImportRow.fromJson(Map<String, dynamic> j) => ImportRow(
@@ -210,6 +214,8 @@ class ImportRow {
     auditing: j['auditing'] as bool? ?? false,
     claimedBy: j['claim_conflict'] is Map ? (j['claim_conflict'] as Map)['display_name'] as String? : null,
     nameUnclear: j['name_unclear'] as bool? ?? false,
+    userId: j['user_id'] as String?,
+    displayName: j['display_name'] as String?,
   );
 
   final int line;
@@ -233,6 +239,10 @@ class ImportRow {
   /// The name has a character that could not be read (shown as 〓).
   final bool nameUnclear;
 
+  /// In a comparison: the member who holds the number, and the name on their account.
+  final String? userId;
+  final String? displayName;
+
   bool get isError => status == 'error';
 }
 
@@ -245,25 +255,34 @@ class ImportPreview {
     this.missing = const [],
     this.frozen = false,
     this.source = 'table',
+    this.isMatch = false,
   });
 
   factory ImportPreview.fromJson(Map<String, dynamic> j) => ImportPreview(
     importId: j['import_id'] as String,
     rows: [for (final r in j['rows'] as List<dynamic>) ImportRow.fromJson(Map<String, dynamic>.from(r as Map))],
-    summary: Map<String, int>.from((j['summary'] as Map).map((k, v) => MapEntry('$k', (v as num).toInt()))),
+    summary: {
+      for (final e in (j['summary'] as Map).entries)
+        if (e.value case final num n) '${e.key}': n.toInt(),
+    },
     groups: [for (final g in j['groups'] as List<dynamic>? ?? const []) ImportGroup.fromJson(Map<String, dynamic>.from(g as Map))],
     missing: [for (final m in j['missing'] as List<dynamic>? ?? const []) RosterPerson.fromJson(Map<String, dynamic>.from(m as Map))],
     frozen: j['frozen'] as bool? ?? false,
     source: j['source'] as String? ?? 'table',
+    isMatch: j['mode'] == 'match',
   );
 
   final String importId;
+
+  /// The file only has student numbers: they are compared with the members', and nobody is added (SDD §22.83).
+  final bool isMatch;
 
   /// What the file was recognized as: `table`, or a report (`chihlee`, `zuvio_attendance`).
   final String source;
   final List<ImportRow> rows;
 
-  /// total, new_accounts, existing_accounts, already_members, errors, claim_conflicts.
+  /// total, new_accounts, existing_accounts, already_members, errors, claim_conflicts; in a comparison: total, matched,
+  /// confirm, name_differs, conflicts, not_joined, errors.
   final Map<String, int> summary;
 
   /// Rows whose number a member typed in themselves; they import, and staff settle them on the roster.
@@ -272,7 +291,7 @@ class ImportPreview {
   /// Groups named in the file (T-ROS-10), created on commit when they do not exist yet.
   final List<ImportGroup> groups;
 
-  /// Counted students of the course who are not in the file (importing removes nobody).
+  /// Counted students of the course whose e-mail (in a comparison: number) is not in the file. Importing removes nobody.
   final List<RosterPerson> missing;
 
   /// The roster is frozen: nothing can be added.
@@ -411,6 +430,15 @@ class ImportResult {
   final int promoted;
 }
 
+class MatchResult {
+  const MatchResult({required this.confirmed, this.changed = 0, this.grouped = 0});
+  final int confirmed;
+
+  /// Chosen members left out because their number, name or place in the course changed after the preview.
+  final int changed;
+  final int grouped;
+}
+
 class RosterRepository {
   RosterRepository(this._api);
   final ApiClient _api;
@@ -464,28 +492,32 @@ class RosterRepository {
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
-  /// Uploads a roster file unchanged (the server recognizes its format) and returns the preview.
-  /// [emailDomain] (T-ROS-06) turns bare student numbers into `<no>@<domain>`.
-  Future<ImportPreview> preview(String cid, Uint8List file, {String? emailDomain}) => apiCall(() async {
+  /// Uploads a roster file unchanged; the API recognizes its format.
+  Future<ImportPreview> preview(String cid, Uint8List file) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/roster-imports',
       data: file,
-      queryParameters: {'email_domain': ?_domain(emailDomain)},
       options: Options(contentType: 'application/octet-stream'),
     );
     return ImportPreview.fromJson(res.data!);
   });
 
-  /// T-ROS-05: lines of `<student number or email>\t<name>[\t<group>]` pasted from a spreadsheet.
-  Future<ImportPreview> previewPaste(String cid, String paste, {String? emailDomain}) => apiCall(() async {
+  /// Sends what a [RosterConverter] read from a file, instead of the file.
+  Future<ImportPreview> previewConverted(String cid, String converted) => apiCall(() async {
+    final j = jsonDecode(converted) as Map<String, dynamic>;
+    if (j['error'] case final String key) throw AppError(code: 'common.errValidation', fields: {'csv': key});
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/roster-imports',
-      data: {'paste': paste, 'email_domain': ?_domain(emailDomain)},
+      data: {'source': j['source'], 'rows': j['rows'], 'match': true},
     );
     return ImportPreview.fromJson(res.data!);
   });
 
-  String? _domain(String? d) => d == null || d.trim().isEmpty ? null : d.trim();
+  /// T-ROS-05: lines of `<student number or email>\t<name>[\t<group>]` pasted from a spreadsheet.
+  Future<ImportPreview> previewPaste(String cid, String paste) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'paste': paste, 'match': true});
+    return ImportPreview.fromJson(res.data!);
+  });
 
   /// T-ROS-07: put [userId] right after [afterUserId] (null = first seat). Returns user id → new seat.
   Future<Map<String, int>> moveSeat(String cid, {required String userId, required String? afterUserId}) => apiCall(() async {
@@ -494,6 +526,13 @@ class RosterRepository {
       data: {'user_id': userId, 'after_user_id': afterUserId},
     );
     return {for (final r in res.data!['students'] as List<dynamic>) (r as Map)['user_id'] as String: (r['seat_no'] as num).toInt()};
+  });
+
+  /// Confirms the numbers of these members of a comparison, and applies the file's groups (SDD §22.83).
+  Future<MatchResult> confirmNumbers(String importId, List<String> userIds) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/roster-imports/$importId/confirm-numbers', data: {'user_ids': userIds});
+    int n(String k) => (res.data![k] as num?)?.toInt() ?? 0;
+    return MatchResult(confirmed: n('confirmed'), changed: n('changed'), grouped: n('grouped'));
   });
 
   Future<ImportResult> commit(String importId) => apiCall(() async {

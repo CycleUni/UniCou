@@ -2201,7 +2201,7 @@ abstract class AppLocalizations {
   /// No description provided for @importIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 Excel（.xlsx）或 CSV 檔案。欄位名稱列需有 姓名（或 name），以及 Email 或 學號（或 student_no）；只有學號時，請先填寫上方的 Email 網域。'**
+  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
   String get importIntro;
 
   /// No description provided for @importPick.
@@ -5725,18 +5725,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'預覽'**
   String get importPastePreview;
-
-  /// No description provided for @importEmailDomain.
-  ///
-  /// In zh, this message translates to:
-  /// **'Email 網域'**
-  String get importEmailDomain;
-
-  /// No description provided for @importEmailDomainHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw'**
-  String get importEmailDomainHint;
 
   /// No description provided for @importGroupNote.
   ///
@@ -16577,7 +16565,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepRosterHint.
   ///
   /// In zh, this message translates to:
-  /// **'在課程的「名單」匯入 CSV，或把名單貼上。'**
+  /// **'在課程的「名單」匯入名單檔案，或把名單貼上。'**
   String get onboardingStepRosterHint;
 
   /// No description provided for @onboardingStepClass.
@@ -21029,19 +21017,19 @@ abstract class AppLocalizations {
   /// No description provided for @importReportHint.
   ///
   /// In zh, this message translates to:
-  /// **'致理的老師：在教師課程資訊系統匯出點名表時，格式請選「Excel 活頁簿－只限資料」，並在上方填寫學生信箱的網域。Zuvio 的出缺席檔也可以匯入。只會讀取學號、姓名與 Email。'**
+  /// **'致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。'**
   String get importReportHint;
 
   /// No description provided for @importFromChihlee.
   ///
   /// In zh, this message translates to:
-  /// **'已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。Email 是由學號加上您填寫的網域產生，請確認學生會用這個 Email 登入。'**
+  /// **'已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。'**
   String get importFromChihlee;
 
   /// No description provided for @importFromZuvio.
   ///
   /// In zh, this message translates to:
-  /// **'已從 Zuvio 出缺席檔讀取學生名單，出缺席紀錄不會匯入。'**
+  /// **'已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。'**
   String get importFromZuvio;
 
   /// No description provided for @importUnclearNames.
@@ -21056,35 +21044,137 @@ abstract class AppLocalizations {
   /// **'姓名含有無法辨識的字'**
   String get importNameUnclear;
 
-  /// No description provided for @importPreviewAgain.
-  ///
-  /// In zh, this message translates to:
-  /// **'重新預覽「{name}」'**
-  String importPreviewAgain(String name);
-
   /// No description provided for @v_roster_validation_fileUnreadable.
   ///
   /// In zh, this message translates to:
   /// **'無法讀取這個檔案，請重新下載後再試'**
   String get v_roster_validation_fileUnreadable;
 
-  /// No description provided for @v_roster_validation_fileOldXls.
-  ///
-  /// In zh, this message translates to:
-  /// **'無法讀取舊版 Excel（.xls）檔案，請改匯出「Excel 活頁簿－只限資料」（.xlsx）'**
-  String get v_roster_validation_fileOldXls;
-
   /// No description provided for @v_roster_validation_fileUnsupported.
   ///
   /// In zh, this message translates to:
-  /// **'不支援這種檔案，請使用 Excel（.xlsx）或 CSV'**
+  /// **'不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式'**
   String get v_roster_validation_fileUnsupported;
 
   /// No description provided for @v_roster_validation_fileNoStudents.
   ///
   /// In zh, this message translates to:
-  /// **'座位表沒有學生資料，請改匯出點名表'**
+  /// **'這個檔案沒有學生資料，請改匯出點名表'**
   String get v_roster_validation_fileNoStudents;
+
+  /// No description provided for @importMatchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。'**
+  String get importMatchHint;
+
+  /// No description provided for @matchBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。'**
+  String get matchBanner;
+
+  /// No description provided for @matchTotalMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n}'**
+  String matchTotalMatched(int n);
+
+  /// No description provided for @matchTotalConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號姓名相符 {n}'**
+  String matchTotalConfirm(int n);
+
+  /// No description provided for @matchTotalNameDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名不同 {n}'**
+  String matchTotalNameDiffers(int n);
+
+  /// No description provided for @matchTotalConflicts.
+  ///
+  /// In zh, this message translates to:
+  /// **'需到名單處理 {n}'**
+  String matchTotalConflicts(int n);
+
+  /// No description provided for @matchTotalNotJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未加入 {n}'**
+  String matchTotalNotJoined(int n);
+
+  /// No description provided for @matchStatusMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號已確認過'**
+  String get matchStatusMatched;
+
+  /// No description provided for @matchStatusConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號與姓名相符'**
+  String get matchStatusConfirm;
+
+  /// No description provided for @matchStatusNameDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。'**
+  String matchStatusNameDiffers(String name);
+
+  /// No description provided for @matchStatusConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能有不只一位學生使用這個學號或姓名，請到名單處理'**
+  String get matchStatusConflict;
+
+  /// No description provided for @matchStatusNotJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未加入課程，或還沒填寫學號'**
+  String get matchStatusNotJoined;
+
+  /// No description provided for @matchSelectDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選姓名不同的 {n} 位'**
+  String matchSelectDiffers(int n);
+
+  /// No description provided for @matchConfirmButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認 {n} 位的學號'**
+  String matchConfirmButton(int n);
+
+  /// No description provided for @matchGroupsButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用組別'**
+  String get matchGroupsButton;
+
+  /// No description provided for @matchMissingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。'**
+  String get matchMissingNote;
+
+  /// No description provided for @matchDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n} 位學生的學號'**
+  String matchDone(int n);
+
+  /// No description provided for @matchChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。'**
+  String matchChanged(int n);
+
+  /// No description provided for @v_roster_validation_fileMissingColumns.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到學號或 Email 欄位，請檢查欄位名稱列'**
+  String get v_roster_validation_fileMissingColumns;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/roster/convert/roster_converter.dart';
 import 'package:unicou_app/features/roster/roster_file_picker.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -171,67 +173,167 @@ void main() {
     expect(api.calls('POST', '/courses/c1/roster-imports'), isEmpty);
   });
 
-  testWidgets('a school report: missing domain, fixing it without picking the file again, and the notes (SDD §22.82)', (tester) async {
-    final sent = <RequestOptions>[];
-    var picks = 0;
-    final file = Uint8List.fromList([0x50, 0x4b, 0x03, 0x04, 0xff]);
+  Map<String, dynamic> comparison() => {
+    'import_id': 'imp1',
+    'expires_at': 1,
+    'mode': 'match',
+    'source': 'chihlee',
+    'summary': {'mode': 'match', 'total': 7, 'matched': 1, 'confirm': 1, 'name_differs': 2, 'conflicts': 1, 'not_joined': 1, 'errors': 1},
+    'groups': <Object>[],
+    'rows': [
+      {
+        'line': 2,
+        'student_no': 'B1',
+        'name': '王小明',
+        'status': 'confirm',
+        'user_id': 'u1',
+        'display_name': '王 小明',
+        'email': 'a@example.com',
+      },
+      {
+        'line': 3,
+        'student_no': 'B2',
+        'name': '李〓',
+        'status': 'name_differs',
+        'user_id': 'u2',
+        'display_name': 'Mary',
+        'name_unclear': true,
+      },
+      {'line': 4, 'student_no': 'B3', 'name': '陳大文', 'status': 'name_differs', 'user_id': 'u3', 'display_name': 'Ken'},
+      {'line': 5, 'student_no': 'B4', 'name': '林同學', 'status': 'matched', 'user_id': 'u4', 'display_name': '林同學'},
+      {'line': 6, 'student_no': 'B5', 'name': '張同學', 'status': 'conflict'},
+      {'line': 7, 'student_no': 'B6', 'name': '黃同學', 'status': 'not_joined'},
+      {'line': 8, 'student_no': 'B1', 'name': '王小明', 'status': 'error', 'error': 'roster.validation.duplicateStudentNo'},
+    ],
+    'missing': [
+      {'user_id': 'u9', 'display_name': '周同學', 'student_no': 'X9', 'email': 'x@example.com'},
+    ],
+  };
+
+  Future<void> openComparison(WidgetTester tester, FakeApi api) async {
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      size: const Size(1280, 2000),
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('點名表.rtf', Uint8List(4)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+  }
+
+  bool checked(WidgetTester tester, int line) =>
+      tester.widget<UCheckRow>(find.descendant(of: find.byKey(ValueKey('match-row-$line')), matching: find.byType(UCheckRow))).value;
+
+  testWidgets('a list of student numbers: agreeing names start selected, others are for staff, and only the chosen are sent (SDD §22.83)', (
+    tester,
+  ) async {
+    Object? sent;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => json(comparison(), 201),
+      'POST /roster-imports/imp1/confirm-numbers': (o) async {
+        sent = bodyOf(o);
+        return json({'confirmed': 1, 'grouped': 0, 'changed': 1});
+      },
+    });
+    await openComparison(tester, api);
+    expect(find.byKey(const ValueKey('match-banner')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-not-yet')), findsNothing);
+    expect(checked(tester, 2), isTrue);
+    expect(checked(tester, 3), isFalse);
+    expect(checked(tester, 4), isFalse);
+    expect(find.byType(UCheckRow), findsNWidgets(4), reason: 'three members and select all; nothing else can be ticked');
+    expect(find.textContaining('帳號顯示為「Mary」'), findsOneWidget);
+    expect(find.text('學號重複'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-unclear-names')), findsOneWidget);
+    expect(find.text('1 位現有學生不在這份名單中'), findsOneWidget);
+    expect(find.text('確認 1 位的學號'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('match-select-differs')));
+    await tester.pumpAndSettle();
+    expect(find.text('確認 3 位的學號'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('match-row-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('確認 2 位的學號'));
+    await tester.pumpAndSettle();
+    expect(((sent! as Map)['user_ids'] as List).toSet(), {'u1', 'u2'});
+    expect(find.text('已確認 1 位學生的學號'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-changed')), findsOneWidget);
+    expect(api.calls('POST', '/roster-imports/imp1/commit'), isEmpty);
+  });
+
+  testWidgets('with nobody to confirm the button is off, unless the file has groups to apply', (tester) async {
+    Object? sent;
+    var groups = <Object>[];
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => json({
+        ...comparison(),
+        'groups': groups,
+        'rows': [
+          {'line': 5, 'student_no': 'B4', 'name': '林同學', 'status': 'matched', 'user_id': 'u4', 'display_name': '林同學', 'group': 'A'},
+        ],
+      }, 201),
+      'POST /roster-imports/imp1/confirm-numbers': (o) async {
+        sent = bodyOf(o);
+        return json({'confirmed': 0, 'grouped': 1, 'changed': 0});
+      },
+    });
+    await openComparison(tester, api);
+    await tester.tap(find.text('確認 0 位的學號'));
+    await tester.pumpAndSettle();
+    expect(sent, isNull);
+    await tester.tap(find.text('重新選擇檔案'));
+    await tester.pumpAndSettle();
+    groups = [
+      {'name': 'A', 'rows': 1, 'exists': false},
+    ];
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('套用組別'));
+    await tester.pumpAndSettle();
+    expect(sent, {'user_ids': <String>[]});
+    expect(find.byKey(const ValueKey('import-grouped')), findsOneWidget);
+  });
+
+  testWidgets('on the web the file is converted first: only the rows are sent, and a refusal needs no request (SDD §22.82)', (
+    tester,
+  ) async {
+    Object? sent;
+    var converted = '{"error":"roster.validation.fileNoStudents"}';
     final api = await signedInApi({
       ...courseRoutes(),
       'POST /courses/c1/roster-imports': (o) async {
-        sent.add(o);
-        if (o.queryParameters['email_domain'] == null) {
-          return FakeResponse.error(
-            400,
-            'common.errValidation',
-            extra: {
-              'fields': {'email_domain': 'roster.validation.emailDomainRequired'},
-            },
-          );
-        }
-        return json({
-          'import_id': 'imp1',
-          'expires_at': 1,
-          'source': 'chihlee',
-          'summary': {'total': 1, 'new_accounts': 1, 'existing_accounts': 0, 'already_members': 0, 'errors': 0},
-          'rows': [
-            {
-              'line': 2,
-              'email': '10900001@school.edu.tw',
-              'name': '王〓',
-              'student_no': '10900001',
-              'status': 'new_account',
-              'name_unclear': true,
-            },
-          ],
-        }, 201);
+        sent = bodyOf(o);
+        return json(comparison(), 201);
       },
     });
     await bootApp(
       tester,
       api,
       location: '/courses/c1/roster/import',
-      size: const Size(1280, 900),
+      size: const Size(1280, 2000),
       extra: [
-        rosterFilePickerProvider.overrideWithValue(() async {
-          picks++;
-          return PickedRoster('點名表.xlsx', file);
-        }),
+        rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('a.xls', Uint8List(4))),
+        rosterConverterProvider.overrideWithValue((_) async => converted),
       ],
     );
-    expect(find.byKey(const ValueKey('import-report-hint')), findsOneWidget);
-    expect(find.byKey(const ValueKey('preview-again')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
-    expect(find.text('只有學號時請填寫 Email 網域'), findsWidgets);
-
-    await tester.enterText(find.byKey(const ValueKey('email-domain')), 'school.edu.tw');
-    await tester.tap(find.byKey(const ValueKey('preview-again')));
+    expect(find.text('這個檔案沒有學生資料，請改匯出點名表'), findsOneWidget);
+    expect(sent, isNull);
+    converted = '{"source":"chihlee","rows":[{"line":1,"name":"王小明","student_no":"B1","account":"","group":null}]}';
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
-    expect(picks, 1);
-    expect(sent.last.data, file);
-    expect(find.textContaining('已從學校報表讀取學號與姓名'), findsOneWidget);
-    expect(find.byKey(const ValueKey('import-unclear-names')), findsOneWidget);
-    expect(find.textContaining('姓名含有無法辨識的字'), findsWidgets);
+    expect(sent, {
+      'source': 'chihlee',
+      'rows': [
+        {'line': 1, 'name': '王小明', 'student_no': 'B1', 'account': '', 'group': null},
+      ],
+      'match': true,
+    });
+    expect(find.byKey(const ValueKey('match-banner')), findsOneWidget);
   });
 
   testWidgets('why a file was refused is shown on the page', (tester) async {
@@ -241,7 +343,7 @@ void main() {
         400,
         'common.errValidation',
         extra: {
-          'fields': {'csv': 'roster.validation.fileOldXls'},
+          'fields': {'csv': 'roster.validation.fileMissingColumns'},
         },
       ),
     });
@@ -254,6 +356,6 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('無法讀取舊版 Excel'), findsOneWidget);
+    expect(find.textContaining('找不到學號或 Email 欄位'), findsOneWidget);
   });
 }

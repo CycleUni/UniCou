@@ -425,7 +425,7 @@
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
   "memberNotActivated": "邀請中",
-  "importIntro": "請選擇 Excel（.xlsx）或 CSV 檔案。欄位名稱列需有 姓名（或 name），以及 Email 或 學號（或 student_no）；只有學號時，請先填寫上方的 Email 網域。",
+  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
   "importPick": "選擇名單檔案",
   "importParsing": "解析中…",
   "importTotal": "共 {n} 列",
@@ -1675,8 +1675,6 @@
   "importPasteIntro": "從試算表複製「學號或 Email、姓名、組別（選填）」欄位後貼上，每列一位學生。",
   "importPasteLabel": "名單內容",
   "importPastePreview": "預覽",
-  "importEmailDomain": "Email 網域",
-  "importEmailDomainHint": "只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw",
   "importGroupNote": "可新增 group（或組別）欄，匯入時一併分組。",
   "importGroupsTitle": "組別",
   "importGroupChip": "{name}（{n} 人）",
@@ -5761,7 +5759,7 @@
   "v_gradebook_validation_sourceGone": "選擇的成績項目已不存在",
   "onboardingTitle": "開課設定：三個步驟",
   "onboardingStepRoster": "匯入名單",
-  "onboardingStepRosterHint": "在課程的「名單」匯入 CSV，或把名單貼上。",
+  "onboardingStepRosterHint": "在課程的「名單」匯入名單檔案，或把名單貼上。",
   "onboardingStepClass": "開第一堂課",
   "onboardingStepClassHint": "在「點名」開一次快速點名，或在「題目」出一題給學生作答。",
   "onboardingStepExport": "匯出成績",
@@ -7683,9 +7681,9 @@
   },
   "qsetOpenBank": "前往課程題庫",
   "qsetNoneMissed": "沒有答錯的題目",
-  "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表時，格式請選「Excel 活頁簿－只限資料」，並在上方填寫學生信箱的網域。Zuvio 的出缺席檔也可以匯入。只會讀取學號、姓名與 Email。",
-  "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。Email 是由學號加上您填寫的網域產生，請確認學生會用這個 Email 登入。",
-  "importFromZuvio": "已從 Zuvio 出缺席檔讀取學生名單，出缺席紀錄不會匯入。",
+  "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。",
+  "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。",
+  "importFromZuvio": "已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。",
   "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
   "@importUnclearNames": {
     "placeholders": {
@@ -7695,16 +7693,96 @@
     }
   },
   "importNameUnclear": "姓名含有無法辨識的字",
-  "importPreviewAgain": "重新預覽「{name}」",
-  "@importPreviewAgain": {
+  "v_roster_validation_fileUnreadable": "無法讀取這個檔案，請重新下載後再試",
+  "v_roster_validation_fileUnsupported": "不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式",
+  "v_roster_validation_fileNoStudents": "這個檔案沒有學生資料，請改匯出點名表",
+  "importMatchHint": "只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。",
+  "matchBanner": "這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。",
+  "matchTotalMatched": "已確認 {n}",
+  "@matchTotalMatched": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalConfirm": "學號姓名相符 {n}",
+  "@matchTotalConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalNameDiffers": "姓名不同 {n}",
+  "@matchTotalNameDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalConflicts": "需到名單處理 {n}",
+  "@matchTotalConflicts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalNotJoined": "尚未加入 {n}",
+  "@matchTotalNotJoined": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchStatusMatched": "學號已確認過",
+  "matchStatusConfirm": "學號與姓名相符",
+  "matchStatusNameDiffers": "姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。",
+  "@matchStatusNameDiffers": {
     "placeholders": {
       "name": {
         "type": "String"
       }
     }
   },
-  "v_roster_validation_fileUnreadable": "無法讀取這個檔案，請重新下載後再試",
-  "v_roster_validation_fileOldXls": "無法讀取舊版 Excel（.xls）檔案，請改匯出「Excel 活頁簿－只限資料」（.xlsx）",
-  "v_roster_validation_fileUnsupported": "不支援這種檔案，請使用 Excel（.xlsx）或 CSV",
-  "v_roster_validation_fileNoStudents": "座位表沒有學生資料，請改匯出點名表"
+  "matchStatusConflict": "可能有不只一位學生使用這個學號或姓名，請到名單處理",
+  "matchStatusNotJoined": "尚未加入課程，或還沒填寫學號",
+  "matchSelectDiffers": "全選姓名不同的 {n} 位",
+  "@matchSelectDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchConfirmButton": "確認 {n} 位的學號",
+  "@matchConfirmButton": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchGroupsButton": "套用組別",
+  "matchMissingNote": "可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。",
+  "matchDone": "已確認 {n} 位學生的學號",
+  "@matchDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchChanged": "{n} 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。",
+  "@matchChanged": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "v_roster_validation_fileMissingColumns": "找不到學號或 Email 欄位，請檢查欄位名稱列"
 }

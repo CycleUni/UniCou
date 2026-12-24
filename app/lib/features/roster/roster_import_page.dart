@@ -9,7 +9,9 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import 'convert/roster_converter.dart';
 import 'roster_file_picker.dart';
+import 'roster_match_view.dart';
 import 'roster_repository.dart';
 
 enum _Step { pick, preview, done }
@@ -17,8 +19,8 @@ enum _Step { pick, preview, done }
 enum _Source { file, paste }
 
 /// T-ROS-02 wizard: choose a file (or paste rows, T-ROS-05) → server preview with per-row errors and the
-/// groups named in the file (T-ROS-10) → confirm → counts. An e-mail domain (T-ROS-06) turns bare student
-/// numbers into addresses.
+/// groups named in the file (T-ROS-10) → confirm → counts. A list without e-mails is compared by student number
+/// instead (SDD §22.83, [RosterMatchView]).
 /// Pops `true` when something was imported so the roster reloads.
 class RosterImportPage extends ConsumerStatefulWidget {
   const RosterImportPage({super.key, required this.courseId});
@@ -33,18 +35,16 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   bool _busy = false;
   Object? _error;
 
-  /// Kept after the preview, so a mistyped domain does not mean picking the file again.
-  PickedRoster? _file;
+  String? _fileName;
   ImportPreview? _preview;
   ImportResult? _result;
+  MatchResult? _matched;
   _Source _source = _Source.file;
   final _paste = TextEditingController();
-  final _domain = TextEditingController();
 
   @override
   void dispose() {
     _paste.dispose();
-    _domain.dispose();
     super.dispose();
   }
 
@@ -67,22 +67,19 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   Future<void> _pick() => _guard(() async {
     final file = await ref.read(rosterFilePickerProvider)();
     if (file == null) return;
-    _file = file;
-    await _previewFile(file);
+    final convert = ref.read(rosterConverterProvider);
+    final preview = convert == null
+        ? await _repo.preview(widget.courseId, file.bytes)
+        : await _repo.previewConverted(widget.courseId, await convert(file.bytes));
+    if (!mounted) return;
+    _fileName = file.name;
+    _show(preview);
   });
 
-  Future<void> _previewAgain() => _guard(() => _previewFile(_file!));
-
-  Future<void> _previewFile(PickedRoster file) async {
-    final preview = await _repo.preview(widget.courseId, file.bytes, emailDomain: _domain.text);
-    if (!mounted) return;
-    _show(preview);
-  }
-
   Future<void> _previewPaste() => _guard(() async {
-    _file = null;
-    final preview = await _repo.previewPaste(widget.courseId, _paste.text, emailDomain: _domain.text);
+    final preview = await _repo.previewPaste(widget.courseId, _paste.text);
     if (!mounted) return;
+    _fileName = null;
     _show(preview);
   });
 
@@ -96,6 +93,15 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     if (!mounted) return;
     setState(() {
       _result = result;
+      _step = _Step.done;
+    });
+  });
+
+  Future<void> _confirmNumbers(List<String> userIds) => _guard(() async {
+    final result = await _repo.confirmNumbers(_preview!.importId, userIds);
+    if (!mounted) return;
+    setState(() {
+      _matched = result;
       _step = _Step.done;
     });
   });
@@ -126,7 +132,17 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
             constraints: const BoxConstraints(maxWidth: 960),
             child: switch (_step) {
               _Step.pick => _pickStep(l10n),
+              _Step.preview when _preview!.isMatch => RosterMatchView(
+                key: ValueKey(_preview!.importId),
+                preview: _preview!,
+                fileName: _fileName,
+                busy: _busy,
+                error: _error,
+                onRestart: _restart,
+                onConfirm: _confirmNumbers,
+              ),
               _Step.preview => _previewStep(l10n, _preview!),
+              _Step.done when _matched != null => _matchDoneStep(l10n, _matched!),
               _Step.done => _doneStep(l10n, _result!),
             },
           ),
@@ -151,24 +167,14 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
         ),
       ),
       const SizedBox(height: 16),
-      UTextField(
-        key: const ValueKey('email-domain'),
-        controller: _domain,
-        enabled: !_busy,
-        keyboardType: TextInputType.url,
-        label: l10n.importEmailDomain,
-        prefixText: '@',
-        helper: l10n.importEmailDomainHint,
-        helperMaxLines: 2,
-        error: ErrorCodeMapper.fieldError(l10n, _error, 'email_domain'),
-      ),
-      const SizedBox(height: 16),
       if (_source == _Source.paste) ..._pasteInput(l10n) else ..._fileInput(l10n),
     ],
   );
 
   List<Widget> _pasteInput(AppLocalizations l10n) => [
     Text(l10n.importPasteIntro),
+    const SizedBox(height: 8),
+    Text(l10n.importMatchHint, style: Theme.of(context).textTheme.bodyMedium),
     const SizedBox(height: 8),
     UTextField(
       key: const ValueKey('paste-roster'),
@@ -203,15 +209,17 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       child: SelectableText(
-        'name,email,student_no\n王小明,s1@example.edu,B11200001',
+        'student_no,name\nB11200001,王小明',
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
       ),
     ),
+    Text(l10n.importMatchHint, key: const ValueKey('import-match-hint'), style: Theme.of(context).textTheme.bodyMedium),
+    const SizedBox(height: 8),
     Text(l10n.importGroupNote, style: Theme.of(context).textTheme.bodyMedium),
     const SizedBox(height: 16),
     ErrorBanner(error: _error),
     // The banner leaves field errors to their fields, and a picked file has none.
-    if (ErrorCodeMapper.fieldError(l10n, _error, 'csv') case final reason?)
+    if ((ErrorCodeMapper.fieldError(l10n, _error, 'csv') ?? ErrorCodeMapper.fieldError(l10n, _error, 'rows')) case final reason?)
       Semantics(
         liveRegion: true,
         child: Text(
@@ -224,20 +232,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     Align(
       child: _busy
           ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
-          : Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (_file != null)
-                  UButton.secondary(
-                    key: const ValueKey('preview-again'),
-                    onPressed: _previewAgain,
-                    label: Text(l10n.importPreviewAgain(_file!.name)),
-                  ),
-                UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
-              ],
-            ),
+          : UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
     ),
     const SizedBox(height: 16),
     // Below the button, so that it stays on a small screen.
@@ -278,7 +273,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_file != null) Text(_file!.name, style: Theme.of(context).textTheme.titleMedium),
+              if (_fileName != null) Text(_fileName!, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               Wrap(
                 key: const ValueKey('import-summary'),
@@ -405,6 +400,21 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     'already_member' => l10n.importStatusAlready,
     _ => status,
   };
+
+  Widget _matchDoneStep(AppLocalizations l10n, MatchResult r) => ListView(
+    padding: const EdgeInsets.all(24),
+    children: [
+      const Icon(AppIcons.circleCheck, size: 48),
+      const SizedBox(height: 12),
+      Text(l10n.matchDone(r.confirmed), key: const ValueKey('match-done'), textAlign: TextAlign.center),
+      if (r.changed > 0) Text(l10n.matchChanged(r.changed), key: const ValueKey('match-changed'), textAlign: TextAlign.center),
+      if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      Align(
+        child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),
+      ),
+    ],
+  );
 
   Widget _doneStep(AppLocalizations l10n, ImportResult r) => ListView(
     padding: const EdgeInsets.all(24),
