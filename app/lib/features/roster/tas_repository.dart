@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/course_changed.dart';
 
 /// `GET /courses/{cid}/tas` row (T-AUTH-02, D-11).
 class Ta {
@@ -116,10 +117,10 @@ class StaffRepository {
 
 final staffRepositoryProvider = Provider<StaffRepository>((ref) => StaffRepository(ref.watch(apiClientProvider)));
 
-final staffProvider = FutureProvider.autoDispose.family<List<StaffMember>, String>(
-  (ref, cid) => ref.watch(staffRepositoryProvider).list(cid),
-  retry: noRetry,
-);
+final staffProvider = FutureProvider.autoDispose.family<List<StaffMember>, String>((ref, cid) {
+  final repo = ref.watch(staffRepositoryProvider);
+  return ref.read(hintLedgerProvider((cid, 'staff'))).during(() => repo.list(cid));
+}, retry: noRetry);
 
 final tasRepositoryProvider = Provider<TasRepository>((ref) => TasRepository(ref.watch(apiClientProvider)));
 

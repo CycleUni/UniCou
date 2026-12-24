@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/realtime/away_from_list.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -37,8 +39,11 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
 
   Future<void> _push(String path) async {
     final container = ProviderScope.containerOf(context, listen: false);
+    final away = AwayFromList(ref, _cid, ledger: ref.read(hintLedgerProvider((_cid, 'assignments'))), scopes: const ['assignments']);
     await context.push(path);
-    container.invalidate(assignmentsProvider(_cid));
+    if (!mounted || away.mayHaveChanged || ref.read(assignmentsProvider(_cid).notifier).missedOwn) {
+      container.invalidate(assignmentsProvider(_cid));
+    }
   }
 
   void _open(Assignment a) {

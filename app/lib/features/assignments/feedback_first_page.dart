@@ -97,8 +97,24 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
   @override
   Widget build(BuildContext context) {
     // Another teacher switched it on or off, or a student answered: read the overview once, without the busy flicker.
-    listenCourseChanged(ref, widget.courseId, 'feedback_first', _readQuietly, active: () => mounted);
-    listenCourseChanged(ref, widget.courseId, 'assignments', _readQuietly, active: () => mounted);
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'feedback_first',
+      _readQuietly,
+      active: () => mounted,
+      onlyId: widget.assignmentId,
+      readKey: 'overview',
+    );
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'assignments',
+      _readQuietly,
+      active: () => mounted,
+      onlyId: widget.assignmentId,
+      readKey: 'overview',
+    );
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final o = _overview;

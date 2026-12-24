@@ -7,7 +7,9 @@ import 'package:material_ui/material_ui.dart' hide Page;
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveStatus;
 import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -107,14 +109,19 @@ class _TopicList extends ConsumerStatefulWidget {
 }
 
 class _TopicListState extends ConsumerState<_TopicList> {
-  late final PagedController<DiscussionTopic> _paged = PagedController(
-    (cursor) => ref.read(discussionsRepositoryProvider).list(widget.courseId, cursor: cursor),
-  )..loadMore();
+  late final PagedController<DiscussionTopic> _paged = PagedController((cursor) {
+    if (cursor == null) _missedOwn = false;
+    return ref.read(discussionsRepositoryProvider).list(widget.courseId, cursor: cursor);
+  })..loadMore();
   StreamSubscription<ContentEvent>? _sub;
 
   /// Topics pushed while the list is on screen: offered by a chip, put on top when the reader asks.
   final _incoming = <DiscussionTopic>[];
   bool _stale = false;
+
+  /// The viewer's own new topic that is not in the list: from here it is put in from its answer, from another device it is read on
+  /// the way back.
+  bool _missedOwn = false;
 
   @override
   void initState() {
@@ -135,7 +142,10 @@ class _TopicListState extends ConsumerState<_TopicList> {
       case 'topic_create':
         final incoming = fold.incoming;
         // The author's own page already reloads after posting.
-        if (e.authorId != null && e.authorId == ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null))) return;
+        if (e.authorId != null && e.authorId == ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null))) {
+          _missedOwn = !_paged.items.any((x) => x.id == e.id);
+          return;
+        }
         if (incoming != null && !_incoming.any((x) => x.id == incoming.id)) {
           setState(() => _incoming.add(incoming));
         } else if (fold.fetchId != null) {
@@ -179,13 +189,19 @@ class _TopicListState extends ConsumerState<_TopicList> {
   }
 
   Future<void> _new() async {
-    if (await showTopicForm(context, courseId: widget.courseId) != null && mounted) await _paged.reload();
+    final topic = await showTopicForm(context, courseId: widget.courseId);
+    if (topic == null || !mounted) return;
+    // The answer is the row, and the list is newest first; without an open channel others' topics may be missing too.
+    if (_paged.items.isEmpty || ref.read(liveProvider(widget.courseId)).status != LiveStatus.open) return _paged.reload();
+    _missedOwn = false;
+    _paged.insertOrReplace((x) => x.id == topic.id, topic);
   }
 
   Future<void> _open(DiscussionTopic t) async {
+    final away = AwayFromList(ref, widget.courseId);
     await context.push<void>('/courses/${widget.courseId}/discussions/${t.id}');
-    // Replies, edits and deletes happened on the topic page.
-    if (mounted) await _paged.reload();
+    // Replies, edits and deletes happened on the topic page (those of others reach this list by themselves).
+    if (mounted && (_missedOwn || away.mayHaveChanged)) await _paged.reload();
   }
 
   @override
@@ -288,8 +304,9 @@ class _ThreadList extends ConsumerWidget {
     }
 
     Future<void> open(ThreadSummary t) async {
+      final away = AwayFromList(ref, courseId);
       await context.push<void>('/courses/$courseId/discussions/messages/${t.student.id}');
-      if (context.mounted) ref.invalidate(messageThreadsProvider(courseId));
+      if (context.mounted && away.mayHaveChanged) ref.invalidate(messageThreadsProvider(courseId));
     }
 
     return AsyncView<ThreadList>(

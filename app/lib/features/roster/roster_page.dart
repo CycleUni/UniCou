@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_throttle.dart';
 import '../../core/theme/app_icons.dart';
@@ -65,10 +66,16 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   bool _reordering = false;
   List<Member>? _seats;
 
+  /// What the last read of the list covers of the `roster` hints.
+  late final HintLedger _ledger = HintLedger.of(context, widget.courseId);
+
+  AwayFromList _leaving() => AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['roster']);
+
   PageFetcher<Member> _fetcher() => (cursor) async {
-    final page = await ref
+    Future<MemberPage> read() => ref
         .read(rosterRepositoryProvider)
         .members(widget.courseId, role: _role, cursor: cursor, studentNoState: _conflictsOnly ? 'conflict' : null);
+    final page = await (cursor == null ? _ledger.during(read) : read());
     if (cursor == null && mounted) {
       setState(() {
         _invites = page.invites;
@@ -180,8 +187,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   /// Add/drop: auditors, freezing the roster, difference reports and withdrawn students (SDD §22.43).
   Future<void> _enrolment() async {
+    final away = _leaving();
     await _modally(() => context.push<void>('/courses/${widget.courseId}/roster/enrolment'));
-    if (mounted) await _reload();
+    if (mounted && away.mayHaveChanged) await _reload();
   }
 
   Future<void> _startReorder() async {
@@ -454,8 +462,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   /// T-AUTH-02: owner only (the backend refuses TAs anyway).
   Future<void> _manageTas() async {
+    final away = _leaving();
     await _modally(() => context.push<void>('/courses/${widget.courseId}/roster/tas'));
-    if (mounted && _role == 'staff') await _paged.reload();
+    if (mounted && _role == 'staff' && away.mayHaveChanged) await _paged.reload();
   }
 
   /// The search box moves between the two arrangements below and keeps the focus and the keyboard.
@@ -567,7 +576,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final archived = course?.isArchived ?? false;
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
-    listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted);
+    listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted, ledger: _ledger);
     return UPage(
       body: Column(
         children: [

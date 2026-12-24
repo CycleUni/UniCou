@@ -118,7 +118,14 @@ class CourseShell extends ConsumerWidget {
     // which also tells a removed one. Staff hear every roster write and read the course only while it is still empty (the
     // "invite students" banner); no listener otherwise, so a busy roster costs the shell nothing.
     if (role == CourseRole.student || course.value?.studentCount == 0) {
-      listenCourseChanged(ref, courseId, 'roster', () => ref.invalidate(courseProvider(courseId)), active: () => ref.context.mounted);
+      listenCourseChanged(
+        ref,
+        courseId,
+        'roster',
+        () => ref.invalidate(courseProvider(courseId)),
+        active: () => ref.context.mounted,
+        ledger: ref.watch(hintLedgerProvider((courseId, 'course'))),
+      );
     }
     // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
     // the read-only banner shows. `course.deleted` is unchanged.
@@ -126,9 +133,14 @@ class CourseShell extends ConsumerWidget {
       if (e?.courseId == courseId) invalidateCourseArchive(ref.invalidate, courseId);
     });
     final archived = course.value?.isArchived ?? false;
-    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away.
+    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away. The hint above comes with it:
+    // the two share one read.
     if (course.value?.studentCount == 0) {
-      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) => ref.invalidate(courseProvider(courseId)));
+      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) {
+        spreadChanged(courseReadKey(courseId, 'roster', ref), () {
+          if (ref.context.mounted) ref.invalidate(courseProvider(courseId));
+        });
+      });
     }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));

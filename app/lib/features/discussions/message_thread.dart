@@ -62,8 +62,10 @@ class MessageThreadView extends ConsumerWidget {
       final container = ProviderScope.containerOf(context, listen: false);
       final toast = UToaster.of(context);
       try {
-        await ref.read(discussionsRepositoryProvider).send(courseId, studentId, text, idempotencyKey: idempotencyKey);
-        container.invalidate(messageThreadProvider(key));
+        final m = await ref.read(discussionsRepositoryProvider).send(courseId, studentId, text, idempotencyKey: idempotencyKey);
+        // Left meanwhile: nothing shows the thread.
+        // ignore: deprecated_member_use
+        if (container.exists(messageThreadProvider(key))) container.read(messageThreadProvider(key).notifier).sent(m);
         return true;
       } on Object catch (e) {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));

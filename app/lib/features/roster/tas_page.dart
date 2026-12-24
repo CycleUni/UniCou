@@ -60,7 +60,9 @@ class TasPage extends ConsumerWidget {
         return;
       }
       showToast(context, teacher ? l10n.teacherRemoved : l10n.taRemoved);
-      ref.invalidate(staffProvider(courseId));
+      ref
+        ..invalidate(staffProvider(courseId))
+        ..invalidate(tasProvider(courseId));
     } on Object catch (e) {
       if (!context.mounted) return;
       showToast(context, ErrorCodeMapper.describe(context, e));
@@ -80,6 +82,7 @@ class TasPage extends ConsumerWidget {
         ..invalidate(staffProvider(courseId))
         ..invalidate(tasProvider(courseId)),
       active: () => ref.context.mounted,
+      ledger: ref.watch(hintLedgerProvider((courseId, 'staff'))),
     );
     final course = ref.watch(courseProvider(courseId)).value;
     final me = ref.watch(authStateProvider);

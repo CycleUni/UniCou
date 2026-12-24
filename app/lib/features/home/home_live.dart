@@ -12,7 +12,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/platform/capabilities.dart';
 import '../../core/realtime/course_changed.dart' show spreadChanged;
-import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
+import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider, liveLinger;
 import '../../core/realtime/live_socket.dart';
 import '../../core/time/clock.dart';
 import '../friends/friends_repository.dart' show friendsProvider;
@@ -39,7 +39,16 @@ const homeNudgeSpread = Duration(seconds: 3);
 /// retries only while someone is using the app, native apps drop it after a while in the background.
 final homeLiveProvider = Provider.autoDispose<HomeLive>((ref) {
   // A different user (sign-out, sign-in) gets a new socket.
-  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  // A page outside the shell opened by its address (the account, a notification) takes the shell away for a moment: the socket
+  // stays for [liveLinger], so coming back asks for no ticket and dials nothing.
+  if (userId != null) {
+    final keep = ref.keepAlive();
+    Timer? linger;
+    ref.onCancel(() => linger = Timer(liveLinger, keep.close));
+    ref.onResume(() => linger?.cancel());
+    ref.onDispose(() => linger?.cancel());
+  }
   final live = HomeLive(ref);
   ref.onDispose(live.dispose);
   return live;

@@ -176,7 +176,17 @@ class AssignmentsNotifier extends AsyncNotifier<List<Assignment>> {
       if (prev != null && next != prev) spreadFetch(_read);
     });
     listenCourseChangedRef(ref, courseId, 'assignments', _read);
-    return ref.watch(assignmentsRepositoryProvider).list(courseId);
+    ref.watch(assignmentsRepositoryProvider);
+    return _list();
+  }
+
+  /// The viewer's own new assignment is not in the list: made on this device the list is read right after, on another one it is
+  /// read on the way back to the list.
+  bool missedOwn = false;
+
+  Future<List<Assignment>> _list() {
+    missedOwn = false;
+    return ref.read(hintLedgerProvider((courseId, 'assignments'))).during(() => ref.read(assignmentsRepositoryProvider).list(courseId));
   }
 
   void _onEvent(ContentEvent e) {
@@ -188,14 +198,18 @@ class AssignmentsNotifier extends AsyncNotifier<List<Assignment>> {
     if (!identical(fold.items, cur)) state = AsyncData(fold.items);
     // The writer's own page reloads after saving: no chip for what they just made.
     final me = ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-    if (e.op == 'create' && e.authorId != null && e.authorId == me) return;
+    if (e.op == 'create' && e.authorId != null && e.authorId == me) {
+      missedOwn = !cur.any((x) => x.id == e.id);
+      return;
+    }
     final add = fold.incoming;
     if (add != null) incoming.offer(add);
     if (fold.fetchId != null) {
       if (e.op == 'create') {
         incoming.markStale();
       } else {
-        spreadChanged('$courseId/assignments-read', _read);
+        // One write may send this event and a hint: they share the read (the key [listenCourseChangedRef] uses).
+        spreadChanged(courseReadKey(courseId, 'assignments', ref), _read);
       }
     }
   }
@@ -241,7 +255,7 @@ class AssignmentsNotifier extends AsyncNotifier<List<Assignment>> {
 
   Future<void> _read() async {
     try {
-      final l = await ref.read(assignmentsRepositoryProvider).list(courseId);
+      final l = await _list();
       if (!ref.mounted) return;
       state = AsyncData(l);
       ref.read(assignmentsIncomingProvider(courseId).notifier).take();

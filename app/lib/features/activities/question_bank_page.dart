@@ -7,14 +7,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_announce.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveEnvelope;
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paging/paged.dart' as paged show Page;
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -60,8 +63,27 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   bool _editorDirty = false;
   late final PagedController<Activity> _list = PagedController(_fetch);
 
+  /// What the last read of the list covers of the `activities` / `exams` hints.
+  late final HintLedger _ledger = HintLedger.of(context, widget.courseId);
+
   PageFetcher<Activity> get _fetch =>
-      (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, kind: _kind, cursor: cursor);
+      (cursor) => cursor == null ? _firstPage() : _page(cursor);
+
+  Future<paged.Page<Activity>> _firstPage() {
+    _ranSince = false;
+    return _ledger.during(_page);
+  }
+
+  Future<paged.Page<Activity>> _page([String? cursor]) =>
+      ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, kind: _kind, cursor: cursor);
+
+  /// Nothing says how many answers a running question has by now, so a list with one in it is read again on the way back.
+  bool get _anyLive => _list.items.any((a) => a.isLive);
+
+  /// A question was opened, reset or otherwise run since the list was read (by a co-teacher, while an editor covers the list): the
+  /// channel tells the run, no hint follows for the bank.
+  bool _ranSince = false;
+  StreamSubscription<LiveEnvelope>? _runs;
 
   /// D15: keyword search over the loaded rows (title and tags); the list endpoint has no keyword
   /// parameter, so a search first pulls the remaining pages, as the roster search does.
@@ -101,12 +123,16 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   @override
   void initState() {
     super.initState();
+    _runs = ref.read(liveProvider(widget.courseId).notifier).events.listen((e) {
+      if (e.type.startsWith('activity.')) _ranSince = true;
+    });
     _list.loadMore();
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    unawaited(_runs?.cancel());
     _list.dispose();
     _search.dispose();
     super.dispose();
@@ -116,9 +142,11 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   /// re-read the list so the row shows the server's status either way.
   void _retrySettlement(String id) {
     // The row flips back to Finalizing synchronously; settlement and the list re-read finish behind it.
+    final settled = ref.read(liveProvider(widget.courseId)).settledRevision;
     unawaited(
       ref.read(liveProvider(widget.courseId).notifier).retrySettlement(id).then((_) {
-        if (mounted) unawaited(_list.reload());
+        // One that settled has moved the revision, which reloads the list already (see build).
+        if (mounted && ref.read(liveProvider(widget.courseId)).settledRevision == settled) unawaited(_list.reload());
       }),
     );
   }
@@ -158,9 +186,13 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       });
       return;
     }
+    final away = _leaving();
     await context.push('/courses/${widget.courseId}/activities/$id');
-    if (mounted) await _list.reload();
+    if (mounted && (_anyLive || _ranSince || away.mayHaveChanged)) await _list.reload();
   }
+
+  /// Exams have a hint of their own (`exams`), which this list otherwise reads on the way back only.
+  AwayFromList _leaving() => AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['activities', 'exams']);
 
   bool _exporting = false;
 
@@ -204,11 +236,26 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final settled = ref.watch(liveProvider(widget.courseId).select((s) => s.settled));
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
     // Another teacher added, edited or deleted a question or a folder (docs/02-SDD.md 9.4.6): the list and the folders are read once.
-    listenCourseChanged(ref, widget.courseId, 'activities', () {
-      ref.invalidate(foldersProvider(widget.courseId));
-      _list.reload();
-      announceListUpdated(context);
-    }, active: () => mounted);
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'activities',
+      () {
+        _list.reload();
+        announceListUpdated(context);
+      },
+      active: () => mounted,
+      ledger: _ledger,
+    );
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'activities',
+      () => ref.invalidate(foldersProvider(widget.courseId)),
+      active: () => mounted,
+      ledger: ref.watch(hintLedgerProvider((widget.courseId, 'folders'))),
+      readKey: 'folders',
+    );
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
@@ -245,9 +292,10 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       tooltip: l10n.qimpTitle,
       icon: AppIcons.fileUp,
       onPressed: () async {
+        final away = _leaving();
         await context.push<bool>('/courses/${widget.courseId}/activities/import');
         // Reload however the wizard was left (its back button, a system back or swipe after importing).
-        if (mounted) {
+        if (mounted && away.mayHaveChanged) {
           ref.invalidate(foldersProvider(widget.courseId));
           await _list.reload();
         }

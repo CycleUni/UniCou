@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../features/question_types/item_types.dart';
@@ -34,6 +36,7 @@ class ApiClient {
       dio.httpClientAdapter = adapter;
       _raw.httpClientAdapter = adapter;
     }
+    dio.httpClientAdapter = _CountingAdapter(dio.httpClientAdapter, _countWrite);
     // SDD §22.32.5: platform and version on every request (Web too; CORS allows the header).
     final header = appHeader == null
         ? null
@@ -66,6 +69,19 @@ class ApiClient {
       ),
     ]);
   }
+
+  /// Moves with every write, as it starts and again as it ends (one under way during a read may or may not be in its answer). A list
+  /// compares it around a page opened above it: when nothing was written there, it has nothing of its own to read again (see
+  /// `AwayFromList`).
+  int get writes => _writes;
+  int _writes = 0;
+
+  void _countWrite(RequestOptions o) {
+    if (o.method != 'GET' && !_notesOnly.hasMatch(o.path)) _writes++;
+  }
+
+  /// Requests that change no list: a socket ticket, and what this person has seen or read (each list keeps that itself).
+  static final _notesOnly = RegExp(r'/(live/ticket|seen|read)$');
 
   final Dio dio;
   final Dio _raw;
@@ -102,4 +118,22 @@ Future<T> apiCall<T>(Future<T> Function() request) async {
   } on DioException catch (e) {
     throw ApiClient.errorOf(e);
   }
+}
+
+/// Tells [onRequest] about each request as it goes out and as its answer (or failure) comes in, without delaying either.
+class _CountingAdapter implements HttpClientAdapter {
+  _CountingAdapter(this._inner, this.onRequest);
+  final HttpClientAdapter _inner;
+  final void Function(RequestOptions) onRequest;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) {
+    onRequest(options);
+    final answer = _inner.fetch(options, requestStream, cancelFuture);
+    answer.then<void>((_) => onRequest(options), onError: (_) => onRequest(options)).ignore();
+    return answer;
+  }
+
+  @override
+  void close({bool force = false}) => _inner.close(force: force);
 }

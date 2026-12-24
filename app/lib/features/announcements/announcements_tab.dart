@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
@@ -46,6 +47,9 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   /// A new announcement came without its content: the chip reads the list again.
   bool _stale = false;
 
+  /// The viewer posted one that is not in the list: from here the list is read right after, from another device on the way back.
+  bool _missedOwn = false;
+
   @override
   void initState() {
     super.initState();
@@ -76,7 +80,10 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
         setState(() {});
       case 'create':
         // The author's own page already reloads after posting.
-        if (e.authorId != null && e.authorId == me) return;
+        if (e.authorId != null && e.authorId == me) {
+          _missedOwn = !_paged.items.any((x) => x.id == e.id);
+          return;
+        }
         final incoming = fold.incoming;
         if (incoming != null && !_incoming.any((x) => x.id == incoming.id)) {
           setState(() => _incoming.add(incoming));
@@ -110,6 +117,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   }
 
   Future<Page<Announcement>> _fetch(String? cursor) async {
+    if (cursor == null) _missedOwn = false;
     final p = await ref.read(announcementsRepositoryProvider).list(widget.courseId, cursor: cursor);
     if (mounted) ref.read(announcementUnreadProvider(widget.courseId).notifier).set(p.unreadCount);
     return p.page;
@@ -132,9 +140,23 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
       setState(() => _selectedId = a.id);
       return;
     }
+    final away = AwayFromList(ref, widget.courseId);
     await context.push<bool>('/courses/${widget.courseId}/announcements/${a.id}');
-    // Read marks, edits and deletes happened on the detail page.
-    if (mounted) await _paged.reload();
+    if (!mounted) return;
+    // Edits and deletes happened on the detail page.
+    if (_missedOwn || away.mayHaveChanged) return _paged.reload();
+    _applyRead();
+  }
+
+  /// Rows marked read on their own page (the answer may come after the way back: see the listener in build).
+  void _applyRead() {
+    final read = ref.read(announcementsReadProvider(widget.courseId));
+    for (final id in [
+      for (final x in _paged.items)
+        if (!x.isRead && read.contains(x.id)) x.id,
+    ]) {
+      _markedRead(id);
+    }
   }
 
   void _markedRead(String id) => _paged.replaceWhere((x) => x.id == id, _paged.items.firstWhere((x) => x.id == id).asRead());
@@ -176,6 +198,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
         _paged.reload();
       });
     });
+    ref.listen(announcementsReadProvider(widget.courseId), (_, _) => _applyRead());
     final news = _incoming.length + (_stale ? 1 : 0);
 
     final list = Column(

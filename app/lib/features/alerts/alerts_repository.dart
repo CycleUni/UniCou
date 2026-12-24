@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/course_changed.dart';
 import 'alert_models.dart';
 
 /// Learning alerts (T-ALT-01～05, SDD §22.23).
@@ -51,7 +52,7 @@ final alertsRepositoryProvider = Provider<AlertsRepository>((ref) => AlertsRepos
 /// endpoint returns the whole course at once (no cursor), so the superset is complete and
 /// the local filter cannot miss a row. Auto-disposed: leaving the page drops it, and
 /// returning re-reads — the entry correction, not a filter switch.
-final alertListProvider = FutureProvider.autoDispose.family<AlertList, String>(
-  (ref, cid) => ref.watch(alertsRepositoryProvider).list(cid, includeCleared: true),
-  retry: noRetry,
-);
+final alertListProvider = FutureProvider.autoDispose.family<AlertList, String>((ref, cid) {
+  final repo = ref.watch(alertsRepositoryProvider);
+  return ref.read(hintLedgerProvider((cid, 'alerts'))).during(() => repo.list(cid, includeCleared: true));
+}, retry: noRetry);
