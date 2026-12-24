@@ -72,7 +72,8 @@ Future<T?> showUDialog<T>({
       anchorPoint: _sideOf(context),
       barrierDismissible: barrierDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: c.ink.withValues(alpha: 0.45),
+      // The dark appearance's ink is light: it would brighten the page instead of dimming it.
+      barrierColor: Theme.of(context).brightness == Brightness.dark ? Colors.black.withValues(alpha: 0.6) : c.ink.withValues(alpha: 0.45),
       transitionDuration: _motion(context, 160),
       pageBuilder: (_, _, _) => captured.wrap(_Surface(child: Builder(builder: builder))),
       transitionBuilder: (ctx, anim, _, child) {

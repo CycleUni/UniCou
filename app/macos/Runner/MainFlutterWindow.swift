@@ -6,11 +6,19 @@ class MainFlutterWindow: NSWindow {
   static let minimumSize = NSSize(width: 360, height: 560)
   static let defaultSize = NSSize(width: 1200, height: 800)
 
+  static let paper = NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      ? NSColor(srgbRed: 0x18 / 255, green: 0x17 / 255, blue: 0x16 / 255, alpha: 1)
+      : NSColor(srgbRed: 0xF7 / 255, green: 0xF5 / 255, blue: 0xF0 / 255, alpha: 1)
+  }
+
   private var projector: ProjectorChannel?
   private var desktop: DesktopChannel?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
+    // Until the first frame: the paper of the appearance (tokens.dart), not Flutter's black.
+    flutterViewController.backgroundColor = Self.paper
     self.contentViewController = flutterViewController
     contentMinSize = Self.minimumSize
     // The first start: centered, never larger than the screen. Later ones: where the window was left.

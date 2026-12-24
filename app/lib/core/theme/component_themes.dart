@@ -48,7 +48,11 @@ class _CupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
       context,
       entering,
       secondaryAnimation,
-      _SelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child),
+      // A page inside the course frame has no ground of its own: the page it slides over would show through.
+      ColoredBox(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: _SelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child),
+      ),
     );
   }
 }
