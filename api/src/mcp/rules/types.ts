@@ -31,6 +31,8 @@ export interface ChangeCheck {
 export interface Change {
   /** The UUIDs of the path, in order. */
   ids: readonly string[];
+  /** The course the path names or leads to, unless the rule gives it with `course`. */
+  course: string | null;
   /** The recorded fields before (null: it was not there) and after (null: it is gone). */
   before: Row | null;
   after: Row | null;
@@ -47,10 +49,12 @@ export interface McpWrite {
   /** The fields shown as before → after and compared before taking it back. */
   fields: readonly string[];
   /**
-   * How to read it. `{1}`, `{2}` stand for the ids of the path, `{new}` for the id in the answer of a create. Without it, a create is
-   * recorded from its answer and an edit from what was sent, and neither can say what was there before.
+   * How to read it. `{1}`, `{2}` stand for the ids of the path, `{course}` for its course, `{new}` for the id in the answer of a
+   * create. Without it, a create is recorded from its answer and an edit from what was sent, and neither can say what was there before.
    */
   read?: ChangeCheck;
+  /** The id of what a create made, when the answer does not have it as `id`; null: it made nothing, and nothing is written down. */
+  made?: (answer: Row) => string | null;
   /** The course it belongs to: `{1}` of a path under /courses unless given; null for something of the person's own. */
   course?: (c: Change) => string | null | Promise<string | null>;
   /** What to call it in the notice, from the fields after (or before). Default: the field `title`. */

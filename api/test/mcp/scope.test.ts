@@ -29,8 +29,10 @@ const DOC: Record<McpScope, string> = {
   'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
   'teacher:content': '',
   'teacher:live': '',
-  'teacher:grades': '',
-  'teacher:roster': '',
+  'teacher:grades':
+    'GET /activities/{id}, GET /activities/{id}/responses, GET /activities/{id}/corrections, GET /courses/{id}/assignments, GET /assignments/{id}/submissions, GET /courses/{id}/grade-scheme, GET /courses/{id}/alert-settings, GET /courses/{id}/alerts, GET /courses/{id}/early-warning, PATCH /responses/{id}/grade, PUT /assignments/{id}/submissions/{id}/grade, POST /activities/{id}/items/{id}/corrections:preview, POST /activities/{id}/items/{id}/corrections, PUT /courses/{id}/grade-scheme, PUT /courses/{id}/alert-settings, PATCH /courses/{id}/alerts/{id}, POST /courses/{id}/alerts/{id}/care, PUT /courses/{id}/early-warning/{id}',
+  'teacher:roster':
+    'GET /courses/{id}, GET /courses/{id}/members, GET /courses/{id}/staff, GET /courses/{id}/roster-freeze, GET /courses/{id}/roster-diffs, GET /courses/{id}/groups, POST /courses/{id}/members, DELETE /courses/{id}/members/{id}, POST /courses/{id}/members/{id}/restore, PATCH /courses/{id}/members/{id}, PATCH /courses/{id}/members/{id}/student-no, POST /courses/{id}/members/reorder, POST /courses/{id}/invites/renew, POST /courses/{id}/tas, DELETE /courses/{id}/tas/{id}, POST /courses/{id}/teachers, DELETE /courses/{id}/teachers/{id}, POST /courses/{id}/join-code, DELETE /courses/{id}/join-code, POST /courses/{id}/roster-freeze, DELETE /courses/{id}/roster-freeze, POST /courses/{id}/groups, POST /courses/{id}/groups/auto, DELETE /courses/{id}/groups, PATCH /groups/{id}, DELETE /groups/{id}, PUT /groups/{id}/members',
   'teacher:messages': '',
   'teacher:announce': 'POST /courses/{id}/announcements',
   'admin:read':
@@ -92,7 +94,6 @@ describe('the allowlist', () => {
      PUT /activities/{id}/peer/reviews
      POST /activities/{id}/peer/reviews
      PUT /assignments/{id}/my-submission
-     PUT /assignments/{id}/submissions/{id}/grade
      PUT /activities/{id}
      DELETE /activities/{id}
      POST /activities/{id}/open
@@ -101,7 +102,6 @@ describe('the allowlist', () => {
      PATCH /activities/{id}/live
      PATCH /activities/{id}/public
      POST /activities/{id}/grades:bulk
-     PATCH /responses/{id}/grade
      POST /courses/{id}/quick
      PATCH /assignments/{id}
      DELETE /assignments/{id}
@@ -111,13 +111,7 @@ describe('the allowlist', () => {
      DELETE /courses/{id}
      POST /courses
      POST /courses/join
-     POST /courses/{id}/join-code
-     POST /courses/{id}/members
-     PATCH /courses/{id}/members/{id}
-     DELETE /courses/{id}/members/{id}
      POST /courses/{id}/roster-imports
-     PUT /courses/{id}/grade-scheme
-     PUT /courses/{id}/early-warning/{id}
      POST /courses/{id}/early-warning/handoff
      GET /courses/{id}/live
      POST /courses/{id}/live/ticket

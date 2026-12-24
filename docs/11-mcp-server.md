@@ -158,11 +158,53 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
+| `grade_exam_answers` | `teacher:grades` | `GET /activities/{id}`、`GET /activities/{id}/responses`、`PATCH /responses/{id}/grade`（一次最多 50 人的一題，一人一個請求、各自可還原；清掉手動分數會回到自動計分） |
+| `grade_submissions` | `teacher:grades` | `GET /courses/{c}/assignments`、`GET /assignments/{id}/submissions`、`PUT /assignments/{id}/submissions/{id}/grade`（分數與評語，沒給的保留；一次最多 50 人） |
+| `list_corrections` | `teacher:grades` | `GET /activities/{id}/corrections` |
+| `correct_answer_key` | `teacher:grades` | `POST /activities/{id}/items/{id}/corrections:preview`、`POST /activities/{id}/items/{id}/corrections`（先試算，確認時列出每位學生前後分數；套用後不能還原，只能再更正一次。圖片區域題在 App 更正） |
+| `get_grade_scheme` | `teacher:grades` | `GET /courses/{c}/grade-scheme` |
+| `update_grade_scheme` | `teacher:grades` | `GET /courses/{c}/grade-scheme`、`PUT /courses/{c}/grade-scheme`（開放成績給學生看會通知全班） |
+| `get_alert_settings` | `teacher:grades` | `GET /courses/{c}/alert-settings` |
+| `update_alert_settings` | `teacher:grades` | `GET /courses/{c}/alert-settings`、`PUT /courses/{c}/alert-settings` |
+| `list_learning_alerts` | `teacher:grades` | `GET /courses/{c}/alerts` |
+| `update_learning_alert` | `teacher:grades` | `GET /courses/{c}/alerts`、`PATCH /courses/{c}/alerts/{id}`（學生看不到） |
+| `send_care_message` | `teacher:grades` | `GET /courses/{c}/alerts`、`POST /courses/{c}/alerts/{id}/care`（不能還原；修改紀錄不含訊息內容） |
+| `decide_early_warning` | `teacher:grades` | `GET /courses/{c}/early-warning`、`PUT /courses/{c}/early-warning/{id}` |
+
+不提供：成績檔匯入匯出、整班同分（`grades:bulk`）、預警轉介單。
 
 ### 4.3.4 名單、分組與助教
 
 | 工具 | scope | API |
 |---|---|---|
+| `list_roster` | `teacher:roster` | `GET /courses/{c}/members`（不含 email） |
+| `list_staff` | `teacher:roster` | `GET /courses/{c}/staff`（不含 email） |
+| `list_roster_changes` | `teacher:roster` | `GET /courses/{c}/roster-diffs`（不含 email） |
+| `add_students` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/members`（一次最多 50 人；不寄信） |
+| `remove_students` | `teacher:roster` | `GET /courses/{c}/members`、`DELETE /courses/{c}/members/{id}`（一次最多 50 人；紀錄保留，30 天內可復原） |
+| `restore_student` | `teacher:roster` | `GET /courses/{c}/members`、`POST /courses/{c}/members/{id}/restore` |
+| `update_student` | `teacher:roster` | `GET /courses/{c}/members`、`PATCH /courses/{c}/members/{id}/student-no`、`PATCH /courses/{c}/members/{id}`（旁聽、學號；學生自己填的學號一經確認就不能還原） |
+| `reorder_students` | `teacher:roster` | `GET /courses/{c}/members`、`POST /courses/{c}/members/reorder` |
+| `renew_invitations` | `teacher:roster` | `GET /courses/{c}/members`、`POST /courses/{c}/invites/renew`（不能還原） |
+| `add_assistant` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/tas`（僅任課教師） |
+| `remove_assistant` | `teacher:roster` | `GET /courses/{c}/staff`、`DELETE /courses/{c}/tas/{id}`（僅任課教師） |
+| `add_co_teacher` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/teachers`（僅任課教師；原本是助教的不能還原） |
+| `remove_co_teacher` | `teacher:roster` | `GET /courses/{c}/staff`、`DELETE /courses/{c}/teachers/{id}`（僅主要教師） |
+| `get_join_code` | `teacher:roster` | `GET /courses/{c}`（只有這個 scope 讀得到代碼） |
+| `create_join_code` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/join-code`（換掉舊代碼就不能還原） |
+| `disable_join_code` | `teacher:roster` | `GET /courses/{c}`、`DELETE /courses/{c}/join-code`（不能還原） |
+| `get_roster_freeze` | `teacher:roster` | `GET /courses/{c}/roster-freeze` |
+| `freeze_roster` | `teacher:roster` | `GET /courses/{c}/roster-freeze`、`POST /courses/{c}/roster-freeze`（僅任課教師） |
+| `unfreeze_roster` | `teacher:roster` | `GET /courses/{c}/roster-freeze`、`DELETE /courses/{c}/roster-freeze`（僅任課教師） |
+| `list_groups` | `teacher:roster` | `GET /courses/{c}/groups` |
+| `create_group` | `teacher:roster` | `GET /courses/{c}/groups`、`POST /courses/{c}/groups` |
+| `create_random_groups` | `teacher:roster` | `GET /courses/{c}/groups`、`POST /courses/{c}/groups/auto`（取代現有分組） |
+| `rename_group` | `teacher:roster` | `GET /courses/{c}/groups`、`PATCH /groups/{id}` |
+| `set_group_members` | `teacher:roster` | `GET /courses/{c}/groups`、`PUT /groups/{id}/members` |
+| `delete_group` | `teacher:roster` | `GET /courses/{c}/groups`、`DELETE /groups/{id}` |
+| `delete_all_groups` | `teacher:roster` | `GET /courses/{c}/groups`、`DELETE /courses/{c}/groups` |
+
+會寫入的工具都先確認。移除的成員由 `POST /courses/{cid}/members/{uid}/restore` 復原；分組的修改一律記整門課的分組，還原時整份放回（`PUT /courses/{cid}/groups/layout`）。不提供：名單檔匯入、匯出。
 
 ### 4.3.5 討論、私訊與公告（學生與教師）
 

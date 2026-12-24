@@ -789,6 +789,27 @@ export function gradeRead(db: Database, id: string, userId: string) {
   return read([row], ([[found]]) => found);
 }
 
+/** GET /assignments/{hid}/submissions/{uid}/grade: one student's grade, without the files; 404 when they handed nothing in. */
+export async function readSubmissionGrade(env: Env, id: string, userId: string) {
+  const s = assignmentSubmissions;
+  const [found] = await createDb(env.UNICOU_DB)
+    .select({
+      user_id: s.userId,
+      display_name: users.displayName,
+      assignment_title: assignments.title,
+      score: s.score,
+      feedback: s.feedback,
+      graded_at: s.gradedAt,
+    })
+    .from(s)
+    .innerJoin(assignments, and(eq(assignments.id, s.assignmentId), isNull(assignments.deletedAt)))
+    .innerJoin(users, eq(users.id, s.userId))
+    .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
+    .limit(1);
+  if (found === undefined) throw new AppError('common.errNotFound');
+  return found;
+}
+
 /**
  * T-HW-03: grade one student's submission (PUT semantics; staff may change it any time). `score` needs the
  * assignment's full marks (409 hw.errNoMaxScore) and must be within 0..max_score; a student without a

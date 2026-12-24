@@ -69,6 +69,16 @@ export const updateGroupBody = z
   .object({ name: groupName.optional(), sort: z.number().int().min(0).max(100_000).optional() })
   .refine((b) => b.name !== undefined || b.sort !== undefined, { error: 'common.validation.nothingToUpdate' });
 export const groupMembersBody = z.object({ user_ids: userIds });
+/** The whole arrangement: every group that is to be there, a student in one of them at most. */
+export const groupLayoutBody = z.strictObject({
+  groups: z
+    .array(z.strictObject({ id: uuid, user_ids: userIds }))
+    .max(POLICY.GROUPS_MAX, 'group.validation.countRange')
+    .refine((gs) => new Set(gs.map((g) => g.id)).size === gs.length, 'common.validation.duplicateIds')
+    .refine((gs) => new Set(gs.flatMap((g) => g.user_ids)).size === gs.flatMap((g) => g.user_ids).length, 'common.validation.duplicateIds'),
+});
+/** Putting a removed member back: the group they were in. */
+export const restoreMemberBody = z.strictObject({ group_id: uuid.nullable().optional() });
 export const autoGroupBody = z.object({
   group_count: z.number().int().min(1, 'group.validation.countRange').max(POLICY.GROUPS_MAX, 'group.validation.countRange'),
 });
