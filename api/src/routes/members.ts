@@ -2,7 +2,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { readCappedText } from '../lib/body';
+import { readCapped } from '../lib/body';
 import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
 import { getAuth, requireAuth } from '../middleware/auth';
@@ -49,22 +49,25 @@ import {
 import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
 import { requestMeta } from './helpers';
 
+const ROSTER_FILE_TYPE =
+  /^(text\/(csv|plain)|application\/(octet-stream|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel))\b/i;
+
 /**
- * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{csv | paste, email_domain?}`;
+ * Accepts a raw file (csv, xlsx or a school report; `?email_domain=` optional) or JSON `{csv | paste, email_domain?}`;
  * both capped at ROSTER_IMPORT_BODY_MAX.
  */
 async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
   const ct = c.req.header('content-type') ?? '';
-  const text = await readCappedText(c.req.raw, BODY_LIMITS.rosterImport);
-  if (/^text\/(csv|plain)\b/i.test(ct)) {
+  const file = await readCapped(c.req.raw, BODY_LIMITS.rosterImport);
+  if (ROSTER_FILE_TYPE.test(ct)) {
     const q = rosterImportQuery.safeParse(c.req.query());
     if (!q.success) throw validationError(issuesToFields(q.error.issues));
-    return { csv: text, email_domain: q.data.email_domain };
+    return { file, email_domain: q.data.email_domain };
   }
   if (/^application\/json\b/i.test(ct)) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(text);
+      parsed = JSON.parse(new TextDecoder().decode(file));
     } catch {
       throw validationError({ _: 'common.validation.invalidJson' });
     }

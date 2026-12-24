@@ -1,7 +1,7 @@
 /**
- * Roster import sources (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10): a CSV file with a header row, or text pasted
- * from the school system (student number, name, optional group per line, no header needed). Both produce the
- * same raw rows; previewImport() validates them.
+ * Roster import sources (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10): a file (csv or xlsx with a header row, or a school
+ * report, SDD §22.82), or text pasted from the school system (student number, name, optional group per line, no header
+ * needed). All produce the same raw rows; previewImport() validates them.
  *
  * Email domain (T-ROS-06): when `email_domain` is given, a row whose account cell has no `@` (or that has only a
  * student number) becomes `<student_no>@<domain>`, and the cell value is kept as the student number.
@@ -9,8 +9,12 @@
 import { parseCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { normaliseEmail } from '../accounts/users';
+import { readRosterRows, UNREADABLE_CHAR } from './rosterFile';
+import { readSchoolReport } from './schoolReports';
 
 export interface ImportSource {
+  /** An uploaded file as it is. */
+  file?: Uint8Array | undefined;
   csv?: string | undefined;
   paste?: string | undefined;
   email_domain?: string | undefined;
@@ -22,7 +26,12 @@ export interface RawRow {
   name: string;
   student_no: string | null;
   group: string | null;
+  /** The name has a character that could not be read (shown as 〓). */
+  name_unclear?: true;
 }
+
+/** What the file was recognized as; the App says what is left out of a report. */
+export type RosterKind = 'table' | 'chihlee' | 'zuvio_attendance';
 
 type Col = 'name' | 'email' | 'student_no' | 'group';
 
@@ -58,15 +67,23 @@ function account(cell: string, studentNo: string | null, domain: string | undefi
   return { email: normaliseEmail(c), student_no: studentNo };
 }
 
-function fromCsv(text: string, domain: string | undefined): RawRow[] {
-  const rows = parseCsv(text);
-  const header = (rows[0] ?? []).map(alias);
+/** How many leading rows may come before the header (course name, semester…). */
+const HEADER_WITHIN = 20;
+
+function fromTable(rows: readonly string[][], domain: string | undefined): RawRow[] {
+  const isHeader = (r: readonly string[]) => {
+    const found = new Set(r.map(alias));
+    return found.has('name') && (found.has('email') || found.has('student_no'));
+  };
+  const at = Math.max(rows.slice(0, HEADER_WITHIN).findIndex(isHeader), 0);
+  const header = (rows[at] ?? []).map(alias);
   const cols = (k: Col) => header.flatMap((h, i) => (h === k ? [i] : []));
   const emailCol = cols('email')[0];
   const noCol = cols('student_no')[0];
   if (emailCol === undefined && !(domain !== undefined && noCol !== undefined))
     throw invalid('csv', 'roster.validation.csvMissingEmailColumn');
-  return rows.slice(1).map((cells, i) => {
+  return rows.slice(at + 1).flatMap((cells, i) => {
+    if (!cells.some((c) => c.trim() !== '')) return [];
     const get = (c: number | undefined) => (c === undefined ? '' : (cells[c] ?? '').trim());
     // Several group columns are allowed (feature list: columns C and D); the first non-empty one wins.
     const group =
@@ -74,7 +91,7 @@ function fromCsv(text: string, domain: string | undefined): RawRow[] {
         .map(get)
         .find((g) => g !== '') ?? null;
     const acc = account(get(emailCol), get(noCol) || null, domain);
-    return { line: i + 2, name: get(cols('name')[0]), group, ...acc };
+    return [{ line: at + i + 2, name: get(cols('name')[0]), group, ...acc }];
   });
 }
 
@@ -102,7 +119,33 @@ function fromPaste(text: string, domain: string | undefined): RawRow[] {
   return out;
 }
 
-export function parseImportSource(src: ImportSource): RawRow[] {
-  if (src.paste !== undefined) return fromPaste(src.paste, src.email_domain);
-  return fromCsv(src.csv ?? '', src.email_domain);
+function fromFile(bytes: Uint8Array, domain: string | undefined): { kind: RosterKind; rows: RawRow[] } {
+  const rows = readRosterRows(bytes);
+  const report = readSchoolReport(rows);
+  if (report === null) return { kind: 'table', rows: fromTable(rows, domain) };
+  if (report.kind === 'seating_chart') throw invalid('csv', 'roster.validation.fileNoStudents');
+  // School reports carry no e-mail: the teacher has to say which domain the accounts are at.
+  if (domain === undefined && report.students.some((s) => s.email === null))
+    throw invalid('email_domain', 'roster.validation.emailDomainRequired');
+  return {
+    kind: report.kind,
+    rows: report.students.map((s) => ({ line: s.line, name: s.name, group: null, ...account(s.email ?? '', s.student_no, domain) })),
+  };
+}
+
+/** Private-use characters are the school's own in an xlsx, as the user-defined codes are in Big5. */
+function markUnclear(row: RawRow): RawRow {
+  const name = row.name.replace(/\p{Co}/gu, UNREADABLE_CHAR);
+  return name.includes(UNREADABLE_CHAR) ? { ...row, name, name_unclear: true } : row;
+}
+
+export function parseImportSource(src: ImportSource): { kind: RosterKind; rows: RawRow[] } {
+  const { kind, rows } =
+    src.file !== undefined
+      ? fromFile(src.file, src.email_domain)
+      : {
+          kind: 'table' as const,
+          rows: src.paste !== undefined ? fromPaste(src.paste, src.email_domain) : fromTable(parseCsv(src.csv ?? ''), src.email_domain),
+        };
+  return { kind, rows: rows.map(markUnclear) };
 }

@@ -418,6 +418,8 @@ export interface PreviewRow {
   group: string | null;
   status: RowStatus;
   error?: string;
+  /** The name has a character that could not be read (SDD §22.82): staff should check it. */
+  name_unclear?: true;
   /** An `already_member` who is an auditing student now: importing makes them a counted student. */
   auditing?: boolean;
   /**
@@ -450,7 +452,7 @@ const isClaim = (state: string | null) => state === 'claimed' || state === 'conf
 export async function previewImport(env: Env, cid: string, actorId: string, source: string | ImportSource) {
   const src: ImportSource = typeof source === 'string' ? { csv: source } : source;
   const field = src.paste !== undefined ? 'paste' : 'csv';
-  const parsed = parseImportSource(src);
+  const { kind, rows: parsed } = parseImportSource(src);
   if (parsed.length === 0) throw new AppError('common.errValidation', { extra: { fields: { [field]: 'roster.validation.csvEmpty' } } });
   if (parsed.length > POLICY.ROSTER_MAX)
     throw new AppError('common.errValidation', {
@@ -547,6 +549,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
   return {
     import_id: id,
     expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
+    source: kind,
     summary,
     groups,
     rows: out,

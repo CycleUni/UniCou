@@ -1068,7 +1068,7 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
 | POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
-| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；原始檔（xlsx、csv、學校報表，§22.82）或 JSON `{csv\|paste}` | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
 | POST | `/courses/{cid}/leave` | 學生本人 | 60/min | 已退出後回 404 | 學生自行退出課程（22.12） |
@@ -5619,3 +5619,22 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
+
+### 22.82 名單匯入：Excel、Big5 與學校報表（不需 migration）
+
+App 把選到的檔案**原樣**送到 `POST /courses/{cid}/roster-imports`，由 API 依內容（不看副檔名）判斷格式與編碼。JSON `{csv}`、`{paste}` 與校務名單同步的行為不變。
+
+| 檔案 | 處理 |
+|---|---|
+| xlsx、csv（UTF-8 或 Big5） | 欄位名稱列可以在前 20 列內的任何一列，上方的課程資訊略過 |
+| 致理空白點名表 1、2（xlsx、csv） | csv 沒有表頭列，每一列都重複欄位名稱；點名表 1 的 xlsx 把姓名放在「座號」欄。取學號之後第一個非空白、非數字的儲存格 |
+| 致理空白缺曠總表（xlsx）、缺曠總表（副檔名 `.xls`、內容是 HTML） | 學號、姓名、班級在同一格；合併儲存格與分頁造成的重複只取一次 |
+| Zuvio 出缺席檔（xlsx） | 只讀彙總區；去掉 `<學校>_` 前綴，拆開「姓名（學號）」，優先使用檔案內的信箱 |
+| 課程座位表 | 沒有學生資料，以 `fileNoStudents` 拒絕 |
+| 二進位 `.xls`、PDF、Word／RTF、XML | 拒絕，並說明要改匯出哪種格式 |
+
+- **只讀學號、姓名、Email**。缺曠與請假紀錄不讀取也不回傳。「班級」是學生的原班級，不當成組別。
+- **Email**：致理報表沒有信箱，必須填寫網域（T-ROS-06），否則回 `emailDomainRequired`。App 保留已選的檔案，改網域後可以重新預覽。致理學生信箱的帳號是否等於學號尚未確認，因此不預填網域。
+- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 xlsx 內的 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒改用 xlsx。
+- 回應新增 `source`：`table`、`chihlee`、`zuvio_attendance`。
+- **測試**：`api/test/routes/rosterFile.test.ts`（人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。

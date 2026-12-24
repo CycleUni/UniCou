@@ -1,0 +1,253 @@
+/** Roster files as schools export them (SDD §22.82). Every person below is made up. */
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { app } from '../../src/app';
+import { decodeBig5 } from '../../src/services/roster/rosterFile';
+import { API, APP_ORIGIN, call, testEnv } from '../helpers/app';
+import { bearer, createCourse, createUser } from '../helpers/fixtures';
+
+const DOMAIN = 'school.edu.tw';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+interface Preview {
+  import_id: string;
+  source: string;
+  summary: Record<string, number>;
+  groups: unknown[];
+  rows: { line: number; email: string; name: string; student_no: string; group: string | null; status: string; name_unclear?: true }[];
+}
+
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\r/g, '_x000d_').replace(/\n/g, '_x000a_');
+function xlsx(rows: string[][], merges: string[] = []): Uint8Array {
+  const body = rows
+    .map((r, i) => {
+      const cells = r.map((c, k) =>
+        c === '' ? '' : `<c r="${String.fromCharCode(65 + k)}${i + 1}" t="inlineStr"><is><t xml:space="preserve">${xml(c)}</t></is></c>`,
+      );
+      return `<row r="${i + 1}">${cells.join('')}</row>`;
+    })
+    .join('');
+  const merged = merges.length ? `<mergeCells>${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+  return zipSync({ 'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>${body}</sheetData>${merged}</worksheet>`) });
+}
+
+async function send(file: Uint8Array | string, opts: { domain?: string | null; type?: string } = {}) {
+  const t = await createUser({ role: 'teacher' });
+  const h = await bearer(t);
+  const cid = await createCourse(t);
+  const q = opts.domain === null ? '' : `?email_domain=${opts.domain ?? DOMAIN}`;
+  const res = await app.request(
+    `${API}/api/v1/courses/${cid}/roster-imports${q}`,
+    { method: 'POST', headers: { ...h, Origin: APP_ORIGIN, 'Content-Type': opts.type ?? 'application/octet-stream' }, body: file },
+    testEnv(),
+  );
+  return { res, h };
+}
+async function preview(file: Uint8Array | string, opts: { domain?: string | null; type?: string } = {}) {
+  const { res } = await send(file, opts);
+  expect(res.status).toBe(201);
+  return res.json<Preview>();
+}
+async function refusal(file: Uint8Array | string, opts: { domain?: string | null } = {}) {
+  const { res } = await send(file, opts);
+  expect(res.status).toBe(400);
+  return (await res.json<{ error: { extra?: { fields?: unknown }; fields?: unknown } }>()).error;
+}
+const people = (p: Preview) => p.rows.map((r) => [r.line, r.student_no, r.name, r.email]);
+const at = (no: string) => `${no.toLowerCase()}@${DOMAIN}`;
+
+describe('Chihlee course system reports', () => {
+  it('空白點名表1 xlsx: the name sits under 座號', async () => {
+    const p = await preview(
+      xlsx([
+        ['班級', '學號', '座號', '姓名', '缺', '遲'],
+        ['資一A', '10900001', '王小明'],
+        ['資一B', '1090002X', 'Mary Ann Lee'],
+      ]),
+      { type: XLSX },
+    );
+    expect(p.source).toBe('chihlee');
+    expect(people(p)).toEqual([
+      [2, '10900001', '王小明', at('10900001')],
+      [3, '1090002X', 'Mary Ann Lee', at('1090002X')],
+    ]);
+    // The home class is not a UniCou group.
+    expect(p.groups).toEqual([]);
+  });
+
+  it('空白點名表2 xlsx: skips a seat number and the signature line', async () => {
+    const p = await preview(
+      xlsx([
+        ['班級', '學號', '座號', '姓名'],
+        ['資一A', '10900001', '7', '王小明'],
+        ['資一A', '10900002', '', '李小華'],
+        ['', '任課教師簽名'],
+      ]),
+    );
+    expect(people(p).map((r) => r[2])).toEqual(['王小明', '李小華']);
+  });
+
+  it('a roll-call sheet with an added e-mail or group column is read as a table', async () => {
+    const p = await preview(
+      xlsx([
+        ['班級', '學號', '座號', '姓名', 'Email', '組別'],
+        ['資一A', '10900001', '', '王小明', 'ming@example.edu', '第 1 組'],
+      ]),
+      { domain: null },
+    );
+    expect(p.source).toBe('table');
+    expect(p.rows[0]).toMatchObject({ student_no: '10900001', name: '王小明', email: 'ming@example.edu', group: '第 1 組' });
+  });
+
+  it('空白點名表 csv: every record repeats the labels, and the first student is kept', async () => {
+    const labels =
+      '"115學年度1學期　點名單","開課代碼：1151001077     開課班級：日通識A班","第 -1 頁 / 共 1 頁","班級","學號","座號","姓名","一","缺","遲"';
+    const p = await preview(
+      `${labels},"資一A","10900001","王小明"\r\n${labels},"資一B","10900002",,"李小華",,"任課教師簽名"\r\n${labels},"資一B","10900003",,,,"任課教師簽名"\r\n`,
+    );
+    expect(p.source).toBe('chihlee');
+    expect(people(p)).toEqual([
+      [1, '10900001', '王小明', at('10900001')],
+      [2, '10900002', '李小華', at('10900002')],
+      [3, '10900003', '', at('10900003')],
+    ]);
+  });
+
+  it('空白缺曠總表 xlsx: number, name and class share a cell merged over the class periods', async () => {
+    const p = await preview(
+      xlsx(
+        [
+          ['教師姓名：教師某'],
+          [],
+          ['', '', '第01週', '第02週'],
+          ['', '', '15/09/15', '15/09/22'],
+          ['10900001\r\n王小明\r\n資一A', '8'],
+          ['', '9'],
+          ['10900002\r\nMary Lee\r\n資一B', '8'],
+          ['', '9'],
+        ],
+        ['A5:A6', 'A7:A8'],
+      ),
+    );
+    expect(people(p)).toEqual([
+      [5, '10900001', '王小明', at('10900001')],
+      [7, '10900002', 'Mary Lee', at('10900002')],
+    ]);
+  });
+
+  it('缺曠總表: an "xls" that is an HTML page, with one table per printed page', async () => {
+    const page = (rows: string) =>
+      `<table><tr><td>課程名稱：某課</td><td>學生缺曠課總表</td></tr></table><table class="tbl"><tr><td></td><td>第01週</td></tr><tr><td>115/09/15</td></tr>${rows}</table>`;
+    const student = (cell: string) => `<tr><td rowspan="2">${cell}</td><td>8</td><td>曠課</td></tr><tr><td>9</td><td>病假</td></tr>`;
+    const p = await preview(
+      `<html><head><meta charset="utf-8"></head><body>${page(student('10900001        王小明        資一A'))}${page(student('10900002&nbsp;&nbsp;&nbsp;Mary Lee&nbsp;&nbsp;資一B'))}</body></html>`,
+      { type: 'application/vnd.ms-excel' },
+    );
+    expect(p.rows.map((r) => [r.student_no, r.name])).toEqual([
+      ['10900001', '王小明'],
+      ['10900002', 'Mary Lee'],
+    ]);
+    // Leave records are personal data the import has no use for.
+    expect(JSON.stringify(p)).not.toMatch(/曠課|病假/);
+  });
+
+  it('needs the e-mail domain, and says a seating chart has no students', async () => {
+    const sheet = xlsx([
+      ['班級', '學號', '座號', '姓名'],
+      ['資一A', '10900001', '', '王小明'],
+    ]);
+    expect(JSON.stringify(await refusal(sheet, { domain: null }))).toContain('"email_domain":"roster.validation.emailDomainRequired"');
+    const chart = xlsx([['選修課程座位表\n(115學年度 第1學期)'], ['', '7a'], ['', '6a']]);
+    expect(JSON.stringify(await refusal(chart))).toContain('roster.validation.fileNoStudents');
+  });
+
+  it('imports what was previewed', async () => {
+    const no = `T${crypto.randomUUID().replace(/-/g, '').slice(0, 9)}1`;
+    const { res, h } = await send(
+      xlsx([
+        ['班級', '學號', '座號', '姓名'],
+        ['資一A', no, '', '王小明'],
+      ]),
+    );
+    const p = await res.json<Preview>();
+    expect(p.rows[0]?.status).toBe('new_account');
+    const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
+    expect(await commit.json()).toMatchObject({ added: 1, created_accounts: 1 });
+  });
+});
+
+describe('Zuvio attendance download', () => {
+  it('reads the students of the summary block only, with the e-mail in the file', async () => {
+    const head = ['編號', '學號', '信箱', '姓名', '準時次數', '遲到次數'];
+    const p = await preview(
+      xlsx([
+        head,
+        ['1', 'chihlee_10900001', 'someone@mail.example.edu', '王小明（10900001）', '3', '0'],
+        ['2', 'chihlee_1090002X', '', 'Mary (Ann) Lee', '3', '0'],
+        [],
+        ['2026/09/15'],
+        head.slice(0, 4),
+        ['1', 'chihlee_10900001', 'someone@mail.example.edu', '王小明（10900001）', '準時'],
+      ]),
+    );
+    expect(p.source).toBe('zuvio_attendance');
+    expect(people(p)).toEqual([
+      [2, '10900001', '王小明', 'someone@mail.example.edu'],
+      [3, '1090002X', 'Mary (Ann) Lee', at('1090002X')],
+    ]);
+  });
+});
+
+describe('ordinary files', () => {
+  it('xlsx: finds the header under course information, skips blank rows and keeps groups', async () => {
+    const p = await preview(
+      xlsx([
+        ['某課程 115-1'],
+        ['教師：某'],
+        ['學號', '姓名', '組別'],
+        ['10900001', '王小明', '第 1 組'],
+        [],
+        ['10900002', '李小華', '第 1 組'],
+      ]),
+    );
+    expect(p.source).toBe('table');
+    expect(people(p).map((r) => [r[0], r[1]])).toEqual([
+      [4, '10900001'],
+      [6, '10900002'],
+    ]);
+    expect(p.groups).toEqual([{ name: '第 1 組', rows: 2, exists: false }]);
+  });
+
+  it('csv in Big5: common characters read, a school-made character is marked instead of guessed', async () => {
+    // 學號,姓名 / 10900001,王中文 / 10900002,王<FA40>
+    const bytes = new Uint8Array([
+      ...[0xbe, 0xc7, 0xb8, 0xb9, 0x2c, 0xa9, 0x6d, 0xa6, 0x57, 0x0d, 0x0a],
+      ...strToU8('10900001,'),
+      ...[0xa4, 0xfd, 0xa4, 0xa4, 0xa4, 0xe5, 0x0d, 0x0a],
+      ...strToU8('10900002,'),
+      ...[0xa4, 0xfd, 0xfa, 0x40, 0x0d, 0x0a],
+    ]);
+    const p = await preview(bytes, { type: 'text/csv' });
+    expect(p.rows.map((r) => [r.name, r.name_unclear])).toEqual([
+      ['王中文', undefined],
+      ['王〓', true],
+    ]);
+  });
+
+  it('decodeBig5 refuses bytes that are not Big5', () => {
+    expect(decodeBig5(new Uint8Array([0x41, 0xa4]))).toBeNull();
+    expect(decodeBig5(new Uint8Array([0xff, 0x41]))).toBeNull();
+    expect(decodeBig5(new Uint8Array([0xfc, 0xb4, 0x41]))).toBe('〓A');
+  });
+
+  it.each([
+    ['binary xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), 'fileOldXls'],
+    ['pdf', strToU8('%PDF-1.4'), 'fileUnsupported'],
+    ['rtf saved as doc', strToU8('{\\rtf1\\ansi'), 'fileUnsupported'],
+    ['xml', strToU8('<?xml version="1.0"?><CrystalReport/>'), 'fileUnsupported'],
+    ['broken xlsx', new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), 'fileUnreadable'],
+    ['not text', new Uint8Array([0xff, 0xfe, 0x41, 0x00]), 'fileUnreadable'],
+  ])('refuses %s with its own message', async (_, bytes, key) => {
+    expect(JSON.stringify(await refusal(bytes))).toContain(`roster.validation.${key}`);
+  });
+});

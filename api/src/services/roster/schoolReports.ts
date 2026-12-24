@@ -1,0 +1,97 @@
+/**
+ * Student lists inside school reports (SDD §22.82): the five reports of Chihlee's course system and Zuvio's
+ * attendance download. They were made for printing, so a header does not always sit above its data; each layout is
+ * recognized by its labels. Only the student number, the name and (Zuvio) the e-mail are read: attendance and leave
+ * records in the same files are ignored. The home class is not a UniCou group and is ignored too.
+ */
+export interface ReportStudent {
+  /** Row in the file, 1-based. */
+  line: number;
+  student_no: string;
+  name: string;
+  /** The file's own e-mail; null when the report has none. */
+  email: string | null;
+}
+
+/** Letters are allowed (some numbers end in one) and the length varies by admission type (docs/09 §8). */
+const STUDENT_NO = /^(?=.*\d)[A-Za-z0-9]{5,20}$/;
+const LABELS = ['班級', '學號', '座號', '姓名'];
+
+const trimmed = (r: readonly string[]) => r.map((c) => c.trim());
+/** The first cell that can be a name: 空白點名表1 puts it under 座號 and leaves 姓名 empty. */
+const nameIn = (cells: readonly string[]) => cells.find((c) => c !== '' && !/^\d+$/.test(c)) ?? '';
+
+/** Zuvio's attendance download: only the summary block, which ends at the first row without a student (docs/09 §7). */
+function zuvioAttendance(rows: readonly string[][]): ReportStudent[] | null {
+  const at = rows.findIndex((r) => r.length > 0);
+  const head = trimmed(rows[at] ?? []);
+  const [no, email, name] = [head.indexOf('學號'), head.indexOf('信箱'), head.indexOf('姓名')];
+  if (no < 0 || email < 0 || name < 0 || !head.includes('準時次數')) return null;
+  const out: ReportStudent[] = [];
+  for (let i = at + 1; i < rows.length; i++) {
+    const cells = trimmed(rows[i] ?? []);
+    // `<school>_<number>`
+    const studentNo = (cells[no] ?? '').replace(/^[A-Za-z]+_/, '');
+    if (!STUDENT_NO.test(studentNo)) break;
+    // `name（number）`
+    const label = cells[name] ?? '';
+    const paren = Math.max(label.lastIndexOf('('), label.lastIndexOf('（'));
+    const bare = paren > 0 && label.slice(paren + 1, -1) === studentNo ? label.slice(0, paren).trim() : label;
+    out.push({ line: i + 1, student_no: studentNo, name: bare, email: cells[email] || null });
+  }
+  return out;
+}
+
+/** 空白點名表 as csv: no header row; every record repeats the labels before its own data. */
+function labelledRecords(rows: readonly string[][]): ReportStudent[] {
+  return rows.flatMap((r, i) => {
+    const cells = trimmed(r);
+    const at = cells.indexOf('學號');
+    if (at < 1 || !LABELS.every((l, k) => cells[at - 1 + k] === l)) return [];
+    const no = cells.findIndex((c, k) => k > at + 2 && STUDENT_NO.test(c));
+    return no < 0 ? [] : [{ line: i + 1, student_no: cells[no] ?? '', name: nameIn(cells.slice(no + 1, no + 3)), email: null }];
+  });
+}
+
+/** 空白點名表 as xlsx: a real header row, then one student per row and a signature line. */
+function rollCallSheet(rows: readonly string[][]): ReportStudent[] {
+  const head = rows.findIndex((r) => LABELS.every((l, k) => (r[k] ?? '').trim() === l));
+  if (head < 0) return [];
+  // Someone added their own columns: read it as an ordinary table, which knows them.
+  if (rows[head]?.some((c) => /mail|信箱|電子郵件|帳號|組別|組名|分組/i.test(c))) return [];
+  return rows.flatMap((r, i) => {
+    const cells = trimmed(r);
+    const no = cells[1] ?? '';
+    return i > head && STUDENT_NO.test(no) ? [{ line: i + 1, student_no: no, name: nameIn(cells.slice(2, 4)), email: null }] : [];
+  });
+}
+
+/** 缺曠總表: number, name and class share the first cell, split by line breaks (xlsx) or runs of spaces (HTML). */
+function absenceSheet(rows: readonly string[][]): ReportStudent[] {
+  if (!rows.some((r) => r.some((c) => c.trim() === '第01週'))) return [];
+  const seen = new Set<string>();
+  return rows.flatMap((r, i) => {
+    const [no = '', name = ''] = (r[0] ?? '').trim().split(/\s*[\r\n]\s*|\s{2,}/);
+    // The cell is merged over one row per class period, and repeats down them.
+    if (!STUDENT_NO.test(no) || name === '' || seen.has(no)) return [];
+    seen.add(no);
+    return [{ line: i + 1, student_no: no, name, email: null }];
+  });
+}
+
+export type RosterReport =
+  | { kind: 'chihlee' | 'zuvio_attendance'; students: ReportStudent[] }
+  /** 課程座位表 only has seat numbers. */
+  | { kind: 'seating_chart' };
+
+/** null when the rows are none of these reports. */
+export function readSchoolReport(rows: readonly string[][]): RosterReport | null {
+  const zuvio = zuvioAttendance(rows);
+  if (zuvio !== null) return { kind: 'zuvio_attendance', students: zuvio };
+  for (const read of [labelledRecords, rollCallSheet, absenceSheet]) {
+    const students = read(rows);
+    if (students.length > 0) return { kind: 'chihlee', students };
+  }
+  if ((rows.find((r) => r.length > 0)?.[0] ?? '').includes('課程座位表')) return { kind: 'seating_chart' };
+  return null;
+}
