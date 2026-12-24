@@ -136,7 +136,7 @@ export async function checkConnection(env: Env, t: Ticket): Promise<McpResult<{ 
   return refused === null ? { ok: true, data: { userId: t.sub } } : no(refused);
 }
 
-/** Ask UniAuth again, as a refresh rotation does (a password change there ends the connection). */
+/** Ask UniAuth again, as a refresh rotation does (a password change there ends the connection), and start the unused time anew. */
 export async function renewConnection(env: Env, t: Ticket): Promise<McpResult<McpConnection>> {
   if (hasAdminScope(t.scopes)) return no('revoked');
   const refused = refusal(await loadAuthUser(env, t.sub), t);
@@ -151,5 +151,5 @@ export async function renewConnection(env: Env, t: Ticket): Promise<McpResult<Mc
   if (user === null) return no('account_disabled');
   if (await applySessionCheck(env, user, verdict.check)) user = (await findUserById(env, t.sub)) ?? user;
   const { gid, scopes, tv, at, st } = t;
-  return connection(env, user, { gid, scopes, tv, at, st, ua: verdict.stamp }, t.exp);
+  return connection(env, user, { gid, scopes, tv, at, st, ua: verdict.stamp }, nowSeconds() + MCP_GRANT_TTL);
 }

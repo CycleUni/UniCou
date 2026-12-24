@@ -22,9 +22,12 @@ export const kindOfScope = (scope: McpScope): McpKind => scope.slice(0, scope.in
 /** Whether these scopes reach the admin API. Such a connection is short, never renewed, and opened by a sign-in of its own. */
 export const hasAdminScope = (scopes: readonly McpScope[]): boolean => scopes.some((scope) => kindOfScope(scope) === 'admin');
 
-/** How long a connection lasts before the person signs in again (seconds). */
-export const MCP_GRANT_TTL = 30 * 86_400;
-/** The same with any admin scope. */
+/**
+ * How long a connection may go unused before the person signs in again (seconds): every refresh starts it anew, as in the app itself.
+ * Long enough for a summer break.
+ */
+export const MCP_GRANT_TTL = 180 * 86_400;
+/** With any admin scope: from the sign-in, and never extended. */
 export const MCP_ADMIN_GRANT_TTL = 8 * 3600;
 
 export type McpErrorCode =
