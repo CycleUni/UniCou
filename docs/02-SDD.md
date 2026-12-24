@@ -2831,7 +2831,10 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.13 自訂課表與好友課表
 
-- **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
+- **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。只有本人可讀寫，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表。
+  - `GET /me/timetable`；`POST /me/timetable/entries`、`PUT`／`DELETE /me/timetable/entries/{id}` 一次只動一筆，數量與重疊在取得每人一把的 advisory lock 之後由寫入的那一句判斷，同時新增也不會重疊。
+  - **還原**（migration 0020，`personal_timetable_history`）：修改或刪除時，舊的內容在同一句寫進歷史，保留 `TIMETABLE_HISTORY_RETENTION`＝30 天、每人最多 200 筆。`GET /me/timetable/history`、`POST /me/timetable/history/{id}/restore`：放回原本的 id；那堂課還在時，現在的內容換到歷史裡，所以還原也能再還原。時段被別的課占用就拒絕。
+  - `PUT /me/timetable {entries}`（整份取代）只留給舊版 App：內容沒變的課維持原本的 id，消失的進歷史。
 - **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
 - **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己，新帳號預設，§22.46）｜`friends`（自己與已接受的好友）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
 - **好友**（`friendships`；沒有好友碼，由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。

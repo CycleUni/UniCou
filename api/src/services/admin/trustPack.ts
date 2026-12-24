@@ -237,6 +237,18 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       source: 'services/accounts/deletion.ts',
     },
     {
+      category: t('可還原的舊內容', 'Earlier versions that can be put back'),
+      items: t(
+        '改過或刪掉的自訂課表；透過 AI 工具（MCP）修改的項目與修改前後的內容，可能包含學生姓名與成績',
+        'Edited or deleted classes of a personal timetable; what was changed through an AI tool (MCP), with the content before and after, which can include students’ names and grades',
+      ),
+      retention: t(
+        `${days(t, POLICY.AI_CHANGE_RETENTION)}後刪除；本人刪除帳號或教師刪除課程時一併刪除。`,
+        `Deleted after ${days(t, POLICY.AI_CHANGE_RETENTION)}, or with the account or the course.`,
+      ),
+      source: 'POLICY.TIMETABLE_HISTORY_RETENTION, POLICY.AI_CHANGE_RETENTION',
+    },
+    {
       category: t('尚未啟用的邀請帳號', 'Invited accounts not yet activated'),
       items: t('名單匯入或邀請助教時預建的帳號', 'Accounts pre-created by roster import or teaching-assistant invites'),
       retention: t(
