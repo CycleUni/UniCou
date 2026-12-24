@@ -23,6 +23,7 @@ class AiChange {
     required this.id,
     required this.target,
     this.targetId,
+    this.parentId,
     required this.action,
     this.title = '',
     this.byId = '',
@@ -40,6 +41,7 @@ class AiChange {
       id: j['id'] as String,
       target: j['target'] as String? ?? '',
       targetId: j['target_id'] as String?,
+      parentId: j['parent_id'] as String?,
       action: j['action'] as String? ?? 'edit',
       title: j['title'] as String? ?? '',
       byId: by is Map ? by['id'] as String? ?? '' : '',
@@ -63,6 +65,9 @@ class AiChange {
   /// The thing's own id, except for a row inside another (an attendance record, a homework grade): there it is the person's.
   final String? targetId;
 
+  /// What [targetId] is a row of, when it is a person's: the attendance sheet or the assignment.
+  final String? parentId;
+
   /// `create` / `edit` / `delete`.
   final String action;
   final String title;
@@ -80,6 +85,7 @@ class AiChange {
     id: id,
     target: target,
     targetId: targetId,
+    parentId: parentId,
     action: action,
     title: title,
     byId: byId,

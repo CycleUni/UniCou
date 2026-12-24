@@ -6,6 +6,8 @@ CREATE TABLE ai_changes (
   course_id TEXT REFERENCES courses (id) ON DELETE CASCADE,
   target TEXT NOT NULL,
   target_id TEXT,
+  -- What target_id is a row of: the attendance sheet or the assignment, when target_id is a student's.
+  parent_id TEXT,
   action TEXT NOT NULL CHECK (action IN ('create', 'edit', 'delete')),
   title TEXT NOT NULL DEFAULT '',
   before_json JSONB,

@@ -80,7 +80,7 @@ export async function recorded(
   if (!res.ok || res.status === 202) return res;
   try {
     const parsed: unknown = res.status === 204 ? {} : await res.clone().json();
-    await record(reader, write, { ids, before, sent, answer: isRow(parsed) ? parsed : {} }, course);
+    await record(reader, write, path, { ids, before, sent, answer: isRow(parsed) ? parsed : {} }, course);
   } catch (e) {
     captureError(e, { route: 'mcp:record' });
   }
@@ -96,6 +96,7 @@ function madeId({ id, activity_ids }: Row): string {
 async function record(
   by: Caller,
   write: McpWrite,
+  path: string,
   c: Pick<Change, 'ids' | 'before' | 'sent' | 'answer'>,
   course: string | null,
 ): Promise<void> {
@@ -122,6 +123,7 @@ async function record(
       courseId: write.course === undefined ? course : await write.course(change),
       target: write.target,
       targetId: write.action === 'create' && made !== '' ? made : (c.ids.at(-1) ?? null),
+      parentId: !path.startsWith('/courses/') && c.ids.length > 1 ? c.ids[0] : null,
       action: write.action,
       title: title.slice(0, 200),
       before: tooBig ? null : c.before,
@@ -136,6 +138,8 @@ export interface AiChangeJson {
   id: string;
   target: McpTarget;
   target_id: string | null;
+  /** What target_id is a row of: the attendance sheet or the assignment, when target_id is a student's. */
+  parent_id: string | null;
   action: 'create' | 'edit' | 'delete';
   title: string;
   by: { id: string; display_name: string };
@@ -184,6 +188,7 @@ export async function listAiChanges(
       id: r.id,
       target: r.target,
       target_id: r.targetId,
+      parent_id: r.parentId,
       action: r.action,
       title: r.title,
       by: { id: r.actorId, display_name: name },

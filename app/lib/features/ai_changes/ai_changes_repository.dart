@@ -119,12 +119,12 @@ void listenAiUndone(WidgetRef ref, String? courseId, Set<String> targets, void F
       if (targets.contains(u.$2)) reload();
     });
 
-/// The newest change of each thing still standing, by `target:id`: what carries the "AI" mark, whether or not the notice was closed.
+/// The newest change of each thing still standing, by `target:id` (`target:parent/id` for a row inside another): what carries the "AI" mark, whether or not the notice was closed.
 final aiMarksProvider = Provider.autoDispose.family<Map<String, AiChange>, String?>((ref, courseId) {
   final marks = <String, AiChange>{};
   for (final c in ref.watch(aiChangesProvider(courseId))) {
     if (c.undone || c.action == 'delete' || c.targetId == null) continue;
-    marks.putIfAbsent('${c.target}:${c.targetId}', () => c);
+    marks.putIfAbsent('${c.target}:${[?c.parentId, c.targetId].join('/')}', () => c);
     // A question asked on the spot, or one opened or closed, is an activity too.
     if (c.target == 'live') marks.putIfAbsent('activity:${c.targetId}', () => c);
   }

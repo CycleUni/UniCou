@@ -3,6 +3,7 @@ Map<String, dynamic> aiChangeJson(
   String id, {
   String target = 'timetable',
   String? targetId,
+  String? parentId,
   String action = 'edit',
   String title = '線性代數',
   String by = 'u1',
@@ -16,6 +17,7 @@ Map<String, dynamic> aiChangeJson(
   'id': id,
   'target': target,
   'target_id': targetId,
+  'parent_id': parentId,
   'action': action,
   'title': title,
   'by': {'id': by, 'display_name': byName},

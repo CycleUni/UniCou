@@ -259,6 +259,20 @@ void main() {
     expect(c.read(aiMarksProvider('c1')).keys, containsAll(['live:a1', 'activity:a1']));
   });
 
+  test('a row inside another is marked by both ids', () async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /ai-changes': (o) async => json({
+        'results': [aiChangeJson('g', target: 'grade', targetId: 's1', parentId: 'h1')],
+      }),
+    });
+    final c = ProviderContainer(overrides: api.overrides());
+    addTearDown(c.dispose);
+    c.listen(aiMarksProvider('c1'), (_, _) {});
+    await c.read(aiChangesProvider('c1').notifier).ensure();
+    expect(c.read(aiMarksProvider('c1')).keys, ['grade:h1/s1']);
+  });
+
   group('with real fonts', () {
     setUpAll(loadLayoutFonts);
     for (final lang in [LanguagePref.zhTw, LanguagePref.en]) {

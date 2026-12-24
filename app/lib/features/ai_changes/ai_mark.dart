@@ -16,6 +16,8 @@ class AiMarked extends ConsumerWidget {
   /// Null for the person's own things.
   final String? courseId;
   final String target;
+
+  /// For a row inside another (an attendance record, a homework grade) `parent/person`.
   final String id;
   final Widget child;
 

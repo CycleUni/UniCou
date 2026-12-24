@@ -423,8 +423,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
               label: Text(l10n.emptyGoRoster),
             ),
           ),
-          itemBuilder: (context, r) =>
-              _SubmissionTile(row: r, assignment: a, onGrade: _busy.isNotEmpty ? null : () => _grade(r), onReload: _rows.reload),
+          itemBuilder: (context, r) => _SubmissionTile(
+            courseId: widget.courseId,
+            row: r,
+            assignment: a,
+            onGrade: _busy.isNotEmpty ? null : () => _grade(r),
+            onReload: _rows.reload,
+          ),
         ),
       ),
     );
@@ -432,7 +437,8 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
 }
 
 class _SubmissionTile extends ConsumerWidget {
-  const _SubmissionTile({required this.row, required this.assignment, this.onGrade, this.onReload});
+  const _SubmissionTile({required this.courseId, required this.row, required this.assignment, this.onGrade, this.onReload});
+  final String courseId;
   final SubmissionRow row;
   final Assignment assignment;
 
@@ -476,7 +482,7 @@ class _SubmissionTile extends ConsumerWidget {
               ? theme.colorScheme.error
               : theme.colorScheme.primary,
         ),
-        title: Text(who),
+        title: AiMarked(courseId: courseId, target: 'grade', id: '${assignment.id}/${r.userId}', child: Text(who)),
         subtitle: _subtitle(
           context,
           regrade: regrade,

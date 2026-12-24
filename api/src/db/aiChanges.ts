@@ -16,6 +16,7 @@ export const aiChanges = pgTable(
     courseId: text('course_id').references(() => courses.id, { onDelete: 'cascade' }),
     target: text('target').$type<McpTarget>().notNull(),
     targetId: text('target_id'),
+    parentId: text('parent_id'),
     action: text('action', { enum: ['create', 'edit', 'delete'] }).notNull(),
     title: text('title').notNull().default(''),
     before: jsonb('before_json').$type<Fields>(),
