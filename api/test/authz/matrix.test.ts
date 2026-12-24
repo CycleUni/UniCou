@@ -313,6 +313,7 @@ export const ROUTES: Row[] = [
   },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  { method: 'POST', path: '/api/v1/roster-imports/:iid/confirm-numbers', expect: staff, body: () => ({ user_ids: [] }) },
   // add/drop (SDD §22.43); freezing is for the course's teachers only.
   { method: 'PATCH', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent', body: () => ({ auditing: true }) },
   {

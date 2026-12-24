@@ -19,7 +19,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyGroupsChanged } from '../live/liveClient';
 import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
-import type { ImportGroup, PreviewRow } from './roster';
+import type { ImportGroup } from './roster';
 
 interface GroupRow {
   id: string;
@@ -468,7 +468,11 @@ export async function autoGroups(
 
 // ── import (T-ROS-10) ───────────────────────────────────
 /** Groups named by the valid rows of an import preview, with whether each already exists. */
-export async function importGroups(env: Env, cid: string, rows: readonly PreviewRow[]): Promise<ImportGroup[]> {
+export async function importGroups(
+  env: Env,
+  cid: string,
+  rows: readonly { status: string; group: string | null }[],
+): Promise<ImportGroup[]> {
   const counts = new Map<string, number>();
   for (const r of rows) if (r.status !== 'error' && r.group !== null) counts.set(r.group, (counts.get(r.group) ?? 0) + 1);
   if (counts.size === 0) return [];

@@ -1,17 +1,19 @@
 /**
- * A roster file as downloaded → rows of cell text (SDD §22.82): csv in UTF-8 or Big5, xlsx, and the "xls" some school
- * systems produce that is really an HTML page. Recognized by content, never by file name. What the rows mean is
- * importParse.ts's business.
+ * A roster file as downloaded → rows of cell text (SDD §22.82): csv in UTF-8 or Big5, xlsx, xls, RTF, Crystal
+ * Reports XML, and the "xls" some school systems produce that is really an HTML page. Recognized by content, never by file name. What the rows mean is
+ * convert.ts's business.
  */
-import { AppError } from '../../lib/errors';
-import { parseCsv } from '../../lib/csv';
-import { decodeEntities } from '../../lib/xml';
-import { elements, isZip, readXlsxRows, XlsxReadError } from '../../lib/xlsxRead';
+import { parseCsv } from '../../../lib/csv';
+import { decodeEntities } from '../../../lib/xml';
+import { elements, isZip, readXlsxRows, XlsxReadError } from '../../../lib/xlsxRead';
+import { RosterFileError } from './error';
+import { readRtfPieces } from './rtf';
+import { readXlsRows } from './xls';
 
 /** Stands for a character the school made itself: its code means nothing outside the school's own fonts. */
 export const UNREADABLE_CHAR = '〓';
 
-const refuse = (key: string) => new AppError('common.errValidation', { extra: { fields: { csv: key } } });
+const refuse = (key: string) => new RosterFileError(key);
 
 /**
  * Big5 user-defined areas (cp950). TextDecoder reads some of them as unrelated Hong Kong characters, which would
@@ -69,28 +71,29 @@ const htmlRows = (html: string): string[][] =>
 
 const startsWith = (bytes: Uint8Array, magic: readonly number[]) => magic.every((b, i) => bytes[i] === b);
 
-export function readRosterRows(bytes: Uint8Array): string[][] {
+/** `rows` when the file is a table; `pieces` when only the order of its texts is known; `xml` for a Crystal Reports export. */
+export type FileContent = { rows: string[][]; printed?: true } | { pieces: string[] } | { xml: string };
+
+export function readFileContent(bytes: Uint8Array): FileContent {
   if (isZip(bytes)) {
     try {
-      return readXlsxRows(bytes);
+      return { rows: readXlsxRows(bytes) };
     } catch (e) {
       if (e instanceof XlsxReadError) throw refuse('roster.validation.fileUnreadable');
       throw e;
     }
   }
-  if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) throw refuse('roster.validation.fileOldXls');
-  // %PDF and {\rtf (which school reports also save as .doc).
-  if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46]) || startsWith(bytes, [0x7b, 0x5c, 0x72, 0x74, 0x66]))
-    throw refuse('roster.validation.fileUnsupported');
+  if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) return { rows: readXlsRows(bytes), printed: true };
+  if (startsWith(bytes, [0x7b, 0x5c, 0x72, 0x74, 0x66])) return { pieces: readRtfPieces(bytes) };
+  if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46])) throw refuse('roster.validation.fileUnsupported');
   const text = decodeText(bytes);
   const head = text
     .slice(0, 2000)
     .replace(/^\ufeff/, '')
     .trimStart()
     .toLowerCase();
-  if (head.startsWith('<')) {
-    if (head.startsWith('<?xml') && !head.includes('<html')) throw refuse('roster.validation.fileUnsupported');
-    return htmlRows(text);
-  }
-  return parseCsv(text);
+  if (!head.startsWith('<')) return { rows: parseCsv(text) };
+  if (head.includes('<crystalreport')) return { xml: text };
+  if (head.startsWith('<?xml') && !head.includes('<html')) throw refuse('roster.validation.fileUnsupported');
+  return { rows: htmlRows(text) };
 }

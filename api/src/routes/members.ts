@@ -17,6 +17,7 @@ import {
   groupMembersBody,
   listMembersQuery,
   reorderBody,
+  confirmNumbersBody,
   rosterImportBody,
   rosterImportQuery,
   settleStudentNoBody,
@@ -34,6 +35,7 @@ import {
   updateGroup,
 } from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
+import { commitMatch } from '../services/roster/matchImport';
 import { rosterImportCourseId } from '../services/courses/membership';
 import { renewCourseInvites } from '../services/roster/invites';
 import {
@@ -41,7 +43,7 @@ import {
   commitImport,
   leaveCourse,
   listMembers,
-  previewImport,
+  previewRoster,
   removeMember,
   reorderMembers,
   setMemberStudentNo,
@@ -62,7 +64,9 @@ async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
   if (ROSTER_FILE_TYPE.test(ct)) {
     const q = rosterImportQuery.safeParse(c.req.query());
     if (!q.success) throw validationError(issuesToFields(q.error.issues));
-    return { file, email_domain: q.data.email_domain };
+    // text/csv is what Apps before SDD §22.83 send: they cannot show a comparison by student number.
+    const { email_domain } = q.data;
+    return /^text\//i.test(ct) ? { csv: new TextDecoder().decode(file), email_domain } : { file, email_domain, match: true };
   }
   if (/^application\/json\b/i.test(ct)) {
     let parsed: unknown;
@@ -237,7 +241,7 @@ export const memberRoutes = new Hono<AppEnv>()
     requireCourseRole(STAFF),
     platformRateLimit('roster-import', '10/min'),
     csvBody,
-    async (c) => c.json(await previewImport(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
+    async (c) => c.json(await previewRoster(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
   )
 
   .post(
@@ -315,12 +319,24 @@ export const groupRoutes = new Hono<AppEnv>()
       c.json(await setGroupMembers(c.env, c.req.valid('param').gid, getAuth(c).userId, c.req.valid('json').user_ids, requestMeta(c))),
   );
 
-export const rosterImportRoutes = new Hono<AppEnv>().post(
-  '/:iid/commit',
-  requireAuth(),
-  validate('param', params.iid),
-  requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
-  platformRateLimit('roster-import', '10/min'),
-  noBody(),
-  async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
-);
+export const rosterImportRoutes = new Hono<AppEnv>()
+  .post(
+    '/:iid/commit',
+    requireAuth(),
+    validate('param', params.iid),
+    requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+    platformRateLimit('roster-import', '10/min'),
+    noBody(),
+    async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
+  )
+  .post(
+    '/:iid/confirm-numbers',
+    requireAuth(),
+    validate('param', params.iid),
+    requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+    requireActiveCourse(),
+    platformRateLimit('roster-import', '10/min'),
+    validate('json', confirmNumbersBody),
+    async (c) =>
+      c.json(await commitMatch(c.env, c.req.valid('param').iid, getAuth(c).userId, c.req.valid('json').user_ids, requestMeta(c))),
+  );

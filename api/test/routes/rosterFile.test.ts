@@ -2,7 +2,8 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
-import { decodeBig5 } from '../../src/services/roster/rosterFile';
+import { convertRoster } from '../../src/services/roster/convert/convert';
+import { decodeBig5 } from '../../src/services/roster/convert/fileRows';
 import { API, APP_ORIGIN, call, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
@@ -150,14 +151,53 @@ describe('Chihlee course system reports', () => {
     expect(JSON.stringify(p)).not.toMatch(/曠課|病假/);
   });
 
-  it('needs the e-mail domain, and says a seating chart has no students', async () => {
-    const sheet = xlsx([
-      ['班級', '學號', '座號', '姓名'],
-      ['資一A', '10900001', '', '王小明'],
-    ]);
-    expect(JSON.stringify(await refusal(sheet, { domain: null }))).toContain('"email_domain":"roster.validation.emailDomainRequired"');
+  it('says a seating chart has no students', async () => {
     const chart = xlsx([['選修課程座位表\n(115學年度 第1學期)'], ['', '7a'], ['', '6a']]);
     expect(JSON.stringify(await refusal(chart))).toContain('roster.validation.fileNoStudents');
+  });
+
+  it('RTF (also saved as .doc): Big5 bytes, a school-made character, a blank name and a page header in between', () => {
+    const cell = (s: string) => `{\\pard ${s}\\par}\n`;
+    const head = `${cell("\\'be\\'c7\\'b8\\'b9")}${cell("\\'a9m\\'a6W")}`; // 學號, 姓名 (second bytes written as letters)
+    const cls = "\\'b8\\'ea\\'a4@A"; // 資一A
+    const student = (no: string, name: string) => `${cell(cls)}${cell(no)}${name === '' ? '' : cell(name)}`;
+    const rtf =
+      `{\\rtf1\\ansi\\ansicpg950{\\fonttbl{\\f0 10900099;}}${head}` +
+      `${student('10900001', "\\'a4\\'fd\\'a4\\'a4")}${student('1090002X', '\\u26446?\\u-7796?')}${student('10900003', '')}` +
+      `${head}${student('10900004', 'Mary Lee')}${student('10900005', "\\'a4\\'fd")}}`;
+    const { source, rows } = convertRoster(strToU8(rtf));
+    expect(source).toBe('chihlee');
+    expect(rows.map((r) => [r.line, r.student_no, r.name])).toEqual([
+      [1, '10900001', '王中'],
+      [2, '1090002X', '李〓'],
+      [3, '10900003', ''],
+      [4, '10900004', 'Mary Lee'],
+      [5, '10900005', '王'],
+    ]);
+  });
+
+  it('RTF laid out with tabs', () => {
+    const rtf = "{\\rtf1\\ansicpg950 \\'be\\'c7\\'b8\\'b9\t\\'a9\\'6d\\'a6\\'57\\par A1\t10900001\tAnn\\par A1\t10900002\tBob\\par}";
+    expect(convertRoster(strToU8(rtf)).rows.map((r) => [r.student_no, r.name])).toEqual([
+      ['10900001', 'Ann'],
+      ['10900002', 'Bob'],
+    ]);
+  });
+
+  it('Crystal Reports XML, and the absence report whose XML has no students', () => {
+    const field = (name: string, value: string) =>
+      `<Field Name="x" FieldName="{@${name}}"><FormattedValue>${value}</FormattedValue><Value>${value}</Value></Field>`;
+    const report = (body: string) =>
+      strToU8(`<?xml version="1.0" encoding="UTF-8" ?>\n<CrystalReport xmlns="urn:x">${body}</CrystalReport>`);
+    const file = report(
+      `<Section>${field('sStdID', '10900001')}${field('sStdName', '&#29579;小明')}</Section><Section>${field('sStdID', '10900002')}</Section><Section>${field('sStdID', '10900003')}${field('sStdName', '丙')}</Section>`,
+    );
+    expect(convertRoster(file).rows.map((r) => [r.student_no, r.name])).toEqual([
+      ['10900001', '王小明'],
+      ['10900002', ''],
+      ['10900003', '丙'],
+    ]);
+    expect(() => convertRoster(report('<CrossTab/>'))).toThrow('roster.validation.fileNoStudents');
   });
 
   it('imports what was previewed', async () => {
@@ -176,7 +216,7 @@ describe('Chihlee course system reports', () => {
 });
 
 describe('Zuvio attendance download', () => {
-  it('reads the students of the summary block only, with the e-mail in the file', async () => {
+  it('reads the students of the summary block only, and not their school e-mail', async () => {
     const head = ['編號', '學號', '信箱', '姓名', '準時次數', '遲到次數'];
     const p = await preview(
       xlsx([
@@ -191,7 +231,7 @@ describe('Zuvio attendance download', () => {
     );
     expect(p.source).toBe('zuvio_attendance');
     expect(people(p)).toEqual([
-      [2, '10900001', '王小明', 'someone@mail.example.edu'],
+      [2, '10900001', '王小明', at('10900001')],
       [3, '1090002X', 'Mary (Ann) Lee', at('1090002X')],
     ]);
   });
@@ -206,12 +246,11 @@ describe('Zuvio attendance download', () => {
         [],
         ['*請假（未註記請假事由）'],
       ]),
-      { domain: null },
     );
-    expect(p.rows.map((r) => [r.student_no, r.name, r.email])).toEqual([
-      ['12', '甲', 'a@example.edu'],
-      [null, '乙', 'b@example.edu'],
-      ['10900003', '丙', 'c@example.edu'],
+    expect(p.rows.map((r) => [r.student_no, r.name])).toEqual([
+      ['12', '甲'],
+      [null, '乙'],
+      ['10900003', '丙'],
     ]);
   });
 });
@@ -245,7 +284,7 @@ describe('ordinary files', () => {
       ...strToU8('10900002,'),
       ...[0xa4, 0xfd, 0xfa, 0x40, 0x0d, 0x0a],
     ]);
-    const p = await preview(bytes, { type: 'text/csv' });
+    const p = await preview(bytes);
     expect(p.rows.map((r) => [r.name, r.name_unclear])).toEqual([
       ['王中文', undefined],
       ['王〓', true],
@@ -259,10 +298,11 @@ describe('ordinary files', () => {
   });
 
   it.each([
-    ['binary xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), 'fileOldXls'],
+    ['broken xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), 'fileUnreadable'],
+    ['a file with no columns it knows', strToU8('a,b\n1,2'), 'fileMissingColumns'],
     ['pdf', strToU8('%PDF-1.4'), 'fileUnsupported'],
-    ['rtf saved as doc', strToU8('{\\rtf1\\ansi'), 'fileUnsupported'],
-    ['xml', strToU8('<?xml version="1.0"?><CrystalReport/>'), 'fileUnsupported'],
+    ['rtf that is not a roster', strToU8('{\\rtf1\\ansi hello\\par}'), 'fileNoStudents'],
+    ['xml', strToU8('<?xml version="1.0"?><other/>'), 'fileUnsupported'],
     ['broken xlsx', new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), 'fileUnreadable'],
     ['not text', new Uint8Array([0xff, 0xfe, 0x41, 0x00]), 'fileUnreadable'],
   ])('refuses %s with its own message', async (_, bytes, key) => {

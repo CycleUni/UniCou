@@ -1,24 +1,34 @@
 /**
  * Student lists inside school reports (SDD §22.82): the five reports of Chihlee's course system and Zuvio's
  * attendance download. They were made for printing, so a header does not always sit above its data; each layout is
- * recognized by its labels. Only the student number, the name and (Zuvio) the e-mail are read: attendance and leave
- * records in the same files are ignored. The home class is not a UniCou group and is ignored too.
+ * recognized by its labels. Only the student number and the name are read, plus e-mail and group columns the teacher
+ * added: attendance and leave records in the same files are ignored, and so is the school e-mail in Zuvio's file (students
+ * sign in with their own accounts). The home class is not a UniCou group and is ignored too.
  */
+import { decodeEntities } from '../../../lib/xml';
+import { elements } from '../../../lib/xlsxRead';
+
 export interface ReportStudent {
   /** Row in the file, 1-based. */
   line: number;
-  /** Null when the file leaves it blank (Zuvio, where the e-mail still identifies the student). */
+  /** Null when the file leaves it blank. */
   student_no: string | null;
   name: string;
-  /** The file's own e-mail; null when the report has none. */
-  email: string | null;
-  /** Only from a column the teacher added. */
+  /** E-mail and group: only from columns the teacher added. */
+  email?: string | null;
   group?: string | null;
 }
 
 /** Letters are allowed (some numbers end in one) and the length varies by admission type (docs/09 §8). */
 const STUDENT_NO = /^(?=.*\d)[A-Za-z0-9]{5,20}$/;
 const LABELS = ['班級', '學號', '座號', '姓名'];
+
+/** 空白點名表's header and nothing else: a teacher who added columns has made it a table of their own. */
+export const isPrintedHeader = (r: readonly string[]) =>
+  r
+    .map((c) => c.trim())
+    .filter((c) => c !== '')
+    .join() === LABELS.join();
 
 const trimmed = (r: readonly string[]) => r.map((c) => c.trim());
 /** The first cell that can be a name: 空白點名表1 puts it under 座號 and leaves 姓名 empty. */
@@ -28,8 +38,8 @@ const nameIn = (cells: readonly string[]) => cells.find((c) => c !== '' && !/^\d
 function zuvioAttendance(rows: readonly string[][]): ReportStudent[] | null {
   const at = rows.findIndex((r) => r.length > 0);
   const head = trimmed(rows[at] ?? []);
-  const [no, email, name] = [head.indexOf('學號'), head.indexOf('信箱'), head.indexOf('姓名')];
-  if (no < 0 || email < 0 || name < 0 || !head.includes('準時次數')) return null;
+  const [no, name] = [head.indexOf('學號'), head.indexOf('姓名')];
+  if (no < 0 || name < 0 || !head.includes('準時次數')) return null;
   const out: ReportStudent[] = [];
   for (let i = at + 1; i < rows.length; i++) {
     const cells = trimmed(rows[i] ?? []);
@@ -37,12 +47,12 @@ function zuvioAttendance(rows: readonly string[][]): ReportStudent[] | null {
     if (!cells.some((c) => c !== '') || cells[no] === '學號') break;
     // `<school>_<number>`
     const studentNo = (cells[no] ?? '').replace(/^[A-Za-z]+_/, '');
-    if (studentNo === '' && !cells[email]) continue;
+    if (studentNo === '' && !cells[name]) continue;
     // `name（number）`
     const label = cells[name] ?? '';
     const paren = Math.max(label.lastIndexOf('('), label.lastIndexOf('（'));
     const bare = paren > 0 && studentNo !== '' && label.slice(paren + 1, -1) === studentNo ? label.slice(0, paren).trim() : label;
-    out.push({ line: i + 1, student_no: studentNo || null, name: bare, email: cells[email] || null });
+    out.push({ line: i + 1, student_no: studentNo || null, name: bare });
   }
   return out;
 }
@@ -54,7 +64,7 @@ function labelledRecords(rows: readonly string[][]): ReportStudent[] {
     const at = cells.indexOf('學號');
     if (at < 1 || !LABELS.every((l, k) => cells[at - 1 + k] === l)) return [];
     const no = cells.findIndex((c, k) => k > at + 2 && STUDENT_NO.test(c));
-    return no < 0 ? [] : [{ line: i + 1, student_no: cells[no] ?? '', name: nameIn(cells.slice(no + 1, no + 3)), email: null }];
+    return no < 0 ? [] : [{ line: i + 1, student_no: cells[no] ?? '', name: nameIn(cells.slice(no + 1, no + 3)) }];
   });
 }
 
@@ -85,8 +95,43 @@ function absenceSheet(rows: readonly string[][]): ReportStudent[] {
     // The cell is merged over one row per class period, and repeats down them.
     if (!STUDENT_NO.test(no) || name === '' || seen.has(no)) return [];
     seen.add(no);
-    return [{ line: i + 1, student_no: no, name, email: null }];
+    return [{ line: i + 1, student_no: no, name }];
   });
+}
+
+/**
+ * Students in a printed layout (RTF, xls), where only the order of the texts is certain: the name follows the number.
+ * A student whose name is blank has one text fewer than the others before the next number; without that check the class
+ * would be taken for the name.
+ */
+export function studentsInPieces(pieces: readonly string[]): ReportStudent[] {
+  if (!pieces.some((p) => p === '第01週') && !(pieces.includes('學號') && pieces.includes('姓名'))) return [];
+  const at = pieces.flatMap((p, i) => (STUDENT_NO.test(p) ? [i] : []));
+  const gaps = at.slice(1).map((n, k) => n - (at[k] ?? 0));
+  const count = (g: number) => gaps.filter((x) => x === g).length;
+  const usual = gaps.reduce((best, g) => (count(g) > count(best) ? g : best), gaps[0] ?? 0);
+  const seen = new Set<string>();
+  return at.flatMap((i, k) => {
+    const no = pieces[i] ?? '';
+    if (seen.has(no)) return [];
+    seen.add(no);
+    const next = pieces[i + 1] ?? '';
+    const blank = (gaps[k] ?? usual) < usual || LABELS.includes(next) || next === '任課教師簽名' || STUDENT_NO.test(next);
+    return [{ line: k + 1, student_no: no, name: blank ? '' : next }];
+  });
+}
+
+/** Crystal Reports XML: fields named by the report's own formulas. The absence report's export has none of them. */
+export function studentsInXml(xml: string): ReportStudent[] {
+  const out: ReportStudent[] = [];
+  for (const field of elements(xml, 'Field')) {
+    const value = [...elements(field.body ?? '', 'Value')][0]?.body ?? '';
+    const text = decodeEntities(value).trim();
+    if (field.attrs.includes('{@sStdID}') && text !== '') out.push({ line: out.length + 1, student_no: text, name: '' });
+    const last = out.at(-1);
+    if (field.attrs.includes('{@sStdName}') && last !== undefined && last.name === '') last.name = text;
+  }
+  return out;
 }
 
 export type RosterReport =
