@@ -24,7 +24,8 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { attributedResponses, countedStudents } from '../roster/counted';
 import { applicableItems } from '../stats/applicable';
 import { attendanceRows, byUser, courseCandidates, getAlertSettings, overdueRows, recentAnswerSet, type RecentAnswerSet } from './alerts';
-import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
+import { localized, type UiLocale } from '../../lib/localeText';
+import { localeOf } from '../accounts/users';
 
 /** Correct rate over the student's latest `recent` auto-marked answers, judged once there are `min` of them. */
 export const CORRECT_RATE = { recent: 10, min: 5, below: 40 } as const;
@@ -369,13 +370,12 @@ function reasonText(r: Reason, locale: UiLocale = 'zh-TW'): string {
  */
 export async function earlyWarningHandoff(env: Env, courseId: string, actorId: string, meta: RequestMeta = {}): Promise<string> {
   const db = createDb(env.UNICOU_DB);
-  // The sheet is generated in the requesting operator's locale, read from their account.
-  const [rows, [course], [operator]] = await Promise.all([
+  // The sheet is generated in the requesting operator's locale.
+  const [rows, [course], locale] = await Promise.all([
     studentsWithReviews(db, courseId),
     db.select({ title: courses.title, semester: courses.semester }).from(courses).where(eq(courses.id, courseId)).limit(1),
-    db.select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1),
+    localeOf(env, actorId),
   ]);
-  const locale = uiLocale(operator?.locale);
   const confirmed = rows.filter((r) => r.decision === 'confirmed');
   if (!course || confirmed.length === 0) throw new AppError('earlyWarning.errNothingConfirmed');
   await auditInsert(db, {

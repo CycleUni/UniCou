@@ -16,7 +16,7 @@
  * rescaled, so a fresh course is not graded out of 100 on work that never happened. Otherwise a student's missing
  * value (null) counts as 0. Total = Σ weight × fraction / Σ weights of available components × 100, 2 decimals.
  */
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -26,6 +26,7 @@ import {
   attendanceRecords,
   attendanceSessions,
   createDb,
+  type Database,
   gradeSchemes,
   peerCriteria,
   peerReviews,
@@ -41,7 +42,7 @@ import { now } from '../../lib/time';
 import { DEFAULT_GRADE_CONFIG, GRADE_COMPONENTS, gradeConfig, type GradeComponent, type GradeConfig } from '../../schemas/grades';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { myStats } from '../stats/me';
-import { attributedActs, studentStats } from '../stats/stats';
+import { studentStats } from '../stats/stats';
 import { itemShare } from '../stats/applicable';
 import { notAuditor } from '../roster/counted';
 import { membershipOf } from '../roster/members';
@@ -68,8 +69,14 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 // ── scheme ──────────────────────────────────────────────
 
+const schemeQuery = (db: Database, courseId: string) => db.select().from(gradeSchemes).where(eq(gradeSchemes.courseId, courseId)).limit(1);
+
 export async function getScheme(env: Env, courseId: string): Promise<GradeScheme> {
-  const [row] = await createDb(env.UNICOU_DB).select().from(gradeSchemes).where(eq(gradeSchemes.courseId, courseId)).limit(1);
+  const [row] = await schemeQuery(createDb(env.UNICOU_DB), courseId);
+  return schemeOf(row);
+}
+
+function schemeOf(row: typeof gradeSchemes.$inferSelect | undefined): GradeScheme {
   if (!row) return { ...DEFAULT_GRADE_CONFIG, visible_to_students: false, rev: 0, updated_at: null };
   const parsed = gradeConfig.safeParse(JSON.parse(row.configJson));
   return {
@@ -160,10 +167,11 @@ export function attendanceFraction(
 const mean = (xs: readonly number[]): number | null => (xs.length === 0 ? null : round(xs.reduce((a, b) => a + b, 0) / xs.length, 4));
 
 /**
- * Attendance, exam, homework and peer fractions for `userIds`, plus which components the course has data for.
+ * The scheme, the attendance, exam, homework and peer fractions for `userIds`, and which components the course has data for: one
+ * statement (plain selects only, so runBatch merges them).
  * answer_rate / correct_rate come from the caller (stats.ts already computed them for the same students).
  */
-async function otherComponents(env: Env, courseId: string, userIds: readonly string[], rules: GradeConfig['attendance']) {
+async function otherComponents(env: Env, courseId: string, userIds: readonly string[]) {
   const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const ar = attendanceRecords;
@@ -171,8 +179,11 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
   const closedOf = (kind: 'exam' | 'peer') =>
     and(eq(activities.courseId, courseId), eq(activities.kind, kind), eq(activities.status, 'closed'), isNull(activities.deletedAt));
   const ids = userIds.length === 0 ? [''] : [...userIds];
-  const acts = attributedActs(db, courseId);
-  const [sheets, att, exams, hwList, hwSubs, keyed] = await runBatch(db, [
+  const countedExam = and(closedOf('exam'), eq(activities.anonymous, false), eq(activities.revealed, true));
+  const pr = peerReviews;
+  const snap = activityGroupSnapshots;
+  const [schemes, sheets, att, exams, hwList, hwSubs, keyed, examRows, peerRows] = await runBatch(db, [
+    schemeQuery(db, courseId),
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(s)
@@ -199,74 +210,71 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
       })
       .from(activities)
       .innerJoin(activityItems, eq(activityItems.activityId, activities.id))
-      .where(and(closedOf('exam'), eq(activities.anonymous, false), eq(activities.revealed, true)))
+      .where(countedExam)
       .groupBy(activities.id),
     homeworkList(db, courseId),
     homeworkSubmissions(db, courseId, ids),
-    // correct_rate needs at least one answer to a keyed item somewhere in the course.
+    // correct_rate needs at least one answer to a keyed item somewhere in the course (the units of stats.ts attributedActs).
     db
-      .with(acts)
-      .select({ one: sql<number>`1` })
+      .select({ one: sql<number>`1`.as('one') })
       .from(responses)
-      .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
-      .where(isNotNull(responses.isCorrect))
-      .limit(1),
-  ]);
-
-  const graded = exams.filter((e) => e.full > 0);
-  const examScores = new Map<string, number>();
-  if (graded.length > 0) {
-    const rows = await db
-      .select({
-        activity_id: submissions.activityId,
-        run_no: submissions.runNo,
-        key: submissions.respondentKey,
-        total: submissions.totalScore,
-      })
-      .from(submissions)
+      .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
       .where(
         and(
-          inList(
-            submissions.activityId,
-            graded.map((e) => e.id),
-          ),
+          eq(activities.courseId, courseId),
+          eq(activities.status, 'closed'),
+          isNull(activities.deletedAt),
+          ne(activities.kind, 'peer'),
+          eq(activities.anonymous, false),
+          isNotNull(responses.isCorrect),
+        ),
+      )
+      .limit(1),
+    // Joined through the exam's current run, so the (activity, run, respondent) index finds each paper.
+    db
+      .select({ activity_id: submissions.activityId, key: submissions.respondentKey, total: submissions.totalScore })
+      .from(submissions)
+      .innerJoin(activities, and(eq(activities.id, submissions.activityId), eq(activities.runNo, submissions.runNo)))
+      .where(
+        and(
+          countedExam,
           inList(
             submissions.respondentKey,
             ids.map((u) => `u:${u}`),
           ),
         ),
-      );
-    const run = new Map(graded.map((e) => [e.id, e.run_no]));
-    for (const r of rows) if (run.get(r.activity_id) === r.run_no) examScores.set(`${r.activity_id}:${r.key}`, r.total ?? 0);
-  }
-
-  // Peer: received scores per closed peer review. The current run only; criteria with rating off carry no score.
-  const pr = peerReviews;
-  const snap = activityGroupSnapshots;
-  const peerRows = await db
-    .select({
-      activity_id: pr.activityId,
-      user_id: sql<string | null>`COALESCE(${pr.targetUserId}, ${snap.userId})`.as('target_user'),
-      frac: sql<number>`AVG(CAST(${pr.score} AS DOUBLE PRECISION) / ${peerCriteria.maxScore})`.as('frac'),
-    })
-    .from(pr)
-    .innerJoin(activities, and(eq(activities.id, pr.activityId), eq(activities.runNo, pr.runNo)))
-    .innerJoin(peerCriteria, eq(peerCriteria.id, pr.criterionId))
-    .leftJoin(
-      snap,
-      and(isNotNull(pr.targetGroupId), eq(snap.activityId, pr.activityId), eq(snap.runNo, pr.runNo), eq(snap.groupId, pr.targetGroupId)),
-    )
-    .where(
-      and(
-        closedOf('peer'),
-        isNotNull(pr.score),
-        eq(peerCriteria.ratingEnabled, true),
-        sql`${peerCriteria.maxScore} > 0`,
-        // An auditing student's rating does not move anyone's grade (SDD §22.43).
-        notAuditor(courseId, pr.reviewerId),
       ),
-    )
-    .groupBy(pr.activityId, sql`target_user`);
+    // Peer: received scores per closed peer review. The current run only; criteria with rating off carry no score.
+    db
+      .select({
+        activity_id: pr.activityId,
+        user_id: sql<string | null>`COALESCE(${pr.targetUserId}, ${snap.userId})`.as('target_user'),
+        frac: sql<number>`AVG(CAST(${pr.score} AS DOUBLE PRECISION) / ${peerCriteria.maxScore})`.as('frac'),
+      })
+      .from(pr)
+      .innerJoin(activities, and(eq(activities.id, pr.activityId), eq(activities.runNo, pr.runNo)))
+      .innerJoin(peerCriteria, eq(peerCriteria.id, pr.criterionId))
+      .leftJoin(
+        snap,
+        and(isNotNull(pr.targetGroupId), eq(snap.activityId, pr.activityId), eq(snap.runNo, pr.runNo), eq(snap.groupId, pr.targetGroupId)),
+      )
+      .where(
+        and(
+          closedOf('peer'),
+          isNotNull(pr.score),
+          eq(peerCriteria.ratingEnabled, true),
+          sql`${peerCriteria.maxScore} > 0`,
+          // An auditing student's rating does not move anyone's grade (SDD §22.43).
+          notAuditor(courseId, pr.reviewerId),
+        ),
+      )
+      .groupBy(pr.activityId, sql`target_user`),
+  ]);
+
+  const graded = exams.filter((e) => e.full > 0);
+  const examScores = new Map<string, number>();
+  for (const r of examRows) examScores.set(`${r.activity_id}:${r.key}`, r.total ?? 0);
+
   const peerByUser = new Map<string, number[]>();
   for (const r of peerRows) {
     if (r.user_id === null) continue;
@@ -275,6 +283,7 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
     peerByUser.set(r.user_id, list);
   }
 
+  const scheme = schemeOf(schemes[0]);
   const closedSheets = sheets[0]?.n ?? 0;
   const attBy = new Map(att.map((r) => [r.user_id, r]));
   const hw = homeworkTable(hwList, hwSubs);
@@ -288,12 +297,13 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
   if (peerRows.length > 0) available.add('peer');
 
   const of = (userId: string) => ({
-    attendance: closedSheets === 0 ? null : attendanceFraction(attBy.get(userId) ?? { on_time: 0, late: 0, absent: 0, leave: 0 }, rules),
+    attendance:
+      closedSheets === 0 ? null : attendanceFraction(attBy.get(userId) ?? { on_time: 0, late: 0, absent: 0, leave: 0 }, scheme.attendance),
     exam: graded.length === 0 ? null : mean(graded.map((e) => clamp01((examScores.get(`${e.id}:u:${userId}`) ?? 0) / e.full))),
     homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
     peer: mean(peerByUser.get(userId) ?? []),
   });
-  return { available, of, homework: hw };
+  return { scheme, available, of, homework: hw };
 }
 
 // ── homework (T-HW-03, SDD §22.26) ──────────────────────
@@ -315,7 +325,7 @@ export interface HomeworkCell {
 }
 
 /** Published-or-closed, non-deleted assignments in due order (the export / table column order). */
-function homeworkList(db: ReturnType<typeof createDb>, courseId: string) {
+function homeworkList(db: Database, courseId: string) {
   return db
     .select({
       id: assignments.id,
@@ -330,7 +340,7 @@ function homeworkList(db: ReturnType<typeof createDb>, courseId: string) {
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, assignments.createdAt, assignments.id);
 }
 
-function homeworkSubmissions(db: ReturnType<typeof createDb>, courseId: string, ids: readonly string[]) {
+function homeworkSubmissions(db: Database, courseId: string, ids: readonly string[]) {
   const s = assignmentSubmissions;
   return db
     .select({ assignment_id: s.assignmentId, user_id: s.userId, score: s.score })
@@ -400,16 +410,18 @@ function componentInfo(config: GradeConfig, available: ReadonlySet<GradeComponen
   }));
 }
 
+/** Students per read for callers that want the whole class: every page computes the course again, so take it in as few as possible. */
+export const GRADE_CLASS_PAGE = 1000;
+
 /** Staff table: one row per active student by seat, cursor-paged like /stats/summary. */
 export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) {
-  const scheme = await getScheme(env, courseId);
   const page = await studentStats(env, courseId, q);
   const other = await otherComponents(
     env,
     courseId,
     page.results.map((r) => r.user_id),
-    scheme.attendance,
   );
+  const { scheme } = other;
   const available = new Set(other.available);
   // answer_rate exists as soon as one attributed item closed (total_items is the same course-wide count on every row).
   if ((page.results[0]?.total_items ?? 0) > 0) available.add('answer_rate');
@@ -440,7 +452,7 @@ export async function myGrade(env: Env, courseId: string, userId: string) {
   if (!scheme.visible_to_students) throw new AppError('grades.errHidden');
   const [mine, other, member] = await Promise.all([
     myStats(env, courseId, userId),
-    otherComponents(env, courseId, [userId], scheme.attendance),
+    otherComponents(env, courseId, [userId]),
     membershipOf(env, courseId, userId),
   ]);
   const auditing = member?.auditing === true;

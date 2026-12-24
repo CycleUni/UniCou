@@ -45,7 +45,7 @@ import {
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { submissionFileIds } from '../assignments/assignments';
-import { myReveals } from '../assignments/reveal';
+import { gateRows, myReveals, replyRows } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
@@ -475,7 +475,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
           await db.select({ id: files.id, name: files.originalName, status: files.status }).from(files).where(inList(files.id, hwFileIds))
         ).map((f) => [f.id, f] as const),
   );
-  const reveal = await myReveals(db, userId, homeworkIds, homeworkIds);
+  const [gateRead, replyRead] = await runBatch(db, [gateRows(db, homeworkIds), replyRows(db, userId, homeworkIds)]);
+  const reveal = myReveals(gateRead, replyRead, homeworkIds);
 
   const data = {
     format: 'unicou.my-data',

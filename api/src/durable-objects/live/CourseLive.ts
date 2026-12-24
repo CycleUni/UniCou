@@ -958,54 +958,50 @@ export class CourseLive extends DurableObject<Env> {
             [...changes].filter(([, c]) => c.kind === k && c.op === 'open').map(([id]) => id);
           const sheetIds = opened('attendance');
           const activityIds = opened('activity');
-          // One after another: reads awaited together outside a transaction stay pending through Hyperdrive.
-          const rows = await db
-            .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
-            .from(courseMembers)
-            .innerJoin(users, eq(users.id, courseMembers.userId))
-            .where(
-              and(
-                eq(courseMembers.courseId, courseId),
-                eq(courseMembers.status, 'active'),
-                gt(users.homeLiveUntil, clockNow()),
-                isNull(users.deletedAt),
-                eq(users.isActive, true),
-                eq(users.isBanned, false),
+          // One statement (an empty list matches no row).
+          const [rows, course, sheets, acts] = await runBatch(db, [
+            db
+              .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
+              .from(courseMembers)
+              .innerJoin(users, eq(users.id, courseMembers.userId))
+              .where(
+                and(
+                  eq(courseMembers.courseId, courseId),
+                  eq(courseMembers.status, 'active'),
+                  gt(users.homeLiveUntil, clockNow()),
+                  isNull(users.deletedAt),
+                  eq(users.isActive, true),
+                  eq(users.isBanned, false),
+                ),
               ),
-            );
-          const course = await db
-            .select({ title: courses.title, visible: courses.visibleToStudents })
-            .from(courses)
-            .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
-            .limit(1);
-          const sheets =
-            sheetIds.length === 0
-              ? []
-              : await db
-                  .select({
-                    id: attendanceSessions.id,
-                    title: attendanceSessions.title,
-                    status: attendanceSessions.status,
-                    opened_at: attendanceSessions.openedAt,
-                    closes_at: attendanceSessions.closesAt,
-                    show_on_home: attendanceSessions.showOnHome,
-                  })
-                  .from(attendanceSessions)
-                  .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt)));
-          const acts =
-            activityIds.length === 0
-              ? []
-              : await db
-                  .select({
-                    id: activities.id,
-                    kind: activities.kind,
-                    title: activities.title,
-                    status: activities.status,
-                    opened_at: activities.openedAt,
-                    ends_at: activities.endsAt,
-                  })
-                  .from(activities)
-                  .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt)));
+            db
+              .select({ title: courses.title, visible: courses.visibleToStudents })
+              .from(courses)
+              .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
+              .limit(1),
+            db
+              .select({
+                id: attendanceSessions.id,
+                title: attendanceSessions.title,
+                status: attendanceSessions.status,
+                opened_at: attendanceSessions.openedAt,
+                closes_at: attendanceSessions.closesAt,
+                show_on_home: attendanceSessions.showOnHome,
+              })
+              .from(attendanceSessions)
+              .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt))),
+            db
+              .select({
+                id: activities.id,
+                kind: activities.kind,
+                title: activities.title,
+                status: activities.status,
+                opened_at: activities.openedAt,
+                ends_at: activities.endsAt,
+              })
+              .from(activities)
+              .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt))),
+          ]);
           const c = course[0];
           if (c === undefined) return;
           const input: HomeNudgeInput = {

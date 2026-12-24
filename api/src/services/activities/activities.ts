@@ -956,6 +956,7 @@ export async function getActivityFor(
   if (!view.staff) {
     // T-EXAM-14: a student with a window on this run still sees a closed exam when history is off (their make-up card).
     const window = a.row.kind === 'exam' && view.userId !== undefined ? await myWindowRow(env, a.row, view.userId) : null;
+    let started = false;
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
     const locale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
@@ -979,6 +980,7 @@ export async function getActivityFor(
           console.warn(JSON.stringify({ level: 'warn', msg: 'exam.makeup_open_on_read_failed', activity_id: id, err: String(e) }));
         }
         a = await loadActivity(env, id);
+        started = true;
       }
     }
     // Revealed while open: whether this student (or their group) has answered decides if the key shows.
@@ -999,7 +1001,14 @@ export async function getActivityFor(
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
     if (a.row.kind === 'exam' && view.userId !== undefined)
-      return examStudentView(env, a, toActivityJson(a, 'student', { userId: view.userId, locale }), view.userId);
+      return examStudentView(
+        env,
+        a,
+        toActivityJson(a, 'student', { userId: view.userId, locale }),
+        view.userId,
+        // Read again only after a make-up was opened above.
+        started ? undefined : { window },
+      );
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
       return toActivityJson(a, 'student', {
         userId: view.userId,

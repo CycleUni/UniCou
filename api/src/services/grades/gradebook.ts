@@ -16,7 +16,7 @@ import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
-import { localized, uiLocale } from '../../lib/localeText';
+import { localized } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -25,7 +25,8 @@ import { XlsxReadError } from '../../lib/xlsxRead';
 import type { GradebookMapping } from '../../schemas/gradebook';
 import { GRADE_COMPONENTS, type GradeComponent } from '../../schemas/grades';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { countsInGrade, getScheme, gradePage, type GradeRow, homeworkColumns } from './grades';
+import { countsInGrade, getScheme, GRADE_CLASS_PAGE, gradePage, type GradeRow, homeworkColumns } from './grades';
+import { localeOf } from '../accounts/users';
 
 export type GradebookIssueType =
   | 'missing_score'
@@ -140,13 +141,12 @@ async function examsOf(env: Env, courseId: string) {
 
 /** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
 export async function gradebookSources(env: Env, courseId: string, actorId: string) {
-  const [scheme, exams, hw, actor] = await Promise.all([
+  const [scheme, exams, hw, locale] = await Promise.all([
     getScheme(env, courseId),
     examsOf(env, courseId),
     homeworkColumns(env, courseId, []),
-    createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1),
+    localeOf(env, actorId),
   ]);
-  const locale = uiLocale(actor[0]?.locale);
   return {
     sources: [
       { key: 'total', kind: 'total' as const, title: localized(locale, '平時成績', 'Course grade') },
@@ -184,7 +184,7 @@ async function valuesFor(env: Env, courseId: string, sources: readonly string[],
   if (computed) {
     let cursor: Cursor | undefined;
     do {
-      const page = await gradePage(env, courseId, { cursor, limit: 100 });
+      const page = await gradePage(env, courseId, { cursor, limit: GRADE_CLASS_PAGE });
       for (const r of page.results) grades.set(r.user_id, r);
       cursor = page.next_cursor === null ? undefined : (decodeCursor(page.next_cursor) ?? undefined);
     } while (cursor !== undefined);

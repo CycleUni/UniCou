@@ -80,7 +80,7 @@ const activeStudent = (courseId: string) =>
   );
 
 /** The run's windows of students still active in the course (a dropped or removed student's window no longer counts). */
-export async function activeWindows(db: Database, row: Pick<ActivityRow, 'id' | 'course_id' | 'run_no'>): Promise<WindowRecord[]> {
+export function activeWindows(db: Database, row: Pick<ActivityRow, 'id' | 'course_id' | 'run_no'>) {
   return db
     .select(windowCols)
     .from(w)

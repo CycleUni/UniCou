@@ -31,7 +31,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { findUserByEmail, normaliseEmail } from '../accounts/users';
+import { findUserByEmail, normaliseEmail, localeOf } from '../accounts/users';
 import { activeGroupCount, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
@@ -92,11 +92,7 @@ export async function listMembers(
   },
   viewerId?: string,
 ): Promise<Page<MemberJson> & { invites: InviteSummary; student_no_conflicts: number }> {
-  const [viewer] =
-    viewerId === undefined
-      ? []
-      : await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, viewerId)).limit(1);
-  const locale = uiLocale(viewer?.locale);
+  const locale = viewerId === undefined ? uiLocale(undefined) : await localeOf(env, viewerId);
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';

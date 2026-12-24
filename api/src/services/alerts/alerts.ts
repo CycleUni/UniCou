@@ -26,6 +26,8 @@ import {
   schools,
   users,
   type Database,
+  type Statement,
+  raw,
   runBatch,
   rowsOf,
 } from '../../db';
@@ -33,17 +35,18 @@ import type { Env } from '../../env';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList } from '../../lib/sql';
+import { inList, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { ALERT_RULES, alertConfig, DEFAULT_ALERT_CONFIG, type AlertConfig, type AlertRule, type AlertStatus } from '../../schemas/alerts';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { gradePage } from '../grades/grades';
+import { GRADE_CLASS_PAGE, gradePage } from '../grades/grades';
 import { notifyCourseChanged } from '../live/liveClient';
 import { enqueueDeliveries } from '../notify/push';
 import { notifyCourseStaff } from '../notify/inbox';
 import { applicableItems } from '../stats/applicable';
 import { attributedResponses, countedStudents } from '../roster/counted';
-import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
+import { localized, type UiLocale } from '../../lib/localeText';
+import { localeOf } from '../accounts/users';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -279,7 +282,7 @@ async function gradeCandidates(env: Env, courseId: string, config: AlertConfig):
   const out: Candidate[] = [];
   let cursor: Cursor | undefined;
   for (;;) {
-    const page = await gradePage(env, courseId, { cursor, limit: 100 });
+    const page = await gradePage(env, courseId, { cursor, limit: GRADE_CLASS_PAGE });
     for (const r of page.results)
       if (r.total !== null && r.total < config.grade.below)
         out.push({ user_id: r.user_id, rule: 'grade', value: r.total, threshold: config.grade.below });
@@ -345,6 +348,52 @@ export interface EvaluateReport {
   notified: number;
 }
 
+const VALUE_KEYS = ['id:text', 'value:double precision', 'threshold:double precision'];
+
+/** One statement per kind of change, however many alerts it covers: a course costs the same whether 3 or 300 students are alerted. */
+function alertWrites(
+  db: Database,
+  courseId: string,
+  t: number,
+  w: {
+    added: readonly { id: string; user_id: string; rule: AlertRule; value: number; threshold: number }[];
+    reopened: readonly { id: string; value: number; threshold: number }[];
+    still: readonly { id: string; value: number; threshold: number }[];
+    cleared: readonly string[];
+  },
+): Statement[] {
+  const writes: Statement[] = [];
+  if (w.added.length > 0)
+    writes.push(
+      raw(sql`
+        INSERT INTO learning_alerts (id, course_id, user_id, rule, value, threshold, triggered_at, checked_at, created_at, updated_at)
+        SELECT j.id, ${courseId}, j.user_id, j.rule, j.value, j.threshold, ${t}, ${t}, ${t}, ${t}
+        FROM ${jsonRows(JSON.stringify(w.added), 'j', [...VALUE_KEYS, 'user_id:text', 'rule:text'])}`),
+    );
+  if (w.reopened.length > 0)
+    writes.push(
+      raw(sql`
+        UPDATE learning_alerts a
+        SET status = 'open', value = j.value, threshold = j.threshold, triggered_at = ${t}, checked_at = ${t}, cleared_at = NULL,
+            handled_by = NULL, handled_at = NULL, care_sent_at = NULL, episode = a.episode + 1, rev = a.rev + 1, updated_at = ${t}
+        FROM ${jsonRows(JSON.stringify(w.reopened), 'j', VALUE_KEYS)} WHERE a.id = j.id`),
+    );
+  if (w.still.length > 0)
+    writes.push(
+      raw(sql`
+        UPDATE learning_alerts a SET value = j.value, threshold = j.threshold, checked_at = ${t}
+        FROM ${jsonRows(JSON.stringify(w.still), 'j', VALUE_KEYS)} WHERE a.id = j.id`),
+    );
+  if (w.cleared.length > 0)
+    writes.push(
+      db
+        .update(learningAlerts)
+        .set({ clearedAt: t, rev: sql`${learningAlerts.rev} + 1`, updatedAt: t })
+        .where(inList(learningAlerts.id, w.cleared)),
+    );
+  return writes;
+}
+
 /** Reconcile one course's alert rows with its candidates (see the file comment), then notify the staff. */
 export async function evaluateCourse(env: Env, courseId: string, t: number = now()): Promise<EvaluateReport> {
   const db = createDb(env.UNICOU_DB);
@@ -369,70 +418,25 @@ export async function evaluateCourse(env: Env, courseId: string, t: number = now
   const key = (u: string, r: string) => `${u}:${r}`;
   const rows = new Map(existing.map((r) => [key(r.user_id, r.rule), r]));
   const seen = new Set<string>();
-  const writes = [];
+  const added: { id: string; user_id: string; rule: AlertRule; value: number; threshold: number }[] = [];
+  const reopened: { id: string; value: number; threshold: number }[] = [];
+  const still: { id: string; value: number; threshold: number }[] = [];
   const fresh = new Set<string>();
-  for (const c of candidates) {
-    const k = key(c.user_id, c.rule);
+  for (const { user_id, rule, value, threshold } of candidates) {
+    const k = key(user_id, rule);
     seen.add(k);
     const row = rows.get(k);
-    if (!row) {
-      writes.push(
-        db.insert(learningAlerts).values({
-          id: uuidv7(t),
-          courseId,
-          userId: c.user_id,
-          rule: c.rule,
-          value: c.value,
-          threshold: c.threshold,
-          triggeredAt: t,
-          checkedAt: t,
-          createdAt: t,
-          updatedAt: t,
-        }),
-      );
-      fresh.add(c.user_id);
-    } else if (row.cleared_at !== null) {
-      writes.push(
-        db
-          .update(learningAlerts)
-          .set({
-            status: 'open',
-            value: c.value,
-            threshold: c.threshold,
-            triggeredAt: t,
-            checkedAt: t,
-            clearedAt: null,
-            handledBy: null,
-            handledAt: null,
-            careSentAt: null,
-            episode: sql`${learningAlerts.episode} + 1`,
-            rev: sql`${learningAlerts.rev} + 1`,
-            updatedAt: t,
-          })
-          .where(eq(learningAlerts.id, row.id)),
-      );
-      fresh.add(c.user_id);
-    } else {
-      writes.push(
-        db.update(learningAlerts).set({ value: c.value, threshold: c.threshold, checkedAt: t }).where(eq(learningAlerts.id, row.id)),
-      );
+    if (row && row.cleared_at === null) {
+      still.push({ id: row.id, value, threshold });
+      continue;
     }
+    if (row) reopened.push({ id: row.id, value, threshold });
+    else added.push({ id: uuidv7(t), user_id, rule, value, threshold });
+    fresh.add(user_id);
   }
-  for (const row of existing) {
-    if (row.cleared_at !== null || seen.has(key(row.user_id, row.rule))) continue;
-    writes.push(
-      db
-        .update(learningAlerts)
-        .set({ clearedAt: t, rev: sql`${learningAlerts.rev} + 1`, updatedAt: t })
-        .where(eq(learningAlerts.id, row.id)),
-    );
-    report.cleared++;
-  }
-  for (let i = 0; i < writes.length; i += 50) {
-    const chunk = writes.slice(i, i + 50);
-    const [first, ...rest] = chunk;
-    if (first) await runBatch(db, [first, ...rest]);
-  }
+  const cleared = existing.filter((r) => r.cleared_at === null && !seen.has(key(r.user_id, r.rule))).map((r) => r.id);
+  report.cleared = cleared.length;
+  await runBatch(db, alertWrites(db, courseId, t, { added, reopened, still, cleared }));
   report.created = fresh.size;
   if (fresh.size > 0) {
     // Notification center: every staff member gets the inbox row (count only, never who); notifyStaff is the push.
@@ -869,8 +873,7 @@ export function ruleLabel(rule: AlertRule, locale: UiLocale = 'zh-TW'): string {
 
 /** Export rows in the requesting operator's locale, read from their account. */
 export async function alertStatsExportRows(env: Env, actorId: string, stats: Awaited<ReturnType<typeof alertStats>>): Promise<unknown[][]> {
-  const [operator] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
-  return alertStatsRows(stats, uiLocale(operator?.locale));
+  return alertStatsRows(stats, await localeOf(env, actorId));
 }
 
 /** Export rows: one per course (header first), in the operator's locale for the school's report. */

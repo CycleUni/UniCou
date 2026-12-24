@@ -31,9 +31,9 @@ import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { retentionJson, retentionOf } from './fileRetention';
+import { retentionJson, retentionMap, retentionRows } from './fileRetention';
 import { countedStudents } from '../roster/counted';
-import { gatesOf, myReveals, notKeptByReply } from './reveal';
+import { gateMap, gateRows, gatesOf, myReveals, notKeptByReply, replyRows } from './reveal';
 import { changedTargets, homeSpec, notifyContent, sized } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -146,15 +146,21 @@ async function attachmentsOf(
   env: Env,
   ids: string[],
 ): Promise<Map<string, { file_id: string; name: string | null; content_type: string }[]>> {
-  const out = new Map<string, { file_id: string; name: string | null; content_type: string }[]>();
-  if (ids.length === 0) return out;
-  const results = await createDb(env.UNICOU_DB)
+  return ids.length === 0 ? new Map() : attachmentMap(await attachmentRows(createDb(env.UNICOU_DB), ids));
+}
+
+function attachmentRows(db: Database, ids: readonly string[]) {
+  return db
     .select({ owner_id: attachments.ownerId, file_id: files.id, name: files.originalName, content_type: files.contentType })
     .from(attachments)
     .innerJoin(files, eq(files.id, attachments.fileId))
     .where(and(eq(attachments.ownerType, 'assignment'), inList(attachments.ownerId, ids)))
     .orderBy(attachments.sort);
-  for (const r of results)
+}
+
+function attachmentMap(rows: Awaited<ReturnType<typeof attachmentRows>>) {
+  const out = new Map<string, { file_id: string; name: string | null; content_type: string }[]>();
+  for (const r of rows)
     out.set(r.owner_id, [...(out.get(r.owner_id) ?? []), { file_id: r.file_id, name: r.name, content_type: r.content_type }]);
   return out;
 }
@@ -474,7 +480,8 @@ export async function listAssignments(
 ): Promise<Page<ReturnType<typeof toJson>>> {
   const t = now();
   const s = assignmentSubmissions;
-  const results = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const results = await db
     .select({
       ...assignmentCols,
       my_file_id: s.fileId,
@@ -498,22 +505,28 @@ export async function listAssignments(
     )
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
   const ids = results.map((r) => r.id);
-  const att = await attachmentsOf(env, ids);
-  const retention = await retentionOf(env, ids);
-  const myInfos = viewer.staff
-    ? new Map<string, { file_id: string; file_name: string; size_bytes: number }>()
-    : await fileInfos(
-        env,
-        results.flatMap((r) =>
-          r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }),
-        ),
-      );
+  const myFileIds = results.flatMap((r) =>
+    viewer.staff || r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }),
+  );
   // Feedback-first (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
   // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
-  const db = createDb(env.UNICOU_DB);
+  // One statement for all of it (an empty list matches nothing).
+  const [attRows, retentionRead, infoRows, gateRead, replyRead] =
+    ids.length === 0
+      ? [[], [], [], [], []]
+      : await runBatch(db, [
+          attachmentRows(db, ids),
+          retentionRows(db, ids),
+          fileInfoRows(db, myFileIds),
+          gateRows(db, ids),
+          replyRows(db, viewer.userId, viewer.staff ? [] : ids),
+        ]);
+  const att = attachmentMap(attRows);
+  const retention = retentionMap(retentionRead);
+  const myInfos = fileInfoMap(infoRows);
   const hidden = results.filter((r) => !r.scores_released && r.my_graded_at !== null).map((r) => r.id);
-  const mine = viewer.staff ? undefined : await myReveals(db, viewer.userId, ids, hidden);
-  const gates = mine?.gates ?? (await gatesOf(db, ids));
+  const mine = viewer.staff ? undefined : myReveals(gateRead, replyRead, hidden);
+  const gates = mine?.gates ?? gateMap(gateRead);
   return {
     results: results.map((r) => ({
       ...toJson(r, t, att.get(r.id) ?? [], viewer.staff),
@@ -570,12 +583,17 @@ export function submissionFileIds(row: { fileId: string; fileIdsJson: string }):
 
 /** `{ file_id, file_name, size_bytes }` for each id, in the given order (ids with no file row are left out). */
 async function fileInfos(env: Env, ids: string[]) {
-  const unique = [...new Set(ids)];
-  if (unique.length === 0) return new Map<string, { file_id: string; file_name: string; size_bytes: number }>();
-  const rows = await createDb(env.UNICOU_DB)
+  return fileInfoMap(ids.length === 0 ? [] : await fileInfoRows(createDb(env.UNICOU_DB), ids));
+}
+
+function fileInfoRows(db: Database, ids: readonly string[]) {
+  return db
     .select({ id: files.id, name: files.originalName, size: files.sizeBytes })
     .from(files)
-    .where(and(inArray(files.id, unique), eq(files.status, 'committed')));
+    .where(and(inList(files.id, [...new Set(ids)]), eq(files.status, 'committed')));
+}
+
+function fileInfoMap(rows: Awaited<ReturnType<typeof fileInfoRows>>) {
   return new Map(rows.map((r) => [r.id, { file_id: r.id, file_name: r.name, size_bytes: r.size }]));
 }
 

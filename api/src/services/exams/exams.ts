@@ -12,7 +12,7 @@ import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { liveStub, unwrap } from '../live/liveClient';
 import { loadActivity, readsLive, type FullActivity } from '../activities/activities';
-import { myWindowRow, windowStateOf, type MyWindow } from './windows';
+import { myWindowRow, windowStateOf, type MyWindow, type WindowRecord } from './windows';
 
 const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
 
@@ -76,11 +76,17 @@ interface MyPaper {
 
 const OPEN_STATES = ['class', 'extended', 'makeup'];
 
-/** The student's paper: from the DO while live (optionally recording the start), from D1 once closed. */
-async function myPaper(env: Env, a: FullActivity, userId: string, create: boolean): Promise<MyPaper> {
+/** The student's paper: from the DO while live (optionally recording the start), from D1 once closed. `known`: their window row, when the caller has just read it. */
+async function myPaper(
+  env: Env,
+  a: FullActivity,
+  userId: string,
+  create: boolean,
+  known?: { window: WindowRecord | null },
+): Promise<MyPaper> {
   const r = a.row;
   const t = now();
-  const row = r.kind === 'exam' ? await myWindowRow(env, r, userId) : null;
+  const row = known ? known.window : r.kind === 'exam' ? await myWindowRow(env, r, userId) : null;
   // During a make-up the DO holds only its students' papers; everybody else's is the D1 base (T-EXAM-14).
   if (readsLive(r, userId)) {
     const res = unwrap(
@@ -142,6 +148,7 @@ export async function examStudentView<J extends { status: string; revealed: bool
   a: FullActivity,
   json: J,
   userId: string,
+  known?: { window: WindowRecord | null },
 ): Promise<
   J & {
     order_seed: number;
@@ -155,7 +162,7 @@ export async function examStudentView<J extends { status: string; revealed: bool
   const r = a.row;
   const seed = orderSeed(r.id, r.run_no, userId);
   const settings = examSettingsOf(r.settings_json);
-  const paper = await myPaper(env, a, userId, true);
+  const paper = await myPaper(env, a, userId, true, known);
   const live = LIVE.includes(r.status);
   const draws = settings.draw_groups.length > 0;
   const pending = paper.window?.state === 'pending';

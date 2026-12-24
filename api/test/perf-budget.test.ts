@@ -35,7 +35,7 @@ describe('statements per request', () => {
     const [student = lc.teacher] = lc.students;
     const headers = await bearer(student);
     const sheet = await openSheet(lc);
-    // CourseLive tells the students' home pages 250 ms later (HOME_NUDGE_DELAY_MS, waitUntil): three statements of its own, which
+    // CourseLive tells the students' home pages 250 ms later (HOME_NUDGE_DELAY_MS, waitUntil): a statement of its own, which
     // on a slow machine fell into the count of whichever request was running.
     await new Promise((r) => setTimeout(r, 500));
     const runs: [string, () => Promise<Response>, number][] = [
@@ -84,6 +84,47 @@ describe('statements per request', () => {
     };
     expect([await get(list, first), await get(list, second), await get(list, first)]).toEqual([2, 1, 1]);
     expect([await get(`/announcements/${id}`, first), await get(`/announcements/${id}`, second)]).toEqual([1, 1]); // the same key
+  });
+
+  it('the grade table, the assignment list and an exam cost the same however much the course holds', async () => {
+    const lc = await liveCourse(3);
+    const [student = lc.teacher] = lc.students;
+    const mine = await bearer(student);
+    const hw = { title: 'A', status: 'published', max_score: 10 };
+    for (let i = 0; i < 3; i++)
+      expect((await call('POST', `/courses/${lc.cid}/assignments`, { body: hw, headers: lc.staffHeaders })).status).toBe(201);
+    const made = await call('POST', `/courses/${lc.cid}/activities`, {
+      headers: lc.staffHeaders,
+      body: {
+        kind: 'exam',
+        title: 'E',
+        duration_sec: 3600,
+        exam: { monitor: true },
+        items: [{ type: 'single', prompt: 'q', points: 1, options: [{ label: 'A', is_correct: true }, { label: 'B' }] }],
+      },
+    });
+    expect(made.status).toBe(201);
+    const { id } = await made.json<{ id: string }>();
+    expect((await call('POST', `/activities/${id}/open`, { headers: lc.staffHeaders })).status).toBe(200);
+    // Its background work (waitUntil) must be over before the reads are counted.
+    await new Promise((r) => setTimeout(r, 500));
+    const app = { 'X-UniCou-App': 'web/9.9.9' };
+    const runs: [string, () => Promise<Response>, number][] = [
+      // Sign-in with the course role, the page of students, everything else in one.
+      ['GET grades', () => call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders }), 3],
+      // Sign-in with the course role, the list, everything its rows need.
+      ['GET assignments (staff)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: lc.staffHeaders }), 3],
+      ['GET assignments (student)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: mine }), 3],
+      // The student's own window is read once.
+      ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 3],
+      ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 3],
+      ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 6],
+      ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 2],
+    ];
+    for (const [name, send, budget] of runs) {
+      const n = await counted(name, send);
+      expect.soft({ name, status: n.status, statements: n.statements }).toEqual({ name, status: 200, statements: budget });
+    }
   });
 
   it('a create with an Idempotency-Key costs two statements more than without, a replay only the claim and the read', async () => {

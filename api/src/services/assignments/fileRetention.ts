@@ -6,8 +6,8 @@
  * The stored objects are deleted by the daily cleanup itself (expireSubmissionFiles); the file rows stay as `expired`.
  */
 import { notifyCourseChanged } from '../live/liveClient';
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
-import { assignmentFileRetention, assignmentSubmissions, assignments, courses, createDb, files } from '../../db';
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { assignmentFileRetention, assignmentSubmissions, assignments, courses, createDb, files, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -29,16 +29,17 @@ export function filesExpireAt(a: { due_at: number | null; created_at: number }, 
 
 /** The retention rows of [ids] by assignment. */
 export async function retentionOf(env: Env, ids: string[]) {
-  const out = new Map<string, { keep_until: number | null; expired_at: number | null }>();
-  if (ids.length === 0) return out;
-  const r = assignmentFileRetention;
-  const rows = await createDb(env.UNICOU_DB)
-    .select({ id: r.assignmentId, keep_until: r.keepUntil, expired_at: r.expiredAt })
-    .from(r)
-    .where(inArray(r.assignmentId, ids));
-  for (const x of rows) out.set(x.id, x);
-  return out;
+  if (ids.length === 0) return retentionMap([]);
+  return retentionMap(await retentionRows(createDb(env.UNICOU_DB), ids));
 }
+
+export function retentionRows(db: Database, ids: readonly string[]) {
+  const r = assignmentFileRetention;
+  return db.select({ id: r.assignmentId, keep_until: r.keepUntil, expired_at: r.expiredAt }).from(r).where(inList(r.assignmentId, ids));
+}
+
+export const retentionMap = (rows: readonly { id: string; keep_until: number | null; expired_at: number | null }[]) =>
+  new Map(rows.map((x) => [x.id, x]));
 
 /** `files_expire_at` / `files_expired` for an assignment's JSON. */
 export function retentionJson(

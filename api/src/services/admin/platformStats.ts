@@ -7,7 +7,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { createDb, rowsOf, type Database } from '../../db';
 import type { Env } from '../../env';
-import { jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
 import { median, periodStart, ratio, roundHalfEven, SeriesBuckets, termIndex, termLabel, termStart } from './statsTime';
 
 export interface StatsScope {
@@ -23,18 +22,23 @@ const userInScope = (s: StatsScope, col: SQL) =>
   s.schoolId === null ? sql`TRUE` : sql`EXISTS (SELECT 1 FROM users su WHERE su.id = ${col} AND su.school_id = ${s.schoolId})`;
 
 /**
- * Per bucket, how many rows of `rows` (a query yielding `at`, epoch ms) fall in it — counted in D1 against the
+ * Which of the contiguous periods starting at `starts` (ascending) holds `at`: 1 for the first, 0 before it; the last start is the
+ * end of the last period, so `starts.length` means after it. A binary search per row, where a join against the bounds compared every
+ * row with every period.
+ */
+const periodOf = (at: SQL, starts: readonly number[]) => sql`width_bucket(${at}, ${`{${starts.join(',')}}`}::bigint[])`;
+
+/**
+ * Per bucket, how many rows of `rows` (a query yielding `at`, epoch ms) fall in it — counted in the database against the
  * bounds, so one row per bucket comes back instead of every record of up to a year.
  */
 async function bucketCounts(db: Database, buckets: SeriesBuckets, rows: SQL): Promise<Map<string, number>> {
   const bounds = buckets.buckets;
-  const json = JSON.stringify(bounds.map((b) => ({ s: b.start, e: b.end })));
   const out = await db.execute<{ i: number; n: number }>(sql`
-    SELECT CAST(${jsonIndex('b')} AS BIGINT) AS i, COUNT(*) AS n
-    FROM ${jsonRows(json, 'b', ['e', 's'])}
-    JOIN (${rows}) x ON x.at >= ${jsonCol('b', 's')} AND x.at < ${jsonCol('b', 'e')}
+    SELECT ${periodOf(sql`x.at`, [...bounds.map((b) => b.start), buckets.end])} AS i, COUNT(*) AS n
+    FROM (${rows}) x
     GROUP BY i`);
-  return new Map(out.map((r) => [bounds[r.i]?.label ?? '', r.n]));
+  return new Map(out.flatMap((r) => (bounds[r.i - 1] ? [[bounds[r.i - 1]?.label ?? '', r.n] as const] : [])));
 }
 
 export const SERIES_KEYS = ['new_users', 'new_courses', 'activities_run', 'answers', 'attendance_sessions', 'check_ins'] as const;
@@ -100,11 +104,11 @@ export async function engagement(env: Env, scope: StatsScope, days: number, now 
     one<{ students: number; answering: number; checking_in: number; submitting: number }>(
       db,
       sql`WITH p AS (
-            SELECT s.user_id AS uid, 'a' AS k FROM submissions s JOIN activities a ON a.id = s.activity_id JOIN courses c ON c.id = a.course_id
+            SELECT DISTINCT s.user_id AS uid, 'a' AS k FROM submissions s JOIN activities a ON a.id = s.activity_id JOIN courses c ON c.id = a.course_id
               WHERE s.submitted_at >= ${since} AND ${cs}
-            UNION ALL SELECT r.user_id, 't' FROM attendance_records r JOIN attendance_sessions t ON t.id = r.attendance_id
+            UNION ALL SELECT DISTINCT r.user_id, 't' FROM attendance_records r JOIN attendance_sessions t ON t.id = r.attendance_id
               JOIN courses c ON c.id = t.course_id WHERE r.checked_in_at >= ${since} AND ${cs}
-            UNION ALL SELECT m.user_id, 'h' FROM assignment_submissions m JOIN assignments x ON x.id = m.assignment_id
+            UNION ALL SELECT DISTINCT m.user_id, 'h' FROM assignment_submissions m JOIN assignments x ON x.id = m.assignment_id
               JOIN courses c ON c.id = x.course_id WHERE m.submitted_at >= ${since} AND ${cs}
           )
           SELECT COUNT(DISTINCT uid) AS students,
@@ -208,8 +212,7 @@ export async function retention(env: Env, scope: StatsScope, terms: number, role
   const db = createDb(env.UNICOU_DB);
   const current = termIndex(now);
   const first = current - terms + 1;
-  const bounds = Array.from({ length: terms }, (_, k) => ({ s: termStart(first + k), e: termStart(first + k + 1) }));
-  const firstStart = bounds[0]?.s ?? 0;
+  const starts = Array.from({ length: terms + 1 }, (_, k) => termStart(first + k));
 
   const events =
     role === 'student'
@@ -222,11 +225,10 @@ export async function retention(env: Env, scope: StatsScope, terms: number, role
   // Only people whose first activity ever is within the semesters shown can be in a cohort; each comes back once per
   // semester they were active in (k = offset from the first semester shown), never once per event.
   const rows = await db.execute<{ u: string; k: number }>(sql`
-    WITH ev AS (${events}),
-    newcomers AS (SELECT u FROM ev GROUP BY u HAVING MIN(at) >= ${firstStart})
-    SELECT DISTINCT ev.u AS u, CAST(${jsonIndex('b')} AS BIGINT) AS k
-    FROM ev JOIN ${jsonRows(JSON.stringify(bounds), 'b', ['e', 's'])} ON ev.at >= ${jsonCol('b', 's')} AND ev.at < ${jsonCol('b', 'e')}
-    WHERE ev.u IN (SELECT u FROM newcomers) AND ${notGuest(sql`ev.u`)} AND ${userInScope(scope, sql`ev.u`)}`);
+    WITH ev AS (SELECT x.u AS u, ${periodOf(sql`x.at`, starts)} AS p FROM (${events}) x GROUP BY 1, 2)
+    SELECT ev.u AS u, ev.p - 1 AS k
+    FROM ev
+    WHERE ev.p BETWEEN 1 AND ${terms} AND NOT EXISTS (SELECT 1 FROM ev old WHERE old.u = ev.u AND old.p = 0) AND ${notGuest(sql`ev.u`)} AND ${userInScope(scope, sql`ev.u`)}`);
 
   const active = new Map<string, Set<number>>();
   for (const { u, k } of rows) {

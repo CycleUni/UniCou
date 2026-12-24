@@ -33,6 +33,7 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { auditorIds } from '../roster/counted';
 import { computePeerResults, type PeerResults } from './results';
 import { notifyCourseStudents } from '../notify/inbox';
+import { localeOf } from '../accounts/users';
 
 export type { PeerConfig };
 
@@ -288,11 +289,7 @@ async function snapshotGroupsOf(env: Env, activityId: string, runNo: number, loc
 }
 
 export async function peerResults(env: Env, id: string, opts: { hideReviewers: boolean; viewerId?: string }): Promise<PeerResults> {
-  const [viewer] =
-    opts.viewerId === undefined
-      ? []
-      : await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, opts.viewerId)).limit(1);
-  const locale = uiLocale(viewer?.locale);
+  const locale = opts.viewerId === undefined ? uiLocale(undefined) : await localeOf(env, opts.viewerId);
   const r = await peerRow(env, id);
   const def = await loadPeerDefinition(env, id);
   let source: 'live' | 'd1' | 'none' = 'none';
