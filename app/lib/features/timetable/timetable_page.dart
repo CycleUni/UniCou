@@ -19,6 +19,9 @@ import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../ai_changes/ai_change_pages.dart';
+import '../ai_changes/ai_changes_notice.dart';
+import '../ai_changes/ai_changes_repository.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -27,6 +30,7 @@ import '../periods/period_models.dart';
 import 'course_colors.dart';
 import 'friends.dart';
 import 'personal_timetable.dart';
+import 'timetable_history.dart';
 import 'timetable_terms.dart';
 
 /// One meeting of one course.
@@ -278,11 +282,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
+        if (_friend == null && live)
+          UIconButton(
+            key: const ValueKey('timetable-history-open'),
+            tooltip: l10n.ttHistoryTitle,
+            onPressed: () => showTimetableHistory(context),
+            icon: AppIcons.history,
+          ),
         if (friend != null) FriendMenu(friend: friend),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_friend == null) const AiChangesNotice(courseId: null, pages: {AiChangePage.timetable}),
           FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
           if (_friend == null && live && terms.nextIsNear && terms.nextHasCourse)
             Align(
@@ -310,6 +322,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   )
                 : URefresh(
                     onRefresh: () async {
+                      unawaited(ref.read(aiChangesProvider(null).notifier).refresh());
                       try {
                         ref.invalidate(personalTimetableProvider);
                         if (inPast) ref.invalidate(archivedCoursesProvider);
@@ -333,11 +346,24 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                               icon: AppIcons.calendarDays,
                               message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
                               hint: staffish ? null : l10n.emptyTimetableStudentHint,
-                              action: UButton(
-                                key: const ValueKey('timetable-empty-add'),
-                                onPressed: () => showPersonalEntryEditor(context),
-                                icon: AppIcons.plus,
-                                label: Text(l10n.ttPersonalAdd),
+                              action: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  UButton(
+                                    key: const ValueKey('timetable-empty-add'),
+                                    onPressed: () => showPersonalEntryEditor(context),
+                                    icon: AppIcons.plus,
+                                    label: Text(l10n.ttPersonalAdd),
+                                  ),
+                                  UButton.secondary(
+                                    key: const ValueKey('timetable-empty-history'),
+                                    onPressed: () => showTimetableHistory(context),
+                                    icon: AppIcons.history,
+                                    label: Text(l10n.ttHistoryTitle),
+                                  ),
+                                ],
                               ),
                             )
                           : EmptyView(
@@ -617,6 +643,12 @@ class _DayList extends StatelessWidget {
               final current = day == today && running && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
               final location = e.meeting.location;
               final ink = context.appColors;
+              final inProgress = Text(
+                l10n.homeInProgress,
+                style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
+              );
+              // Large text leaves no room for the words beside the title: below it then.
+              final beside = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
               // One day entry as a rounded object: an inset course-colour spine, start over end time,
               // the course and room; the class in progress keeps its brick frame.
               final subtitle = [
@@ -664,18 +696,14 @@ class _DayList extends StatelessWidget {
                             children: [
                               Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: ink.ink)),
                               if (subtitle.isNotEmpty) Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: ink.inkSoft)),
+                              if (current && !beside) inProgress,
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
                         Align(
                           alignment: Alignment.center,
-                          child: current
-                              ? Text(
-                                  AppLocalizations.of(context).homeInProgress,
-                                  style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
-                                )
-                              : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
+                          child: current && beside ? inProgress : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
                         ),
                       ],
                     ),

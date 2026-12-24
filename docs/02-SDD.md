@@ -1057,6 +1057,7 @@ erDiagram
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
+| POST | `/folders/{fid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；裡面的活動不會自動移回；已有同一天的日期資料夾時，還原成一般資料夾） | 60/min | — | T-CRS-04 |
 | POST | `/courses/{cid}/copy` | 主授教師 | 60/min | 必填 | 整門課複製到新學期（22.34） |
 | POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S、同一學校；目標未封存） | 10/min | — | T-CRS-07、T-ROS-12（附圖複製見 22.31） |
 | GET | `/courses/{cid}/question-sources` | S | R | — | T-EXAM-08（22.31） |
@@ -1074,6 +1075,9 @@ erDiagram
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | POST | `/roster-imports/{iid}/confirm-numbers` | S | 10/min | 條件式 UPDATE（只成功一次） | 學號比對的確認（§22.88） |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
+| GET | `/courses/{cid}/members/{uid}` | S（只有在課的成員，否則 404；不含 email） | R | — | docs/11 §8 |
+| GET | `/courses/{cid}/members/order` | S（全班座位順序） | R | — | docs/11 §8 |
+| POST | `/courses/{cid}/members/{uid}/restore` | S（助教與共同教師只有 O 能復原；body：`group_id`，選填） | 60/min | 已在課回 200 | 移除後 30 天內加回，角色、學號、旁聽與座位（沒被用掉的話）照舊；名單凍結、人數上限與帳號資格照樣檢查（docs/11 §8） |
 | POST | `/courses/{cid}/leave` | 學生本人 | 60/min | 已退出後回 404 | 學生自行退出課程（22.12） |
 | POST | `/courses/{cid}/members/reorder` | S | 30/min | — | T-ROS-07 |
 | GET | `/courses/{cid}/groups` | S / M（M 只見自己組） | R | — | T-ROS-08、S-ROS-01 |
@@ -1082,6 +1086,7 @@ erDiagram
 | PUT | `/groups/{gid}/members` | S（整組覆寫） | 60/min | 天然冪等 | T-ROS-08 |
 | POST | `/courses/{cid}/groups/auto` | S | 10/min | — | T-ROS-09 |
 | DELETE | `/courses/{cid}/groups` | S（解散全部） | 10/min | — | T-ROS-08 |
+| GET / PUT | `/courses/{cid}/groups/layout` | S（全部分組與組員；PUT 整份覆寫，30 天內刪除的組可以復原，沒列出的組刪除） | GET：R；PUT：10/min | 天然冪等 | docs/11 §8 |
 | GET | `/courses/{cid}/tas` | O | R | — | T-AUTH-02 |
 | POST | `/courses/{cid}/tas` | O | 10/min | 已是 TA 回 200 | T-AUTH-02 |
 | DELETE | `/courses/{cid}/tas/{uid}` | O | 10/min | — | T-AUTH-02 |
@@ -1095,6 +1100,7 @@ erDiagram
 | GET | `/activities/{aid}` | S（含正解）/ M（開放中、去除正解） | R | — | T-QST-06、S-LIVE-01 |
 | PUT | `/activities/{aid}` | S（需 `rev`；open 時只能改不影響作答的欄位） | 60/min | 樂觀鎖 | T-QST-06 |
 | DELETE | `/activities/{aid}` | S（`open`～`flush_failed` 期間回 409 `live.errStillOpen`，需先停止並結算） | 60/min | — | T-QST-06 |
+| POST | `/activities/{aid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；原本排定開放的還原成 `ready`，不會自動開放） | 60/min | — | T-QST-06 |
 | POST | `/activities/{aid}/duplicate` | S | 30/min | — | T-QST-06、T-ROS-12 |
 | POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
 | POST | `/activities/{aid}/close` | S；body 可選 `{force}`；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成；考卷有延時學生時只結束班級時段，回 `open` 與 `general_ended_at`，22.32.12） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
@@ -1112,6 +1118,7 @@ erDiagram
 | GET | `/activities/{aid}/my-response` | M（依 10.6 路由：結算完成前問 DO） | R | — | S-LIVE-04、S-LIVE-05、S-LIVE-09、S-EXAM-02 |
 | GET | `/activities/{aid}/stats` | S（M 只在 revealed 後取得分布）；結算完成前問 DO，`closed` 後讀 D1＋Edge 快取 | R | — | T-LIVE-04、T-LIVE-05 |
 | GET | `/activities/{aid}/responses?item=&cursor=` | S（匿名題去識別）；路由同上 | R | — | T-LIVE-06、T-LIVE-10、T-LIVE-11 |
+| GET | `/responses/{rid}/grade` | S（誰的作答與分數，不含作答內容） | R | — | docs/11 §8 |
 | PATCH | `/responses/{rid}/grade` | S（score ≤ points；需 `rev`；只在 `closed`，否則 409 `live.errSettling`） | 120/min | 樂觀鎖 | T-EXAM-05 |
 | POST | `/activities/{aid}/grades:bulk` | S（一題全班；只在 `closed`） | 30/min | — | T-EXAM-05 |
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
@@ -1152,14 +1159,18 @@ erDiagram
 | POST | `/attendance/{atid}/open` | S（GPS 模式需帶教師座標；可帶 radius_m 覆寫本張的半徑） | 30/min | 已 open 回 200 | T-ATT-03、T-ATT-04 |
 | POST | `/attendance/{atid}/close` | S；回 `{status, closed_at}` | 30/min | 已在 `closing` 以後回 200 與目前狀態 | T-ATT-03 |
 | DELETE | `/attendance/{atid}` | S | 30/min | — | T-ATT-09（單筆刪除） |
+| POST | `/attendance/{atid}/restore` | S；還原 30 天內刪除的點名單（含紀錄）。原本尚未開放者只在預定開放時間未到時可還原（否則 409 `attendance.errNotOpenable`） | 30/min | 未刪除回 404 | 11 §8 |
 | GET | `/attendance/{atid}/records?cursor=` | S | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
 | PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling` | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
+| GET | `/attendance/{atid}/records/{uid}` | S；單一學生的紀錄（不含座標），開放中讀 DO | R | — | 11 §4.3.2 |
 | POST | `/attendance/{atid}/check-in` | M（body: lat?, lng?, accuracy_m?, code?, device_id） | 10/min per user；動態碼 DO fail:10/10分 | **必填** | S-ATT-01、S-ATT-02 |
 | GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
 | GET | `/courses/{cid}/attendance-schedules` | S | R | — | T-ATT-09 |
 | POST | `/courses/{cid}/attendance-schedules` | S（…, on_time_min?、late_min?、record_late?、code_required?（沒帶＝老師上次的選擇，11.2）, show_on_home?（預設 true，展開的點名單繼承）） | 10/min | — | T-ATT-09 |
 | PATCH | `/attendance-schedules/{sid}` | S（auto_open） | 10/min | — | T-ATT-09、22.17 |
 | DELETE | `/attendance-schedules/{sid}` | S | 10/min | — | T-ATT-09 |
+| GET | `/attendance-schedules/{sid}` | S；單一排程 | R | — | 11 §4.3.2 |
+| POST | `/attendance-schedules/{sid}/restore` | S；還原 30 天內刪除的排程，以及當時一併取消、開放時間仍未到的點名單 | 10/min | 未刪除回 404 | 11 §8 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
 
@@ -1190,11 +1201,14 @@ erDiagram
 | GET | `/courses/{cid}/announcements?cursor=` | S / M | R | — | T-FBK-01、S-FBK-01 |
 | POST | `/courses/{cid}/announcements` | S | 30/min | — | T-FBK-01、C-FBK-01 |
 | PATCH / DELETE | `/announcements/{nid}` | S | 30/min | — | T-FBK-01 |
+| POST | `/announcements/{nid}/restore` | S | 30/min | — | 刪除後 30 天內還原標題與內文（附件與已讀紀錄不回來，不再通知）；docs/11 §8 |
 | GET | `/courses/{cid}/assignments` | S / M | R | — | T-HW-01 |
 | POST | `/courses/{cid}/assignments` | S | 30/min | — | T-HW-01 |
 | PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
+| POST | `/assignments/{hid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；不重發通知） | 30/min | — | T-HW-01 |
 | PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
 | GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
+| GET | `/assignments/{hid}/submissions/{uid}/grade` | S（一位學生的分數與評語，不含檔案） | R | — | docs/11 §8 |
 | PUT | `/assignments/{hid}/submissions/{uid}/grade` | S（body: score、feedback；22.26） | 120/min | 天然冪等（PUT 覆蓋） | T-HW-03 |
 
 #### 平台管理（admin）
@@ -1202,8 +1216,10 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/admin/users?q=&role=&cursor=` | A | R | — | C-AUTH-03 |
+| GET | `/admin/users/{uid}` | A（school admin 只看自己學校，否則 404；不含 email） | R | — | MCP 預覽與紀錄（docs/11 §4.5） |
 | PATCH | `/admin/users/{uid}` | A＋近期登入（role、admin_scope、school_id、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01、C-AUTH-03 |
 | GET | `/admin/teacher-applications?status=&school_id=&no_school=&q=&cursor=&limit=` | A（school admin 只看申請自己學校者） | R | — | C-AUTH-10（22.33） |
+| GET | `/admin/teacher-applications/{appId}` | A（school admin 只看申請自己學校者，否則 404） | R | — | MCP 預覽與紀錄（docs/11 §4.5） |
 | POST | `/admin/teacher-applications/{appId}/approve` | A＋近期登入 | 30/min（與 `/admin/users` 共用） | 已結案 409 | C-AUTH-10、T-AUTH-01（22.33） |
 | POST | `/admin/teacher-applications/{appId}/reject` | A＋近期登入（body `{reason}`） | 30/min（同上） | 已結案 409 | C-AUTH-10（22.33） |
 | GET | `/admin/reports?status=&kind=&cursor=&limit=` | A（僅平台） | R | — | 檢舉（22.63） |
@@ -2123,7 +2139,7 @@ stateDiagram-v2
 | `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
 | `EMAIL_SEND_TIMEOUT` | 10 秒（超過視為暫時失敗重試） | UniBooks |
 
-**資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每日清理移除（刪除是軟刪除且沒有復原功能，所以沒有緩衝期；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
+**資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每日清理移除（刪除是軟刪除；活動在 30 天內可還原，但下列紀錄沒有緩衝期，清掉後還原也不會回來；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
 
 | 刪除 | 清除 |
 |---|---|
@@ -2837,7 +2853,10 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.13 自訂課表與好友課表
 
-- **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
+- **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。只有本人可讀寫，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表。
+  - `GET /me/timetable`；`POST /me/timetable/entries`、`PUT`／`DELETE /me/timetable/entries/{id}` 一次只動一筆，數量與重疊在取得每人一把的 advisory lock 之後由寫入的那一句判斷，同時新增也不會重疊。
+  - **還原**（migration 0021，`personal_timetable_history`）：修改或刪除時，舊的內容在同一句寫進歷史，保留 `TIMETABLE_HISTORY_RETENTION`＝30 天、每人最多 200 筆。`GET /me/timetable/history`、`POST /me/timetable/history/{id}/restore`：放回原本的 id；那堂課還在時，現在的內容換到歷史裡，所以還原也能再還原。時段被別的課占用就拒絕。
+  - `PUT /me/timetable {entries}`（整份取代）只留給舊版 App：內容沒變的課維持原本的 id，消失的進歷史。
 - **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
 - **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己，新帳號預設，§22.46）｜`friends`（自己與已接受的好友）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
 - **好友**（`friendships`；沒有好友碼，由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
@@ -3046,12 +3065,14 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **公開討論 API**：
   - `GET /courses/{cid}/discussions`（成員，分頁，新到舊）：每個主題帶 `reply_count`、`last_reply_at`、`replies_open`、`edited`。
   - `POST /courses/{cid}/discussions {title, body?}`（教職員，201）。
+  - 還原（docs/11 §8，刪除後 30 天內）：`POST /discussions/{did}/restore`（教職員）；`POST /discussions/{did}/replies/{replyId}/restore`（教職員任何留言；作者只能還原自己刪的，以稽核紀錄 `discussion.reply_delete` 判斷）。
   - `GET /discussions/{did}`（成員）：主題與所有留言（舊到新）。留言的 `author` 帶 `staff`；教職員另看得到學生的 `student_no`，同學之間只看得到姓名。`mine` 標出自己的留言。
   - `PATCH /discussions/{did} {title?, body?, replies_open?}`（教職員）：只改 `replies_open` 不算編輯（`edited` 不變）。`DELETE /discussions/{did}`（教職員，204）。
   - `POST /discussions/{did}/replies {body}`（成員，201）：主題關閉留言時學生得到 409 `discuss.errClosed`，教職員仍可留言。`DELETE /discussions/{did}/replies/{replyId}`：作者本人或教職員（同學 403）。
 - **私訊老師 API**：
   - `PUT /courses/{cid}/messages/open {open}`（教職員）：開關學生私訊。關閉只擋學生傳新訊息，舊對話照常可讀，教職員隨時可回覆。
   - `GET /courses/{cid}/messages`（教職員）：`{open, threads}`，每串帶學生（姓名、學號、座號）、最後一則、則數、`awaiting_reply`（最後一則是學生傳的），最新的在前。
+  - `GET`／`POST /courses/{cid}/messages/me`（學生）：等同 `{uid}` 為本人，給不知道自己使用者 id 的呼叫端（AI 工具）。
   - `GET /courses/{cid}/messages/{uid}`（教職員看任一學生；學生只能看自己，`uid` 為本人，否則 404）：`{open, student, messages}`，舊到新，每則帶 `from_student`、`mine`。
   - `POST /courses/{cid}/messages/{uid} {body}`（201）：學生只能傳到自己那串，未開放時 409 `discuss.errMessagesClosed`；對象必須是這門課的學生（否則 404）。
 - 寫入（建立主題、留言、私訊、開關）都經 `requireActiveCourse`；平台 Rate Limiting 各 30/min。不推播（D-18）。帳號合併與刪除沿用既有規則：課程紀錄保留在「已刪除的使用者」名下。
@@ -4466,7 +4487,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
 
-- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`personal_timetable_history`、`ai_tool_changes`（30 天內經 AI 工具做的修改；課程的修改只列種類與時間，因為內容可能是別人的姓名與成績）、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
 - **複習進度的限制**：有一筆進度就代表那題答錯或沒把握，所以只列已結束、非匿名且正解已公布的題目（目前這一輪）。
 - **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
 - **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
@@ -5388,7 +5409,9 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
 | `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
-| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`share`（22.82） |
+| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`share`（22.82）。AI 工具的請求 `share` 一律是 `null`，另附 `shared`（docs/11 §3） |
+| `GET /me/question-sets/{id}/share` | `{title, shared}`，不含連結；關閉分享的修改紀錄讀這個（docs/11 §8） |
+| `PUT /me/question-sets/{id}` `{title, items}` | 用同一個 id 整份放回，還原 AI 工具的修改或刪除用（docs/11 §8）。已刪除的只有 30 天內、由 AI 工具刪除的才能放回；別人的 id 與其他情況是 404；練習結果與分享連結不會回來 |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
 | `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
@@ -5862,3 +5885,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **稽核**：`roster.list_save`（只記人數）、`roster.list_delete`。課程複製、匯出與 MCP 不含這份名單。
 - **測試**：`api/test/routes/savedRoster.test.ts`、`app/test/features/roster/roster_import_test.dart`。
 
+### 22.90 AI 工具可以編輯，以及修改紀錄與還原（2026-12-24；migration 0021、0022）
+
+使用者自己看得到、改得到的，AI 工具（MCP）大多也能做；例外、工具清單與把關見 docs/11 §3、§4。這裡只記資料與路由。
+
+- **`ai_changes`**（0022）：AI 工具每做一次修改寫一列。欄位：`actor_id`、`course_id`（本人自己的東西為 null）、`target`、`target_id`、`parent_id`、`action`、`title`、`before_json`、`after_json`、`undo_json`（還原要送的請求）、`check_json`（還原前比對的讀法）、`undone_at`、`undone_by`、`created_at`。內容可能含學生姓名與成績，保留 `AI_CHANGE_RETENTION`＝30 天，由每日清理刪除；單筆超過 64 KB 不存內容。
+- **`ai_change_dismissals`**（0022）：誰在哪一門課、哪一類的提示關到什麼時候。
+- 路由（只給登入的人；AI 工具的連線不能呼叫）：`GET /ai-changes?course_id=`（不帶是本人自己的；教職員看整門課，學生只看得到自己做的）、`POST /ai-changes/{id}/undo`、`PUT /ai-changes/dismissals`。
+- 匯出個人資料含 `ai_tool_changes`：自己的東西附內容，課程的只有種類與時間。
+- 一次處理多人的工具上限 10 人：每人一個請求，全部算在同一次 Worker 執行（docs/11 §6）。

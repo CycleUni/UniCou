@@ -125,7 +125,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
             padding: const EdgeInsets.only(top: 12, bottom: 8),
             child: Semantics(header: true, child: Text(l10n.attScheduleUpcoming, style: Theme.of(context).textTheme.titleMedium)),
           ),
-          for (final s in _upcoming.items) AttendanceSheetRow(sheet: s, onTap: () => _openSheet(s)),
+          for (final s in _upcoming.items) AttendanceSheetRow(courseId: widget.courseId, sheet: s, onTap: () => _openSheet(s)),
           if (!_upcoming.done)
             UButton.secondary(
               key: const ValueKey('upcoming-more'),

@@ -24,7 +24,7 @@ import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
-import { bulkGrade, gradeResponse, gradeTargetRead } from '../services/exams/grading';
+import { bulkGrade, gradeResponse, gradeTargetRead, readGrade } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
@@ -207,16 +207,25 @@ const signedInTarget = signedInWith((db, _userId, c) => {
   return id && gradeTargetRead(db, id.rid);
 });
 
-export const responseRoutes = new Hono<AppEnv>().patch(
-  '/:rid/grade',
-  signedInTarget.guard,
-  validate('param', ridParam),
-  requireCourseRole(STAFF, (c) => signedInTarget.of(c)?.course_id ?? null),
-  platformRateLimit('grade', '120/min'),
-  validate('json', gradeBody),
-  async (c) => {
+const byTarget = requireCourseRole(STAFF, (c) => signedInTarget.of(c)?.course_id ?? null);
+
+export const responseRoutes = new Hono<AppEnv>()
+  .get('/:rid/grade', signedInTarget.guard, validate('param', ridParam), byTarget, async (c) => {
     const target = signedInTarget.of(c);
     if (!target) throw new AppError('common.errNotFound');
-    return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
-  },
-);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readGrade(c.env, target));
+  })
+  .patch(
+    '/:rid/grade',
+    signedInTarget.guard,
+    validate('param', ridParam),
+    byTarget,
+    platformRateLimit('grade', '120/min'),
+    validate('json', gradeBody),
+    async (c) => {
+      const target = signedInTarget.of(c);
+      if (!target) throw new AppError('common.errNotFound');
+      return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
+  );

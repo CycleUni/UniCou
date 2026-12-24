@@ -25,6 +25,8 @@ import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
+import '../ai_changes/ai_mark.dart';
 import '../courses/course_badges.dart';
 import '../exam/exam_models.dart' show formatScore;
 import 'assignment_grade_dialog.dart';
@@ -36,7 +38,8 @@ import 'feedback_first_card.dart';
 
 /// Title, deadline, status, description and brief attachments.
 class _Brief extends ConsumerWidget {
-  const _Brief({required this.assignment, this.maxBodyLines});
+  const _Brief({required this.courseId, required this.assignment, this.maxBodyLines});
+  final String courseId;
   final Assignment assignment;
   final int? maxBodyLines;
 
@@ -50,7 +53,14 @@ class _Brief extends ConsumerWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(a.title, style: theme.textTheme.titleLarge)),
+            Expanded(
+              child: AiMarked(
+                courseId: courseId,
+                target: 'assignment',
+                id: a.id,
+                child: Text(a.title, style: theme.textTheme.titleLarge),
+              ),
+            ),
             const SizedBox(width: 8),
             HwStatusChip(status: a.status),
           ],
@@ -281,6 +291,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
       if (prev != null && next != prev) spreadChanged('${widget.courseId}/submissions/${a.id}', () => mounted ? _rows.reload() : null);
     });
     listenCourseChanged(ref, widget.courseId, 'submissions', _rows.reload, active: () => mounted);
+    listenAiUndone(ref, widget.courseId, const {'grade', 'submission'}, _rows.reload);
     // Students who joined (or left) the course appear (disappear) in the list without a blank in between (SDD 9.4.4).
     listenCourseChanged(ref, widget.courseId, 'roster', () => _rows.refresh((r) => r.userId), active: () => mounted);
     return UPage(
@@ -309,7 +320,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Brief(assignment: a, maxBodyLines: 4),
+                  _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -412,8 +423,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
               label: Text(l10n.emptyGoRoster),
             ),
           ),
-          itemBuilder: (context, r) =>
-              _SubmissionTile(row: r, assignment: a, onGrade: _busy.isNotEmpty ? null : () => _grade(r), onReload: _rows.reload),
+          itemBuilder: (context, r) => _SubmissionTile(
+            courseId: widget.courseId,
+            row: r,
+            assignment: a,
+            onGrade: _busy.isNotEmpty ? null : () => _grade(r),
+            onReload: _rows.reload,
+          ),
         ),
       ),
     );
@@ -421,7 +437,8 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
 }
 
 class _SubmissionTile extends ConsumerWidget {
-  const _SubmissionTile({required this.row, required this.assignment, this.onGrade, this.onReload});
+  const _SubmissionTile({required this.courseId, required this.row, required this.assignment, this.onGrade, this.onReload});
+  final String courseId;
   final SubmissionRow row;
   final Assignment assignment;
 
@@ -465,7 +482,7 @@ class _SubmissionTile extends ConsumerWidget {
               ? theme.colorScheme.error
               : theme.colorScheme.primary,
         ),
-        title: Text(who),
+        title: AiMarked(courseId: courseId, target: 'grade', id: '${assignment.id}/${r.userId}', child: Text(who)),
         subtitle: _subtitle(
           context,
           regrade: regrade,
@@ -716,7 +733,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Brief(assignment: a),
+                  _Brief(courseId: widget.courseId, assignment: a),
                   const RuleDivider(height: 32),
                   Text(l10n.hwMySubmission, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),

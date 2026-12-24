@@ -32,3 +32,17 @@ export const announcement = (a: Row): Row => ({
 });
 
 export const person = (p: Row): Row => pick(p, 'user_id', 'display_name', 'student_no', 'seat_no');
+
+/** For a preview: who among `all` shares a name with somebody in `chosen`, so that the wrong one is not changed unnoticed. */
+export function namesakes(chosen: readonly Row[], all: readonly Row[]): Row {
+  const ids = new Set(chosen.map((p) => p.user_id));
+  const names = new Set(chosen.map((p) => p.display_name));
+  const others = all.filter((p) => names.has(p.display_name) && !ids.has(p.user_id));
+  if (others.length === 0) return {};
+  return {
+    same_name: {
+      warning: 'Not included, but with the same name. Make sure the right student is meant.',
+      students: others.slice(0, 10).map(person),
+    },
+  };
+}

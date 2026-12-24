@@ -95,12 +95,58 @@ describe('the official client', () => {
   });
 });
 
+describe('an app that can ask the person', () => {
+  it.each([
+    ['ticks the box', { action: 'accept', content: { agree: true } }, 1],
+    ['leaves it', { action: 'accept', content: { agree: false } }, 0],
+    // What opencode sends when nobody is there.
+    ['is not there', { action: 'accept', content: {} }, 0],
+    ['declines', { action: 'decline' }, 0],
+    ['closes it', { action: 'cancel' }, 0],
+  ] as const)('who %s: %o publishes %i time(s), whatever the model says', async (_who, answer, published) => {
+    const { userId, tokens } = await connect(['teacher'], ['teacher:announce']);
+    await env.API.testRoute(userId, `GET /courses/${COURSE}`, 200, { id: COURSE, title: 'Calculus' });
+    await env.API.testRoute(userId, `POST /courses/${COURSE}/announcements`, 201, { id: COURSE, title: 'No class' });
+    const mcp = new Client(
+      { name: 'test', version: '1.0.0' },
+      { capabilities: { elicitation: { form: {} } }, versionNegotiation: { mode: { pin: '2026-07-28' } } },
+    );
+    const questions: string[] = [];
+    mcp.setRequestHandler('elicitation/create', (request) => {
+      questions.push(request.params.message);
+      return answer;
+    });
+    await mcp.connect(
+      new StreamableHTTPClientTransport(new URL(RESOURCE), {
+        requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
+        fetch: (url, init) => send(String(url), init),
+      }),
+    );
+    const args = { course_id: COURSE, title: 'No class', body: 'On Friday.', confirm: 'made up' };
+    const result = await mcp.callTool({ name: 'publish_announcement', arguments: args });
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('No class');
+    expect(JSON.stringify(result.content)).toContain(published ? 'Published' : 'Nothing has been done');
+    const posts = (await env.API.testLog(userId)).filter((e) => e.rpc === 'call' && e.input.method === 'POST');
+    expect(posts).toHaveLength(published);
+    await mcp.close();
+  });
+});
+
 describe('one connection for several roles', () => {
+  it('a teacher alone reads their own timetable too', async () => {
+    const { tokens } = await connect(['teacher']);
+    const names = await toolNames(tokens.access_token);
+    expect(names).toContain('get_my_timetable');
+    expect(names).not.toContain('get_announcement');
+  });
+
   it('has the tools of each, once, and knows the course roles', async () => {
     const { userId, tokens } = await connect(['student', 'teacher'], ['student:records', 'teacher:draft']);
     const names = await toolNames(tokens.access_token);
     expect(new Set(names).size).toBe(names.length);
-    for (const name of ['list_my_courses', 'get_my_grade', 'list_activities', 'create_question_draft']) expect(names).toContain(name);
+    for (const name of ['list_my_courses', 'get_my_timetable', 'get_my_grade', 'list_activities', 'create_question_draft'])
+      expect(names).toContain(name);
     for (const name of ['list_students', 'add_study_exam', 'get_overview']) expect(names).not.toContain(name);
     const results = [
       { id: 'taken', role: 'student' },
@@ -152,16 +198,17 @@ describe('a call', () => {
 
   it('logs the tool, status and time, and nothing about the content', async () => {
     const { userId, tokens } = await connect(['teacher'], ['teacher:announce']);
+    await env.API.testRoute(userId, `GET /courses/${COURSE}`, 200, { id: COURSE, title: 'Calculus' });
     await env.API.testRoute(userId, `POST /courses/${COURSE}/announcements`, 201, { id: 'a1', title: 'SECRET-TITLE' });
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
-    await callTool(tokens.access_token, 'publish_announcement', {
-      course_id: COURSE,
-      title: 'SECRET-TITLE',
-      body: 'SECRET-BODY',
-    });
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '{}')).toEqual({
+    const args = { course_id: COURSE, title: 'SECRET-TITLE', body: 'SECRET-BODY' };
+    const asked = await callTool(tokens.access_token, 'publish_announcement', args);
+    const { confirm } = JSON.parse(asked.content[0]?.text ?? '{}') as { confirm: string };
+    expect((await callTool(tokens.access_token, 'publish_announcement', { ...args, confirm })).isError).toBeUndefined();
+    expect(lines).toHaveLength(2);
+    expect(lines.join()).not.toContain('SECRET');
+    expect(JSON.parse(lines[1] ?? '{}')).toEqual({
       event: 'tool',
       tool: 'publish_announcement',
       status: 'ok',

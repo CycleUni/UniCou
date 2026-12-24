@@ -14,6 +14,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
+import '../ai_changes/ai_mark.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -104,11 +106,19 @@ class RecordsListState extends ConsumerState<RecordsList> {
     }
   }
 
+  Widget _name(AttendanceRecord r, {TextStyle? style}) => AiMarked(
+    courseId: widget.courseId,
+    target: 'attendance',
+    id: '${widget.attendanceId}/${r.userId}',
+    child: Text(r.displayName, style: style),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     // A co-teacher's override, or mine from another screen: read the sheet's rows once.
     listenCourseChanged(ref, widget.courseId, 'attendance', reload, active: () => mounted, onlyId: widget.attendanceId);
+    listenAiUndone(ref, widget.courseId, const {'attendance'}, reload);
     ref.listen(liveProvider(widget.courseId).select((s) => s.lastChange), (_, c) {
       if (c != null && c.attendanceId == widget.attendanceId) {
         // The change carries no rev: fetch it lazily (a stale rev just reloads on 409).
@@ -177,7 +187,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(r.displayName, style: Theme.of(context).textTheme.bodyLarge),
+                                  _name(r, style: Theme.of(context).textTheme.bodyLarge),
                                   Padding(padding: const EdgeInsets.only(top: 2), child: subtitle),
                                 ],
                               ),
@@ -189,7 +199,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
                       )
                     : UObjectRow(
                         leading: SeatNo(r.seatNo),
-                        title: Text(r.displayName),
+                        title: _name(r),
                         subtitle: subtitle,
                         trailing: trailing,
                         onTap: () => _override(r),

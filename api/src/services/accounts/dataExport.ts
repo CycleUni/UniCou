@@ -34,6 +34,7 @@ import {
   gradeSchemes,
   peerReviews,
   personalTimetableEntries,
+  personalTimetableHistory,
   responses,
   schools,
   submissions,
@@ -43,6 +44,7 @@ import {
   users,
   runBatch,
 } from '../../db';
+import { aiChanges } from '../../db/aiChanges';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { submissionFileIds } from '../assignments/assignments';
 import { gateRows, myReveals, replyRows } from '../assignments/reveal';
@@ -140,7 +142,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   ]);
   const courseIds = memberships.map((m) => m.course_id);
 
-  const [schoolIdentity, layouts, reminder, studyDates] = await runBatch(db, [
+  const [schoolIdentity, layouts, reminder, studyDates, timetableHistory, throughAi] = await runBatch(db, [
     db
       .select({
         school_id: userSchoolIdentities.uniauthSchoolId,
@@ -170,6 +172,35 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .from(studyExams)
       .where(eq(studyExams.userId, userId))
       .orderBy(asc(studyExams.examAt)),
+    db
+      .select({
+        action: personalTimetableHistory.action,
+        title: personalTimetableHistory.title,
+        weekday: personalTimetableHistory.weekday,
+        period_from: personalTimetableHistory.periodFrom,
+        period_to: personalTimetableHistory.periodTo,
+        location: personalTimetableHistory.location,
+        teacher: personalTimetableHistory.teacher,
+        removed_at: personalTimetableHistory.removedAt,
+      })
+      .from(personalTimetableHistory)
+      .where(eq(personalTimetableHistory.userId, userId))
+      .orderBy(asc(personalTimetableHistory.removedAt)),
+    // A course's change can hold somebody else's name and grade, so only what kind of change it was leaves the system.
+    db
+      .select({
+        course_id: aiChanges.courseId,
+        target: aiChanges.target,
+        action: aiChanges.action,
+        title: sql<string | null>`CASE WHEN ${aiChanges.courseId} IS NULL THEN ${aiChanges.title} END`,
+        before: sql<unknown>`CASE WHEN ${aiChanges.courseId} IS NULL THEN ${aiChanges.before} END`,
+        after: sql<unknown>`CASE WHEN ${aiChanges.courseId} IS NULL THEN ${aiChanges.after} END`,
+        created_at: aiChanges.createdAt,
+        undone_at: aiChanges.undoneAt,
+      })
+      .from(aiChanges)
+      .where(eq(aiChanges.actorId, userId))
+      .orderBy(asc(aiChanges.createdAt)),
   ]);
 
   /** Activities whose content about this person may leave the system: finished and attributed. */
@@ -505,6 +536,12 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     },
     school_identity: schoolIdentity[0] ?? null,
     personal_timetable: timetable,
+    personal_timetable_history: timetableHistory.map((h) => ({ ...h, removed_at: h.removed_at.getTime() })),
+    ai_tool_changes: throughAi.map((c) => ({
+      ...c,
+      created_at: c.created_at.getTime(),
+      undone_at: c.undone_at?.getTime() ?? null,
+    })),
     study_exams: studyDates,
     review_progress: review,
     question_sets: sets.map((q) => ({
