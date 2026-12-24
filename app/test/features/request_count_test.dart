@@ -46,4 +46,21 @@ void main() {
     expect(api.requests.where((r) => r.path == '/me/timetable').length, 1);
     expect(find.text('Amy'), findsWidgets);
   });
+
+  // The notice about an AI tool's changes: one request for the person's own things, one per course opened, however many pages look.
+  testWidgets('GET /ai-changes is asked once for the person, on the pages that tell about it', (tester) async {
+    final api = await signedInApi(courseRoutes(list: [courseSummary('c1', 'x')]));
+    await bootApp(tester, api, location: '/home');
+    expect(api.calls('GET', '/ai-changes'), isEmpty);
+    await bootApp(tester, api, location: '/timetable');
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(api.calls('GET', '/ai-changes').single.queryParameters, isEmpty);
+  });
+
+  testWidgets('GET /ai-changes is asked once for a course', (tester) async {
+    final api = await signedInApi(courseRoutes(list: [courseSummary('c1', 'x')]));
+    await bootApp(tester, api, location: '/courses/c1/activities');
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(api.calls('GET', '/ai-changes').single.queryParameters, {'course_id': 'c1'});
+  });
 }

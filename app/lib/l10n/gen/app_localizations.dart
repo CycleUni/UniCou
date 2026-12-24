@@ -8657,7 +8657,7 @@ abstract class AppLocalizations {
   /// No description provided for @ttPersonalDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'從課表移除「{title}」？'**
+  /// **'從課表刪除「{title}」？30 天內可以從「已刪除與改過的課」還原。'**
   String ttPersonalDeleteConfirm(String title);
 
   /// No description provided for @v_timetable_validation_titleRequired.
@@ -21151,6 +21151,864 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'沒有答錯的題目'**
   String get qsetNoneMissed;
+
+  /// No description provided for @err_aiChanges_errAlreadyUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'這項修改已經還原過了'**
+  String get err_aiChanges_errAlreadyUndone;
+
+  /// No description provided for @err_aiChanges_errCannotUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'這項修改無法還原'**
+  String get err_aiChanges_errCannotUndo;
+
+  /// No description provided for @err_aiChanges_errChangedSince.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個項目之後又被修改過，還原會蓋掉後來的內容，因此未還原。若後來的修改也是透過 AI 工具，請先還原較新的那一項。'**
+  String get err_aiChanges_errChangedSince;
+
+  /// No description provided for @err_aiChanges_errUndoFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法還原這項修改，內容維持不變'**
+  String get err_aiChanges_errUndoFailed;
+
+  /// No description provided for @aiNoticeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 AI 工具（MCP）修改'**
+  String get aiNoticeTitle;
+
+  /// No description provided for @aiNoticeMeta.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項 · 最後修改 {time}'**
+  String aiNoticeMeta(int count, String time);
+
+  /// No description provided for @aiNoticeMetaBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項 · {name}最後修改於 {time}'**
+  String aiNoticeMetaBy(int count, String name, String time);
+
+  /// No description provided for @aiNoticeShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看修改'**
+  String get aiNoticeShow;
+
+  /// No description provided for @aiNoticeClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉提示'**
+  String get aiNoticeClose;
+
+  /// No description provided for @aiActionCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已新增'**
+  String get aiActionCreate;
+
+  /// No description provided for @aiActionEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'已編輯'**
+  String get aiActionEdit;
+
+  /// No description provided for @aiActionDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除'**
+  String get aiActionDelete;
+
+  /// No description provided for @aiUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原'**
+  String get aiUndo;
+
+  /// No description provided for @aiUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已還原'**
+  String get aiUndone;
+
+  /// No description provided for @aiCannotUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法還原'**
+  String get aiCannotUndo;
+
+  /// No description provided for @aiUndoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原這項修改？'**
+  String get aiUndoTitle;
+
+  /// No description provided for @aiUndoCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」是透過 AI 工具新增的，還原後會移除。'**
+  String aiUndoCreate(String title);
+
+  /// No description provided for @aiUndoEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」會改回修改前的內容：'**
+  String aiUndoEdit(String title);
+
+  /// No description provided for @aiUndoDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」會恢復為刪除前的內容：'**
+  String aiUndoDelete(String title);
+
+  /// No description provided for @aiDismissTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉提示？'**
+  String get aiDismissTitle;
+
+  /// No description provided for @aiDismissMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項修改會維持現狀，不會還原。關閉後，這則提示在你的任何裝置上都不再顯示，直到 AI 工具有新的修改。'**
+  String aiDismissMessage(int count);
+
+  /// No description provided for @aiMark.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 AI 工具（MCP）修改 · {time}'**
+  String aiMark(String time);
+
+  /// No description provided for @aiValueEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'（空白）'**
+  String get aiValueEmpty;
+
+  /// No description provided for @aiValueMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項'**
+  String aiValueMany(int count);
+
+  /// No description provided for @aiValueYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'是'**
+  String get aiValueYes;
+
+  /// No description provided for @aiValueNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'否'**
+  String get aiValueNo;
+
+  /// No description provided for @aiFieldChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{field}：{before} → {after}'**
+  String aiFieldChange(String field, String before, String after);
+
+  /// No description provided for @aiFieldOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'{field}：{value}'**
+  String aiFieldOnly(String field, String value);
+
+  /// No description provided for @ttHistoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除與改過的課'**
+  String get ttHistoryTitle;
+
+  /// No description provided for @ttHistoryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自行新增的課在刪除或修改後保留 30 天，期間內可以還原。'**
+  String get ttHistoryHint;
+
+  /// No description provided for @ttHistoryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近 30 天沒有刪除或修改過的課'**
+  String get ttHistoryEmpty;
+
+  /// No description provided for @ttHistoryDeletedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 刪除'**
+  String ttHistoryDeletedAt(String time);
+
+  /// No description provided for @ttHistoryEditedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 修改前的內容'**
+  String ttHistoryEditedAt(String time);
+
+  /// No description provided for @ttHistoryUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'可還原至 {date}'**
+  String ttHistoryUntil(String date);
+
+  /// No description provided for @ttHistoryRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原'**
+  String get ttHistoryRestore;
+
+  /// No description provided for @ttHistoryRestoreDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」（{when}）會加回課表。'**
+  String ttHistoryRestoreDeleted(String title, String when);
+
+  /// No description provided for @ttHistoryRestoreEdited.
+  ///
+  /// In zh, this message translates to:
+  /// **'這堂課會改回「{title}」（{when}）。目前的內容會保留在這份清單中。'**
+  String ttHistoryRestoreEdited(String title, String when);
+
+  /// No description provided for @ttHistoryRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已還原「{title}」'**
+  String ttHistoryRestored(String title);
+
+  /// No description provided for @ttHistoryGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個版本已無法還原，清單已更新'**
+  String get ttHistoryGone;
+
+  /// No description provided for @ttPersonalGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'這堂課已不在課表上，課表已更新'**
+  String get ttPersonalGone;
+
+  /// No description provided for @aiFieldTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱'**
+  String get aiFieldTitle;
+
+  /// No description provided for @aiFieldBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'內文'**
+  String get aiFieldBody;
+
+  /// No description provided for @aiFieldDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明'**
+  String get aiFieldDescription;
+
+  /// No description provided for @aiFieldWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'星期'**
+  String get aiFieldWeekday;
+
+  /// No description provided for @aiFieldPeriodFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始節次'**
+  String get aiFieldPeriodFrom;
+
+  /// No description provided for @aiFieldPeriodTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束節次'**
+  String get aiFieldPeriodTo;
+
+  /// No description provided for @aiFieldLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'教室'**
+  String get aiFieldLocation;
+
+  /// No description provided for @aiFieldTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'授課教師'**
+  String get aiFieldTeacher;
+
+  /// No description provided for @aiFieldKind.
+  ///
+  /// In zh, this message translates to:
+  /// **'類型'**
+  String get aiFieldKind;
+
+  /// No description provided for @aiFieldStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'狀態'**
+  String get aiFieldStatus;
+
+  /// No description provided for @aiFieldDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止時間'**
+  String get aiFieldDue;
+
+  /// No description provided for @aiFieldOpens.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放時間'**
+  String get aiFieldOpens;
+
+  /// No description provided for @aiFieldCloses.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束時間'**
+  String get aiFieldCloses;
+
+  /// No description provided for @aiFieldExamAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間'**
+  String get aiFieldExamAt;
+
+  /// No description provided for @aiFieldScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數'**
+  String get aiFieldScore;
+
+  /// No description provided for @aiFieldMaxScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分'**
+  String get aiFieldMaxScore;
+
+  /// No description provided for @aiFieldWeight.
+  ///
+  /// In zh, this message translates to:
+  /// **'比重'**
+  String get aiFieldWeight;
+
+  /// No description provided for @aiFieldComment.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語'**
+  String get aiFieldComment;
+
+  /// No description provided for @aiFieldLeaveType.
+  ///
+  /// In zh, this message translates to:
+  /// **'假別'**
+  String get aiFieldLeaveType;
+
+  /// No description provided for @aiFieldFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get aiFieldFolder;
+
+  /// No description provided for @aiFieldGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別'**
+  String get aiFieldGroup;
+
+  /// No description provided for @aiFieldMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'成員'**
+  String get aiFieldMembers;
+
+  /// No description provided for @aiFieldStudentNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號'**
+  String get aiFieldStudentNo;
+
+  /// No description provided for @aiFieldRole.
+  ///
+  /// In zh, this message translates to:
+  /// **'身分'**
+  String get aiFieldRole;
+
+  /// No description provided for @aiFieldSemester.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期'**
+  String get aiFieldSemester;
+
+  /// No description provided for @aiFieldPeriods.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次表'**
+  String get aiFieldPeriods;
+
+  /// No description provided for @aiFieldMeetings.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時間'**
+  String get aiFieldMeetings;
+
+  /// No description provided for @aiFieldItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get aiFieldItems;
+
+  /// No description provided for @aiFieldTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'標籤'**
+  String get aiFieldTags;
+
+  /// No description provided for @aiFieldVisible.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可見'**
+  String get aiFieldVisible;
+
+  /// No description provided for @aiFieldPinned.
+  ///
+  /// In zh, this message translates to:
+  /// **'置頂'**
+  String get aiFieldPinned;
+
+  /// No description provided for @aiFieldReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布成績'**
+  String get aiFieldReleased;
+
+  /// No description provided for @aiFieldDuration.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間長度'**
+  String get aiFieldDuration;
+
+  /// No description provided for @aiFieldEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'啟用'**
+  String get aiFieldEnabled;
+
+  /// No description provided for @aiFieldLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'語言'**
+  String get aiFieldLanguage;
+
+  /// No description provided for @aiFieldStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期'**
+  String get aiFieldStart;
+
+  /// No description provided for @aiFieldEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期'**
+  String get aiFieldEnd;
+
+  /// No description provided for @aiFieldOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序'**
+  String get aiFieldOrder;
+
+  /// No description provided for @aiFieldInvites.
+  ///
+  /// In zh, this message translates to:
+  /// **'待加入的名單'**
+  String get aiFieldInvites;
+
+  /// No description provided for @aiFieldJoinCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'加課碼'**
+  String get aiFieldJoinCode;
+
+  /// No description provided for @aiFieldJoinCodeOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'加課碼啟用'**
+  String get aiFieldJoinCodeOn;
+
+  /// No description provided for @aiFieldFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單凍結'**
+  String get aiFieldFrozen;
+
+  /// No description provided for @aiFieldItemNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'題號'**
+  String get aiFieldItemNo;
+
+  /// No description provided for @aiFieldReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'原因'**
+  String get aiFieldReason;
+
+  /// No description provided for @aiFieldNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註'**
+  String get aiFieldNote;
+
+  /// No description provided for @aiFieldWeights.
+  ///
+  /// In zh, this message translates to:
+  /// **'配分比重'**
+  String get aiFieldWeights;
+
+  /// No description provided for @aiFieldRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警規則'**
+  String get aiFieldRule;
+
+  /// No description provided for @aiFieldShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享'**
+  String get aiFieldShared;
+
+  /// No description provided for @aiFieldProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習進度'**
+  String get aiFieldProgress;
+
+  /// No description provided for @aiFieldSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校'**
+  String get aiFieldSchool;
+
+  /// No description provided for @aiFieldItemCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'題數'**
+  String get aiFieldItemCount;
+
+  /// No description provided for @aiFieldPush.
+  ///
+  /// In zh, this message translates to:
+  /// **'推播通知'**
+  String get aiFieldPush;
+
+  /// No description provided for @aiFieldNotifyPrefs.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知項目'**
+  String get aiFieldNotifyPrefs;
+
+  /// No description provided for @aiFieldTimetableVisible.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表公開範圍'**
+  String get aiFieldTimetableVisible;
+
+  /// No description provided for @aiFieldFriendRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受好友邀請'**
+  String get aiFieldFriendRequests;
+
+  /// No description provided for @aiFieldOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放'**
+  String get aiFieldOpen;
+
+  /// No description provided for @aiFieldReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放留言'**
+  String get aiFieldReplies;
+
+  /// No description provided for @aiFieldHour.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒時刻（時）'**
+  String get aiFieldHour;
+
+  /// No description provided for @aiFieldBanned.
+  ///
+  /// In zh, this message translates to:
+  /// **'停權'**
+  String get aiFieldBanned;
+
+  /// No description provided for @aiFieldArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存'**
+  String get aiFieldArchived;
+
+  /// No description provided for @aiFieldNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get aiFieldNotice;
+
+  /// No description provided for @aiFieldOnTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時時限（分鐘）'**
+  String get aiFieldOnTime;
+
+  /// No description provided for @aiFieldLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'遲到時限（分鐘）'**
+  String get aiFieldLate;
+
+  /// No description provided for @aiFieldWeekdays.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課日'**
+  String get aiFieldWeekdays;
+
+  /// No description provided for @aiFieldTimeOfDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名時間'**
+  String get aiFieldTimeOfDay;
+
+  /// No description provided for @aiFieldSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定'**
+  String get aiFieldSettings;
+
+  /// No description provided for @aiFieldAuditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'試聽生'**
+  String get aiFieldAuditing;
+
+  /// No description provided for @aiFieldRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許修改'**
+  String get aiFieldRevision;
+
+  /// No description provided for @aiFieldUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'期限'**
+  String get aiFieldUntil;
+
+  /// No description provided for @aiFieldOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'內容'**
+  String get aiFieldOther;
+
+  /// No description provided for @aiTargetTimetable.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表'**
+  String get aiTargetTimetable;
+
+  /// No description provided for @aiTargetProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人設定'**
+  String get aiTargetProfile;
+
+  /// No description provided for @aiTargetNotifications.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知設定'**
+  String get aiTargetNotifications;
+
+  /// No description provided for @aiTargetPeriods.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次表'**
+  String get aiTargetPeriods;
+
+  /// No description provided for @aiTargetFriend.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get aiTargetFriend;
+
+  /// No description provided for @aiTargetBlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖名單'**
+  String get aiTargetBlock;
+
+  /// No description provided for @aiTargetCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'行事曆訂閱'**
+  String get aiTargetCalendar;
+
+  /// No description provided for @aiTargetQuestionSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫'**
+  String get aiTargetQuestionSet;
+
+  /// No description provided for @aiTargetReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'複習'**
+  String get aiTargetReview;
+
+  /// No description provided for @aiTargetStudyPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'讀書計畫'**
+  String get aiTargetStudyPlan;
+
+  /// No description provided for @aiTargetSubmission.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交內容'**
+  String get aiTargetSubmission;
+
+  /// No description provided for @aiTargetMembership.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程成員身分'**
+  String get aiTargetMembership;
+
+  /// No description provided for @aiTargetAnnouncement.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get aiTargetAnnouncement;
+
+  /// No description provided for @aiTargetDiscussion.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論'**
+  String get aiTargetDiscussion;
+
+  /// No description provided for @aiTargetMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'私訊'**
+  String get aiTargetMessage;
+
+  /// No description provided for @aiTargetCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程設定'**
+  String get aiTargetCourse;
+
+  /// No description provided for @aiTargetFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get aiTargetFolder;
+
+  /// No description provided for @aiTargetActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目或測驗'**
+  String get aiTargetActivity;
+
+  /// No description provided for @aiTargetAssignment.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get aiTargetAssignment;
+
+  /// No description provided for @aiTargetGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組'**
+  String get aiTargetGroup;
+
+  /// No description provided for @aiTargetMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get aiTargetMember;
+
+  /// No description provided for @aiTargetStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'教學團隊'**
+  String get aiTargetStaff;
+
+  /// No description provided for @aiTargetRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單'**
+  String get aiTargetRoster;
+
+  /// No description provided for @aiTargetLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂活動'**
+  String get aiTargetLive;
+
+  /// No description provided for @aiTargetAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名'**
+  String get aiTargetAttendance;
+
+  /// No description provided for @aiTargetSchedule.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名排程'**
+  String get aiTargetSchedule;
+
+  /// No description provided for @aiTargetGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績'**
+  String get aiTargetGrade;
+
+  /// No description provided for @aiTargetGradeScheme.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績計算方式'**
+  String get aiTargetGradeScheme;
+
+  /// No description provided for @aiTargetAlert.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警'**
+  String get aiTargetAlert;
+
+  /// No description provided for @aiTargetAdmin.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理後台'**
+  String get aiTargetAdmin;
+
+  /// No description provided for @aiTargetOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get aiTargetOther;
+
+  /// No description provided for @aiFieldChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'{field}：已變更'**
+  String aiFieldChanged(String field);
+
+  /// No description provided for @aiFieldPeriodsValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 個節次'**
+  String aiFieldPeriodsValue(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

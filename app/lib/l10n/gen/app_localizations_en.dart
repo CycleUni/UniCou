@@ -4787,7 +4787,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ttPersonalDeleteConfirm(String title) {
-    return 'Remove \"$title\" from your timetable?';
+    return 'Delete \"$title\" from your timetable? You can restore it for 30 days under \"Deleted and edited classes\".';
   }
 
   @override
@@ -11945,4 +11945,480 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => 'No missed questions';
+
+  @override
+  String get err_aiChanges_errAlreadyUndone => 'This change was already undone';
+
+  @override
+  String get err_aiChanges_errCannotUndo => 'This change can\'t be undone';
+
+  @override
+  String get err_aiChanges_errChangedSince =>
+      'This was changed again afterwards, and undoing would overwrite that, so nothing was undone. If the later change was also made through an AI tool, undo the newer one first.';
+
+  @override
+  String get err_aiChanges_errUndoFailed => 'The change couldn\'t be undone. Nothing was altered.';
+
+  @override
+  String get aiNoticeTitle => 'Changed through an AI tool (MCP)';
+
+  @override
+  String aiNoticeMeta(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return '$_temp0 · last $time';
+  }
+
+  @override
+  String aiNoticeMetaBy(int count, String name, String time) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return '$_temp0 · last by $name, $time';
+  }
+
+  @override
+  String get aiNoticeShow => 'View changes';
+
+  @override
+  String get aiNoticeClose => 'Close notice';
+
+  @override
+  String get aiActionCreate => 'Added';
+
+  @override
+  String get aiActionEdit => 'Edited';
+
+  @override
+  String get aiActionDelete => 'Deleted';
+
+  @override
+  String get aiUndo => 'Undo';
+
+  @override
+  String get aiUndone => 'Undone';
+
+  @override
+  String get aiCannotUndo => 'Can\'t be undone';
+
+  @override
+  String get aiUndoTitle => 'Undo this change?';
+
+  @override
+  String aiUndoCreate(String title) {
+    return '\"$title\" was added through an AI tool. Undoing removes it.';
+  }
+
+  @override
+  String aiUndoEdit(String title) {
+    return '\"$title\" goes back to what it was before:';
+  }
+
+  @override
+  String aiUndoDelete(String title) {
+    return '\"$title\" comes back as it was before it was deleted:';
+  }
+
+  @override
+  String get aiDismissTitle => 'Close this notice?';
+
+  @override
+  String aiDismissMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The $count changes stay as they are',
+      one: 'The change stays as it is',
+    );
+    return '$_temp0; nothing is undone. This notice won\'t show again on any of your devices until an AI tool makes new changes.';
+  }
+
+  @override
+  String aiMark(String time) {
+    return 'Changed through an AI tool (MCP) · $time';
+  }
+
+  @override
+  String get aiValueEmpty => '(empty)';
+
+  @override
+  String aiValueMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String get aiValueYes => 'Yes';
+
+  @override
+  String get aiValueNo => 'No';
+
+  @override
+  String aiFieldChange(String field, String before, String after) {
+    return '$field: $before → $after';
+  }
+
+  @override
+  String aiFieldOnly(String field, String value) {
+    return '$field: $value';
+  }
+
+  @override
+  String get ttHistoryTitle => 'Deleted and edited classes';
+
+  @override
+  String get ttHistoryHint =>
+      'Classes you added yourself are kept for 30 days after being deleted or edited, and can be restored until then.';
+
+  @override
+  String get ttHistoryEmpty => 'No classes were deleted or edited in the last 30 days';
+
+  @override
+  String ttHistoryDeletedAt(String time) {
+    return 'Deleted $time';
+  }
+
+  @override
+  String ttHistoryEditedAt(String time) {
+    return 'As it was before the edit of $time';
+  }
+
+  @override
+  String ttHistoryUntil(String date) {
+    return 'Can be restored until $date';
+  }
+
+  @override
+  String get ttHistoryRestore => 'Restore';
+
+  @override
+  String ttHistoryRestoreDeleted(String title, String when) {
+    return '\"$title\" ($when) goes back on your timetable.';
+  }
+
+  @override
+  String ttHistoryRestoreEdited(String title, String when) {
+    return 'This class goes back to \"$title\" ($when). Its present version is kept in this list.';
+  }
+
+  @override
+  String ttHistoryRestored(String title) {
+    return '\"$title\" was restored';
+  }
+
+  @override
+  String get ttHistoryGone => 'That version can no longer be restored. The list was refreshed.';
+
+  @override
+  String get ttPersonalGone => 'That class is no longer on your timetable, which was refreshed.';
+
+  @override
+  String get aiFieldTitle => 'Name';
+
+  @override
+  String get aiFieldBody => 'Text';
+
+  @override
+  String get aiFieldDescription => 'Description';
+
+  @override
+  String get aiFieldWeekday => 'Day';
+
+  @override
+  String get aiFieldPeriodFrom => 'First period';
+
+  @override
+  String get aiFieldPeriodTo => 'Last period';
+
+  @override
+  String get aiFieldLocation => 'Room';
+
+  @override
+  String get aiFieldTeacher => 'Teacher';
+
+  @override
+  String get aiFieldKind => 'Type';
+
+  @override
+  String get aiFieldStatus => 'Status';
+
+  @override
+  String get aiFieldDue => 'Due';
+
+  @override
+  String get aiFieldOpens => 'Opens';
+
+  @override
+  String get aiFieldCloses => 'Closes';
+
+  @override
+  String get aiFieldExamAt => 'Exam time';
+
+  @override
+  String get aiFieldScore => 'Score';
+
+  @override
+  String get aiFieldMaxScore => 'Full marks';
+
+  @override
+  String get aiFieldWeight => 'Weight';
+
+  @override
+  String get aiFieldComment => 'Comment';
+
+  @override
+  String get aiFieldLeaveType => 'Leave type';
+
+  @override
+  String get aiFieldFolder => 'Chapter';
+
+  @override
+  String get aiFieldGroup => 'Group';
+
+  @override
+  String get aiFieldMembers => 'Members';
+
+  @override
+  String get aiFieldStudentNo => 'Student number';
+
+  @override
+  String get aiFieldRole => 'Role';
+
+  @override
+  String get aiFieldSemester => 'Term';
+
+  @override
+  String get aiFieldPeriods => 'Class periods';
+
+  @override
+  String get aiFieldMeetings => 'Meeting times';
+
+  @override
+  String get aiFieldItems => 'Questions';
+
+  @override
+  String get aiFieldTags => 'Tags';
+
+  @override
+  String get aiFieldVisible => 'Visible to students';
+
+  @override
+  String get aiFieldPinned => 'Pinned';
+
+  @override
+  String get aiFieldReleased => 'Grades released';
+
+  @override
+  String get aiFieldDuration => 'Duration';
+
+  @override
+  String get aiFieldEnabled => 'Enabled';
+
+  @override
+  String get aiFieldLanguage => 'Language';
+
+  @override
+  String get aiFieldStart => 'Start date';
+
+  @override
+  String get aiFieldEnd => 'End date';
+
+  @override
+  String get aiFieldOrder => 'Order';
+
+  @override
+  String get aiFieldInvites => 'People still to join';
+
+  @override
+  String get aiFieldJoinCode => 'Join code';
+
+  @override
+  String get aiFieldJoinCodeOn => 'Join code on';
+
+  @override
+  String get aiFieldFrozen => 'List frozen';
+
+  @override
+  String get aiFieldItemNo => 'Question no.';
+
+  @override
+  String get aiFieldReason => 'Reason';
+
+  @override
+  String get aiFieldNote => 'Note';
+
+  @override
+  String get aiFieldWeights => 'Weights';
+
+  @override
+  String get aiFieldRule => 'Alert rule';
+
+  @override
+  String get aiFieldShared => 'Shared';
+
+  @override
+  String get aiFieldProgress => 'Practice progress';
+
+  @override
+  String get aiFieldSchool => 'School';
+
+  @override
+  String get aiFieldItemCount => 'Questions';
+
+  @override
+  String get aiFieldPush => 'Push notifications';
+
+  @override
+  String get aiFieldNotifyPrefs => 'What to notify about';
+
+  @override
+  String get aiFieldTimetableVisible => 'Who sees the timetable';
+
+  @override
+  String get aiFieldFriendRequests => 'Friend requests';
+
+  @override
+  String get aiFieldOpen => 'Open';
+
+  @override
+  String get aiFieldReplies => 'Comments open';
+
+  @override
+  String get aiFieldHour => 'Reminder hour';
+
+  @override
+  String get aiFieldBanned => 'Banned';
+
+  @override
+  String get aiFieldArchived => 'Archived';
+
+  @override
+  String get aiFieldNotice => 'Notice';
+
+  @override
+  String get aiFieldOnTime => 'On time (minutes)';
+
+  @override
+  String get aiFieldLate => 'Late (minutes)';
+
+  @override
+  String get aiFieldWeekdays => 'Days';
+
+  @override
+  String get aiFieldTimeOfDay => 'Time of day';
+
+  @override
+  String get aiFieldSettings => 'Settings';
+
+  @override
+  String get aiFieldAuditing => 'Auditing';
+
+  @override
+  String get aiFieldRevision => 'Revision allowed';
+
+  @override
+  String get aiFieldUntil => 'Until';
+
+  @override
+  String get aiFieldOther => 'Content';
+
+  @override
+  String get aiTargetTimetable => 'Timetable';
+
+  @override
+  String get aiTargetProfile => 'Settings';
+
+  @override
+  String get aiTargetNotifications => 'Notifications';
+
+  @override
+  String get aiTargetPeriods => 'Class periods';
+
+  @override
+  String get aiTargetFriend => 'Friend';
+
+  @override
+  String get aiTargetBlock => 'Blocked person';
+
+  @override
+  String get aiTargetCalendar => 'Calendar subscription';
+
+  @override
+  String get aiTargetQuestionSet => 'Question set';
+
+  @override
+  String get aiTargetReview => 'Review';
+
+  @override
+  String get aiTargetStudyPlan => 'Study plan';
+
+  @override
+  String get aiTargetSubmission => 'Submission';
+
+  @override
+  String get aiTargetMembership => 'Course membership';
+
+  @override
+  String get aiTargetAnnouncement => 'Announcement';
+
+  @override
+  String get aiTargetDiscussion => 'Discussion';
+
+  @override
+  String get aiTargetMessage => 'Message';
+
+  @override
+  String get aiTargetCourse => 'Course settings';
+
+  @override
+  String get aiTargetFolder => 'Chapter';
+
+  @override
+  String get aiTargetActivity => 'Question or exam';
+
+  @override
+  String get aiTargetAssignment => 'Assignment';
+
+  @override
+  String get aiTargetGroup => 'Group';
+
+  @override
+  String get aiTargetMember => 'Student';
+
+  @override
+  String get aiTargetStaff => 'Teaching staff';
+
+  @override
+  String get aiTargetRoster => 'Roster';
+
+  @override
+  String get aiTargetLive => 'In class';
+
+  @override
+  String get aiTargetAttendance => 'Attendance';
+
+  @override
+  String get aiTargetSchedule => 'Attendance schedule';
+
+  @override
+  String get aiTargetGrade => 'Grade';
+
+  @override
+  String get aiTargetGradeScheme => 'Grade scheme';
+
+  @override
+  String get aiTargetAlert => 'Alert';
+
+  @override
+  String get aiTargetAdmin => 'Admin console';
+
+  @override
+  String get aiTargetOther => 'Other';
+
+  @override
+  String aiFieldChanged(String field) {
+    return '$field: changed';
+  }
+
+  @override
+  String aiFieldPeriodsValue(int n) {
+    return 'Period no. $n';
+  }
 }

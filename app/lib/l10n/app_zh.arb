@@ -2811,7 +2811,7 @@
   "ttPersonalLocation": "教室（選填）",
   "ttPersonalTeacher": "授課教師（選填）",
   "ttPersonalDelete": "刪除",
-  "ttPersonalDeleteConfirm": "從課表移除「{title}」？",
+  "ttPersonalDeleteConfirm": "從課表刪除「{title}」？30 天內可以從「已刪除與改過的課」還原。",
   "@ttPersonalDeleteConfirm": {
     "placeholders": {
       "title": {
@@ -7694,5 +7694,298 @@
     }
   },
   "qsetOpenBank": "前往課程題庫",
-  "qsetNoneMissed": "沒有答錯的題目"
+  "qsetNoneMissed": "沒有答錯的題目",
+  "err_aiChanges_errAlreadyUndone": "這項修改已經還原過了",
+  "err_aiChanges_errCannotUndo": "這項修改無法還原",
+  "err_aiChanges_errChangedSince": "這個項目之後又被修改過，還原會蓋掉後來的內容，因此未還原。若後來的修改也是透過 AI 工具，請先還原較新的那一項。",
+  "err_aiChanges_errUndoFailed": "無法還原這項修改，內容維持不變",
+  "aiNoticeTitle": "透過 AI 工具（MCP）修改",
+  "aiNoticeMeta": "{count} 項 · 最後修改 {time}",
+  "@aiNoticeMeta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeMetaBy": "{count} 項 · {name}最後修改於 {time}",
+  "@aiNoticeMetaBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeShow": "查看修改",
+  "aiNoticeClose": "關閉提示",
+  "aiActionCreate": "已新增",
+  "aiActionEdit": "已編輯",
+  "aiActionDelete": "已刪除",
+  "aiUndo": "還原",
+  "aiUndone": "已還原",
+  "aiCannotUndo": "無法還原",
+  "aiUndoTitle": "還原這項修改？",
+  "aiUndoCreate": "「{title}」是透過 AI 工具新增的，還原後會移除。",
+  "@aiUndoCreate": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoEdit": "「{title}」會改回修改前的內容：",
+  "@aiUndoEdit": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoDelete": "「{title}」會恢復為刪除前的內容：",
+  "@aiUndoDelete": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDismissTitle": "關閉提示？",
+  "aiDismissMessage": "{count} 項修改會維持現狀，不會還原。關閉後，這則提示在你的任何裝置上都不再顯示，直到 AI 工具有新的修改。",
+  "@aiDismissMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiMark": "透過 AI 工具（MCP）修改 · {time}",
+  "@aiMark": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiValueEmpty": "（空白）",
+  "aiValueMany": "{count} 項",
+  "@aiValueMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiValueYes": "是",
+  "aiValueNo": "否",
+  "aiFieldChange": "{field}：{before} → {after}",
+  "@aiFieldChange": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldOnly": "{field}：{value}",
+  "@aiFieldOnly": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryTitle": "已刪除與改過的課",
+  "ttHistoryHint": "自行新增的課在刪除或修改後保留 30 天，期間內可以還原。",
+  "ttHistoryEmpty": "最近 30 天沒有刪除或修改過的課",
+  "ttHistoryDeletedAt": "{time} 刪除",
+  "@ttHistoryDeletedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryEditedAt": "{time} 修改前的內容",
+  "@ttHistoryEditedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryUntil": "可還原至 {date}",
+  "@ttHistoryUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestore": "還原",
+  "ttHistoryRestoreDeleted": "「{title}」（{when}）會加回課表。",
+  "@ttHistoryRestoreDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestoreEdited": "這堂課會改回「{title}」（{when}）。目前的內容會保留在這份清單中。",
+  "@ttHistoryRestoreEdited": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestored": "已還原「{title}」",
+  "@ttHistoryRestored": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryGone": "這個版本已無法還原，清單已更新",
+  "ttPersonalGone": "這堂課已不在課表上，課表已更新",
+  "aiFieldTitle": "名稱",
+  "aiFieldBody": "內文",
+  "aiFieldDescription": "說明",
+  "aiFieldWeekday": "星期",
+  "aiFieldPeriodFrom": "開始節次",
+  "aiFieldPeriodTo": "結束節次",
+  "aiFieldLocation": "教室",
+  "aiFieldTeacher": "授課教師",
+  "aiFieldKind": "類型",
+  "aiFieldStatus": "狀態",
+  "aiFieldDue": "截止時間",
+  "aiFieldOpens": "開放時間",
+  "aiFieldCloses": "結束時間",
+  "aiFieldExamAt": "考試時間",
+  "aiFieldScore": "分數",
+  "aiFieldMaxScore": "滿分",
+  "aiFieldWeight": "比重",
+  "aiFieldComment": "評語",
+  "aiFieldLeaveType": "假別",
+  "aiFieldFolder": "章節",
+  "aiFieldGroup": "組別",
+  "aiFieldMembers": "成員",
+  "aiFieldStudentNo": "學號",
+  "aiFieldRole": "身分",
+  "aiFieldSemester": "學期",
+  "aiFieldPeriods": "節次表",
+  "aiFieldMeetings": "上課時間",
+  "aiFieldItems": "題目",
+  "aiFieldTags": "標籤",
+  "aiFieldVisible": "學生可見",
+  "aiFieldPinned": "置頂",
+  "aiFieldReleased": "公布成績",
+  "aiFieldDuration": "時間長度",
+  "aiFieldEnabled": "啟用",
+  "aiFieldLanguage": "語言",
+  "aiFieldStart": "開始日期",
+  "aiFieldEnd": "結束日期",
+  "aiFieldOrder": "排序",
+  "aiFieldInvites": "待加入的名單",
+  "aiFieldJoinCode": "加課碼",
+  "aiFieldJoinCodeOn": "加課碼啟用",
+  "aiFieldFrozen": "名單凍結",
+  "aiFieldItemNo": "題號",
+  "aiFieldReason": "原因",
+  "aiFieldNote": "備註",
+  "aiFieldWeights": "配分比重",
+  "aiFieldRule": "預警規則",
+  "aiFieldShared": "分享",
+  "aiFieldProgress": "練習進度",
+  "aiFieldSchool": "學校",
+  "aiFieldItemCount": "題數",
+  "aiFieldPush": "推播通知",
+  "aiFieldNotifyPrefs": "通知項目",
+  "aiFieldTimetableVisible": "課表公開範圍",
+  "aiFieldFriendRequests": "接受好友邀請",
+  "aiFieldOpen": "開放",
+  "aiFieldReplies": "開放留言",
+  "aiFieldHour": "提醒時刻（時）",
+  "aiFieldBanned": "停權",
+  "aiFieldArchived": "封存",
+  "aiFieldNotice": "公告",
+  "aiFieldOnTime": "準時時限（分鐘）",
+  "aiFieldLate": "遲到時限（分鐘）",
+  "aiFieldWeekdays": "上課日",
+  "aiFieldTimeOfDay": "點名時間",
+  "aiFieldSettings": "設定",
+  "aiFieldAuditing": "試聽生",
+  "aiFieldRevision": "允許修改",
+  "aiFieldUntil": "期限",
+  "aiFieldOther": "內容",
+  "aiTargetTimetable": "課表",
+  "aiTargetProfile": "個人設定",
+  "aiTargetNotifications": "通知設定",
+  "aiTargetPeriods": "節次表",
+  "aiTargetFriend": "好友",
+  "aiTargetBlock": "封鎖名單",
+  "aiTargetCalendar": "行事曆訂閱",
+  "aiTargetQuestionSet": "題庫",
+  "aiTargetReview": "複習",
+  "aiTargetStudyPlan": "讀書計畫",
+  "aiTargetSubmission": "繳交內容",
+  "aiTargetMembership": "課程成員身分",
+  "aiTargetAnnouncement": "公告",
+  "aiTargetDiscussion": "討論",
+  "aiTargetMessage": "私訊",
+  "aiTargetCourse": "課程設定",
+  "aiTargetFolder": "章節",
+  "aiTargetActivity": "題目或測驗",
+  "aiTargetAssignment": "作業",
+  "aiTargetGroup": "分組",
+  "aiTargetMember": "學生",
+  "aiTargetStaff": "教學團隊",
+  "aiTargetRoster": "名單",
+  "aiTargetLive": "課堂活動",
+  "aiTargetAttendance": "點名",
+  "aiTargetSchedule": "點名排程",
+  "aiTargetGrade": "成績",
+  "aiTargetGradeScheme": "成績計算方式",
+  "aiTargetAlert": "預警",
+  "aiTargetAdmin": "管理後台",
+  "aiTargetOther": "其他",
+  "aiFieldChanged": "{field}：已變更",
+  "@aiFieldChanged": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldPeriodsValue": "第 {n} 個節次",
+  "@aiFieldPeriodsValue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

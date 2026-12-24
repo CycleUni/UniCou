@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../ai_changes/ai_mark.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 
 /// One attendance sheet in a list: the course's history, or the scheduled sheets still to come.
 class AttendanceSheetRow extends StatelessWidget {
-  const AttendanceSheetRow({super.key, required this.sheet, required this.onTap, this.selected = false});
+  const AttendanceSheetRow({super.key, required this.courseId, required this.sheet, required this.onTap, this.selected = false});
+  final String courseId;
   final AttendanceSheet sheet;
   final VoidCallback onTap;
   final bool selected;
@@ -23,7 +25,12 @@ class AttendanceSheetRow extends StatelessWidget {
         key: ValueKey('sheet-${s.id}'),
         selected: selected,
         leading: Icon(s.mode == 'gps' ? AppIcons.mapPin : (s.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
-        title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
+        title: AiMarked(
+          courseId: courseId,
+          target: 'attendance',
+          id: s.id,
+          child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
+        ),
         subtitle: Text(
           [
             if (s.status == 'scheduled' && s.scheduledOpenAt != null)
