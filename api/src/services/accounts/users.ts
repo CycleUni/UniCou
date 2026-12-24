@@ -1,5 +1,5 @@
 /** User lookups shared by auth middleware and account services. */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
 import { createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
@@ -261,6 +261,17 @@ export async function findUserByEmail(env: Env, email: string): Promise<UserRow 
   return findUserWhere(createDb(env.UNICOU_DB), eq(users.email, normaliseEmail(email)));
 }
 
+/** The account with this id and the one with this address (the same one, or two, or none), in one statement. */
+export async function findUserByIdOrEmail(env: Env, id: string, email: string): Promise<{ byId: UserRow | null; byEmail: UserRow | null }> {
+  const address = normaliseEmail(email);
+  const rows = await createDb(env.UNICOU_DB)
+    .select(userRowCols)
+    .from(users)
+    .where(and(or(eq(users.id, id), eq(users.email, address)), isNull(users.deletedAt)));
+  const found = rows.map(toUserRow);
+  return { byId: found.find((u) => u.id === id) ?? null, byEmail: found.find((u) => u.email === address) ?? null };
+}
+
 /** Who dials a course's live channel: the account and their place in the course, in one statement (every dial and redial). */
 export async function loadCourseDialer(env: Env, courseId: string, userId: string) {
   const db = createDb(env.UNICOU_DB);
@@ -364,17 +375,33 @@ export async function loadMe(env: Env, u: UserRow) {
   return (await runRead(db, profileRead(db, u.id)))(u);
 }
 
+/** findUserById, to be sent with other reads. */
+export function userRead(db: Database, userId: string): Read<UserRow | null> {
+  return read([userWhere(db, eq(users.id, userId))], ([[row]]) => (row ? toUserRow(row) : null));
+}
+
+/** The account row, and what makes its public profile once the row has been judged: for a sign-in that answers with both. */
+export function accountRead(db: Database, userId: string) {
+  return readTogether({ user: userRead(db, userId), profile: profileRead(db, userId) });
+}
+
+export type Me = Awaited<ReturnType<typeof loadMe>>;
+
 /** The whole of GET /me in one read; null if the account is gone. */
-export function meRead(db: Database, userId: string) {
-  const user = read([userWhere(db, eq(users.id, userId))], ([[row]]) => (row ? toUserRow(row) : null));
-  const both = readTogether({ user, profile: profileRead(db, userId) });
+export function meRead(db: Database, userId: string): Read<Me | null> {
+  const both = accountRead(db, userId);
   return {
     statements: both.statements,
-    of: (rows: readonly unknown[]) => {
+    of: (rows) => {
       const found = both.of(rows);
       return found.user === null ? null : found.profile(found.user);
     },
   };
+}
+
+export function readMe(env: Env, userId: string): Promise<Me | null> {
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, meRead(db, userId));
 }
 
 /** The closed tips of an account (users.dismissed_hints_json); a damaged value reads as none. */

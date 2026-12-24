@@ -5,21 +5,22 @@
  */
 import { and, asc, count, eq, gt, isNull, lt, ne } from 'drizzle-orm';
 import { activities, assignments, courseMembers, courses, createDb, examWindows, type Database } from '../../db';
-import { read, runRead } from '../../db/read';
+import { read, readTogether } from '../../db/read';
 import { studyExams } from '../../db/review';
 import type { Env } from '../../env';
+import { versionsRead } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { localized, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { localeOf } from '../accounts/users';
 import { withStudentTitles } from '../activities/titles';
 import { buildCalendar } from '../calendar/ics';
-import { listMyCourses } from '../courses/courses';
-import { listPersonalEntries } from '../timetable/personal';
+import { listMyCourses, userCoursesNs } from '../courses/courses';
+import { SCHOOL_PERIODS_NS } from '../periods/periods';
+import { personalEntriesRead } from '../timetable/personal';
 import { daysLeft, planSessions, sameDay, type PlanEvent } from './plan';
-import { readReminder } from './reminders';
+import { reminderJson, reminderRead } from './reminders';
 
 type StudyEvent = PlanEvent & { course_title: string | null };
 
@@ -89,8 +90,8 @@ async function eventsOf(db: Database, { own, due, makeups }: Upcoming, locale: U
 }
 
 /** The weekly classes a session must not fall on: the student's courses that are not over, and the classes they added by hand. */
-async function timetable(env: Env, userId: string, at: number) {
-  const [mine, personal] = await Promise.all([listMyCourses(env, userId), listPersonalEntries(env, userId)]);
+async function timetable(env: Env, userId: string, personal: PlanRows['personal'], at: number) {
+  const mine = await listMyCourses(env, userId);
   return [...mine.filter((c) => c.ends_at === null || at < c.ends_at).flatMap((c) => c.meetings), ...personal.entries];
 }
 
@@ -100,16 +101,22 @@ async function timetable(env: Env, userId: string, at: number) {
  */
 const startOfToday = (at: number) => Math.floor((at + 8 * 3_600_000) / 86_400_000) * 86_400_000 - 8 * 3_600_000;
 
-async function build(env: Env, userId: string) {
+/** All that a plan is made of but the course list, whose versions it brings (as Home's); rides the sign-in check. */
+export function planRead(db: Database, userId: string) {
+  return readTogether({
+    versions: versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]),
+    upcoming: upcomingRead(db, userId, now()),
+    personal: personalEntriesRead(db, userId),
+    reminder: reminderRead(db, userId),
+  });
+}
+type PlanRows = ReturnType<ReturnType<typeof planRead>['of']>;
+
+async function build(env: Env, userId: string, locale: UiLocale, { upcoming, personal, reminder }: PlanRows) {
   const at = now();
-  const db = createDb(env.UNICOU_DB);
-  const locale = await localeOf(env, userId);
-  const [events, busy, reminder] = await Promise.all([
-    runRead(db, upcomingRead(db, userId, at)).then((found) => eventsOf(db, found, locale)),
-    timetable(env, userId, at),
-    readReminder(env, userId),
-  ]);
-  return { at, events, reminder, locale, sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };
+  const events = await eventsOf(createDb(env.UNICOU_DB), upcoming, locale);
+  const busy = await timetable(env, userId, personal, at);
+  return { at, events, reminder: reminderJson(reminder), sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };
 }
 
 /**
@@ -128,8 +135,8 @@ export function nearestExamRead(db: Database, userId: string) {
   };
 }
 
-export async function studyPlan(env: Env, userId: string) {
-  const { at, events, sessions, reminder } = await build(env, userId);
+export async function studyPlan(env: Env, userId: string, locale: UiLocale, rows: PlanRows) {
+  const { at, events, sessions, reminder } = await build(env, userId, locale, rows);
   return {
     // The study reminder rides along: the study page asks for the plan and the queue, nothing else.
     reminder,
@@ -139,16 +146,23 @@ export async function studyPlan(env: Env, userId: string) {
 }
 
 /** The exam a session is planned for today, for the reminder; assignments have their own place on Home. */
-export async function examToday(env: Env, userId: string): Promise<{ title: string; days_left: number } | null> {
-  const { at, events, sessions } = await build(env, userId);
+export async function examToday(
+  env: Env,
+  userId: string,
+  locale: UiLocale,
+  rows: PlanRows,
+): Promise<{ title: string; days_left: number } | null> {
+  // No exam date, no plan to make: assignments alone never answer here.
+  if (rows.upcoming.own.length === 0 && rows.upcoming.makeups.length === 0) return null;
+  const { at, events, sessions } = await build(env, userId, locale, rows);
   const today = sessions.find((s) => sameDay(s.start_at, at));
   const exam = events.find((e) => e.id === today?.event_id && e.kind !== 'assignment');
   return exam === undefined ? null : { title: exam.title, days_left: daysLeft(exam.at, at) };
 }
 
 /** The sessions still ahead and the dates themselves, as a calendar file to import. */
-export async function studyPlanCalendar(env: Env, userId: string): Promise<string> {
-  const { at, events, sessions, locale } = await build(env, userId);
+export async function studyPlanCalendar(env: Env, userId: string, locale: UiLocale, rows: PlanRows): Promise<string> {
+  const { at, events, sessions } = await build(env, userId, locale, rows);
   const t = now();
   const plan = { events, sessions: sessions.filter((s) => s.end_at > at) };
   return buildCalendar({

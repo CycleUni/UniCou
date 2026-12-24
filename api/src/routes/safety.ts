@@ -7,13 +7,13 @@
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { blockBody, courseReportParams, reportBody } from '../schemas/safety';
-import { blockUser, createReport, listBlocks, listCourseReports, resolveReport, unblockUser } from '../services/safety/safety';
+import { blocksRead, blockUser, createReport, listCourseReports, resolveReport, unblockUser } from '../services/safety/safety';
 import { requestMeta } from './helpers';
 
 const noStore: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -21,9 +21,11 @@ const noStore: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.header('Cache-Control', 'private, no-store');
 };
 
+const signedInBlocks = signedInWith(blocksRead);
+
 export const blockRoutes = new Hono<AppEnv>()
   .use('*', noStore)
-  .get('/', requireAuth(), async (c) => c.json(await listBlocks(c.env, getAuth(c).userId)))
+  .get('/', signedInBlocks.guard, (c) => c.json(signedInBlocks.of(c)))
   .post('/', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', blockBody), async (c) => {
     await blockUser(c.env, getAuth(c).userId, c.req.valid('json').user_id);
     return c.body(null, 204);

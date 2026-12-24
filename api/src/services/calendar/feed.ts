@@ -10,15 +10,16 @@
  * accounts get 404.
  */
 import { and, asc, eq, gte, inArray, isNull, lt, ne } from 'drizzle-orm';
-import { assignments, calendarFeeds, createDb, users } from '../../db';
+import { assignments, calendarFeeds, createDb, users, type Database } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { DAY, MINUTE, now } from '../../lib/time';
 import { termIndex, termStart } from '../admin/statsTime';
-import { listMyCourses, type MyCourse } from '../courses/courses';
+import type { MyCourse } from '../courses/courses';
 import { DEFAULT_REGION, isRegion, onTimetable, sameDayIn } from '../courses/terms';
-import { listPersonalEntries } from '../timetable/personal';
+import { weekOfUser } from '../timetable/personal';
 import { buildCalendar, ICS_TZID, type CalendarEvent } from './ics';
 
 /** base64url of 32 bytes. */
@@ -55,13 +56,15 @@ function toJson(row: FeedRow | undefined, origin: string, token: string | null =
   };
 }
 
-async function readFeed(env: Env, userId: string): Promise<FeedRow | undefined> {
-  const [row] = await createDb(env.UNICOU_DB).select().from(calendarFeeds).where(eq(calendarFeeds.userId, userId)).limit(1);
-  return row;
-}
-
-export async function getFeed(env: Env, userId: string, origin: string): Promise<FeedJson> {
-  return toJson(await readFeed(env, userId), origin);
+/** GET /me/calendar-feed: makes the answer from the origin the link is built on. */
+export function feedRead(db: Database, userId: string): Read<(origin: string) => FeedJson> {
+  const feed = db.select().from(calendarFeeds).where(eq(calendarFeeds.userId, userId)).limit(1);
+  return read(
+    [feed],
+    ([[row]]) =>
+      (origin) =>
+        toJson(row, origin),
+  );
 }
 
 /** POST: turns the feed on with a fresh token; when it is already on, the old link stops working (reset). */
@@ -74,16 +77,23 @@ export async function createOrResetFeed(
   const t = now();
   const token = randomToken(32);
   const tokenHash = await sha256Hex(token);
-  const prev = await readFeed(env, userId);
-  const include = input.include_assignments ?? prev?.includeAssignments ?? false;
-  await createDb(env.UNICOU_DB)
+  const include = input.include_assignments;
+  const [row] = await createDb(env.UNICOU_DB)
     .insert(calendarFeeds)
-    .values({ userId, tokenHash, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null })
+    .values({ userId, tokenHash, includeAssignments: include ?? false, createdAt: t, updatedAt: t, lastFetchedAt: null })
     .onConflictDoUpdate({
       target: calendarFeeds.userId,
-      set: { tokenHash, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null },
-    });
-  return toJson({ userId, tokenHash, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null }, origin, token);
+      // Not said: a feed that is on keeps its choice.
+      set: {
+        tokenHash,
+        ...(include === undefined ? {} : { includeAssignments: include }),
+        createdAt: t,
+        updatedAt: t,
+        lastFetchedAt: null,
+      },
+    })
+    .returning();
+  return toJson(row, origin, token);
 }
 
 /** PATCH: options of a feed that is on; the link stays. */
@@ -164,7 +174,7 @@ export async function renderFeed(env: Env, token: string): Promise<{ body: strin
   const t = now();
   const labels = LABELS[row.locale === 'en' ? 'en' : 'zh-TW'];
   const term = currentTerm(t);
-  const [courses, personal] = await Promise.all([listMyCourses(env, row.userId), listPersonalEntries(env, row.userId)]);
+  const { courses, personal } = await weekOfUser(env, row.userId);
   const events: CalendarEvent[] = [];
   // A course of a term that has not begun joins the feed once it does (SDD §22.62).
   for (const c of courses.filter((x) => onTimetable(x, t))) {

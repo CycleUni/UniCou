@@ -23,6 +23,7 @@ import { uuidv7 } from '../../lib/ids';
 import { BUILTIN_PERIODS } from '../../lib/policy';
 import { outer } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { uniauthEnabled } from '../accounts/uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { canTellStaffByDomain, schoolDomains, staffAffiliations, type TeacherRules } from './staffRules';
@@ -64,7 +65,9 @@ export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {
 
 /** Admin list with member counts; `onlyId` limits it to one school (school admins). */
 export async function listAdminSchools(env: Env, onlyId?: string): Promise<AdminSchoolJson[]> {
-  const rows = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const only = onlyId === undefined ? undefined : eq(schools.id, onlyId);
+  const list = db
     .select({
       id: schools.id,
       name: schools.name,
@@ -75,32 +78,27 @@ export async function listAdminSchools(env: Env, onlyId?: string): Promise<Admin
       member_count: sql<number>`(SELECT COUNT(*) FROM ${users} WHERE ${users.schoolId} = ${outer(schools.id)} AND ${users.deletedAt} IS NULL)`,
     })
     .from(schools)
-    .where(onlyId === undefined ? undefined : eq(schools.id, onlyId))
+    .where(only)
     .orderBy(...byName);
+  const [rows, full] = uniauthEnabled(env) ? await runBatch(db, [list, db.select().from(schools).where(only)]) : [await list, []];
   const shared = new Map<string, Pick<AdminSchoolJson, 'registry' | 'teacher_rules'>>();
-  if (uniauthEnabled(env)) {
-    const full = await createDb(env.UNICOU_DB)
-      .select()
-      .from(schools)
-      .where(onlyId === undefined ? undefined : eq(schools.id, onlyId));
-    for (const s of full) {
-      shared.set(s.id, {
-        registry:
-          s.uniauthId === null
-            ? null
-            : {
-                id: s.uniauthId,
-                email_domains: schoolDomains(s),
-                student_email_domain: s.uniauthStudentDomain ?? '',
-                active: s.uniauthActive === true,
-              },
-        teacher_rules: {
-          auto_approve_staff_domain: s.autoApproveStaffDomain,
-          staff_affiliations: staffAffiliations(s),
-          can_auto_approve_by_domain: canTellStaffByDomain(s),
-        },
-      });
-    }
+  for (const s of full) {
+    shared.set(s.id, {
+      registry:
+        s.uniauthId === null
+          ? null
+          : {
+              id: s.uniauthId,
+              email_domains: schoolDomains(s),
+              student_email_domain: s.uniauthStudentDomain ?? '',
+              active: s.uniauthActive === true,
+            },
+      teacher_rules: {
+        auto_approve_staff_domain: s.autoApproveStaffDomain,
+        staff_affiliations: staffAffiliations(s),
+        can_auto_approve_by_domain: canTellStaffByDomain(s),
+      },
+    });
   }
   return rows.map((r) => ({ ...r, has_periods: r.has_periods === 1, ...shared.get(r.id) }));
 }
@@ -116,7 +114,7 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
   const id = uuidv7();
   const t = now();
   try {
-    await runBatch(db, [
+    await writeTogether(db, [
       db.insert(schools).values({ id, name, createdAt: t, updatedAt: t, updatedBy: actorId }),
       auditInsert(db, { actorId, action: 'school.create', targetType: 'school', targetId: id, details: { name }, ...meta }),
     ]);
@@ -141,12 +139,12 @@ export async function updateSchool(
     ...(input.term_region !== undefined ? { termRegion: input.term_region } : {}),
   };
   try {
-    const [res] = await runBatch(db, [
+    const res = await writeTogether(db, [
+      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
       db
         .update(schools)
         .set({ ...set, updatedAt: now(), updatedBy: actorId })
         .where(eq(schools.id, id)),
-      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
     ]);
     if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
   } catch (e) {

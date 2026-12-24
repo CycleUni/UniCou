@@ -15,8 +15,8 @@ import { deleteAccount } from '../services/accounts/deletion';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
-import { submitTeacherApplication, teacherApplicationState, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
-import { findUserById, loadMe, meRead, type UserRow } from '../services/accounts/users';
+import { submitTeacherApplication, teacherApplicationRead, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
+import { accountRead, meRead, readMe, userRead } from '../services/accounts/users';
 import { timetablePageRead } from '../services/friends/friends';
 import { homeRead, homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
@@ -31,10 +31,12 @@ const withExam = <T extends object>(c: Context<AppEnv>, me: T) => {
   const exam = getAuth(c).exam;
   return exam === null ? me : { ...me, exam_session: examSessionJson(exam) };
 };
-const meOf = async (c: Context<AppEnv>, user: UserRow) => withExam(c, await loadMe(c.env, user));
 
 // Reads that ride the sign-in check's statement (SDD §22.77).
 const signedInMe = signedInWith(meRead, { pendingTerms: true });
+const signedInAccount = signedInWith(accountRead, { pendingTerms: true });
+const signedInUser = signedInWith(userRead);
+const signedInApplication = signedInWith(teacherApplicationRead);
 const signedInHome = signedInWith(homeRead);
 const signedInTimetable = signedInWith(timetablePageRead);
 
@@ -49,13 +51,13 @@ export const meRoutes = new Hono<AppEnv>()
 
   // Opening the account page: pull the name, address, language and username as the account center holds them now (they
   // are changed there only, and would otherwise arrive with the next sign-in or token rotation); answers like GET /me.
-  .post('/sync', requireAuth({ pendingTerms: true }), platformRateLimit('me-sync', '10/min'), noBody(), async (c) => {
-    const userId = getAuth(c).userId;
-    await syncFromAccountCenter(c.env, userId);
-    const user = await findUserById(c.env, userId);
+  .post('/sync', signedInAccount.guard, platformRateLimit('me-sync', '10/min'), noBody(), async (c) => {
+    const { user, profile } = signedInAccount.of(c);
     if (user === null) throw new AppError('common.errUnauthorized');
+    const me = (await syncFromAccountCenter(c.env, user)) ? await readMe(c.env, user.id) : profile(user);
+    if (me === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await meOf(c, user));
+    return c.json(withExam(c, me));
   })
 
   // Accept the current Terms of Service and Privacy Policy (migration 0001); answers the account like GET /me.
@@ -67,10 +69,10 @@ export const meRoutes = new Hono<AppEnv>()
     async (c) => {
       const userId = getAuth(c).userId;
       await acceptTerms(c.env, userId, c.req.valid('json').version, requestMeta(c));
-      const user = await findUserById(c.env, userId);
-      if (user === null) throw new AppError('common.errUnauthorized');
+      const me = await readMe(c.env, userId);
+      if (me === null) throw new AppError('common.errUnauthorized');
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await meOf(c, user));
+      return c.json(withExam(c, me));
     },
   )
 
@@ -112,9 +114,9 @@ export const meRoutes = new Hono<AppEnv>()
   })
 
   // Teacher application (A-07, SDD §22.33): a student asks to become a teacher; the school's (or platform) admins review.
-  .get('/teacher-application', requireAuth(), async (c) => {
+  .get('/teacher-application', signedInApplication.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await teacherApplicationState(c.env, getAuth(c).userId, getAuth(c).role));
+    return c.json(signedInApplication.of(c)(getAuth(c).role));
   })
   .post(
     '/teacher-application',
@@ -160,7 +162,9 @@ export const meRoutes = new Hono<AppEnv>()
     },
   )
 
-  .patch('/', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', updateMeBody), async (c) => {
+  .patch('/', signedInUser.guard, platformRateLimit('me-update', '30/min'), validate('json', updateMeBody), async (c) => {
+    const user = signedInUser.of(c);
+    if (user === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await updateProfile(c.env, getAuth(c).userId, c.req.valid('json')));
+    return c.json(await updateProfile(c.env, user, c.req.valid('json')));
   });

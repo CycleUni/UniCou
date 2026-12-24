@@ -192,7 +192,7 @@ export const authRoutes = new Hono<AppEnv>()
       if (bodyToken === undefined && e instanceof AppError && e.status === 401) clearWebSession(c);
       throw e;
     }
-    return sessionResponse(c, session, session.user);
+    return sessionResponse(c, session, session.me);
   })
 
   .post(
@@ -204,7 +204,7 @@ export const authRoutes = new Hono<AppEnv>()
       const auth = getAuth(c);
       await revokeFamily(c.env, auth.family);
       const token = c.req.valid('json').refresh_token;
-      if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
+      if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId, auth.family);
       if (auth.via === 'cookie') clearWebSession(c);
       return c.body(null, 204);
     },
@@ -218,7 +218,7 @@ export const authRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => {
       const auth = getAuth(c);
-      await logoutAll(c.env, auth.userId, requestMeta(c));
+      await logoutAll(c.env, auth.userId, auth.homeLiveUntil, requestMeta(c));
       if (auth.via === 'cookie') clearWebSession(c);
       return c.body(null, 204);
     },
