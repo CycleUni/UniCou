@@ -72,8 +72,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'student:work': {
     label: { 'zh-TW': '作業、課程與已公布的題目', en: 'Assignments, courses and published questions' },
     detail: {
-      'zh-TW': '交作業、加入或退出課程，讀取老師已公布的題目與你的作答。不能簽到、作答、考試或互評。',
-      en: 'Hand in assignments, join or leave courses, and read published questions with your answers. It cannot check in, answer questions, take exams or review classmates.',
+      'zh-TW': '打開與回應作業回饋、加入或退出課程，讀取老師已公布的題目與你的作答。不能交作業、簽到、作答、考試或互評。',
+      en: 'Open and respond to assignment feedback, join or leave courses, and read published questions with your answers. It cannot hand in work, check in, answer questions, take exams or review classmates.',
     },
   },
   'student:messages': {
