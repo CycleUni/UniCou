@@ -5,7 +5,7 @@
  * answering path, and nothing names a student.
  */
 import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
-import { activities, activityItems, createDb, itemOptions } from '../../db';
+import { activities, activityItems, createDb, itemOptions, runBatch, type Database } from '../../db';
 import { decisionCards } from '../../db/learning';
 import type { Env } from '../../env';
 import { parseAnswer } from '../../durable-objects/live/units/learning';
@@ -13,7 +13,7 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import type { DecisionAction, OVERRIDE_REASONS } from '../../schemas/learning';
-import { isLive, loadActivity, type FullActivity } from '../activities/activities';
+import { isLive, type FullActivity } from '../activities/activities';
 import { closeActivity, patchLive } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
 import { activeStudentCount } from '../roster/members';
@@ -64,6 +64,7 @@ async function tally(env: Env, a: FullActivity) {
   const withConfidence = answers.filter((x) => x.confidence !== undefined);
   return {
     item,
+    answers,
     options,
     answered: answers.length,
     correct: answers.filter((x) => x.correct).length,
@@ -73,8 +74,8 @@ async function tally(env: Env, a: FullActivity) {
 }
 
 /** The card of the question as it is up now: a re-open keeps the run number, so it is told apart by when it opened. */
-async function latestCard(env: Env, a: FullActivity): Promise<CardRow | null> {
-  const [row] = await createDb(env.UNICOU_DB)
+const latestCardStmt = (db: Database, a: FullActivity) =>
+  db
     .select()
     .from(decisionCards)
     .where(
@@ -82,8 +83,20 @@ async function latestCard(env: Env, a: FullActivity): Promise<CardRow | null> {
     )
     .orderBy(desc(decisionCards.round))
     .limit(1);
+
+async function latestCard(env: Env, a: FullActivity): Promise<CardRow | null> {
+  const [row] = await latestCardStmt(createDb(env.UNICOU_DB), a);
   return row ?? null;
 }
+
+/** The card whose verification question this run is. */
+const verifiesStmt = (db: Database, a: FullActivity) =>
+  db
+    .select()
+    .from(decisionCards)
+    .where(and(eq(decisionCards.verifyActivityId, a.row.id), eq(decisionCards.verifyRunNo, a.row.run_no)))
+    .orderBy(desc(decisionCards.actedAt))
+    .limit(1);
 
 /** Computes the card of the current run and writes it down; asking again recomputes it unless it was acted on. */
 async function computeCard(env: Env, a: FullActivity): Promise<CardRow> {
@@ -183,15 +196,9 @@ async function cardJson(env: Env, a: FullActivity, row: CardRow) {
 }
 
 /** For a verification question: did it repair the idea? Computed once the question has closed, then kept. */
-async function repairOf(env: Env, a: FullActivity) {
-  const db = createDb(env.UNICOU_DB);
-  const [row] = await db
-    .select()
-    .from(decisionCards)
-    .where(and(eq(decisionCards.verifyActivityId, a.row.id), eq(decisionCards.verifyRunNo, a.row.run_no)))
-    .orderBy(desc(decisionCards.actedAt))
-    .limit(1);
+async function repairOf(env: Env, a: FullActivity, row: CardRow | undefined) {
   if (row === undefined) return null;
+  const db = createDb(env.UNICOU_DB);
   const source = { source_activity_id: row.activityId };
   if (isLive(a.row.status) || !played(a.row.status)) return { ...source, verdict: null };
   const t = await tally(env, a);
@@ -205,10 +212,7 @@ async function repairOf(env: Env, a: FullActivity) {
   const same = label ? t.options.filter((o) => !o.correct && o.misconception && tagKey(o.misconception) === tagKey(label)) : [];
   const ids = new Set(same.map((o) => o.id));
   let cluster: number | null = null;
-  if (ids.size > 0) {
-    const { rows } = await runAnswers(env, a);
-    cluster = rows.filter((x) => parseAnswer(x.answer_json).options?.some((o) => ids.has(o))).length;
-  }
+  if (ids.size > 0) cluster = t.answers.filter((x) => x.options?.some((o) => ids.has(o))).length;
   const verdict = repairVerdict(t.answered, t.correct, cluster);
   await db
     .update(decisionCards)
@@ -231,16 +235,16 @@ async function repairOf(env: Env, a: FullActivity) {
   };
 }
 
-export async function viewDecision(env: Env, id: string) {
-  const a = await loadActivity(env, id);
-  const row = await latestCard(env, a);
-  return { card: row === null ? null : await cardJson(env, a, row), repair: await repairOf(env, a) };
+export async function viewDecision(env: Env, a: FullActivity) {
+  const db = createDb(env.UNICOU_DB);
+  const [[row], [verifies]] = await runBatch(db, [latestCardStmt(db, a), verifiesStmt(db, a)]);
+  return { card: row === undefined ? null : await cardJson(env, a, row), repair: await repairOf(env, a, verifies) };
 }
 
 /** "Stop and show me": a question still taking answers is held (not ended), then the card is computed. */
-export async function takeDecision(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function takeDecision(env: Env, a: FullActivity) {
   const r = a.row;
+  const { id } = r;
   if (!supported(a) || !hasKey(a)) throw new AppError('learning.errNotSupported');
   if (!played(r.status)) throw new AppError('live.errClosed');
   if (r.status === 'open') {
@@ -252,27 +256,28 @@ export async function takeDecision(env: Env, id: string) {
       .where(and(eq(activities.id, id), eq(activities.status, 'open')));
   }
   const row = await computeCard(env, a);
-  return { card: await cardJson(env, a, row), repair: await repairOf(env, a) };
+  const [verifies] = await verifiesStmt(createDb(env.UNICOU_DB), a);
+  return { card: await cardJson(env, a, row), repair: await repairOf(env, a, verifies) };
 }
 
 /** Runs what the teacher chose through the same paths as the console's own buttons, then writes it down. */
-export async function actOnDecision(env: Env, id: string, action: DecisionAction) {
-  const a = await loadActivity(env, id);
+export async function actOnDecision(env: Env, a: FullActivity, action: DecisionAction) {
+  const { id } = a.row;
   const row = await latestCard(env, a);
   if (row === null || row.teacherAction !== null) throw new AppError('learning.errNoCard');
   const open = a.row.status === 'open';
   let verify: { activityId: string; runNo: number } | null = null;
   if (action === 'discuss') {
     if (!open || row.round !== 1) throw new AppError('live.errClosed');
-    await runRound(env, id, { action: 'discuss', discussion_sec: DISCUSSION_SEC });
+    await runRound(env, a, { action: 'discuss', discussion_sec: DISCUSSION_SEC });
   } else if (action === 'verify') {
-    const opened = await pushTransfer(env, id);
+    const opened = await pushTransfer(env, a);
     verify = { activityId: opened.activity_id, runNo: opened.run_no };
   } else if (action === 'advance') {
-    await patchLive(env, id, { revealed: true });
-    if (open) await closeActivity(env, id);
+    await patchLive(env, id, { revealed: true }, a);
+    if (open) await closeActivity(env, id, {}, a.row);
   } else if (open) {
-    await closeActivity(env, id);
+    await closeActivity(env, id, {}, a.row);
   }
   await createDb(env.UNICOU_DB)
     .update(decisionCards)
@@ -288,8 +293,7 @@ export async function actOnDecision(env: Env, id: string, action: DecisionAction
   return { action, verify_activity_id: verify?.activityId ?? null };
 }
 
-export async function saveOverrideReason(env: Env, id: string, reason: (typeof OVERRIDE_REASONS)[number]) {
-  const a = await loadActivity(env, id);
+export async function saveOverrideReason(env: Env, a: FullActivity, reason: (typeof OVERRIDE_REASONS)[number]) {
   const row = await latestCard(env, a);
   if (row === null || row.teacherAction !== 'changed') throw new AppError('learning.errNoCard');
   await createDb(env.UNICOU_DB).update(decisionCards).set({ overrideReason: reason }).where(sameCard(row));
@@ -300,8 +304,8 @@ export async function saveOverrideReason(env: Env, id: string, reason: (typeof O
  * Ready questions that could verify this one, best first: those whose wrong options carry the same misconception
  * labels, then shared question tags, then the same folder.
  */
-export async function transferSuggestions(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function transferSuggestions(env: Env, a: FullActivity) {
+  const { id } = a.row;
   if (!supported(a) || !hasKey(a)) return { suggestions: [] };
   const db = createDb(env.UNICOU_DB);
   const candidates = await db
@@ -339,9 +343,8 @@ export async function transferSuggestions(env: Env, id: string) {
       ),
     )
     .orderBy(asc(activityItems.sort));
-  const [own] = await db.select({ tagsJson: activities.tagsJson }).from(activities).where(eq(activities.id, id)).limit(1);
   const tags = (json: string | null | undefined) => new Set((json ? (JSON.parse(json) as string[]) : []).map(tagKey));
-  const ownTags = tags(own?.tagsJson);
+  const ownTags = tags(a.row.tags_json);
   const ideas = new Set(a.items[0]?.options.flatMap((o) => (o.is_correct !== 1 && o.misconception ? [tagKey(o.misconception)] : [])));
   const suggestions = candidates.flatMap((c) => {
     const options = rows.filter((x) => x.activityId === c.id);

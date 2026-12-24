@@ -7,23 +7,12 @@
  */
 import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
-import {
-  activities,
-  activityItems,
-  courses,
-  createDb,
-  responses,
-  submissions,
-  type Database,
-  runBatch,
-  writtenRows,
-  type Statement,
-} from '../../db';
+import { activities, activityItems, courses, createDb, responses, submissions, type Database, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
 import { AppError } from '../../lib/errors';
-import { inList } from '../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isSettling } from '../activities/activities';
@@ -61,7 +50,7 @@ interface GradeTarget {
 }
 
 /** A response with its activity (not deleted) and item, in the GradeTarget shape. */
-function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
+function targets(db: Database, where: SQL | undefined) {
   return db
     .select({
       id: responses.id,
@@ -151,25 +140,38 @@ export function gradeValues(
   return { score: auto.score, manual: false, isCorrect: auto.isCorrect === null ? null : auto.isCorrect === 1 };
 }
 
+/**
+ * The grades of one activity's responses, each only where its `grade_rev` is still the expected one: ONE UPDATE however many
+ * there are. All of one item, so either every one sets `is_correct` or none does. Returns the ids written.
+ */
 function gradeUpdate(
   db: Database,
-  rid: string,
-  v: ReturnType<typeof gradeValues>,
-  expectedRev: number,
+  grades: readonly { id: string; rev: number; v: ReturnType<typeof gradeValues> }[],
   actorId: string,
   t: number,
   activityId: string,
 ) {
+  const rows = grades.map(({ id, rev, v }) => ({
+    id,
+    rev,
+    score: v.score,
+    by: v.manual ? actorId : null,
+    at: v.manual ? t : null,
+    ok: v.isCorrect ?? null,
+  }));
+  const c = (key: string) => jsonCol('g', key);
   return db
     .update(responses)
     .set({
-      score: v.score,
-      gradedBy: v.manual ? actorId : null,
-      gradedAt: v.manual ? t : null,
-      ...(v.isCorrect !== undefined ? { isCorrect: v.isCorrect } : {}),
+      score: c('score'),
+      gradedBy: c('by'),
+      gradedAt: c('at'),
+      ...(grades.some((g) => g.v.isCorrect !== undefined) ? { isCorrect: c('ok') } : {}),
       gradeRev: sql`${responses.gradeRev} + 1`,
     })
-    .where(and(eq(responses.id, rid), eq(responses.gradeRev, expectedRev), closedActivity(db, activityId)));
+    .from(jsonRows(JSON.stringify(rows), 'g', ['id:text', 'rev:bigint', 'score:double precision', 'by:text', 'at:bigint', 'ok:bigint']))
+    .where(and(eq(responses.id, c('id')), eq(responses.gradeRev, c('rev')), closedActivity(db, activityId)))
+    .returning({ id: responses.id });
 }
 
 const gradeJson = (
@@ -185,8 +187,8 @@ const gradeJson = (
   grade_rev: r.grade_rev,
 });
 
-async function submissionJson(db: Database, sid: string) {
-  const [row] = await db
+const submissionStmt = (db: Database, sid: string) =>
+  db
     .select({
       submission_id: submissions.id,
       status: submissions.status,
@@ -197,8 +199,6 @@ async function submissionJson(db: Database, sid: string) {
     .from(submissions)
     .where(eq(submissions.id, sid))
     .limit(1);
-  return row ?? null;
-}
 
 /** PATCH /responses/{rid}/grade. */
 export async function gradeResponse(
@@ -215,7 +215,7 @@ export async function gradeResponse(
   assertScore(target, input.score, 'score');
   const t = now();
   const res = await runBatch(db, [
-    gradeUpdate(db, rid, gradeValues(target, input.score), input.rev, actorId, t, target.activity_id),
+    gradeUpdate(db, [{ id: rid, rev: input.rev, v: gradeValues(target, input.score) }], actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
     examScoresForSubmissions(db, target.activity_id, [target.submission_id]),
     db
@@ -233,7 +233,7 @@ export async function gradeResponse(
         ),
       ),
   ]);
-  if (writtenRows(res[0]) !== 1) {
+  if (res[0].length !== 1) {
     const cur = await targetOf(db, rid);
     if (!cur) throw new AppError('common.errNotFound');
     assertGradable(cur);
@@ -248,9 +248,9 @@ export async function gradeResponse(
     details: { activity_id: target.activity_id, item_id: target.item_id, user_id: target.user_id, from: target.score, to: input.score },
     ...meta,
   });
-  const fresh = await targetOf(db, rid);
+  const [[fresh], [paper]] = await runBatch(db, [targets(db, eq(responses.id, rid)), submissionStmt(db, target.submission_id)]);
   if (!fresh) throw new AppError('common.errNotFound');
-  const submission = await submissionJson(db, fresh.submission_id);
+  const submission = paper ?? null;
   // Co-graders see the grade at once (staff only); the student only when the exam shows them scores, and then as a hint.
   await notifyContent(env, fresh.course_id, 'grade.changed', [
     ...gradeRowTargets(fresh.course_id, fresh.activity_id, [{ ...fresh, total_score: submission?.total_score ?? null }], actorId),
@@ -315,19 +315,17 @@ export async function bulkGrade(
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 
   const t = now();
-  const stmts: [Statement, ...Statement[]] = [
+  const grades = input.grades.map((g) => {
+    const row = byId.get(g.response_id);
+    if (row === undefined) throw new AppError('common.errNotFound');
+    return { id: g.response_id, rev: g.rev, v: gradeValues(row, g.score) };
+  });
+  const [written] = await runBatch(db, [
+    gradeUpdate(db, grades, actorId, t, activityId),
     examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
     bumpStatsRev(db, a.course_id),
-  ];
-  stmts.unshift(
-    ...input.grades.map((g) => {
-      const row = byId.get(g.response_id);
-      if (row === undefined) throw new AppError('common.errNotFound');
-      return gradeUpdate(db, g.response_id, gradeValues(row, g.score), g.rev, actorId, t, activityId);
-    }),
-  );
-  const res = await runBatch(db, stmts);
-  const applied = new Set(input.grades.filter((_, i) => writtenRows(res[i]) === 1).map((g) => g.response_id));
+  ]);
+  const applied = new Set(written.map((r) => r.id));
   if (applied.size > 0)
     await auditInsert(db, {
       actorId,

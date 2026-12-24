@@ -4,7 +4,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { createDb } from '../../db';
 import type { Env } from '../../env';
-import { sebDb, sebExemptions } from '../../db/seb';
+import { sebDb, sebExemptions, type SebDb } from '../../db/seb';
 import { sha256Hex, timingSafeEqual } from '../../lib/crypto';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
@@ -145,11 +145,14 @@ export async function evaluateAccess(s: SebSettings, req: SebRequest, ckKeys: Ke
   return { methods, mode, satisfied: false, reason, pass: null };
 }
 
-export async function isExempt(env: Env, activityId: string, userId: string): Promise<boolean> {
-  const [row] = await sebDb(env.UNICOU_DB)
+export const exemptStmt = (db: SebDb, activityId: string, userId: string) =>
+  db
     .select({ u: sebExemptions.userId })
     .from(sebExemptions)
     .where(and(eq(sebExemptions.activityId, activityId), eq(sebExemptions.userId, userId)));
+
+export async function isExempt(env: Env, activityId: string, userId: string): Promise<boolean> {
+  const [row] = await exemptStmt(sebDb(env.UNICOU_DB), activityId, userId);
   return row !== undefined;
 }
 
@@ -181,29 +184,30 @@ async function noteId(name: string): Promise<string> {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-async function noteOnce(
+/** The first way in that worked and, with [oddBrowser], a good key from a browser that does not say SEB: one INSERT for both. */
+export async function recordPass(
   env: Env,
-  kind: 'pass' | 'ua',
-  e: { activityId: string; userId: string; reason: string; userAgent: string | undefined },
+  e: { activityId: string; userId: string; method: string; userAgent: string | undefined; oddBrowser: boolean },
 ): Promise<void> {
-  const name = `${kind}:${e.activityId}:${e.userId}`;
-  if (noted.has(name)) return;
-  const id = await noteId(name);
+  const notes = [{ name: `pass:${e.activityId}:${e.userId}`, reason: `pass.${e.method}` }];
+  if (e.oddBrowser) notes.push({ name: `ua:${e.activityId}:${e.userId}`, reason: 'seb.userAgent' });
+  const fresh = notes.filter((n) => !noted.has(n.name));
+  if (fresh.length === 0) return;
+  const at = now();
+  const rows = await Promise.all(
+    fresh.map(
+      async (n) =>
+        sql`(${await noteId(n.name)}, ${e.activityId}, ${e.userId}, ${n.reason}, 0, ${e.userAgent?.slice(0, 300) ?? null}, ${at})`,
+    ),
+  );
   await createDb(env.UNICOU_DB).execute(
     sql`INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at)
-     VALUES (${id}, ${e.activityId}, ${e.userId}, ${e.reason}, 0, ${e.userAgent?.slice(0, 300) ?? null}, ${now()})
+     VALUES ${sql.join(rows, sql`, `)}
      ON CONFLICT DO NOTHING`,
   );
   if (noted.size > 5000) noted.clear();
-  noted.add(name);
+  for (const n of fresh) noted.add(n.name);
 }
-
-export const recordPass = (env: Env, e: { activityId: string; userId: string; method: string; userAgent: string | undefined }) =>
-  noteOnce(env, 'pass', { ...e, reason: `pass.${e.method}` });
-
-/** A good key from a browser that does not say SEB (looksLikeSeb), once per student and exam. */
-export const recordUserAgent = (env: Env, e: { activityId: string; userId: string; userAgent: string | undefined }) =>
-  noteOnce(env, 'ua', { ...e, reason: 'seb.userAgent' });
 
 /**
  * SEB adds its name and version to the browser's User-Agent (`… SEB/3.7.1`). A request whose key is good but whose
