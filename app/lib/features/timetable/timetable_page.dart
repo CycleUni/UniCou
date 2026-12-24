@@ -643,6 +643,12 @@ class _DayList extends StatelessWidget {
               final current = day == today && running && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
               final location = e.meeting.location;
               final ink = context.appColors;
+              final inProgress = Text(
+                l10n.homeInProgress,
+                style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
+              );
+              // Large text leaves no room for the words beside the title: below it then.
+              final beside = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
               // One day entry as a rounded object: an inset course-colour spine, start over end time,
               // the course and room; the class in progress keeps its brick frame.
               final subtitle = [
@@ -690,18 +696,14 @@ class _DayList extends StatelessWidget {
                             children: [
                               Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: ink.ink)),
                               if (subtitle.isNotEmpty) Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: ink.inkSoft)),
+                              if (current && !beside) inProgress,
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
                         Align(
                           alignment: Alignment.center,
-                          child: current
-                              ? Text(
-                                  AppLocalizations.of(context).homeInProgress,
-                                  style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
-                                )
-                              : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
+                          child: current && beside ? inProgress : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
                         ),
                       ],
                     ),

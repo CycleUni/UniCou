@@ -21296,6 +21296,12 @@ abstract class AppLocalizations {
   /// **'{count} 項'**
   String aiValueMany(int count);
 
+  /// No description provided for @aiValueMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {count} 位'**
+  String aiValueMore(int count);
+
   /// No description provided for @aiValueYes.
   ///
   /// In zh, this message translates to:
@@ -21805,6 +21811,198 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'期限'**
   String get aiFieldUntil;
+
+  /// No description provided for @aiFieldAutoOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動開放'**
+  String get aiFieldAutoOpen;
+
+  /// No description provided for @aiFieldRecordLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'記錄遲到'**
+  String get aiFieldRecordLate;
+
+  /// No description provided for @aiFieldOnHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示在學生首頁'**
+  String get aiFieldOnHome;
+
+  /// No description provided for @aiFieldRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期地區'**
+  String get aiFieldRegion;
+
+  /// No description provided for @aiFieldExtraTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長時間（秒）'**
+  String get aiFieldExtraTime;
+
+  /// No description provided for @aiFieldTimePercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間（%）'**
+  String get aiFieldTimePercent;
+
+  /// No description provided for @aiFieldMakeupStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考開始'**
+  String get aiFieldMakeupStart;
+
+  /// No description provided for @aiFieldMakeupEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考結束'**
+  String get aiFieldMakeupEnd;
+
+  /// No description provided for @aiFieldDecision.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警決定'**
+  String get aiFieldDecision;
+
+  /// No description provided for @aiFieldCareSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'傳送關懷訊息'**
+  String get aiFieldCareSent;
+
+  /// No description provided for @aiFieldByHand.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工評分'**
+  String get aiFieldByHand;
+
+  /// No description provided for @aiFieldKeyBefore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正前的答案'**
+  String get aiFieldKeyBefore;
+
+  /// No description provided for @aiFieldKeyAfter.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正後的答案'**
+  String get aiFieldKeyAfter;
+
+  /// No description provided for @aiFieldCorrection.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正方式'**
+  String get aiFieldCorrection;
+
+  /// No description provided for @aiFieldPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評設定'**
+  String get aiFieldPeer;
+
+  /// No description provided for @aiFieldExamSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試設定'**
+  String get aiFieldExamSettings;
+
+  /// No description provided for @aiFieldRadius.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名範圍（公尺）'**
+  String get aiFieldRadius;
+
+  /// No description provided for @aiFieldDrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽出人數'**
+  String get aiFieldDrawn;
+
+  /// No description provided for @aiFieldDrawScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤範圍'**
+  String get aiFieldDrawScope;
+
+  /// No description provided for @aiFieldRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布答案'**
+  String get aiFieldRevealed;
+
+  /// No description provided for @aiFieldShowNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示姓名'**
+  String get aiFieldShowNames;
+
+  /// No description provided for @aiFieldAnswerMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答方式'**
+  String get aiFieldAnswerMode;
+
+  /// No description provided for @aiFieldRun.
+  ///
+  /// In zh, this message translates to:
+  /// **'第幾輪'**
+  String get aiFieldRun;
+
+  /// No description provided for @aiFieldImagesUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片保留至'**
+  String get aiFieldImagesUntil;
+
+  /// No description provided for @aiFieldAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'標為已回答'**
+  String get aiFieldAnswered;
+
+  /// No description provided for @aiFieldHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'對學生隱藏'**
+  String get aiFieldHidden;
+
+  /// No description provided for @aiFieldReviewStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'複習階段'**
+  String get aiFieldReviewStep;
+
+  /// No description provided for @aiFieldUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱'**
+  String get aiFieldUsername;
+
+  /// No description provided for @aiFieldUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者'**
+  String get aiFieldUser;
+
+  /// No description provided for @aiFieldNumberState.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號狀態'**
+  String get aiFieldNumberState;
+
+  /// No description provided for @aiFieldStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get aiFieldStudents;
+
+  /// No description provided for @aiFieldIndividual.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人作答'**
+  String get aiFieldIndividual;
 
   /// No description provided for @aiFieldOther.
   ///

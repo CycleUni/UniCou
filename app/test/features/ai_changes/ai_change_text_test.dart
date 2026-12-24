@@ -57,6 +57,79 @@ void main() {
     );
   });
 
+  test('a list of students is told student by student', () {
+    Map<String, dynamic> group(String name, List<String> members) => {
+      'id': name,
+      'name': name,
+      'members': [
+        for (final m in members) {'user_id': m, 'display_name': m},
+      ],
+    };
+    final moved = change([
+      {
+        'field': 'groups',
+        'before': [
+          group('1', ['Amy', 'Ben']),
+          group('2', ['Cat']),
+        ],
+        'after': [
+          group('1', ['Amy']),
+          group('2', ['Cat', 'Ben']),
+          group('3', ['Dan']),
+        ],
+      },
+    ], target: 'group');
+    expect(aiChangeLines(zh, moved), ['Ben：1 → 2', 'Dan：（空白） → 3']);
+    final corrected = change(
+      [
+        {'field': 'op', 'after': 'full_credit'},
+        {
+          'field': 'changes',
+          'after': [
+            for (var i = 0; i < 25; i++) {'display_name': 'S$i', 'total_before': 7, 'total_after': 9.5},
+          ],
+        },
+      ],
+      target: 'grade',
+      action: 'create',
+    );
+    final lines = aiChangeLines(zh, corrected);
+    expect(lines.take(2), ['更正方式：整題給滿分', 'S0：7 → 9.5']);
+    expect(lines.last, '還有 5 位');
+    expect(
+      aiChangeLines(
+        zh,
+        change([
+          {
+            'field': 'weights',
+            'before': {'exam': 100},
+            'after': {'exam': 60, 'homework': 40},
+          },
+          {
+            'field': 'frozen',
+            'before': null,
+            'after': {'student_count': 3},
+          },
+        ], target: 'grade_scheme'),
+      ),
+      ['配分比重：考試 100% → 考試 60%、作業 40%', '名單凍結：（空白） → 是'],
+    );
+  });
+
+  test('every field the API writes down has a name of its own', () {
+    // As in api/src/mcp/rules: what is not named here would read as "Content".
+    const fields = [
+      ...['absence_rate', 'allow_revise', 'anonymous', 'answer_mode', 'answered', 'archived_at', 'auto_open', 'care_sent_at', 'changes'],
+      ...['code_required', 'date_mode', 'decision', 'department', 'exam', 'extra_sec', 'graded_by_hand', 'hidden', 'images_expire_at'],
+      ...['key_after', 'key_before', 'makeup_ends_at', 'makeup_starts_at', 'multiplier_pct', 'op', 'peer', 'point', 'prompt', 'radius_m'],
+      ...['record_late', 'region', 'requested', 'results', 'revealed', 'run_no', 'scope', 'scores_released', 'show_names', 'show_on_home'],
+      ...['step', 'student_history_enabled', 'student_no_state', 'user', 'user_ids', 'username', 'visible_to_students', 'weights'],
+    ];
+    for (final f in fields) {
+      expect(aiFieldLabel(zh, f), isNot(zh.aiFieldOther), reason: f);
+    }
+  });
+
   test('odd shapes never break the list; a long text is cut between characters', () {
     for (final v in <Object?>[
       null,

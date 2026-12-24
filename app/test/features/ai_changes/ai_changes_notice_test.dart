@@ -294,8 +294,8 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         for (final (size, scale) in [(const Size(320, 568), 2.0), (const Size(844, 390), 1.5), (const Size(1440, 900), 1.0)]) {
           tester.platformDispatcher.textScaleFactorTestValue = scale;
-          // After the class: the day list's "In progress" does not fit 320 px in English at 200%, notice or not.
-          await open(tester, api, size: size, hour: 12);
+          // During a class: the day list's "In progress" has to fit as well.
+          await open(tester, api, size: size);
           await tap(tester, 'ai-notice-open');
           await tap(tester, 'ai-undo-a');
           expect(find.byKey(const ValueKey('ai-undo-dialog')), findsOneWidget);

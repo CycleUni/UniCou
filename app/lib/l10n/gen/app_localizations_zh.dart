@@ -11713,6 +11713,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String aiValueMore(int count) {
+    return '還有 $count 位';
+  }
+
+  @override
   String get aiValueYes => '是';
 
   @override
@@ -11982,6 +11987,102 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiFieldUntil => '期限';
+
+  @override
+  String get aiFieldAutoOpen => '自動開放';
+
+  @override
+  String get aiFieldRecordLate => '記錄遲到';
+
+  @override
+  String get aiFieldOnHome => '顯示在學生首頁';
+
+  @override
+  String get aiFieldRegion => '學期地區';
+
+  @override
+  String get aiFieldExtraTime => '延長時間（秒）';
+
+  @override
+  String get aiFieldTimePercent => '作答時間（%）';
+
+  @override
+  String get aiFieldMakeupStart => '補考開始';
+
+  @override
+  String get aiFieldMakeupEnd => '補考結束';
+
+  @override
+  String get aiFieldDecision => '預警決定';
+
+  @override
+  String get aiFieldCareSent => '傳送關懷訊息';
+
+  @override
+  String get aiFieldByHand => '人工評分';
+
+  @override
+  String get aiFieldKeyBefore => '更正前的答案';
+
+  @override
+  String get aiFieldKeyAfter => '更正後的答案';
+
+  @override
+  String get aiFieldCorrection => '更正方式';
+
+  @override
+  String get aiFieldPeer => '互評設定';
+
+  @override
+  String get aiFieldExamSettings => '考試設定';
+
+  @override
+  String get aiFieldRadius => '點名範圍（公尺）';
+
+  @override
+  String get aiFieldDrawn => '抽出人數';
+
+  @override
+  String get aiFieldDrawScope => '抽籤範圍';
+
+  @override
+  String get aiFieldRevealed => '公布答案';
+
+  @override
+  String get aiFieldShowNames => '顯示姓名';
+
+  @override
+  String get aiFieldAnswerMode => '作答方式';
+
+  @override
+  String get aiFieldRun => '第幾輪';
+
+  @override
+  String get aiFieldImagesUntil => '照片保留至';
+
+  @override
+  String get aiFieldAnswered => '標為已回答';
+
+  @override
+  String get aiFieldHidden => '對學生隱藏';
+
+  @override
+  String get aiFieldReviewStep => '複習階段';
+
+  @override
+  String get aiFieldUsername => '使用者名稱';
+
+  @override
+  String get aiFieldUser => '使用者';
+
+  @override
+  String get aiFieldNumberState => '學號狀態';
+
+  @override
+  String get aiFieldStudents => '學生';
+
+  @override
+  String get aiFieldIndividual => '個人作答';
 
   @override
   String get aiFieldOther => '內容';

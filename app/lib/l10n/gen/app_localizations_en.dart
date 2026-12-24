@@ -12045,6 +12045,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String aiValueMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: 'and $count more', one: 'and 1 more');
+    return '$_temp0';
+  }
+
+  @override
   String get aiValueYes => 'Yes';
 
   @override
@@ -12315,6 +12321,102 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiFieldUntil => 'Until';
+
+  @override
+  String get aiFieldAutoOpen => 'Opens by itself';
+
+  @override
+  String get aiFieldRecordLate => 'Record lateness';
+
+  @override
+  String get aiFieldOnHome => 'Shown on students’ home';
+
+  @override
+  String get aiFieldRegion => 'Term region';
+
+  @override
+  String get aiFieldExtraTime => 'Extra time (seconds)';
+
+  @override
+  String get aiFieldTimePercent => 'Time allowed (%)';
+
+  @override
+  String get aiFieldMakeupStart => 'Make-up starts';
+
+  @override
+  String get aiFieldMakeupEnd => 'Make-up ends';
+
+  @override
+  String get aiFieldDecision => 'Early-warning decision';
+
+  @override
+  String get aiFieldCareSent => 'Care message sent';
+
+  @override
+  String get aiFieldByHand => 'Graded by hand';
+
+  @override
+  String get aiFieldKeyBefore => 'Key before';
+
+  @override
+  String get aiFieldKeyAfter => 'Key after';
+
+  @override
+  String get aiFieldCorrection => 'Correction';
+
+  @override
+  String get aiFieldPeer => 'Peer review settings';
+
+  @override
+  String get aiFieldExamSettings => 'Exam settings';
+
+  @override
+  String get aiFieldRadius => 'Check-in radius (m)';
+
+  @override
+  String get aiFieldDrawn => 'Number drawn';
+
+  @override
+  String get aiFieldDrawScope => 'Drawn from';
+
+  @override
+  String get aiFieldRevealed => 'Answers shown';
+
+  @override
+  String get aiFieldShowNames => 'Show names';
+
+  @override
+  String get aiFieldAnswerMode => 'Answered by';
+
+  @override
+  String get aiFieldRun => 'Run';
+
+  @override
+  String get aiFieldImagesUntil => 'Photos kept until';
+
+  @override
+  String get aiFieldAnswered => 'Marked answered';
+
+  @override
+  String get aiFieldHidden => 'Hidden from students';
+
+  @override
+  String get aiFieldReviewStep => 'Review step';
+
+  @override
+  String get aiFieldUsername => 'Username';
+
+  @override
+  String get aiFieldUser => 'Person';
+
+  @override
+  String get aiFieldNumberState => 'Student number state';
+
+  @override
+  String get aiFieldStudents => 'Students';
+
+  @override
+  String get aiFieldIndividual => 'Individually';
 
   @override
   String get aiFieldOther => 'Content';

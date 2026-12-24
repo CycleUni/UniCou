@@ -79,11 +79,12 @@ String aiFieldLabel(AppLocalizations l, String field) => switch (field) {
   'semester' => l.aiFieldSemester,
   'periods' => l.aiFieldPeriods,
   'meetings' => l.aiFieldMeetings,
-  'items' || 'questions' => l.aiFieldItems,
+  'items' || 'questions' || 'prompt' || 'point' => l.aiFieldItems,
   'tags' => l.aiFieldTags,
+  'results' => l.aiTargetActivity,
   'visible_to_students' || 'visible' => l.aiFieldVisible,
   'pinned' => l.aiFieldPinned,
-  'released' || 'grades_released' => l.aiFieldReleased,
+  'released' || 'grades_released' || 'scores_released' => l.aiFieldReleased,
   'duration_sec' || 'duration_min' => l.aiFieldDuration,
   'enabled' => l.aiFieldEnabled,
   'locale' => l.aiFieldLanguage,
@@ -115,7 +116,7 @@ String aiFieldLabel(AppLocalizations l, String field) => switch (field) {
   'hour' => l.aiFieldHour,
   'is_banned' => l.aiFieldBanned,
   'is_active' => l.aiFieldEnabled,
-  'archived' => l.aiFieldArchived,
+  'archived' || 'archived_at' => l.aiFieldArchived,
   'notice' => l.aiFieldNotice,
   'on_time_min' => l.aiFieldOnTime,
   'late_min' => l.aiFieldLate,
@@ -125,6 +126,44 @@ String aiFieldLabel(AppLocalizations l, String field) => switch (field) {
   'auditing' => l.aiFieldAuditing,
   'allow_revision' => l.aiFieldRevision,
   'until' => l.aiFieldUntil,
+  'allow_revise' => l.actAllowRevise,
+  'anonymous' => l.actAnonymous,
+  'answer_mode' => l.aiFieldAnswerMode,
+  'answered' => l.aiFieldAnswered,
+  'auto_open' => l.aiFieldAutoOpen,
+  'care_sent_at' => l.aiFieldCareSent,
+  'changes' || 'user_ids' => l.aiFieldStudents,
+  'code_required' => l.attCodeRequired,
+  'consecutive_absence' || 'absence_rate' || 'answer_rate' || 'grade' || 'overdue_homework' => alertRuleLabel(l, field),
+  'date_mode' => l.courseDateMode,
+  'decision' => l.aiFieldDecision,
+  'department' => l.alertDepartment,
+  'exam' => l.aiFieldExamSettings,
+  'extra_sec' => l.aiFieldExtraTime,
+  'graded_by_hand' => l.aiFieldByHand,
+  'hidden' => l.aiFieldHidden,
+  'images_expire_at' => l.aiFieldImagesUntil,
+  'key_after' => l.aiFieldKeyAfter,
+  'key_before' => l.aiFieldKeyBefore,
+  'makeup_ends_at' => l.aiFieldMakeupEnd,
+  'makeup_starts_at' => l.aiFieldMakeupStart,
+  'multiplier_pct' => l.aiFieldTimePercent,
+  'op' => l.aiFieldCorrection,
+  'peer' => l.aiFieldPeer,
+  'radius_m' => l.aiFieldRadius,
+  'record_late' => l.aiFieldRecordLate,
+  'region' || 'term_region' => l.aiFieldRegion,
+  'requested' => l.aiFieldDrawn,
+  'revealed' => l.aiFieldRevealed,
+  'run_no' => l.aiFieldRun,
+  'scope' => l.aiFieldDrawScope,
+  'show_names' => l.aiFieldShowNames,
+  'show_on_home' => l.aiFieldOnHome,
+  'step' => l.aiFieldReviewStep,
+  'student_history_enabled' => l.courseHistoryEnabled,
+  'student_no_state' => l.aiFieldNumberState,
+  'user' => l.aiFieldUser,
+  'username' => l.aiFieldUsername,
   _ => l.aiFieldOther,
 };
 
@@ -136,6 +175,11 @@ String aiValue(AppLocalizations l, String target, String field, Object? v, {Peri
       return l.aiValueEmpty;
     case final List<dynamic> many when many.isEmpty:
       return l.aiValueEmpty;
+    case final Map<dynamic, dynamic> weights when field == 'weights' && weights.isNotEmpty:
+      return [for (final MapEntry(:key, :value) in weights.entries) '${_component(l, '$key')} $value%'].join(l.examMonitorDeviceListJoin);
+    // Since when and by whom is on the roster itself.
+    case Map<dynamic, dynamic>() when field == 'frozen':
+      return l.aiValueYes;
     case final bool b:
       return b ? l.aiValueYes : l.aiValueNo;
     case final num n:
@@ -179,7 +223,7 @@ const _unsaid = '…';
 /// Fields whose text is one of the API's own words.
 const _wordFields = {
   ...{'status', 'stored_status', 'kind', 'type', 'mode', 'role', 'course_role', 'rule', 'date_mode', 'decision', 'op'},
-  ...{'timetable_visibility', 'region', 'term_region', 'scope', 'student_no_state'},
+  ...{'timetable_visibility', 'region', 'term_region', 'scope', 'student_no_state', 'answer_mode'},
 };
 
 /// Ids and sizes: they tell a person nothing.
@@ -201,6 +245,34 @@ String? _word(AppLocalizations l, String target, String field, String v) => swit
     _ => null,
   },
   ('rule', _) => alertRuleLabel(l, v),
+  ('status', 'alert') => switch (v) {
+    'open' => l.alertStatusOpen,
+    'cared' => l.alertStatusCared,
+    'resolved' => l.alertStatusResolved,
+    _ => null,
+  },
+  ('decision', _) => switch (v) {
+    'confirmed' => l.ewConfirm,
+    'excluded' => l.ewExclude,
+    _ => null,
+  },
+  ('op', _) => switch (v) {
+    'set_key' => l.corrOpSetKey,
+    'add_accepted' => l.corrOpAdd,
+    'full_credit' => l.corrOpFullCredit,
+    _ => null,
+  },
+  ('date_mode', _) => switch (v) {
+    'term' => l.courseDateModeTerm,
+    'range' => l.courseDateModeRange,
+    'open' => l.courseDateModeOpen,
+    _ => null,
+  },
+  ('answer_mode', _) => switch (v) {
+    'group' => l.actGroupMode,
+    'individual' => l.aiFieldIndividual,
+    _ => null,
+  },
   ('role' || 'course_role', _) => switch (v) {
     'owner' || 'teacher' => l.roleTeacher,
     'ta' => l.roleTa,
@@ -208,6 +280,55 @@ String? _word(AppLocalizations l, String target, String field, String v) => swit
     _ => null,
   },
   _ => null,
+};
+
+String _component(AppLocalizations l, String key) => switch (key) {
+  'attendance' => l.gradeCompAttendance,
+  'answer_rate' => l.statsAnswerRate,
+  'correct_rate' => l.statsCorrectRate,
+  'exam' => l.gradeCompExam,
+  'homework' => l.gradeCompHomework,
+  'peer' => l.gradeCompPeer,
+  _ => l.aiFieldOther,
+};
+
+/// Student by student, what a list in a change says of them: who went from which group to which, or whose total score changed.
+/// Null when the field is no such list. At most [_peopleMax], then how many more.
+List<String>? _people(AppLocalizations l, AiFieldChange f) {
+  final rows = <(String, String, String)>[];
+  if (f.field == 'groups' && f.before is List && f.after is List) {
+    final (before, after) = (_groupOf(f.before), _groupOf(f.after));
+    for (final id in {...before.keys, ...after.keys}) {
+      final (from, to) = (before[id], after[id]);
+      if (from?.group == to?.group) continue;
+      final none = l.aiValueEmpty;
+      rows.add((_short((to ?? from)!.name, 40), from?.group ?? none, to?.group ?? none));
+    }
+    // Only a name or an empty group is different.
+    if (rows.isEmpty) return null;
+  } else if (f.field == 'changes' && f.after is List) {
+    for (final c in f.after! as List) {
+      if (c case {'display_name': final String name}) {
+        rows.add((_short(name, 40), '${c['total_before'] ?? '—'}', '${c['total_after'] ?? '—'}'));
+      }
+    }
+  } else {
+    return null;
+  }
+  return [
+    for (final (name, before, after) in rows.take(_peopleMax)) l.aiFieldChange(name, before, after),
+    if (rows.length > _peopleMax) l.aiValueMore(rows.length - _peopleMax),
+  ];
+}
+
+const _peopleMax = 20;
+
+/// Of each student in a list of groups, their name and the name of their group.
+Map<String, ({String name, String group})> _groupOf(Object? groups) => {
+  for (final g in groups! as List)
+    if (g case {'name': final String group, 'members': final List<dynamic> members})
+      for (final m in members)
+        if (m case {'user_id': final String id, 'display_name': final String name}) id: (name: name, group: group),
 };
 
 /// One line, cut at [max] characters (never inside one).
@@ -222,6 +343,10 @@ List<String> aiChangeLines(AppLocalizations l, AiChange c, {PeriodTable? periods
   final lines = <String>[];
   for (final f in c.fields) {
     if (_internal(f.field)) continue;
+    if (_people(l, f) case final people?) {
+      lines.addAll(people);
+      continue;
+    }
     final name = aiFieldLabel(l, f.field);
     String text(Object? v) => aiValue(l, c.target, f.field, v, periods: periods);
     if (c.action == 'edit' && f.hasBefore && f.hasAfter) {
