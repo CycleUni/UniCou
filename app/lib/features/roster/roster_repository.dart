@@ -300,6 +300,16 @@ class ImportPreview {
   int get importable => (summary['new_accounts'] ?? 0) + (summary['existing_accounts'] ?? 0) + rows.where((r) => r.auditing).length;
 }
 
+/// The class list staff kept for later comparisons (SDD §22.89). The API says how many are on it, never who.
+class SavedRoster {
+  const SavedRoster({required this.rows, required this.savedAt, required this.toConfirm});
+  final int rows;
+  final DateTime savedAt;
+
+  /// Members whose number is on the list and not confirmed yet.
+  final int toConfirm;
+}
+
 /// A student named in a difference report (SDD §22.43).
 class RosterPerson {
   const RosterPerson({this.userId, this.displayName, this.email, this.studentNo, this.active = true});
@@ -521,6 +531,38 @@ class RosterRepository {
     return ImportPreview.fromJson(res.data!);
   });
 
+  /// The kept class list; null when there is none (or it is no longer valid).
+  Future<SavedRoster?> savedRoster(String cid) => apiCall(() async {
+    final d = (await _api.dio.get<Map<String, dynamic>>('/courses/$cid/roster-list')).data!;
+    if (d['saved'] != true) return null;
+    return SavedRoster(
+      rows: (d['rows'] as num).toInt(),
+      savedAt: DateTime.fromMillisecondsSinceEpoch((d['saved_at'] as num).toInt()),
+      toConfirm: (d['to_confirm'] as num).toInt(),
+    );
+  });
+
+  /// Keeps the list of a comparison, instead of the one kept before: number, name and group only.
+  Future<void> saveRoster(String cid, ImportPreview preview) => apiCall(
+    () => _api.dio.put<void>(
+      '/courses/$cid/roster-list',
+      data: {
+        'rows': [
+          for (final r in preview.rows)
+            if (!r.isError) {'student_no': r.studentNo, 'name': r.name ?? '', 'group': r.group},
+        ],
+      },
+    ),
+  );
+
+  Future<void> deleteSavedRoster(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/roster-list'));
+
+  /// Compares the members with the kept list.
+  Future<ImportPreview> previewSaved(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'saved': true});
+    return ImportPreview.fromJson(res.data!);
+  });
+
   /// T-ROS-07: put [userId] right after [afterUserId] (null = first seat). Returns user id → new seat.
   Future<Map<String, int>> moveSeat(String cid, {required String userId, required String? afterUserId}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
@@ -573,3 +615,8 @@ class RosterRepository {
 }
 
 final rosterRepositoryProvider = Provider<RosterRepository>((ref) => RosterRepository(ref.watch(apiClientProvider)));
+
+final savedRosterProvider = FutureProvider.autoDispose.family<SavedRoster?, String>(
+  (ref, cid) => ref.watch(rosterRepositoryProvider).savedRoster(cid),
+  retry: (_, _) => null,
+);

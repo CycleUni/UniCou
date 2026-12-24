@@ -21269,7 +21269,7 @@ abstract class AppLocalizations {
   /// No description provided for @matchBanner.
   ///
   /// In zh, this message translates to:
-  /// **'這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。'**
+  /// **'這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。'**
   String get matchBanner;
 
   /// No description provided for @matchTotalMatched.
@@ -21391,6 +21391,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入'**
   String get v_roster_validation_fileNeedsWeb;
+
+  /// No description provided for @savedRosterTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保留的名單'**
+  String get savedRosterTitle;
+
+  /// No description provided for @savedRosterInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位學生，{date} 保留'**
+  String savedRosterInfo(int n, String date);
+
+  /// No description provided for @savedRosterToConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位已加入的學生在保留的名單上，可以確認學號'**
+  String savedRosterToConfirm(int n);
+
+  /// No description provided for @savedRosterNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有新的學號需要確認。'**
+  String get savedRosterNone;
+
+  /// No description provided for @savedRosterCompare.
+  ///
+  /// In zh, this message translates to:
+  /// **'與名單比對'**
+  String get savedRosterCompare;
+
+  /// No description provided for @savedRosterDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除保留的名單'**
+  String get savedRosterDelete;
+
+  /// No description provided for @savedRosterDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。'**
+  String get savedRosterDeleteConfirm;
+
+  /// No description provided for @savedRosterKeepNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留這份名單後，學生加入時不用再選檔案就能比對，仍由您確認。只保存學號、姓名與組別；學期結束、課程封存或保留滿 210 天後刪除。先前保留的名單會被取代。'**
+  String get savedRosterKeepNote;
+
+  /// No description provided for @savedRosterKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留名單'**
+  String get savedRosterKeep;
+
+  /// No description provided for @savedRosterKept.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保留這份名單。學生加入後，可以在匯入名單頁再次比對。'**
+  String get savedRosterKept;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

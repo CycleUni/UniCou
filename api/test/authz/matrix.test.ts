@@ -315,6 +315,15 @@ export const ROUTES: Row[] = [
     uid: 'targetStudent',
   },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
+  // The class list staff kept (SDD §22.89).
+  { method: 'GET', path: '/api/v1/courses/:cid/roster-list', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/roster-list',
+    expect: staff,
+    body: () => ({ rows: [{ student_no: 'B00001', name: 'A', group: null }] }),
+  },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/roster-list', expect: staff },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/confirm-numbers', expect: staff, iid: 'match', body: () => ({ user_ids: [] }) },
   // add/drop (SDD §22.43); freezing is for the course's teachers only.

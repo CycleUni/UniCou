@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/roster/convert/roster_converter.dart';
 import 'package:unicou_app/features/roster/roster_file_picker.dart';
+import 'package:unicou_app/features/roster/roster_page.dart';
+import 'package:unicou_app/features/roster/roster_repository.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -293,6 +296,107 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent, {'user_ids': <String>[]});
     expect(find.byKey(const ValueKey('import-grouped')), findsOneWidget);
+  });
+
+  testWidgets('a list imported before anyone joined can be kept: valid rows only, and leaving asks nothing (SDD §22.89)', (tester) async {
+    Object? sent;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => json({
+        ...comparison(),
+        'rows': [
+          {'line': 2, 'student_no': 'B1', 'name': '王小明', 'group': 'A', 'status': 'not_joined'},
+          {'line': 3, 'student_no': 'B2', 'name': '', 'status': 'not_joined'},
+          {'line': 4, 'student_no': null, 'name': '丙', 'status': 'error', 'error': 'roster.validation.studentNoInvalid'},
+        ],
+      }, 201),
+      'PUT /courses/c1/roster-list': (o) async {
+        sent = bodyOf(o);
+        return const FakeResponse(204);
+      },
+    });
+    await openComparison(tester, api);
+    expect(find.textContaining('210 天'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('keep-roster')));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'rows': [
+        {'student_no': 'B1', 'name': '王小明', 'group': 'A'},
+        {'student_no': 'B2', 'name': '', 'group': null},
+      ],
+    });
+    expect(find.byKey(const ValueKey('keep-roster')), findsNothing);
+    expect(find.textContaining('已保留這份名單'), findsOneWidget);
+    await tester.tap(find.byType(UBackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('keep-roster-card')), findsNothing);
+  });
+
+  testWidgets('the kept list: compared without a file, then deleted after asking', (tester) async {
+    Object? sent;
+    var saved = true;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/roster-list': (o) async =>
+          json(saved ? {'saved': true, 'rows': 60, 'saved_at': 1790000000000, 'to_confirm': 2} : {'saved': false}),
+      'DELETE /courses/c1/roster-list': (o) async {
+        saved = false;
+        return const FakeResponse(204);
+      },
+      'POST /courses/c1/roster-imports': (o) async {
+        sent = bodyOf(o);
+        return json(comparison(), 201);
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/roster/import', size: const Size(1280, 2000));
+    expect(find.textContaining('60 位學生'), findsOneWidget);
+    expect(find.text('2 位已加入的學生在保留的名單上，可以確認學號'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('compare-saved')));
+    await tester.pumpAndSettle();
+    expect(sent, {'saved': true});
+    expect(find.text('確認 1 位的學號'), findsOneWidget);
+    expect(find.byKey(const ValueKey('keep-roster')), findsNothing, reason: 'it is kept already');
+
+    await tester.tap(find.text('重新選擇檔案'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('delete-saved')));
+    await tester.pumpAndSettle();
+    expect(api.calls('DELETE', '/courses/c1/roster-list'), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('DELETE', '/courses/c1/roster-list'), hasLength(1));
+    expect(find.byKey(const ValueKey('saved-roster')), findsNothing);
+  });
+
+  testWidgets('the roster says when members who joined are on the kept list', (tester) async {
+    var n = 0;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/members': (o) async => json({
+        'results': [
+          {
+            'user_id': 'u1',
+            'display_name': '王小明',
+            'email': 'a@example.com',
+            'course_role': 'student',
+            'seat_no': 1,
+            'student_no': 'B1',
+            'activated': true,
+          },
+        ],
+        'next_cursor': null,
+      }),
+      'GET /courses/c1/roster-list': (o) async => json({'saved': true, 'rows': 60, 'saved_at': 1790000000000, 'to_confirm': n}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 2000));
+    expect(find.byKey(const ValueKey('saved-roster-notice')), findsNothing);
+    n = 3;
+    ProviderScope.containerOf(tester.element(find.byType(RosterPage))).invalidate(savedRosterProvider('c1'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('saved-roster-notice')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('saved-roster-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('saved-roster')), findsOneWidget);
   });
 
   testWidgets('on the web the file is converted first: only the rows are sent, and a refusal needs no request (SDD §22.87)', (

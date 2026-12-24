@@ -4030,7 +4030,7 @@
   "v_roster_validation_fileUnsupported": "This kind of file is not supported. Use Excel, CSV, Word or RTF",
   "v_roster_validation_fileNoStudents": "This file has no student data. Export a roll-call sheet instead",
   "importMatchHint": "A list with only student IDs is compared with the IDs students entered after joining; no accounts are created. Have students join with the join code and their own account.",
-  "matchBanner": "This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created. Students who have not joined are not saved: import the list again after they join.",
+  "matchBanner": "This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created.",
   "matchTotalMatched": "Confirmed {n}",
   "matchTotalConfirm": "ID and name match {n}",
   "matchTotalNameDiffers": "Different name {n}",
@@ -4050,5 +4050,15 @@
   "v_roster_validation_fileMissingColumns": "No student ID or email column was found. Check the row of column names",
   "importIntroCsv": "Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.",
   "importWebHint": "To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.",
-  "v_roster_validation_fileNeedsWeb": "This file is not UTF-8 text. Open UniCou in a web browser to import it"
+  "v_roster_validation_fileNeedsWeb": "This file is not UTF-8 text. Open UniCou in a web browser to import it",
+  "savedRosterTitle": "Saved class list",
+  "savedRosterInfo": "{n, plural, =1{1 student} other{{n} students}}, saved {date}",
+  "savedRosterToConfirm": "{n, plural, =1{1 student who joined is} other{{n} students who joined are}} on the saved list and can be confirmed",
+  "savedRosterNone": "No new student IDs to confirm.",
+  "savedRosterCompare": "Compare with the list",
+  "savedRosterDelete": "Delete saved list",
+  "savedRosterDeleteConfirm": "This cannot be undone, but you can import the file again. Confirmed student IDs are not affected.",
+  "savedRosterKeepNote": "Keep this list to compare students who join later without choosing the file again; you still confirm them. Only student IDs, names and groups are saved, and they are deleted when the term ends, the course is archived, or after 210 days. It replaces a list you saved before.",
+  "savedRosterKeep": "Keep list",
+  "savedRosterKept": "List saved. After more students join, compare again from the import page."
 }

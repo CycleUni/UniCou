@@ -11,6 +11,7 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_drop_area.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import 'convert/roster_converter.dart';
 import 'roster_file_picker.dart';
 import 'roster_match_view.dart';
@@ -90,8 +91,49 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     _show(preview);
   });
 
-  void _show(ImportPreview preview) => setState(() {
+  /// The rows shown are the kept list (SDD §22.89): compared from it, or just kept.
+  bool _kept = false;
+
+  Future<void> _compareSaved() => _guard(() async {
+    final ImportPreview preview;
+    try {
+      preview = await _repo.previewSaved(widget.courseId);
+    } on Object {
+      // Someone else deleted it, or its time is up.
+      if (mounted) ref.invalidate(savedRosterProvider(widget.courseId));
+      rethrow;
+    }
+    if (!mounted) return;
+    _fileName = null;
+    _show(preview, kept: true);
+  });
+
+  Future<void> _keep() => _guard(() async {
+    await _repo.saveRoster(widget.courseId, _preview!);
+    if (!mounted) return;
+    ref.invalidate(savedRosterProvider(widget.courseId));
+    setState(() => _kept = true);
+  });
+
+  Future<void> _deleteSaved() async {
+    final l10n = AppLocalizations.of(context);
+    final sure = await confirm(
+      context,
+      title: l10n.savedRosterDelete,
+      message: l10n.savedRosterDeleteConfirm,
+      confirmLabel: l10n.savedRosterDelete,
+      destructive: true,
+    );
+    if (!sure || !mounted) return;
+    await _guard(() async {
+      await _repo.deleteSavedRoster(widget.courseId);
+      if (mounted) ref.invalidate(savedRosterProvider(widget.courseId));
+    });
+  }
+
+  void _show(ImportPreview preview, {bool kept = false}) => setState(() {
     _preview = preview;
+    _kept = kept;
     _step = _Step.preview;
   });
 
@@ -121,7 +163,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
 
   /// Pasted rows not previewed yet, or a preview not confirmed yet: leaving loses them (D5/D12).
   /// Once imported (done) there is nothing left to lose, whatever is still in the paste box.
-  bool get _dirty => _step == _Step.preview || (_step == _Step.pick && _paste.text.trim().isNotEmpty);
+  /// A comparison can be made again from a kept list.
+  bool get _dirty => (_step == _Step.preview && !_kept) || (_step == _Step.pick && _paste.text.trim().isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
@@ -153,6 +196,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                 error: _error,
                 onRestart: _restart,
                 onConfirm: _confirmNumbers,
+                kept: _kept,
+                onKeep: _keep,
               ),
               _Step.preview => _previewStep(l10n, _preview!),
               _Step.done when _matched != null => _matchDoneStep(l10n, _matched!),
@@ -167,6 +212,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   Widget _pickStep(AppLocalizations l10n) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
+      if (ref.watch(savedRosterProvider(widget.courseId)).value case final saved?) _savedCard(l10n, saved),
       Align(
         alignment: Alignment.centerLeft,
         child: USegmented<_Source>(
@@ -182,6 +228,36 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       const SizedBox(height: 16),
       if (_source == _Source.paste) ..._pasteInput(l10n) else ..._fileInput(l10n),
     ],
+  );
+
+  Widget _savedCard(AppLocalizations l10n, SavedRoster saved) => UCard(
+    key: const ValueKey('saved-roster'),
+    margin: const EdgeInsets.only(bottom: 24),
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.savedRosterTitle, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(l10n.savedRosterInfo(saved.rows, MaterialLocalizations.of(context).formatMediumDate(saved.savedAt))),
+        const SizedBox(height: 4),
+        Text(saved.toConfirm > 0 ? l10n.savedRosterToConfirm(saved.toConfirm) : l10n.savedRosterNone),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            UButton(
+              key: const ValueKey('compare-saved'),
+              onPressed: _busy ? null : _compareSaved,
+              icon: AppIcons.refreshCw,
+              label: Text(l10n.savedRosterCompare),
+            ),
+            UButton.quiet(key: const ValueKey('delete-saved'), onPressed: _busy ? null : _deleteSaved, label: Text(l10n.savedRosterDelete)),
+          ],
+        ),
+      ],
+    ),
   );
 
   List<Widget> _pasteInput(AppLocalizations l10n) => [

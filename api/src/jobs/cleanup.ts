@@ -12,6 +12,7 @@ import {
   courseCopies,
   courseMembers,
   courseMessages,
+  courseRosters,
   courses,
   createDb,
   deviceTokens,
@@ -44,6 +45,7 @@ import {
 import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
 import { log } from '../lib/log';
+import { savedRosterLive } from '../services/roster/savedRoster';
 import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
@@ -77,6 +79,8 @@ export interface CleanupReport {
   ssoFlows: number;
   /** Roster-import previews past expiry + ROSTER_IMPORT_RETENTION (student numbers and names). */
   rosterImports: number;
+  /** Class lists staff kept that may no longer be used (SDD §22.89). */
+  savedRosters: number;
   /** Audit events older than AUDIT_RETENTION_DAYS. */
   auditEvents: number;
   /** Question import Idempotency-Keys past IDEMPOTENCY_TTL (SDD §22.27). */
@@ -342,6 +346,11 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   const flows = await purge('ssoFlows', ssoFlows, lt(ssoFlows.expiresAt, t));
   const handoffs = await purge('ssoHandoffs', ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purge('rosterImports', rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
+  const savedRosters = await purge(
+    'savedRosters',
+    courseRosters,
+    sql`NOT EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${courseRosters.courseId} AND ${savedRosterLive(t)})`,
+  );
   const importKeys = await purge('questionImportKeys', questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
   const restKeys = await purge('idempotencyKeys', idempotencyKeys, lt(idempotencyKeys.expiresAt, new Date(t)));
   // Their uncommitted files are pending uploads, removed by the files step above.
@@ -419,6 +428,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     oneTimeTokens: ott,
     ssoFlows: flows + handoffs,
     rosterImports: imports,
+    savedRosters,
     auditEvents: audit,
     questionImportKeys: importKeys,
     idempotencyKeys: restKeys,

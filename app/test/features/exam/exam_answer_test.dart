@@ -328,14 +328,16 @@ void main() {
   });
 
   testWidgets('time up: the paper is handed in without asking', (tester) async {
-    final endsAt = DateTime.now().millisecondsSinceEpoch + 400;
+    // Real time: the page has to open and take the answer before it ends, also on a busy machine.
+    final endsAt = DateTime.now().millisecondsSinceEpoch + 3000;
     final api = await studentApi({
       'POST /activities/q1/submission': (o) async => json(receipt()),
     }, exam: examJson(student: true, items: _studentItems, endsAt: endsAt, mySubmission: submissionJson()));
     await openLive(tester, api, [liveExam(endsAt: endsAt)]);
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '來不及了');
     await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: endsAt + 100 - DateTime.now().millisecondsSinceEpoch)));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('確定要交卷嗎？'), findsNothing);

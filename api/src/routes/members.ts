@@ -20,6 +20,7 @@ import {
   confirmNumbersBody,
   rosterImportBody,
   rosterImportQuery,
+  saveRosterBody,
   settleStudentNoBody,
   updateGroupBody,
   updateMemberBody,
@@ -40,13 +41,14 @@ import {
   setMemberStudentNo,
 } from '../services/roster/roster';
 import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
+import { deleteSavedRoster, savedRosterInfo, saveRoster } from '../services/roster/savedRoster';
 import { requestMeta } from './helpers';
 
 /**
- * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{rows | csv | paste, match?, email_domain?}`; both capped
+ * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{rows | csv | paste | saved, match?, email_domain?}`; both capped
  * at ROSTER_IMPORT_BODY_MAX. Other files are converted in the browser and arrive as `rows` (SDD §22.87).
  */
-async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
+async function readImportBody(c: Context<AppEnv>): Promise<ImportSource & { saved?: true | undefined }> {
   const ct = c.req.header('content-type') ?? '';
   const text = await readCappedText(c.req.raw, BODY_LIMITS.rosterImport);
   if (/^text\/(csv|plain)\b/i.test(ct)) {
@@ -228,6 +230,37 @@ export const memberRoutes = new Hono<AppEnv>()
     platformRateLimit('roster-import', '10/min'),
     csvBody,
     async (c) => c.json(await previewRoster(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
+  )
+
+  // The class list staff kept (22.89): only how many are on it, never who.
+  .get('/:cid/roster-list', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await savedRosterInfo(c.env, getCourse(c).courseId));
+  })
+  .put(
+    '/:cid/roster-list',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('roster-import', '10/min'),
+    validate('json', saveRosterBody, { limit: 'rosterImport' }),
+    async (c) => {
+      await saveRoster(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').rows, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  .delete(
+    '/:cid/roster-list',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('roster-import', '10/min'),
+    noBody(),
+    async (c) => {
+      await deleteSavedRoster(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
   )
 
   .post(

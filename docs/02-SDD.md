@@ -621,6 +621,7 @@ erDiagram
   schools ||--o{ teacher_applications : reviews
   users ||--o{ audit_events : acts
   courses ||--o{ roster_imports : stages
+  courses ||--o| course_rosters : keeps
 
   users {
     text id PK
@@ -765,6 +766,8 @@ erDiagram
 **platform_settings**（migration 0001）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝平台預設節次表（平台管理員設定，22.10）；各校自己的表在 `schools.periods_json`（migration 0001，docs/04-admin.md §4.3）。
 
 **roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
+
+**course_rosters**（22.89，migration 0020）：`course_id PK`（FK courses）、`rows JSONB`（`[{student_no, name, group}]`，≤ `ROSTER_MAX`）、`saved_at TIMESTAMPTZ`。
 
 **groups**（v1.1 T-ROS-08～10）：`id PK`、`course_id`、`name ≤ 30`、`sort INTEGER`、`created_at`、`deleted_at`。索引：`ux_groups_name (course_id, name) WHERE deleted_at IS NULL`。
 
@@ -1065,7 +1068,9 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
 | POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
-| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；CSV 或 JSON `{rows\|csv\|paste, match?}`（§22.87、§22.88） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；CSV 或 JSON `{rows\|csv\|paste\|saved, match?}`（§22.87～§22.89） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| GET | `/courses/{cid}/roster-list` | S | R | — | 保留的名單：只回人數、保留時間、可確認人數（§22.89） |
+| PUT、DELETE | `/courses/{cid}/roster-list` | S（封存課程不可 PUT） | 10/min；PUT body 上限 1MB | 天然冪等 | 保留、刪除名單（§22.89） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | POST | `/roster-imports/{iid}/confirm-numbers` | S | 10/min | 條件式 UPDATE（只成功一次） | 學號比對的確認（§22.88） |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
@@ -5840,5 +5845,20 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 學號與顯示名稱都是學生自己填的，先加入的人不一定是本人，所以**一律由老師確認**；有第二個人主張同一學號或姓名時不提供確認。
 - **確認**：`POST /roster-imports/{iid}/confirm-numbers`，body `{user_ids}`，必須是該預覽中 `confirm` 或 `name_differs` 的成員。寫入時再檢查成員仍在課程中、學號與姓名未變、仍是 `claimed`、沒有別人填同一學號；不符的略過並計入 `changed`。一份預覽只能確認一次，兩種預覽的 commit 不能互用（409 `roster.errImportNotPending`）。稽核 `roster.student_no_match` 只記人數。不產生名單差異報告。
 - **組別**：只套用到已確認或這次確認的成員。
-- **不保存未加入者**：`roster_imports.rows_json` 只存已是成員的列。學生加入前匯入會全部顯示「尚未加入」，加入後需要再匯入一次。
+- **預覽不保存未加入者**：`roster_imports.rows_json` 只存已是成員的列。老師可以另外選擇保留名單（22.89），學生加入後再比對；沒有保留就再匯入一次。
 - **測試**：`api/test/routes/rosterMatch.test.ts`、`app/test/features/roster/roster_import_test.dart`。
+
+### 22.89 保留名單，供之後加入的學生比對（migration 0020_course_rosters.sql）
+
+老師通常在學生加入前就拿到名單。比對預覽（22.88）可以按「保留名單」，之後不必再選檔案。
+
+- **只存** 學號、姓名、組別，每門課一份，重新保留就整份取代。不存 Email、班級、出缺席，也不存原始檔。
+- **不自動確認**：`POST /roster-imports` 帶 `{saved: true}` 會用保留的名單產生一般的比對預覽，確認仍走 `confirm-numbers` 與它的所有檢查。學生端完全不會得知某個學號在不在名單上。
+- **`GET /roster-list`** 只回 `{saved, rows, saved_at, to_confirm}`，沒有姓名或學號。`to_confirm` 用與預覽相同的比對函式（`compareRows`）計算。App 在名單頁顯示「N 位可以確認」。
+- **寫入檢查**：長度上限與預覽相同，學號不分大小寫不得重複、不得含 `@`，組別數 ≤ `GROUPS_MAX`，不得含 U+0000（JSONB 存不了）。
+- **有效期限在讀取時判斷**（`savedRosterLive`），不另存到期時間：課程未封存、未刪除；保留後學期尚未結束；未滿 `SAVED_ROSTER_RETENTION`（210 天）。所以手動封存、學期末自動封存、改短學期都立即生效。學期結束後才保留的名單（課程解除封存）適用 210 天。每日清理（`jobs/cleanup.ts`）刪除失效的名單；刪除課程的清理也會刪。
+- **帳號刪除、退出課程**：名單上的那一列不會跟著消失，因為它是課程的名單，與帳號沒有連結；老師可隨時刪除整份名單，否則到期刪除。
+- **對外說明**：公開的隱私權政策（`unicou.app/about/privacy`，不在本倉庫）上線前要補上：老師可保留含未加入學生的學號、姓名、組別，以及上述期限。
+- **稽核**：`roster.list_save`（只記人數）、`roster.list_delete`。課程複製、匯出與 MCP 不含這份名單。
+- **測試**：`api/test/routes/savedRoster.test.ts`、`app/test/features/roster/roster_import_test.dart`。
+
