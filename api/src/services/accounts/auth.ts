@@ -42,7 +42,7 @@ export function assertUsable(user: UserRow): void {
   if (user.is_banned === 1 || user.is_active === 0) throw new AppError('auth.errAccountDisabled');
 }
 
-// ── login (C-AUTH-01) ───────────────────────────────────
+// ── login with a local password (development only: passwordSignInEnabled) ───────────────────────────────────
 export async function login(
   env: Env,
   input: {
@@ -51,31 +51,12 @@ export async function login(
     client: ClientKind;
     deviceLabel?: string | undefined;
     ip?: string;
-    /** UniAuth mode only: forwarded, UniAuth is the one that verifies it (a token works once). */
-    turnstileToken?: string | undefined;
   },
   meta: RequestMeta,
 ): Promise<SessionResult> {
-  if (uniauthEnabled(env)) {
-    const au = unwrapAuth(
-      await callAuth(
-        () =>
-          env.UNICOU_AUTH.signInWithPassword({
-            email: input.email,
-            password: input.password,
-            turnstileToken: input.turnstileToken,
-            clientIp: input.ip,
-          }),
-        { name: 'signInWithPassword' },
-      ),
-    );
-    const mirrored = await mirrorUser(env, au.user);
-    await syncConsent(env, mirrored.id, au.consentsRequired);
-    return startUniauthSession(env, await applySchoolIdentity(env, mirrored, au.ctx), au.user, 'password', input, meta);
-  }
   const email = normaliseEmail(input.email);
-  // Failures count per (e-mail, IP) like UniBooks: every attempt already passed Turnstile, and a per-e-mail lock
-  // would let anyone lock a known address out of its own account.
+  // Failures count per (e-mail, IP) like UniBooks: a per-e-mail lock would
+  // let anyone lock a known address out of its own account.
   const guard = outcomeGuard(env, 'login-fail', POLICY.LOGIN_FAIL_LIMIT, `${email}|${input.ip ?? ''}`);
   await guard.check();
 
@@ -130,7 +111,7 @@ export function googleDisplayName(claims: GoogleClaims, email: string): string {
  *  - No account: a new student account is created, activated, with no password (teachers switch with "become
  *    teacher"), unless the caller (the admin console) asked not to.
  * See providerSignIn.
- * Disabled or banned accounts are refused like a password login. No Turnstile: the Google token is the proof.
+ * Disabled or banned accounts are refused like a password login.
  */
 export async function googleSignIn(
   env: Env,
@@ -241,7 +222,7 @@ export async function appleSignIn(
  *    an unknown address.
  *  - No account: a new student account is created, activated, with no password, unless the caller (the admin
  *    console) asked not to.
- * Disabled or banned accounts are refused like a password login. No Turnstile: the provider token is the proof.
+ * Disabled or banned accounts are refused like a password login.
  */
 export async function providerSignIn(
   env: Env,

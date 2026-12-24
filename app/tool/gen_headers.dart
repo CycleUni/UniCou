@@ -35,7 +35,7 @@ List<String> cspFor(Map<String, Object?> defines) {
   return [
     "default-src 'self'",
     join([
-      "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
+      "script-src 'self' 'wasm-unsafe-eval'",
       if (google) 'https://accounts.google.com/gsi/client',
       if (apple) 'https://appleid.cdn-apple.com',
       if (ga) 'https://www.googletagmanager.com',
@@ -43,7 +43,8 @@ List<String> cspFor(Map<String, Object?> defines) {
       if (cloudflare) 'https://static.cloudflareinsights.com/beacon.min.js/',
     ]),
     join([
-      'frame-src https://challenges.cloudflare.com',
+      'frame-src',
+      if (!google && !apple && aboutOrigin == null) "'none'",
       if (google) 'https://accounts.google.com/gsi/',
       if (apple) 'https://appleid.apple.com',
       ?aboutOrigin,

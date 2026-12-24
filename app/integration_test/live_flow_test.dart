@@ -36,9 +36,6 @@ const teacherEmail = 'teacher@unicou.test';
 const studentEmail = 'student@unicou.test';
 const seedPassword = String.fromEnvironment('SEED_PASSWORD', defaultValue: 'unicou-local-dev');
 
-/// Cloudflare's dummy Turnstile token, accepted by the test secret in `.dev.vars`.
-const turnstileDummy = 'XXXX.DUMMY.TOKEN.XXXX';
-
 class _MemoryKv implements SecureKeyValue {
   final _m = <String, String>{};
   @override
@@ -93,8 +90,8 @@ void main() {
     addTearDown(teacher.dispose);
     addTearDown(student.dispose);
 
-    await teacher.read(sessionProvider).login(email: teacherEmail, password: seedPassword, turnstileToken: turnstileDummy);
-    await student.read(sessionProvider).login(email: studentEmail, password: seedPassword, turnstileToken: turnstileDummy);
+    await teacher.read(sessionProvider).login(email: teacherEmail, password: seedPassword);
+    await student.read(sessionProvider).login(email: studentEmail, password: seedPassword);
     expect(teacher.read(authStateProvider), isA<SignedIn>());
 
     final course = await teacher.read(coursesRepositoryProvider).create(title: 'IT live ${DateTime.now().toIso8601String()}');

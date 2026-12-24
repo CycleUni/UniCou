@@ -127,9 +127,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errTokenExpired => '登入已逾時，請重新登入';
 
   @override
-  String get err_auth_errTurnstileFailed => '人機驗證失敗，請再試一次。';
-
-  @override
   String get err_client_errNetwork => '目前處於離線狀態，或網路連線不穩定。請檢查網路連線後再試。';
 
   @override
@@ -388,9 +385,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_auth_validation_invalidToken => '連結無效或已過期';
 
   @override
-  String get v_auth_validation_turnstileRequired => '請完成人機驗證';
-
-  @override
   String get v_common_validation_emailTooLong => 'Email 太長';
 
   @override
@@ -583,9 +577,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get validationGeneric => '欄位內容不正確';
 
   @override
-  String get turnstileUnavailable => '人機驗證暫時無法使用，請稍後再試';
-
-  @override
   String retryInSeconds(int n) {
     return '請在 $n 秒後再試';
   }
@@ -651,9 +642,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errMergeTokenInvalid => '合併確認已過期，請重新連結一次';
-
-  @override
-  String get ssoSignIn => '使用校園 SSO 登入';
 
   @override
   String get ssoFormTitle => '帳號密碼登入';
@@ -5208,10 +5196,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get googleSignIn => '使用 Google 帳號登入';
 
   @override
-  String get googleUnavailable => '無法載入 Google 登入，請改用 Email 與密碼。';
+  String get googleUnavailable => '無法載入 Google 登入，請改用其他登入方式。';
 
   @override
-  String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 Email 與密碼';
+  String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 CycleUni 帳號';
 
   @override
   String get err_auth_errGoogleTokenInvalid => 'Google 登入驗證失敗，請再試一次';
@@ -5259,13 +5247,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
 
   @override
-  String get forgotPasswordLink => '忘記密碼？';
-
-  @override
   String get registerLink => '建立 CycleUni 帳號';
-
-  @override
-  String get accountPagesHint => '於 CycleUni 網頁完成操作後，請返回此處並使用 Email 與密碼登入。';
 
   @override
   String get linkOpenFailed => '無法開啟網頁。請檢查網路連線後再試一次。';
@@ -9140,7 +9122,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。';
 
   @override
-  String get dataDialogHosting => '資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
+  String get dataDialogHosting => '資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
 
   @override
   String dataDialogAnalytics(String names) {

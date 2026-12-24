@@ -93,13 +93,10 @@ export const EN = {
   或: 'or',
   '此帳號沒有後台權限。': 'This account has no access to the admin console.',
   '為了安全，請重新登入以繼續。': 'For your security, sign in again to continue.',
-  '無法載入 Google 登入，請改用 Email 與密碼。': 'Google sign-in could not load. Use email and password instead.',
+  '無法載入 Google 登入，請改用其他方式，或重新整理頁面。': 'Google sign-in could not load. Use another way to sign in, or reload the page.',
   'Google 登入失敗。': 'Google sign-in failed.',
   '無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。':
     'Cannot reach the backend service ({url}). Check your network and that the API is running, then reload the page.',
-  '無法載入人機驗證，請檢查網路或 API 設定。': 'The human check could not load. Check your network or API settings.',
-  '人機驗證中…': 'Checking you are human…',
-  '人機驗證失敗，請再試一次。': 'The human check failed. Please try again.',
   '登入失敗。': 'Sign-in failed.',
 
   // account
@@ -302,7 +299,6 @@ export const EN = {
   '此帳號已停用或停權。': 'This account is disabled or banned.',
   '請先在 App 中同意最新的服務條款與隱私權政策。': 'Accept the latest Terms of Service and Privacy Policy in the app first.',
   '條款已更新，請在 App 中重新同意。': 'The terms have been updated; accept them again in the app.',
-  '人機驗證失敗，請重試。': 'The human check failed. Please retry.',
   '為了安全，請重新登入後再執行此操作。': 'For your security, sign in again before doing this.',
   '需要兩步驟驗證：請用通行密鑰、Google、Apple 或學校帳號，不能只用密碼。':
     'Two-step verification is required: use a passkey, Google, Apple or your school account. A password alone is not enough.',
@@ -336,7 +332,7 @@ export const EN = {
   已新增通行密鑰: 'Passkey added',
   '登入已失效，請重新登入。': 'Your session is no longer valid. Please sign in again.',
   '登入已過期，請重新登入。': 'Your session has expired. Please sign in again.',
-  'Google 登入目前無法使用，請改用 Email 與密碼。': 'Google sign-in is not available right now. Use email and password instead.',
+  'Google 登入目前無法使用，請改用 CycleUni 帳號。': 'Google sign-in is not available right now. Use your CycleUni account instead.',
   'Google 登入驗證失敗，請再試一次。': 'Google sign-in could not be verified. Please try again.',
   '這個 Google 帳號的 Email 尚未驗證。': 'The email of this Google account is not verified.',
   '此 Email 的帳號已連結另一個 Google 帳號。': 'The account with this email is linked to another Google account.',
@@ -358,7 +354,6 @@ export const EN = {
   '這次登入已失效，請重新登入。': 'That sign-in has expired. Please sign in again.',
   '開課教師已刪除帳號，請先指派新的開課教師。': 'The teacher deleted their account. Assign a new teacher first.',
   '這門課程的開課教師仍在，不需要指派。': 'This course still has its teacher.',
-  '忘記密碼？': 'Forgot password?',
   '此網站來源未被 API 允許（請檢查 APP_ORIGINS）。': 'The API does not allow this site’s origin (check APP_ORIGINS).',
   '請先登入。': 'Please sign in first.',
   '你沒有權限執行此操作。': 'You do not have permission to do this.',

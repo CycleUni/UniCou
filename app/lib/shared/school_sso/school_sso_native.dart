@@ -16,7 +16,7 @@ import 'browser_trip.dart';
 Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}) =>
     _signIn(ref.read(sessionProvider), Uri.encodeComponent(schoolId), {'client': 'native'});
 
-/// Desktop apps with shared accounts: the same trip to CycleUni's own sign-in page, where every method works; [method]
+/// The apps with shared accounts: the same trip to CycleUni's own sign-in page, where every method works; [method]
 /// (`apple` / `google`) goes first there. False when the person closed or cancelled it.
 Future<bool> signInAtAccountCenter(SessionService session, {String? method}) => _signIn(session, 'account', {'method': ?method});
 

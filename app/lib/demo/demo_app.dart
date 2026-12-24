@@ -64,7 +64,7 @@ Future<Widget> demoApp(
 /// Loads the page again; replaced in tests.
 final reloadDemoProvider = Provider<void Function()>((_) => reloadDemo);
 
-/// There is nobody to sign out, and the sign-in page needs other sites (Turnstile, Google, Apple): signing out loads
+/// There is nobody to sign out, and the sign-in page needs other sites (CycleUni, Google, Apple): signing out loads
 /// the demo again, which is all it takes to drop what was changed (everything lives in memory, main_demo.dart).
 class DemoSession extends SessionService {
   DemoSession(this._ref) : super(_ref);

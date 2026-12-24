@@ -14,11 +14,8 @@ export function configWarnings(env: Env): string[] {
   if (env.SECRET_KEY === undefined || env.SECRET_KEY.length < POLICY.SECRET_KEY_MIN_LEN) {
     warnings.push(`SECRET_KEY is missing or shorter than ${POLICY.SECRET_KEY_MIN_LEN} characters (sign-in is unavailable)`);
   }
-  // A var that was never set is undefined at runtime whatever the type says.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  const siteKey = env.TURNSTILE_SITE_KEY?.trim() ?? '';
-  if (siteKey === '' || siteKey.includes('TODO_')) {
-    warnings.push('TURNSTILE_SITE_KEY is empty or still a TODO_ placeholder (Turnstile cannot render)');
+  if (env.AUTH_BACKEND !== 'uniauth') {
+    warnings.push('AUTH_BACKEND is not "uniauth": local passwords are for development only, so nobody can sign in with one here');
   }
   const cfg = getOriginConfig(env);
   if (cfg instanceof ConfigError) warnings.push(`APP_ORIGINS / WEB_AUTH_MODE / SMOKE_ENABLED: ${cfg.message}`);

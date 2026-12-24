@@ -79,17 +79,6 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       source: t('docs/database.md、api/wrangler.jsonc（hyperdrive）', 'docs/database.md, api/wrangler.jsonc (hyperdrive)'),
     },
     {
-      name: t('Cloudflare Turnstile（人機驗證）', 'Cloudflare Turnstile (bot verification)'),
-      hosts: ['challenges.cloudflare.com'],
-      enabled: set(env.TURNSTILE_SITE_KEY) && !env.TURNSTILE_SITE_KEY.includes('TODO_'),
-      purpose: t('登入與免登入作答時擋機器人', 'Blocks bots at sign-in and in guest answering'),
-      data: t(
-        '驗證權杖與使用者的 IP；瀏覽器／App 內嵌頁另外直接載入 Cloudflare 的驗證腳本。',
-        "The verification token and the user's IP address; the browser or in-app page also loads Cloudflare's verification script directly.",
-      ),
-      source: t('api/src/lib/turnstile.ts、app/lib/shared/turnstile/', 'api/src/lib/turnstile.ts, app/lib/shared/turnstile/'),
-    },
-    {
       name: t('Google Identity Services 腳本', 'Google Identity Services script'),
       hosts: ['accounts.google.com'],
       enabled: true,

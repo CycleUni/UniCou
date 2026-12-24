@@ -1,7 +1,7 @@
 import { d1 } from '../pg';
 /** Deleting an activity or a course removes its guests, monitor events, alerts and messages at the next cleanup (SDD §12.5). */
 import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
 import { consistencyCheck } from '../../src/jobs/consistency';
 import { call } from '../helpers/app';
@@ -16,15 +16,8 @@ import {
   type LiveCourse,
   type Question,
 } from '../helpers/live';
-import { turnstile } from '../helpers/outbound';
 
 const db = d1;
-
-let restore: (() => void) | undefined;
-afterEach(() => {
-  restore?.();
-  restore = undefined;
-});
 
 /** An open public question answered by one guest and by the course's first student. */
 async function playedQuestion(lc: LiveCourse) {
@@ -32,9 +25,7 @@ async function playedQuestion(lc: LiveCourse) {
   await playQuestion(lc, q, { duration_sec: 60 });
   const on = await call('PATCH', `/activities/${q.id}/public`, { body: { enabled: true }, headers: lc.staffHeaders });
   const { public_code } = await on.json<{ public_code: string }>();
-  restore?.();
-  restore = turnstile().restore;
-  const joined = await call('POST', '/public/join', { body: { code: public_code, turnstile_token: 't' } });
+  const joined = await call('POST', '/public/join', { body: { code: public_code } });
   const { guest_token } = await joined.json<{ guest_token: string }>();
   const res = await call('POST', `/public/activities/${q.id}/responses`, {
     body: { item_id: q.items[0]?.id ?? '', answer: { options: [opt(q, 'A')] } },

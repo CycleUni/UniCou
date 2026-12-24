@@ -68,7 +68,7 @@ Map<String, dynamic> renewal({int renewed = 1, int activated = 0, int notRenewed
   'invite_expires_at': expires,
 };
 
-const centerConfig = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', accountCenterUrl: 'https://account.example.com/');
+const centerConfig = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://account.example.com/');
 
 Future<void> openMenu(WidgetTester tester, String key) async {
   await tester.tap(find.byKey(ValueKey(key)));

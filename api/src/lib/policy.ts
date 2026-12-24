@@ -88,7 +88,6 @@ export const POLICY = {
   INVITE_EXPIRY_WARNING: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
-  TURNSTILE_TIMEOUT: 5 * SECOND,
   /**
    * Version of the Terms of Service and Privacy Policy (published separately; both carry this string). Bump
    * it when either changes materially: every user is asked to accept again (403 auth.errTermsRequired until then).
@@ -119,9 +118,9 @@ export const POLICY = {
   /**
    * Sign-in endpoints see only the client IP, and a campus egresses through ~4. Sized for the first morning of
    * term, when every student signs in fresh: ~5,000 per IP (see API_READ_LIMIT) within a minute or so. The real
-   * per-identity guards are LOGIN_ACCOUNT_LIMIT / LOGIN_FAIL_LIMIT (per e-mail), Turnstile, and Google / Apple's
-   * signed ID tokens. Both are Rate Limiting bindings (UNICOU_LIMIT_6000_PER_MIN / _10_PER_MIN), checked before
-   * Turnstile, so a sign-in flood never reaches a Durable Object (each DO hit writes a row).
+   * per-identity guards are UniAuth's own limits and Google / Apple's
+   * signed ID tokens. Both are Rate Limiting bindings (UNICOU_LIMIT_6000_PER_MIN / _10_PER_MIN), checked
+   * first, so a sign-in flood never reaches a Durable Object (each DO hit writes a row).
    */
   LOGIN_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -133,7 +132,7 @@ export const POLICY = {
    * (→ sign in again), not a campus-wide 429 storm. A binding (UNICOU_LIMIT_6000_PER_MIN), like LOGIN_IP_LIMIT.
    */
   AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
-  /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
+  /** Public play joins per IP (a lecture hall shares one NAT, so generous); PUBLIC_GUESTS_* cap what gets through. Binding. */
   /** The anonymous /health answer is shared this long (a healthy one only); admins always get a live check. */
   HEALTH_CACHE_SECONDS: 20,
   /** Announcements that notify the class by push, per course and hour; the rest are stored and listed without a push. */

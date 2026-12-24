@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** Sign-in, /auth/refresh and /auth/reauth limits: bindings per IP / refresh family / user, no DO before Turnstile. */
+/** Sign-in, /auth/refresh and /auth/reauth limits: bindings per IP / refresh family / user, no DO before the bindings. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../../src/env';
@@ -114,25 +114,25 @@ describe('/auth/refresh limit', () => {
 describe('/auth/login limits', () => {
   const login = (e: Env, email: string, ip: string) =>
     call('POST', '/auth/login', {
-      body: { email, password: 'wrong-password', client: 'native', turnstile_token: 'tok' },
+      body: { email, password: 'wrong-password', client: 'native' },
       browser: false,
       env: e,
       headers: { 'CF-Connecting-IP': ip },
     });
 
-  it('counts per IP and per (e-mail, IP) on bindings; a request Turnstile refuses never touches the failure DO', async () => {
-    const { calls, env: e } = limitedEnv();
+  it('counts per IP and per (e-mail, IP) on bindings; one over the account budget never touches the failure DO', async () => {
+    const { calls, env: e } = limitedEnv((c) => (c.key.startsWith('login-account:') ? 0 : Infinity));
     const ip = '198.51.100.24';
     const email = `flood-${crypto.randomUUID()}@example.com`;
-    const res = await login({ ...e, TURNSTILE_SECRET: '' }, email, ip); // no secret → Turnstile fails closed
-    expect(await errCode(res)).toBe('auth.errTurnstileFailed');
+    const res = await login(e, email, ip);
+    expect(await errCode(res)).toBe('common.errThrottled');
     expect(calls).toContainEqual({ binding: 'UNICOU_LIMIT_6000_PER_MIN', key: `login:ip:${ip}` });
     expect(calls).toContainEqual({ binding: 'UNICOU_LIMIT_10_PER_MIN', key: `login-account:${email}|${ip}` });
     const fails = await limiterStub(env, `login-fail:${email}|${ip}`).peek(POLICY.LOGIN_FAIL_LIMIT.limit, POLICY.LOGIN_FAIL_LIMIT.windowMs);
     expect(fails.count).toBe(0);
   });
 
-  it('an IP over its budget gets 429 before the body is read or Turnstile is called', async () => {
+  it('an IP over its budget gets 429 before the body is read', async () => {
     const ip = '198.51.100.25';
     const { calls, env: e } = limitedEnv((c) => (c.key === `login:ip:${ip}` ? 0 : Infinity));
     const res = await login(e, 'someone@example.com', ip);

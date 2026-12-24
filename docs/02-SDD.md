@@ -78,7 +78,7 @@ flowchart LR
 
   subgraph CF[Cloudflare]
     direction TB
-    EDGE[Edge：WAF 規則 / Turnstile / Custom Domain]
+    EDGE[Edge：WAF 規則 / Custom Domain]
     subgraph AppW[Static Assets（同一個 Worker，不跑程式）]
       SA[Flutter Web /、管理後台 /admin/<br/>_headers CSP、SPA fallback]
     end
@@ -209,13 +209,11 @@ flowchart LR
 | `APP_ORIGINS` | var | 逗號分隔的**跨 origin** 白名單（只允許完整 `https://host[:port]`，不接受萬用字元與 `*`）。部署的 env 一律為空＝CORS 完全關閉；只在本機熱重載開發（`.dev.vars`：`http://localhost:8080`、`:4321`）與 W→D 過渡期使用（6.8） |
 | `WEB_AUTH_MODE` | var | `cookie`（預設）或 `bearer`（跨 origin 後備模式，6.8）；部署的 env 一律 `cookie` |
 | `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在本機 `.dev.vars`；production 強制關閉，啟動時檢查） |
-| `TURNSTILE_SITE_KEY` | var | 前端由 `/api/v1/config` 取得；Turnstile widget 的 hostname 白名單需含 workers.dev 與正式網域 |
 | `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
 | `MIN_APP_VERSION` | var | App 低於此版本時，啟動先提示更新（`/api/v1/config`，22.79） |
 | `APP_STORE_URL` | var（只有 Flutter 建置讀取） | iOS 更新按鈕開啟的 App Store 頁；空字串＝沒有按鈕（22.79） |
 | `EXAM_MIN_APP_VERSION` | var | 考卷（開啟監控、有抽題組或學生有個別時段）要求的最低 App 版本，比對 `X-UniCou-App` 標頭，低於回 426 `exam.errAppUpdateRequired`；空字串＝不檢查（預設）；`/api/v1/config` 回 `exam_min_app_version`（22.32.5） |
 | `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
-| `TURNSTILE_SECRET` | secret | siteverify |
 | `FCM_SERVICE_ACCOUNT` | secret | Service account JSON（簽 OAuth JWT 用） |
 | `SENTRY_DSN` | secret | 錯誤回報 |
 
@@ -228,7 +226,6 @@ flowchart LR
 |---|---|
 | `API_BASE` | API 的 origin，**不含** `/api`。Web 建置一律為空字串＝同源（同一個 Worker 同時在 workers.dev 與正式網域服務）；原生 App 用 `wrangler.jsonc` 的 `SITE_ORIGIN`（空著時原生建置拒絕執行）。用戶端一律在後面加 `/api/v1` |
 | `BASE_HREF` | `/`（根模式；route 模式的 `/<prefix>/` 保留但未使用） |
-| `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
 
 ### 4.4 部署拓撲
 
@@ -312,7 +309,7 @@ UniCou/
 │  ├─ lib/
 │  │  ├─ jwt.ts            # HKDF 分型（info 前綴 unicou/v1/）
 │  │  ├─ crypto.ts session.ts http.ts body.ts limits.ts policy.ts
-│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts turnstile.ts
+│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts
 │  │  ├─ sql.ts            # drizzle 片段：inList / notInList（json_each）、outer()（承襲）
 │  │  ├─ cursor.ts         # 新增：cursor 編解碼
 │  │  ├─ attend-code.ts    # 改寫自 member-token.ts
@@ -496,7 +493,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 - 登入 `client: "web_bearer"`；access 與 refresh 都只放 Dart 記憶體（不寫 `localStorage`、`sessionStorage`、IndexedDB、cookie）。refresh 照常旋轉（同 6.5），family 壽命 12 小時。
 - **重新整理頁面或開新分頁 → 需重新登入**（明確取捨，不嘗試以可被 JS 讀取的儲存保留 refresh）。
-- XSS 取捨：cookie 模式下 XSS 可代替使用者發請求，但讀不到 token；bearer 模式下 XSS 可直接讀走記憶體中的 access 與 refresh 並在別處使用（最長 12 小時，直到 refresh 旋轉偵測或登出作廢 family）。因此後備模式只用在上線前的 W 階段，正式 D 階段一律 cookie；CSP（7.1）禁止任何外部 script（Turnstile 除外）以降低 XSS 面。
+- XSS 取捨：cookie 模式下 XSS 可代替使用者發請求，但讀不到 token；bearer 模式下 XSS 可直接讀走記憶體中的 access 與 refresh 並在別處使用（最長 12 小時，直到 refresh 旋轉偵測或登出作廢 family）。因此後備模式只用在上線前的 W 階段，正式 D 階段一律 cookie；CSP（7.1）只放行登入與分析用到的外部 script以降低 XSS 面。
 - 不採用 `SameSite=None; Partitioned` 第三方 cookie：Safari 與部分瀏覽器設定會封鎖，行為不可預期。
 
 ---
@@ -521,7 +518,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 12 | platformRateLimit（第 2 層） | `scope:userId`（無則 IP），綁定 LIMIT_N_PER_MIN | 同；作答、簽到、上傳、加課碼各自 scope | 承襲 |
 | 13 | rateLimit DO / outcomeLimit（第 3 層） | 固定窗；只計失敗 | 同；登入失敗、加課碼錯誤、動態點名碼錯誤用 outcomeLimit | 承襲 |
 | 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝Worker 自身 origin（取自請求，非 https 一律拒絕）∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
-| 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 同；原生 App 以 WebView 元件取得 token（A-09） | 承襲＋改寫 |
+| 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 已移除（§22.86）：UniCou 沒有密碼登入，人機驗證在 CycleUni 的登入頁 | 不承襲 |
 | 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
 | 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同（不附 request_id；錯誤追蹤交給 Sentry） | 承襲 |
 | 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同：所有 D1 查詢走 drizzle 建構器，複雜語句用 `sql` 模板（值一律參數化、表欄位以 schema 物件插值），清單用 `inList` | 承襲 |
@@ -996,7 +993,7 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/health` | pub | R | — | 技術需求 |
-| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（Turnstile site key、min_app_version、`exam_min_app_version`（22.32.5）、`web_auth_mode`、政策值子集） |
+| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（min_app_version、`exam_min_app_version`（22.32.5）、`web_auth_mode`、政策值子集） |
 | GET | `/error-codes` | pub | R（Edge 快取） | — | 技術需求（前端翻譯對照檢查） |
 | GET | `/periods` | pub | R（Edge 快取，鍵含 `school-periods` 版本；`public, max-age=60`） | — | 平台預設節次表，未設定時為內建表（22.10）；各校的表由使用者／課程 JSON 帶出 |
 | POST／GET | `/_smoke/cookie`、`/_smoke/echo`、`/auth/_smoke/echo` | pub（只在 `SMOKE_ENABLED=1`，否則 404） | 10/min | — | 技術需求（6.8.3 same-site 驗證；設定與正式相同屬性的測試 cookie 並回報收到哪些 cookie 與 `Sec-Fetch-Site`） |
@@ -1005,7 +1002,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| POST | `/auth/login` | pub＋Turnstile | binding:6000/min per IP（`LOGIN_IP_LIMIT`，校園 NAT 上限；`/auth/google`、`/auth/apple`、學校 SSO、SEB 登入共用）；binding:10/min per（email, IP）；Turnstile 之後才有 DO fail:5/15分 per（email, IP） | — | C-AUTH-01 |
+| POST | `/auth/login` | pub；只有本機開發與測試（`AUTH_BACKEND` 不是 `uniauth` 且 `ENVIRONMENT` 不是 `production`），其他一律 404（§22.86） | binding:6000/min per IP（`LOGIN_IP_LIMIT`，校園 NAT 上限；`/auth/google`、`/auth/apple`、學校 SSO、SEB 登入共用）；binding:10/min per（email, IP），之後才查 DO fail:5/15分 per（email, IP） | — | C-AUTH-01 |
 | POST | `/auth/refresh` | refresh token | 簽章正確（含已過期）的 token：30/min per refresh family（binding，查 D1 前判斷）；無法歸屬的 token（偽造、格式錯、舊 `SECRET_KEY`）：binding:6000/min per IP（`AUTH_IP_LIMIT`） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
@@ -1097,7 +1094,7 @@ erDiagram
 | POST | `/activities/{aid}/close` | S；body 可選 `{force}`；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成；考卷有延時學生時只結束班級時段，回 `open` 與 `general_ended_at`，22.32.12） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
 | PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
 | PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、無圖片題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
-| POST | `/public/join` | 免登入（body: code, nickname?（≤ 30）, turnstile_token?, guest_token?；新訪客必須通過 Turnstile，同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／分（binding） | — | 公開作答 |
+| POST | `/public/join` | 免登入（body: code, nickname?（≤ 30）, guest_token?；同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／分（binding）；錯誤代碼 per IP；每場每分鐘與總人數上限（`PUBLIC_*`） | — | 公開作答 |
 | GET | `/public/activities/{aid}` | 訪客（`X-Guest-Token`）；回 `{activity, mine, stats, display_name}`，正解與統計僅在公布後；活動已關閉公開 404 `public.errCodeInvalid`、權杖不符 401 `public.errGuestInvalid` | 每訪客 120/min（先驗證訪客再限流；同一 NAT 的整班不共用額度） | — | 公開作答 |
 | POST | `/public/activities/{aid}/ticket` | 訪客（`X-Guest-Token`）；回 `{ticket, expires_in, protocols}`，票證只綁這個活動（`aid`），課程票證不能用、訪客票證也不能連課程頻道 | 每訪客 30/min | — | 公開作答 |
 | GET | `/public/activities/{aid}/ws` | 訪客 WebSocket（票證放在 `Sec-WebSocket-Protocol`）：接到課程的 CourseLive，但只收到這個活動的事件（開放、更新、公布、結束、結算、重設、統計、自己的作答），且資料一律只剩 `{activity_id}`，snapshot 也只有 `{activity_id}`；收到就重讀 `GET /public/activities/{aid}`，不輪詢。不列入線上名單；關閉公開作答時以 4003 關閉 | — | — | 公開作答 |
@@ -2013,7 +2010,6 @@ stateDiagram-v2
 | `PBKDF2_ITERATIONS` | 100,000 | UniBooks（Workers 上限） |
 | `SECRET_KEY_MIN_LEN` | 32 字元 | UniBooks |
 | `PASSWORD_MIN_LEN` | 8 | 建議 |
-| `TURNSTILE_TIMEOUT` | 5 秒 | UniBooks |
 | **部署與跨 origin（6.8）** | | |
 | `APP_ORIGINS` | 部署的 env 一律為空＝CORS 關閉（整站同源）；只有本機（熱重載開發的 8080、4321）與 W→D 過渡期使用（精確比對，不接受 `*`） | 建議（環境變數，非常數） |
 | `APP_BASE_PATH` | `/`（根模式，A-21）；route 模式才會是前綴 | 建議 |
@@ -2025,7 +2021,7 @@ stateDiagram-v2
 | `API_READ_LIMIT` | 15,000 / 60 秒 per IP（未登入或 token 無法歸屬） | 建議：假設全校約 13,000 人於 08:10 同時上線、出口 IP 約 4 個 → 每 IP 約 3,250 人，NAT 分配不均 ×1.5 ≈ 5,000 人；每人尖峰一分鐘約 2 讀＋2 寫匿名請求（`/config`、refresh、登入、一次重試）→ 10,000，再留 50% 餘裕 |
 | `API_WRITE_LIMIT` | 15,000 / 60 秒 per IP（同上） | 建議（同上） |
 | `CACHE_BYPASS_LIMIT` | 20 / 60 秒 per user（已登入）或 per IP | UniBooks |
-| `LOGIN_IP_LIMIT` | 6,000 / 分 per IP（`/auth/login`、`/auth/google`、`/auth/apple`） | 建議：開學第一天早上全校首次登入，每 IP 約 5,000 人（同上）；真正的 per-identity 防線是 `LOGIN_ACCOUNT_LIMIT`、`LOGIN_FAIL_LIMIT`、Turnstile 與 Google／Apple 簽章 |
+| `LOGIN_IP_LIMIT` | 6,000 / 分 per IP（`/auth/login`、`/auth/google`、`/auth/apple`） | 建議：開學第一天早上全校首次登入，每 IP 約 5,000 人（同上）；真正的 per-identity 防線是 UniAuth 自己的限制與 Google／Apple 簽章 |
 | `AUTH_IP_LIMIT` | 6,000 / 分 per IP，只計無法歸屬的 refresh token | 建議：簽章正確者改以 refresh family 計（30/min）；此值與 `LOGIN_IP_LIMIT` 同級，避免輪替 `SECRET_KEY` 時全校變成 429 而不是 401 |
 | `LOGIN_FAIL_LIMIT` | 失敗 5 次 / 15 分 per email | 建議 |
 | `REGISTER_LIMIT` | 5 / 小時 per IP | 建議 |
@@ -2282,7 +2278,7 @@ sequenceDiagram
 
 - 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器），以及 macOS、Windows 桌面 App（§22.83）。Linux 桌面不在範圍。
 - Web 建置成整站 Worker 的 Static Assets（4.2）：`scripts/build-site.sh <env>` 呼叫 `tool/build_web.sh --mode root --env <env>`，再與管理後台合併到 `build/site`。
-- 環境以 `--dart-define-from-file=build/dart-defines.json`（`tool/defines.dart` 由 `api/wrangler.jsonc` 產生）注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
+- 環境以 `--dart-define-from-file=build/dart-defines.json`（`tool/defines.dart` 由 `api/wrangler.jsonc` 產生）注入 `API_BASE`（API origin，不含路徑；空字串＝同源）等公開值；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
 
 **兩種掛載模式**（`tool/build_web.sh --mode root|route --prefix /app --env <env>`）
 
@@ -2340,7 +2336,7 @@ app/
 └─ tool/check_error_codes.dart  build_web.sh（根／route 模式、_headers）
 ```
 
-主要套件：`flutter_riverpod`、`riverpod_annotation`、`go_router`、`dio`、`freezed`、`json_serializable`、`flutter_secure_storage`、`web_socket_channel`、`geolocator`、`image_picker`、`file_picker`、`fl_chart`、`intl`、`flutter_localizations`、`connectivity_plus`、`uuid`、`firebase_messaging`（v1.1，僅原生）、Turnstile 元件（A-09）。
+主要套件：`flutter_riverpod`、`riverpod_annotation`、`go_router`、`dio`、`freezed`、`json_serializable`、`flutter_secure_storage`、`web_socket_channel`、`geolocator`、`image_picker`、`file_picker`、`fl_chart`、`intl`、`flutter_localizations`、`connectivity_plus`、`uuid`、`firebase_messaging`（v1.1，僅原生）。
 
 ### 16.4 路由（go_router）
 
@@ -2439,7 +2435,7 @@ dio
 
 | 畫面（功能 ID） | loading | empty | error | success |
 |---|---|---|---|---|
-| 登入（C-AUTH-01） | 按鈕轉圈、表單停用 | — | 欄位錯誤；`auth.errInvalidCredentials`；429 倒數；Turnstile 失敗重試 | 依角色導向課程列表 |
+| 登入（C-AUTH-01） | 按鈕轉圈、表單停用 | — | 欄位錯誤；`auth.errInvalidCredentials`；429 倒數 | 依角色導向課程列表 |
 | 啟用帳號（D-13） | 驗證連結中骨架 | — | 連結過期 → 「重寄啟用信」按鈕 | 設定密碼後自動登入 |
 | 課程列表（S-CRS-02） | 卡片骨架 3 張 | 學生：「輸入加課碼加入課程」；教師：「建立第一門課」 | 重試按鈕 | 卡片／expanded 以上為表格 |
 | 加入課程（S-CRS-01） | 送出中 | — | 碼錯誤、已停用、失敗過多（429） | 進入課程首頁 |
@@ -2541,7 +2537,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 原生 App：tool/build_native.sh android|ios（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
 ```
 
-- Worker secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。
+- Worker secrets（`SECRET_KEY`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。
 - vars 寫在 `api/wrangler.jsonc`：`SMOKE_ENABLED=0`、`APP_ORIGINS=""`（本機以 `.dev.vars` 覆寫）；production 若 `SMOKE_ENABLED=1`，啟動檢查讓所有請求回 503。
 - 錯誤碼合約：`app` 檢查直接讀 `api/error-codes.json`，後端改錯誤碼的同一個 PR 就會檢查前端翻譯。
 - 版本相容：Web 與 API 同版出貨；後端 `/config` 的 `min_app_version` 管原生 App；API 只做相容新增，破壞性變更走 `/api/v2`。
@@ -2614,7 +2610,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | A-23 | 不限時活動的閒置上限與課堂結束規則 | P1 | `LIVE_IDLE_CLOSE`：最後一次作答或教師操作後 12 小時自動結束；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
 | A-24 | 交易信供應商 | P0（M1 前） | Mailjet（與 UniBooks 相同，轉接器可替換） | 需確認寄件網域 SPF／DKIM／DMARC 與校園信箱送達率（R-09） |
 | A-04 | 動態點名碼 | P1 | 後端實作，點名單選項 `code_required` 預設關；UI 是否露出由產品確認 | 原系統無此功能（ATT 規則），屬技術需求 |
-| A-09 | 原生 App 的 Turnstile | P1 | 以 WebView 元件載入 Turnstile 取得 token；失敗時不放行（fail closed） | 若 App 審查或體驗有問題，備案為原生改用更嚴的 DO 限流 |
+| A-09 | 原生 App 的 Turnstile | P1 | 已不適用：App 以系統瀏覽器開 CycleUni 的登入頁（§22.86） | — |
 | A-10 | 同課程同時開放的點名單 | P1 | 最多 1 張（partial unique index，含結算中） | 研究：同日多堂各自建立，但未說同時開放 |
 | A-19 | App 發佈管道 | P1 | TestFlight／Play 內測軌道，正式上架時程另定 | |
 | A-11 | 啟用連結 token 位置 | P2 | 放 URL fragment（`#token=`），不進伺服器日誌 | |
@@ -2642,7 +2638,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | R-08 | Flutter Web 首次載入體積大（wasm＋引擎約數 MB），教室 Wi-Fi 擁塞 | 中／中 | 資產帶 hash 長期快取；字型子集化；延遲載入（deferred import）教師端大型畫面；學生端建議使用原生 App |
 | R-09 | 寄信送達率（外部交易信供應商額度、學校信箱過濾）與供應商故障 | 中／高 | A-24 選定供應商並完成 SPF／DKIM／DMARC；轉接器可換供應商；Queue 重試＋DLQ；永久失敗寫 audit；教師端可看「啟用信狀態」並重寄 |
 | R-10 | FCM 是唯一非 Cloudflare 依賴，憑證或配額出問題 | 低／中 | 推播只是輔助，即時資訊以 WS 為主；DLQ 與告警 |
-| R-11 | Turnstile 在原生 App 內嵌 WebView 的相容性與審查 | 中／中 | A-09 備案；登入另有 DO 失敗限流 |
+| R-11 | Turnstile 在原生 App 內嵌 WebView 的相容性與審查 | 已解除 | App 不再內嵌（§22.86） |
 | R-12 | 原生 App 與 API 版本不同步（Web 與 API 已同一個 Worker 同版出貨） | 中／低 | API 只做相容新增、破壞性變更走 `/api/v2`；`/config` 的 `min_app_version` 強制原生 App 更新；Web 讀 `/config` 的 API 版本，不符時提示重新整理 |
 | R-13 | 匯出／打包超出 Worker CPU 與記憶體 | 中／中 | Queue consumer、分批讀取、串流寫 R2 multipart；`HOMEWORK_ZIP_MAX` 分卷 |
 | R-14 | 個人資料保護（學號、姓名、座標、作答） | 中／高 | 最小化日誌；座標保留期限；匿名去識別；R2 全私有；audit 匯出行為；保存期限政策需與學校確認 |
@@ -4335,7 +4331,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 #### 22.46.4 上線設定與法務連結
 
 - 新 var `ABOUT_BASE`（說明中心網址），由 `app/tool/defines.dart` 傳給 App；空值時不傳。正式建置沒有它時，App 不顯示「關於」，沒有 `PRIVACY_URL`／`TERMS_URL` 的文件連結會提示無法開啟；不再指向 localhost。
-- `npm run deploy:check` 缺 `SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE` 任一即中止（`api/scripts/deploy-config.mjs`；測試 `test/lib/deployConfig.test.ts`）。原生正式建置缺後三項會失敗；Web 建置不擋（CI 用空值建置）。
+- `npm run deploy:check` 缺 `SITE_ORIGIN`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE` 任一即中止（`api/scripts/deploy-config.mjs`；測試 `test/lib/deployConfig.test.ts`）。原生正式建置缺後三項會失敗；Web 建置不擋（CI 用空值建置）。
 - 同意條款頁固定顯示「打不開文件？」與 `SUPPORT_EMAIL`。瀏覽器分頁與 iframe 裡的載入失敗偵測不到，所以不是出錯時才顯示。
 - passkey 的 RP ID 策略見 runbook §6。
 
@@ -5209,11 +5205,11 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | 公開作答加入 | DO 300/10 分 per IP | binding `UNICOU_LIMIT_300_PER_MIN` |
 | 行事曆 `.ics` 查不到 | DO 120/分 per IP | binding `UNICOU_LIMIT_120_PER_MIN` |
 
-密碼登入的失敗計數（`LOGIN_FAIL_LIMIT`，per（email, IP））仍在 DO，因為要嚴格一致；它在 Turnstile 之後才查、只在密碼錯誤時寫。`TURNSTILE_SECRET` 未設時 Turnstile 一律失敗（fail closed），所以這段在設定前不會被碰到；設定後，只有通過 Turnstile 的請求才會讀寫 DO，Turnstile token 一次性、取得成本高。`AUTH_BACKEND="uniauth"` 時這整段在 UniAuth。binding 的計數是各地資料中心各自計、近似值，適合每分鐘的上限，不適合「5 次錯誤就鎖」這類規則。
+密碼登入的失敗計數（`LOGIN_FAIL_LIMIT`，per（email, IP））仍在 DO，因為要嚴格一致，只在密碼錯誤時寫。這條路由只存在於本機開發與測試（§22.86），正式環境的密碼由 UniAuth 檢查。binding 的計數是各地資料中心各自計、近似值，適合每分鐘的上限，不適合「5 次錯誤就鎖」這類規則。
 
 **WebSocket 連線數**：見 §10.8 `LIVE_CONN_PER_USER`，超過時關掉同一人最舊的連線（4009）。
 
-**測試**：`api/test/routes/auth.rateLimit.test.ts`（登入走 binding、Turnstile 擋下時沒有 DO 計數、IP 超額在讀 body 前就 429；refresh 偽造 token 走 binding）、`api/test/routes/calendarFeed.test.ts`、`api/test/do/courseLive.ws.test.ts` 與 `api/test/routes/homeLive.test.ts`（第 6 條連線換掉最舊的，其他照常）、`api/test/security/launch.test.ts`（binding 額度與 POLICY 一致、`workers_dev` 關閉）。
+**測試**：`api/test/routes/auth.rateLimit.test.ts`（登入走 binding、超過每帳號上限時沒有 DO 計數、IP 超額在讀 body 前就 429；refresh 偽造 token 走 binding）、`api/test/routes/calendarFeed.test.ts`、`api/test/do/courseLive.ws.test.ts` 與 `api/test/routes/homeLive.test.ts`（第 6 條連線換掉最舊的，其他照常）、`api/test/security/launch.test.ts`（binding 額度與 POLICY 一致、`workers_dev` 關閉）。
 
 ### 22.67 SEB 登入碼加固與考試專用 session（migration 0001_init.sql）
 
@@ -5687,7 +5683,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **登入**
 
-- 桌面沒有自己的 Apple／Google 登入（沒有對應的 OAuth 用戶端），Windows 也沒有 WebView 可跑 Turnstile，所以共用帳號時登入頁的 Apple、Google 與 CycleUni 按鈕都開啟 CycleUni 的頁面（只差哪一種登入方式排在最前面），App 裡沒有帳號密碼表單。
+- 桌面沒有自己的 Apple／Google 登入（沒有對應的 OAuth 用戶端），所以共用帳號時登入頁的 Apple、Google 與 CycleUni 按鈕都開啟 CycleUni 的頁面（只差哪一種登入方式排在最前面），App 裡沒有帳號密碼表單。
 - `GET /auth/sso/account/start?code_challenge=[&port=][&method=]`：與學校登入同一套流程，但不指定學校，302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&prompt=login`。只在 `AUTH_BACKEND=uniauth` 提供，否則 `auth.errSchoolSsoUnavailable`。**UniAuth 登記的 redirect URI 不變**，仍是 `/api/v1/auth/sso/callback`。
 - `port`（1024–65535，`/{schoolId}/start?client=native` 也接受）：回呼改轉到 `http://127.0.0.1:<port>/sso`（RFC 8252 §7.3），成功與失敗都一樣。網址由伺服器組成，請求只能給連接埠，不能指定別的主機。連接埠由系統分配，只在登入進行中開啟、只綁 127.0.0.1，收到 `/sso` 的答案或 10 分鐘後關閉；網頁以程式或圖片發出的請求（`Sec-Fetch-Mode` 不是 `navigate`）不算答案。
 - 交接碼綁定 App 的 PKCE challenge，別的程式攔到或塞入的代碼都換不到工作階段。
@@ -5763,3 +5759,17 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **畫面**：網頁版在確認登入狀態時保留啟動畫面（`FirstPage.holdLaunchScreen`，最多 5 秒；失敗時立刻放開並顯示重試），第一個頁面直接就位、不滑入；之後的換頁動畫不變。測試 `test/core/routing/first_page_test.dart`。
 - **標題**：`splash.js` 在離開頁面時把標題記在 `sessionStorage`，同一分頁重新整理同一網址時先放回；App 在第一個頁面命名之前不改標題（`UDocumentTitle.current`）。
 - **Cloudflare Web Analytics**：由 Cloudflare 自動加進網頁，原本被 CSP 擋下。var `CF_WEB_ANALYTICS` 為 `1` 時，App 的 `script-src` 只多放行 `https://static.cloudflareinsights.com/beacon.min.js/`；數據送往本站的 `/cdn-cgi/rum`。管理後台與 `/demo/` 的 CSP 維持不放行。它會送出頁面路徑（不含 query 與 `#`，但包含課程 id 與 `/@username`），已列入校方審查文件與課程設定頁的資料說明。
+
+### 22.86 移除人機驗證與密碼登入（2026-12-24；不需 migration）
+
+正式環境的登入全部是第三方：CycleUni 帳號、Apple、Google、學校帳號。登入用的 Email 與密碼只在 CycleUni 自己的頁面輸入，那一頁有它自己的人機驗證，所以 UniCou 不再載入 Turnstile，也不再經手登入密碼。不保留舊版 App 的相容路徑（沒有已發行的舊版）。
+
+- **手機 App**：登入頁是 Apple、Google（系統原生視窗）與「用 CycleUni 帳號登入」。後者和桌面版相同，用系統的登入瀏覽器視窗（ASWebAuthenticationSession／Custom Tabs）走 `GET /auth/sso/account/start`，以 App 的 URI scheme 回來，PKCE 兌換（`browserSignInProvider`）。
+- **通行密鑰**：iOS 原本依附在 Email 欄位的鍵盤建議；欄位沒了，改成和 Android 一樣，開啟登入頁時由系統詢問一次，而且只在這台裝置有通行密鑰時出現（`preferImmediatelyAvailableCredentials`）。
+- **管理後台**：CycleUni 帳號與 Google。
+- **本機開發與自動化測試**：沒有 CycleUni 可用，所以保留 Email 與密碼。`passwordSignInEnabled`（`AUTH_BACKEND` 不是 `uniauth`，而且 `ENVIRONMENT` 不是 `production`）同時決定 `POST /auth/login` 是否存在（否則 404）與 `GET /config` 的 `password_sign_in`；App 與後台只在後者為 true 時顯示表單。`.dev.vars.example` 已設 `AUTH_BACKEND=local`。正式環境若誤設成本機帳號，`/health` 會對平台管理員列出警告，密碼登入仍是 404。
+- **仍然會輸入密碼的地方**：已登入後的「再次確認身分」（`POST /auth/reauth`）與更換連結帳號（`/auth/rebind`），由 UniAuth 檢查。兩者本來就沒有人機驗證。
+- **訪客公開作答**（`/public/*`，目前沒有任何畫面能開啟或使用）：新訪客不再需要驗證，靠既有上限：每 IP 每分鐘加入次數、錯誤代碼次數（`PUBLIC_CODE_FAIL_LIMIT`）、每場每分鐘新訪客數與總數（`PUBLIC_GUESTS_PER_MINUTE`、`PUBLIC_GUESTS_PER_ACTIVITY`）。做訪客畫面（P2-16）時要重新評估是否需要驗證。
+- 一併移除：`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET`、`/config` 的 `turnstile_site_key` 與 `password_reset_url`、CSP 對 `challenges.cloudflare.com` 的放行、錯誤代碼 `auth.errTurnstileFailed`。
+
+**部署前提**：UniAuth 的 client `unicou` 要有 redirect URI `https://<站台>/api/v1/auth/sso/callback`。沒有的話，手機與桌面 App 的「用 CycleUni 帳號登入」會失敗。**Cloudflare 上的 Turnstile widget 不能刪**：UniAuth 的登入頁用同一個 site key。

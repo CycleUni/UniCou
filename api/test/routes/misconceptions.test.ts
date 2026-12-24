@@ -9,7 +9,6 @@ import { app } from '../../src/app';
 import worker from '../../src/index';
 import { call, API, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse, type TestUser } from '../helpers/fixtures';
-import { turnstile } from '../helpers/outbound';
 import {
   answer,
   connect,
@@ -367,9 +366,7 @@ describe('misconception tags', () => {
     const on = await call('PATCH', `/activities/${q.id}/public`, { headers: lc.staffHeaders, body: { enabled: true } });
     expect(on.status).toBe(200);
     const { public_code } = await on.json<{ public_code: string }>();
-    const mock = turnstile();
-    const joined = await call('POST', '/public/join', { body: { code: public_code, turnstile_token: 't' } });
-    mock.restore();
+    const joined = await call('POST', '/public/join', { body: { code: public_code } });
     expect(joined.status).toBe(200);
     const joinText = await joined.text();
     const { guest_token } = JSON.parse(joinText) as { guest_token: string };

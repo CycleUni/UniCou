@@ -37,7 +37,7 @@ bool googleSignInAvailable(String clientId) {
   // so a client id that /config adds later must not show a button whose script would be blocked.
   final caps = PlatformCapabilities.current();
   if (caps.isWeb && Env.googleClientId.isEmpty) return false;
-  // Desktop apps sign in on CycleUni's page (desktopSignInProvider): no OAuth client is set up for them.
+  // Desktop apps sign in on CycleUni's page (browserSignInProvider): no OAuth client is set up for them.
   if (caps.isDesktop) return false;
   if (caps.isIos && Env.googleIosClientId.isEmpty) return false;
   return true;

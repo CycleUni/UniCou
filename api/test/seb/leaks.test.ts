@@ -19,7 +19,6 @@ import {
   type Question,
   type TestSocket,
 } from '../helpers/live';
-import { turnstile } from '../helpers/outbound';
 import { requestHash } from '../../src/services/seb/keys';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 1, 2, 3, 4]);
@@ -301,15 +300,10 @@ describe('public play', () => {
     const on = await call('PATCH', `/activities/${aid}/public`, { body: { enabled: true }, headers: lc.staffHeaders });
     const { public_code: code } = await on.json<{ public_code: string }>();
     await putSeb(lc, aid, { mode: 'required' });
-    const m = turnstile();
-    try {
-      const joined = await (await call('POST', '/public/join', { body: { code, turnstile_token: 't' } })).json<{ guest_token: string }>();
-      const view = await call('GET', `/public/activities/${aid}`, { headers: { 'X-Guest-Token': joined.guest_token } });
-      expect(view.status).toBe(403);
-      expect(await view.text()).not.toContain(PROMPT);
-    } finally {
-      m.restore();
-    }
+    const joined = await (await call('POST', '/public/join', { body: { code } })).json<{ guest_token: string }>();
+    const view = await call('GET', `/public/activities/${aid}`, { headers: { 'X-Guest-Token': joined.guest_token } });
+    expect(view.status).toBe(403);
+    expect(await view.text()).not.toContain(PROMPT);
   });
 });
 

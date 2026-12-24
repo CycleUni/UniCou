@@ -100,10 +100,12 @@
 **部署時**
 
 - 桌面 App 登入用的 redirect URI `https://unicou.app/api/v1/auth/sso/callback` 已登記（UniAuth PR 44，2026-12-24 合併）。
+- 部署移除人機驗證的版本之後，可以刪 `unicou` Worker 的 secret `TURNSTILE_SECRET`。**不要刪 Cloudflare 上的 Turnstile widget**：UniAuth 的登入頁用同一個 site key。
 - 上線後在 Cloudflare 後台確認 Web Analytics 有資料；不要時把 `CF_WEB_ANALYTICS` 設為 `"0"`。
 
 **還沒驗證**
 
+- iOS、Android 真機上用系統瀏覽器視窗登入 CycleUni 帳號，以及 iOS 開啟登入頁時的通行密鑰視窗（需要正式站的端點與簽章）。
 - iPad：沒有在模擬器上完整測試（未取得模擬器使用權），只有自動化版面測試涵蓋它的尺寸。
 - Android 的分割畫面與自由視窗；摺疊機上的監考；課堂作答頁在半開時不會避開摺痕。
 - Pixel Fold 模擬器曾在 Google Play 服務更新後被系統關閉 App 一次，未再重現。
@@ -144,7 +146,7 @@
 - UniAuth 的第 6 個 migration 只加使用者清單的索引。
 - **部署前**：正式環境的管理員帳號要先綁 Google、Apple 或學校帳號，或建立通行密鑰。只有密碼的管理員部署後進不了 UniAuth 後台。UniCou 後台要 `ADMIN_PASSKEY_REQUIRED` 設為 `"1"` 才會擋密碼，目前是 `"0"`。
 - UniAuth 的登入頁、帳號設定頁與後台重新設計過（UniAuth `docs/05-web-design.md`）；平台管理員能看到所有使用者。
-- 部署後要實機確認：Google／Apple／學校／通行密鑰登入，含後台「再次確認身分」的彈出視窗、真正的 Turnstile、UniAuth 登入頁上 Google 的 FedCM 按鈕（本機網域不在 Google 允許清單，沒辦法測）、`curl https://cycleuni.com/.well-known/web-identity`。
+- 部署後要實機確認：Google／Apple／學校／通行密鑰登入，含後台「再次確認身分」的彈出視窗、UniAuth 登入頁上 Google 的 FedCM 按鈕（本機網域不在 Google 允許清單，沒辦法測）、`curl https://cycleuni.com/.well-known/web-identity`。
 - 未做：UniBooks 的 `SessionCheck` 型別還沒有 `deletion`（選填，不影響功能，但 UniAuth 的 `check:contract` 會回報）；UniBooks 也只收到 Apple 的全名。
 - 已知限制：刪除事件遺失、而那個人在 UniCou 又沒有任何還有效的登入時，要手動處理。
 
@@ -156,7 +158,7 @@
 | 開發順序與已完成清單 | `docs/development-order.md` |
 | P0 各項任務細節（T0–T12） | `docs/07-agent-task-specs-p0.md` |
 | 即時互動新功能任務細節（L1–L5） | `docs/08-agent-task-specs-live.md` |
-| 系統設計；2026-12-22 這批在 §22.71–§22.79，分享與多平台在 §22.82–§22.85 | `docs/02-SDD.md` |
+| 系統設計；2026-12-22 這批在 §22.71–§22.79，分享與多平台在 §22.82–§22.85，移除人機驗證與密碼登入在 §22.86 | `docs/02-SDD.md` |
 | SEB（考試鎖定） | `docs/05-seb-api.md` |
 | 上線步驟（§10 是切換到 UniAuth） | `docs/runbook-launch.md` |
 | 用量、額度、何時升級付費 | `docs/database.md`「成本與免費方案」 |
@@ -218,7 +220,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 ## 上線前設定
 
 1. 先部署 UniAuth，再套 UniCou 的 D1 migrations，再部署 Worker 與 App（一起更新）。
-2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
+2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
 3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/auth/callback`（App、後台、MCP 共用）、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
 5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。設成 `"1"` 後後台不接受只用密碼的登入，通行密鑰、Google、Apple、學校帳號都可以（目前是 `"0"`，密碼仍可登入）。

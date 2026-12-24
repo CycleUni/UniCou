@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
-import 'package:unicou_app/shared/turnstile/turnstile.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
@@ -16,7 +15,6 @@ void main() {
   testWidgets('signed out deep link → login → back to the deep link after signing in', (tester) async {
     final api = FakeApi({
       'POST /auth/login': (o) async {
-        expect(bodyOf(o), containsPair('turnstile_token', 'turnstile-ok'));
         expect(bodyOf(o), containsPair('email', 't@example.edu'));
         return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
       },
@@ -30,7 +28,7 @@ void main() {
     expect(currentPath(c), '/me');
   });
 
-  testWidgets('started without a connection: says so and offers to try again, not a failed bot check', (tester) async {
+  testWidgets('started without a connection: says so and offers to try again', (tester) async {
     final answers = [AppConfig.unreached, testConfig];
     await bootApp(
       tester,
@@ -40,7 +38,6 @@ void main() {
       extra: [appConfigLoaderProvider.overrideWithValue(() async => answers.removeAt(0))],
     );
     expect(find.textContaining('請檢查網路連線'), findsOneWidget);
-    expect(find.textContaining('人機驗證'), findsNothing);
     expect(find.byKey(const ValueKey('login-email')), findsNothing);
     // Still nothing: the page stays, usable.
     await tester.tap(find.widgetWithText(UButton, '重試'));
@@ -65,7 +62,7 @@ void main() {
     await tester.tap(find.widgetWithText(UButton, '登入'));
     await tester.pumpAndSettle();
     expect(find.text('帳號或密碼錯誤'), findsOneWidget);
-    // New turnstile token → the button works again.
+    // The button works again.
     await tester.tap(find.widgetWithText(UButton, '登入'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
@@ -105,16 +102,14 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('without Google the school SSO form shows directly, with no stand-in hint or e-mail-only links', (tester) async {
+  testWidgets('a local development server shows its password form, with no e-mail-only links', (tester) async {
     await bootApp(tester, FakeApi({}), location: '/login');
     expect(find.text('帳號密碼登入'), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
-    expect(find.byKey(const ValueKey('sso-open')), findsNothing);
-    expect(find.byKey(const ValueKey('sso-hint')), findsNothing);
     expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
   });
 
-  testWidgets('schools with their own sign-in get a button each; the e-mail form folds behind "or"', (tester) async {
+  testWidgets('schools with their own sign-in get a button each, above the development password form', (tester) async {
     final api = FakeApi({
       'GET /status': (o) async => json({
         'status': 'ok',
@@ -128,8 +123,7 @@ void main() {
     await bootApp(tester, api, location: '/login');
     expect(find.widgetWithText(UButton, '校務系統帳號'), findsOneWidget);
     expect(find.widgetWithText(UButton, '使用乙大學帳號登入'), findsOneWidget);
-    expect(find.byKey(const ValueKey('sso-open')), findsOneWidget);
-    expect(find.byKey(const ValueKey('login-email')), findsNothing);
+    expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
   });
 
   testWidgets('session-ended notice is shown on the login page', (tester) async {
@@ -155,69 +149,19 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const ValueKey('error-banner'))), slot);
   });
 
-  group('the challenge has no token yet (UniBooks: submit waits for it)', () {
-    late List<ValueChanged<String?>> challenges;
-    TurnstileBuilder byHand() {
-      challenges = [];
-      return (siteKey, onToken) {
-        challenges.add(onToken);
-        return const SizedBox(width: 300, height: 0);
-      };
-    }
-
-    testWidgets('the button works; the attempt goes out once the token comes', (tester) async {
-      final api = FakeApi({
-        'POST /auth/login': (o) async {
-          expect(bodyOf(o), containsPair('turnstile_token', 'late-token'));
-          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
-        },
-        'GET /courses': (o) async => json({'results': <Object>[]}),
-      });
-      await bootApp(tester, api, location: '/login', turnstile: byHand());
-      await fillLogin(tester);
-      final button = find.byType(UButton).first;
-      expect(tester.widget<UButton>(button).onPressed, isNotNull);
-      await tester.tap(button);
-      await tester.pump();
-      expect(api.calls('POST', '/auth/login'), isEmpty);
-      expect(find.byType(USpinner), findsWidgets);
-      challenges.last('late-token');
-      await tester.pumpAndSettle();
-      expect(api.calls('POST', '/auth/login'), hasLength(1));
-    });
-
-    testWidgets('a check that fails while waiting says so and sends nothing', (tester) async {
-      final api = FakeApi({});
-      await bootApp(tester, api, location: '/login', turnstile: byHand());
-      await fillLogin(tester);
-      await tester.tap(find.byType(UButton).first);
-      await tester.pump();
-      challenges.last(null);
-      await tester.pumpAndSettle();
-      expect(find.text('人機驗證失敗，請再試一次。'), findsOneWidget);
-      expect(api.calls('POST', '/auth/login'), isEmpty);
-      // Trying again starts a fresh challenge.
-      expect(find.byKey(const ValueKey('turnstile-0')), findsOneWidget);
-      await tester.tap(find.byType(UButton).first);
-      await tester.pump();
-      expect(find.byKey(const ValueKey('turnstile-1')), findsOneWidget);
-    });
-  });
-
-  testWidgets('without a Turnstile site key the form fails closed', (tester) async {
-    final api = FakeApi({});
+  testWidgets('without the server offering it there is no password form', (tester) async {
     await bootApp(
       tester,
-      api,
+      FakeApi({}),
       location: '/login',
-      config: const AppConfig(turnstileSiteKey: '', webAuthMode: 'cookie'),
+      config: const AppConfig(webAuthMode: 'cookie'),
     );
-    expect(find.text('人機驗證暫時無法使用，請稍後再試'), findsOneWidget);
-    expect(tester.widget<UButton>(find.widgetWithText(UButton, '登入')).onPressed, isNull);
+    expect(find.byKey(const ValueKey('login-email')), findsNothing);
+    expect(find.byKey(const ValueKey('login-password')), findsNothing);
   });
 
   group('Google sign-in', () {
-    const withGoogle = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', googleClientId: 'web.apps.googleusercontent.com');
+    const withGoogle = AppConfig(webAuthMode: 'cookie', googleClientId: 'web.apps.googleusercontent.com');
 
     testWidgets('no client id: no Google button', (tester) async {
       await bootApp(tester, FakeApi({}), location: '/login');
@@ -312,7 +256,7 @@ void main() {
   });
 
   group('Sign in with Apple', () {
-    const withApple = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', appleEnabled: true);
+    const withApple = AppConfig(webAuthMode: 'cookie', appleEnabled: true);
 
     testWidgets('iOS: the Apple button (Google\'s width) signs in through POST /auth/apple with nonce and name', (tester) async {
       final api = FakeApi({
@@ -341,9 +285,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('apple-button')));
       await tester.pumpAndSettle();
       expect(api.calls('POST', '/auth/apple'), isEmpty);
-      // Apple alone still keeps the school SSO form one tap away.
-      expect(find.byKey(const ValueKey('sso-open')), findsOneWidget);
-      expect(find.byKey(const ValueKey('login-email')), findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('iOS: a refused Apple sign-in shows the translated error', (tester) async {
@@ -357,7 +298,6 @@ void main() {
     testWidgets('Android: no Apple button even when the server has Apple', (tester) async {
       await bootApp(tester, FakeApi({}), location: '/login', config: withApple);
       expect(find.byKey(const ValueKey('apple-button')), findsNothing);
-      expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
     testWidgets('iOS without Apple configured on the server: no Apple button', (tester) async {

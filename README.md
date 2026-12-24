@@ -157,8 +157,6 @@ App 沒有自己的設定檔。`app/tool/defines.dart` 從 `api/wrangler.jsonc` 
 | 原生 App，本機 | `http://localhost:8787` | `api/.dev.vars` 的 `SITE_ORIGIN` |
 | 原生 App，正式 | `SITE_ORIGIN` | `api/wrangler.jsonc` 的 `SITE_ORIGIN`；空著時正式建置會直接報錯 |
 
-`TURNSTILE_SITE_KEY` 也從同一處讀，與 Worker 用同一個值。
-
 **為什麼原生 App 要 `SITE_ORIGIN`，而不是 `APP_ORIGINS`**：手機 App 沒有「頁面的 origin」可以推得 API 位址，必須在建置時知道伺服器網址，這就是 `SITE_ORIGIN`（UniBooks 也有同名的 var）。`APP_ORIGINS` 是瀏覽器跨 origin 的 CORS 白名單，原生 App 不送 `Origin`、用 Bearer token 登入，用不到它；部署環境裡它一律是空的。Worker 本身不讀 `SITE_ORIGIN`，它的 origin 取自每個請求（Origin 檢查、信件連結都是）。
 
 ```bash
@@ -220,9 +218,8 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | 值 | 位置 | 現況 |
 | --- | --- | --- |
 | `SITE_ORIGIN` | `api/wrangler.jsonc` vars | 空；填 `https://unicou.<帳號子網域>.workers.dev`，有網域後改成網域，再重新建置原生 App |
-| `TURNSTILE_SITE_KEY` | `api/wrangler.jsonc` vars | `TODO_` |
 | Custom Domain | `api/wrangler.jsonc` `routes` | 選填，目前空 |
-| Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`TURNSTILE_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
+| Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
 | 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）、`CF_WEB_ANALYTICS`（`1`＝放行 Cloudflare Web Analytics 的腳本）；空著＝關閉 |
 

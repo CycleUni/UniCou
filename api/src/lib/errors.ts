@@ -37,7 +37,6 @@ export const ERROR_CODES = {
   'auth.errExamSessionScope': 403,
   /** The exam-only session is over: the student's time on the exam is up, or its cap is reached. Not refreshed. */
   'auth.errExamSessionEnded': 401,
-  'auth.errTurnstileFailed': 400,
   'auth.errDuplicateRefreshCookie': 400,
   /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */
   'auth.errGoogleNotConfigured': 503,

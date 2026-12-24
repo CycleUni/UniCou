@@ -5,7 +5,7 @@ import 'package:unicou_app/shared/auth/account_pages.dart';
 
 import '../../helpers/fake_api.dart';
 
-const uniauth = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
+const uniauth = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
 
 Map<String, Object?> key(String id, String name, {int? lastUsed}) => {
   'id': id,

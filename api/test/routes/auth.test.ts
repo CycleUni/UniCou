@@ -1,20 +1,9 @@
 import { d1 } from '../pg';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { nowSeconds } from '../../src/lib/time';
 import { call, cookieValue, errCode, setCookies, testEnv } from '../helpers/app';
 import { accessToken, bearer, createUser } from '../helpers/fixtures';
-import { turnstile } from '../helpers/outbound';
-
-let restore: () => void = () => undefined;
-afterEach(() => {
-  restore();
-});
-function passTurnstile(pass = true) {
-  const m = turnstile(pass);
-  restore = m.restore;
-  return m;
-}
 
 const PW = 'correct horse battery';
 async function userWithPassword(opts: Parameters<typeof createUser>[0] = {}) {
@@ -24,11 +13,10 @@ async function userWithPassword(opts: Parameters<typeof createUser>[0] = {}) {
   return u;
 }
 const login = (email: string, client = 'web', extra: Record<string, unknown> = {}, opts: Parameters<typeof call>[2] = {}) =>
-  call('POST', '/auth/login', { body: { email, password: PW, client, turnstile_token: 'tok', ...extra }, ...opts });
+  call('POST', '/auth/login', { body: { email, password: PW, client, ...extra }, ...opts });
 
 describe('POST /auth/login (C-AUTH-01)', () => {
   it('web: sets the four cookies with SDD §6.4 attributes and returns no token in the body', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     const res = await login(u.email);
     expect(res.status).toBe(200);
@@ -56,7 +44,6 @@ describe('POST /auth/login (C-AUTH-01)', () => {
   });
 
   it('native: tokens in the body, no cookies', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     const res = await login(u.email, 'native', { device_label: 'iPhone' }, { browser: false });
     expect(res.headers.getSetCookie()).toEqual([]);
@@ -67,13 +54,11 @@ describe('POST /auth/login (C-AUTH-01)', () => {
   });
 
   it('client=web without an allowed Origin is auth.errClientMismatch', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     expect(await errCode(await login(u.email, 'web', {}, { browser: false }))).toBe('auth.errClientMismatch');
   });
 
   it('client=web_bearer only in WEB_AUTH_MODE=bearer', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     expect(await errCode(await login(u.email, 'web_bearer'))).toBe('auth.errClientMismatch');
     const res = await login(u.email, 'web_bearer', {}, { env: testEnv({ WEB_AUTH_MODE: 'bearer' }) });
@@ -83,11 +68,10 @@ describe('POST /auth/login (C-AUTH-01)', () => {
   });
 
   it('unknown e-mail, wrong password and unactivated account (pending invitation) are indistinguishable', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     const unactivated = await userWithPassword({ activated: false });
     const wrong = await call('POST', '/auth/login', {
-      body: { email: u.email, password: 'wrong-password', client: 'web', turnstile_token: 't' },
+      body: { email: u.email, password: 'wrong-password', client: 'web' },
     });
     const unknown = await login('nobody@example.edu');
     const pending = await login(unactivated.email);
@@ -98,18 +82,16 @@ describe('POST /auth/login (C-AUTH-01)', () => {
   });
 
   it('banned accounts get auth.errAccountDisabled only after a correct password', async () => {
-    passTurnstile();
     const u = await userWithPassword({ banned: true });
     expect(await errCode(await login(u.email))).toBe('auth.errAccountDisabled');
   });
 
   it('locks an e-mail after 5 failures in 15 minutes (outcomeLimit)', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
     for (let i = 0; i < 5; i++) {
       const r = await call('POST', '/auth/login', {
-        body: { email: u.email, password: 'nope', client: 'web', turnstile_token: 't' },
+        body: { email: u.email, password: 'nope', client: 'web' },
         env: e,
       });
       expect(r.status).toBe(401);
@@ -119,15 +101,14 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     expect(blocked.headers.get('Retry-After')).not.toBeNull();
   });
 
-  it('the failure lock is per e-mail: one locked account does not block another account from the same IP (no per-IP failure cap; Turnstile is the spray defence)', async () => {
-    passTurnstile();
+  it('the failure lock is per e-mail: one locked account does not block another account from the same IP (no per-IP failure cap)', async () => {
     const victim = await userWithPassword();
     const other = await userWithPassword();
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
     const ip = { 'CF-Connecting-IP': '203.0.113.77' };
     for (let i = 0; i < 5; i++)
       await call('POST', '/auth/login', {
-        body: { email: victim.email, password: 'nope', client: 'web', turnstile_token: 't' },
+        body: { email: victim.email, password: 'nope', client: 'web' },
         headers: ip,
         env: e,
       });
@@ -137,7 +118,7 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     for (let i = 0; i < 8; i++) {
       const target = await userWithPassword();
       const r = await call('POST', '/auth/login', {
-        body: { email: target.email, password: 'spray-1', client: 'web', turnstile_token: 't' },
+        body: { email: target.email, password: 'spray-1', client: 'web' },
         headers: ip,
         env: e,
       });
@@ -148,7 +129,6 @@ describe('POST /auth/login (C-AUTH-01)', () => {
 
 describe('logout / logout-all / password change', () => {
   async function nativeSession() {
-    passTurnstile();
     const u = await userWithPassword();
     const res = await login(u.email, 'native', {}, { browser: false });
     return { u, ...(await res.json<{ access_token: string; refresh_token: string }>()) };
@@ -163,7 +143,6 @@ describe('logout / logout-all / password change', () => {
   });
 
   it('web logout clears the cookies', async () => {
-    passTurnstile();
     const u = await userWithPassword();
     const res = await login(u.email);
     const at = cookieValue(setCookies(res).get('__Host-uc_at'));
@@ -248,7 +227,6 @@ describe('POST /me/become-teacher', () => {
 
 describe('campus NAT: many students behind one IP', () => {
   it('a classroom sharing one IP can all log in (no 10/min per-IP cap)', async () => {
-    passTurnstile();
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
     const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
     const students = await Promise.all(Array.from({ length: 25 }, () => userWithPassword()));
@@ -259,7 +237,6 @@ describe('campus NAT: many students behind one IP', () => {
   });
 
   it('one account is still limited to 10 logins a minute', async () => {
-    passTurnstile();
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
     const u = await userWithPassword();
     const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
@@ -279,7 +256,7 @@ describe('removed e-mail flows (no e-mail is sent)', () => {
     '/auth/password/forgot',
     '/auth/password/reset',
   ])('POST %s is gone', async (path) => {
-    const res = await call('POST', path, { body: { email: 'a@b.edu', token: 'x'.repeat(40), password: PW, turnstile_token: 't' } });
+    const res = await call('POST', path, { body: { email: 'a@b.edu', token: 'x'.repeat(40), password: PW } });
     expect(res.status).toBe(404);
   });
 });

@@ -274,10 +274,6 @@
       "status": 401
     },
     {
-      "code": "auth.errTurnstileFailed",
-      "status": 400
-    },
-    {
       "code": "calendar.errFeedNotFound",
       "status": 404
     },

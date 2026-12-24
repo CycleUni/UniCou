@@ -215,10 +215,10 @@ describe('registry sync', () => {
 });
 
 describe('the school at sign-in', () => {
-  const password = (user: TestUser, schools: UniAuthSchool[], over: Stub = {}) => {
-    const u = uniauth(schools, { signInWithPassword: () => ok({ user: au(user), consentsRequired: [] }), ...over });
-    return call('POST', '/auth/login', {
-      body: { email: user.email, password: 'whatever-pw', client: 'native', turnstile_token: 't' },
+  const google = (user: TestUser, schools: UniAuthSchool[], over: Stub = {}) => {
+    const u = uniauth(schools, { signInWithIdToken: () => ok({ user: au(user), consentsRequired: [] }), ...over });
+    return call('POST', '/auth/google', {
+      body: { credential: 'id-token-0123456789-abcdef', client: 'native' },
       env: u.env,
     });
   };
@@ -226,7 +226,7 @@ describe('the school at sign-in', () => {
   it('is matched from the address, without making anyone a teacher', async () => {
     const r = record();
     const user = await createUser({ email: `new@${r.emailDomain}` });
-    expect((await password(user, [r])).status).toBe(200);
+    expect((await google(user, [r])).status).toBe(200);
     expect(await userRow(user.id)).toMatchObject({ role: 'student', school_id: await localId(r.id) });
   });
 
@@ -234,17 +234,17 @@ describe('the school at sign-in', () => {
     const r = record();
     const chosen = await createSchool(`Chosen ${seq}`);
     const user = await createUser({ email: `kept@${r.emailDomain}`, schoolId: chosen });
-    await password(user, [r]);
+    await google(user, [r]);
     expect((await userRow(user.id))?.school_id).toBe(chosen);
     const admin = await createUser({ email: `boss@${r.emailDomain}`, role: 'admin', adminScope: 'school' });
-    await password(admin, [r]);
+    await google(admin, [r]);
     await exchange(admin, [r], { school: r.id, affiliation: 'staff' });
     expect(await userRow(admin.id)).toMatchObject({ role: 'admin', school_id: null });
   });
 
   it('does not stop the sign-in when the registry cannot be asked', async () => {
     const user = await createUser({ email: 'x@down.edu.tw' });
-    const res = await password(user, [], { matchSchoolByEmail: () => Promise.reject(new Error('down')) });
+    const res = await google(user, [], { matchSchoolByEmail: () => Promise.reject(new Error('down')) });
     expect(res.status).toBe(200);
   });
 

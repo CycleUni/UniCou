@@ -11,7 +11,6 @@ import { bearer, createSchool, createUser } from '../helpers/fixtures';
 
 const OFF: Partial<Env> = {
   AUTH_BACKEND: 'local',
-  TURNSTILE_SITE_KEY: '',
   GOOGLE_CLIENT_ID: '',
   APPLE_CLIENT_IDS: '',
   APPLE_SERVICES_ID: '',
@@ -35,7 +34,6 @@ describe('review pack', () => {
     const on = enabled(
       withVars({
         AUTH_BACKEND: 'uniauth',
-        TURNSTILE_SITE_KEY: '0x4AAA',
         GOOGLE_CLIENT_ID: 'x.apps.googleusercontent.com',
         APPLE_CLIENT_IDS: 'com.example.app',
         FCM_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'a@b.c', private_key: 'k' }),
@@ -66,14 +64,7 @@ describe('review pack', () => {
   it('names every third-party host the server code calls', () => {
     const hosts = processors(withVars({})).flatMap((p) => p.hosts);
     // The https:// literals api/src fetches (school systems are configured per school and described separately).
-    for (const h of [
-      'api.cloudflare.com',
-      'challenges.cloudflare.com',
-      'www.googleapis.com',
-      'appleid.apple.com',
-      'fcm.googleapis.com',
-      'oauth2.googleapis.com',
-    ])
+    for (const h of ['api.cloudflare.com', 'www.googleapis.com', 'appleid.apple.com', 'fcm.googleapis.com', 'oauth2.googleapis.com'])
       expect(hosts).toContain(h);
   });
 

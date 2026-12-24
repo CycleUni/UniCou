@@ -9,7 +9,7 @@ import 'env.dart';
 class AppConfig {
   const AppConfig({
     this.reached = true,
-    required this.turnstileSiteKey,
+    this.passwordSignIn = false,
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
     this.appleEnabled = false,
@@ -40,7 +40,6 @@ class AppConfig {
     this.termsVersion = '',
     this.accountCenterUrl = '',
     this.registerUrl = '',
-    this.passwordResetUrl = '',
     this.supportEmail = '',
     this.slidesEnabled = false,
     this.orderingEnabled = false,
@@ -50,9 +49,8 @@ class AppConfig {
   factory AppConfig.fromJson(Map<String, dynamic> j) {
     final policy = j['policy'] is Map ? Map<String, dynamic>.from(j['policy'] as Map) : const <String, dynamic>{};
     int policyInt(String k, int fallback) => policy[k] is int ? policy[k] as int : fallback;
-    final siteKey = j['turnstile_site_key'];
     return AppConfig(
-      turnstileSiteKey: siteKey is String && siteKey.isNotEmpty ? siteKey : Env.turnstileSiteKey,
+      passwordSignIn: j['password_sign_in'] == true,
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
       appleEnabled: j['apple_enabled'] == true,
@@ -88,7 +86,6 @@ class AppConfig {
       termsVersion: j['terms_version'] is String ? j['terms_version'] as String : '',
       accountCenterUrl: j['account_center_url'] is String ? j['account_center_url'] as String : '',
       registerUrl: j['register_url'] is String ? j['register_url'] as String : '',
-      passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
       supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
       slidesEnabled: j['slides_enabled'] == true,
       orderingEnabled: j['ordering_enabled'] == true,
@@ -96,16 +93,17 @@ class AppConfig {
     );
   }
 
-  /// Used when /config cannot be reached: build-time site key, cookie mode (the backend default).
-  static const fallback = AppConfig(turnstileSiteKey: Env.turnstileSiteKey, webAuthMode: 'cookie');
+  /// Used when /config cannot be reached: cookie mode (the backend default).
+  static const fallback = AppConfig(webAuthMode: 'cookie');
 
   /// [fallback], because the server did not answer when the App started: nothing is known about how to sign in.
-  static const unreached = AppConfig(reached: false, turnstileSiteKey: Env.turnstileSiteKey, webAuthMode: 'cookie');
+  static const unreached = AppConfig(reached: false, webAuthMode: 'cookie');
 
   /// False: the server did not answer (see [unreached]).
   final bool reached;
 
-  final String turnstileSiteKey;
+  /// The e-mail / password form: a local development server only (`password_sign_in` of /config).
+  final bool passwordSignIn;
 
   /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
   final String googleClientId;
@@ -169,9 +167,8 @@ class AppConfig {
   /// The shared account center, where a person manages their own accounts; empty = none (local accounts).
   final String accountCenterUrl;
 
-  /// The account center's sign-up and forgot-password pages; empty = not offered.
+  /// The account center's sign-up page; empty = not offered.
   final String registerUrl;
-  final String passwordResetUrl;
 
   /// Support mailbox (`support_email` of /config, SDD §22.44); empty = none given.
   final String supportEmail;

@@ -14,7 +14,6 @@ describe('GET /config: sign-up and password reset pages', () => {
     expect(configDocument(uniauth({ ACCOUNT_CENTER_URL: url }))).toMatchObject({
       signup_enabled: true,
       register_url: 'https://cycleuni.com/account/register',
-      password_reset_url: 'https://cycleuni.com/account/forgot-password',
     });
   });
 
@@ -22,7 +21,7 @@ describe('GET /config: sign-up and password reset pages', () => {
     ['local accounts', { AUTH_BACKEND: 'local', ACCOUNT_CENTER_URL: CENTER }],
     ['no account centre configured', { AUTH_BACKEND: 'uniauth', ACCOUNT_CENTER_URL: '' }],
   ])('offers neither with %s', (_name, over) => {
-    expect(configDocument(testEnv(over))).toMatchObject({ signup_enabled: false, register_url: '', password_reset_url: '' });
+    expect(configDocument(testEnv(over))).toMatchObject({ signup_enabled: false, register_url: '' });
   });
 });
 

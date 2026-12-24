@@ -326,12 +326,6 @@ abstract class AppLocalizations {
   /// **'登入已逾時，請重新登入'**
   String get err_auth_errTokenExpired;
 
-  /// No description provided for @err_auth_errTurnstileFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'人機驗證失敗，請再試一次。'**
-  String get err_auth_errTurnstileFailed;
-
   /// No description provided for @err_client_errNetwork.
   ///
   /// In zh, this message translates to:
@@ -848,12 +842,6 @@ abstract class AppLocalizations {
   /// **'連結無效或已過期'**
   String get v_auth_validation_invalidToken;
 
-  /// No description provided for @v_auth_validation_turnstileRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'請完成人機驗證'**
-  String get v_auth_validation_turnstileRequired;
-
   /// No description provided for @v_common_validation_emailTooLong.
   ///
   /// In zh, this message translates to:
@@ -1238,12 +1226,6 @@ abstract class AppLocalizations {
   /// **'欄位內容不正確'**
   String get validationGeneric;
 
-  /// No description provided for @turnstileUnavailable.
-  ///
-  /// In zh, this message translates to:
-  /// **'人機驗證暫時無法使用，請稍後再試'**
-  String get turnstileUnavailable;
-
   /// No description provided for @retryInSeconds.
   ///
   /// In zh, this message translates to:
@@ -1369,12 +1351,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'合併確認已過期，請重新連結一次'**
   String get err_auth_errMergeTokenInvalid;
-
-  /// No description provided for @ssoSignIn.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用校園 SSO 登入'**
-  String get ssoSignIn;
 
   /// No description provided for @ssoFormTitle.
   ///
@@ -9617,13 +9593,13 @@ abstract class AppLocalizations {
   /// No description provided for @googleUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'無法載入 Google 登入，請改用 Email 與密碼。'**
+  /// **'無法載入 Google 登入，請改用其他登入方式。'**
   String get googleUnavailable;
 
   /// No description provided for @err_auth_errGoogleNotConfigured.
   ///
   /// In zh, this message translates to:
-  /// **'Google 登入目前無法使用，請改用 Email 與密碼'**
+  /// **'Google 登入目前無法使用，請改用 CycleUni 帳號'**
   String get err_auth_errGoogleNotConfigured;
 
   /// No description provided for @err_auth_errGoogleTokenInvalid.
@@ -9716,23 +9692,11 @@ abstract class AppLocalizations {
   /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
   String get err_auth_errReauthWrongAccount;
 
-  /// No description provided for @forgotPasswordLink.
-  ///
-  /// In zh, this message translates to:
-  /// **'忘記密碼？'**
-  String get forgotPasswordLink;
-
   /// No description provided for @registerLink.
   ///
   /// In zh, this message translates to:
   /// **'建立 CycleUni 帳號'**
   String get registerLink;
-
-  /// No description provided for @accountPagesHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'於 CycleUni 網頁完成操作後，請返回此處並使用 Email 與密碼登入。'**
-  String get accountPagesHint;
 
   /// No description provided for @linkOpenFailed.
   ///
@@ -16775,7 +16739,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataDialogHosting.
   ///
   /// In zh, this message translates to:
-  /// **'資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。'**
+  /// **'資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。'**
   String get dataDialogHosting;
 
   /// No description provided for @dataDialogAnalytics.

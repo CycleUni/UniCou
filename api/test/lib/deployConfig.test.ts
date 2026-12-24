@@ -4,7 +4,6 @@ import { deployProblems } from '../../scripts/deploy-config.mjs';
 
 const good = {
   SITE_ORIGIN: 'https://unicou.example.workers.dev',
-  TURNSTILE_SITE_KEY: '0x4AAAAAAA',
   PRIVACY_URL: 'https://cycleuni.example/about/privacy',
   TERMS_URL: 'https://cycleuni.example/about/terms',
   ABOUT_BASE: 'https://cycleuni.example/about',

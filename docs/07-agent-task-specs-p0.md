@@ -264,7 +264,7 @@
 - T6a 設定組（網域已註冊，可直接進行）：
   - Custom Domain route：`api/wrangler.jsonc` 註解的 `unicou.tw` route 改 `unicou.app`（`custom_domain: true`）啟用；部署後依 runbook §6 將 `workers_dev` 改 `false`，關閉 `*.workers.dev` 入口
   - `SITE_ORIGIN` 填 `https://unicou.app`
-  - Turnstile：建立 widget，Hostname 列 `unicou.app`（過渡期併列 `*.workers.dev`）；site key 填入 vars（取代 `TODO_TURNSTILE_SITE_KEY`）、secret 以 `wrangler secret put TURNSTILE_SECRET` 設定。注意：site key 空白或佔位時登入頁人機驗證無法顯示、所有人登不進去（`/health` 對平台管理員會列警告）
+  - Turnstile：不需要，UniCou 已移除人機驗證（SDD §22.86）
   - 法務 URL：隱私/條款草稿發佈至 `https://unicou.app/privacy` 與 `https://unicou.app/terms` 後回填 `PRIVACY_URL`／`TERMS_URL`（營運者資訊待使用者填、法務審閱未完成；此步同時關閉致理提案的法務 URL 缺口，Play Console 隱私政策欄位亦用此 URL）
   - Passkey RP ID：RP ID 綁主機名稱，workers.dev 時期註冊的 passkey 失效；第一位管理員在 unicou.app 重新註冊 passkey（至少兩把），再確認 `ADMIN_PASSKEY_REQUIRED=1` 下 `/admin/*` 可進。P0-8 的 admin 第二因子歸屬決策仍待定，重新註冊時一併定案可免二次遷移
   - OAuth/SSO callback：Google OAuth client redirect URI 加入 unicou.app；Apple Sign In return URL 同步；學校 SSO（OIDC）callback 以 unicou.app 為準更新。UniAuth 信件網域（cycleuni.com 的 SPF/DKIM/DMARC）與本網域無關，不動
@@ -281,7 +281,7 @@
 - [ ] runbook 無「待填／待確認」
 - [ ] 壓測報告（p95、錯誤率）與還原演練紀錄留存於 repo
 - [ ] 正式環境 smoke 全過；推播在 iOS 與 Android 實機各收到一次
-- [ ] T6a 網域設定：`deploy:check` 通過（無 TODO_ 殘留）；`/health` 無 Turnstile 警告；以 unicou.app 登入、管理員 passkey 重新註冊與 `/admin` 進入、學生加課碼連結、App 以 SITE_ORIGIN 連線各走一遍；workers.dev 入口關閉後舊連結行為確認（預期失效，試點邀請一律用 unicou.app）；www 301 至 apex；DNSSEC DS 已委派
+- [ ] T6a 網域設定：`deploy:check` 通過（無 TODO_ 殘留）；`/health` 無設定警告；以 unicou.app 登入、管理員 passkey 重新註冊與 `/admin` 進入、學生加課碼連結、App 以 SITE_ORIGIN 連線各走一遍；workers.dev 入口關閉後舊連結行為確認（預期失效，試點邀請一律用 unicou.app）；www 301 至 apex；DNSSEC DS 已委派
 
 **測試指令**：`cd api && npm run check`；壓測與 smoke 依 runbook 既有腳本執行並附輸出
 **依賴**：T6a 的網域註冊依賴已解除（2026-12-11 註冊完成）；法務 URL 發佈依賴營運者資訊填寫與法務審閱（使用者/法務）；T6b／T6c 可先行。**工時**：T6a 2 人日、T6b 2 人日、T6c 2 人日。

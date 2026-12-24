@@ -15,10 +15,10 @@ export 'school_sso_native.dart' if (dart.library.js_interop) 'school_sso_web.dar
 /// Signs in on CycleUni's page in the system's browser; false when the person closed or cancelled it. Tests override it.
 typedef AccountCenterSignIn = Future<bool> Function(SessionService session, {String? method});
 
-/// The desktop apps' sign-in with shared accounts, null on every other client: Apple and Google have no native
-/// sign-in there (nor has Windows a web view for the bot check), and CycleUni's page offers every method.
-final desktopSignInProvider = Provider<AccountCenterSignIn?>(
-  (ref) => ref.watch(platformCapabilitiesProvider).isDesktop ? signInAtAccountCenter : null,
+/// The apps' sign-in with a CycleUni account; null on the web, which leaves for the same page itself. The desktop apps
+/// use it for every method, because Apple and Google have no native sign-in there.
+final browserSignInProvider = Provider<AccountCenterSignIn?>(
+  (ref) => ref.watch(platformCapabilitiesProvider).isWeb ? null : signInAtAccountCenter,
 );
 
 /// A school whose own sign-in (OAuth 2.0 / OpenID Connect) is on: one button on the login page (SDD §22.20).

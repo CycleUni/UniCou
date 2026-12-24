@@ -90,7 +90,6 @@ Map<String, String> defines({
     // Web only, for the CSP (tool/gen_headers.dart); the App itself reads it from GET /config.
     if (web && (vars['ACCOUNT_CENTER_URL'] ?? '').isNotEmpty) 'ACCOUNT_CENTER_URL': vars['ACCOUNT_CENTER_URL']!,
     'API_BASE': web ? '' : origin,
-    'TURNSTILE_SITE_KEY': vars['TURNSTILE_SITE_KEY'] ?? '',
     'GOOGLE_CLIENT_ID': vars['GOOGLE_CLIENT_ID'] ?? '',
     'GOOGLE_IOS_CLIENT_ID': vars['GOOGLE_IOS_CLIENT_ID'] ?? '',
     'APPLE_SERVICES_ID': vars['APPLE_SERVICES_ID'] ?? '',
