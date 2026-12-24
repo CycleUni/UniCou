@@ -19,6 +19,7 @@ import {
   gradeRead,
   gradeSubmission,
   listAssignments,
+  restoreAssignment,
   MAX_SUBMISSION_FILES,
   mySubmissionRead,
   submissionsPage,
@@ -26,6 +27,7 @@ import {
   submitAssignment,
   updateAssignment,
 } from '../services/assignments/assignments';
+import { courseOfDeleted } from '../services/courses/membership';
 import { requestMeta } from './helpers';
 
 const title = z.string().trim().min(1, 'hw.validation.titleRequired').max(200);
@@ -124,6 +126,15 @@ export const assignmentRoutes = new Hono<AppEnv>()
       await deleteAssignment(c.env, c.req.valid('param').hid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:hid/restore',
+    requireAuth(),
+    validate('param', hidParam),
+    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'assignments', c.req.param('hid') ?? '')),
+    platformRateLimit('assignments', '30/min'),
+    noBody(),
+    async (c) => c.json(await restoreAssignment(c.env, c.req.valid('param').hid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
   )
   .put(
     '/:hid/my-submission',

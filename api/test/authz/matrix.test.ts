@@ -276,6 +276,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
   { method: 'PATCH', path: '/api/v1/folders/:fid', expect: staff, body: () => ({ name: 'Ch2' }) },
   { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
+  // Only what is deleted (mcp/content.test.ts).
+  { method: 'POST', path: '/api/v1/folders/:fid/restore', expect: { ...all(404), anon: 401 } },
   // courses v1.1 (M5-B02)
   { method: 'DELETE', path: '/api/v1/courses/:cid', expect: ownerOnly },
   // course archive (SDD §22.11)
@@ -474,6 +476,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
+  // Only what is deleted (mcp/content.test.ts).
+  { method: 'POST', path: '/api/v1/activities/:aid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/activities/:aid/duplicate', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/open', expect: staff, activity: 'ready' },
   {
@@ -803,6 +807,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/assignments', expect: staff, body: () => ({ title: 'HW' }) },
   { method: 'PATCH', path: '/api/v1/assignments/:hid', expect: staff, body: () => ({ rev: 0, title: 'HW2' }) },
   { method: 'DELETE', path: '/api/v1/assignments/:hid', expect: staff },
+  // Only what is deleted (mcp/content.test.ts).
+  { method: 'POST', path: '/api/v1/assignments/:hid/restore', expect: { ...all(404), anon: 401 } },
   {
     method: 'PUT',
     path: '/api/v1/assignments/:hid/my-submission',

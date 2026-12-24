@@ -102,6 +102,18 @@ const ARGS: Row = {
   archived: true,
   email: 't@example.edu',
   message_zh: '公告',
+  source_course_id: ID,
+  folder_id: ID,
+  activity_ids: [ID],
+  question_ids: [ID],
+  criteria: [{ name: 'Clarity' }],
+  options: [{ option_id: ID, misconception: null }],
+  open_at: '2026-09-14T09:00:00+08:00',
+  until: '2026-09-14T09:00:00+08:00',
+  confidence: true,
+  ask_reason: true,
+  what: 'folder',
+  meetings: [{ weekday: 'Monday', from_period: '1' }],
 };
 
 /** The `| tool | scope | API |` rows of docs/11 §4. A tool for two roles names a scope of each. */

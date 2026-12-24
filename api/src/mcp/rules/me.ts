@@ -84,6 +84,7 @@ const LIBRARY: McpCall[] = [
       target: 'activity',
       action: 'create',
       fields: ['title', 'status', 'items'],
+      made: ({ activity_ids }) => (activity_ids as string[])[0] ?? '',
       read: { path: '/activities/{new}' },
       course: ({ sent }) => String(sent.course_id),
       title: ({ items }) => text((items as Row[] | undefined)?.[0]?.prompt),
