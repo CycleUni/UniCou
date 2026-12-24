@@ -60,7 +60,7 @@ String _authorizeUrl(String center, {required String verifier, required String s
 const _windowState = '${_statePrefix}window.';
 
 /// What pages loaded before `/auth/callback` existed still send: their answers come straight to `/login`, to this version of the App.
-/// Both can go when UniAuth drops that address (docs/handoff.md).
+/// Both can go when UniAuth drops that address (docs/backlog.md).
 const _oldWindowState = 'window.';
 String get _oldRedirectUri => '${web.window.location.origin}/login';
 
