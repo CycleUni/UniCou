@@ -318,7 +318,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     final runs = a != null && !a.isExam && !a.isPeer;
     final canOpen = runs && (phase == 'ready' || phase == 'closed');
     final canStop = runs && phase == 'open';
-    final canReveal = runs && !revealed && (phase == 'open' || phase == 'closed') && a.items.any((i) => i.isChoice);
+    final canReveal = runs && !revealed && (phase == 'open' || phase == 'closed') && a.items.any((i) => i.canReveal);
     final moreItems = index < items - 1;
     final queue = _queue;
     final canNext = moreItems || queue.isNotEmpty;

@@ -231,6 +231,23 @@ void main() {
       );
     }
 
+    testWidgets('a make-up counts down to the end of its window, and offers no extra time for the class', (tester) async {
+      final api = await consoleApi({
+        'GET /activities/q1/windows': (o) async => json(
+          windowsJson(
+            [windowJson('s2', '學生乙', seat: 2, makeupStartsAt: _now - 60000, makeupEndsAt: _now + 1500000, state: 'makeup')],
+            status: 'open',
+            makeupOpen: true,
+          ),
+        ),
+      });
+      await openConsole(tester, api);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(ValueKey('cd-${_now + 1500000}')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-extend-30')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('stop with students on extra time: end the class period or everyone (confirmed)', (tester) async {
       final api = await consoleApi({
         'GET /activities/q1/windows': (o) async =>

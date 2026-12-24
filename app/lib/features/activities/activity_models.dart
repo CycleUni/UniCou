@@ -153,6 +153,9 @@ class ActivityItem {
   bool get isManual => type == 'text' || type == 'image';
 
   bool get isChoice => type == 'single' || type == 'multi';
+
+  /// Has a right answer to show to the class (choices, a spot, a number, an order).
+  bool get canReveal => isChoice || isHotspot || isNumeric || isOrdering;
   bool get hasKey => options.any((o) => o.isCorrect == true);
 
   /// Answered with `{file_id, note?}`.

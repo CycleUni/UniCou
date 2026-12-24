@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -36,6 +37,7 @@ import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
+import '../exam/exam_models.dart';
 import '../exam/exam_windows.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
@@ -962,14 +964,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     Activity a, {
     required bool open,
     required bool settling,
-    required bool anyChoice,
+    required bool canReveal,
     required bool quickChoice,
     required ActivityItem? item,
   }) {
     // The on/off settings in their own row, apart from the one-off actions above.
     return <Widget>[
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
-      if (anyChoice || a.isExam)
+      if (canReveal || a.isExam)
         UChip(
           key: const ValueKey('live-reveal'),
           label: l10n.liveReveal,
@@ -1049,12 +1051,20 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final item = a.item;
     final open = phase == 'open';
     final settling = settlingStatuses.contains(phase);
-    final anyChoice = a.items.any((i) => i.isChoice);
+    final canReveal = a.items.any((i) => i.canReveal);
     final quickChoice = a.isQuick && (item?.isChoice ?? false);
-    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
+    // A make-up reopens the exam for a few: what runs is their window, not the class's old deadline, and there is nothing
+    // to extend for the class.
+    final windows = a.isExam && open ? ref.watch(examWindowsProvider((courseId: widget.courseId, activityId: _aid))).value : null;
+    final makeup = windows?.makeupOpen ?? false;
+    final makeupEnds = [for (final w in windows?.makeupNow ?? const <ExamWindow>[]) ?w.makeupEndsAt];
+    final endsAt = makeup ? (makeupEnds.isEmpty ? null : makeupEnds.reduce(math.max)) : (liveAct?.endsAt ?? a.endsAt);
+    final timed = endsAt != null && !makeup;
 
     final header = _Header(
-      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
+      activity: a,
+      endsAt: endsAt,
+      makeup: makeup,
       phase: phase,
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
@@ -1063,7 +1073,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
     final actions = _actions(l10n, a, phase: phase, open: open, timed: timed, settling: settling);
     // The on/off settings in their own row, apart from the one-off actions above.
-    final toggles = _toggles(l10n, a, open: open, settling: settling, anyChoice: anyChoice, quickChoice: quickChoice, item: item);
+    final toggles = _toggles(l10n, a, open: open, settling: settling, canReveal: canReveal, quickChoice: quickChoice, item: item);
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1262,10 +1272,16 @@ class _Header extends StatelessWidget {
     required this.phase,
     required this.offsetMs,
     required this.answered,
+    required this.endsAt,
+    this.makeup = false,
     this.roster,
     this.group = false,
   });
   final Activity activity;
+
+  /// What the countdown runs to; during a [makeup], the end of its last window.
+  final int? endsAt;
+  final bool makeup;
   final String phase;
   final int offsetMs;
   final int answered;
@@ -1278,7 +1294,6 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final endsAt = activity.endsAt;
     return Wrap(
       spacing: 16,
       runSpacing: 8,
@@ -1300,8 +1315,10 @@ class _Header extends StatelessWidget {
           PaperTag(actKindLabel(l10n, activity), key: const ValueKey('live-kind')),
         if (phase == 'open')
           endsAt == null
-              ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
-              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
+              ? makeup
+                    ? const SizedBox.shrink()
+                    : Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
+              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt!, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
         Text(
           group
               ? (roster == null ? l10n.liveAnsweredGroups(answered) : l10n.liveAnsweredGroupsOf(answered, roster!))

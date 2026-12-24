@@ -1313,7 +1313,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | 4001 | ticket／連線壽命到期 | 重新取 ticket 後重連 |
 | 4003 | 無權限（被移出課程、停權） | 不重連，導回課程列表 |
 | 4008 | 訊息頻率超限 | 退避重連（最少 10 秒） |
-| 4009 | 同一裝置的新連線取代舊連線 | 舊連線不重連 |
+| 4009 | 同一個執行中的 App（同一分頁）的新連線取代舊連線，或同一人超過連線數上限時關閉最舊的 | 不自動重連；使用者回到該頁時再連 |
 | 4010 | 課程已刪除 | 不重連 |
 
 ---
@@ -1734,8 +1734,8 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 - 連線身分存於 `ws.serializeAttachment({user_id, course_role, device_id, connected_at, expires_at})`，喚醒後以 `deserializeAttachment` 取回。
 - `setWebSocketAutoResponse("ping" → "pong")`：心跳不喚醒 DO。
 - 連線壽命 `LIVE_CONN_MAX_AGE`（2 小時）到期以 4001 關閉，強迫重新取 ticket（因此停權、退選最晚 2 小時生效；`kick()` 可立即生效）。
-- 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會重連），所以斷網重連不會被擋，單一帳號也堆不了連線。
-- 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。
+- 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會自動重連，使用者回到該頁時才連），所以斷網重連不會被擋，單一帳號也堆不了連線。
+- 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。`hello.device_id` 是每次開啟 App（每個瀏覽器分頁）各自的代號，不是裝置代號：同一瀏覽器的主控台與投影、或開了兩次的考卷都要能同時連線。
 - `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則。
 
 **用戶端（Flutter `LiveSocket`）**
