@@ -1184,6 +1184,7 @@ erDiagram
 | GET | `/courses/{cid}/announcements?cursor=` | S / M | R | — | T-FBK-01、S-FBK-01 |
 | POST | `/courses/{cid}/announcements` | S | 30/min | — | T-FBK-01、C-FBK-01 |
 | PATCH / DELETE | `/announcements/{nid}` | S | 30/min | — | T-FBK-01 |
+| POST | `/announcements/{nid}/restore` | S | 30/min | — | 刪除後 30 天內還原標題與內文（附件與已讀紀錄不回來，不再通知）；docs/11 §8 |
 | GET | `/courses/{cid}/assignments` | S / M | R | — | T-HW-01 |
 | POST | `/courses/{cid}/assignments` | S | 30/min | — | T-HW-01 |
 | PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
@@ -3040,12 +3041,14 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **公開討論 API**：
   - `GET /courses/{cid}/discussions`（成員，分頁，新到舊）：每個主題帶 `reply_count`、`last_reply_at`、`replies_open`、`edited`。
   - `POST /courses/{cid}/discussions {title, body?}`（教職員，201）。
+  - 還原（docs/11 §8，刪除後 30 天內）：`POST /discussions/{did}/restore`（教職員）；`POST /discussions/{did}/replies/{replyId}/restore`（教職員任何留言；作者只能還原自己刪的，以稽核紀錄 `discussion.reply_delete` 判斷）。
   - `GET /discussions/{did}`（成員）：主題與所有留言（舊到新）。留言的 `author` 帶 `staff`；教職員另看得到學生的 `student_no`，同學之間只看得到姓名。`mine` 標出自己的留言。
   - `PATCH /discussions/{did} {title?, body?, replies_open?}`（教職員）：只改 `replies_open` 不算編輯（`edited` 不變）。`DELETE /discussions/{did}`（教職員，204）。
   - `POST /discussions/{did}/replies {body}`（成員，201）：主題關閉留言時學生得到 409 `discuss.errClosed`，教職員仍可留言。`DELETE /discussions/{did}/replies/{replyId}`：作者本人或教職員（同學 403）。
 - **私訊老師 API**：
   - `PUT /courses/{cid}/messages/open {open}`（教職員）：開關學生私訊。關閉只擋學生傳新訊息，舊對話照常可讀，教職員隨時可回覆。
   - `GET /courses/{cid}/messages`（教職員）：`{open, threads}`，每串帶學生（姓名、學號、座號）、最後一則、則數、`awaiting_reply`（最後一則是學生傳的），最新的在前。
+  - `GET`／`POST /courses/{cid}/messages/me`（學生）：等同 `{uid}` 為本人，給不知道自己使用者 id 的呼叫端（AI 工具）。
   - `GET /courses/{cid}/messages/{uid}`（教職員看任一學生；學生只能看自己，`uid` 為本人，否則 404）：`{open, student, messages}`，舊到新，每則帶 `from_student`、`mine`。
   - `POST /courses/{cid}/messages/{uid} {body}`（201）：學生只能傳到自己那串，未開放時 409 `discuss.errMessagesClosed`；對象必須是這門課的學生（否則 404）。
 - 寫入（建立主題、留言、私訊、開關）都經 `requireActiveCourse`；平台 Rate Limiting 各 30/min。不推播（D-18）。帳號合併與刪除沿用既有規則：課程紀錄保留在「已刪除的使用者」名下。

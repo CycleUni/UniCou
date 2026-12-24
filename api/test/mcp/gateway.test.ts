@@ -18,7 +18,7 @@ import {
   type McpScope,
 } from '../../src/mcp/contract';
 import { mcpGateway } from '../../src/mcp/gateway';
-import { mcpCallsOf } from '../../src/mcp/scope';
+import { mcpCallsOf, mcpScopeAllows } from '../../src/mcp/scope';
 import { signIdentity, signTicket, type IdentityExtra, type TicketExtra } from '../../src/mcp/ticket';
 import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -143,6 +143,7 @@ async function classroom() {
     exam: await make('activities', { items: question.items.map((i) => ({ ...i, points: 10 })), kind: 'exam', title: 'Midterm' }),
     hid: await make('assignments', { title: 'Essay', status: 'published' }),
     nid: await make('announcements', { title: 'Hello', body: 'World' }),
+    did: await make('discussions', { title: 'Topic' }),
   };
 }
 
@@ -564,10 +565,13 @@ describe('the role in each course', () => {
             ? c.hid
             : path.startsWith('/announcements')
               ? c.nid
-              : path.endsWith('/exam-stats')
-                ? c.exam
-                : c.aid;
-        return { method, path: path.replace('{id}', id), body: { ...question, title: 'T' } };
+              : path.startsWith('/discussions')
+                ? c.did
+                : path.endsWith('/exam-stats')
+                  ? c.exam
+                  : c.aid;
+        // A second id is the student of a message thread.
+        return { method, path: path.replace('{id}', id).replace('{id}', c.student.id), body: { ...question, title: 'T' } };
       });
 
   it('teacher scopes: owner and TA pass every route, a student of the course none (their open questions least of all)', async () => {
@@ -590,8 +594,9 @@ describe('the role in each course', () => {
     for (const r of rows('student', c)) {
       expect.soft([r.path, await status(c.teacher, 'student', r)]).toEqual([r.path, 403]);
       expect.soft([r.path, await status(c.ta, 'student', r)]).toEqual([r.path, 403]);
-      // The grade stays hidden until the course shows it.
-      expect.soft([r.path, await status(c.student, 'student', r)]).toEqual([r.path, r.path.endsWith('/me/grade') ? 403 : 200]);
+      // The grade stays hidden until the course shows it; an activity that is not released is not there.
+      const seen = r.path.endsWith('/me/grade') ? 403 : r.path.startsWith('/activities') ? 404 : 200;
+      expect.soft([r.path, await status(c.student, 'student', r)]).toEqual([r.path, seen]);
     }
   });
 
@@ -614,15 +619,16 @@ describe('the role in each course', () => {
     expect((await call('POST', `/activities/${other.aid}/open`, { headers: await bearer(other.teacher) })).status).toBe(200);
     // The routes both roles have scopes for.
     const shared = (r: { method: string; path: string }) =>
-      r.method === 'GET' && /^\/courses\/[^/]+(\/(assignments|announcements))?$/.test(r.path);
+      r.method === 'GET' && mcpScopeAllows(MCP_SCOPES.student, 'GET', r.path) && mcpScopeAllows(MCP_SCOPES.teacher, 'GET', r.path);
     const reached = (r: { path: string }, s: unknown) => [r.path, s === 403 ? 403 : 'reached'];
     for (const r of rows('teacher', other)) {
       expect.soft(reached(r, await status(mine.ta, CLASSROOM, r))).toEqual([r.path, shared(r) ? 'reached' : 403]);
     }
-    for (const r of rows('student', mine).filter((x) => !shared(x) && !x.path.startsWith('/announcements'))) {
+    for (const r of rows('student', mine).filter((x) => !shared(x))) {
       expect.soft([r.path, await status(mine.ta, CLASSROOM, r)]).toEqual([r.path, 403]);
     }
-    expect(await status(mine.ta, CLASSROOM, { path: `/announcements/${mine.nid}` })).toBe(403);
+    // Staff of the course read one announcement since teacher:messages lists it.
+    expect(await status(mine.ta, CLASSROOM, { path: `/announcements/${mine.nid}` })).toBe(200);
     for (const r of rows('teacher', mine)) expect.soft(reached(r, await status(mine.ta, CLASSROOM, r))).toEqual([r.path, 'reached']);
     // Drafts of the other course stay out of the lists both roles can read.
     const draft = await call('POST', `/courses/${other.cid}/assignments`, {

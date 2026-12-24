@@ -121,6 +121,12 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `get_my_course_stats` | `student:records` | `GET /courses/{c}/me/stats` |
 | `get_study_plan` | `student:records` | `GET /me/study-plan` |
 | `add_study_exam` | `student:plan` | `POST /me/study-exams` |
+| `list_released_questions` | `student:work` | `GET /courses/{c}/activities`（只有已結束且已公布答案的；進行中、未公布、還有學生等著補考的考試、互評一律不列） |
+| `get_released_question` | `student:work` | `GET /activities/{id}`、`GET /activities/{id}/my-response`（同上條件，否則當作不存在；分數另需 `student:records`） |
+| `open_assignment_feedback` | `student:work` | `GET /courses/{c}/assignments`、`PUT /assignments/{id}/my-feedback/open`（老師看得到已打開，先預覽再確認） |
+| `respond_to_feedback` | `student:work` | `GET /courses/{c}/assignments`、`PUT /assignments/{id}/my-feedback/response`（只能回覆一次、只有文字，先預覽再確認） |
+| `join_course` | `student:work` | `POST /courses/join`（先預覽再確認；加入代碼與學號不記錄） |
+| `leave_course` | `student:work` | `GET /courses/{c}`、`POST /courses/{c}/leave`（不能還原，先預覽再確認） |
 
 ### 4.3 只用在教的課（主授、共同教師、助教）
 
@@ -168,6 +174,24 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
+| `list_discussions` | `student:messages`、`teacher:messages` | `GET /courses/{c}/discussions` |
+| `get_discussion` | `student:messages`、`teacher:messages` | `GET /discussions/{id}` |
+| `create_discussion` | `teacher:messages` | `GET /courses/{c}`、`POST /courses/{c}/discussions`（全班立即看得到，先預覽再確認） |
+| `reply_to_discussion` | `student:messages`、`teacher:messages` | `GET /discussions/{id}`、`POST /discussions/{id}/replies`（先預覽再確認） |
+| `update_discussion` | `teacher:messages` | `GET /discussions/{id}`、`PATCH /discussions/{id}`（主題與開關留言；留言本身不能修改；先預覽再確認） |
+| `delete_discussion` | `teacher:messages` | `GET /discussions/{id}`、`DELETE /discussions/{id}`（先預覽再確認） |
+| `restore_discussion` | `teacher:messages` | `POST /discussions/{id}/restore`（刪除後 30 天內，先確認） |
+| `delete_reply` | `student:messages`、`teacher:messages` | `GET /discussions/{id}`、`DELETE /discussions/{id}/replies/{replyId}`（學生只能刪自己的，先預覽再確認） |
+| `restore_reply` | `student:messages`、`teacher:messages` | `POST /discussions/{id}/replies/{replyId}/restore`（學生只能還原自己刪掉的，先確認） |
+| `get_my_messages` | `student:messages` | `GET /courses/{c}/messages/me` |
+| `send_message_to_teacher` | `student:messages` | `GET /courses/{c}/messages/me`、`GET /courses/{c}`、`POST /courses/{c}/messages/me`（收不回來，先預覽再確認） |
+| `list_message_threads` | `teacher:messages` | `GET /courses/{c}/messages` |
+| `get_messages` | `teacher:messages` | `GET /courses/{c}/messages/{uid}` |
+| `send_message` | `teacher:messages` | `GET /courses/{c}/messages/{uid}`、`GET /courses/{c}`、`POST /courses/{c}/messages/{uid}`（收不回來，先預覽再確認） |
+| `set_course_messages_open` | `teacher:messages` | `GET /courses/{c}/messages`、`GET /courses/{c}`、`PUT /courses/{c}/messages/open`（先預覽再確認） |
+| `update_announcement` | `teacher:messages` | `GET /announcements/{id}`、`PATCH /announcements/{id}`（不動附件、不再通知；先預覽再確認） |
+| `delete_announcement` | `teacher:messages` | `GET /announcements/{id}`、`DELETE /announcements/{id}`（附件無法復原，先預覽再確認） |
+| `restore_announcement` | `teacher:messages` | `POST /announcements/{id}/restore`（刪除後 30 天內，只還原標題與內文，先確認） |
 
 ### 4.4 管理員（校方管理員只看得到自己學校，沿用既有規則）
 

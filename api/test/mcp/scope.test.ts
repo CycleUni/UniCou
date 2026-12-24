@@ -20,8 +20,10 @@ const DOC: Record<McpScope, string> = {
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /announcements/{id}',
   'student:records': 'GET /courses/{id}/me/grade, GET /courses/{id}/me/attendance, GET /courses/{id}/me/stats, GET /me/study-plan',
   'student:plan': 'POST /me/study-exams',
-  'student:work': '',
-  'student:messages': '',
+  'student:work':
+    'GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/my-response, PUT /assignments/{id}/my-feedback/open, PUT /assignments/{id}/my-feedback/response, POST /courses/join, POST /courses/{id}/leave',
+  'student:messages':
+    'GET /courses/{id}/discussions, GET /discussions/{id}, GET /courses/{id}/messages/me, POST /courses/{id}/messages/me, POST /discussions/{id}/replies, DELETE /discussions/{id}/replies/{id}, POST /discussions/{id}/replies/{id}/restore',
   'teacher:read':
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/folders, GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/stats, GET /activities/{id}/exam-stats, GET /activities/{id}/item-analysis, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /courses/{id}/stats/folders, GET /courses/{id}/review-hotspots',
   'teacher:students':
@@ -31,7 +33,8 @@ const DOC: Record<McpScope, string> = {
   'teacher:live': '',
   'teacher:grades': '',
   'teacher:roster': '',
-  'teacher:messages': '',
+  'teacher:messages':
+    'GET /courses/{id}/discussions, GET /discussions/{id}, GET /courses/{id}/messages, GET /courses/{id}/messages/{id}, GET /announcements/{id}, PATCH /announcements/{id}, DELETE /announcements/{id}, POST /announcements/{id}/restore, POST /courses/{id}/discussions, PATCH /discussions/{id}, DELETE /discussions/{id}, POST /discussions/{id}/restore, POST /discussions/{id}/replies, DELETE /discussions/{id}/replies/{id}, POST /discussions/{id}/replies/{id}/restore, POST /courses/{id}/messages/{id}, PUT /courses/{id}/messages/open',
   'teacher:announce': 'POST /courses/{id}/announcements',
   'admin:read':
     'GET /admin/overview, GET /admin/stats/active-users, GET /admin/stats/timeseries, GET /admin/stats/engagement, GET /admin/stats/retention, GET /admin/stats/alerts, GET /admin/schools, GET /admin/courses, GET /admin/courses/{id}',
@@ -70,7 +73,7 @@ describe('the allowlist', () => {
       expect(mcpScopeAllows(ALL, method, x), x).toBe(false);
     }
     // The route exists.
-    const pattern = new RegExp(`^/api/v1${path.replaceAll('{id}', ':[a-z]+')}/?$`);
+    const pattern = new RegExp(`^/api/v1${path.replaceAll('{id}', ':[a-zA-Z]+')}/?$`);
     expect(app.routes.some((r) => r.method === method && pattern.test(r.path))).toBe(true);
   });
 
@@ -87,7 +90,6 @@ describe('the allowlist', () => {
      POST /activities/{id}/submission
      GET /activities/{id}/draft
      PUT /activities/{id}/draft
-     GET /activities/{id}/my-response
      GET /activities/{id}/peer
      PUT /activities/{id}/peer/reviews
      POST /activities/{id}/peer/reviews
@@ -105,12 +107,9 @@ describe('the allowlist', () => {
      POST /courses/{id}/quick
      PATCH /assignments/{id}
      DELETE /assignments/{id}
-     PATCH /announcements/{id}
-     DELETE /announcements/{id}
      PATCH /courses/{id}
      DELETE /courses/{id}
      POST /courses
-     POST /courses/join
      POST /courses/{id}/join-code
      POST /courses/{id}/members
      PATCH /courses/{id}/members/{id}
@@ -124,8 +123,6 @@ describe('the allowlist', () => {
      POST /me/live/ticket
      GET /me/home
      GET /me/messages
-     GET /courses/{id}/discussions
-     GET /discussions/{id}
      GET /me
      PATCH /me
      DELETE /me
@@ -208,7 +205,7 @@ describe('scopes and the claim', () => {
   it('in a course only the scopes of the role held there count', () => {
     const roles = ['owner', 'ta', 'student'] as const;
     const allowed = (scopes: McpScope[], path: string) => roles.map((r) => mcpCourseAllows({ scopes }, r, 'GET', fill(path)));
-    expect(allowed(ALL, '/activities/{id}')).toEqual([true, true, false]);
+    expect(allowed(ALL, '/activities/{id}/stats')).toEqual([true, true, false]);
     expect(allowed(ALL, '/courses/{id}/me/grade')).toEqual([false, false, true]);
     expect(allowed(ALL, '/courses/{id}/assignments')).toEqual([true, true, true]);
     expect(allowed(['teacher:read'], '/courses/{id}/assignments')).toEqual([true, true, false]);

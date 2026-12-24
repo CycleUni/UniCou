@@ -854,8 +854,15 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/discussions', expect: staff, body: () => ({ title: 'Topic' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/messages', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/messages/open', expect: staff, body: () => ({ open: true }) },
+  // The student's own thread without their id.
+  { method: 'GET', path: '/api/v1/courses/:cid/messages/me', expect: courseStudentOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/messages/me', expect: courseStudentOnly, body: () => ({ body: 'Hi' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent' },
   { method: 'POST', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent', body: () => ({ body: 'Hi' }) },
+  // Nothing in the fixture is deleted, so there is nothing to put back (behaviour: test/mcp/messages.test.ts).
+  { method: 'POST', path: '/api/v1/discussions/:did/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'POST', path: '/api/v1/discussions/:did/replies/:replyId/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'POST', path: '/api/v1/announcements/:nid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/discussions/:did', expect: member },
   { method: 'PATCH', path: '/api/v1/discussions/:did', expect: staff, body: () => ({ replies_open: false }) },
   { method: 'DELETE', path: '/api/v1/discussions/:did', expect: staff },

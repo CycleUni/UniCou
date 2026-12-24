@@ -6,14 +6,14 @@
  * list carries the viewer's unread count. Attachments removed by an edit, or belonging to a deleted
  * announcement, become `orphaned` and the cleanup cron deletes them.
  */
-import { and, desc, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { announcementReads, announcements, attachments, createDb, type Database, files, firstRow, raw, users, runBatch } from '../../db';
 import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { cachedRevision } from '../../lib/cache';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
-import { capped } from '../../lib/caps';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -458,6 +458,70 @@ export async function deleteAnnouncement(env: Env, id: string, courseId: string,
     'announcement.changed',
     toMembers(announcementData(courseId, 'delete', { id, rev: gone.rev + 1, updated_at: t })),
   );
+}
+
+/** A deletion can be put back for as long as an AI tool's change can (docs/11-mcp-server.md §8). */
+const restorable = () => and(isNotNull(announcements.deletedAt), gte(announcements.deletedAt, now() - POLICY.AI_CHANGE_RETENTION));
+
+/** The course of a deleted announcement that can still be put back, for the role check (which sees live ones only). */
+export async function deletedAnnouncementCourse(env: Env, id: string): Promise<string | null> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ course_id: announcements.courseId })
+    .from(announcements)
+    .where(and(eq(announcements.id, id), restorable()))
+    .limit(1);
+  return row?.course_id ?? null;
+}
+
+/** Title and text come back. Attachments and read marks went with the deletion; nobody is notified again. */
+export async function restoreAnnouncement(
+  env: Env,
+  id: string,
+  courseId: string,
+  actorId: string,
+  meta: RequestMeta,
+): Promise<AnnouncementJson> {
+  const db = createDb(env.UNICOU_DB);
+  const [have] = await db
+    .select({ n: capCount('announcements', courseId) })
+    .from(announcements)
+    .where(eq(announcements.id, id));
+  assertCap('announcements', have?.n ?? 0, 1);
+  const row = await oneWriteRow<AnnouncementRow & { author_name: string | null }>(
+    db,
+    [
+      db
+        .update(announcements)
+        // Past the revision the deletion was announced with.
+        .set({ deletedAt: null, rev: sql`${announcements.rev} + 2`, updatedAt: now() })
+        .where(and(eq(announcements.id, id), restorable())),
+      auditWhen({ actorId, courseId, action: 'announcement.restore', targetType: 'announcement', targetId: id, ...meta }, wrote(0)),
+    ],
+    sql`id, course_id, title, body, author_id, rev, published_at, updated_at, ${authorName}`,
+  );
+  if (row === undefined) throw new AppError('common.errNotFound');
+  const restored = toJson(row, [], true);
+  await notifyContent(
+    env,
+    courseId,
+    'announcement.changed',
+    toMembers(
+      announcementData(
+        courseId,
+        'create',
+        {
+          id,
+          rev: row.rev,
+          updated_at: row.updated_at,
+          title: row.title,
+          by: restored.author.display_name,
+          author_id: row.author_id,
+        },
+        eventItem(restored),
+      ),
+    ),
+  );
+  return restored;
 }
 
 // ── members ─────────────────────────────────────────────
