@@ -22004,6 +22004,84 @@ abstract class AppLocalizations {
   /// **'個人作答'**
   String get aiFieldIndividual;
 
+  /// No description provided for @aiFieldDid.
+  ///
+  /// In zh, this message translates to:
+  /// **'動作'**
+  String get aiFieldDid;
+
+  /// No description provided for @aiDidClassEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束這堂課'**
+  String get aiDidClassEnd;
+
+  /// No description provided for @aiDidFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂回饋'**
+  String get aiDidFeedback;
+
+  /// No description provided for @aiDidFeedbackReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除課堂回饋'**
+  String get aiDidFeedbackReset;
+
+  /// No description provided for @aiDidPulse.
+  ///
+  /// In zh, this message translates to:
+  /// **'發起 30 秒回饋'**
+  String get aiDidPulse;
+
+  /// No description provided for @aiDidPulseEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'提早結束回饋'**
+  String get aiDidPulseEnd;
+
+  /// No description provided for @aiDidQa.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問牆'**
+  String get aiDidQa;
+
+  /// No description provided for @aiDidQaClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空提問牆'**
+  String get aiDidQaClear;
+
+  /// No description provided for @aiDidQaQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問牆上的提問'**
+  String get aiDidQaQuestion;
+
+  /// No description provided for @aiDidDraw.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤'**
+  String get aiDidDraw;
+
+  /// No description provided for @aiDidDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始同儕討論'**
+  String get aiDidDiscuss;
+
+  /// No description provided for @aiDidRevote.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始第二輪作答'**
+  String get aiDidRevote;
+
+  /// No description provided for @aiDidFollowUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'推送延伸題'**
+  String get aiDidFollowUp;
+
   /// No description provided for @aiFieldOther.
   ///
   /// In zh, this message translates to:

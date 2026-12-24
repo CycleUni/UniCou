@@ -31,7 +31,12 @@ const window_ = {
 const windowPath = ({ ids }: Change) => `/activities/${ids[0]}/windows/${ids[1]}`;
 
 /** A switch or an action of the class channel: its state is not stored, so there is nothing to read before. */
-const channel = (fields: readonly string[] = []): McpWrite => ({ target: 'live', action: 'edit', fields });
+const channel = (did: string, fields: readonly string[] = []): McpWrite => ({
+  target: 'live',
+  action: 'edit',
+  fields,
+  told: () => ({ did }),
+});
 
 const call = (method: McpCall['method'], path: string, write: McpWrite, body?: McpCall['body']): McpCall => ({
   scopes: SCOPE,
@@ -78,8 +83,8 @@ export const LIVE_CALLS: readonly McpCall[] = [
         : null;
     },
   }),
-  call('POST', '/activities/{id}/rounds', activityRound),
-  call('POST', '/activities/{id}/transfer/push', activityRound),
+  call('POST', '/activities/{id}/rounds', { ...activityRound, told: ({ sent }) => ({ did: sent.action }) }),
+  call('POST', '/activities/{id}/transfer/push', { ...activityRound, told: () => ({ did: 'follow_up' }) }),
   call('POST', '/courses/{id}/quick', { target: 'live', action: 'create', fields: ['title'], read: { path: '/activities/{new}' } }),
   call('POST', '/activities/{id}/keep-images', { ...activityLive(['title', 'images_expire_at']), target: 'activity' }),
 
@@ -99,7 +104,10 @@ export const LIVE_CALLS: readonly McpCall[] = [
     action: 'delete',
     undo: (c) => (c.before === null ? null : { method: 'PUT', path: windowPath(c), body: only(c.before, windowFields) }),
   }),
-  call('POST', '/activities/{id}/windows:bulk', channel(['user_ids', ...windowFields])),
+  call('POST', '/activities/{id}/windows:bulk', {
+    ...{ target: 'live', action: 'edit', fields: windowFields },
+    told: ({ answer }) => ({ students: (answer.results as Row[]).map(nameOf) }),
+  }),
 
   // ── attendance ──
   call(
@@ -187,17 +195,17 @@ export const LIVE_CALLS: readonly McpCall[] = [
   }),
 
   // ── the class itself ──
-  call('POST', '/courses/{id}/class-sessions/current/end', channel()),
-  call('POST', '/courses/{id}/draws', { target: 'live', action: 'create', fields: ['scope', 'requested'] }),
-  call('PUT', '/courses/{id}/live-feedback', channel(['open'])),
-  call('POST', '/courses/{id}/live-feedback/reset', channel()),
-  call('POST', '/courses/{id}/live-feedback/pulse', channel()),
-  call('POST', '/courses/{id}/live-feedback/pulse/end', channel()),
-  call('PUT', '/courses/{id}/live-qa', channel(['open'])),
-  call('POST', '/courses/{id}/live-qa/clear', channel()),
+  call('POST', '/courses/{id}/class-sessions/current/end', channel('class_end')),
+  call('POST', '/courses/{id}/draws', { target: 'live', action: 'create', fields: ['scope', 'requested'], told: () => ({ did: 'draw' }) }),
+  call('PUT', '/courses/{id}/live-feedback', channel('feedback', ['open'])),
+  call('POST', '/courses/{id}/live-feedback/reset', channel('feedback_reset')),
+  call('POST', '/courses/{id}/live-feedback/pulse', channel('pulse')),
+  call('POST', '/courses/{id}/live-feedback/pulse/end', channel('pulse_end')),
+  call('PUT', '/courses/{id}/live-qa', channel('qa', ['open'])),
+  call('POST', '/courses/{id}/live-qa/clear', channel('qa_clear')),
   // Only the flags: the wall is never stored, so the text of a question is not written down either.
   call('PATCH', '/courses/{id}/live-qa/questions/{id}', {
-    ...channel(['answered', 'pinned', 'hidden']),
+    ...channel('qa_question', ['answered', 'pinned', 'hidden']),
     undo: ({ ids, sent }) => ({
       method: 'PATCH',
       path: `/courses/${ids[0]}/live-qa/questions/${ids[1]}`,

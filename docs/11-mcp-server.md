@@ -271,8 +271,8 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
-| `grade_exam_answers` | `teacher:grades` | `GET /activities/{id}`、`GET /activities/{id}/responses`、`PATCH /responses/{id}/grade`（一次最多 50 人的一題，一人一個請求、各自可還原；清掉手動分數會回到自動計分） |
-| `grade_submissions` | `teacher:grades` | `GET /courses/{c}/assignments`、`GET /assignments/{id}/submissions`、`PUT /assignments/{id}/submissions/{id}/grade`（分數與評語，沒給的保留；一次最多 50 人） |
+| `grade_exam_answers` | `teacher:grades` | `GET /activities/{id}`、`GET /activities/{id}/responses`、`PATCH /responses/{id}/grade`（一次最多 10 人的一題，一人一個請求、各自可還原；清掉手動分數會回到自動計分） |
+| `grade_submissions` | `teacher:grades` | `GET /courses/{c}/assignments`、`GET /assignments/{id}/submissions`、`PUT /assignments/{id}/submissions/{id}/grade`（分數與評語，沒給的保留；一次最多 10 人） |
 | `release_assignment_scores` | `teacher:grades` | `GET /courses/{c}/assignments`、`PATCH /assignments/{id}`（只能帶 `scores_released`；公布會通知全班） |
 | `list_corrections` | `teacher:grades` | `GET /activities/{id}/corrections` |
 | `correct_answer_key` | `teacher:grades` | `POST /activities/{id}/items/{id}/corrections:preview`、`POST /activities/{id}/items/{id}/corrections`（先試算，確認時列出每位學生前後分數；套用後不能還原，只能再更正一次。圖片區域題在 App 更正） |
@@ -294,8 +294,8 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `list_roster` | `teacher:roster` | `GET /courses/{c}/members`（不含 email） |
 | `list_staff` | `teacher:roster` | `GET /courses/{c}/staff`（不含 email） |
 | `list_roster_changes` | `teacher:roster` | `GET /courses/{c}/roster-diffs`（不含 email） |
-| `add_students` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/members`（一次最多 50 人；不寄信） |
-| `remove_students` | `teacher:roster` | `GET /courses/{c}/members`、`DELETE /courses/{c}/members/{id}`（一次最多 50 人；紀錄保留，30 天內可復原） |
+| `add_students` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/members`（一次最多 10 人；不寄信） |
+| `remove_students` | `teacher:roster` | `GET /courses/{c}/members`、`DELETE /courses/{c}/members/{id}`（一次最多 10 人；紀錄保留，30 天內可復原） |
 | `restore_student` | `teacher:roster` | `GET /courses/{c}/members`、`POST /courses/{c}/members/{id}/restore` |
 | `update_student` | `teacher:roster` | `GET /courses/{c}/members`、`PATCH /courses/{c}/members/{id}/student-no`、`PATCH /courses/{c}/members/{id}`（旁聽、學號；學生自己填的學號一經確認就不能還原） |
 | `reorder_students` | `teacher:roster` | `GET /courses/{c}/members`、`POST /courses/{c}/members/reorder` |
@@ -405,6 +405,7 @@ AI 工具不能指派、移除或修改管理員，也不能動管理員或自�
 - **不用 KV 存 OAuth**：帳號在 Workers Free，KV 寫入每天 1,000 次由整個帳號共用，UniAuth 的登入失敗計數也寫在那裡。開始連接時還沒登入就要寫入，一個 IP 幾分鐘就能用完額度、影響整個 CycleUni 登入。改用自己的 SQLite Durable Object（`mcp-server/src/store.ts`，對 OAuth 函式庫假裝成 KV）；一致性也比 KV 好，授權碼與同意只會被用一次。
 - 這類寫入每天最多 5,000 次（導向登入、同意頁、client metadata 的備份；一次連接兩次，含管理權限三次）。用完時當天不能建立新連線，已建立的不受影響。
 - **仍會共用的額度**：Workers Free 每個帳號每天 10 萬次 Worker 請求；Durable Object 每天 10 萬次請求、10 萬列寫入（官方文件沒寫範圍，當作全帳號共用）。每個 MCP 請求至少用掉一次 Worker 請求與一次 DO 請求，每人 60 次／分的上限擋不住一整天的迴圈：一個使用者最多可用掉約 8.6 萬次。超過額度會連上課一起受影響，所以對外宣傳前應改用付費方案，或在 zone 加 WAF 限流；異常時用 `MCP_ENABLED="0"` 不夠（請求照樣計數）：在 zone 用 WAF 規則擋下 `unicou.app/mcp*`，請求就到不了 Worker。
+- **一次處理多人的工具**（批改、加入或移除學生）：每人一個請求，前後各讀一次，都算在同一次 Worker 執行裡（免費方案每次 10 ms CPU、50 個外部子請求）。所以一次最多 10 人（`mcp-server/src/tools/many.ts` 的 `PEOPLE`），改用付費方案後可以調高。
 - `/mcp/authorize`＋`/mcp/callback` 每 IP 30 次／分，`/mcp/oauth/*` 每 IP 300 次／分。
 - 預設**不開**動態註冊（DCR 是匿名寫入，MCP 2026-07-28 也已棄用）。只支援 CIMD 與預先註冊的 client；`MCP_DCR_ENABLED="1"` 可以開，只給本機用。
 - MCP 請求每人 60 次／分；API 端既有的每人限流照樣適用。

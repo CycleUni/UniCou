@@ -132,12 +132,13 @@ String aiFieldLabel(AppLocalizations l, String field) => switch (field) {
   'answered' => l.aiFieldAnswered,
   'auto_open' => l.aiFieldAutoOpen,
   'care_sent_at' => l.aiFieldCareSent,
-  'changes' || 'user_ids' => l.aiFieldStudents,
+  'changes' || 'students' => l.aiFieldStudents,
   'code_required' => l.attCodeRequired,
   'consecutive_absence' || 'absence_rate' || 'answer_rate' || 'grade' || 'overdue_homework' => alertRuleLabel(l, field),
   'date_mode' => l.courseDateMode,
   'decision' => l.aiFieldDecision,
   'department' => l.alertDepartment,
+  'did' => l.aiFieldDid,
   'exam' => l.aiFieldExamSettings,
   'extra_sec' => l.aiFieldExtraTime,
   'graded_by_hand' => l.aiFieldByHand,
@@ -222,7 +223,7 @@ const _unsaid = '…';
 
 /// Fields whose text is one of the API's own words.
 const _wordFields = {
-  ...{'status', 'stored_status', 'kind', 'type', 'mode', 'role', 'course_role', 'rule', 'date_mode', 'decision', 'op'},
+  ...{'status', 'stored_status', 'kind', 'type', 'mode', 'role', 'course_role', 'rule', 'date_mode', 'decision', 'op', 'did'},
   ...{'timetable_visibility', 'region', 'term_region', 'scope', 'student_no_state', 'answer_mode'},
 };
 
@@ -254,6 +255,21 @@ String? _word(AppLocalizations l, String target, String field, String v) => swit
   ('decision', _) => switch (v) {
     'confirmed' => l.ewConfirm,
     'excluded' => l.ewExclude,
+    _ => null,
+  },
+  ('did', _) => switch (v) {
+    'class_end' => l.aiDidClassEnd,
+    'feedback' => l.aiDidFeedback,
+    'feedback_reset' => l.aiDidFeedbackReset,
+    'pulse' => l.aiDidPulse,
+    'pulse_end' => l.aiDidPulseEnd,
+    'qa' => l.aiDidQa,
+    'qa_clear' => l.aiDidQaClear,
+    'qa_question' => l.aiDidQaQuestion,
+    'draw' => l.aiDidDraw,
+    'discuss' => l.aiDidDiscuss,
+    'revote' => l.aiDidRevote,
+    'follow_up' => l.aiDidFollowUp,
     _ => null,
   },
   ('op', _) => switch (v) {
@@ -295,6 +311,12 @@ String _component(AppLocalizations l, String key) => switch (key) {
 /// Student by student, what a list in a change says of them: who went from which group to which, or whose total score changed.
 /// Null when the field is no such list. At most [_peopleMax], then how many more.
 List<String>? _people(AppLocalizations l, AiFieldChange f) {
+  if (f.after case final List<dynamic> names when f.field == 'students' && names.isNotEmpty) {
+    return [
+      l.aiFieldOnly(l.aiFieldStudents, [for (final n in names.take(_peopleMax)) _short('$n', 40)].join(l.examMonitorDeviceListJoin)),
+      if (names.length > _peopleMax) l.aiValueMore(names.length - _peopleMax),
+    ];
+  }
   final rows = <(String, String, String)>[];
   if (f.field == 'groups' && f.before is List && f.after is List) {
     final (before, after) = (_groupOf(f.before), _groupOf(f.after));

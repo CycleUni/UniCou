@@ -3,6 +3,11 @@ import { ToolError, type Query, type ToolApi } from './api';
 import { rows, type Row } from './shape';
 
 const PAGE = 100;
+/**
+ * How many people one call takes. Each is a request of its own with reads before and after it, and all of them share the CPU time of
+ * one request to the Worker (docs/11 §6).
+ */
+export const PEOPLE = 10;
 /** More than the largest course. */
 const PAGES = 50;
 
@@ -30,9 +35,11 @@ export async function oneByOne<T>(items: readonly T[], name: (item: T) => Row, a
     try {
       done.push({ ...name(item), ...(await act(item)) });
     } catch (e) {
-      if (!(e instanceof ToolError)) throw e;
-      failed.push({ ...name(item), error: e.message });
-      const refused = typeof e.status === 'number' && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429;
+      // What was done before it has to be told, whatever went wrong.
+      if (!(e instanceof ToolError) && done.length === 0) throw e;
+      failed.push({ ...name(item), error: e instanceof ToolError ? e.message : 'UniCou had a problem.' });
+      const refused =
+        e instanceof ToolError && typeof e.status === 'number' && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429;
       if (!refused) return { done, failed, not_tried: items.slice(i + 1).map(name) };
     }
   }

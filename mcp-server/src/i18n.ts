@@ -29,8 +29,9 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'me:library': {
     label: { 'zh-TW': '題庫、複習與讀書計畫', en: 'Question sets, review and study plan' },
     detail: {
-      'zh-TW': '讀取和編輯你自己的題庫、複習進度、考試日期與提醒。修改會標示在 App 裡，大多可以在 30 天內還原；不能還原的會先請你確認。',
-      en: 'Read and edit your own question sets, review progress, exam dates and reminders. Changes are marked in the app, and most can be taken back for 30 days; for the rest it asks you first.',
+      'zh-TW':
+        '讀取和編輯你自己的題庫、複習進度、考試日期與提醒。修改會標示在 App 裡，大多可以在 30 天內還原；不能還原的會要求 AI 工具先列出內容再執行。',
+      en: 'Read and edit your own question sets, review progress, exam dates and reminders. Changes are marked in the app, and most can be taken back for 30 days; for the rest the app has to list what it will do first.',
     },
   },
   'me:settings': {
@@ -109,15 +110,17 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'teacher:content': {
     label: { 'zh-TW': '編輯題目、考卷、作業與課程', en: 'Edit questions, exams, assignments and courses' },
     detail: {
-      'zh-TW': '建立考卷，修改、刪除與排程題目、作業、資料夾和課程設定。每次修改都會標示在 App 裡，大多可在 30 天內還原。',
-      en: 'Create exams, and change, delete and schedule questions, assignments, folders and course settings. Every change is marked in the app, and most can be taken back for 30 days.',
+      'zh-TW':
+        '建立考卷與課程，修改、刪除與排程題目、作業和資料夾，發布作業（會通知全班），修改、隱藏或封存課程。每次修改都會標示在 App 裡，大多可在 30 天內還原。',
+      en: 'Create exams and courses; change, delete and schedule questions, assignments and folders; publish assignments, which notifies the class; and change, hide or archive courses. Every change is marked in the app, and most can be taken back for 30 days.',
     },
   },
   'teacher:live': {
     label: { 'zh-TW': '上課與點名', en: 'Running a class and attendance' },
     detail: {
-      'zh-TW': '開放和關閉題目與考試、個別考試時間、點名與排程、修改出席紀錄、抽籤、課堂回饋與提問牆。學生立即看得到。',
-      en: 'Open and close questions and exams, set individual exam times, take and schedule attendance, change attendance records, draw students, and run class feedback and the Q&A wall. Students see it at once.',
+      'zh-TW':
+        '開放和關閉題目與考試、公布答案與考試成績（會通知全班）、個別考試時間、點名與排程、修改出席紀錄、抽籤、課堂回饋與提問牆。學生立即看得到。',
+      en: 'Open and close questions and exams, reveal answers and exam grades (which notifies the class), set individual exam times, take and schedule attendance, change attendance records, draw students, and run class feedback and the Q&A wall. Students see it at once.',
     },
     students: true,
   },

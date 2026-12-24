@@ -85,6 +85,10 @@ describe('grades', () => {
     expect(field(await newest(lc), 'score')).toEqual({ field: 'score', before: 6, after: 8 });
     await undone(lc);
     expect(await scoreOf(1)).toBe(6);
+    // The earlier one as well, although the score was saved twice since.
+    const earlier = (await changesOf(lc.teacher, lc.cid)).find((c) => field(c, 'score')?.after === 6);
+    expect((await undo(lc.teacher, earlier?.id)).status).toBe(204);
+    expect(await scoreOf(1)).toBeNull();
   });
 
   it('of an assignment: score and feedback', async () => {

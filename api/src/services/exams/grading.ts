@@ -107,7 +107,7 @@ export async function readGrade(env: Env, t: GradeTarget) {
     .where(eq(activityItems.id, t.item_id))
     .limit(1);
   if (more === undefined) throw new AppError('common.errNotFound');
-  return { ...gradeJson(t), course_id: t.course_id, points: t.points, graded_by_hand: t.graded_at !== null, ...more };
+  return { ...gradeJson(t), rev: t.grade_rev, course_id: t.course_id, points: t.points, graded_by_hand: t.graded_at !== null, ...more };
 }
 
 /** `activities.id = aid AND status = 'closed' AND deleted_at IS NULL` as an EXISTS guard. */

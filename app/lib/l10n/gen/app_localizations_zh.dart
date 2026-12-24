@@ -12085,6 +12085,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiFieldIndividual => '個人作答';
 
   @override
+  String get aiFieldDid => '動作';
+
+  @override
+  String get aiDidClassEnd => '結束這堂課';
+
+  @override
+  String get aiDidFeedback => '課堂回饋';
+
+  @override
+  String get aiDidFeedbackReset => '清除課堂回饋';
+
+  @override
+  String get aiDidPulse => '發起 30 秒回饋';
+
+  @override
+  String get aiDidPulseEnd => '提早結束回饋';
+
+  @override
+  String get aiDidQa => '提問牆';
+
+  @override
+  String get aiDidQaClear => '清空提問牆';
+
+  @override
+  String get aiDidQaQuestion => '提問牆上的提問';
+
+  @override
+  String get aiDidDraw => '抽籤';
+
+  @override
+  String get aiDidDiscuss => '開始同儕討論';
+
+  @override
+  String get aiDidRevote => '開始第二輪作答';
+
+  @override
+  String get aiDidFollowUp => '推送延伸題';
+
+  @override
   String get aiFieldOther => '內容';
 
   @override

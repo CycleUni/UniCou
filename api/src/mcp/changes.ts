@@ -124,14 +124,15 @@ async function record(
   if (write.made !== undefined && madeId === null) return;
   const made = typeof madeId === 'string' ? madeId : '';
   const check = write.read === undefined ? null : checkFor(write.read, { ids: c.ids, made, course });
-  const after =
+  const read =
     write.action === 'delete'
       ? null
       : check !== null
         ? await readThing(by, check, fields)
         : only(write.action === 'create' ? { ...c.sent, ...c.answer } : c.sent, fields);
   // Nothing is different: nothing to tell.
-  if (write.action === 'edit' && c.before !== null && same(c.before, after)) return;
+  if (write.action === 'edit' && c.before !== null && same(c.before, read)) return;
+  const after = write.told === undefined ? read : { ...read, ...write.told(c) };
   const change: Change = { ...c, course, after, read: async (path) => (await readApi(by, path)) ?? {} };
   const undo = (await write.undo?.(change)) ?? null;
   const shown = after ?? c.before ?? {};

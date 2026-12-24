@@ -60,6 +60,8 @@ export interface McpWrite {
   course?: (c: Change) => string | null | Promise<string | null>;
   /** What to call it in the notice, from the fields after (or before). Default: the field `title`. */
   title?: (fields: Row, c: Change) => string | Promise<string>;
+  /** Told besides the fields, for what is stored nowhere to be read again: which action it was, whom it reached. */
+  told?: (c: Pick<Change, 'sent' | 'answer'>) => Row;
   /** The id of what a create made, when the answer does not have it as `id`; '' for several, null: it made nothing, and nothing is written down. */
   made?: (answer: Row) => string | null;
   /**

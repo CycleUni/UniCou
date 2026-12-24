@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { localPage, ToolError, type ToolApi } from './api';
 import { person } from './common';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
-import { everyPage, oneByOne } from './many';
+import { everyPage, oneByOne, PEOPLE } from './many';
 import { pick, row, rows, type Row } from './shape';
 
 const itemId = uuid('Question id, from get_activity.');
@@ -177,7 +177,7 @@ export const gradeTools: Tool[] = [
   defineTool('teacher:grades', 'grade_exam_answers', {
     title: ['批改考試作答', 'Grade exam answers'],
     description:
-      'Set the score of up to 50 students for one question of a closed exam. For questions graded by hand, and to override an automatic score. If the answer key is wrong for everyone use correct_answer_key instead. Read the answers first with list_activity_responses.',
+      'Set the score of up to 10 students; call it again for more for one question of a closed exam. For questions graded by hand, and to override an automatic score. If the answer key is wrong for everyone use correct_answer_key instead. Read the answers first with list_activity_responses.',
     input: z.object({
       activity_id: activityId,
       item_id: itemId,
@@ -189,7 +189,7 @@ export const gradeTools: Tool[] = [
           }),
         )
         .min(1)
-        .max(50),
+        .max(PEOPLE),
     }),
     effect: 'change',
     untrusted: true,
@@ -216,7 +216,7 @@ export const gradeTools: Tool[] = [
   defineTool('teacher:grades', 'grade_submissions', {
     title: ['批改作業', 'Grade submissions'],
     description:
-      'Set the score, the feedback or both of up to 50 students for one assignment. What is left out stays as it is. Only for students who handed something in: see list_submissions.',
+      'Set the score, the feedback or both of up to 10 students; call it again for more for one assignment. What is left out stays as it is. Only for students who handed something in: see list_submissions.',
     input: z.object({
       course_id: courseId,
       assignment_id: uuid('Assignment id, from list_assignments.'),
@@ -229,7 +229,7 @@ export const gradeTools: Tool[] = [
           }),
         )
         .min(1)
-        .max(50),
+        .max(PEOPLE),
     }),
     effect: 'change',
     untrusted: true,

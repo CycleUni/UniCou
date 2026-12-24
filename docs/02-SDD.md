@@ -5807,3 +5807,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 一併移除：`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET`、`/config` 的 `turnstile_site_key` 與 `password_reset_url`、CSP 對 `challenges.cloudflare.com` 的放行、錯誤代碼 `auth.errTurnstileFailed`。
 
 **部署前提**：UniAuth 的 client `unicou` 要有 redirect URI `https://<站台>/api/v1/auth/sso/callback`。沒有的話，手機與桌面 App 的「用 CycleUni 帳號登入」會失敗。**Cloudflare 上的 Turnstile widget 不能刪**：UniAuth 的登入頁用同一個 site key。
+
+### 22.87 AI 工具可以編輯，以及修改紀錄與還原（2026-12-24；migration 0020、0021）
+
+使用者自己看得到、改得到的，AI 工具（MCP）大多也能做；例外、工具清單與把關見 docs/11 §3、§4。這裡只記資料與路由。
+
+- **`ai_changes`**（0021）：AI 工具每做一次修改寫一列。欄位：`actor_id`、`course_id`（本人自己的東西為 null）、`target`、`target_id`、`parent_id`、`action`、`title`、`before_json`、`after_json`、`undo_json`（還原要送的請求）、`check_json`（還原前比對的讀法）、`undone_at`、`undone_by`、`created_at`。內容可能含學生姓名與成績，保留 `AI_CHANGE_RETENTION`＝30 天，由每日清理刪除；單筆超過 64 KB 不存內容。
+- **`ai_change_dismissals`**（0021）：誰在哪一門課、哪一類的提示關到什麼時候。
+- 路由（只給登入的人；AI 工具的連線不能呼叫）：`GET /ai-changes?course_id=`（不帶是本人自己的；教職員看整門課，學生只看得到自己做的）、`POST /ai-changes/{id}/undo`、`PUT /ai-changes/dismissals`。
+- 匯出個人資料含 `ai_tool_changes`：自己的東西附內容，課程的只有種類與時間。
+- 一次處理多人的工具上限 10 人：每人一個請求，全部算在同一次 Worker 執行（docs/11 §6）。

@@ -149,7 +149,10 @@ describe('individual exam time', () => {
       body: { user_ids: [a.id, b.id], extra_sec: 120, reason: 'other' },
     });
     expect(bulk.status).toBe(200);
-    expect((await latest(lc)).can_undo).toBe(false);
+    const several = await latest(lc);
+    expect(several.can_undo).toBe(false);
+    // There is no way back, so whom it reached has to be told.
+    expect(several.fields.find((f) => f.field === 'students')?.after).toHaveLength(2);
     expect((await via(lc.teacher, { method: 'GET', path: `/activities/${id}/monitor` })).status).toBe(200);
   });
 });
@@ -296,7 +299,12 @@ describe('the class channel', () => {
     const { id } = await asked.json<{ id: string }>();
     expect((await via(lc.teacher, { method: 'PATCH', path: `${qa}/questions/${id}`, body: { hidden: true } })).status).toBe(200);
     const change = await latest(lc);
-    expect(change).toMatchObject({ target: 'live', title: '', fields: [{ field: 'hidden', after: true }], can_undo: true });
+    const fields = [
+      { field: 'did', after: 'qa_question' },
+      { field: 'hidden', after: true },
+    ];
+    expect(change).toMatchObject({ target: 'live', title: '', can_undo: true });
+    expect([...change.fields].sort((a, b) => a.field.localeCompare(b.field))).toEqual(fields);
     expect(JSON.stringify(await changes(lc))).not.toContain('secret question');
     expect((await undo(lc, change.id)).status).toBe(204);
     const live = await via(lc.teacher, { method: 'GET', path: `/courses/${lc.cid}/live` });
@@ -318,6 +326,9 @@ describe('the class channel', () => {
     expect((await post('/class-sessions/current/end')).status).toBe(200);
     const list = await changes(lc);
     expect(list.map((c) => [c.target, c.can_undo])).toEqual(Array.from({ length: 6 }, () => ['live', false]));
+    // They are told apart, though nothing of it can be read afterwards.
+    const did = list.map((c) => c.fields.find((f) => f.field === 'did')?.after);
+    expect(did).toEqual(['class_end', 'draw', 'feedback_reset', 'pulse_end', 'pulse', 'feedback']);
     expect((await via(lc.teacher, { method: 'GET', path: `${course}/class-sessions` })).status).toBe(200);
   });
 });

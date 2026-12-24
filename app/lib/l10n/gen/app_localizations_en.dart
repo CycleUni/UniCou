@@ -12419,6 +12419,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiFieldIndividual => 'Individually';
 
   @override
+  String get aiFieldDid => 'Action';
+
+  @override
+  String get aiDidClassEnd => 'Class ended';
+
+  @override
+  String get aiDidFeedback => 'Class feedback';
+
+  @override
+  String get aiDidFeedbackReset => 'Class feedback cleared';
+
+  @override
+  String get aiDidPulse => '30-second pulse started';
+
+  @override
+  String get aiDidPulseEnd => 'Pulse ended early';
+
+  @override
+  String get aiDidQa => 'Q&A wall';
+
+  @override
+  String get aiDidQaClear => 'Q&A wall cleared';
+
+  @override
+  String get aiDidQaQuestion => 'A question on the Q&A wall';
+
+  @override
+  String get aiDidDraw => 'Random draw';
+
+  @override
+  String get aiDidDiscuss => 'Peer discussion started';
+
+  @override
+  String get aiDidRevote => 'Second vote started';
+
+  @override
+  String get aiDidFollowUp => 'Follow-up question opened';
+
+  @override
   String get aiFieldOther => 'Content';
 
   @override

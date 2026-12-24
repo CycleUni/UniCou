@@ -116,6 +116,39 @@ void main() {
     );
   });
 
+  test('what happened in class is told apart, and whom it reached', () {
+    List<String> live(List<Map<String, dynamic>> fields) => aiChangeLines(zh, change(fields, target: 'live'));
+    expect(
+      live([
+        {'field': 'open', 'after': false},
+        {'field': 'did', 'after': 'feedback'},
+      ]),
+      ['開放：否', '動作：課堂回饋'],
+    );
+    const words = [
+      ...['class_end', 'feedback', 'feedback_reset', 'pulse', 'pulse_end', 'qa', 'qa_clear', 'qa_question', 'draw', 'discuss', 'revote'],
+      'follow_up',
+    ];
+    final said = {
+      for (final w in words)
+        live([
+          {'field': 'did', 'after': w},
+        ]).single,
+    };
+    expect(said, hasLength(words.length));
+    expect(said.where((s) => s.contains('…') || s.contains('已變更')), isEmpty);
+    expect(
+      live([
+        {'field': 'extra_sec', 'after': 600},
+        {
+          'field': 'students',
+          'after': [for (var i = 0; i < 22; i++) 'S$i'],
+        },
+      ]),
+      ['延長時間（秒）：600', startsWith('學生：S0、S1、'), '還有 2 位'],
+    );
+  });
+
   test('every field the API writes down has a name of its own', () {
     // As in api/src/mcp/rules: what is not named here would read as "Content".
     const fields = [
@@ -123,7 +156,7 @@ void main() {
       ...['code_required', 'date_mode', 'decision', 'department', 'exam', 'extra_sec', 'graded_by_hand', 'hidden', 'images_expire_at'],
       ...['key_after', 'key_before', 'makeup_ends_at', 'makeup_starts_at', 'multiplier_pct', 'op', 'peer', 'point', 'prompt', 'radius_m'],
       ...['record_late', 'region', 'requested', 'results', 'revealed', 'run_no', 'scope', 'scores_released', 'show_names', 'show_on_home'],
-      ...['step', 'student_history_enabled', 'student_no_state', 'user', 'user_ids', 'username', 'visible_to_students', 'weights'],
+      ...['did', 'step', 'student_history_enabled', 'student_no_state', 'students', 'user', 'username', 'visible_to_students', 'weights'],
     ];
     for (final f in fields) {
       expect(aiFieldLabel(zh, f), isNot(zh.aiFieldOther), reason: f);
