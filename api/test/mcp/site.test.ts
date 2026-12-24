@@ -57,7 +57,7 @@ describe('a whole connection, through the real gateway', () => {
       .replaceAll('/', '_')
       .replaceAll('=', '');
   const cookies = (r: Response) => r.headers.getSetCookie().map((c) => c.split(';')[0] ?? '').join('; '); // prettier-ignore
-  const to = (r: Response) => new URL(r.headers.get('Location') ?? 'missing:');
+  const to = (r: Response) => new URL(r.headers.get('Location') ?? 'missing:', SITE);
 
   /** The stand-in for CycleUni signs in [u]. */
   const uniauth = (u: TestUser) =>
@@ -93,9 +93,11 @@ describe('a whole connection, through the real gateway', () => {
       resource: MCP,
     });
     const start = await send(`${MCP}/authorize?${query.toString()}`, {}, env);
-    expect(to(start).href).toContain(`redirect_uri=${encodeURIComponent(`${MCP}/callback`)}`);
+    expect(to(start).href).toContain(`redirect_uri=${encodeURIComponent(`${SITE}/auth/callback`)}`);
     const back = form({ code: 'one-time-code', state: to(start).searchParams.get('state') ?? '' });
-    const page = await send(`${MCP}/callback?${back.toString()}`, { headers: { Cookie: cookies(start) } }, env);
+    const passedOn = to(await send(`${SITE}/auth/callback?${back.toString()}`, {}, env));
+    expect(passedOn.origin + passedOn.pathname).toBe(`${MCP}/callback`);
+    const page = await send(passedOn.href, { headers: { Cookie: cookies(start) } }, env);
     const html = await page.text();
     const body = form({ handle: /name="handle" value="([^"]*)"/.exec(html)?.[1] ?? '', action: 'approve' });
     const answerTo = new URL(/<form method="post" action="([^"]*)"/.exec(html)?.[1] ?? 'missing:', page.url || MCP).href;
