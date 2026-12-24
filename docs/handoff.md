@@ -82,7 +82,7 @@
 讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。程式在 `mcp-server/`，由 Worker `unicou` 載入並一起部署，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About PR #9，等 MCP 上線後再合併。
 
 - PR 81 已於 2026-12-24 合併：由 `unicou` 直接提供，全部在 `unicou.app/mcp` 底下，沒有另外的 Worker 或子網域。
-- 登入後回來的網址改成全站共用的 `/auth/callback`（分支 `feat/shared-sign-in-callback`，SDD §22.39）。**UniAuth 的分支 `feat/unicou-shared-callback` 要先合併並部署**，否則網頁版、後台與 MCP 都無法用 CycleUni 登入。之後要做：舊版網頁不再使用時，從 UniAuth 的 `CLIENT_REDIRECT_URIS` 移除 `/login`、`/admin/login/`、`/mcp/callback`。
+- 登入後回來的網址改成全站共用的 `/auth/callback`（分支 `feat/shared-sign-in-callback`，SDD §22.39）。**UniAuth 的分支 `feat/unicou-shared-callback` 要先合併並部署**，否則網頁版、後台與 MCP 都無法用 CycleUni 登入。之後要做：舊版網頁不再使用時，從 UniAuth 的 `CLIENT_REDIRECT_URIS` 移除 `/login`、`/admin/login/`、`/mcp/callback`，並刪掉 `account_center_web.dart` 的 `_old…` 與 `admin/src/lib/accountCenter.ts` 裡對舊網址的處理。
 
 尚未完成或未驗證：
 

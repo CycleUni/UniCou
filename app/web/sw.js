@@ -2,7 +2,7 @@
 // PWA service worker for the Flutter app, which owns the scope "/".
 // The same origin also serves other sites that must never be touched by it: the admin console (/admin/), the help
 // centre (/about/, a separate Worker), the API (/api/), the public pages (/welcome/, /status/), the help centre's
-// demo (/demo/, its own build of the App) and the MCP server's sign-in pages (/mcp/, which must never end up in the cache), and the way back from CycleUni's sign-in (/auth/callback). Requests to those paths are not intercepted at all (no respondWith), so
+// demo (/demo/, its own build of the App), the MCP server's sign-in pages (/mcp/, which must never end up in the cache) and the way back from CycleUni's sign-in (/auth/callback). Requests to those paths are not intercepted at all (no respondWith), so
 // they behave as if no service worker existed, and a navigation to them is never answered with the app shell.
 
 //

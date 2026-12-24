@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { finishAccountCenterSignIn, goToAccountCenter } from '../src/lib/accountCenter';
+import { loginUrl } from '../src/lib/api';
 
 describe('signing in at CycleUni', () => {
   const assign = vi.fn();
@@ -29,6 +30,13 @@ describe('signing in at CycleUni', () => {
     expect(done).toMatchObject({ user: { id: 'u1' }, next: '/admin/users/' });
     const [, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({ code: 'one-time', redirect_uri: 'https://unicou.app/auth/callback' });
+  });
+
+  it('still redeems for a page that left before that address existed, with the address it left with', async () => {
+    sessionStorage.setItem('uc-admin-pkce', JSON.stringify({ verifier: 'v', state: 'r4ndom', next: null }));
+    await finishAccountCenterSignIn(new URLSearchParams({ code: 'one-time', state: 'r4ndom' }));
+    const [, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({ redirect_uri: `https://unicou.app${loginUrl()}` });
   });
 
   it('exchanges nothing for a state this tab did not send', async () => {
