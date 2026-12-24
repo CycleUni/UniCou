@@ -7,10 +7,10 @@
  * target must be active (route). Tags, "Other", text keys and exam settings (incl. proctoring) travel as is.
  * Pictures and explanation files are copied into the target course as its own files (SDD §22.31, mediaCopy),
  * since files are authorized per course.
- * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
+ * One statement (`oneWrite`, JSON id maps), so the copy is all-or-nothing.
  */
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { activities, activityItems, courses, createDb, folders, itemOptions, type Database, runBatch, type Statement } from '../../db';
+import { and, asc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
+import { activities, activityItems, courses, createDb, folders, itemOptions, type Database, runBatch } from '../../db';
 import { inList, jsonCol, jsonIndex, jsonLookup, jsonRows } from '../../lib/sql';
 import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
@@ -20,6 +20,7 @@ import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadCourseAccess } from './membership';
+import { oneWrite } from './oneWrite';
 import { assertSameSchool, copyMedia } from './mediaCopy';
 
 const MAP_CHUNK = 500;
@@ -49,9 +50,9 @@ export interface ActivityCopyMaps {
  * json_each INSERTs are db.insert(t).select(sql`…`) (db.execute(sql) is not batchable on D1), which lists every column in table
  * order: columns left out of a copy get their migration defaults spelled out here.
  */
-export function activityCopyStatements(db: Database, c: ActivityCopyMaps): Statement[] {
+export function activityCopyStatements(db: Database, c: ActivityCopyMaps): SQLWrapper[] {
   const fileJson = JSON.stringify(Object.fromEntries(c.files));
-  const stmts: Statement[] = [];
+  const stmts: SQLWrapper[] = [];
   for (const part of chunks(c.activities, MAP_CHUNK))
     stmts.push(
       db.insert(activities).select(
@@ -162,7 +163,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     fileIds: [...itemsRes.flatMap((r) => [r.media, r.explanation]), ...optsRes.map((r) => r.media)].filter((x): x is string => x !== null),
   });
   const t = now();
-  const stmts = activityCopyStatements(db, {
+  const stmts: SQLWrapper[] = activityCopyStatements(db, {
     targetCid,
     actorId,
     t,
@@ -171,7 +172,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     options: optMap,
     files: media.map,
   });
-  stmts.push(...(await copyPeerCriteria(db, actMap))); // M5-B07: peer criteria travel with the activity
+  stmts.push(...((await copyPeerCriteria(db, actMap)) as unknown as SQLWrapper[])); // M5-B07: peer criteria travel with the activity
   const commit = media.commit(db);
   if (commit !== null) stmts.push(commit);
   stmts.push(
@@ -185,7 +186,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       ...meta,
     }),
   );
-  await runBatch(db, stmts as [Statement, ...Statement[]]); // never empty: the audit insert is always there
+  await oneWrite(db, stmts); // the copies read the source rows only, never each other
 
   const results = await db
     .select({

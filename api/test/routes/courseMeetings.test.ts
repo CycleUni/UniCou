@@ -41,6 +41,24 @@ async function fields(res: Response): Promise<Record<string, string>> {
 const strip = ({ id: _id, ...m }: Meeting) => m;
 
 describe('PUT /courses/{cid}/meetings', () => {
+  it('saves at the same time leave the meetings of one of them, never of both', async () => {
+    const { cid, oh } = await setup();
+    const slots = [0, 1, 2, 3, 4, 5];
+    const all = await Promise.all(
+      slots.map((p) =>
+        p % 2 === 0
+          ? put(cid, oh, [{ weekday: 1, period_from: p, period_to: p }])
+          : call('PUT', `/courses/${cid}/periods`, {
+              headers: oh,
+              body: { periods: BUILTIN_PERIODS, meetings: [{ weekday: 2, period_from: p, period_to: p }] },
+            }),
+      ),
+    );
+    expect(all.map((r) => r.status)).toEqual(slots.map(() => 200));
+    const kept = await d1.prepare(`SELECT id FROM course_meetings WHERE course_id = ?`).bind(cid).all();
+    expect(kept.results).toHaveLength(1);
+  });
+
   it('staff replace the set; sorted by weekday then period, with derived times and labels', async () => {
     const { cid, oh, th } = await setup();
     const res = await put(cid, oh, [

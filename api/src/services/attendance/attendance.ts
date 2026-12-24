@@ -10,6 +10,7 @@ import {
   attendanceSessions,
   classSessions,
   courseMembers,
+  courses,
   createDb,
   type Database,
   users,
@@ -29,6 +30,7 @@ import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { changedTargets, liveStub, notifyContent, notifyCourseChanged, unwrap } from '../live/liveClient';
+import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { bumpStatsRev } from '../roster/members';
 import { attendanceStmt, toRow, type AttendanceRow } from './row';
 
@@ -146,17 +148,22 @@ const liveSessionStmt = (db: Database, courseId: string) =>
 /** Current class session (one open per course; SDD §8.3 class_sessions). */
 export async function ensureClassSession(env: Env, courseId: string): Promise<string> {
   const db = createDb(env.UNICOU_DB);
-  const find = async () => (await classSessionFind(db, courseId))[0];
-  const existing = await find();
+  const [existing] = await classSessionFind(db, courseId);
   if (existing) return existing.id;
+  const id = uuidv7();
+  const [made] = await classSessionInsert(db, courseId, id).returning({ id: classSessions.id });
+  // Nothing inserted: another request opened it meanwhile.
+  const found = made ?? (await classSessionFind(db, courseId))[0];
+  if (!found) throw new AppError('common.errInternal');
+  return found.id;
+}
+
+function classSessionInsert(db: Database, courseId: string, id: string) {
   const t = now();
-  await db
+  return db
     .insert(classSessions)
-    .values({ id: uuidv7(), courseId, date: taipeiDate(t), startedAt: t })
+    .values({ id, courseId, date: taipeiDate(t), startedAt: t })
     .onConflictDoNothing();
-  const created = await find();
-  if (!created) throw new AppError('common.errInternal');
-  return created.id;
 }
 
 // ── create (T-ATT-01～04) ───────────────────────────────
@@ -180,8 +187,8 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   const manual = input.mode === 'manual';
   const db = createDb(env.UNICOU_DB);
   // Create+open in as few round trips as the semantics allow: the three independent reads the open needs
-  // (another live sheet?, current class session, roster size) merge into one, the insert batch returns the
-  // sheet row (no re-read), and openAttendance is handed that row instead of reading it twice more.
+  // (another live sheet?, current class session, roster size) merge into one, the sheet, its records and a missing
+  // class session are written in one, and openAttendance is handed the row as written instead of reading it.
   let pre: { classSessionId: string | undefined; roster: number } | undefined;
   if (openNow) {
     const [live, session, roster] = await runBatch(db, [
@@ -201,9 +208,11 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
     details: { mode: input.mode },
     ...meta,
   });
-  const sheet = db.insert(attendanceSessions).values({
+  // Every column, so the row is known without reading it back.
+  const values: typeof attendanceSessions.$inferSelect = {
     id,
     courseId,
+    classSessionId: null,
     title: input.title ?? defaultTitle(t),
     mode: input.mode,
     status: manual ? 'closed' : 'scheduled',
@@ -211,21 +220,40 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
     lateMin: input.late_min,
     recordLate: input.record_late,
     codeRequired: !manual && input.code_required,
+    centerLat: null,
+    centerLng: null,
+    centerAccuracyM: null,
     radiusM: input.radius_m ?? POLICY.ATT_GPS_RADIUS_M,
-    statusChangedAt: t,
+    scheduledOpenAt: null,
     openedAt: manual ? t : null,
+    closesAt: null,
     closedAt: manual ? t : null,
+    closeReason: null,
+    statusChangedAt: t,
     flushedAt: manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
+    recordCount: 0,
+    scheduleId: null,
+    coordsPurgedAt: null,
     showOnHome: input.show_on_home,
+    rev: 0,
     createdBy: actorId,
-    createdAt: capped('attendance_sessions', t, courseId),
-  });
+    createdAt: t,
+    deletedAt: null,
+  };
+  const sheet = db.insert(attendanceSessions).values({ ...values, createdAt: capped('attendance_sessions', t, courseId) });
   // Whole class starts as absent, rev 0 (SDD §10.3.8).
   const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));
-  const [inserted] = manual
-    ? await runBatch(db, [sheet.returning(), records, bumpStatsRev(db, courseId), audit])
-    : await runBatch(db, [sheet.returning(), records, audit]);
-  const row = inserted[0] ? toRow(inserted[0]) : await mustGet(env, id);
+  const newSession = pre !== undefined && pre.classSessionId === undefined ? uuidv7() : undefined;
+  const written = await oneWrite(db, [
+    sheet,
+    records,
+    audit,
+    ...(manual ? [bumpStatsRev(db, courseId)] : []),
+    ...(newSession === undefined ? [] : [classSessionInsert(db, courseId, newSession)]),
+  ]);
+  // Not inserted when another request opened it meanwhile: openAttendance then reads that one.
+  if (pre !== undefined && newSession !== undefined && written.at(-1) === 1) pre.classSessionId = newSession;
+  const row = toRow(values);
   if (openNow) {
     const opened = await openAttendance(env, id, { center: input.center, radius_m: input.radius_m }, { row, fresh: true, ...pre });
     await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both', id });
@@ -265,13 +293,14 @@ export async function openAttendance(
   // Sheets created ahead of time (schedules, open:false) take the roster as it is now: add `absent` rows for
   // students who joined since, drop untouched rows of students who left (SDD §10.3.8 class-wide defaults).
   // A sheet created in this same request already holds exactly that roster, so it skips the sync. The sync
-  // batch and the merged session/roster reads are independent and run in parallel, not in sequence.
+  // and the merged session/roster reads are independent and run in parallel, not in sequence.
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
   const syncRoster = async (): Promise<void> => {
     if (known?.fresh === true) return;
-    await runBatch(db, [
+    // One adds rows of active students, the other drops rows of everyone else: never the same row.
+    await oneWrite(db, [
       db
         .insert(ar)
         .select(rosterAbsentRows(db, id, row.course_id, t))
@@ -435,7 +464,7 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
     ...meta,
   });
   if (row.status === 'scheduled') {
-    await runBatch(db, [
+    await oneWrite(db, [
       db
         .update(s)
         .set({ status: 'cancelled', statusChangedAt: t, deletedAt: t })
@@ -449,8 +478,7 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
     .update(s)
     .set({ deletedAt: t })
     .where(and(eq(s.id, id), isNull(s.deletedAt)));
-  if (row.status === 'closed') await runBatch(db, [softDelete, bumpStatsRev(db, row.course_id), audit]);
-  else await runBatch(db, [softDelete, audit]);
+  await oneWrite(db, row.status === 'closed' ? [softDelete, bumpStatsRev(db, row.course_id), audit] : [softDelete, audit]);
   await notifyCourseChanged(env, row.course_id, { scope: 'attendance', audience: 'both', id });
   if (row.status === 'closed') await notifyCourseChanged(env, row.course_id, { scope: 'stats', audience: 'staff' });
 }
@@ -580,10 +608,9 @@ function recordsQuery(db: Database, courseId: string, attendanceId: string, curs
     .orderBy(seatKey, asc(ar.userId));
 }
 
-export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
-  const row = await mustGet(env, id);
+export async function listRecords(env: Env, courseId: string, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
   // Order by seat (NULL seats last via 1e9), user id tiebreak.
-  const results: RecordRow[] = await recordsQuery(createDb(env.UNICOU_DB), row.course_id, id, q.cursor).limit(q.limit + 1);
+  const { row, results } = await sheetWithRecords(env, courseId, id, q.cursor, q.limit + 1);
 
   let phase: string = row.status;
   let counts: Record<string, number> | null = null;
@@ -627,6 +654,21 @@ export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | u
   };
 }
 
+/** A sheet and its records (all, or `limit` after the cursor), in one statement. */
+async function sheetWithRecords(
+  env: Env,
+  courseId: string,
+  id: string,
+  cursor?: Cursor,
+  limit?: number,
+): Promise<{ row: AttendanceRow; results: RecordRow[] }> {
+  const db = createDb(env.UNICOU_DB);
+  const records = recordsQuery(db, courseId, id, cursor);
+  const [[sheet], results] = await runBatch(db, [attendanceStmt(db, id), limit === undefined ? records : records.limit(limit)]);
+  if (sheet === undefined) throw new AppError('common.errNotFound');
+  return { row: toRow(sheet), results };
+}
+
 /**
  * A staff override of one record: the other staff (records page, summary) and that student (my attendance) re-read once. Two
  * targets, one RPC; students never hear about each other's records.
@@ -638,6 +680,13 @@ async function recordChanged(env: Env, courseId: string, attendanceId: string, u
     ...changedTargets(courseId, { scope: 'attendance', audience: `user:${userId}`, id: attendanceId }),
   ]);
 }
+
+type OverriddenRecord = Omit<RecordRow, 'id' | 'display_name' | 'student_no' | 'seat_no' | 'mock_location' | 'shared_device'> & {
+  attendance_id: string;
+  device_id: string | null;
+  updated_by: string | null;
+  updated_at: number;
+};
 
 export async function patchRecord(
   env: Env,
@@ -676,8 +725,7 @@ export async function patchRecord(
   const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
   const newStatus = sql`COALESCE(${input.status ?? null}, ${ar.status})`;
-  // RETURNING * in the original: every column, snake_case, table order.
-  const [updated] = await db
+  const override = db
     .update(ar)
     .set({
       status: newStatus,
@@ -689,24 +737,25 @@ export async function patchRecord(
       updatedAt: t,
       rev: sql`${ar.rev} + 1`,
     })
-    .where(and(eq(ar.attendanceId, id), eq(ar.userId, userId), eq(ar.rev, input.rev)))
-    .returning({
-      attendance_id: ar.attendanceId,
-      user_id: ar.userId,
-      status: ar.status,
-      leave_type: ar.leaveType,
-      checked_in_at: ar.checkedInAt,
-      source: ar.source,
-      lat: ar.lat,
-      lng: ar.lng,
-      accuracy_m: ar.accuracyM,
-      distance_m: ar.distanceM,
-      gps_flag: ar.gpsFlag,
-      device_id: ar.deviceId,
-      updated_by: ar.updatedBy,
-      updated_at: ar.updatedAt,
-      rev: ar.rev,
-    });
+    .where(and(eq(ar.attendanceId, id), eq(ar.userId, userId), eq(ar.rev, input.rev)));
+  const audit = auditWhen(
+    { actorId: actor.userId, courseId: row.course_id, action: 'attendance.override', targetType: 'user', targetId: userId, ...meta },
+    wrote(0),
+    sql`(SELECT json_build_object('attendance_id', w0.attendance_id, 'status', w0.status, 'gps_flag', w0.gps_flag)::text FROM w0)`,
+  );
+  const updated = await oneWriteRow<OverriddenRecord>(
+    db,
+    [
+      override,
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(and(eq(courses.id, row.course_id), wrote(0))),
+      audit,
+    ],
+    sql`attendance_id, user_id, status, leave_type, checked_in_at, source, lat, lng, accuracy_m, distance_m, gps_flag, device_id,
+        updated_by, updated_at, rev`,
+  );
   if (!updated) {
     const [cur] = await db
       .select({ rev: ar.rev })
@@ -716,18 +765,6 @@ export async function patchRecord(
     if (!cur) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  await runBatch(db, [
-    bumpStatsRev(db, row.course_id),
-    auditInsert(db, {
-      actorId: actor.userId,
-      courseId: row.course_id,
-      action: 'attendance.override',
-      targetType: 'user',
-      targetId: userId,
-      details: { attendance_id: id, status: updated.status, gps_flag: updated.gps_flag },
-      ...meta,
-    }),
-  ]);
   await recordChanged(env, row.course_id, id, userId, true);
   return { ...updated, source_of_truth: 'd1' as const };
 }
@@ -815,9 +852,8 @@ export async function currentCode(
  * Live sheets overlay the DO's records like listRecords(). After ATT_GPS_RETENTION_DAYS the coordinates are
  * purged and `purged` is true.
  */
-export async function listLocations(env: Env, id: string) {
-  const row = await mustGet(env, id);
-  const results: RecordRow[] = await recordsQuery(createDb(env.UNICOU_DB), row.course_id, id);
+export async function listLocations(env: Env, courseId: string, id: string) {
+  const { row, results } = await sheetWithRecords(env, courseId, id);
   let phase: string = row.status;
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
     const live = unwrap(await liveStub(env, row.course_id).readAttendance({ courseId: row.course_id, attendanceId: id }));

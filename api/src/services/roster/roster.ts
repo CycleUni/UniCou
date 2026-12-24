@@ -14,10 +14,12 @@ import {
   groupMembers,
   rosterImports,
   users,
+  raw,
   runBatch,
   writtenRows,
   type Statement,
 } from '../../db';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
@@ -31,18 +33,28 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { findUserByEmail, normaliseEmail, localeOf } from '../accounts/users';
-import { activeGroupCount, importGroupQueries, importGroups } from './groups';
+import { normaliseEmail, localeOf } from '../accounts/users';
+import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
+import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { type InviteSummary, inviteSummary } from './invites';
 import { type Duplicate, type MergeRefusal, mergeRefusals, suspectedDuplicates } from './duplicates';
-import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from './members';
-import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
+import {
+  accountInCourse,
+  activeStudentCountStmt,
+  bumpStatsRev,
+  isUniqueViolation,
+  membershipStmt,
+  openFreezeStmt,
+  studentNoHeldStmt,
+  upsertStudent,
+} from './members';
+import { capacityCheck, isCapacityExceeded, lockCourse } from './capacity';
 import { frozenFlag } from './counted';
-import { assertRosterOpen, insertRosterDiff, isRosterFrozen } from './enrolment';
+import { insertRosterDiff } from './enrolment';
 import { notifyCourseStaff } from '../notify/inbox';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
@@ -97,7 +109,8 @@ export async function listMembers(
   // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';
   const key = q.role === 'staff' ? courseMembers.createdAt : courseMembers.seatNo;
-  const results: MemberRow[] = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const rows = db
     .select({
       id: courseMembers.userId,
       user_id: courseMembers.userId,
@@ -127,43 +140,43 @@ export async function listMembers(
     )
     .orderBy(key, courseMembers.userId)
     .limit(q.limit + 1);
+  const conflicts = db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
+  const found = await runRead(
+    db,
+    readTogether({
+      page: read([rows], ([r]): MemberRow[] => r),
+      refusals: mergeRefusals(db, cid),
+      invites: inviteSummary(db, cid),
+      // Matched across the whole course, so a twin on another page still shows.
+      duplicates: isStudent ? suspectedDuplicates(db, cid) : nothing(new Map<string, Duplicate[]>()),
+      // Read once per listing (the first page); later pages carry 0.
+      conflicts: isStudent && q.cursor === undefined ? read([conflicts], ([[r]]) => r?.n ?? 0) : nothing(0),
+    }),
+  );
   const page = toPage(
-    results,
+    found.page,
     q.limit,
     (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)),
     (r) => toMemberJson(r, locale),
   );
-  const [duplicates, refusals, invites, conflicts] = await Promise.all([
-    // Matched across the whole course, so a twin on another page still shows.
-    isStudent ? suspectedDuplicates(env, cid) : new Map<string, Duplicate[]>(),
-    mergeRefusals(
-      env,
-      page.results.map((m) => m.user_id),
-    ),
-    inviteSummary(env, cid),
-    // Read once per listing (the first page); later pages carry 0.
-    isStudent && q.cursor === undefined ? studentNoConflicts(env, cid) : 0,
-  ]);
   return {
     ...page,
     results: page.results.map((m) => ({
       ...m,
-      duplicates: duplicates.get(m.user_id) ?? [],
-      merge_refused: refusals.get(m.user_id) ?? null,
+      duplicates: found.duplicates.get(m.user_id) ?? [],
+      merge_refused: found.refusals.get(m.user_id) ?? null,
     })),
-    invites,
+    invites: found.invites,
     /** Active students whose number is in conflict (SDD §22.69), the whole course: staff settle each. */
-    student_no_conflicts: conflicts,
+    student_no_conflicts: found.conflicts,
   };
 }
 
-async function studentNoConflicts(env: Env, cid: string): Promise<number> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ n: sql<number>`COUNT(*)` })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
-  return row?.n ?? 0;
-}
+/** A part of `readTogether` this request does not need. */
+const nothing = <T>(value: T): Read<T> => ({ statements: [], of: () => value });
 
 type MemberJson = ReturnType<typeof toMemberJson> & { duplicates: Duplicate[]; merge_refused: MergeRefusal | null };
 
@@ -237,46 +250,53 @@ export async function addMember(
 ): Promise<{ user_id: string; created_account: boolean; already_member: boolean }> {
   const db = createDb(env.UNICOU_DB);
   const email = normaliseEmail(input.email);
-  let user = await findUserByEmail(env, email);
+  const [[found], [freeze], [students], [holder]] = await runBatch(db, [
+    accountInCourse(db, cid, email),
+    openFreezeStmt(db, cid),
+    activeStudentCountStmt(db, cid),
+    studentNoHeldStmt(db, cid, input.student_no ?? null),
+  ]);
+  let user = found;
   // A frozen roster takes only auditing students. Checked before anything is created.
-  if (input.auditing !== true && (user === null || (await membershipOf(env, cid, user.id))?.status !== 'active'))
-    await assertRosterOpen(env, cid);
+  if (input.auditing !== true && user?.status !== 'active' && freeze !== undefined) throw new AppError('roster.errFrozen');
   let created = false;
-  if (user === null) {
+  if (user === undefined) {
     const activated = new Set<string>();
     const id = await inviteId(env, email, input.display_name ?? placeholderName(email), activated);
     await createPendingUser(db, id, email, input.display_name ?? placeholderName(email), input.student_no ?? null);
     await activateInvited(env, activated);
-    user = await findUserByEmail(env, email);
+    [user] = await accountInCourse(db, cid, email);
     created = user?.id === id;
   }
-  if (user === null) throw new Error('addMember: the user was just found or created, yet is missing');
+  if (user === undefined) throw new Error('addMember: the user was just found or created, yet is missing');
   if (user.role !== 'student') throw new AppError('roster.errNotStudentAccount');
 
-  const existing = await membershipOf(env, cid, user.id);
-  if (existing?.status === 'active') {
-    if (existing.course_role !== 'student') throw new AppError('roster.errNotStudentAccount');
+  if (user.status === 'active') {
+    if (user.course_role !== 'student') throw new AppError('roster.errNotStudentAccount');
     return { user_id: user.id, created_account: false, already_member: true };
   }
-  if ((await activeStudentCount(env, cid)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+  if ((students?.n ?? 0) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
   // Two rows in conflict share a number the unique index skips; a third holder would leave neither confirmable (SDD §22.69).
-  if (input.student_no !== undefined && (await studentNoHeld(env, cid, input.student_no))) throw studentNoTaken();
+  if (holder !== undefined) throw studentNoTaken();
+  const writes = [
+    upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
+    bumpStatsRev(db, cid),
+    auditInsert(db, {
+      actorId,
+      courseId: cid,
+      action: 'roster.add',
+      targetType: 'user',
+      targetId: user.id,
+      details: { created_account: created, ...(input.auditing === true ? { auditing: true } : {}) },
+      ...meta,
+    }),
+  ];
   try {
-    await runBatch(db, [
-      lockCourse(cid),
-      capacityGuard(cid, 'roster', 1),
-      upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
-      bumpStatsRev(db, cid),
-      auditInsert(db, {
-        actorId,
-        courseId: cid,
-        action: 'roster.add',
-        targetType: 'user',
-        targetId: user.id,
-        details: { created_account: created, ...(input.auditing === true ? { auditing: true } : {}) },
-        ...meta,
-      }),
-    ]);
+    await oneWrite(db, writes, {
+      first: lockCourse(cid),
+      checks: [capacityCheck(cid, 'roster', 1)],
+      bump: [courseNs(cid), userCoursesNs(user.id)],
+    });
   } catch (e) {
     if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
@@ -284,16 +304,16 @@ export async function addMember(
   }
   // A still-pending invitation runs INVITE_TTL from this (re-)invite; nothing is mailed.
   if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
-  await invalidateCourse(env, cid, [user.id]);
+  await notifyRosterChanged(env, cid);
   return { user_id: user.id, created_account: created, already_member: false };
 }
 
 // ── removal (T-ROS-04) ──────────────────────────────────
 export async function removeMember(env: Env, cid: string, actorId: string, userId: string, meta: RequestMeta): Promise<void> {
-  const existing = await membershipOf(env, cid, userId);
-  if (existing === null || existing.status === 'removed') return; // idempotent
-  if (existing.course_role !== 'student') throw new AppError('roster.errCannotRemoveStaff');
-  await markRemoved(env, cid, actorId, userId, 'roster.remove', meta);
+  const { member, frozen } = await seatOf(env, cid, userId);
+  if (member === undefined || member.status === 'removed') return; // idempotent
+  if (member.course_role !== 'student') throw new AppError('roster.errCannotRemoveStaff');
+  await markRemoved(env, cid, actorId, userId, 'roster.remove', { frozen, auditing: member.auditing }, meta);
 }
 
 /**
@@ -302,7 +322,15 @@ export async function removeMember(env: Env, cid: string, actorId: string, userI
  * (the route only admits students).
  */
 export async function leaveCourse(env: Env, cid: string, userId: string, meta: RequestMeta): Promise<void> {
-  await markRemoved(env, cid, userId, userId, 'roster.leave', meta);
+  const { member, frozen } = await seatOf(env, cid, userId);
+  await markRemoved(env, cid, userId, userId, 'roster.leave', { frozen, auditing: member?.auditing !== false }, meta);
+}
+
+/** The member's place in the course, and whether its roster is frozen. */
+async function seatOf(env: Env, cid: string, userId: string) {
+  const db = createDb(env.UNICOU_DB);
+  const [[member], [freeze]] = await runBatch(db, [membershipStmt(db, cid, userId), openFreezeStmt(db, cid)]);
+  return { member, frozen: freeze !== undefined };
 }
 
 async function markRemoved(
@@ -311,13 +339,14 @@ async function markRemoved(
   actorId: string,
   userId: string,
   action: 'roster.remove' | 'roster.leave',
+  seat: { frozen: boolean; auditing: boolean },
   meta: RequestMeta,
 ): Promise<void> {
   // A counted student cannot leave a frozen roster; an auditing student is not part of it.
-  if ((await membershipOf(env, cid, userId))?.auditing === false) await assertRosterOpen(env, cid);
+  if (seat.frozen && !seat.auditing) throw new AppError('roster.errFrozen');
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  const writes = [
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })
@@ -325,8 +354,9 @@ async function markRemoved(
     db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), eq(groupMembers.userId, userId))),
     bumpStatsRev(db, cid),
     auditInsert(db, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
-  ]);
-  await invalidateCourse(env, cid, [userId], { groups: true, removed: [userId] });
+  ];
+  await oneWrite(db, writes, { bump: [courseNs(cid), userCoursesNs(userId)] });
+  await notifyRosterChanged(env, cid, { groups: true, users: [userId], kick: [userId] });
 }
 
 // ── student-number trust (SDD §22.69) ───────────────────
@@ -345,11 +375,14 @@ export async function setMemberStudentNo(
   meta: RequestMeta,
 ): Promise<{ user_id: string; student_no: string | null; student_no_state: 'confirmed' | null }> {
   const db = createDb(env.UNICOU_DB);
-  const [m] = await db
-    .select({ role: courseMembers.courseRole, status: courseMembers.status, student_no: courseMembers.studentNo })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId)))
-    .limit(1);
+  const [[m], [holder]] = await runBatch(db, [
+    db
+      .select({ role: courseMembers.courseRole, status: courseMembers.status, student_no: courseMembers.studentNo })
+      .from(courseMembers)
+      .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId)))
+      .limit(1),
+    studentNoHeldStmt(db, cid, input.student_no ?? null),
+  ]);
   if (!m || m.status !== 'active' || m.role !== 'student') throw new AppError('common.errNotFound');
   const target = input.student_no === undefined ? m.student_no : input.student_no;
   if (input.student_no === undefined && target === null)
@@ -367,16 +400,12 @@ export async function setMemberStudentNo(
   });
   const keeps = target !== null && target === m.student_no;
   // Setting a new number: anyone holding it (any state) refuses it; the unique index is the guard against a race.
-  if (target !== null && !keeps && (await studentNoHeld(env, cid, target))) throw studentNoTaken();
-  const write: [Statement, ...Statement[]] = [
-    db.update(courseMembers).set({ studentNo: target, studentNoState: state }).where(mine),
-    bumpStatsRev(db, cid),
-    audited,
-  ];
-  // Confirming the number held: the others who claim it step aside first (claimed / conflict, never confirmed).
-  if (keeps)
-    write.unshift(
-      db
+  if (target !== null && !keeps && holder !== undefined) throw studentNoTaken();
+  const writes = [db.update(courseMembers).set({ studentNo: target, studentNoState: state }).where(mine), bumpStatsRev(db, cid), audited];
+  // Confirming the number held: the others who claim it step aside first (claimed / conflict, never confirmed), or the unique index
+  // refuses the confirmation.
+  const others = keeps
+    ? db
         .update(courseMembers)
         .set({ studentNo: null, studentNoState: null })
         .where(
@@ -387,10 +416,10 @@ export async function setMemberStudentNo(
             ne(courseMembers.userId, userId),
             inArray(courseMembers.studentNoState, ['claimed', 'conflict']),
           ),
-        ),
-    );
+        )
+    : undefined;
   try {
-    await runBatch(db, write);
+    await oneWrite(db, writes, others === undefined ? {} : { first: others });
   } catch (e) {
     if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
@@ -455,7 +484,8 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
 
   // Current course state, fetched once.
   const db = createDb(env.UNICOU_DB);
-  const members = await db
+  const emails = [...new Set(parsed.map((p) => p.email).filter((e) => e !== ''))];
+  const memberRows = db
     .select({
       user_id: courseMembers.userId,
       email: users.email,
@@ -468,18 +498,23 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active')));
+  const accountRows = db
+    .select({ email: users.email, role: users.role })
+    .from(users)
+    .where(and(isNull(users.deletedAt), inList(users.email, emails)));
+  const [members, accounts, groupNames, [freeze]] = await runBatch(db, [
+    memberRows,
+    accountRows,
+    groupNamesStmt(db, cid),
+    openFreezeStmt(db, cid),
+  ]);
   const memberEmails = new Map(members.map((m) => [m.email, m.course_role]));
   const auditors = new Set(members.filter((m) => m.auditing).map((m) => m.email));
   // A number held as a claim (or already in conflict) does not fail the row; a number staff confirmed does (SDD §22.69).
   const takenNos = new Set(members.filter((m) => m.student_no !== null && !isClaim(m.student_no_state)).map((m) => m.student_no));
   const claims = new Map(members.filter((m) => m.student_no !== null && isClaim(m.student_no_state)).map((m) => [m.student_no, m]));
 
-  const emails = [...new Set(parsed.map((p) => p.email).filter((e) => e !== ''))];
-  const accounts: { email: string; role: string }[] = await db
-    .select({ email: users.email, role: users.role })
-    .from(users)
-    .where(and(isNull(users.deletedAt), inList(users.email, emails)));
-  const accountRole = new Map(accounts.map((a) => [a.email, a.role]));
+  const accountRole = new Map<string, string>(accounts.map((a) => [a.email, a.role]));
 
   const seenEmails = new Set<string>();
   const seenNos = new Set<string>();
@@ -519,8 +554,8 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     errors: out.filter((r) => r.status === 'error').length,
     claim_conflicts: out.filter((r) => r.claim_conflict !== undefined).length,
   };
-  const groups = await importGroups(env, cid, out);
-  if (groups.filter((g) => !g.exists).length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX)
+  const groups = importGroups(groupNames, out);
+  if (groups.filter((g) => !g.exists).length + groupNames.length > POLICY.GROUPS_MAX)
     throw new AppError('common.errValidation', {
       extra: { fields: { [field]: 'group.validation.tooMany' }, max_groups: POLICY.GROUPS_MAX },
     });
@@ -547,18 +582,19 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     groups,
     rows: out,
     missing,
-    frozen: await isRosterFrozen(env, cid),
+    frozen: freeze !== undefined,
   };
 }
 
 /** Active students of the course by e-mail, for the difference report. */
-export async function studentsByEmail(env: Env, cid: string) {
-  return createDb(env.UNICOU_DB)
+export const studentsByEmail = (env: Env, cid: string) => studentsByEmailStmt(createDb(env.UNICOU_DB), cid);
+
+const studentsByEmailStmt = (db: Database, cid: string) =>
+  db
     .select({ user_id: courseMembers.userId, email: users.email, joined_via: courseMembers.joinedVia, auditing: courseMembers.auditing })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
-}
 
 /**
  * `onAdded`: the caller writes the difference report itself (school sync) and is told whom this commit added or
@@ -592,16 +628,20 @@ export async function commitImport(
     const rows = all.filter((r) => r.status === 'new_account' || r.status === 'existing_account');
     // The file against the course as it is now: listed auditing students become counted students.
     const listed = new Set(all.map((r) => r.email));
-    const students = await studentsByEmail(env, cid);
+    const [students, existingGroups, [freeze]] = await runBatch(db, [
+      studentsByEmailStmt(db, cid),
+      groupNamesStmt(db, cid),
+      openFreezeStmt(db, cid),
+    ]);
     const promoted = students.filter((s) => s.auditing && listed.has(s.email)).map((s) => s.user_id);
     const missing = students.filter((s) => !s.auditing && !listed.has(s.email)).map((s) => s.user_id);
-    if (rows.length > 0 || promoted.length > 0) await assertRosterOpen(env, cid);
-    if ((await activeStudentCount(env, cid)) + rows.length > POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+    if ((rows.length > 0 || promoted.length > 0) && freeze !== undefined) throw new AppError('roster.errFrozen');
+    if (students.length + rows.length > POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
     // T-ROS-10: every valid row with a group (new or already a member) is (re)assigned to it.
     const assign = all.filter((r) => r.status !== 'error' && r.group !== null).map((r) => ({ email: r.email, group: r.group }));
     const groupNames = [...new Set(assign.map((a) => a.group))];
-    const newGroups = (await importGroups(env, cid, all)).filter((g) => !g.exists);
-    if (newGroups.length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
+    const newGroups = importGroups(existingGroups, all).filter((g) => !g.exists);
+    if (newGroups.length + existingGroups.length > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
 
     const activated = new Set<string>();
     const ids = await inviteIds(env, rows, activated);
@@ -622,8 +662,7 @@ export async function commitImport(
     const queries: [Statement, ...Statement[]] = [
       // The course's write lock, then the limits, atomic with the inserts below (a join code can race the import).
       lockCourse(cid),
-      capacityGuard(cid, 'roster', rows.length),
-      capacityGuard(cid, 'groups', newGroups.length),
+      raw(sql`SELECT ${capacityCheck(cid, 'roster', rows.length)}, ${capacityCheck(cid, 'groups', newGroups.length)}`),
       // Only one commit can flip preview → committed; the rest of the batch is a no-op otherwise.
       db
         .update(rosterImports)
@@ -717,7 +756,7 @@ export async function commitImport(
     let results: Awaited<ReturnType<typeof runBatch>>;
     try {
       // Every query here is a write without RETURNING, so each batch result is the raw D1Result.
-      results = (await runBatch(db, queries)).slice(3);
+      results = (await runBatch(db, queries)).slice(2);
     } catch (e) {
       if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
       if (isCapacityExceeded(e, 'groups')) throw new AppError('group.errTooMany');
@@ -727,16 +766,26 @@ export async function commitImport(
     if (writtenRows(results[0]) === 0) throw new AppError('roster.errImportNotPending');
     await activateInvited(env, activated);
 
-    const affected = await db
-      .select({ id: users.id, activated_at: users.activatedAt })
-      .from(users)
-      .where(
-        and(
-          isNull(users.deletedAt),
-          sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])})`,
+    const [affected, conflicts] = await runBatch(db, [
+      db
+        .select({ id: users.id, activated_at: users.activatedAt })
+        .from(users)
+        .where(
+          and(
+            isNull(users.deletedAt),
+            inList(
+              users.email,
+              rows.map((r) => r.email),
+            ),
+          ),
         ),
-      );
+      db
+        .select({ user_id: courseMembers.userId })
+        .from(courseMembers)
+        .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict'))),
+    ]);
     return {
+      conflicts: conflicts.map((r) => r.user_id),
       created_accounts: writtenRows(results[3]),
       added: writtenRows(results[4]),
       grouped: assign.length > 0 ? writtenRows(results[results.length - 4]) : 0,
@@ -765,20 +814,13 @@ export async function commitImport(
     await invalidateCourse(env, cid, res.result.userIds, { groups: true });
   }
   // Notification center: student-number conflicts this import left for staff to settle (never the numbers themselves).
-  const conflicts = await db
-    .select({ user_id: courseMembers.userId })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
+  const { conflicts } = res.result;
   if (conflicts.length > 0)
     await notifyCourseStaff(env, cid, {
       kind: 'student_no_conflict',
       refId: importId,
       text: { template: 'student_no_conflict_roster', count: conflicts.length },
-      dedupeKey: `student_no_conflict:${cid}:${conflicts
-        .map((r) => r.user_id)
-        .sort()
-        .slice(0, 20)
-        .join(',')}`,
+      dedupeKey: `student_no_conflict:${cid}:${conflicts.sort().slice(0, 20).join(',')}`,
       actorId,
     });
   return {
@@ -826,11 +868,11 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
   const SHIFT = 1_000_000;
   const activeStudents = and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
   const orderJson = JSON.stringify(order);
-  await runBatch(db, [
-    db
-      .update(courseMembers)
-      .set({ seatNo: sql`${courseMembers.seatNo} + ${SHIFT}` })
-      .where(and(activeStudents, isNotNull(courseMembers.seatNo))),
+  const shift = db
+    .update(courseMembers)
+    .set({ seatNo: sql`${courseMembers.seatNo} + ${SHIFT}` })
+    .where(and(activeStudents, isNotNull(courseMembers.seatNo)));
+  const writes = [
     db
       .update(courseMembers)
       .set({
@@ -848,7 +890,8 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
       details: { students: order.length },
       ...meta,
     }),
-  ]);
-  await invalidateCourse(env, cid, []);
+  ];
+  await oneWrite(db, writes, { first: shift, bump: [courseNs(cid)] });
+  await notifyRosterChanged(env, cid);
   return { students: order.map((user_id, i) => ({ user_id, seat_no: i + 1 })) };
 }

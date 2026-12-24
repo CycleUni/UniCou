@@ -23,16 +23,7 @@ import {
   updateGroupBody,
   updateMemberBody,
 } from '../schemas/roster';
-import {
-  autoGroups,
-  createGroup,
-  deleteGroup,
-  disbandAll,
-  groupCourseId,
-  listGroups,
-  setGroupMembers,
-  updateGroup,
-} from '../services/roster/groups';
+import { autoGroups, createGroup, deleteGroup, disbandAll, listGroups, setGroupMembers, updateGroup } from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
 import { rosterImportCourseId } from '../services/courses/membership';
 import { renewCourseInvites } from '../services/roster/invites';
@@ -285,7 +276,7 @@ export const memberRoutes = new Hono<AppEnv>()
   );
 
 const gidParam = z.object({ gid: uuid });
-const byGroup = requireCourseRole(STAFF, (c) => groupCourseId(c.env, c.req.param('gid') ?? ''));
+const byGroup = requireCourseRole(STAFF, { resource: 'groups', id: (c) => c.req.param('gid') });
 
 export const groupRoutes = new Hono<AppEnv>()
   .patch(
@@ -295,10 +286,13 @@ export const groupRoutes = new Hono<AppEnv>()
     byGroup,
     platformRateLimit('groups', '60/min'),
     validate('json', updateGroupBody),
-    async (c) => c.json(await updateGroup(c.env, c.req.valid('param').gid, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+    async (c) =>
+      c.json(
+        await updateGroup(c.env, getCourse(c).courseId, c.req.valid('param').gid, getAuth(c).userId, c.req.valid('json'), requestMeta(c)),
+      ),
   )
   .delete('/:gid', requireAuth(), validate('param', gidParam), byGroup, platformRateLimit('groups', '60/min'), noBody(), async (c) => {
-    await deleteGroup(c.env, c.req.valid('param').gid, getAuth(c).userId, requestMeta(c));
+    await deleteGroup(c.env, getCourse(c).courseId, c.req.valid('param').gid, getAuth(c).userId, requestMeta(c));
     return c.body(null, 204);
   })
   .put(
@@ -309,7 +303,16 @@ export const groupRoutes = new Hono<AppEnv>()
     platformRateLimit('groups', '60/min'),
     validate('json', groupMembersBody),
     async (c) =>
-      c.json(await setGroupMembers(c.env, c.req.valid('param').gid, getAuth(c).userId, c.req.valid('json').user_ids, requestMeta(c))),
+      c.json(
+        await setGroupMembers(
+          c.env,
+          getCourse(c).courseId,
+          c.req.valid('param').gid,
+          getAuth(c).userId,
+          c.req.valid('json').user_ids,
+          requestMeta(c),
+        ),
+      ),
   );
 
 export const rosterImportRoutes = new Hono<AppEnv>().post(
