@@ -264,7 +264,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
       actions: [
         UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.liveCloseDialog)),
         if (job == null)
-          SubmitButton(key: const ValueKey('export-start'), label: l10n.liveExport, busy: _busy, onPressed: _start)
+          SubmitButton(key: const ValueKey('export-start'), label: widget.title ?? l10n.liveExport, busy: _busy, onPressed: _start)
         else if (ready)
           SubmitButton(
             key: const ValueKey('export-download'),

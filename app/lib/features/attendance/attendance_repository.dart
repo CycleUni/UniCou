@@ -23,8 +23,13 @@ class AttendanceRepository {
   AttendanceRepository(this._api);
   final ApiClient _api;
 
-  Future<Page<AttendanceSheet>> list(String cid, {String? cursor}) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/attendance', queryParameters: {'limit': 30, 'cursor': ?cursor});
+  /// The history, newest first, with the scheduled sheets of the next day only; [upcoming] = every sheet still to open,
+  /// the next one first.
+  Future<Page<AttendanceSheet>> list(String cid, {String? cursor, bool upcoming = false}) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>(
+      '/courses/$cid/attendance',
+      queryParameters: {'view': upcoming ? 'upcoming' : 'recent', 'limit': 30, 'cursor': ?cursor},
+    );
     return Page.fromJson(res.data!, AttendanceSheet.fromJson);
   });
 

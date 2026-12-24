@@ -28,6 +28,7 @@ import 'attendance_repository.dart';
 import 'create_attendance_dialog.dart';
 import 'live_banner.dart';
 import 'records_list.dart';
+import 'sheet_row.dart';
 import 'show_on_home_switch.dart';
 
 /// T-ATT-02–08 staff console: the live sheet (countdown, counts, live roster, close, code) or, when none
@@ -181,7 +182,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                 key: const ValueKey('attendance-schedules'),
                 onPressed: () async {
                   await context.push('/courses/${widget.courseId}/attendance/schedules');
-                  // New or canceled scheduled sheets show up in the history (old rows stay meanwhile).
+                  // Scheduled sheets due soon show up in the history (old rows stay meanwhile).
                   if (mounted) unawaited(_history.reload());
                 },
                 icon: AppIcons.calendarSync,
@@ -214,27 +215,8 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                           label: Text(l10n.attStart),
                         ),
                 ),
-                itemBuilder: (context, s) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: UObjectRow(
-                    key: ValueKey('sheet-${s.id}'),
-                    selected: twoPanes && s.id == _selectedId,
-                    leading: Icon(s.mode == 'gps' ? AppIcons.mapPin : (s.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
-                    title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
-                    subtitle: Text(
-                      [
-                        if (s.status == 'scheduled' && s.scheduledOpenAt != null)
-                          l10n.attScheduledFor(dateTime(s.scheduledOpenAt!))
-                        else
-                          dateTime(s.openedAt ?? s.createdAt),
-                        attModeLabel(l10n, s.mode),
-                        attPhaseLabel(l10n, s.status),
-                      ].join(' · '),
-                    ),
-                    trailing: s.recordCount == null ? null : Text(l10n.attRecordCount(s.recordCount!)),
-                    onTap: () => _openSheet(s),
-                  ),
-                ),
+                itemBuilder: (context, s) =>
+                    AttendanceSheetRow(sheet: s, selected: twoPanes && s.id == _selectedId, onTap: () => _openSheet(s)),
               ),
               detail: _selectedId != null
                   ? AttendanceRecordsPage(

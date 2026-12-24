@@ -3,7 +3,7 @@
  * `absent` defaults; from `open` until `closed` the CourseLive DO owns every write, and reads of live
  * sheets overlay the DO's records on the D1 page.
  */
-import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import {
   attendanceRecords,
   attendanceSchedules,
@@ -455,13 +455,21 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
   if (row.status === 'closed') await notifyCourseChanged(env, row.course_id, { scope: 'stats', audience: 'staff' });
 }
 
+/**
+ * `recent`: sorted by when each sheet opened or will open, newest first, with only the scheduled sheets of the next day:
+ * one schedule makes a term's sheets at once, which would bury today's. `upcoming`: every sheet still to open, the next first.
+ */
 export async function listAttendance(
   env: Env,
   courseId: string,
-  q: { cursor?: Cursor | undefined; limit: number },
+  q: { cursor?: Cursor | undefined; limit: number; view?: 'recent' | 'upcoming' | undefined },
 ): Promise<Page<ReturnType<typeof toAttendanceJson>>> {
   const s = attendanceSessions;
   const c = q.cursor;
+  const upcoming = q.view === 'upcoming';
+  const at = (r: AttendanceRow) => (q.view === undefined ? r.created_at : (r.opened_at ?? r.scheduled_open_at ?? r.created_at));
+  const key = q.view === undefined ? sql`${s.createdAt}` : sql`coalesce(${s.openedAt}, ${s.scheduledOpenAt}, ${s.createdAt})`;
+  const after = upcoming ? sql`>` : sql`<`;
   const rows = await createDb(env.UNICOU_DB)
     .select()
     .from(s)
@@ -469,12 +477,14 @@ export async function listAttendance(
       and(
         eq(s.courseId, courseId),
         isNull(s.deletedAt),
-        c ? or(lt(s.createdAt, sql`${c.k}`), and(eq(s.createdAt, sql`${c.k}`), lt(s.id, c.id))) : undefined,
+        upcoming ? eq(s.status, 'scheduled') : undefined,
+        q.view === 'recent' ? or(ne(s.status, 'scheduled'), lt(s.scheduledOpenAt, now() + POLICY.ATT_UPCOMING_WINDOW)) : undefined,
+        c ? sql`(${key} ${after} ${c.k} OR (${key} = ${c.k} AND ${s.id} ${after} ${c.id}))` : undefined,
       ),
     )
-    .orderBy(desc(s.createdAt), desc(s.id))
+    .orderBy(...(upcoming ? [asc(key), asc(s.id)] : [desc(key), desc(s.id)]))
     .limit(q.limit + 1);
-  return toPage(rows.map(toRow), q.limit, (r) => r.created_at, toAttendanceJson);
+  return toPage(rows.map(toRow), q.limit, at, toAttendanceJson);
 }
 
 // ── records (T-ATT-02, T-ATT-05, T-ATT-06) ──────────────

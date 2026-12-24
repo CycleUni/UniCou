@@ -13,6 +13,7 @@ import {
   createScheduleBody,
   patchScheduleBody,
   listQuery,
+  sheetListQuery,
   openAttendanceBody,
   patchRecordBody,
   updateAttendanceBody,
@@ -55,7 +56,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
-    validate('query', listQuery),
+    validate('query', sheetListQuery),
     async (c) => c.json(await listAttendance(c.env, getCourse(c).courseId, c.req.valid('query'))),
   )
   .post(

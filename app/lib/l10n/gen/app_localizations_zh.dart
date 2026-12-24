@@ -2758,6 +2758,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attSchedulesHint => '依每週固定時間建立點名單。';
 
   @override
+  String get attScheduleUpcoming => '尚未開放的點名單';
+
+  @override
+  String get attUpcomingMore => '顯示更多';
+
+  @override
   String get attScheduleAutoOpen => '依排程自動開放';
 
   @override

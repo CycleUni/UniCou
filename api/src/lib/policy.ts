@@ -450,6 +450,8 @@ export const POLICY = {
    * them, shifted by at most this much, so a late open never turns late arrivals into on-time ones.
    */
   ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
+  /** The attendance history shows a scheduled sheet this long before it opens; later ones are in the upcoming list. */
+  ATT_UPCOMING_WINDOW: 24 * HOUR,
 
   /**
    * Scheduled activity play (cron, SDD §10.3): without a close time an open that keeps failing is given up this long

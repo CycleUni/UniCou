@@ -914,6 +914,8 @@
   "attSchedules": "Scheduled attendance",
   "attSchedulesEmpty": "No scheduled attendance yet",
   "attSchedulesHint": "Creates attendance sheets at a fixed weekly time.",
+  "attScheduleUpcoming": "Sheets still to open",
+  "attUpcomingMore": "Show more",
   "attScheduleAutoOpen": "Open automatically on schedule",
   "attScheduleNew": "New schedule",
   "attScheduleCreate": "Create schedule",

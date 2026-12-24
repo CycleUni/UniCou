@@ -1,0 +1,43 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
+import 'attendance_labels.dart';
+import 'attendance_models.dart';
+
+/// One attendance sheet in a list: the course's history, or the scheduled sheets still to come.
+class AttendanceSheetRow extends StatelessWidget {
+  const AttendanceSheetRow({super.key, required this.sheet, required this.onTap, this.selected = false});
+  final AttendanceSheet sheet;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final s = sheet;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: UObjectRow(
+        key: ValueKey('sheet-${s.id}'),
+        selected: selected,
+        leading: Icon(s.mode == 'gps' ? AppIcons.mapPin : (s.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
+        title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
+        subtitle: Text(
+          [
+            if (s.status == 'scheduled' && s.scheduledOpenAt != null)
+              l10n.attScheduledFor(dateTime(s.scheduledOpenAt!))
+            else
+              dateTime(s.openedAt ?? s.createdAt),
+            attModeLabel(l10n, s.mode),
+            attPhaseLabel(l10n, s.status),
+          ].join(' · '),
+        ),
+        // A sheet that has not opened has no records to count.
+        trailing: s.recordCount == null || s.status == 'scheduled' ? null : Text(l10n.attRecordCount(s.recordCount!)),
+        onTap: onTap,
+      ),
+    );
+  }
+}

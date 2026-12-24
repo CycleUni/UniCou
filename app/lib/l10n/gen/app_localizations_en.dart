@@ -2813,6 +2813,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attSchedulesHint => 'Creates attendance sheets at a fixed weekly time.';
 
   @override
+  String get attScheduleUpcoming => 'Sheets still to open';
+
+  @override
+  String get attUpcomingMore => 'Show more';
+
+  @override
   String get attScheduleAutoOpen => 'Open automatically on schedule';
 
   @override

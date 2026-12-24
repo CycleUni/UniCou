@@ -1447,6 +1447,8 @@
   "attSchedules": "排程點名",
   "attSchedulesEmpty": "尚無排程點名",
   "attSchedulesHint": "依每週固定時間建立點名單。",
+  "attScheduleUpcoming": "尚未開放的點名單",
+  "attUpcomingMore": "顯示更多",
   "attScheduleAutoOpen": "依排程自動開放",
   "attScheduleNew": "新增排程",
   "attScheduleCreate": "建立排程",
