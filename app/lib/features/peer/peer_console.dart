@@ -257,11 +257,13 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
-          UButton.secondary(
-            key: const ValueKey('live-extend-60'),
-            onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
-            label: Text(l10n.liveExtend(60)),
-          ),
+          // On an untimed review it would start a countdown instead.
+          if (endsAt != null)
+            UButton.secondary(
+              key: const ValueKey('live-extend-60'),
+              onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
+              label: Text(l10n.liveExtend(60)),
+            ),
           UChip(
             key: const ValueKey('live-allow-revise'),
             label: l10n.actAllowRevise,

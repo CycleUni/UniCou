@@ -246,7 +246,10 @@ class _ScheduleCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${l10n.attScheduleWeekdays}$days ${s.timeOfDay}', style: theme.textTheme.titleMedium),
+                Text(
+                  '${l10n.attScheduleWeekdays}${l10n.localeName.startsWith('zh') ? '' : ' '}$days ${s.timeOfDay}',
+                  style: theme.textTheme.titleMedium,
+                ),
                 Text('${s.startDate} – ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
                 Text(
                   [

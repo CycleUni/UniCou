@@ -196,4 +196,25 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/announcements');
     expect(find.byKey(const ValueKey('course-meetings')), findsNothing);
   });
+
+  testWidgets('course set-up: class times added but not saved go in with "done"', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await settingsApi(
+      const [],
+      extra: {
+        'PUT /courses/c1/meetings': (o) async {
+          sent = bodyOf(o);
+          return json({'periods': periodTable(), 'meetings': <Object>[]});
+        },
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/setup', size: tall);
+    await tester.tap(find.byKey(const ValueKey('meeting-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setup-done')));
+    await pumpFrames(tester);
+    expect(sent!['meetings'], hasLength(1));
+    expect(find.byKey(const ValueKey('course-setup')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

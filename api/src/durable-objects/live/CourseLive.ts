@@ -105,6 +105,7 @@ import {
   drawItems,
   examAccess,
   examSettingsOf,
+  examCloseGrace,
   examWindow,
   extraMsOf,
   orderSeed,
@@ -600,6 +601,9 @@ const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
 
 /** An exam's unit: its deadline follows the individual windows (SDD §22.32.3). */
 const isExamUnit = (u: UnitRow) => u.kind === 'activity' && (JSON.parse(u.config_json) as ActivityConfig).kind === 'exam';
+
+/** How long after it ended a unit still takes what was sent in time. */
+const closeGrace = (u: UnitRow) => (isExamUnit(u) ? examCloseGrace(u.close_reason) : POLICY.LIVE_SUBMIT_GRACE_MS);
 
 const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
 const actCfg = (u: UnitRow): ActivityConfig => JSON.parse(u.config_json) as ActivityConfig;
@@ -3103,7 +3107,7 @@ export class CourseLive extends DurableObject<Env> {
           const all = this.store.units();
           const dueCount = all.filter(
             (u) =>
-              (u.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) ||
+              (u.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + closeGrace(u)) ||
               ((u.phase === 'flushing' || u.phase === 'flush_failed') && (u.next_retry_at ?? 0) <= t),
           ).length;
           const rank = (u: UnitRow): number =>
@@ -3122,7 +3126,7 @@ export class CourseLive extends DurableObject<Env> {
               if (t >= deadline) this.beginClose(u, u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap', deadline);
               u = this.store.unit(u.unit_id);
             }
-            if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) {
+            if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + closeGrace(u)) {
               this.seal(u, dueCount);
               u = this.store.unit(u.unit_id);
             }
@@ -3675,7 +3679,7 @@ export class CourseLive extends DurableObject<Env> {
       if (u.phase === 'open' && isExamUnit(u)) candidates.push(this.examDeadline(u, actCfg(u), t).at);
       else if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
-      } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
+      } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + closeGrace(u));
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
       else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
       const due = this.store.meta(`stats_due:${u.unit_id}`);
@@ -3750,6 +3754,7 @@ export class CourseLive extends DurableObject<Env> {
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
       generalEndedAt: c.general_ended_at ?? null,
+      generalEndReason: c.general_end_reason ?? null,
       makeup: c.makeup !== undefined,
     };
   }

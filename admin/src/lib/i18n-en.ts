@@ -142,7 +142,7 @@ export const EN = {
   未指定: 'None',
   所屬學校: 'School',
   帳號啟用: 'Account enabled',
-  '停用或停權會立即登出「{name}」的所有裝置，確定？': 'Disabling or banning signs “{name}” out on every device right away. Continue?',
+  '停用或停權會立即登出「{name}」的所有裝置，待審的教師申請也會撤回，確定？': 'Disabling or banning signs “{name}” out on every device right away and withdraws a waiting teacher application. Continue?',
 
   // courses
   '課名、教師姓名或 Email': 'Course title, teacher name or email',

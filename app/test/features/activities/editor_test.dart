@@ -234,4 +234,21 @@ void main() {
     expect(find.text('有未儲存的變更'), findsNothing);
     expect(find.byKey(const ValueKey('act-prompt')), findsNothing);
   });
+
+  testWidgets('a refused field above the fold is brought into view and named by the save button', (tester) async {
+    final api = await staffApi({
+      'POST /courses/c1/activities': (o) async => FakeResponse.error(
+        400,
+        'common.errValidation',
+        extra: {
+          'fields': {'items.0.prompt': 'activities.validation.promptRequired'},
+        },
+      ),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/new', size: const Size(400, 640));
+    await tapKey(tester, 'act-save');
+    expect(find.text('尚未儲存，請修正標示的欄位'), findsOneWidget);
+    final prompt = tester.getRect(find.byKey(const ValueKey('act-prompt')));
+    expect(prompt.top, inInclusiveRange(0, 640));
+  });
 }

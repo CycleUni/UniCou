@@ -13490,6 +13490,24 @@ abstract class AppLocalizations {
   /// **'結束考試'**
   String get examStopTitle;
 
+  /// No description provided for @examStopConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後所有學生立即停止作答，畫面上的答案會自動交卷。'**
+  String get examStopConfirm;
+
+  /// No description provided for @formCheckFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未儲存，請修正標示的欄位'**
+  String get formCheckFields;
+
+  /// No description provided for @attMinutesRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入分鐘數'**
+  String get attMinutesRequired;
+
   /// No description provided for @examStopExtended.
   ///
   /// In zh, this message translates to:

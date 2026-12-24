@@ -137,4 +137,23 @@ describe('exam drafts (SDD §22.70)', () => {
     expect(await subOf(q.id, s2.id)).toMatchObject({ status: 'graded', auto_score: 2 });
     expect(await subOf(q.id, s3.id)).toMatchObject({ status: 'in_progress', total_score: null });
   });
+
+  it('takes the papers sent on hearing that the teacher ended the exam, newer than any draft', async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    await putDraft(s1, q, [{ item_id: item(q, 1), answer: { text: 'twenty seconds old' } }]);
+    await putDraft(s2, q, [{ item_id: item(q, 1), answer: { text: 'only a draft' } }]);
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    advance(4000); // a slow network
+    expect((await handIn(s1, q, [{ item_id: item(q, 1), answer: { text: 'the last sentence too' } }])).status).toBe(200);
+    advance(2000);
+    expect(await errCode(await handIn(s2, q, [{ item_id: item(q, 1), answer: { text: 'too late' } }]))).toBe('live.errClosed');
+    await drainAlarms(lc.stub);
+    const kept = await d1.prepare(`SELECT answer_json FROM responses WHERE activity_id = ?`).bind(q.id).all<{ answer_json: string }>();
+    expect(kept.results.map((r) => r.answer_json).sort()).toEqual([
+      JSON.stringify({ text: 'only a draft' }),
+      JSON.stringify({ text: 'the last sentence too' }),
+    ]);
+  });
 });

@@ -50,6 +50,12 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
   /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
   final _createKey = CreateKey();
 
+  /// Tried to open with a field left empty.
+  bool _checked = false;
+
+  String? _missing(TextEditingController c) =>
+      _checked && int.tryParse(c.text) == null ? AppLocalizations.of(context).attMinutesRequired : null;
+
   @override
   void dispose() {
     _onTime.dispose();
@@ -58,6 +64,11 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
   }
 
   Future<void> _create() async {
+    // An emptied field is not the default: say so instead of opening with minutes nobody typed.
+    if (_mode != 'manual' && (int.tryParse(_onTime.text) == null || int.tryParse(_late.text) == null)) {
+      setState(() => _checked = true);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -141,7 +152,8 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         label: l10n.attOnTimeMin,
                         suffixText: l10n.minutesUnit,
-                        error: err('on_time_min'),
+                        onChanged: _checked ? (_) => setState(() {}) : null,
+                        error: _missing(_onTime) ?? err('on_time_min'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -154,7 +166,8 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         label: l10n.attLateMin,
                         suffixText: l10n.minutesUnit,
-                        error: err('late_min'),
+                        onChanged: _checked ? (_) => setState(() {}) : null,
+                        error: _missing(_late) ?? err('late_min'),
                       ),
                     ),
                   ],

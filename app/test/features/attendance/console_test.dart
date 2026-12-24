@@ -422,4 +422,18 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  testWidgets('create: an emptied time is asked for, never replaced by the default unseen', (tester) async {
+    final api = await staffApi({'POST /courses/c1/attendance': (o) async => json(sheetJson(status: 'open'), 201)}, []);
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('on-time-min')), '');
+    await tester.tap(find.byKey(const ValueKey('create-attendance')));
+    await tester.pumpAndSettle();
+    expect(find.text('請輸入分鐘數'), findsOneWidget);
+    expect(api.calls('POST', '/courses/c1/attendance'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

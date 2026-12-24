@@ -7516,6 +7516,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examStopTitle => 'End the exam';
 
   @override
+  String get examStopConfirm => 'Everyone stops writing at once, and the answers on their screens are handed in.';
+
+  @override
+  String get formCheckFields => 'Not saved. Check the marked fields';
+
+  @override
+  String get attMinutesRequired => 'Enter the minutes';
+
+  @override
   String get examStopExtended => 'These students have extra time and keep writing until their own end after the class period ends:';
 
   @override

@@ -7328,6 +7328,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examStopTitle => '結束考試';
 
   @override
+  String get examStopConfirm => '結束後所有學生立即停止作答，畫面上的答案會自動交卷。';
+
+  @override
+  String get formCheckFields => '尚未儲存，請修正標示的欄位';
+
+  @override
+  String get attMinutesRequired => '請輸入分鐘數';
+
+  @override
   String get examStopExtended => '以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：';
 
   @override

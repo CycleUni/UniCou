@@ -29,11 +29,14 @@ import 'core/theme/web_fonts.dart';
 import 'core/update/last_route.dart';
 import 'features/seb/seb_lock.dart';
 import 'shared/account_center/account_center.dart' show captureAccountCenterReturn, relayAccountCenterReturn;
+import 'shared/ui/browser_leave_guard.dart';
 
 Future<void> main() async {
   // Web: the window of a sign-in on CycleUni's page only hands its answer to the page that opened it.
   if (relayAccountCenterReturn()) return;
   AppBinding.ensureInitialized();
+  // Before the router listens: a form with unsaved edits is asked first when the browser goes Back.
+  BrowserLeaveGuard.install();
   // Release builds keep only the Lucide glyphs the app draws, in every weight's font (see the package docs).
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.

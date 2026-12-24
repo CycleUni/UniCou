@@ -135,7 +135,7 @@ export function windowStateOf(row: WindowActivity, r: WindowRecord | null, t: nu
   const extra = personal?.extra_ms == null ? null : Math.round(personal.extra_ms / 1000);
   const starts = r?.makeup_starts_at ?? null;
   if (row.status === 'draft' || row.status === 'ready' || row.status === 'scheduled')
-    return { state: r === null ? 'class' : 'pending', ends_at: null, starts_at: starts, extra_sec: extra };
+    return { state: starts === null ? 'class' : 'pending', ends_at: null, starts_at: starts, extra_sec: extra };
   const acc = examAccess(timingOf(row, t), personal);
   // A closed exam whose make-up has begun but not been opened yet (the next request or the cron opens it).
   if (!acc.open && row.status === 'closed' && r?.makeup_starts_at != null && r.makeup_ends_at != null)

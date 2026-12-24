@@ -656,7 +656,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       );
     }
     final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
-    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null) || otherMoved) {
+    // A changed answer keeps the count; the new stats say that the list moved too.
+    if (prev?.answeredCount != next.answeredCount || !identical(prev?.stats, next.stats) || otherMoved) {
       _answers.poke();
     }
     // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).

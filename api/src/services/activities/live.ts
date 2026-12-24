@@ -316,8 +316,10 @@ export async function patchLive(
       });
     await notifyExamReveal(env, r, fresh);
     // Any other question is on the class's screens as it closed: a key shown (or hidden) afterwards is read again.
-    if (r.kind !== 'exam' && r.revealed !== fresh.revealed)
-      await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'students', id });
+    // Names are on staff screens only (the projector).
+    const keyMoved = r.kind !== 'exam' && r.revealed !== fresh.revealed;
+    if (r.revealed !== fresh.revealed || r.show_names !== fresh.show_names)
+      await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: keyMoved ? 'both' : 'staff', id });
     return {
       activity_id: id,
       run_no: fresh.run_no,

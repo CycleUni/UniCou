@@ -461,6 +461,8 @@ export const POLICY = {
 
   // ── Live interaction (DO) ──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** The same when the teacher ends an exam: no countdown warned the class, so every paper is sent on hearing of it. */
+  EXAM_STOP_GRACE_MS: 5 * SECOND,
   /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
   LIVE_RECEIVED_TOLERANCE_MS: 250,
   /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */

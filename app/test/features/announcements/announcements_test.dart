@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/announcements/announcement_detail.dart';
 import 'package:unicou_app/features/announcements/announcement_models.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -308,5 +309,25 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(api.calls('DELETE', '/announcements/n1'), isEmpty);
     });
+  });
+
+  testWidgets('a saved draft may be left without a warning; discarding it empties the form', (tester) async {
+    final api = await staffApi({}, list: []);
+    final c = await bootApp(tester, api, location: '/courses/c1/announcements/new', size: const Size(800, 1200));
+    await tester.enterText(find.byKey(const ValueKey('ann-title')), '草稿標題');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ann-save-draft')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PopScope<Object?>>(find.byWidgetPredicate((w) => w is PopScope).last).canPop, isTrue);
+
+    c.read(routerProvider).go('/home');
+    await tester.pumpAndSettle();
+    c.read(routerProvider).go('/courses/c1/announcements/new');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ann-draft-restored')), findsOneWidget);
+    expect(find.text('草稿標題'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ann-draft-discard')));
+    await tester.pumpAndSettle();
+    expect(find.text('草稿標題'), findsNothing);
   });
 }

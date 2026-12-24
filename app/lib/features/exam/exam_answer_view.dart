@@ -304,6 +304,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ..clear()
             ..addEntries([for (final r in mine.results) MapEntry(r.itemId, r)]);
         }
+        // Over, with a paper of mine at the server: that one is shown, not changes on this device it never got.
+        if (a.status == 'closed' && mine != null && (_submission?.handedIn ?? false) && !owed) _dirty = _restored = _editing = false;
         if (!_dirty) {
           for (final i in _inputs.values) {
             i.clear();
@@ -418,9 +420,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       _load();
       return;
     }
-    // T-EXAM-14: my time ran out while others still write (the server flips my copy to closed / time up), maybe before
-    // my own countdown fired: hand in what is on the paper now, inside the grace period.
-    if (prev?.phase == 'open' && next.phase != 'open' && next.endedReason == 'time_up') _timeUp();
+    // My time ran out while others still write (T-EXAM-14), or the teacher ended the exam, maybe before my own countdown
+    // fired: hand in what is on the paper now, inside the grace period. The server's draft can be 24 s old.
+    if (prev?.phase == 'open' && next.phase != 'open') _timeUp();
     if (next.revealed != (prev?.revealed ?? next.revealed)) spreadFetch(_loadIfMounted);
     // Handed in on another device.
     if (!_busy && next.submissionRev > (prev?.submissionRev ?? 0) && !(_submission?.handedIn ?? false)) _load();

@@ -546,4 +546,66 @@ void main() {
     expect(find.text('理由：題目有誤'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('the teacher ends the exam: what is on the paper is handed in at once, newer than any draft', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final api = await studentApi({
+      'POST /activities/q1/submission': (o) async {
+        sent.add(bodyOf(o));
+        return json(receipt());
+      },
+    });
+    await openLive(tester, api, [liveExam()]);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '最後一句');
+    await tester.pump(const Duration(seconds: 1));
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'closed_at': _now, 'reason': 'manual'});
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(sent.single['answers'], [
+      {
+        'item_id': 'i2',
+        'answer': {'text': '最後一句'},
+      },
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('it did not arrive in time: the paper shown is the one the server has', (tester) async {
+    var closed = false;
+    final api = await studentApi({
+      'POST /activities/q1/submission': (o) async => FakeResponse.error(409, 'live.errClosed'),
+      'GET /activities/q1': (o) async => json(
+        examJson(
+          student: true,
+          items: _studentItems,
+          endsAt: _now + 600000,
+          status: closed ? 'closed' : 'open',
+          mySubmission: submissionJson(status: closed ? 'submitted' : 'in_progress'),
+        ),
+      ),
+      'GET /activities/q1/my-response': (o) async => json(
+        mine([
+          if (closed)
+            {
+              'item_id': 'i2',
+              'response_id': 'r2',
+              'answer': {'text': '舊的草稿'},
+              'rev': 1,
+              'submitted_at': _now,
+            },
+        ], submission: submissionJson(status: closed ? 'submitted' : 'in_progress')),
+      ),
+    });
+    await openLive(tester, api, [liveExam()]);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '沒送到的最後一句');
+    await tester.pump(const Duration(seconds: 1));
+    closed = true;
+    api.live.last
+      ..push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'closed_at': _now, 'reason': 'manual'})
+      ..push('activity.settled', seq: 3, data: {'activity_id': 'q1'});
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('舊的草稿'), findsOneWidget);
+    expect(find.text('沒送到的最後一句'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

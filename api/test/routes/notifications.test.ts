@@ -1,6 +1,6 @@
 /** Notification center (migration 0011): inbox write, list/read filters, the unread dot, preferences, push gating. */
 import { describe, expect, it } from 'vitest';
-import { notify, notifyMany, purgeOldNotifications, shouldPush } from '../../src/services/notify/inbox';
+import { linkFor, NOTIFICATION_KINDS, notify, notifyMany, purgeOldNotifications, shouldPush } from '../../src/services/notify/inbox';
 import { call, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 import { openSocket } from '../helpers/live';
@@ -70,7 +70,7 @@ describe('notifications inbox', () => {
       title: 'Midterm',
       body: 'Room 101',
       read_at: null,
-      link: `/courses/${s.cid}/announcements`,
+      link: expect.stringMatching(`^/courses/${s.cid}/announcements/[0-9a-f-]{36}$`) as string,
     });
     expect(mine.next_cursor).toBeNull();
     expect((await list(s.th)).items).toHaveLength(0);
@@ -335,5 +335,14 @@ describe('notifications live push', () => {
     });
     expect((await call('POST', '/notifications/read-all', { headers: s.sh })).status).toBe(200);
     expect((await sock.next('notification.read')).data).toEqual({ id: null, all: true });
+  });
+});
+
+describe('notification links', () => {
+  it('open pages the App has', () => {
+    expect(linkFor('announcement', 'c1', 'n1')).toBe('/courses/c1/announcements/n1');
+    expect(linkFor('announcement', 'c1', null)).toBe('/courses/c1/announcements');
+    const kinds = NOTIFICATION_KINDS.map((k) => linkFor(k, 'c1', 'x1'));
+    expect(kinds.filter((l) => /\/courses\/c1\/(members|exports)$/.test(l))).toEqual([]);
   });
 });

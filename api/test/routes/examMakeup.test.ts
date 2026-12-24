@@ -286,6 +286,23 @@ describe('during a make-up (SDD §22.32.10 #3)', () => {
 });
 
 describe('extensions (T-EXAM-14)', () => {
+  it('ended by the teacher for the class only: the class still has a moment to send its papers', async () => {
+    const lc = await liveCourse(3);
+    const [a = lc.teacher, b = lc.teacher, late = lc.teacher] = lc.students;
+    const q = await createExam(lc);
+    await call('PUT', `/activities/${q.id}/windows/${b.id}`, {
+      body: { extra_sec: 300, reason: 'accommodation' },
+      headers: lc.staffHeaders,
+    });
+    await playQuestion(lc, q as unknown as Question);
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+    advance(3000);
+    expect((await handIn(a, q, [{ item_id: item(q, 0), answer: { options: [opt(q, 'Taipei')] } }])).status).toBe(200);
+    advance(3000);
+    expect(await errCode(await handIn(late, q, []))).toBe('live.errTimeUp');
+  });
+
   it('the class ends, an extended student keeps writing to their own deadline; reveal waits', async () => {
     const lc = await liveCourse(2);
     const [a = lc.teacher, b = lc.teacher] = lc.students;
