@@ -95,9 +95,10 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.vars.APP_ORIGINS).toBe('');
     expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
     for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);
-    // The API, and the MCP server's paths (test/mcp/site.test.ts). Never '/' or a page of the App: each load would count as a request.
+    // The API, the way back from CycleUni (test/lib/signInCallback.test.ts), and the MCP server's paths (test/mcp/site.test.ts). Never '/' or a page of the App: each load would count as a request.
     expect(cfg.assets.run_worker_first).toEqual([
       '/api/*',
+      '/auth/callback',
       '/mcp',
       '/mcp/*',
       '/.well-known/oauth-protected-resource/mcp',

@@ -26,6 +26,9 @@ const TEACHER = ['student', 'teacher'] as const;
 
 afterEach(() => env.API.testSettings({ enabled: true, adminPasskeyRequired: true }));
 
+/** Where CycleUni sends people back to: not our own page, but the address that passes them on to it. */
+const CALLBACK = `${ORIGIN}/auth/callback`;
+
 describe('discovery', () => {
   it('one address, on the App’s own domain, sends a client without a token to the metadata', async () => {
     expect(RESOURCE).toBe('https://unicou.app/mcp');
@@ -96,9 +99,11 @@ describe('the whole flow', () => {
     expect(to.origin + to.pathname).toBe(`${CYCLEUNI}/account/authorize`);
     expect(Object.fromEntries(to.searchParams)).toMatchObject({
       client_id: 'unicou',
-      redirect_uri: `${RESOURCE}/callback`,
+      redirect_uri: CALLBACK,
       code_challenge_method: 'S256',
     });
+    // How the address all of UniCou shares knows whose answer it is (api/src/lib/signInCallback.ts).
+    expect(to.searchParams.get('state')).toMatch(/^mcp\../);
     expect(to.searchParams.has('prompt')).toBe(false);
     expect((await env.API.testLog(consent.userId)).map((e) => e.rpc)).toEqual(['signIn']);
 
@@ -110,7 +115,7 @@ describe('the whole flow', () => {
 
     const [signedIn, opened] = await env.API.testLog(consent.userId);
     if (signedIn?.rpc !== 'signIn' || opened?.rpc !== 'open') throw new Error('not opened');
-    expect(signedIn.input).toMatchObject({ code: consent.userId, redirectUri: `${RESOURCE}/callback` });
+    expect(signedIn.input).toMatchObject({ code: consent.userId, redirectUri: CALLBACK });
     expect(opened.input).toMatchObject({
       identity: `identity:${consent.userId}:1`,
       scopes: ['student:read', 'teacher:read', 'teacher:students'],

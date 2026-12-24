@@ -37,9 +37,10 @@
     "binding": "UNICOU_ASSETS",
     "not_found_handling": "single-page-application",
     "html_handling": "auto-trailing-slash",
-    // After /api/*: the MCP server's (src/mcp/site.ts has the same list). Without them the App's index.html would answer. Not "/" or true: every page load would then count as a request.
+    // After /api/*: where CycleUni sends people back to (src/lib/signInCallback.ts), then the MCP server's (src/mcp/site.ts has the same list). Without them the App's index.html would answer. Not "/" or true: every page load would then count as a request.
     "run_worker_first": [
       "/api/*",
+      "/auth/callback",
       "/mcp",
       "/mcp/*",
       "/.well-known/oauth-protected-resource/mcp",
