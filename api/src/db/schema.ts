@@ -952,7 +952,6 @@ export const examWindows = pgTable(
   },
   (t) => [
     uniqueIndex('ux_exam_windows_user').on(t.activityId, t.runNo, t.userId),
-    index('ix_exam_windows_starts').on(t.makeupStartsAt),
     index('ix_exam_windows_ends').on(t.makeupEndsAt),
     index('ix_exam_windows_user').on(t.userId),
   ],
