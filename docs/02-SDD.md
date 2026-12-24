@@ -3108,6 +3108,19 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - **App**：題庫列表右上的「匯入題目」圖示開啟 `/courses/{cid}/activities/import`：說明欄位與限制、下載 Excel／CSV 範本（依介面語言）、選擇 .xlsx／.csv → 預覽（總題數、可匯入、錯誤列數、將新增的章節；錯誤列排在最前，標出「第 N 列」與「欄位：原因」）；正解顯示為字母加選項文字（例如「A（玉山）」），方便看出數字被當成位置；有錯誤時匯入按鈕停用並提示修正檔案後重選；沒有錯誤時可選「已儲存（可直接播放）」或「草稿」再匯入，完成後回題庫並重新載入列表與章節（不論從哪個返回方式離開）。檔案以位元組（非串流）送出，存取權杖過期而重送時仍可重送同一份檔案。
 - **測試**：`api/test/routes/questionOther.test.ts`（定義檢查、作答與驗證、即時與結算的 `other_count`、匿名的作答清單、匯出欄位、考卷拒絕開放「其他」、規則前的考卷資料 0 分）、`api/test/routes/questionImport.test.ts`（範本可直接預覽且為文字格式、CSV BOM、xlsx 逐列錯誤與列號、選項欄的字母欄名、正解模稜兩可、整份拒絕、寫入與章節、Idempotency-Key 重送與不符、檔案層級錯誤與上限、標籤 API）、`api/test/lib/xlsxRead.test.ts`、`api/test/do/draw.test.ts`（答「其他」的人抽點，開放中與結算後），授權矩陣三列；前端 `test/features/live/other_answer_test.dart`（含考卷編輯器不顯示開關、控制台與投影逐題逐頁載入與改答案後更新）、`test/features/live/console_ext_test.dart`（抽「其他」）、`test/features/exam/exam_answer_test.dart`（「其他」空白不能交卷）、`test/features/activities/question_import_test.dart`（重送帶同一個 Idempotency-Key）。
 
+**一次匯入多個檔案（Zuvio 單題下載；不需 migration）**
+
+目的：Zuvio 的「下載數據」一檔一題，老師要能一次選完，趕在 2027-01-22 備份截止前搬完題庫。只還原題目；作答、點名與成績不匯入，也不儲存上傳的檔案。
+
+- **考慮過的做法**：App 逐檔呼叫 API（30/min 會被擋，跨檔重複檢查與冪等也失效）、`multipart/form-data`（boundary 每次不同，同一個鍵重送會被當成換了檔案）、打包成一個 zip 走現有兩支端點（採用：全部在同一個 batch，位元組固定，冪等照舊）。
+- **格式**：`format: 'bundle'`。`application/zip` 裡有 `.xlsx`／`.csv` 且沒有任何 `.xml`／`.qti` 時才是多檔包，其餘照舊當 QTI（智慧大師的匯出同時含 XML 與 CSV）。略過 `__MACOSX/`、`._*`、`~$*` 與其他副檔名。
+- **合併**（`services/activities/sheetBundle.ts`）：每個檔案各自經過 `parseQuestions`，依 zip 內順序合併；`row` 重編為 1…N，`source` 是檔名，一檔多題時另有 `source_row`（檔案內的列號）。重複檢查因此跨檔有效。
+- **讀不懂的檔案**不影響其他檔案：變成一列 `field: file` 的錯誤（`fileUnreadable`、`fileNotRecognized`、`fileNoQuestions`、`fileTooLarge`）。同儕互評與出缺席檔沿用 `notQuestionFile`。與 QTI 相同，`?skip_invalid=1` 時匯入其餘題目並回 `skipped`；`new_folders` 只算可匯入的題目。
+- **上限**：上傳 20 MB（同 QTI）、每檔 1 MB、200 個檔案、合計 200 題、所有 xlsx 解開合計 `QUESTION_BUNDLE_UNZIPPED_MAX_BYTES`（64 MB）；超過回 `qimport.errTooLarge` 或 `qimport.errTooManyRows`。
+- **個人題目集**（22.72）的匯入同樣適用。
+- **App**：檔案選擇器可多選。選一個檔案時行為不變；選多個時只收 `.xlsx`／`.csv`，打包一次（zip STORE，檔名 UTF-8，同名檔加編號），預覽與匯入送同一份位元組。預覽每題標出檔名。
+- **未驗證**：有設正解的 Zuvio 檔沒有真實樣本，正解對不上時留空並提示（docs/09 §13.3）；計分考卷、題組與批次匯出的 `.tar.gz` 不支援。
+
 ### 22.28 考卷作答監控（T-EXAM-09、S-EXAM-03，D-07）
 
 考卷進行中，學生端偵測離開作答畫面與多裝置開啟並回報，教師在控制台即時看到，考卷結束後仍可查看。**自 22.30 起為每份考卷的設定（T-EXAM-11，預設關閉）**；以下各項只適用於開啟監控的考卷，未開啟者學生端不告知、不偵測，伺服器 409 `exam.errMonitorOff`。依 D-07：離開超過 5 秒（`POLICY.EXAM_MONITOR_SUSPICIOUS_MS`）記為可疑，**只記錄，不自動交卷、不扣分、不做任何處置**。
@@ -4175,7 +4188,7 @@ App：
 
 - `site/welcome/`（中、英），由 `scripts/build-site.sh` 經 `scripts/build-welcome.mjs` 放到 `/welcome/`。純靜態、無 script、無外部資源。不用 `/about/`，那個路徑屬於說明中心。
 - `SUPPORT_EMAIL`、`PRICING_NOTE`（`api/wrangler.jsonc` vars）填入聯絡信箱與價格說明；空值時頁面顯示「待填」。上線前必須填。
-- 頁面寫明沒有 Zuvio 自動匯入工具，只列手動搬家方式。
+- 頁面的「從 Zuvio 搬過來」說明題目可多檔匯入（22.27），名單與過去紀錄的處理方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
 
