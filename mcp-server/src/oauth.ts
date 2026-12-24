@@ -54,7 +54,12 @@ async function onTokenExchange(options: TokenExchangeCallbackOptions<Env>): Prom
     throw renewed.code === 'unavailable' ? unavailable() : over();
   }
   const { ticket, locale, expiresAt } = renewed.data;
-  return { newProps: { ...props, ticket, locale, expiresAt } satisfies Props, accessTokenTTL: ACCESS_TTL };
+  return {
+    newProps: { ...props, ticket, locale, expiresAt } satisfies Props,
+    accessTokenTTL: ACCESS_TTL,
+    // The grant lives as long as the new ticket: a connection in use does not end.
+    refreshTokenIdleTTL: Math.max(MIN_TTL, expiresAt - Math.floor(Date.now() / 1000)),
+  };
 }
 
 function build(origin: string, resource: string, dcr: boolean) {

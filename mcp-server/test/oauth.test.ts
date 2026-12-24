@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MCP_ADMIN_GRANT_TTL, MCP_ALL_SCOPES } from '../../api/src/mcp/contract';
+import { kvOn } from '../src/store';
 import {
   authorizeUrl,
   callTool,
@@ -458,6 +459,28 @@ describe('tokens', () => {
     // For good: the grant is gone.
     await env.API.testAnswer(userId, { renew: null });
     expect((await refresh(renewed.body.refresh_token)).status).toBe(400);
+  });
+
+  it('a refresh moves the end of the grant to that of the new ticket', async () => {
+    const userId = crypto.randomUUID();
+    // About to end when it is refreshed.
+    await env.API.testAnswer(userId, { ttl: 100, renewedTtl: 5000 });
+    const { clientId, tokens } = await connect(['student'], [], userId);
+    const grantEnd = async () => {
+      const kv = kvOn(env.OAUTH_STORE);
+      const [key] = (await kv.list({ prefix: `grant:${userId}:` })).keys;
+      const grant = await kv.get<{ expiresAt: number }>(key?.name ?? '', 'json');
+      return (grant?.expiresAt ?? 0) - Math.floor(Date.now() / 1000);
+    };
+    expect(await grantEnd()).toBeLessThanOrEqual(100);
+    const { status } = await token({
+      grant_type: 'refresh_token',
+      refresh_token: tokens.refresh_token ?? '',
+      client_id: clientId,
+      resource: RESOURCE,
+    });
+    expect(status).toBe(200);
+    expect(await grantEnd()).toBeGreaterThan(4900);
   });
 
   it('administrators: eight hours, no refresh token', async () => {

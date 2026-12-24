@@ -33,7 +33,7 @@ export class McpGateway extends WorkerEntrypoint {
     const id = input.identity.split(':')[1];
     const user = of(id);
     user.log.push({ rpc: 'open', input });
-    const ttl = user.answers.ttl ?? (input.scopes.some((s) => s.startsWith('admin:')) ? 8 * 3600 : 30 * 86400);
+    const ttl = user.answers.ttl ?? (input.scopes.some((s) => s.startsWith('admin:')) ? 8 * 3600 : 180 * 86400);
     return result(user, 'open', {
       ticket: `ticket-1:${id}`,
       userId: id,
@@ -56,7 +56,7 @@ export class McpGateway extends WorkerEntrypoint {
       userId: id,
       displayName: 'Test',
       locale: 'en',
-      expiresAt: Math.floor(Date.now() / 1000) + 20 * 86400,
+      expiresAt: Math.floor(Date.now() / 1000) + (user.answers.renewedTtl ?? 180 * 86400),
     });
   }
   call(ticket, input) {
