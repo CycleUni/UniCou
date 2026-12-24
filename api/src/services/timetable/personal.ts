@@ -2,7 +2,7 @@
  * Personal timetable entries (SDD §22.10, migration 0001): classes a user adds by hand next to the courses
  * they joined. Period ranges of the user's own effective table (personal → school → built-in); times and
  * labels are derived on read, so changing that table moves the entries with it. Classes are
- * written one at a time; the version an edit or a deletion replaces can be put back for a while (migration 0020).
+ * written one at a time; the version an edit or a deletion replaces can be put back for a while (migration 0021).
  */
 import { and, asc, desc, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
 import {

@@ -18,6 +18,8 @@ class RosterMatchView extends StatefulWidget {
     required this.busy,
     required this.onRestart,
     required this.onConfirm,
+    required this.kept,
+    required this.onKeep,
     this.fileName,
     this.error,
   });
@@ -28,6 +30,10 @@ class RosterMatchView extends StatefulWidget {
   final Object? error;
   final VoidCallback onRestart;
   final void Function(List<String> userIds) onConfirm;
+
+  /// The course has kept this list for students who join later (SDD §22.89); [onKeep] keeps it.
+  final bool kept;
+  final VoidCallback onKeep;
 
   @override
   State<RosterMatchView> createState() => _RosterMatchViewState();
@@ -117,6 +123,7 @@ class _RosterMatchViewState extends State<RosterMatchView> {
                         const SizedBox(height: 8),
                         Text(l10n.importUnclearNames(unclear), key: const ValueKey('import-unclear-names')),
                       ],
+                      if (_rows.any((r) => !r.isError)) _keepCard(l10n, enabled),
                       if (p.missing.isNotEmpty)
                         UExpander(
                           key: const ValueKey('import-missing'),
@@ -180,6 +187,38 @@ class _RosterMatchViewState extends State<RosterMatchView> {
       ],
     );
   }
+
+  /// Its own action, not part of confirming: a list imported before anyone joined has nobody to confirm.
+  Widget _keepCard(AppLocalizations l10n, bool enabled) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: UCard(
+      key: const ValueKey('keep-roster-card'),
+      padding: const EdgeInsets.all(12),
+      child: Semantics(
+        liveRegion: true,
+        child: widget.kept
+            ? Row(
+                children: [
+                  const Icon(AppIcons.circleCheck, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(l10n.savedRosterKept)),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.savedRosterKeepNote),
+                  const SizedBox(height: 8),
+                  UButton.secondary(
+                    key: const ValueKey('keep-roster'),
+                    onPressed: enabled ? widget.onKeep : null,
+                    label: Text(l10n.savedRosterKeep),
+                  ),
+                ],
+              ),
+      ),
+    ),
+  );
 
   Widget _row(AppLocalizations l10n, ImportRow r, bool enabled) {
     final scheme = Theme.of(context).colorScheme;

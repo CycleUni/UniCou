@@ -621,6 +621,7 @@ erDiagram
   schools ||--o{ teacher_applications : reviews
   users ||--o{ audit_events : acts
   courses ||--o{ roster_imports : stages
+  courses ||--o| course_rosters : keeps
 
   users {
     text id PK
@@ -765,6 +766,8 @@ erDiagram
 **platform_settings**（migration 0001）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝平台預設節次表（平台管理員設定，22.10）；各校自己的表在 `schools.periods_json`（migration 0001，docs/04-admin.md §4.3）。
 
 **roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
+
+**course_rosters**（22.89，migration 0020）：`course_id PK`（FK courses）、`rows JSONB`（`[{student_no, name, group}]`，≤ `ROSTER_MAX`）、`saved_at TIMESTAMPTZ`。
 
 **groups**（v1.1 T-ROS-08～10）：`id PK`、`course_id`、`name ≤ 30`、`sort INTEGER`、`created_at`、`deleted_at`。索引：`ux_groups_name (course_id, name) WHERE deleted_at IS NULL`。
 
@@ -1066,7 +1069,9 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
 | POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
-| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；CSV 或 JSON `{rows\|csv\|paste, match?}`（§22.87、§22.88） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB；CSV 或 JSON `{rows\|csv\|paste\|saved, match?}`（§22.87～§22.89） | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| GET | `/courses/{cid}/roster-list` | S | R | — | 保留的名單：只回人數、保留時間、可確認人數（§22.89） |
+| PUT、DELETE | `/courses/{cid}/roster-list` | S（封存課程不可 PUT） | 10/min；PUT body 上限 1MB | 天然冪等 | 保留、刪除名單（§22.89） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | POST | `/roster-imports/{iid}/confirm-numbers` | S | 10/min | 條件式 UPDATE（只成功一次） | 學號比對的確認（§22.88） |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
@@ -2850,7 +2855,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。只有本人可讀寫，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表。
   - `GET /me/timetable`；`POST /me/timetable/entries`、`PUT`／`DELETE /me/timetable/entries/{id}` 一次只動一筆，數量與重疊在取得每人一把的 advisory lock 之後由寫入的那一句判斷，同時新增也不會重疊。
-  - **還原**（migration 0020，`personal_timetable_history`）：修改或刪除時，舊的內容在同一句寫進歷史，保留 `TIMETABLE_HISTORY_RETENTION`＝30 天、每人最多 200 筆。`GET /me/timetable/history`、`POST /me/timetable/history/{id}/restore`：放回原本的 id；那堂課還在時，現在的內容換到歷史裡，所以還原也能再還原。時段被別的課占用就拒絕。
+  - **還原**（migration 0021，`personal_timetable_history`）：修改或刪除時，舊的內容在同一句寫進歷史，保留 `TIMETABLE_HISTORY_RETENTION`＝30 天、每人最多 200 筆。`GET /me/timetable/history`、`POST /me/timetable/history/{id}/restore`：放回原本的 id；那堂課還在時，現在的內容換到歷史裡，所以還原也能再還原。時段被別的課占用就拒絕。
   - `PUT /me/timetable {entries}`（整份取代）只留給舊版 App：內容沒變的課維持原本的 id，消失的進歷史。
 - **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
 - **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己，新帳號預設，§22.46）｜`friends`（自己與已接受的好友）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
@@ -5863,15 +5868,29 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 學號與顯示名稱都是學生自己填的，先加入的人不一定是本人，所以**一律由老師確認**；有第二個人主張同一學號或姓名時不提供確認。
 - **確認**：`POST /roster-imports/{iid}/confirm-numbers`，body `{user_ids}`，必須是該預覽中 `confirm` 或 `name_differs` 的成員。寫入時再檢查成員仍在課程中、學號與姓名未變、仍是 `claimed`、沒有別人填同一學號；不符的略過並計入 `changed`。一份預覽只能確認一次，兩種預覽的 commit 不能互用（409 `roster.errImportNotPending`）。稽核 `roster.student_no_match` 只記人數。不產生名單差異報告。
 - **組別**：只套用到已確認或這次確認的成員。
-- **不保存未加入者**：`roster_imports.rows_json` 只存已是成員的列。學生加入前匯入會全部顯示「尚未加入」，加入後需要再匯入一次。
+- **預覽不保存未加入者**：`roster_imports.rows_json` 只存已是成員的列。老師可以另外選擇保留名單（22.89），學生加入後再比對；沒有保留就再匯入一次。
 - **測試**：`api/test/routes/rosterMatch.test.ts`、`app/test/features/roster/roster_import_test.dart`。
 
-### 22.89 AI 工具可以編輯，以及修改紀錄與還原（2026-12-24；migration 0020、0021）
+### 22.89 保留名單，供之後加入的學生比對（migration 0020_course_rosters.sql）
+
+老師通常在學生加入前就拿到名單。比對預覽（22.88）可以按「保留名單」，之後不必再選檔案。
+
+- **只存** 學號、姓名、組別，每門課一份，重新保留就整份取代。不存 Email、班級、出缺席，也不存原始檔。
+- **不自動確認**：`POST /roster-imports` 帶 `{saved: true}` 會用保留的名單產生一般的比對預覽，確認仍走 `confirm-numbers` 與它的所有檢查。學生端完全不會得知某個學號在不在名單上。
+- **`GET /roster-list`** 只回 `{saved, rows, saved_at, to_confirm}`，沒有姓名或學號。`to_confirm` 用與預覽相同的比對函式（`compareRows`）計算。App 在名單頁顯示「N 位可以確認」。
+- **寫入檢查**：長度上限與預覽相同，學號不分大小寫不得重複、不得含 `@`，組別數 ≤ `GROUPS_MAX`，不得含 U+0000（JSONB 存不了）。
+- **有效期限在讀取時判斷**（`savedRosterLive`），不另存到期時間：課程未封存、未刪除；保留後學期尚未結束；未滿 `SAVED_ROSTER_RETENTION`（210 天）。所以手動封存、學期末自動封存、改短學期都立即生效。學期結束後才保留的名單（課程解除封存）適用 210 天。每日清理（`jobs/cleanup.ts`）刪除失效的名單；刪除課程的清理也會刪。
+- **帳號刪除、退出課程**：名單上的那一列不會跟著消失，因為它是課程的名單，與帳號沒有連結；老師可隨時刪除整份名單，否則到期刪除。
+- **對外說明**：公開的隱私權政策（`unicou.app/about/privacy`，不在本倉庫）上線前要補上：老師可保留含未加入學生的學號、姓名、組別，以及上述期限。
+- **稽核**：`roster.list_save`（只記人數）、`roster.list_delete`。課程複製、匯出與 MCP 不含這份名單。
+- **測試**：`api/test/routes/savedRoster.test.ts`、`app/test/features/roster/roster_import_test.dart`。
+
+### 22.90 AI 工具可以編輯，以及修改紀錄與還原（2026-12-24；migration 0021、0022）
 
 使用者自己看得到、改得到的，AI 工具（MCP）大多也能做；例外、工具清單與把關見 docs/11 §3、§4。這裡只記資料與路由。
 
-- **`ai_changes`**（0021）：AI 工具每做一次修改寫一列。欄位：`actor_id`、`course_id`（本人自己的東西為 null）、`target`、`target_id`、`parent_id`、`action`、`title`、`before_json`、`after_json`、`undo_json`（還原要送的請求）、`check_json`（還原前比對的讀法）、`undone_at`、`undone_by`、`created_at`。內容可能含學生姓名與成績，保留 `AI_CHANGE_RETENTION`＝30 天，由每日清理刪除；單筆超過 64 KB 不存內容。
-- **`ai_change_dismissals`**（0021）：誰在哪一門課、哪一類的提示關到什麼時候。
+- **`ai_changes`**（0022）：AI 工具每做一次修改寫一列。欄位：`actor_id`、`course_id`（本人自己的東西為 null）、`target`、`target_id`、`parent_id`、`action`、`title`、`before_json`、`after_json`、`undo_json`（還原要送的請求）、`check_json`（還原前比對的讀法）、`undone_at`、`undone_by`、`created_at`。內容可能含學生姓名與成績，保留 `AI_CHANGE_RETENTION`＝30 天，由每日清理刪除；單筆超過 64 KB 不存內容。
+- **`ai_change_dismissals`**（0022）：誰在哪一門課、哪一類的提示關到什麼時候。
 - 路由（只給登入的人；AI 工具的連線不能呼叫）：`GET /ai-changes?course_id=`（不帶是本人自己的；教職員看整門課，學生只看得到自己做的）、`POST /ai-changes/{id}/undo`、`PUT /ai-changes/dismissals`。
 - 匯出個人資料含 `ai_tool_changes`：自己的東西附內容，課程的只有種類與時間。
 - 一次處理多人的工具上限 10 人：每人一個請求，全部算在同一次 Worker 執行（docs/11 §6）。

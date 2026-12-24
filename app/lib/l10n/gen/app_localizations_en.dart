@@ -12636,7 +12636,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get matchBanner =>
-      'This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created. Students who have not joined are not saved: import the list again after they join.';
+      'This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created.';
 
   @override
   String matchTotalMatched(int n) {
@@ -12720,4 +12720,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_roster_validation_fileNeedsWeb => 'This file is not UTF-8 text. Open UniCou in a web browser to import it';
+
+  @override
+  String get savedRosterTitle => 'Saved class list';
+
+  @override
+  String savedRosterInfo(int n, String date) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0, saved $date';
+  }
+
+  @override
+  String savedRosterToConfirm(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students who joined are', one: '1 student who joined is');
+    return '$_temp0 on the saved list and can be confirmed';
+  }
+
+  @override
+  String get savedRosterNone => 'No new student IDs to confirm.';
+
+  @override
+  String get savedRosterCompare => 'Compare with the list';
+
+  @override
+  String get savedRosterDelete => 'Delete saved list';
+
+  @override
+  String get savedRosterDeleteConfirm =>
+      'This cannot be undone, but you can import the file again. Confirmed student IDs are not affected.';
+
+  @override
+  String get savedRosterKeepNote =>
+      'Keep this list to compare students who join later without choosing the file again; you still confirm them. Only student IDs, names and groups are saved, and they are deleted when the term ends, the course is archived, or after 210 days. It replaces a list you saved before.';
+
+  @override
+  String get savedRosterKeep => 'Keep list';
+
+  @override
+  String get savedRosterKept => 'List saved. After more students join, compare again from the import page.';
 }

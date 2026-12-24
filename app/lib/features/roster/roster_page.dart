@@ -128,6 +128,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final l10n = AppLocalizations.of(context);
     final view = View.of(context);
     final dir = Directionality.of(context);
+    ref.invalidate(savedRosterProvider(widget.courseId));
     final r = await _paged.refresh((m) => m.userId);
     if (!mounted) return;
     if (_stale) setState(() => _stale = false);
@@ -183,6 +184,8 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   Future<void> _import() async {
     final done = await _modally(() => context.push<bool>('/courses/${widget.courseId}/roster/import'));
+    if (!mounted) return;
+    ref.invalidate(savedRosterProvider(widget.courseId));
     if (done == true) await _paged.reload();
   }
 
@@ -461,6 +464,26 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     ),
   );
 
+  /// Above the student list while members who joined are on the kept class list and not confirmed yet (§22.89).
+  Widget _savedNotice(AppLocalizations l10n, int toConfirm) => Padding(
+    key: const ValueKey('saved-roster-notice'),
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(AppIcons.clipboardCheck, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text(l10n.savedRosterToConfirm(toConfirm))),
+          ],
+        ),
+        UButton.quiet(key: const ValueKey('saved-roster-open'), onPressed: _import, label: Text(l10n.savedRosterCompare)),
+      ],
+    ),
+  );
+
   /// T-AUTH-02: owner only (the backend refuses TAs anyway).
   Future<void> _manageTas() async {
     final away = _leaving();
@@ -562,9 +585,11 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   Widget? _notices(AppLocalizations l10n, {required bool students, required bool archived}) {
     if (archived) return null;
+    final toConfirm = ref.watch(savedRosterProvider(widget.courseId)).value?.toConfirm ?? 0;
     final notices = [
       if (_invites.expiringSoon > 0) _expiringNotice(l10n),
       if (students && (_conflicts > 0 || _conflictsOnly)) _conflictNotice(l10n),
+      if (students && toConfirm > 0) _savedNotice(l10n, toConfirm),
     ];
     return notices.isEmpty ? null : Column(mainAxisSize: MainAxisSize.min, children: notices);
   }

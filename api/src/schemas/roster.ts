@@ -48,22 +48,55 @@ const fileRow = z.strictObject({
 /**
  * Exactly one of `rows` (a file the web App converted, SDD §22.87), `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
  * (T-ROS-05: lines of "<student_no or email>\t<name>[\t<group>]" (Chinese header aliases work too)). Raw text/csv bodies are accepted too
- * (`?email_domain=` in the query string).
+ * (`?email_domain=` in the query string). `saved` stands for the kept list.
  */
 export const rosterImportBody = z
   .object({
     csv: z.string().min(1, 'roster.validation.csvEmpty').optional(),
     paste: z.string().min(1, 'roster.validation.pasteEmpty').optional(),
     rows: z.array(fileRow).min(1, 'roster.validation.csvEmpty').max(POLICY.ROSTER_MAX, 'roster.validation.csvTooManyRows').optional(),
+    /** Compare with the list staff kept instead of a file (SDD §22.89). */
+    saved: z.literal(true).optional(),
     /** What the converted file was. */
     source: z.enum(['table', 'chihlee', 'zuvio_attendance']).optional(),
     /** The App shows a comparison by student number when no row has an e-mail (SDD §22.88). */
     match: z.boolean().optional(),
     email_domain: emailDomain.optional(),
   })
-  .refine((b) => [b.csv, b.paste, b.rows].filter((x) => x !== undefined).length === 1, {
+  .refine((b) => [b.csv, b.paste, b.rows, b.saved].filter((x) => x !== undefined).length === 1, {
     error: 'roster.validation.csvEmpty',
     path: ['csv'],
+  });
+
+const plainText = (max: number, error: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, error)
+    // Postgres JSONB can hold neither U+0000 nor half of a surrogate pair.
+    .refine((s) => !s.includes('\0') && !/\p{Cs}/u.test(s), { error });
+
+const savedRow = z.strictObject({
+  student_no: plainText(20, 'roster.validation.studentNoInvalid').refine((s) => s !== '' && !s.includes('@'), {
+    error: 'roster.validation.studentNoInvalid',
+  }),
+  name: plainText(50, 'roster.validation.nameTooLong'),
+  group: plainText(30, 'roster.validation.groupNameTooLong').nullable(),
+});
+export type SavedRosterRow = z.infer<typeof savedRow>;
+
+/** The class list to keep (SDD §22.89): the rows of a comparison without its errors, under the same limits. */
+export const saveRosterBody = z
+  .strictObject({
+    rows: z.array(savedRow).min(1, 'roster.validation.csvEmpty').max(POLICY.ROSTER_MAX, 'roster.validation.csvTooManyRows'),
+  })
+  .refine((b) => new Set(b.rows.map((r) => r.student_no.toUpperCase())).size === b.rows.length, {
+    error: 'roster.validation.duplicateStudentNo',
+    path: ['rows'],
+  })
+  .refine((b) => new Set(b.rows.flatMap((r) => r.group ?? [])).size <= POLICY.GROUPS_MAX, {
+    error: 'group.validation.tooMany',
+    path: ['rows'],
   });
 
 /** Members whose typed-in number staff confirm from a comparison preview. */

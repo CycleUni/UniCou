@@ -12296,7 +12296,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importMatchHint => '只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。';
 
   @override
-  String get matchBanner => '這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。尚未加入的學生不會保存；他們加入後，請再匯入一次。';
+  String get matchBanner => '這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。';
 
   @override
   String matchTotalMatched(int n) {
@@ -12377,6 +12377,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_roster_validation_fileNeedsWeb => '這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入';
+
+  @override
+  String get savedRosterTitle => '已保留的名單';
+
+  @override
+  String savedRosterInfo(int n, String date) {
+    return '$n 位學生，$date 保留';
+  }
+
+  @override
+  String savedRosterToConfirm(int n) {
+    return '$n 位已加入的學生在保留的名單上，可以確認學號';
+  }
+
+  @override
+  String get savedRosterNone => '目前沒有新的學號需要確認。';
+
+  @override
+  String get savedRosterCompare => '與名單比對';
+
+  @override
+  String get savedRosterDelete => '刪除保留的名單';
+
+  @override
+  String get savedRosterDeleteConfirm => '刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。';
+
+  @override
+  String get savedRosterKeepNote => '保留這份名單後，學生加入時不用再選檔案就能比對，仍由您確認。只保存學號、姓名與組別；學期結束、課程封存或保留滿 210 天後刪除。先前保留的名單會被取代。';
+
+  @override
+  String get savedRosterKeep => '保留名單';
+
+  @override
+  String get savedRosterKept => '已保留這份名單。學生加入後，可以在匯入名單頁再次比對。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

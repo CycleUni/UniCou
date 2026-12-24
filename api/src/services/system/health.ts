@@ -34,8 +34,9 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0017_activity_image_retention.sql',
   '0018_question_set_sharing.sql',
   '0019_unused_indexes.sql',
-  '0020_timetable_history.sql',
-  '0021_ai_changes.sql',
+  '0020_course_rosters.sql',
+  '0021_timetable_history.sql',
+  '0022_ai_changes.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

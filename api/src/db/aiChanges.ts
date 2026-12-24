@@ -1,4 +1,4 @@
-/** Drizzle tables of migration 0021_ai_changes.sql (docs/11-mcp-server.md §8), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of migration 0022_ai_changes.sql (docs/11-mcp-server.md §8), kept out of schema.ts like the other independent modules. */
 import { sql } from 'drizzle-orm';
 import { index, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import type { ChangeCheck, ChangeRequest, McpTarget } from '../mcp/rules/types';

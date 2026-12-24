@@ -1,7 +1,7 @@
 /**
  * Roster import by student number (SDD §22.88): the file has no e-mail, so nobody is invited and no account is made.
  * Students join by code with an account of their own and type their number in; the file tells staff which of those
- * claims the school's list backs up. Who has not joined yet is shown from the preview and not kept beyond it.
+ * claims the school's list backs up. Who has not joined yet is only kept when staff save the list (savedRoster.ts).
  *
  * A number and a display name are both things a student can type, so nothing is confirmed without staff seeing it: the
  * commit names the members to confirm, and each must still be exactly what the preview showed.
@@ -58,10 +58,10 @@ export interface MatchRow {
 export const MATCH_MODE = 'match';
 
 const nameKey = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-const numberKey = (s: string) => s.trim().toUpperCase();
+export const numberKey = (s: string) => s.trim().toUpperCase();
 const joined = (r: MatchRow) => r.user_id !== undefined;
 
-const activeStudentsStmt = (db: Database, cid: string) =>
+export const activeStudentsStmt = (db: Database, cid: string) =>
   db
     .select({
       user_id: courseMembers.userId,
@@ -106,15 +106,20 @@ function matchRow(p: RawRow, holders: ReadonlyMap<string, Student[]>, unnumbered
   return { ...row, ...who, status: same ? 'confirm' : 'name_differs' };
 }
 
-export async function previewMatch(env: Env, cid: string, actorId: string, parsed: ParsedImport, field: string) {
-  const db = createDb(env.UNICOU_DB);
-  const [students, groupNames] = await runBatch(db, [activeStudentsStmt(db, cid), groupNamesStmt(db, cid)]);
+/** Compares rows of student numbers with the course's students; `seen` holds the numbers in the rows. */
+export function compareRows(rows: readonly RawRow[], students: readonly Student[]): { rows: MatchRow[]; seen: ReadonlySet<string> } {
   const holders = new Map<string, Student[]>();
   for (const s of students)
     if (s.student_no !== null) holders.set(numberKey(s.student_no), [...(holders.get(numberKey(s.student_no)) ?? []), s]);
   const seen = new Set<string>();
   const unnumbered = students.filter((s) => s.student_no === null);
-  const rows = parsed.rows.map((p) => matchRow(p, holders, unnumbered, seen));
+  return { rows: rows.map((p) => matchRow(p, holders, unnumbered, seen)), seen };
+}
+
+export async function previewMatch(env: Env, cid: string, actorId: string, parsed: ParsedImport, field: string) {
+  const db = createDb(env.UNICOU_DB);
+  const [students, groupNames] = await runBatch(db, [activeStudentsStmt(db, cid), groupNamesStmt(db, cid)]);
+  const { rows, seen } = compareRows(parsed.rows, students);
   const count = (status: MatchStatus) => rows.filter((r) => r.status === status).length;
   const summary = {
     mode: MATCH_MODE,
@@ -138,7 +143,7 @@ export async function previewMatch(env: Env, cid: string, actorId: string, parse
     id,
     courseId: cid,
     createdBy: actorId,
-    // Members only: people who have not joined are shown to staff now and stored nowhere.
+    // Members only: people who have not joined are not kept with the preview.
     rowsJson: JSON.stringify(rows.filter(joined)),
     summaryJson: JSON.stringify(summary),
     status: 'preview',

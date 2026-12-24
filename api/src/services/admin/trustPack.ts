@@ -369,6 +369,21 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       ),
     },
     {
+      category: t('老師保留的課程名單', 'Class lists kept by a teacher'),
+      items: t(
+        '名單上的學號、姓名與組別，包括尚未加入課程的學生',
+        'Student numbers, names, and groups on the list, including students who have not joined',
+      ),
+      retention: t(
+        `學期結束、課程封存或刪除，或保留滿 ${days(t, POLICY.SAVED_ROSTER_RETENTION)}時失效並由每日清理刪除；老師可隨時刪除。學生刪除帳號不會移除名單上的那一列。`,
+        `It stops being usable when the term ends, the course is archived or deleted, or ${days(t, POLICY.SAVED_ROSTER_RETENTION)} after it was saved, and the daily cleanup deletes it. Teachers can delete it at any time. A student deleting their account does not remove their line.`,
+      ),
+      source: t(
+        'services/roster/savedRoster.ts；POLICY.SAVED_ROSTER_RETENTION',
+        'services/roster/savedRoster.ts; POLICY.SAVED_ROSTER_RETENTION',
+      ),
+    },
+    {
       category: t('校務名單同步紀錄', 'School roster sync records'),
       items: t('無法排入課程的資料列的 email 與原因', 'Email addresses of rows that could not be placed, and why'),
       retention: t(`${days(t, POLICY.ROSTER_SYNC_RETENTION)}後刪除。`, `Deleted after ${days(t, POLICY.ROSTER_SYNC_RETENTION)}.`),

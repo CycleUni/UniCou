@@ -109,6 +109,7 @@ function rowStatements(cid: string) {
     byCourse('slide_decks'),
     // Roster.
     byCourse('roster_imports'),
+    byCourse('course_rosters'),
     byCourse('roster_freezes'),
     byCourse('roster_diffs'),
     byCourse('folders'),

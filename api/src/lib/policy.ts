@@ -688,6 +688,8 @@ export const POLICY = {
   REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
+  /** A class list staff kept (SDD §22.89) lasts at most this long; it goes earlier when the term ends or the course is archived. */
+  SAVED_ROSTER_RETENTION: 210 * DAY,
   /**
    * Student numbers (course_members.student_no, SDD §22.69; jobs/cleanup.ts) are cleared this long after a student was removed
    * or left, and this long after a course was archived. A deleted course's go at the next cleanup (deletion has no undo).
