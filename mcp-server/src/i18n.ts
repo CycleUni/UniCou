@@ -109,8 +109,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'teacher:content': {
     label: { 'zh-TW': '編輯題目、考卷、作業與課程', en: 'Edit questions, exams, assignments and courses' },
     detail: {
-      'zh-TW': '建立考卷，修改、刪除與排程題目、作業、資料夾和課程設定。每次修改都會標示在 App 裡，30 天內可以還原。',
-      en: 'Create exams, and change, delete and schedule questions, assignments, folders and course settings. Every change is marked in the app and can be taken back for 30 days.',
+      'zh-TW': '建立考卷，修改、刪除與排程題目、作業、資料夾和課程設定。每次修改都會標示在 App 裡，大多可在 30 天內還原。',
+      en: 'Create exams, and change, delete and schedule questions, assignments, folders and course settings. Every change is marked in the app, and most can be taken back for 30 days.',
     },
   },
   'teacher:live': {
@@ -133,8 +133,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'teacher:roster': {
     label: { 'zh-TW': '修改名單、分組與助教', en: 'Change the roster, groups and assistants' },
     detail: {
-      'zh-TW': '新增或移除學生、助教與共同教師，修改分組與加入碼。對方可能會收到通知。',
-      en: 'Add or remove students, assistants and co-teachers, and change groups and the join code. They may be notified.',
+      'zh-TW': '新增或移除學生、助教與共同教師，修改分組與加課碼，立即生效。每次修改都會標示在 App 裡，大多可在 30 天內還原。',
+      en: 'Add or remove students, assistants and co-teachers, and change groups and the join code. It takes effect at once. Every change is marked in the app, and most can be taken back for 30 days.',
     },
     students: true,
   },
