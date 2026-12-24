@@ -11585,7 +11585,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpZuvioHint.
   ///
   /// In zh, this message translates to:
-  /// **'從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。'**
+  /// **'從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。'**
   String get qimpZuvioHint;
 
   /// No description provided for @qimpFilesPicked.
@@ -11611,6 +11611,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。'**
   String get qimpMixedFiles;
+
+  /// No description provided for @qimpFilesTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'這些檔案合計超過 20 MB，請分批匯入。'**
+  String get qimpFilesTooLarge;
 
   /// No description provided for @qimpTooManyFiles.
   ///

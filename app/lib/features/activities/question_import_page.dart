@@ -25,6 +25,9 @@ enum _Step { pick, preview, done }
 /// Most questions per file (POLICY.QUESTION_IMPORT_MAX_ROWS).
 const questionImportMaxRows = 200;
 
+/// Largest upload of several files together (POLICY.QTI_IMPORT_BODY_MAX).
+const questionBundleMaxBytes = 20 * 1024 * 1024;
+
 /// T-QST-14 wizard (`/courses/{cid}/activities/import`): download a template, choose an .xlsx / .csv or a QTI
 /// package → server preview, every row checked with its reasons → import as draft or ready (a spreadsheet: all rows
 /// or none; QTI: what cannot be imported is skipped, as the preview says).
@@ -108,6 +111,10 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       });
       if (hasNonSheet) {
         setState(() => _pickProblem = l10n.qimpMixedFiles);
+        return;
+      }
+      if (files.fold(0, (n, f) => n + f.bytes.length) > questionBundleMaxBytes) {
+        setState(() => _pickProblem = l10n.qimpFilesTooLarge);
         return;
       }
       file = PickedSheet.bundle(files);

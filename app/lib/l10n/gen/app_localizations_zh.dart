@@ -6293,7 +6293,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpFieldFile => '檔案';
 
   @override
-  String get qimpZuvioHint => '從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。';
+  String get qimpZuvioHint => '從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。';
 
   @override
   String qimpFilesPicked(int n) {
@@ -6310,6 +6310,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qimpMixedFiles => '一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。';
+
+  @override
+  String get qimpFilesTooLarge => '這些檔案合計超過 20 MB，請分批匯入。';
 
   @override
   String qimpTooManyFiles(int max) {

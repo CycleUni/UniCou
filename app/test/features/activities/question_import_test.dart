@@ -408,10 +408,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mixed .xlsx and .zip stays on pick step, sends nothing, and clears on valid pick', (tester) async {
+  testWidgets('mixed types, too many bytes or too many files stay on the pick step, sends nothing, and clears on valid pick', (
+    tester,
+  ) async {
     var pick = 0;
     final batches = [
       [PickedSheet('a.xlsx', Uint8List(4)), PickedSheet('b.zip', Uint8List(4))],
+      [for (var i = 0; i < 21; i++) PickedSheet('$i.xlsx', Uint8List(1024 * 1024))],
+      [for (var i = 0; i < 201; i++) PickedSheet('$i.xlsx', Uint8List(4))],
       [
         PickedSheet('a.xlsx', Uint8List.fromList([0x50, 0x4b, 3, 4])),
       ],
@@ -437,6 +441,13 @@ void main() {
 
     expect(find.byKey(const ValueKey('qimp-pick-problem')), findsOneWidget);
     expect(api.calls('POST', '/courses/c1/question-imports/preview'), isEmpty);
+
+    for (final problem in ['這些檔案合計超過 20 MB，請分批匯入。', '一次最多選 200 個檔案，請分批匯入。']) {
+      await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+      await tester.pumpAndSettle();
+      expect(find.text(problem), findsOneWidget);
+      expect(api.calls('POST', '/courses/c1/question-imports/preview'), isEmpty);
+    }
 
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();

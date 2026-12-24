@@ -6448,7 +6448,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpZuvioHint =>
-      'Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
+      'Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
 
   @override
   String qimpFilesPicked(int n) {
@@ -6466,6 +6466,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpMixedFiles => 'When selecting several files, use only .xlsx or .csv. Import a QTI question bank on its own.';
+
+  @override
+  String get qimpFilesTooLarge => 'These files are over 20 MB together. Import them in smaller groups.';
 
   @override
   String qimpTooManyFiles(int max) {
