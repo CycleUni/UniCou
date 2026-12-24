@@ -9,14 +9,14 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
-import 'csv_picker.dart';
+import 'roster_file_picker.dart';
 import 'roster_repository.dart';
 
 enum _Step { pick, preview, done }
 
 enum _Source { file, paste }
 
-/// T-ROS-02 wizard: choose a CSV (or paste rows, T-ROS-05) → server preview with per-row errors and the
+/// T-ROS-02 wizard: choose a file (or paste rows, T-ROS-05) → server preview with per-row errors and the
 /// groups named in the file (T-ROS-10) → confirm → counts. An e-mail domain (T-ROS-06) turns bare student
 /// numbers into addresses.
 /// Pops `true` when something was imported so the roster reloads.
@@ -32,7 +32,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   _Step _step = _Step.pick;
   bool _busy = false;
   Object? _error;
-  String? _fileName;
+
+  /// Kept after the preview, so a mistyped domain does not mean picking the file again.
+  PickedRoster? _file;
   ImportPreview? _preview;
   ImportResult? _result;
   _Source _source = _Source.file;
@@ -63,16 +65,22 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   }
 
   Future<void> _pick() => _guard(() async {
-    final file = await ref.read(csvPickerProvider)();
+    final file = await ref.read(rosterFilePickerProvider)();
     if (file == null) return;
-    _fileName = file.name;
-    final preview = await _repo.preview(widget.courseId, file.text, emailDomain: _domain.text);
-    if (!mounted) return;
-    _show(preview);
+    _file = file;
+    await _previewFile(file);
   });
 
+  Future<void> _previewAgain() => _guard(() => _previewFile(_file!));
+
+  Future<void> _previewFile(PickedRoster file) async {
+    final preview = await _repo.preview(widget.courseId, file.bytes, emailDomain: _domain.text);
+    if (!mounted) return;
+    _show(preview);
+  }
+
   Future<void> _previewPaste() => _guard(() async {
-    _fileName = null;
+    _file = null;
     final preview = await _repo.previewPaste(widget.courseId, _paste.text, emailDomain: _domain.text);
     if (!mounted) return;
     _show(preview);
@@ -206,8 +214,24 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     Align(
       child: _busy
           ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
-          : UButton(key: const ValueKey('pick-csv'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
+          : Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_file != null)
+                  UButton.secondary(
+                    key: const ValueKey('preview-again'),
+                    onPressed: _previewAgain,
+                    label: Text(l10n.importPreviewAgain(_file!.name)),
+                  ),
+                UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
+              ],
+            ),
     ),
+    const SizedBox(height: 16),
+    // Below the button, so that it stays on a small screen.
+    Text(l10n.importReportHint, key: const ValueKey('import-report-hint'), style: Theme.of(context).textTheme.bodyMedium),
   ];
 
   Widget _previewStep(AppLocalizations l10n, ImportPreview p) {
@@ -244,7 +268,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_fileName != null) Text(_fileName!, style: Theme.of(context).textTheme.titleMedium),
+              if (_file != null) Text(_file!.name, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               Wrap(
                 key: const ValueKey('import-summary'),
@@ -265,6 +289,12 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                 Text(l10n.importConflictsNote, key: const ValueKey('import-conflicts-note')),
               ],
               if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
+              if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
+              if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
+              if (p.rows.any((r) => r.nameUnclear)) ...[
+                const SizedBox(height: 8),
+                Text(l10n.importUnclearNames(p.rows.where((r) => r.nameUnclear).length), key: const ValueKey('import-unclear-names')),
+              ],
               if (p.frozen) ...[const SizedBox(height: 8), Text(l10n.importFrozen, key: const ValueKey('import-frozen'))],
               if (p.rows.any((r) => r.auditing)) ...[
                 const SizedBox(height: 8),
@@ -316,7 +346,11 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                   subtitle: Text(
                     r.isError
                         ? ErrorCodeMapper.field(l10n, r.error ?? '')
-                        : [_statusLabel(l10n, r.status), if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!)].join('\n'),
+                        : [
+                            _statusLabel(l10n, r.status),
+                            if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
+                            if (r.nameUnclear) l10n.importNameUnclear,
+                          ].join('\n'),
                     style: r.isError ? TextStyle(color: scheme.error) : null,
                   ),
                   trailing: r.studentNo == null && r.group == null

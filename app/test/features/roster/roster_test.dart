@@ -1,8 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/features/roster/csv_picker.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -129,10 +126,6 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.text('重試'), findsOneWidget);
-  });
-
-  test('decodeCsv strips the UTF-8 BOM', () {
-    expect(decodeCsv(Uint8List.fromList([0xEF, 0xBB, 0xBF, 0x61])), 'a');
   });
 
   for (final size in [const Size(1280, 900), const Size(390, 844)]) {

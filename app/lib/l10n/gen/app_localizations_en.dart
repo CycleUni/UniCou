@@ -1099,10 +1099,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose a UTF-8 CSV file whose first row names the columns: name (or 姓名), email, student_no (or 學號). Email is required.';
+      'Choose an Excel (.xlsx) or CSV file. The row of column names needs name (or 姓名), and email or student_no (or 學號). With student IDs only, fill in the email domain above first.';
 
   @override
-  String get importPick => 'Choose CSV file';
+  String get importPick => 'Choose roster file';
 
   @override
   String get importParsing => 'Reading…';
@@ -3064,7 +3064,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rosterGroups => 'Groups';
 
   @override
-  String get importModeFile => 'CSV file';
+  String get importModeFile => 'File';
 
   @override
   String get importModePaste => 'Paste';
@@ -9357,7 +9357,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported as CSV or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
@@ -11880,4 +11880,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => 'No missed questions';
+
+  @override
+  String get importReportHint =>
+      'Chihlee teachers: when exporting a roll-call sheet from the course system, choose the format Excel 活頁簿－只限資料 (workbook, data only), and fill in the students\' email domain above. Zuvio\'s attendance file works too. Only student IDs, names and emails are read.';
+
+  @override
+  String get importFromChihlee =>
+      'Student IDs and names were read from the school report; classes and absences are not imported. Emails were made from the student ID and the domain you entered, so check that students sign in with this address.';
+
+  @override
+  String get importFromZuvio => 'Students were read from Zuvio\'s attendance file; attendance records are not imported.';
+
+  @override
+  String importUnclearNames(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n names have', one: '1 name has');
+    return '$_temp0 a character that could not be read, shown as 〓. Import an Excel (.xlsx) file instead.';
+  }
+
+  @override
+  String get importNameUnclear => 'The name has a character that could not be read';
+
+  @override
+  String importPreviewAgain(String name) {
+    return 'Preview $name again';
+  }
+
+  @override
+  String get v_roster_validation_fileUnreadable => 'This file could not be read. Download it again and retry';
+
+  @override
+  String get v_roster_validation_fileOldXls => 'Old Excel files (.xls) cannot be read. Export it as an Excel workbook (.xlsx) instead';
+
+  @override
+  String get v_roster_validation_fileUnsupported => 'This kind of file is not supported. Use Excel (.xlsx) or CSV';
+
+  @override
+  String get v_roster_validation_fileNoStudents => 'A seating chart has no student data. Export a roll-call sheet instead';
 }

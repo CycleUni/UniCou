@@ -1,6 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/features/roster/csv_picker.dart';
+import 'package:unicou_app/features/roster/roster_file_picker.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -30,7 +33,7 @@ void main() {
         return json({'results': <Object>[], 'next_cursor': null});
       },
       'POST /courses/c1/roster-imports': (o) async {
-        uploaded = o.data as String;
+        uploaded = utf8.decode(o.data as List<int>);
         contentType = o.contentType;
         return json(preview(), 201);
       },
@@ -41,17 +44,17 @@ void main() {
       api,
       location: '/courses/c1/roster',
       size: const Size(1280, 900),
-      extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('roster.csv', csv))],
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('roster.csv', utf8.encode(csv)))],
     );
     await tester.tap(find.byKey(const ValueKey('roster-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('import-roster')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pick-csv')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    expect(find.byKey(const ValueKey('pick-roster')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     expect(uploaded, csv);
-    expect(contentType, startsWith('text/csv'));
+    expect(contentType, 'application/octet-stream');
     expect(find.text('錯誤 1'), findsOneWidget);
     expect(find.text('Email 格式不正確'), findsOneWidget);
     expect(find.text('確認匯入 2 位'), findsOneWidget);
@@ -93,13 +96,13 @@ void main() {
       api,
       location: '/courses/c1/roster',
       size: const Size(1280, 900),
-      extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('roster.csv', csv))],
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('roster.csv', utf8.encode(csv)))],
     );
     await tester.tap(find.byKey(const ValueKey('roster-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('import-roster')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     expect(find.text('學號衝突 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('import-conflicts-note')), findsOneWidget);
@@ -124,12 +127,12 @@ void main() {
       tester,
       api,
       location: '/courses/c1/roster/import',
-      extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('empty.csv', 'name,email\n'))],
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('empty.csv', utf8.encode('name,email\n')))],
     );
-    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     expect(find.text('檔案沒有資料列'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pick-csv')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pick-roster')), findsOneWidget);
   });
 
   testWidgets('an expired preview cannot be committed and offers choosing again', (tester) async {
@@ -143,23 +146,91 @@ void main() {
       api,
       location: '/courses/c1/roster/import',
       size: const Size(1280, 900),
-      extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('roster.csv', csv))],
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('roster.csv', utf8.encode(csv)))],
     );
-    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
     await tester.tap(find.text('重新選擇檔案'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pick-csv')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pick-roster')), findsOneWidget);
   });
 
   testWidgets('cancelling the picker changes nothing', (tester) async {
     final api = await signedInApi(courseRoutes());
-    await bootApp(tester, api, location: '/courses/c1/roster/import', extra: [csvPickerProvider.overrideWithValue(() async => null)]);
-    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => null)],
+    );
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/courses/c1/roster-imports'), isEmpty);
+  });
+
+  testWidgets('a school report: missing domain, fixing it without picking the file again, and the notes (SDD §22.82)', (tester) async {
+    final sent = <RequestOptions>[];
+    var picks = 0;
+    final file = Uint8List.fromList([0x50, 0x4b, 0x03, 0x04, 0xff]);
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async {
+        sent.add(o);
+        if (o.queryParameters['email_domain'] == null) {
+          return FakeResponse.error(
+            400,
+            'common.errValidation',
+            extra: {
+              'fields': {'email_domain': 'roster.validation.emailDomainRequired'},
+            },
+          );
+        }
+        return json({
+          'import_id': 'imp1',
+          'expires_at': 1,
+          'source': 'chihlee',
+          'summary': {'total': 1, 'new_accounts': 1, 'existing_accounts': 0, 'already_members': 0, 'errors': 0},
+          'rows': [
+            {
+              'line': 2,
+              'email': '10900001@school.edu.tw',
+              'name': '王〓',
+              'student_no': '10900001',
+              'status': 'new_account',
+              'name_unclear': true,
+            },
+          ],
+        }, 201);
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      size: const Size(1280, 900),
+      extra: [
+        rosterFilePickerProvider.overrideWithValue(() async {
+          picks++;
+          return PickedRoster('點名表.xlsx', file);
+        }),
+      ],
+    );
+    expect(find.byKey(const ValueKey('import-report-hint')), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-again')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+    expect(find.text('只有學號時請填寫 Email 網域'), findsWidgets);
+
+    await tester.enterText(find.byKey(const ValueKey('email-domain')), 'school.edu.tw');
+    await tester.tap(find.byKey(const ValueKey('preview-again')));
+    await tester.pumpAndSettle();
+    expect(picks, 1);
+    expect(sent.last.data, file);
+    expect(find.textContaining('已從學校報表讀取學號與姓名'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-unclear-names')), findsOneWidget);
+    expect(find.textContaining('姓名含有無法辨識的字'), findsWidgets);
   });
 }

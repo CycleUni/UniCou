@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -194,6 +196,7 @@ class ImportRow {
     this.error,
     this.auditing = false,
     this.claimedBy,
+    this.nameUnclear = false,
   });
 
   factory ImportRow.fromJson(Map<String, dynamic> j) => ImportRow(
@@ -206,6 +209,7 @@ class ImportRow {
     error: j['error'] as String?,
     auditing: j['auditing'] as bool? ?? false,
     claimedBy: j['claim_conflict'] is Map ? (j['claim_conflict'] as Map)['display_name'] as String? : null,
+    nameUnclear: j['name_unclear'] as bool? ?? false,
   );
 
   final int line;
@@ -226,6 +230,9 @@ class ImportRow {
   /// The member who typed this row's number in themselves (SDD §22.69): the row imports and both are marked as a conflict.
   final String? claimedBy;
 
+  /// The name has a character that could not be read (shown as 〓).
+  final bool nameUnclear;
+
   bool get isError => status == 'error';
 }
 
@@ -237,6 +244,7 @@ class ImportPreview {
     this.groups = const [],
     this.missing = const [],
     this.frozen = false,
+    this.source = 'table',
   });
 
   factory ImportPreview.fromJson(Map<String, dynamic> j) => ImportPreview(
@@ -246,9 +254,13 @@ class ImportPreview {
     groups: [for (final g in j['groups'] as List<dynamic>? ?? const []) ImportGroup.fromJson(Map<String, dynamic>.from(g as Map))],
     missing: [for (final m in j['missing'] as List<dynamic>? ?? const []) RosterPerson.fromJson(Map<String, dynamic>.from(m as Map))],
     frozen: j['frozen'] as bool? ?? false,
+    source: j['source'] as String? ?? 'table',
   );
 
   final String importId;
+
+  /// What the file was recognized as: `table`, or a report (`chihlee`, `zuvio_attendance`).
+  final String source;
   final List<ImportRow> rows;
 
   /// total, new_accounts, existing_accounts, already_members, errors, claim_conflicts.
@@ -452,14 +464,14 @@ class RosterRepository {
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
-  /// Uploads the CSV as `text/csv` (the server also accepts `{csv}` JSON) and returns the preview.
+  /// Uploads a roster file unchanged (the server recognizes its format) and returns the preview.
   /// [emailDomain] (T-ROS-06) turns bare student numbers into `<no>@<domain>`.
-  Future<ImportPreview> preview(String cid, String csv, {String? emailDomain}) => apiCall(() async {
+  Future<ImportPreview> preview(String cid, Uint8List file, {String? emailDomain}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/roster-imports',
-      data: csv,
+      data: file,
       queryParameters: {'email_domain': ?_domain(emailDomain)},
-      options: Options(contentType: 'text/csv; charset=utf-8'),
+      options: Options(contentType: 'application/octet-stream'),
     );
     return ImportPreview.fromJson(res.data!);
   });

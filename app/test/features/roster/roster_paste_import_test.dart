@@ -1,6 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/features/roster/csv_picker.dart';
+import 'package:unicou_app/features/roster/roster_file_picker.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -37,7 +39,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/roster/import', size: const Size(1280, 900));
     await tester.tap(find.text('貼上名單'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pick-csv')), findsNothing);
+    expect(find.byKey(const ValueKey('pick-roster')), findsNothing);
     final preview = find.descendant(of: find.byKey(const ValueKey('preview-paste')), matching: find.byType(UButton));
     expect(tester.widget<UButton>(preview).onPressed, isNull);
 
@@ -97,13 +99,13 @@ void main() {
       api,
       location: '/courses/c1/roster/import',
       size: const Size(1280, 900),
-      extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('r.csv', '學號,姓名,組別\nB1,王小明,第 01 組\n'))],
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('r.csv', utf8.encode('學號,姓名,組別\nB1,王小明,第 01 組\n')))],
     );
     await tester.enterText(find.byKey(const ValueKey('email-domain')), '@school.edu.tw');
-    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
     await tester.pumpAndSettle();
     expect(req!.queryParameters['email_domain'], '@school.edu.tw');
-    expect(req!.contentType, startsWith('text/csv'));
+    expect(req!.contentType, 'application/octet-stream');
     expect(find.byKey(const ValueKey('import-groups')), findsOneWidget);
   });
 }

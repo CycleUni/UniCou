@@ -1085,10 +1085,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberNotActivated => '邀請中';
 
   @override
-  String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。';
+  String get importIntro => '請選擇 Excel（.xlsx）或 CSV 檔案。欄位名稱列需有 姓名（或 name），以及 Email 或 學號（或 student_no）；只有學號時，請先填寫上方的 Email 網域。';
 
   @override
-  String get importPick => '選擇 CSV 檔';
+  String get importPick => '選擇名單檔案';
 
   @override
   String get importParsing => '解析中…';
@@ -3004,7 +3004,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rosterGroups => '分組';
 
   @override
-  String get importModeFile => 'CSV 檔案';
+  String get importModeFile => '檔案';
 
   @override
   String get importModePaste => '貼上名單';
@@ -9103,7 +9103,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以用 CSV 匯入或直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -11561,6 +11561,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => '沒有答錯的題目';
+
+  @override
+  String get importReportHint => '致理的老師：在教師課程資訊系統匯出點名表時，格式請選「Excel 活頁簿－只限資料」，並在上方填寫學生信箱的網域。Zuvio 的出缺席檔也可以匯入。只會讀取學號、姓名與 Email。';
+
+  @override
+  String get importFromChihlee => '已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。Email 是由學號加上您填寫的網域產生，請確認學生會用這個 Email 登入。';
+
+  @override
+  String get importFromZuvio => '已從 Zuvio 出缺席檔讀取學生名單，出缺席紀錄不會匯入。';
+
+  @override
+  String importUnclearNames(int n) {
+    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請改用 Excel（.xlsx）檔案重新匯入。';
+  }
+
+  @override
+  String get importNameUnclear => '姓名含有無法辨識的字';
+
+  @override
+  String importPreviewAgain(String name) {
+    return '重新預覽「$name」';
+  }
+
+  @override
+  String get v_roster_validation_fileUnreadable => '無法讀取這個檔案，請重新下載後再試';
+
+  @override
+  String get v_roster_validation_fileOldXls => '無法讀取舊版 Excel（.xls）檔案，請改匯出「Excel 活頁簿－只限資料」（.xlsx）';
+
+  @override
+  String get v_roster_validation_fileUnsupported => '不支援這種檔案，請使用 Excel（.xlsx）或 CSV';
+
+  @override
+  String get v_roster_validation_fileNoStudents => '座位表沒有學生資料，請改匯出點名表';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
