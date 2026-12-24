@@ -4,7 +4,7 @@
  * nothing: the part that asked holds the PKCE verifier and compares the state itself, as before.
  *
  * The App (app/lib/shared/account_center/) and the console (admin/src/lib/accountCenter.ts) repeat the path and their prefix;
- * test/lib/signInCallback.test.ts compares them.
+ * test/lib/signInCallback.test.ts and admin/test/accountCenter.test.ts hold them to it.
  */
 export const SIGN_IN_CALLBACK = '/auth/callback';
 

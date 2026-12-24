@@ -1,7 +1,6 @@
 /** /auth/callback: one address for every sign-in at CycleUni, passed on by who asked. */
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import consoleSource from '../../../admin/src/lib/accountCenter.ts?raw';
 import appSource from '../../../app/lib/shared/account_center/account_center_web.dart?raw';
 import serviceWorker from '../../../app/web/sw.js?raw';
 import mcpSource from '../../../mcp-server/src/authorize.ts?raw';
@@ -67,11 +66,11 @@ describe('the shared sign-in callback', () => {
 });
 
 describe('everyone who starts a sign-in', () => {
+  // The console's half is admin/test/accountCenter.test.ts: importing its source here needs admin's own packages installed.
   it('names this address and puts its own name in front of the state', () => {
+    expect(SIGN_IN_CALLBACK).toBe('/auth/callback');
     expect(appSource).toContain(`'\${web.window.location.origin}${SIGN_IN_CALLBACK}'`);
     expect(appSource).toContain("_statePrefix = 'app.'");
-    expect(consoleSource).toContain(`\`\${location.origin}${SIGN_IN_CALLBACK}\``);
-    expect(consoleSource).toContain("STATE_PREFIX = 'admin.'");
     expect(mcpSource).toContain("STATE_PREFIX = 'mcp.'");
   });
 
