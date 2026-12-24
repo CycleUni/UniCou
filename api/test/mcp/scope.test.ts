@@ -43,7 +43,8 @@ const DOC: Record<McpScope, string> = {
     'GET /admin/overview, GET /admin/stats/active-users, GET /admin/stats/timeseries, GET /admin/stats/engagement, GET /admin/stats/retention, GET /admin/stats/alerts, GET /admin/schools, GET /admin/courses, GET /admin/courses/{id}',
   'admin:people': 'GET /admin/users, GET /admin/teacher-applications',
   'admin:audit': 'GET /admin/audit',
-  'admin:manage': '',
+  'admin:manage':
+    'GET /admin/users/{id}, GET /admin/teacher-applications/{id}, GET /admin/reports, GET /admin/reports/{id}, GET /admin/courses/{id}, GET /admin/schools, GET /admin/site-notice, GET /admin/schools/{id}/periods, GET /admin/settings/periods, POST /admin/teacher-applications/{id}/approve, POST /admin/teacher-applications/{id}/reject, POST /admin/reports/{id}/resolve, DELETE /admin/reports/{id}/share, PATCH /admin/users/{id}, PATCH /admin/courses/{id}, POST /admin/courses/{id}/teacher, POST /admin/schools, PATCH /admin/schools/{id}, DELETE /admin/schools/{id}, PUT /admin/schools/{id}/periods, DELETE /admin/schools/{id}/periods, PUT /admin/settings/periods, DELETE /admin/settings/periods, PUT /admin/site-notice, DELETE /admin/site-notice',
 };
 /** Its calls. The order says nothing. */
 const documented = (scope: McpScope) => (DOC[scope] === '' ? [] : DOC[scope].split(', '));
@@ -140,27 +141,24 @@ describe('the allowlist', () => {
      POST /auth/uniauth/exchange
      POST /uploads
      POST /uploads/{id}/download-url
-     PATCH /admin/users/{id}
-     PATCH /admin/courses/{id}
-     POST /admin/schools
-     PATCH /admin/schools/{id}
-     POST /admin/teacher-applications/{id}/approve
      GET /admin/schools/{id}/sso
      PUT /admin/schools/{id}/sso
      GET /admin/schools/{id}/roster-source
      PUT /admin/schools/{id}/roster-source
      GET /admin/trust-pack
+     PUT /admin/schools/{id}/teacher-rules
+     PUT /admin/schools/{id}/uniauth
+     POST /admin/schools/registry-sync
+     POST /admin/schools/{id}/roster-sync
+     POST /admin/schools/{id}/roster-source/run
+     DELETE /admin/schools/{id}/sso
+     POST /admin/sso/discover
      GET /admin/stats/alerts/export
-     GET /admin/reports
-     GET /admin/reports/{id}
-     POST /admin/reports/{id}/resolve
-     DELETE /admin/reports/{id}/share
      POST /me/question-sets/{id}/share
      PUT /me/question-sets/{id}
      GET /me/friends/pass
      POST /shared-question-sets/open
-     POST /shared-question-sets/save
-     PUT /admin/site-notice`
+     POST /shared-question-sets/save`
       .split('\n')
       .map((l) => l.trim().split(' ') as [string, string]),
   )('never, with every scope there is: %s %s', (method, path) => {

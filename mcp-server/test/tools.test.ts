@@ -53,6 +53,7 @@ const ANSWER: Answer = ({ path }) => ({
     entries: [{ id: ID }],
     periods: { periods: [{ label: '1' }] },
     replies: [{ id: ID }],
+    notice: { level: 'info' },
     results: [{ id: ID }],
     ...(/^\/(me\/(question-sets|review|study-plan|friends|blocks)|schools)/.test(path) ? OWN : {}),
   },
@@ -94,6 +95,13 @@ const ARGS: Row = {
   school_id: ID,
   periods: [{ label: '1', start_time: '08:00', end_time: '09:00' }],
   results: [{ item_id: ID, correct: true }],
+  application_id: ID,
+  report_id: ID,
+  name: 'S',
+  suspended: true,
+  archived: true,
+  email: 't@example.edu',
+  message_zh: '公告',
 };
 
 /** The `| tool | scope | API |` rows of docs/11 §4. A tool for two roles names a scope of each. */

@@ -674,7 +674,9 @@ describe('administrators', () => {
     const [ownCourse, foreignCourse] = [await createCourse(mine), await createCourse(theirs)];
     const platform = await createUser({ role: 'admin' });
     const school = await createUser({ role: 'admin', adminScope: 'school', schoolId: own });
-    for (const [method, path] of MCP_SCOPES.admin.flatMap((s) => mcpCallsOf(s)).filter(([m]) => m === 'GET')) {
+    // The reads of admin:manage differ by rank and name other things than courses: manage.test.ts.
+    const scopes = MCP_SCOPES.admin.filter((s) => s !== 'admin:manage');
+    for (const [method, path] of scopes.flatMap((s) => mcpCallsOf(s)).filter(([m]) => m === 'GET')) {
       const p = path.replace('{id}', ownCourse);
       expect.soft([p, await status(platform, 'admin', { method, path: p })]).toEqual([p, 200]);
       expect.soft([p, await status(school, 'admin', { method, path: p })]).toEqual([p, p === '/admin/audit' ? 403 : 200]);

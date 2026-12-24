@@ -50,6 +50,8 @@ const CONNECTION: Record<McpErrorCode, string> = {
 
 /** Refusals worth explaining; the API's codes are the same ones the App translates. */
 const REASONS: Record<string, string> = {
+  'auth.errRecentSignInRequired':
+    'UniCou asks for a recent sign-in for this. The user can reconnect UniCou in the AI app and try again within 15 minutes, or do it in UniCou.',
   'grades.errHidden': 'The teacher has not made grades visible to students in this course.',
   'courses.errHistoryDisabled': 'The teacher has not made past records visible to students in this course.',
   'review.errTooManyExams': 'The study plan already holds the maximum number of exams. The user can remove old ones in UniCou.',

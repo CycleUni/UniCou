@@ -70,7 +70,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 1. **白名單**：`(scope, method, path)` 的組合不在 §4 就拒絕。做法同考試專用 session（`services/seb/examScope.ts`）：access JWT 多一個 `mcp` claim，在 `authenticate()` 判斷。
 2. **逐課角色**：`requireCourseRole` 看到 `mcp` claim 時，只算**這門課的身分**那一組 scope：`owner`／`ta` 用 `teacher:*`，`student` 用 `student:*`，而且那一組要自己就允許這個 method 與 path。沒有這條，身兼助教與學生的人就能用教師權限，透過「課程成員都可讀」的路由看到自己修的課裡進行中的題目。
 3. **內容限制**：規則寫在每個呼叫的 `body`（`api/src/mcp/rules/`）。`teacher:draft` 建立的作業、題目強制 `status: "draft"`，也不能建立考卷。
-4. 這個 access JWT 只在 API 行程內使用、60 秒到期，不離開 Worker。`auth_time` 照實填，所以需要「最近登入」的路由本來就過不了。
+4. 這個 access JWT 只在 API 行程內使用、60 秒到期，不離開 Worker。`auth_time` 照實填，所以需要「最近登入」的路由只在登入後 15 分鐘內通得過，之後回 `auth.errRecentSignInRequired`（連線不中斷，重新連接即可）。
 5. 開關 `MCP_ENABLED`：`"0"` 時全部連線立即失效。
 
 ### 永遠不提供
@@ -247,8 +247,31 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 ### 4.5 管理員的修改
 
+AI 工具不能指派、移除或修改管理員，也不能動管理員或自己的帳號。多數寫入路由要求 15 分鐘內登入過，所以連接 15 分鐘後需重新連接才能寫入。
+
 | 工具 | scope | API |
 |---|---|---|
+| `approve_teacher_application` | `admin:manage` | `GET /admin/teacher-applications/{id}`、`POST /admin/teacher-applications/{id}/approve`（通知申請人，不能還原，先確認） |
+| `reject_teacher_application` | `admin:manage` | `GET /admin/teacher-applications/{id}`、`POST /admin/teacher-applications/{id}/reject`（理由給申請人看，不能還原，先確認） |
+| `list_reports` | `admin:manage` | `GET /admin/reports`（平台管理員） |
+| `get_report` | `admin:manage` | `GET /admin/reports/{id}`（每次讀取寫稽核） |
+| `resolve_report` | `admin:manage` | `GET /admin/reports/{id}`、`POST /admin/reports/{id}/resolve`（同一內容的檢舉一起結案，不能重開，先確認） |
+| `disable_reported_share` | `admin:manage` | `GET /admin/reports/{id}`、`DELETE /admin/reports/{id}/share`（舊連結無法恢復，先確認） |
+| `update_user` | `admin:manage` | `GET /admin/users/{id}`、`GET /admin/schools`、`PATCH /admin/users/{id}`（停權、停用、學校（不改身分）；不能動管理員與自己，可還原，先確認） |
+| `admin_set_course_archived` | `admin:manage` | `GET /admin/courses/{c}`、`PATCH /admin/courses/{c}`（可還原，先確認） |
+| `admin_assign_course_teacher` | `admin:manage` | `GET /admin/courses/{c}`、`POST /admin/courses/{c}/teacher`（只限原教師已刪除帳號的課，不能還原，先確認） |
+| `create_school` | `admin:manage` | `POST /admin/schools`（先確認） |
+| `update_school` | `admin:manage` | `GET /admin/schools`、`PATCH /admin/schools/{id}`（可還原，先確認） |
+| `delete_school` | `admin:manage` | `GET /admin/schools`、`DELETE /admin/schools/{id}`（有成員、或有 SSO／名單來源設定時拒絕；不能還原，先確認） |
+| `get_site_notice` | `admin:manage` | `GET /admin/site-notice` |
+| `set_site_notice` | `admin:manage` | `GET /admin/site-notice`、`PUT /admin/site-notice`（通知所有帳號，先確認；原本沒有公告時才能還原） |
+| `remove_site_notice` | `admin:manage` | `GET /admin/site-notice`、`DELETE /admin/site-notice`（先確認，不能還原） |
+| `get_school_periods` | `admin:manage` | `GET /admin/schools/{id}/periods` |
+| `set_school_periods` | `admin:manage` | `GET /admin/schools`、`GET /admin/schools/{id}/periods`、`PUT /admin/schools/{id}/periods`（可還原，先確認） |
+| `reset_school_periods` | `admin:manage` | `GET /admin/schools`、`GET /admin/schools/{id}/periods`、`DELETE /admin/schools/{id}/periods`（可還原，先確認） |
+| `get_default_periods` | `admin:manage` | `GET /admin/settings/periods`（最高管理員） |
+| `set_default_periods` | `admin:manage` | `GET /admin/settings/periods`、`PUT /admin/settings/periods`（可還原，先確認） |
+| `reset_default_periods` | `admin:manage` | `GET /admin/settings/periods`、`DELETE /admin/settings/periods`（可還原，先確認） |
 
 ## 5. mcp-server 的慣例（本專案的最佳實踐）
 
