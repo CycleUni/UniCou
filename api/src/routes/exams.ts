@@ -6,13 +6,14 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
 import { BY_ACTIVITY, getCourse, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schemas/activities';
+import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
 import { monitorEventsBody } from '../schemas/monitor';
@@ -23,7 +24,7 @@ import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
-import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
+import { bulkGrade, gradeResponse, gradeTargetRead } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
@@ -200,12 +201,22 @@ export const examActivityRoutes = new Hono<AppEnv>()
     return c.json(await monitorView(c.env, activityRowOf(c)));
   });
 
+// A bad id reads nothing here and is refused by `validate` right after.
+const signedInTarget = signedInWith((db, _userId, c) => {
+  const id = ridParam.safeParse(c.req.param()).data;
+  return id && gradeTargetRead(db, id.rid);
+});
+
 export const responseRoutes = new Hono<AppEnv>().patch(
   '/:rid/grade',
-  requireAuth(),
+  signedInTarget.guard,
   validate('param', ridParam),
-  requireCourseRole(STAFF, (c) => responseCourseId(c.env, c.req.param('rid') ?? '')),
+  requireCourseRole(STAFF, (c) => signedInTarget.of(c)?.course_id ?? null),
   platformRateLimit('grade', '120/min'),
   validate('json', gradeBody),
-  async (c) => c.json(await gradeResponse(c.env, c.req.valid('param').rid, c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
+  async (c) => {
+    const target = signedInTarget.of(c);
+    if (!target) throw new AppError('common.errNotFound');
+    return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+  },
 );

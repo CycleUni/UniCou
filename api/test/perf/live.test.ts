@@ -210,7 +210,7 @@ describe('statements of the live area', () => {
     const bulk = await budget('grade the class', 10, 200, staff(lc, 'POST', `${a}/grades:bulk`, { item_id: item, grades }));
     const graded = await bulk.json<{ updated: number; results: { response_id: string; score: number }[] }>();
     expect(new Map(graded.results.map((r) => [r.response_id, r.score]))).toEqual(new Map(grades.map((g) => [g.response_id, g.score])));
-    await budget('grade one answer', 11, 200, staff(lc, 'PATCH', `/responses/${results[0]?.response_id}/grade`, { score: 2, rev: 1 }));
+    await budget('grade one answer', 9, 200, staff(lc, 'PATCH', `/responses/${results[0]?.response_id}/grade`, { score: 2, rev: 1 }));
   });
 
   it('Safe Exam Browser settings and launch', async () => {

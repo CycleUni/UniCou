@@ -8,6 +8,7 @@
 import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
 import { activities, activityItems, courses, createDb, responses, submissions, type Database, runBatch } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
@@ -87,16 +88,9 @@ async function targetOf(db: Database, rid: string): Promise<GradeTarget | undefi
   return row;
 }
 
-/** Course of a response (authorization lookup for /responses/{rid}). */
-export async function responseCourseId(env: Env, rid: string): Promise<string | null> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ course_id: activities.courseId })
-    .from(responses)
-    .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
-    .where(eq(responses.id, rid))
-    .limit(1);
-  return r?.course_id ?? null;
-}
+/** The response to grade, whose course is the one the caller must be staff of; rides the sign-in check (routes/exams.ts). */
+export const gradeTargetRead = (db: Database, rid: string): Read<GradeTarget | undefined> =>
+  read([targets(db, eq(responses.id, rid))], ([[row]]) => row);
 
 /** `activities.id = aid AND status = 'closed' AND deleted_at IS NULL` as an EXISTS guard. */
 const closedActivity = (db: Database, activityId: string) =>
@@ -203,14 +197,13 @@ const submissionStmt = (db: Database, sid: string) =>
 /** PATCH /responses/{rid}/grade. */
 export async function gradeResponse(
   env: Env,
-  rid: string,
+  target: GradeTarget,
   input: { score: number | null; rev: number },
   actorId: string,
   meta: RequestMeta,
 ) {
   const db = createDb(env.UNICOU_DB);
-  const target = await targetOf(db, rid);
-  if (!target) throw new AppError('common.errNotFound');
+  const rid = target.id;
   assertGradable(target);
   assertScore(target, input.score, 'score');
   const t = now();
