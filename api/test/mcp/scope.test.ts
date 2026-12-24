@@ -7,15 +7,18 @@ import { mcpCallFor, mcpCallsOf, mcpCourseAllows, mcpOfClaim, mcpQueryAllowed, m
 
 const ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const ALL: McpScope[] = MCP_KINDS.flatMap((k) => [...MCP_SCOPES[k]]);
-const fill = (path: string) => path.replaceAll('{id}', ID);
+const fill = (path: string) => path.replaceAll('{id}', ID).replaceAll('{username}', 'amy.lin');
 
 /** The document's rows, written out again so that a change of the list has to be made on purpose in both places. */
 const DOC: Record<McpScope, string> = {
   'me:timetable':
     'GET /me/timetable, GET /me/timetable/history, POST /me/timetable/entries, PUT /me/timetable/entries/{id}, DELETE /me/timetable/entries/{id}, POST /me/timetable/history/{id}/restore',
-  'me:library': '',
-  'me:settings': '',
-  'me:social': '',
+  'me:library':
+    'GET /me/question-sets, GET /me/question-sets/{id}, GET /me/review/queue, GET /me/review/book, GET /me/study-plan, GET /me/study-reminder, POST /me/question-sets, PATCH /me/question-sets/{id}, DELETE /me/question-sets/{id}, PUT /me/question-sets/{id}/progress, DELETE /me/question-sets/{id}/share, POST /me/review/items/{id}, DELETE /me/study-exams/{id}, PUT /me/study-reminder',
+  'me:settings':
+    'GET /me, GET /schools, GET /notifications, GET /notifications/preferences, GET /me/teacher-application, PATCH /me, PUT /me/periods, DELETE /me/periods, PUT /notifications/preferences, POST /notifications/{id}/read, POST /notifications/read-all',
+  'me:social':
+    'GET /me/friends, GET /me/friends/{id}/timetable, GET /me/blocks, GET /users/@{username}, POST /me/friends/requests, POST /me/friends/{id}/accept, DELETE /me/friends/{id}, POST /me/blocks, DELETE /me/blocks/{id}, POST /reports',
   'student:read':
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /announcements/{id}',
   'student:records': 'GET /courses/{id}/me/grade, GET /courses/{id}/me/attendance, GET /courses/{id}/me/stats, GET /me/study-plan',
@@ -26,7 +29,7 @@ const DOC: Record<McpScope, string> = {
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/folders, GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/stats, GET /activities/{id}/exam-stats, GET /activities/{id}/item-analysis, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /courses/{id}/stats/folders, GET /courses/{id}/review-hotspots',
   'teacher:students':
     'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
-  'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
+  'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments, POST /me/question-sets/{id}/add-to-course',
   'teacher:content': '',
   'teacher:live': '',
   'teacher:grades': '',
@@ -70,7 +73,8 @@ describe('the allowlist', () => {
       expect(mcpScopeAllows(ALL, method, x), x).toBe(false);
     }
     // The route exists.
-    const pattern = new RegExp(`^/api/v1${path.replaceAll('{id}', ':[a-z]+')}/?$`);
+    const route = path.replaceAll('{id}', ':[a-z]+').replaceAll('@{username}', ':handle\\{.*');
+    const pattern = new RegExp(`^/api/v1${route}/?$`);
     expect(app.routes.some((r) => r.method === method && pattern.test(r.path))).toBe(true);
   });
 
@@ -126,12 +130,9 @@ describe('the allowlist', () => {
      GET /me/messages
      GET /courses/{id}/discussions
      GET /discussions/{id}
-     GET /me
-     PATCH /me
      DELETE /me
      GET /me/data-export
      POST /me/data-export
-     DELETE /me/study-exams/{id}
      PUT /me/timetable
      GET /me/passkeys
      POST /auth/logout
@@ -157,9 +158,9 @@ describe('the allowlist', () => {
      GET /admin/reports/{id}
      POST /admin/reports/{id}/resolve
      DELETE /admin/reports/{id}/share
-     GET /me/question-sets/{id}
      POST /me/question-sets/{id}/share
-     DELETE /me/question-sets/{id}/share
+     PUT /me/question-sets/{id}
+     GET /me/friends/pass
      POST /shared-question-sets/open
      POST /shared-question-sets/save
      PUT /admin/site-notice`
