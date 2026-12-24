@@ -1,13 +1,9 @@
 {
   "name": "unicou-mcp",
-  "version": "0.0.0",
   "license": "PolyForm-Strict-1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node -e \"const f=require('fs');f.existsSync('.dev.vars')||f.copyFileSync('.dev.vars.example','.dev.vars')\"",
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
@@ -17,28 +13,5 @@
   },
   "engines": {
     "node": ">=22"
-  },
-  "dependencies": {
-    "@cloudflare/workers-oauth-provider": "^1.5.0",
-    "@modelcontextprotocol/server": "^2.6.0",
-    "hono": "^5.0.5",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.2",
-    "@cloudflare/workers-types": "^5.20261217.1",
-    "@eslint/js": "^10.0.1",
-    "@modelcontextprotocol/client": "^2.6.0",
-    "eslint": "^10.17.0",
-    "globals": "^17.15.1",
-    "prettier": "^3.10.3",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
-  },
-  "allowScripts": {
-    "esbuild@0.28.2": true,
-    "workerd@1.20261217.1": true
   }
 }

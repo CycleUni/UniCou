@@ -1,4 +1,5 @@
 /** Bindings, vars and secrets of the API Worker (SDD §4.2, §4.3). */
+import type { OAuthStore } from '../../mcp-server/src/store';
 import type { JobAlarm } from './durable-objects/JobAlarm';
 import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
@@ -26,6 +27,9 @@ export interface Env {
   /** One instance: the alarm that runs the time-driven jobs when something is due (durable-objects/JobAlarm.ts). */
   UNICOU_JOB_ALARM: DurableObjectNamespace<JobAlarm>;
 
+  /** One instance: the MCP server's OAuth grants and pending consents (mcp-server/src/store.ts). */
+  UNICOU_MCP_OAUTH: DurableObjectNamespace<OAuthStore>;
+
   /** UniAuth RPC (UniCouClient entrypoint). See src/lib/uniauth.ts. */
   UNICOU_AUTH: UniAuthRpc;
 
@@ -45,6 +49,9 @@ export interface Env {
   UNICOU_LIMIT_120_PER_MIN: RateLimit;
   UNICOU_LIMIT_300_PER_MIN: RateLimit;
   UNICOU_LIMIT_6000_PER_MIN: RateLimit;
+  UNICOU_MCP_AUTHORIZE_LIMIT: RateLimit;
+  UNICOU_MCP_TOKEN_LIMIT: RateLimit;
+  UNICOU_MCP_USER_LIMIT: RateLimit;
 
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;
@@ -79,8 +86,14 @@ export interface Env {
   ORDERING_ENABLED?: string;
   /** SDD §22.57.2: "1" = the decision card after a choice question. */
   DECISION_CARD_ENABLED?: string;
-  /** docs/11-mcp-server.md: "1" = AI tools may connect through the MCP server (McpGateway). Anything else: every connection ends at once. */
+  /** docs/11-mcp-server.md: "1" = AI tools may connect through the MCP server. Anything else: every connection ends at once. */
   MCP_ENABLED?: string;
+  /** "1" = dynamic client registration (local clients such as MCP Inspector). Never in production (docs/11 §6). */
+  MCP_DCR_ENABLED?: string;
+  /** The site's public origin; the MCP server's address is <SITE_ORIGIN>/mcp. Empty = there is none. */
+  SITE_ORIGIN?: string;
+  /** The help centre, no trailing slash. */
+  ABOUT_BASE?: string;
   /** Web push (FCM web): the Firebase Web app's public config and the Web Push certificate's public key. Only build tooling reads them (app/tool/defines.dart). VAPID key empty = no push on the Web App. */
   FCM_WEB_API_KEY?: string;
   FCM_WEB_APP_ID?: string;

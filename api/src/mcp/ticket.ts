@@ -30,7 +30,7 @@ export const signTicket = (env: Env, userId: string, t: TicketExtra, exp: number
 /** The ticket's contents; null when it is forged, changed, expired or another kind of token. */
 export const readTicket = (env: Env, token: unknown): Promise<Ticket | null> => read<TicketExtra>(env, 'mcp', token);
 
-/** A sign-in that nobody has approved anything with yet (McpGateway.signIn). A type of its own, so it can never pass as a ticket. */
+/** A sign-in that nobody has approved anything with yet (gateway.ts signIn). A type of its own, so it can never pass as a ticket. */
 export interface IdentityExtra extends Pick<TicketExtra, 'tv' | 'at' | 'ua'> {
   /** Epoch ms a passkey was used in this sign-in; absent without one. */
   pk?: number;

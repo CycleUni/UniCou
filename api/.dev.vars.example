@@ -13,6 +13,9 @@ ABOUT_BASE=http://localhost:5173/about
 # Hot-reload dev servers on other ports: flutter run (8080) and astro dev (4321). `npm start` (one port) needs none.
 APP_ORIGINS=http://localhost:8080,http://localhost:4321
 SMOKE_ENABLED=1
+# The MCP server (docs/11-mcp-server.md): its address is http://localhost:8787/mcp. Local clients
+# (MCP Inspector) usually have no metadata document on the web, so they register themselves.
+MCP_DCR_ENABLED=1
 # "1" = admins need two-step verification (passkey, Google, Apple or school; not a password alone). Local admins
 # (seed-local.mjs) only have a password.
 ADMIN_PASSKEY_REQUIRED=0

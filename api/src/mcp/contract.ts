@@ -1,7 +1,6 @@
 /**
- * The contract between the MCP server (../../../mcp-server, its own Worker) and this API (docs/11-mcp-server.md).
- * The MCP server reaches the API only through the `McpGateway` entrypoint (a service binding) and imports this file, so both sides
- * share one definition. Keep it free of imports: it is bundled into both Workers.
+ * The contract between the MCP server (../../../mcp-server) and this API (docs/11-mcp-server.md). It is the only file of the API the MCP
+ * server imports (its eslint.config.js says so), and `McpGatewayRpc` the only way it reaches the API. Keep it free of imports.
  */
 
 /** What someone may be to UniCou. One connection can hold several; in a course only the role held there counts (scope.ts). */
@@ -109,7 +108,7 @@ export interface McpCallOutput {
   body: unknown;
 }
 
-/** The RPC surface of the `McpGateway` entrypoint. */
+/** What gateway.ts offers the MCP server. */
 export interface McpGatewayRpc {
   settings(): Promise<{ enabled: boolean; adminPasskeyRequired: boolean }>;
   /** Redeem the code CycleUni sent the browser back with: who it is, and what they may be asked to approve. */
