@@ -4,7 +4,7 @@
  * per line (number or e-mail, name, optional group) with no header needed.
  *
  * Rows with an e-mail become accounts. Rows that only have a student number are compared with the numbers the course's
- * students typed in themselves (`numbersOnly`, SDD §22.83), or with `email_domain` become `<student_no>@<domain>`.
+ * students typed in themselves (`numbersOnly`, SDD §22.88), or with `email_domain` become `<student_no>@<domain>`.
  */
 import { parseCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';

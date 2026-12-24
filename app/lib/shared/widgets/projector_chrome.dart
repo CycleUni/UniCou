@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -152,64 +154,69 @@ class ProjectorTopBar extends ConsumerWidget {
     final t = title?.trim() ?? '';
     // Projector chrome, like the page head: title, badge and trailing count never join a selection.
     return SelectionContainer.disabled(
-      child: Row(
-        children: [
-          UIconButton(
-            key: const ValueKey('projector-close'),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            icon: AppIcons.x,
-            color: c.muted,
-            onPressed: onClose ?? () => Navigator.of(context).maybePop(),
-          ),
-          if (t.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  t,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            UIconButton(
+              key: const ValueKey('projector-close'),
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              icon: AppIcons.x,
+              color: c.muted,
+              onPressed: onClose ?? () => Navigator.of(context).maybePop(),
+            ),
+            if (t.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    t,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                  ),
+                ),
+              ),
+            ] else
+              const Spacer(),
+            // Narrow (portrait) screens: the badge is cut short, then all of it shrinks, instead of overflowing the strip.
+            ConstrainedBox(
+              // Never more than what the close button leaves: a status strip beside the page takes width too (iPhone Duo).
+              constraints: BoxConstraints(
+                maxWidth: math.max(0, math.min(MediaQuery.sizeOf(context).width * 0.68, box.maxWidth - context.ui.minTarget - 8)),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                      child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+                    ),
+                    if (sync.failed && sync.retry != null)
+                      UIconButton(
+                        key: const ValueKey('projector-retry'),
+                        tooltip: AppLocalizations.of(context).retry,
+                        icon: AppIcons.rotateCcw,
+                        color: c.brick,
+                        onPressed: sync.retry,
+                      ),
+                    if (onFullscreen != null)
+                      UIconButton(
+                        key: const ValueKey('projector-fullscreen'),
+                        tooltip: AppLocalizations.of(context).projectorFullscreen,
+                        icon: AppIcons.maximize,
+                        color: c.muted,
+                        onPressed: onFullscreen,
+                      ),
+                    if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                  ],
                 ),
               ),
             ),
-          ] else
-            const Spacer(),
-          // Narrow (portrait) screens: the badge is cut short, then all of it shrinks, instead of overflowing the strip.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.68),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-                    child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
-                  ),
-                  if (sync.failed && sync.retry != null)
-                    UIconButton(
-                      key: const ValueKey('projector-retry'),
-                      tooltip: AppLocalizations.of(context).retry,
-                      icon: AppIcons.rotateCcw,
-                      color: c.brick,
-                      onPressed: sync.retry,
-                    ),
-                  if (onFullscreen != null)
-                    UIconButton(
-                      key: const ValueKey('projector-fullscreen'),
-                      tooltip: AppLocalizations.of(context).projectorFullscreen,
-                      icon: AppIcons.maximize,
-                      color: c.muted,
-                      onPressed: onFullscreen,
-                    ),
-                  if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-                ],
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

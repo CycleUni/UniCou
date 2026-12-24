@@ -1,18 +1,30 @@
-import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
-
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/paper/rule_divider.dart';
+import '../../shared/ui/page.dart';
 import 'breakpoints.dart';
+import 'fold_split.dart';
 
 /// List + detail (SDD §16.5). From `medium` up both panes show side by side; below that the detail replaces the list
 /// when something is selected (callers push a route on compact, see [isSideBySide]).
 ///
 /// On a foldable held half open, or a dual-screen device with a hinge, the split follows the fold: the list on one
 /// side, the detail on the other, nothing under the hinge.
-class ListDetail extends StatefulWidget {
-  const ListDetail({super.key, required this.list, required this.detail, this.placeholder, this.listWidth = 360});
+///
+/// Both panes keep their state (scroll position, a half-typed form) when the window changes size: folding, unfolding,
+/// rotating or resizing only moves them. So pass [detail] whenever something is selected, also on compact, together with
+/// [onCloseDetail]: a device folded with a detail open goes on showing it, with a way back to the list.
+class ListDetail extends StatelessWidget {
+  const ListDetail({
+    super.key,
+    required this.list,
+    required this.detail,
+    this.placeholder,
+    this.listWidth = 360,
+    this.onCloseDetail,
+    this.detailHoldsBack,
+    this.compactShowsDetail = true,
+  });
 
   final Widget list;
 
@@ -24,74 +36,104 @@ class ListDetail extends StatefulWidget {
   /// width at every size class, so crossing into `expanded` at 840 never narrows the detail pane.
   final double listWidth;
 
+  /// Back to the list on a compact window, from a detail that was opened beside it: the head's back button and the
+  /// system's back. Null: the page has its own way back.
+  final VoidCallback? onCloseDetail;
+
+  /// Whether the detail asks for itself before the system's back leaves it (an editor with unsaved edits); once it lets
+  /// go it pops again, and then [onCloseDetail] runs.
+  final bool Function()? detailHoldsBack;
+
+  /// False: compact shows the list and keeps [detail] out of sight (a default the person did not open).
+  final bool compactShowsDetail;
+
   /// Whether callers show the selection beside the list (true) or push a page for it (false). Decided by the window
   /// size class (SDD §16.5), not by the space left after the navigation rail.
   static bool isSideBySide(BuildContext context) => WindowSize.of(context).showsListDetail;
 
-  /// A fold or hinge running top to bottom that the panes should split at: any hinge, or a fold held half open
-  /// (Material's guidance: a flat fold can be ignored). In window coordinates.
-  static Rect? splitFeature(List<DisplayFeature> features, Size window) {
-    for (final f in features) {
-      final b = f.bounds;
-      final vertical = b.top <= 0 && b.bottom >= window.height && b.width < window.width / 4;
-      if (!vertical) continue;
-      if (f.type == DisplayFeatureType.hinge) return b;
-      if (f.type == DisplayFeatureType.fold && f.state == DisplayFeatureState.postureHalfOpened) return b;
-    }
-    return null;
-  }
-
-  @override
-  State<ListDetail> createState() => _ListDetailState();
-}
-
-class _ListDetailState extends State<ListDetail> {
-  /// Where this widget starts in the window, to line the split up with a fold. Only measured when there is one.
-  double? _left;
-
-  /// Neither pane is narrower than this when following a fold.
-  static const _minPane = 200.0;
-
-  void _measure() {
-    if (!mounted) return;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return;
-    final left = box.localToGlobal(Offset.zero).dx;
-    if (left != _left) setState(() => _left = left);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final size = WindowSize.of(context);
-    if (!size.showsListDetail) return widget.detail ?? widget.list;
-    // Assumes LTR (list left of the fold); on a half-open device the first frame uses the normal split until _measure runs.
-    final fold = ListDetail.splitFeature(MediaQuery.displayFeaturesOf(context), MediaQuery.sizeOf(context));
-    if (fold != null) SchedulerBinding.instance.addPostFrameCallback((_) => _measure());
-    return LayoutBuilder(
-      builder: (context, c) {
-        final width = c.maxWidth;
-        // The proportional cap applies at `expanded` too: a fixed 360 list at 840 would leave the detail
-        // narrower than it was at 839, where the list took 40 % of the space.
-        var list = (width * WindowSize.listDetailMaxListFraction).clamp(0.0, widget.listWidth);
-        double? gap;
-        final left = _left;
-        if (fold != null && left != null) {
-          final end = fold.left - left;
-          if (end >= _minPane && width - (fold.right - left) >= _minPane) {
-            list = end;
-            gap = fold.width;
-          }
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(width: list, child: widget.list),
-            // A hinge hides its strip of the screen; a fold needs no rule, the crease is one.
-            if (gap == null) const RuleDivider(vertical: true) else SizedBox(width: gap),
-            Expanded(child: widget.detail ?? widget.placeholder ?? const SizedBox.shrink()),
-          ],
-        );
+    final two = WindowSize.of(context).showsListDetail;
+    final detail = this.detail;
+    final showsDetail = two || (detail != null && compactShowsDetail);
+    final showsList = two || !showsDetail;
+    final back = two || !showsDetail ? null : onCloseDetail;
+    // The same widgets at every size, only placed differently: a subtree that moved elsewhere would start over.
+    return PopScope(
+      canPop: back == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !(detailHoldsBack?.call() ?? false)) back?.call();
       },
+      child: FoldSplit(
+        enabled: two,
+        builder: (context, width, cut) {
+          // The proportional cap applies at `expanded` too: a fixed 360 list at 840 would leave the detail
+          // narrower than it was at 839, where the list took 40 % of the space.
+          final list = cut?.first ?? (two ? (width * WindowSize.listDetailMaxListFraction).clamp(0.0, listWidth) : width);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                key: const ValueKey('list-pane'),
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: list,
+                child: _Pane(shown: showsList, child: this.list),
+              ),
+              if (two || detail != null)
+                Positioned(
+                  key: const ValueKey('detail-pane'),
+                  left: two ? list : 0,
+                  top: 0,
+                  bottom: 0,
+                  right: 0,
+                  child: _Pane(
+                    shown: showsDetail,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (back != null)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: UBackButton(key: const ValueKey('detail-back'), onPressed: back),
+                          ),
+                        Expanded(
+                          key: const ValueKey('detail-body'),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // A hinge hides its strip of the screen; a fold needs no rule, the crease is one.
+                              if (two) cut == null ? const RuleDivider(vertical: true) : SizedBox(width: cut.gap),
+                              Expanded(key: const ValueKey('detail-content'), child: detail ?? placeholder ?? const SizedBox.shrink()),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
+}
+
+/// A pane that keeps its state while it is out of sight: not painted, not focusable, no animations.
+class _Pane extends StatelessWidget {
+  const _Pane({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Offstage(
+    offstage: !shown,
+    child: ExcludeFocus(
+      excluding: !shown,
+      child: TickerMode(enabled: shown, child: child),
+    ),
+  );
 }

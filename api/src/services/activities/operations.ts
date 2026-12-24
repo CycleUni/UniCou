@@ -5,7 +5,8 @@
  */
 import { hasSpecKey, specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { activities, courseMembers, createDb, groupMembers, groups, responses, users, runBatch } from '../../db';
+import { activities, courseMembers, createDb, groupMembers, groups, responses, users } from '../../db';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
 import { computeStats } from '../../durable-objects/live/policies/stats';
@@ -24,15 +25,16 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { countedResponse, countedStudents } from '../roster/counted';
 import {
-  createActivity,
-  getActivityRow,
+  insertActivity,
   isSettling,
   loadActivity,
   localeOf,
-  snapshotGroups,
+  snapshotGroupsRead,
   toActivityJson,
   type ActivityRow,
+  type FullActivity,
 } from './activities';
+import { nothing } from '../../db/read';
 import { openActivity, usableAnswerFiles } from './live';
 import { jsonField } from '../../lib/sql';
 
@@ -105,9 +107,9 @@ export async function createQuick(
     if (g === undefined)
       throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
   }
-  let created: { id: string };
+  let created: FullActivity;
   try {
-    created = await createActivity(
+    created = await insertActivity(
       env,
       courseId,
       actorId,
@@ -145,9 +147,10 @@ export async function createQuick(
     }
     throw e;
   }
-  await openActivity(env, created.id, {});
+  const { id } = created.row;
+  await openActivity(env, id, {}, created);
   return {
-    activity: toActivityJson(await loadActivity(env, created.id), 'staff', { locale: await localeOf(env, actorId) }),
+    activity: toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) }),
     replayed: false,
   };
 }
@@ -194,15 +197,12 @@ function assertSettled(r: ActivityRow): void {
 
 export async function resetActivity(
   env: Env,
-  id: string,
+  r: ActivityRow,
   actorId: string,
   meta: RequestMeta,
   input: { confirm_windows?: boolean | undefined } = {},
 ) {
-  // Row only: the reset decision needs status/run, not the items loadActivity also reads; the full load
-  // happens once, for the response. Same not-found error as loadActivity.
-  const r = await getActivityRow(env, id);
-  if (r === null) throw new AppError('common.errNotFound');
+  const { id } = r;
   // T-EXAM-14 (SDD §22.32.3 #17): never while a make-up runs; pending windows (not carried to the new run) need a confirm.
   if (r.kind === 'exam' && r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
   // Settling is no longer refused: the DO records a reset intent and applies it behind the verify
@@ -225,70 +225,61 @@ export async function resetActivity(
 }
 
 // ── single-activity export (T-LIVE-12) ──────────────────
-export async function exportActivity(env: Env, id: string, actorId: string, format: 'csv' | 'xlsx', meta: RequestMeta) {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ course_id: activities.courseId })
-    .from(activities)
-    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
-    .limit(1);
-  if (r === undefined) throw new AppError('common.errNotFound');
-  return requestExport(env, r.course_id, actorId, { kind: 'activity_result', format, params: { activity_id: id } }, meta);
+export async function exportActivity(env: Env, courseId: string, id: string, actorId: string, format: 'csv' | 'xlsx', meta: RequestMeta) {
+  return requestExport(env, courseId, actorId, { kind: 'activity_result', format, params: { activity_id: id } }, meta);
 }
 
 // ── review page (T-LIVE-11) ─────────────────────────────
-interface ReviewAnswer {
-  item_id: string;
-  user_id: string;
-  respondent_key: string;
-  answer_json: string;
-  is_correct: number | null;
-}
-
 /**
  * Settled results from D1 only (SDD §10.6: `closed` → D1): per-item distribution and correct counts, the
  * correct-count distribution over respondents, and — for named activities — who answered what share.
  * Full per-item answers page through GET /activities/{aid}/responses. Earlier runs (before a reset) are
  * readable with `run_no`. Anonymous activities never list students (D-05).
  */
-export async function reviewActivity(env: Env, id: string, q: { run_no?: number | undefined }, viewerId?: string) {
+export async function reviewActivity(env: Env, a: FullActivity, q: { run_no?: number | undefined }, viewerId?: string) {
   const locale = viewerId === undefined ? 'zh-TW' : await localeOf(env, viewerId);
-  const a = await loadActivity(env, id);
   const r = a.row;
+  const { id } = r;
   const runNo = q.run_no ?? r.run_no;
   if (runNo > r.run_no) throw new AppError('common.errNotFound');
   if (runNo === r.run_no) assertSettled(r);
   const anonymous = r.anonymous === 1;
   const db = createDb(env.UNICOU_DB);
   const cm = courseMembers;
-  const [answers, roster]: [
-    ReviewAnswer[],
-    { user_id: string; seat_no: number | null; student_no: string | null; display_name: string; display_name_kind: string | null }[],
-  ] = await runBatch(db, [
-    db
-      .select({
-        item_id: responses.itemId,
-        user_id: responses.userId,
-        respondent_key: responses.respondentKey,
-        answer_json: responses.answerJson,
-        is_correct: sql<number | null>`${responses.isCorrect}`,
-      })
-      .from(responses)
-      .where(
-        and(eq(responses.activityId, id), eq(responses.runNo, runNo), countedResponse(r.course_id, responses.groupId, responses.userId)),
-      ),
-    db
-      .select({
-        user_id: cm.userId,
-        seat_no: cm.seatNo,
-        student_no: cm.studentNo,
-        display_name: users.displayName,
-        display_name_kind: users.displayNameKind,
-      })
-      .from(cm)
-      .innerJoin(users, eq(users.id, cm.userId))
-      .where(countedStudents(r.course_id))
-      .orderBy(sql`COALESCE(${cm.seatNo}, 1000000000)`, asc(cm.userId)),
-  ]);
+  // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
+  const group = r.answer_mode === 'group';
+  const answersStmt = db
+    .select({
+      item_id: responses.itemId,
+      user_id: responses.userId,
+      respondent_key: responses.respondentKey,
+      answer_json: responses.answerJson,
+      is_correct: sql<number | null>`${responses.isCorrect}`,
+    })
+    .from(responses)
+    .where(
+      and(eq(responses.activityId, id), eq(responses.runNo, runNo), countedResponse(r.course_id, responses.groupId, responses.userId)),
+    );
+  const rosterStmt = db
+    .select({
+      user_id: cm.userId,
+      seat_no: cm.seatNo,
+      student_no: cm.studentNo,
+      display_name: users.displayName,
+      display_name_kind: users.displayNameKind,
+    })
+    .from(cm)
+    .innerJoin(users, eq(users.id, cm.userId))
+    .where(countedStudents(r.course_id))
+    .orderBy(sql`COALESCE(${cm.seatNo}, 1000000000)`, asc(cm.userId));
+  const { answers, roster, groups } = await runRead(
+    db,
+    readTogether({
+      answers: read([answersStmt], ([rows]) => rows),
+      roster: read([rosterStmt], ([rows]) => rows),
+      groups: group ? snapshotGroupsRead(db, id, runNo, locale) : nothing<{ id: string; name: string; user_ids: string[] }[]>([]),
+    }),
+  );
   const items = a.items.map((i) => ({
     id: i.id,
     type: i.type,
@@ -299,9 +290,6 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
     ...specFields(i.type, i.spec_json),
     options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
   }));
-  // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
-  const group = r.answer_mode === 'group';
-  const groups = group ? await snapshotGroups(env, id, runNo, locale) : [];
   const groupOfUser = new Map(groups.flatMap((g) => g.user_ids.map((u) => [u, g.id] as const)));
   const stats = computeStats(
     { anonymous, answer_mode: r.answer_mode, roster_count: group ? groups.length : roster.length, items },

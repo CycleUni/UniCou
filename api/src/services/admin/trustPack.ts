@@ -79,17 +79,6 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       source: t('docs/database.md、api/wrangler.jsonc（hyperdrive）', 'docs/database.md, api/wrangler.jsonc (hyperdrive)'),
     },
     {
-      name: t('Cloudflare Turnstile（人機驗證）', 'Cloudflare Turnstile (bot verification)'),
-      hosts: ['challenges.cloudflare.com'],
-      enabled: set(env.TURNSTILE_SITE_KEY) && !env.TURNSTILE_SITE_KEY.includes('TODO_'),
-      purpose: t('登入與免登入作答時擋機器人', 'Blocks bots at sign-in and in guest answering'),
-      data: t(
-        '驗證權杖與使用者的 IP；瀏覽器／App 內嵌頁另外直接載入 Cloudflare 的驗證腳本。',
-        "The verification token and the user's IP address; the browser or in-app page also loads Cloudflare's verification script directly.",
-      ),
-      source: t('api/src/lib/turnstile.ts、app/lib/shared/turnstile/', 'api/src/lib/turnstile.ts, app/lib/shared/turnstile/'),
-    },
-    {
       name: t('Google Identity Services 腳本', 'Google Identity Services script'),
       hosts: ['accounts.google.com'],
       enabled: true,
@@ -162,13 +151,24 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       enabled: set(env.CLARITY_PROJECT_ID),
       purpose: t('網頁版操作錄製與熱點分析', 'Session recording and heatmap analysis for the web app'),
       data: t(
-        'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本仍會載入，送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
-        'The app asks Clarity to pause session recording on every page with content (only the blank splash screen is excepted). The script still loads and sends event names and whether the user is signed in and their role, and Clarity also collects browser information and cookies on its own. The actual effect of pausing is determined by Microsoft\u2019s script and has not been verified by this project.',
+        'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本只在空白的啟動畫面載入，載入後仍會送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
+        'The app asks Clarity to pause session recording on every page with content (only the blank splash screen is excepted). The script is loaded only on that blank screen; once loaded, it still sends event names and whether the user is signed in and their role, and Clarity also collects browser information and cookies on its own. The actual effect of pausing is determined by Microsoft\u2019s script and has not been verified by this project.',
       ),
       source: t(
         'app/web/analytics.js、app/lib/core/analytics/analytics.dart（isSensitivePath）',
         'app/web/analytics.js, app/lib/core/analytics/analytics.dart (isSensitivePath)',
       ),
+    },
+    {
+      name: 'Cloudflare Web Analytics',
+      hosts: ['static.cloudflareinsights.com'],
+      enabled: env.CF_WEB_ANALYTICS === '1',
+      purpose: t('網頁版流量與載入速度統計', 'Traffic and page-speed statistics for the web app'),
+      data: t(
+        '由 Cloudflare 自動加入網頁的腳本送出：頁面路徑（不含 query 與 #，但路徑中的課程代號、公開個人頁的使用者名稱會照原樣送出）、來源頁、載入時間與瀏覽器類型。腳本不使用 Cookie。管理後台與示範站不載入。',
+        'Sent by a script Cloudflare adds to the page: the page path (without query or fragment, but course ids and usernames of public profiles in the path are sent as they are), referring page, load timings, and browser type. The script uses no cookies. It is not loaded in the admin console or the demo.',
+      ),
+      source: t('api/wrangler.jsonc、app/tool/gen_headers.dart', 'api/wrangler.jsonc, app/tool/gen_headers.dart'),
     },
     {
       name: t('Sentry（錯誤回報）', 'Sentry (error reporting)'),
@@ -465,7 +465,7 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
           `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停`,
           `Passwords are hashed with salted PBKDF2-SHA256 (${POLICY.PBKDF2_ITERATIONS} iterations); ${POLICY.LOGIN_FAIL_LIMIT.limit} failed sign-ins for the same account within ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)} suspend further attempts`,
         );
-  const analytics = list.filter((p) => p.enabled && (p.name.startsWith('Google Analytics') || p.name.startsWith('Microsoft Clarity')));
+  const analytics = list.filter((p) => p.enabled && /^(Google Analytics|Microsoft Clarity|Cloudflare Web Analytics)/.test(p.name));
   const joiner = t('、', ', ');
   return [
     {

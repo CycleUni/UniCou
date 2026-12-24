@@ -8,8 +8,9 @@ import 'package:unicou_app/shared/account_center/account_center.dart';
 
 import '../../helpers/fake_api.dart';
 
-const _config = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
-const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/login');
+const _config = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
+const _withGoogle = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleClientId: 'gid');
+const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/auth/callback');
 
 void main() {
   late Completer<AccountCenterReturn?> answer;
@@ -27,10 +28,10 @@ void main() {
       exchanged++;
       expect(bodyOf(o), containsPair('code', 'the-code'));
       expect(bodyOf(o), containsPair('code_verifier', 'the-verifier'));
-      expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/login'));
+      expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/auth/callback'));
       return exchange();
     },
-    'POST /auth/login': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),
+    'POST /auth/google': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),
     'GET /courses': (o) async => json({'results': <Object>[]}),
   });
   FakeResponse signedIn() => json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
@@ -55,15 +56,13 @@ void main() {
     answer.complete(null);
     await tester.pumpAndSettle();
     expect(exchanged, 0);
-    expect(find.byKey(const ValueKey('login-email')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-center-button')).hitTestable(), findsOneWidget);
     expect(find.byKey(const ValueKey('sign-in-cancelled')), findsNothing);
   });
 
   testWidgets('another way in closes it, and an answer that still arrives is dropped', (tester) async {
-    await bootApp(tester, apiAnswering(signedIn), location: '/login', config: _config, extra: [override]);
-    await tester.enterText(find.byKey(const ValueKey('login-email')), 't@example.edu');
-    await tester.enterText(find.byKey(const ValueKey('login-password')), 'password123');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await bootApp(tester, apiAnswering(signedIn), location: '/login', config: _withGoogle, extra: [override]);
+    await tester.tap(find.byKey(const ValueKey('google-button')));
     await tester.pumpAndSettle();
     expect(cancelled, 1);
     answer.complete(_chosen);
@@ -82,7 +81,7 @@ void main() {
     answer.complete(_chosen);
     await tester.pumpAndSettle();
     expect(exchanged, 1);
-    expect(find.byKey(const ValueKey('login-email')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-center-button')).hitTestable(), findsOneWidget);
   });
 
   testWidgets('without shared accounts, or a browser that has no chooser, nothing is asked', (tester) async {

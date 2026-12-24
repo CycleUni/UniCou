@@ -11,7 +11,7 @@ paths = [
 ]
 
 [[allowlists]]
-description = "a public NTOU bulletin link cited in the research notes: bbsNoToken is the post's id in the URL, not a credential"
+description = "a public NTOU bulletin link cited in research notes that were deleted but are still in the git history: bbsNoToken is the post's id in the URL, not a credential"
 targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^docs/research/2026-12-innovation-forum\.md$''']

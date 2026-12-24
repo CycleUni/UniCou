@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/realtime/away_from_list.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -37,8 +39,11 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
 
   Future<void> _push(String path) async {
     final container = ProviderScope.containerOf(context, listen: false);
+    final away = AwayFromList(ref, _cid, ledger: ref.read(hintLedgerProvider((_cid, 'assignments'))), scopes: const ['assignments']);
     await context.push(path);
-    container.invalidate(assignmentsProvider(_cid));
+    if (!mounted || away.mayHaveChanged || ref.read(assignmentsProvider(_cid).notifier).missedOwn) {
+      container.invalidate(assignmentsProvider(_cid));
+    }
   }
 
   void _open(Assignment a) {
@@ -103,29 +108,35 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                       )
                     : null,
               ),
-              data: (items) => ListView.builder(
-                // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                itemCount: items.length,
-                itemBuilder: (context, i) {
-                  final a = items[i];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: UObjectRow(
-                      key: ValueKey('hw-${a.id}'),
-                      selected: twoPanes && a.id == _selectedId,
-                      leading: Icon(
-                        a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
-                        color: a.mySubmission != null ? context.appColors.accent : null,
+              data: (all) {
+                // A student sees what can still be handed in first.
+                final items = staff
+                    ? all
+                    : [...all.where((a) => a.acceptsSubmissions(now)), ...all.where((a) => !a.acceptsSubmissions(now))];
+                return ListView.builder(
+                  // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                  itemCount: items.length,
+                  itemBuilder: (context, i) {
+                    final a = items[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: UObjectRow(
+                        key: ValueKey('hw-${a.id}'),
+                        selected: twoPanes && a.id == _selectedId,
+                        leading: Icon(
+                          a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
+                          color: a.mySubmission != null ? context.appColors.accent : null,
+                        ),
+                        title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
+                        trailing: HwStatusChip(status: a.status),
+                        onTap: () => _open(a),
                       ),
-                      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
-                      trailing: HwStatusChip(status: a.status),
-                      onTap: () => _open(a),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                );
+              },
             ),
           ),
         ),
@@ -133,7 +144,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     );
 
     Widget? detail;
-    if (twoPanes && _selectedId != null) {
+    if (_selectedId != null) {
       final a = list.value?.where((x) => x.id == _selectedId).firstOrNull;
       if (a != null) {
         detail = staff
@@ -160,6 +171,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
           : ListDetail(
               list: listPane,
               detail: detail,
+              onCloseDetail: () => setState(() => _selectedId = null),
               placeholder: EmptyView(icon: AppIcons.clipboardList, message: l10n.hwPickOne),
             ),
     );

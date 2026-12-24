@@ -13,8 +13,6 @@ const arb = {
 };
 const { password, accounts } = JSON.parse(readFileSync(ACCOUNTS_FILE, 'utf8'));
 const LOCAL = new URL(BASE).host;
-/** Cloudflare's published always-pass test key needs no script of theirs: this stub answers with the dummy token. */
-const TURNSTILE_STUB = `window.turnstile={render:(el,o)=>{setTimeout(()=>o.callback('XXXX.DUMMY.TOKEN.XXXX'),0);return 'w'},remove(){},reset(){}}`;
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(what, fn, { timeout = 15_000, every = 150 } = {}) {
@@ -64,7 +62,6 @@ export class Person {
     await context.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
-      if (url.host === 'challenges.cloudflare.com') return route.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STUB });
       if (url.host !== LOCAL) {
         p.external.push(url.href);
         return route.abort();

@@ -11,7 +11,7 @@ import type { Env } from '../../env';
 import { parseAnswer, supportsLearning, type LearningAnswer } from '../../durable-objects/live/units/learning';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import { isLive, loadActivity, type FullActivity } from '../activities/activities';
+import { isLive, type FullActivity } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
 import { countedResponse } from '../roster/counted';
 import { asksReason } from './explainSetting';
@@ -27,8 +27,8 @@ const supported = (a: FullActivity) =>
     items: a.items.map((i) => ({ type: i.type, require_image: i.require_image === 1 })),
   });
 
-export async function saveAsksReason(env: Env, id: string, enabled: boolean) {
-  const a = await loadActivity(env, id);
+export async function saveAsksReason(env: Env, a: FullActivity, enabled: boolean) {
+  const { id } = a.row;
   if (!supported(a)) throw new AppError('learning.errNotSupported');
   const db = createDb(env.UNICOU_DB);
   if (enabled) await db.insert(activityExplain).values({ activityId: id, updatedAt: now() }).onConflictDoNothing();
@@ -56,9 +56,9 @@ export function anonymousReasons(rows: readonly { reason: string; options: strin
     .sort((a, b) => a.reason.localeCompare(b.reason) || String(a.option_ids).localeCompare(String(b.option_ids)));
 }
 
-export async function reasonsReport(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function reasonsReport(env: Env, a: FullActivity) {
   const r = a.row;
+  const { id } = r;
   const db = createDb(env.UNICOU_DB);
   const base = {
     activity_id: id,

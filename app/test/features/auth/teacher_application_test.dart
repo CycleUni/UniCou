@@ -291,7 +291,7 @@ void main() {
 
     Future<ProviderContainer> signIn(WidgetTester tester, FakeApi api) async {
       final c = await bootApp(tester, api);
-      final done = c.read(sessionProvider).login(email: 'u1@example.edu', password: 'password123', turnstileToken: 't');
+      final done = c.read(sessionProvider).login(email: 'u1@example.edu', password: 'password123');
       await tester.pumpAndSettle();
       await done;
       await tester.pumpAndSettle();

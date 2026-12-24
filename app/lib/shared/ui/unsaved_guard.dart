@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import 'browser_leave_guard.dart';
 import 'button.dart';
 import 'dialog.dart';
 
@@ -83,6 +84,10 @@ class UnsavedGuard extends StatelessWidget {
         Navigator.of(context).pop(popResult);
       }
     },
-    child: child,
+    child: BrowserLeaveGuard(
+      isDirty: isDirty,
+      confirm: () => confirmDiscard(context, title: title, message: message, discardLabel: discardLabel),
+      child: child,
+    ),
   );
 }

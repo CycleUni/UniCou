@@ -11,6 +11,7 @@ import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { fetchWithTimeout } from '../../lib/http';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 
 export const SSO_SECRET_INFO = 'unicou/v1/school-sso-secret';
@@ -168,9 +169,11 @@ export async function putSchoolSso(
   meta: RequestMeta,
 ): Promise<SchoolSsoConfig> {
   const db = createDb(env.UNICOU_DB);
-  const [school] = await db.select({ id: schools.id }).from(schools).where(eq(schools.id, schoolId)).limit(1);
+  const [[school], [existing]] = await runBatch(db, [
+    db.select({ id: schools.id }).from(schools).where(eq(schools.id, schoolId)).limit(1),
+    db.select().from(schoolSso).where(eq(schoolSso.schoolId, schoolId)).limit(1),
+  ]);
   if (school === undefined) throw new AppError('common.errNotFound');
-  const existing = await readRow(env, schoolId);
   if (existing)
     assertSecretKeepsHost('client_secret', existing.clientSecretSealed, input.client_secret, existing.tokenEndpoint, input.token_endpoint);
   let sealed = existing?.clientSecretSealed ?? null;
@@ -195,7 +198,7 @@ export async function putSchoolSso(
     updatedAt: t,
     updatedBy: actorId,
   };
-  await runBatch(db, [
+  await writeTogether(db, [
     db
       .insert(schoolSso)
       .values({ schoolId, ...values })
@@ -216,7 +219,7 @@ export async function putSchoolSso(
 
 export async function deleteSchoolSso(env: Env, actorId: string, schoolId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
+  await writeTogether(db, [
     db.delete(schoolSso).where(eq(schoolSso.schoolId, schoolId)),
     auditInsert(db, { actorId, action: 'school.sso_delete', targetType: 'school', targetId: schoolId, ...meta }),
   ]);

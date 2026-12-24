@@ -24,6 +24,9 @@ Uri checkInLink(Uri site, String courseId, String attendanceId, {String? code, i
   return _inside(site, code == null || expiresAt == null ? route : '$route&code=$code&exp=$expiresAt');
 }
 
+/// `<site>/shared-questions?key=<token>`: a shared question set (SDD §22.82).
+Uri sharedSetLink(Uri site, String token) => _inside(site, Routes.sharedQuestionSet(token));
+
 Uri _inside(Uri site, String route) {
   final base = site.path.endsWith('/') ? site : site.replace(path: '${site.path}/');
   return base.resolve(route.startsWith('/') ? route.substring(1) : route);

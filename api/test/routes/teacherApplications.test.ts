@@ -270,7 +270,7 @@ describe('review', () => {
     expect(await role(theirs.u.id)).toBe('student');
 
     const overview = await (await call('GET', '/admin/overview', { headers: sa })).json<{ pending_teachers: number }>();
-    expect(overview.pending_teachers).toBe(1);
+    expect(overview).toMatchObject({ pending_teachers: 1, open_reports: null }); // reports are for platform admins (SDD §22.63)
     expect((await call('POST', `/admin/teacher-applications/${mine.appId}/approve`, { headers: sa })).status).toBe(200);
     expect((await (await call('GET', '/admin/overview', { headers: sa })).json<{ pending_teachers: number }>()).pending_teachers).toBe(0);
 

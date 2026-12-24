@@ -7,6 +7,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var examProtection: ExamProtection?
   private var passkeySignIn: PasskeySignIn?
+  private var foldRegions: FoldRegions?
   /// Lock-screen "question open" pilot; kept alive with the engine.
   private var questionLiveActivity: QuestionLiveActivity?
 
@@ -43,6 +44,10 @@ import UserNotifications
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouPasskeys") {
       passkeySignIn = PasskeySignIn(messenger: registrar.messenger())
+    }
+    // Where the screen folds (SDD §22.84).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouFold") {
+      foldRegions = FoldRegions(registrar: registrar)
     }
   }
 }
@@ -139,8 +144,8 @@ final class ExamProtection: NSObject, FlutterStreamHandler {
   }
 }
 
-/// Sign in with a CycleUni passkey (lib/shared/auth/passkey_offer.dart): offered above the keyboard while the e-mail field
-/// has the focus (iOS 16+). Needs the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
+/// Sign in with a CycleUni passkey (lib/shared/auth/passkey_offer.dart): the system's sheet when
+/// the sign-in page opens, and only if this device has one (iOS 16+). Needs the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
 final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
   private var controller: ASAuthorizationController?
   private var reply: FlutterResult?
@@ -178,7 +183,8 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
     next.presentationContextProvider = self
     controller = next
     reply = result
-    next.performAutoFillAssistedRequests()
+    // No passkey here: it fails at once and shows nothing.
+    next.performRequests(options: .preferImmediatelyAvailableCredentials)
   }
 
   private func cancel() {
@@ -230,5 +236,67 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
   private static func decode(_ text: String) -> Data? {
     let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
     return Data(base64Encoded: base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4))
+  }
+}
+
+/// SDD §22.84: tells Dart (lib/core/layout/ios_fold.dart) where the window folds, because Flutter's iOS engine reports no
+/// display features: UIKit's reserved regions of the "division" kind (iOS 27.1), while they are active (held half open).
+/// Sends `[window width, window height, left, top, right, bottom, …]` in points, four numbers for each region.
+final class FoldRegions: NSObject, FlutterStreamHandler {
+  private let registrar: FlutterPluginRegistrar
+  private var probe: Probe?
+
+  init(registrar: FlutterPluginRegistrar) {
+    self.registrar = registrar
+    super.init()
+    FlutterEventChannel(name: "com.cycleuni.unicou/fold", binaryMessenger: registrar.messenger()).setStreamHandler(self)
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    guard Probe.division != nil, let view = registrar.viewController?.view else { return nil }
+    probe?.removeFromSuperview()
+    let next = Probe(frame: view.bounds)
+    next.send = events
+    // Hidden: it is laid out with the window but never drawn, touched or read out.
+    next.isHidden = true
+    next.isUserInteractionEnabled = false
+    next.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.addSubview(next)
+    probe = next
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    probe?.removeFromSuperview()
+    probe = nil
+    return nil
+  }
+
+  /// UIKit lays a view out again when the regions it read in `layoutSubviews` change.
+  /// The API is looked up at run time, so the app also builds with an Xcode whose SDK does not have it yet.
+  private final class Probe: UIView {
+    static let division: NSObject? = {
+      let make = NSSelectorFromString("divisionRegionKind")
+      guard UIView.instancesRespond(to: read), let kind = NSClassFromString("UIViewReservedRegionKind") as? NSObject.Type,
+        kind.responds(to: make)
+      else { return nil }
+      return kind.perform(make)?.takeUnretainedValue() as? NSObject
+    }()
+    private static let read = NSSelectorFromString("reservedRegionsOfKind:")
+
+    var send: FlutterEventSink?
+    private var last: [Double]?
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      let regions = perform(Self.read, with: Self.division)?.takeUnretainedValue() as? [NSObject] ?? []
+      var now = [Double(bounds.width), Double(bounds.height)]
+      for region in regions where region.value(forKey: "active") as? Bool ?? false {
+        guard let f = (region.value(forKey: "frame") as? NSValue)?.cgRectValue else { continue }
+        now += [Double(f.minX), Double(f.minY), Double(f.maxX), Double(f.maxY)]
+      }
+      if now != last { send?(now) }
+      last = now
+    }
   }
 }

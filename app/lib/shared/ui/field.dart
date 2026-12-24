@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,6 +125,52 @@ InputDecoration uFieldDecoration(
   );
 }
 
+/// The answers of an exam paper are typed without the system's help: under this widget every [UTextField] has no
+/// autocorrection, spell check or smart punctuation, the keyboard learns nothing from it, and its menu only edits (no look-up,
+/// translation, web search, sharing or other apps' text actions). Suggestions stay allowed: Android has no switch for them
+/// that keeps Chinese input methods working (`enableSuggestions: false` turns the field into a visible password).
+class ExamTextInput extends InheritedWidget {
+  const ExamTextInput({super.key, required super.child});
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ExamTextInput>() != null;
+
+  static const _editing = {
+    ContextMenuButtonType.cut,
+    ContextMenuButtonType.copy,
+    ContextMenuButtonType.paste,
+    ContextMenuButtonType.selectAll,
+  };
+
+  static Widget menu(BuildContext context, EditableTextState field) {
+    if (SystemContextMenu.isSupportedByField(field)) {
+      return SystemContextMenu.editableText(
+        editableTextState: field,
+        items: const [
+          IOSSystemContextMenuItemCut(),
+          IOSSystemContextMenuItemCopy(),
+          IOSSystemContextMenuItemPaste(),
+          IOSSystemContextMenuItemSelectAll(),
+        ],
+      );
+    }
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: field.contextMenuAnchors,
+      buttonItems: [
+        for (final b in field.contextMenuButtonItems)
+          if (_editing.contains(b.type)) b,
+      ],
+    );
+  }
+
+  @override
+  bool updateShouldNotify(ExamTextInput oldWidget) => false;
+}
+
+/// The system's own menu for the text selected in a field.
+Widget _fieldMenu(BuildContext context, EditableTextState field) => SystemContextMenu.isSupportedByField(field)
+    ? SystemContextMenu.editableText(editableTextState: field)
+    : AdaptiveTextSelectionToolbar.editableText(editableTextState: field);
+
 /// The UniCou text field. Editing, selection and the platform's text handles come from the engine; the look
 /// comes from [uFieldDecoration].
 class UTextField extends StatelessWidget {
@@ -209,6 +257,7 @@ class UTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final exam = ExamTextInput.of(context);
     return TextField(
       controller: controller,
       focusNode: focusNode,
@@ -232,8 +281,13 @@ class UTextField extends StatelessWidget {
       textInputAction: textInputAction,
       textCapitalization: textCapitalization,
       obscureText: obscureText,
-      autocorrect: autocorrect,
+      autocorrect: autocorrect && !exam,
       enableSuggestions: enableSuggestions,
+      smartDashesType: exam ? SmartDashesType.disabled : null,
+      smartQuotesType: exam ? SmartQuotesType.disabled : null,
+      spellCheckConfiguration: exam ? const SpellCheckConfiguration.disabled() : null,
+      enableIMEPersonalizedLearning: !exam,
+      contextMenuBuilder: exam ? ExamTextInput.menu : _fieldMenu,
       autofocus: autofocus,
       readOnly: readOnly,
       enabled: enabled,
@@ -349,4 +403,22 @@ class USelect<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the first field in error below [root] into view (a field a lazy list has not built yet is not found).
+void showFirstFieldError(BuildContext root) {
+  Element? found;
+  void visit(Element e) {
+    if (found != null) return;
+    final w = e.widget;
+    if (w is InputDecorator && w.decoration.errorText != null) {
+      found = e;
+      return;
+    }
+    e.visitChildren(visit);
+  }
+
+  (root as Element).visitChildren(visit);
+  final at = found;
+  if (at != null) unawaited(Scrollable.ensureVisible(at, alignment: 0.2, duration: const Duration(milliseconds: 200)));
 }

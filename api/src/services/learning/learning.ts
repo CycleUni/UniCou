@@ -1,7 +1,8 @@
 /** One question's confidence setting, two voting rounds and transfer question (SDD §22.49). */
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { activities, createDb, responses } from '../../db';
 import { activityLearning } from '../../db/learning';
+import { runRead } from '../../db/read';
 import type { Env } from '../../env';
 import type { ActivityLiveState } from '../../durable-objects/live/CourseLive';
 import { supportsLearning, parseAnswer, type TwoRound } from '../../durable-objects/live/units/learning';
@@ -9,7 +10,7 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import type { LearningSettingsInput, RoundsInput } from '../../schemas/learning';
-import { isLive, loadActivity, readsLive, type FullActivity } from '../activities/activities';
+import { activityRead, isLive, readsLive, type FullActivity } from '../activities/activities';
 import { closeActivity, openActivity } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
 import { countedResponse } from '../roster/counted';
@@ -32,12 +33,9 @@ export async function settingsRow(env: Env, id: string) {
 /** The linked question, if it still exists in the same course. */
 export async function transferOf(env: Env, a: FullActivity, id: string | null): Promise<FullActivity | null> {
   if (id === null) return null;
-  const [found] = await createDb(env.UNICOU_DB)
-    .select({ id: activities.id })
-    .from(activities)
-    .where(and(eq(activities.id, id), eq(activities.courseId, a.row.course_id), isNull(activities.deletedAt)))
-    .limit(1);
-  return found === undefined ? null : loadActivity(env, found.id);
+  const db = createDb(env.UNICOU_DB);
+  const target = await runRead(db, activityRead(db, id));
+  return target?.row.course_id === a.row.course_id ? target : null;
 }
 
 /** The current run's answers: from CourseLive while the question is up, from D1 once settled. */
@@ -62,9 +60,12 @@ export async function runAnswers(env: Env, a: FullActivity): Promise<{ rows: Lea
   return { rows: rows.map((x) => ({ ...x, is_correct: x.is_correct === null ? null : Number(x.is_correct) })), twoRound: null };
 }
 
-async function settingsJson(env: Env, a: FullActivity) {
+const settingsJson = async (env: Env, a: FullActivity) => {
   const row = await settingsRow(env, a.row.id);
-  const target = await transferOf(env, a, row?.transferActivityId ?? null);
+  return settingsView(row, await transferOf(env, a, row?.transferActivityId ?? null));
+};
+
+function settingsView(row: typeof activityLearning.$inferSelect | null, target: FullActivity | null) {
   return {
     confidence: row?.confidence === true,
     transfer: target === null ? null : { activity_id: target.row.id, title: target.row.title, status: target.row.status },
@@ -72,8 +73,7 @@ async function settingsJson(env: Env, a: FullActivity) {
   };
 }
 
-export async function activityLearningReport(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function activityLearningReport(env: Env, a: FullActivity) {
   const { target, ...settings } = await settingsJson(env, a);
   const item = learningItem(a);
   const ok = supported(a);
@@ -109,7 +109,7 @@ export async function activityLearningReport(env: Env, id: string) {
   }
 
   return {
-    activity_id: id,
+    activity_id: a.row.id,
     run_no: a.row.run_no,
     status: a.row.status,
     supported: ok,
@@ -123,9 +123,12 @@ export async function activityLearningReport(env: Env, id: string) {
   };
 }
 
-export async function saveLearningSettings(env: Env, id: string, input: LearningSettingsInput) {
-  const a = await loadActivity(env, id);
+export async function saveLearningSettings(env: Env, a: FullActivity, input: LearningSettingsInput) {
+  const { id } = a.row;
   if (!supported(a)) throw new AppError('learning.errNotSupported');
+  /** The question the request links, once checked; undefined: it leaves the link alone. */
+  let linked: FullActivity | null | undefined;
+  if (input.transfer_activity_id === null) linked = null;
   if (typeof input.transfer_activity_id === 'string') {
     const target = input.transfer_activity_id === id ? null : await transferOf(env, a, input.transfer_activity_id);
     const reason =
@@ -137,25 +140,28 @@ export async function saveLearningSettings(env: Env, id: string, input: Learning
             ? 'learning.validation.transferAnonymity'
             : null;
     if (reason !== null) throw new AppError('common.errValidation', { extra: { fields: { transfer_activity_id: reason } } });
+    linked = target;
   }
   const set = {
     ...(input.confidence !== undefined ? { confidence: input.confidence } : {}),
     ...(input.transfer_activity_id !== undefined ? { transferActivityId: input.transfer_activity_id } : {}),
     updatedAt: now(),
   };
-  await createDb(env.UNICOU_DB)
+  const [saved] = await createDb(env.UNICOU_DB)
     .insert(activityLearning)
     .values({ activityId: id, ...set })
-    .onConflictDoUpdate({ target: activityLearning.activityId, set });
+    .onConflictDoUpdate({ target: activityLearning.activityId, set })
+    .returning();
   if (input.confidence !== undefined && isLive(a.row.status))
     unwrap(await liveStub(env, a.row.course_id).setConfidence({ courseId: a.row.course_id, activityId: id, enabled: input.confidence }));
-  const { target: _t, ...settings } = await settingsJson(env, a);
+  const target = linked !== undefined ? linked : await transferOf(env, a, saved?.transferActivityId ?? null);
+  const { target: _t, ...settings } = settingsView(saved ?? null, target);
   return settings;
 }
 
-export async function runRound(env: Env, id: string, input: RoundsInput): Promise<ActivityLiveState> {
-  const a = await loadActivity(env, id);
+export async function runRound(env: Env, a: FullActivity, input: RoundsInput): Promise<ActivityLiveState> {
   const r = a.row;
+  const { id } = r;
   if (!isLive(r.status)) throw new AppError('live.errClosed');
   const stub = liveStub(env, r.course_id);
   if (input.action === 'revote') return unwrap(await stub.endDiscussion({ courseId: r.course_id, activityId: id }));
@@ -169,12 +175,12 @@ export async function runRound(env: Env, id: string, input: RoundsInput): Promis
 }
 
 /** Ends this question without showing its answer, then opens the linked one for everyone to answer alone. */
-export async function pushTransfer(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function pushTransfer(env: Env, a: FullActivity) {
+  const { id } = a.row;
   const target = await transferOf(env, a, (await settingsRow(env, id))?.transferActivityId ?? null);
   if (target === null) throw new AppError('learning.errNoTransfer');
   if (target.row.status !== 'ready' && target.row.status !== 'open') throw new AppError('learning.errTransferNotReady');
-  if (a.row.status === 'open') await closeActivity(env, id);
+  if (a.row.status === 'open') await closeActivity(env, id, {}, a.row);
   // The ordinary open: SEB lock, guests and the student copy of the event are handled there.
-  return openActivity(env, target.row.id, {});
+  return openActivity(env, target.row.id, {}, target);
 }

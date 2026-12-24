@@ -14,6 +14,7 @@ import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../home/home_repository.dart' show homeProvider;
 import 'study_repository.dart' show StudyReminder;
 
@@ -142,13 +143,24 @@ class StudyPlanSection extends ConsumerWidget {
             child: UObjectRow(
               key: ValueKey('study-event-${e.id}'),
               title: Text('${e.title} · ${daysLeftText(l10n, e.daysLeft)}'),
-              subtitle: Text([?e.courseTitle, when(e.at)].join(' · ')),
+              subtitle: Text([?e.courseTitle, when(e.at)].join('\n')),
               trailing: e.kind == 'exam'
                   ? UIconButton(
                       key: ValueKey('study-remove-${e.id}'),
                       icon: AppIcons.trash2,
                       tooltip: l10n.studyRemoveExam,
-                      onPressed: () => run(() => ref.read(studyPlanRepositoryProvider).deleteExam(e.id)),
+                      onPressed: () async {
+                        if (!await confirm(
+                          context,
+                          title: l10n.studyRemoveExam,
+                          message: e.title,
+                          confirmLabel: l10n.delete,
+                          destructive: true,
+                        )) {
+                          return;
+                        }
+                        if (context.mounted) await run(() => ref.read(studyPlanRepositoryProvider).deleteExam(e.id));
+                      },
                     )
                   : null,
             ),

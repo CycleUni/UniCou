@@ -17,14 +17,14 @@ void main() {
   test('GOOGLE_CLIENT_ID allows Google Identity Services', () {
     final c = csp(const {'GOOGLE_CLIENT_ID': 'x.apps.googleusercontent.com'});
     expect(c, contains('https://accounts.google.com/gsi/client'));
-    expect(c, contains('frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/'));
+    expect(c, contains('frame-src https://accounts.google.com/gsi/'));
     expect(c, isNot(contains('googletagmanager')));
   });
 
   test('APPLE_SERVICES_ID allows Sign in with Apple JS', () {
     final c = csp(const {'APPLE_SERVICES_ID': 'com.cycleuni.unicou.web'});
     expect(c, contains('https://appleid.cdn-apple.com'));
-    expect(c, contains('frame-src https://challenges.cloudflare.com https://appleid.apple.com'));
+    expect(c, contains('frame-src https://appleid.apple.com'));
   });
 
   test('ACCOUNT_CENTER_URL lets the browser ask CycleUni who is signed in (FedCM)', () {
@@ -34,9 +34,9 @@ void main() {
 
   test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {
     expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
-    expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));
-    expect(csp(const {'ENV': 'production'}), contains('frame-src https://challenges.cloudflare.com;'));
-    expect(csp(const {'ABOUT_BASE': 'not a url'}), contains('frame-src https://challenges.cloudflare.com;'));
+    expect(csp(const {}), contains('frame-src http://localhost:5173;'));
+    expect(csp(const {'ENV': 'production'}), contains("frame-src 'none';"));
+    expect(csp(const {'ABOUT_BASE': 'not a url'}), contains("frame-src 'none';"));
   });
 
   test('FCM_WEB_VAPID_KEY allows only Firebase\'s two token endpoints; the SDK itself is self-hosted', () {
@@ -52,6 +52,14 @@ void main() {
     expect(c, contains('https://*.google-analytics.com'));
     expect(c, contains('https://www.clarity.ms'));
     expect(headersFor(const {}), contains('Referrer-Policy: strict-origin-when-cross-origin'));
+  });
+
+  test('CF_WEB_ANALYTICS allows only the script Cloudflare adds to the pages', () {
+    const beacon = 'https://static.cloudflareinsights.com/beacon.min.js/';
+    expect(csp(const {'CF_WEB_ANALYTICS': '1'}), matches(RegExp('script-src [^;]*${RegExp.escape(beacon)}[ ;]')));
+    expect(RegExp('cloudflareinsights').allMatches(csp(const {'CF_WEB_ANALYTICS': '1'})), hasLength(1));
+    expect(csp(const {'CF_WEB_ANALYTICS': ''}), isNot(contains('cloudflareinsights')));
+    expect(demoHeadersFor(const ['https://unicou.app']), isNot(contains('cloudflareinsights')));
   });
 
   test('entry points revalidate and the unhashed asset trees cache for a week, never immutable', () {

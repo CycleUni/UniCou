@@ -1,5 +1,6 @@
 /** What the settle engine needs from a unit kind (attendance, activity). */
-import type { Database, Statement } from '../../../db';
+import { sql } from 'drizzle-orm';
+import { courses, raw, type Database, type Statement } from '../../../db';
 export { runBatch } from '../../../db';
 import type { Store, UnitRow } from '../store';
 
@@ -11,6 +12,19 @@ export interface FlushRow {
 export type Stmt = Statement;
 /** A write statement (the D1 version could also run on its own with `.run()`; awaiting it does that now). */
 export type RunStmt = Stmt;
+
+/**
+ * [change] (a conditional UPDATE with a `.returning()`) and, only if it applied, the course's statistics version, in ONE
+ * statement: atomic without the BEGIN and COMMIT a batch of two needs. `writtenRows` of its result is 1 exactly when the change
+ * applied. A concurrent bump of the same course row only makes it wait: the uncorrelated EXISTS is evaluated once, before that row
+ * is locked.
+ */
+export function withStatsBump(change: Statement, courseId: string): Statement {
+  return raw(
+    sql`WITH applied AS ${change}
+        UPDATE ${courses} SET stats_rev = ${courses.statsRev} + 1 WHERE ${courses.id} = ${courseId} AND EXISTS (SELECT 1 FROM applied)`,
+  );
+}
 
 export interface UnitAdapter {
   /** Flush steps in foreign-key order; `verify` always follows. */

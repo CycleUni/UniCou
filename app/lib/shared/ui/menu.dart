@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -46,54 +48,66 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
     showGeneralDialog<UMenuItem<T>>(
       context: context,
       useRootNavigator: true,
+      anchorPoint: anchor.center,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: Colors.transparent,
       transitionDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 120),
       transitionBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
-      pageBuilder: (ctx, _, _) {
-        final mq = MediaQuery.of(ctx);
-        return Material(
-          type: MaterialType.transparency,
-          child: CustomSingleChildLayout(
-            delegate: _MenuLayout(anchor: anchor, padding: mq.padding + mq.viewInsets, matchWidth: matchWidth),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.raised,
-                // A floating surface takes the dialog radius; the rows inside inset their own
-                // ground by 4 with concentric 8px corners (see _MenuRow), so a selected row is
-                // a rounded object, not a square band. Only the vertical 4 stays here.
-                borderRadius: BorderRadius.circular(AppRadius.dialog),
-                border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.dialog),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: IntrinsicWidth(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var n = 0; n < items.length; n++) ...[
-                          // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
-                          if (items[n].destructive && n > 0 && !items[n - 1].destructive)
-                            // Inset like the row grounds, so the rule spans the same width it did
-                            // when the menu padded all four sides by 4.
-                            const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
-                          items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
+      pageBuilder: (route, _, _) => Builder(
+        builder: (ctx) {
+          // Half-open foldables: the route puts the menu on the anchor's side of the fold, so the anchor is measured from
+          // there and the insets are that side's.
+          final mq = MediaQuery.of(ctx);
+          final at = anchor.shift(-_sideOrigin(MediaQuery.of(route), anchor.center));
+          return Material(
+            type: MaterialType.transparency,
+            child: CustomSingleChildLayout(
+              delegate: _MenuLayout(anchor: at, padding: mq.padding + mq.viewInsets, matchWidth: matchWidth),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.raised,
+                  // A floating surface takes the dialog radius; the rows inside inset their own
+                  // ground by 4 with concentric 8px corners (see _MenuRow), so a selected row is
+                  // a rounded object, not a square band. Only the vertical 4 stays here.
+                  borderRadius: BorderRadius.circular(AppRadius.dialog),
+                  border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.dialog),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var n = 0; n < items.length; n++) ...[
+                            // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
+                            if (items[n].destructive && n > 0 && !items[n - 1].destructive)
+                              // Inset like the row grounds, so the rule spans the same width it did
+                              // when the menu padded all four sides by 4.
+                              const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
+                            items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     ),
   );
+}
+
+/// The top left corner of the part of the window an overlay anchored at [point] is given (0, 0 without a separating fold).
+Offset _sideOrigin(MediaQueryData window, Offset point) {
+  final sides = DisplayFeatureSubScreen.subScreensInBounds(Offset.zero & window.size, DisplayFeatureSubScreen.avoidBounds(window));
+  return sides.firstWhere((s) => s.contains(point), orElse: () => sides.first).topLeft;
 }
 
 /// Scrolls the current choice into the middle of a long list when the menu opens.
@@ -178,7 +192,9 @@ class _MenuLayout extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     final below = constraints.maxHeight - padding.bottom - anchor.bottom - _margin;
     final above = anchor.top - padding.top - _margin;
-    final maxH = (below >= 200 || below >= above ? below : above).clamp(0.0, 480.0);
+    // Never more than the window holds: it may have been folded or turned since the menu opened, with the anchor now outside.
+    final room = math.max(0.0, constraints.maxHeight - padding.vertical - _margin * 2);
+    final maxH = (below >= 200 || below >= above ? below : above).clamp(0.0, math.min(480.0, room)).toDouble();
     final maxW = constraints.maxWidth - _margin * 2;
     final w = matchWidth ? anchor.width.clamp(160.0, maxW) : null;
     return BoxConstraints(minWidth: w ?? 180.0.clamp(0, maxW), maxWidth: w ?? 320.0.clamp(0, maxW), maxHeight: maxH);
@@ -189,7 +205,8 @@ class _MenuLayout extends SingleChildLayoutDelegate {
     final below = size.height - padding.bottom - anchor.bottom - _margin;
     final top = child.height <= below ? anchor.bottom + 2 : anchor.top - child.height - 2;
     final left = (matchWidth ? anchor.left : anchor.right - child.width).clamp(_margin, size.width - child.width - _margin);
-    return Offset(left, top.clamp(padding.top + _margin, size.height - child.height - _margin));
+    final highest = padding.top + _margin;
+    return Offset(left, top.clamp(highest, math.max(highest, size.height - child.height - _margin)));
   }
 
   @override

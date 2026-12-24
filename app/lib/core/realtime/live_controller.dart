@@ -145,7 +145,7 @@ class LiveController extends Notifier<LiveState> {
       uri: liveSocketUri(Env.apiBase, Uri.base, courseId),
       connector: ref.watch(liveConnectorProvider),
       fetchProtocols: _fetchProtocols,
-      helloExtra: () => {'client': _clientName(), 'app_version': '1.0.0', 'device_id': ref.read(deviceIdProvider)},
+      helloExtra: () => {'client': _clientName(), 'app_version': '1.0.0', 'device_id': ref.read(liveClientIdProvider)},
       canRetry: () => activity.active.value,
     );
     if (_projectors > 0) _view();

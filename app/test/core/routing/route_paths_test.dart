@@ -69,6 +69,7 @@ const expectedPaths = <String>{
   '/courses/:cid/exams',
   '/courses/:cid/hub',
   '/courses/:cid/hub/activities',
+  '/courses/:cid/hub/activities/:aid',
   '/courses/:cid/hub/grades',
   '/courses/:cid/hub/stats',
   '/courses/:cid/live',
@@ -112,6 +113,7 @@ const expectedPaths = <String>{
   '/questions/:id/practice',
   '/questions/import',
   '/seb/quit',
+  '/shared-questions',
   '/study',
   '/timetable',
 };

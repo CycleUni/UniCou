@@ -4,7 +4,6 @@ import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { JwtError, verifyJwtSignature } from '../lib/jwt';
 import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
-import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
 import { bindingLimit, clientIp, ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -31,7 +30,7 @@ import {
   uniauthCodeSignIn,
 } from '../services/accounts/auth';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
-import { uniauthEnabled } from '../services/accounts/uniauth';
+import { passwordSignInEnabled, uniauthEnabled } from '../services/accounts/uniauth';
 import { normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
@@ -60,14 +59,14 @@ async function refreshThrottle(c: Ctx, token: string): Promise<void> {
  * come from Google / Apple sign-in (which also claims a pending roster / TA invitation, see providerSignIn).
  */
 export const authRoutes = new Hono<AppEnv>()
+  // Local passwords, for development only; in production every sign-in is CycleUni's, Apple's, Google's or a school's.
   .post('/login', ipRateLimit('login', '6000/min'), validate('json', loginBody), async (c) => {
+    if (!passwordSignInEnabled(c.env)) throw new AppError('common.errNotFound');
     const body = c.req.valid('json');
     // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in. A binding, like the
-    // per-IP ceiling, so only requests that then pass Turnstile reach the failure counter (a DO) in login().
+    // per-IP ceiling, so a flood on one account stops here, before the failure counter (a DO) in login().
     await bindingLimit(c.env, '10/min', `login-account:${normaliseEmail(body.email)}|${clientIp(c)}`);
     assertClientAllowed(c, body.client);
-    // UniAuth verifies the (single-use) token itself.
-    if (!uniauthEnabled(c.env)) await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
     const { session, user } = await login(
       c.env,
       {
@@ -76,7 +75,6 @@ export const authRoutes = new Hono<AppEnv>()
         client: body.client,
         deviceLabel: body.device_label,
         ip: clientIp(c),
-        turnstileToken: body.turnstile_token,
       },
       requestMeta(c),
     );
@@ -194,7 +192,7 @@ export const authRoutes = new Hono<AppEnv>()
       if (bodyToken === undefined && e instanceof AppError && e.status === 401) clearWebSession(c);
       throw e;
     }
-    return sessionResponse(c, session, session.user);
+    return sessionResponse(c, session, session.me);
   })
 
   .post(
@@ -206,7 +204,7 @@ export const authRoutes = new Hono<AppEnv>()
       const auth = getAuth(c);
       await revokeFamily(c.env, auth.family);
       const token = c.req.valid('json').refresh_token;
-      if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
+      if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId, auth.family);
       if (auth.via === 'cookie') clearWebSession(c);
       return c.body(null, 204);
     },
@@ -220,7 +218,7 @@ export const authRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => {
       const auth = getAuth(c);
-      await logoutAll(c.env, auth.userId, requestMeta(c));
+      await logoutAll(c.env, auth.userId, auth.homeLiveUntil, requestMeta(c));
       if (auth.via === 'cookie') clearWebSession(c);
       return c.body(null, 204);
     },

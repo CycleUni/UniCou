@@ -48,7 +48,7 @@ function sebFile(c: Context<AppEnv>, bytes: Uint8Array, name: string): Response 
 export const sebActivityRoutes = new Hono<AppEnv>()
   .get('/:aid/seb/settings', requireAuth(), validate('param', aidParam), byActivity(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getSettings(c.env, c.req.valid('param').aid, originOf(c)));
+    return c.json(await getSettings(c.env, c.req.valid('param').aid, getCourse(c).courseId, originOf(c)));
   })
   .put(
     '/:aid/seb/settings',
@@ -58,7 +58,17 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('seb-settings', '30/min'),
     validate('json', sebSettingsBody),
     async (c) =>
-      c.json(await putSettings(c.env, c.req.valid('param').aid, c.req.valid('json'), originOf(c), getAuth(c).userId, requestMeta(c))),
+      c.json(
+        await putSettings(
+          c.env,
+          c.req.valid('param').aid,
+          getCourse(c).courseId,
+          c.req.valid('json'),
+          originOf(c),
+          getAuth(c).userId,
+          requestMeta(c),
+        ),
+      ),
   )
   .put(
     '/:aid/seb/template',
@@ -69,7 +79,18 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     validate('json', sebTemplateBody, { limit: 'submission' }),
     async (c) => {
       const b = c.req.valid('json');
-      return c.json(await putTemplate(c.env, c.req.valid('param').aid, b.file, b.password, originOf(c), getAuth(c).userId, requestMeta(c)));
+      return c.json(
+        await putTemplate(
+          c.env,
+          c.req.valid('param').aid,
+          getCourse(c).courseId,
+          b.file,
+          b.password,
+          originOf(c),
+          getAuth(c).userId,
+          requestMeta(c),
+        ),
+      );
     },
   )
   .delete(
@@ -79,7 +100,8 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     byActivity(STAFF),
     platformRateLimit('seb-template', '10/min'),
     noBody(),
-    async (c) => c.json(await deleteTemplate(c.env, c.req.valid('param').aid, originOf(c), getAuth(c).userId, requestMeta(c))),
+    async (c) =>
+      c.json(await deleteTemplate(c.env, c.req.valid('param').aid, getCourse(c).courseId, originOf(c), getAuth(c).userId, requestMeta(c))),
   )
   .get(
     '/:aid/seb/config',
@@ -88,7 +110,7 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     // The class-wide file is for staff to preview and test; students get their own through the launch link.
     byActivity(STAFF),
     platformRateLimit('seb-config', '30/min'),
-    async (c) => sebFile(c, await configFile(c.env, c.req.valid('param').aid, originOf(c)), 'exam'),
+    async (c) => sebFile(c, await configFile(c.env, c.req.valid('param').aid, getCourse(c).courseId, originOf(c)), 'exam'),
   )
   .post(
     '/:aid/seb/launch',
@@ -118,7 +140,7 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     byActivity(['student']),
     platformRateLimit('tat-launch', '10/min'),
     noBody(),
-    async (c) => c.json(await startTatLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, originOf(c))),
+    async (c) => c.json(await startTatLaunch(c.env, c.req.valid('param').aid, getCourse(c).courseId, getAuth(c).userId, originOf(c))),
   )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');
@@ -147,7 +169,9 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     validate('json', sebExemptBody),
     async (c) => {
       const p = c.req.valid('param');
-      return c.json(await setExempt(c.env, p.aid, p.uid, c.req.valid('json').exempt, getAuth(c).userId, requestMeta(c)));
+      return c.json(
+        await setExempt(c.env, p.aid, getCourse(c).courseId, p.uid, c.req.valid('json').exempt, getAuth(c).userId, requestMeta(c)),
+      );
     },
   );
 

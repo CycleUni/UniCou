@@ -39,12 +39,19 @@ Future<PickedFile?> _pick(PickSource source, {bool imagesOnly = false}) async {
       );
       return x == null ? null : PickedFile.of(x);
     case PickSource.file:
-      final files = await FilePicker.pickFiles(type: imagesOnly ? FileType.image : FileType.any);
-      if (files.isEmpty) return null;
-      final f = files.first;
-      return PickedFile(file: f.xFile, name: f.name, size: (await f.length()) ?? await f.xFile.length());
+      final f = await FilePicker.pickFile(type: imagesOnly ? FileType.image : FileType.any);
+      return f == null ? null : _picked(f);
   }
 }
+
+Future<PickedFile> _picked(PlatformFile f) async =>
+    PickedFile(file: f.xFile, name: f.name, size: (await f.length()) ?? await f.xFile.length());
+
+/// Several files in one go (homework); empty when cancelled. Overridden in tests.
+final filesPickerFnProvider = Provider<Future<List<PickedFile>> Function()>(
+  (ref) =>
+      () => whileOwnPicker(() async => [for (final f in await FilePicker.pickFiles()) await _picked(f)]),
+);
 
 /// UniCou's own picker: the exam monitor does not take it for leaving the paper (SDD §22.68, capped at two minutes).
 final filePickerFnProvider = Provider<FilePickFn>(

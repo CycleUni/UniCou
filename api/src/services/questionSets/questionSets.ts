@@ -4,8 +4,9 @@
  * scoped by owner_id, so somebody else's set is simply not found. No Durable Object and no R2 is involved: pictures belong
  * to a course and are not stored here.
  */
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, folders, raw, runBatch, writtenRows } from '../../db';
+import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { createDb, folders, raw, runBatch, writtenRows, type Database } from '../../db';
+import { read, type Read } from '../../db/read';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -14,6 +15,7 @@ import type { UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now, toIso } from '../../lib/time';
 import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../../schemas/questionSets';
+import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { checkImport } from '../activities/importChecks';
 import {
@@ -46,33 +48,58 @@ interface MetaRow {
 const metaJson = (r: MetaRow) => ({ ...r, created_at: r.created_at.getTime(), updated_at: r.updated_at.getTime() });
 export type QuestionSetMeta = ReturnType<typeof metaJson>;
 
-const owned = (userId: string, id: string) => and(eq(questionSets.id, id), eq(questionSets.ownerId, userId));
+export const owned = (userId: string, id: string) => and(eq(questionSets.id, id), eq(questionSets.ownerId, userId));
+
+/** The owner's view of the link: null while the set is not shared. */
+export interface ShareState {
+  token: string;
+  shared_at: number;
+}
+export const shareJson = (token: string | null, at: Date | null): ShareState | null =>
+  token === null ? null : { token, shared_at: at?.getTime() ?? 0 };
 
 /** Metadata only: the questions are never read for the list. */
-export async function listQuestionSets(env: Env, userId: string): Promise<{ sets: QuestionSetMeta[] }> {
-  const rows = await createDb(env.UNICOU_DB)
+export function questionSetsRead(db: Database, userId: string): Read<{ sets: QuestionSetMeta[] }> {
+  const sets = db
     .select(metaCols)
     .from(questionSets)
     .where(eq(questionSets.ownerId, userId))
     .orderBy(desc(questionSets.updatedAt), desc(questionSets.id));
-  return { sets: rows.map(metaJson) };
+  return read([sets], ([rows]) => ({ sets: rows.map(metaJson) }));
 }
 
-export async function getQuestionSet(env: Env, userId: string, id: string) {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ ...metaCols, items: questionSets.itemsJson, progress: questionSets.progressJson })
+/** One set with its answers and results; undefined when it is not theirs. */
+export function questionSetRead(db: Database, userId: string, id: string) {
+  const set = db
+    .select({
+      ...metaCols,
+      items: questionSets.itemsJson,
+      progress: questionSets.progressJson,
+      token: questionSets.shareToken,
+      shared_at: questionSets.sharedAt,
+    })
     .from(questionSets)
     .where(owned(userId, id))
     .limit(1);
-  if (row === undefined) throw new AppError('common.errNotFound');
-  const { items, progress, ...meta } = row;
+  return read([set], ([[row]]) => row && setJson(row));
+}
+
+type SetRow = MetaRow & {
+  items: SetItem[];
+  progress: ProgressMap | null;
+  token: string | null;
+  shared_at: Date | null;
+};
+
+function setJson(row: SetRow) {
+  const { items, progress, token, shared_at, ...meta } = row;
   // Results of questions edited out since the last practice are left out here instead of read and checked on every write.
   const kept: ProgressMap = {};
   for (const it of items) {
     const p = progress?.[it.id];
     if (p !== undefined) kept[it.id] = p;
   }
-  return { ...metaJson(meta), items, progress: kept };
+  return { ...metaJson(meta), items, progress: kept, share: shareJson(token, shared_at) };
 }
 
 /** Ids for what came without one; ids sent by the client are kept (they are only unique within this set). */
@@ -111,12 +138,31 @@ function encode(items: readonly SetItem[]): { json: string; bytes: number } {
  * First statement of a batch that adds questions: such writes of one person take turns, and each statement after the lock sees
  * what the one before committed, so the counts and sums below are exact.
  */
-const lockSets = (userId: string) => raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`question-sets:${userId}`}::text, 0))`);
+export const lockSets = (userId: string) => raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`question-sets:${userId}`}::text, 0))`);
 
-const usedBytes = (userId: string) => sql<number>`(SELECT COALESCE(SUM(o.bytes), 0) FROM question_sets o WHERE o.owner_id = ${userId})`;
+export const usedBytes = (userId: string) =>
+  sql<number>`(SELECT COALESCE(SUM(o.bytes), 0) FROM question_sets o WHERE o.owner_id = ${userId})`;
 
 const storageFull = (used: number) =>
   new AppError('qset.errStorageFull', { extra: { max_bytes: POLICY.QUESTION_SETS_TOTAL_MAX_BYTES, used_bytes: used } });
+
+/** Room for one more set of `bytes`; both numbers are exact under `lockSets`. */
+export const hasRoom = (
+  userId: string,
+  bytes: SQL,
+) => sql`(SELECT COUNT(*) FROM question_sets c WHERE c.owner_id = ${userId}) < ${POLICY.QUESTION_SETS_MAX}
+         AND ${usedBytes(userId)} + ${bytes} <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES}`;
+
+/** Which of the two limits refused a new set. */
+export async function noRoom(db: Database, userId: string): Promise<AppError> {
+  const [cur] = await db
+    .select({ n: sql<number>`COUNT(*)`, used: sql<number>`COALESCE(SUM(${questionSets.bytes}), 0)` })
+    .from(questionSets)
+    .where(eq(questionSets.ownerId, userId));
+  return (cur?.n ?? 0) >= POLICY.QUESTION_SETS_MAX
+    ? new AppError('qset.errTooMany', { extra: { max: POLICY.QUESTION_SETS_MAX } })
+    : storageFull(cur?.used ?? 0);
+}
 
 export async function createQuestionSet(env: Env, userId: string, title: string, input: readonly SetItemInput[]): Promise<QuestionSetMeta> {
   const items = withIds(input);
@@ -128,17 +174,9 @@ export async function createQuestionSet(env: Env, userId: string, title: string,
     lockSets(userId),
     raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
       SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
-       WHERE (SELECT COUNT(*) FROM question_sets WHERE owner_id = ${userId}) < ${POLICY.QUESTION_SETS_MAX}
-         AND ${usedBytes(userId)} + ${bytes}::int <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES}`),
+       WHERE ${hasRoom(userId, sql`${bytes}::int`)}`),
   ]);
-  if (writtenRows(res) === 0) {
-    const [cur] = await db
-      .select({ n: sql<number>`COUNT(*)`, used: sql<number>`COALESCE(SUM(${questionSets.bytes}), 0)` })
-      .from(questionSets)
-      .where(eq(questionSets.ownerId, userId));
-    if ((cur?.n ?? 0) >= POLICY.QUESTION_SETS_MAX) throw new AppError('qset.errTooMany', { extra: { max: POLICY.QUESTION_SETS_MAX } });
-    throw storageFull(cur?.used ?? 0);
-  }
+  if (writtenRows(res) === 0) throw await noRoom(db, userId);
   return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t };
 }
 
@@ -316,7 +354,7 @@ export async function addSetToCourse(
       options: it.options.map((o) => ({ ...o, mediaId: null })),
     })),
   );
-  await runBatch(db, [
+  await oneWrite(db, [
     ...written.stmts,
     auditInsert(db, {
       actorId: userId,

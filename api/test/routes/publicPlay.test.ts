@@ -1,17 +1,10 @@
 import { d1 } from '../pg';
 /** Public play: a question / quick question answered by code without signing in (off by default). */
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
-import { turnstile } from '../helpers/outbound';
 import { connectGuest, createQuestion, drainAlarms, liveCourse, opt, playQuestion, type LiveCourse, type Question } from '../helpers/live';
-
-let restore: (() => void) | undefined;
-afterEach(() => {
-  restore?.();
-  restore = undefined;
-});
 
 const setPublic = (lc: LiveCourse, id: string, enabled: boolean) =>
   call('PATCH', `/activities/${id}/public`, { body: { enabled }, headers: lc.staffHeaders });
@@ -26,9 +19,7 @@ async function publicQuestion(lc: LiveCourse) {
 }
 
 async function join(code: string, extra: Record<string, unknown> = {}) {
-  const m = turnstile();
-  restore = m.restore;
-  return call('POST', '/public/join', { body: { code, turnstile_token: 't', ...extra } });
+  return call('POST', '/public/join', { body: { code, ...extra } });
 }
 
 const guestCall = (method: string, path: string, token: string, body?: unknown) =>
@@ -67,7 +58,7 @@ describe('teacher switch', () => {
 });
 
 describe('guests', () => {
-  it('join with Turnstile, read without the key, answer once, see the result after the reveal', async () => {
+  it('join, read without the key, answer once, see the result after the reveal', async () => {
     const lc = await liveCourse(1);
     const { q, code } = await publicQuestion(lc);
     const res = await join(code.toLowerCase(), { nickname: '小明' });
@@ -111,27 +102,19 @@ describe('guests', () => {
     expect(after.stats?.stats.answered_count).toBe(1);
   });
 
-  it('rejoining with the guest token needs no Turnstile and keeps the same guest', async () => {
+  it('rejoining with the guest token keeps the same guest', async () => {
     const lc = await liveCourse(0);
     const { code } = await publicQuestion(lc);
     const first = await (await join(code)).json<{ guest_token: string; display_name: string }>();
     expect(first.display_name).toBe('訪客');
-    restore?.();
-    restore = undefined;
     const again = await call('POST', '/public/join', { body: { code, guest_token: first.guest_token } });
     expect(await again.json()).toMatchObject({ guest_token: first.guest_token });
   });
 
-  it('wrong or switched-off codes, failed Turnstile and foreign tokens are refused', async () => {
+  it('wrong or switched-off codes and foreign tokens are refused', async () => {
     const lc = await liveCourse(0);
     const { q, code } = await publicQuestion(lc);
     expect(await errCode(await join('ZZZZZZ'))).toBe('public.errCodeInvalid');
-    const m = turnstile(false);
-    restore = m.restore;
-    expect(await errCode(await call('POST', '/public/join', { body: { code, turnstile_token: 't' } }))).toBe('auth.errTurnstileFailed');
-    restore();
-    restore = undefined;
-    expect((await call('POST', '/public/join', { body: { code } })).status).toBe(400);
     const j = await (await join(code)).json<{ guest_token: string }>();
     expect(await errCode(await guestCall('GET', `/public/activities/${q.id}`, 'x'.repeat(43)))).toBe('public.errGuestInvalid');
     // Another public activity does not accept this guest.
@@ -148,8 +131,7 @@ describe('guests', () => {
     const { code } = await publicQuestion(lc);
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
     const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
-    const post = (c: string) =>
-      call('POST', '/public/join', { body: { code: c, turnstile_token: 't' }, headers: { 'CF-Connecting-IP': ip }, env: e });
+    const post = (c: string) => call('POST', '/public/join', { body: { code: c }, headers: { 'CF-Connecting-IP': ip }, env: e });
     for (let i = 0; i < POLICY.PUBLIC_CODE_FAIL_LIMIT.limit; i++) expect(await errCode(await post('ZZZZZZ'))).toBe('public.errCodeInvalid');
     expect(await errCode(await post(code))).toBe('common.errThrottled'); // even the right code waits
   });
@@ -169,8 +151,6 @@ describe('guests', () => {
       .bind(POLICY.PUBLIC_GUESTS_PER_ACTIVITY - 1, t, t, q.id, t)
       .run();
     expect(await errCode(await join(code))).toBe('common.errThrottled');
-    restore?.();
-    restore = undefined;
     const again = await call('POST', '/public/join', { body: { code, guest_token: first.guest_token } });
     expect(again.status).toBe(200);
   });
@@ -263,7 +243,6 @@ describe('rate limits', () => {
     const lc = await liveCourse(0);
     const { q, code } = await publicQuestion(lc);
     const a = await (await join(code)).json<{ guest_token: string }>();
-    restore?.();
     const b = await (await join(code)).json<{ guest_token: string }>();
     const keys: string[] = [];
     const limiter: RateLimit = {

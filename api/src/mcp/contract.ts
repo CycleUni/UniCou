@@ -1,7 +1,6 @@
 /**
- * The contract between the MCP server (../../../mcp-server, its own Worker) and this API (docs/11-mcp-server.md).
- * The MCP server reaches the API only through the `McpGateway` entrypoint (a service binding) and imports this file, so both sides
- * share one definition. Keep it free of imports: it is bundled into both Workers.
+ * The contract between the MCP server (../../../mcp-server) and this API (docs/11-mcp-server.md). It is the only file of the API the MCP
+ * server imports (its eslint.config.js says so), and `McpGatewayRpc` the only way it reaches the API. Keep it free of imports.
  */
 
 /** What someone may be to UniCou. One connection can hold several; in a course only the role held there counts (scope.ts). */
@@ -23,9 +22,12 @@ export const kindOfScope = (scope: McpScope): McpKind => scope.slice(0, scope.in
 /** Whether these scopes reach the admin API. Such a connection is short, never renewed, and opened by a sign-in of its own. */
 export const hasAdminScope = (scopes: readonly McpScope[]): boolean => scopes.some((scope) => kindOfScope(scope) === 'admin');
 
-/** How long a connection lasts before the person signs in again (seconds). */
-export const MCP_GRANT_TTL = 30 * 86_400;
-/** The same with any admin scope. */
+/**
+ * How long a connection may go unused before the person signs in again (seconds): every refresh starts it anew, as in the app itself.
+ * Long enough for a summer break.
+ */
+export const MCP_GRANT_TTL = 180 * 86_400;
+/** With any admin scope: from the sign-in, and never extended. */
 export const MCP_ADMIN_GRANT_TTL = 8 * 3600;
 
 export type McpErrorCode =
@@ -109,7 +111,7 @@ export interface McpCallOutput {
   body: unknown;
 }
 
-/** The RPC surface of the `McpGateway` entrypoint. */
+/** What gateway.ts offers the MCP server. */
 export interface McpGatewayRpc {
   settings(): Promise<{ enabled: boolean; adminPasskeyRequired: boolean }>;
   /** Redeem the code CycleUni sent the browser back with: who it is, and what they may be asked to approve. */

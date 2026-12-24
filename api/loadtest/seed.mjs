@@ -7,7 +7,7 @@
  * Numbers only mean something against the real Worker, and there is one deployed environment (production),
  * so the intended run is once before launch, while production has no real users:
  *   node loadtest/seed.mjs --remote [--students 300] [--burst 20]   # refuses once real users exist
- *   (logins need Turnstile: see loadtest/lib.js for the temporary test secret)
+ *   (password logins need a Worker with local accounts: see loadtest/lib.js; production has none)
  *   k6 run loadtest/answer-300.js --env BASE_URL=https://<site> --env SEED=./seed.json
  *   node loadtest/seed.mjs --remote --cleanup                       # soft-deletes the k6 courses and accounts
  * Without --remote it targets the local D1 of `wrangler dev` (handy for trying the scripts).

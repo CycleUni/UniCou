@@ -1,4 +1,4 @@
-/** Excel 97-2003 reading (SDD §22.82) on workbooks built here, with made-up people. */
+/** Excel 97-2003 reading (SDD §22.87) on workbooks built here, with made-up people. */
 import { describe, expect, it } from 'vitest';
 import { convertRoster } from '../../src/services/roster/convert/convert';
 import { readXlsRows } from '../../src/services/roster/convert/xls';

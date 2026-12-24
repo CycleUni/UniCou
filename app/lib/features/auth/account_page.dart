@@ -128,6 +128,9 @@ class AccountPage extends ConsumerStatefulWidget {
 }
 
 class _AccountPageState extends ConsumerState<AccountPage> {
+  /// The menu page has shown its first section beside it (a wide window).
+  bool _besideMenu = false;
+
   @override
   void initState() {
     super.initState();
@@ -158,13 +161,6 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     if (me is! SignedIn) return const SizedBox.shrink();
     final twoPanes = ListDetail.isSideBySide(context);
 
-    if (!twoPanes && section != null) {
-      return UPage(
-        title: Text(section!.label(l10n)),
-        body: _SectionBody(section: section!, me: me, showTitle: false),
-      );
-    }
-
     final open = section ?? AccountSection.profile;
     final menu = _AccountMenu(
       me: me,
@@ -177,18 +173,26 @@ class _AccountPageState extends ConsumerState<AccountPage> {
         unawaited(twoPanes ? router.pushReplacement<void>(path) : router.push<void>(path));
       },
     );
+    // A phone's page for one section: its own title and the usual way back. The same tree at every size, so a fold or a
+    // rotation keeps what was typed; a section shown beside the menu waits behind it when a phone shows the menu.
+    final single = !twoPanes && section != null;
+    if (twoPanes) _besideMenu = true;
     return UPage(
-      leading: UBackButton(key: const ValueKey('account-back'), onPressed: () => _leave(context)),
-      title: Text(l10n.accountTitle),
-      body: twoPanes
-          ? ListDetail(
-              listWidth: 320,
-              list: menu,
-              detail: _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me),
-            )
-          : Center(
-              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: menu),
-            ),
+      leading: single ? null : UBackButton(key: const ValueKey('account-back'), onPressed: () => _leave(context)),
+      title: Text(single ? section!.label(l10n) : l10n.accountTitle),
+      body: ListDetail(
+        listWidth: 320,
+        list: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: twoPanes ? double.infinity : 560),
+            child: menu,
+          ),
+        ),
+        detail: section == null && !_besideMenu
+            ? null
+            : _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me, showTitle: !single),
+        compactShowsDetail: section != null,
+      ),
     );
   }
 }

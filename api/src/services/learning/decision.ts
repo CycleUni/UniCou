@@ -1,6 +1,6 @@
 /**
  * What to do after a choice question (SDD §22.57.2; P1-30), as fixed rules over class totals: decision D1 of
- * docs/08-agent-task-specs-live.md, thresholds `global_v1`. Pure. Every comparison is done on integers so the
+ * docs/02-SDD.md §22.57.2, thresholds `global_v1`. Pure. Every comparison is done on integers so the
  * boundaries are exact.
  */
 

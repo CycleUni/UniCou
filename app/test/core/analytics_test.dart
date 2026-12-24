@@ -18,6 +18,7 @@ void main() {
     expect(redactPath(''), '/');
     expect(redactPath('/@wang.xiaoming'), '/@:username');
     expect(redactPath('/%40wang?x=1'), '/@:username');
+    expect(redactPath('/shared-questions?key=secret'), '/shared-questions');
   });
 
   test('successful API calls map to GA4 events', () {
@@ -60,6 +61,22 @@ void main() {
     ]) {
       expect(isSensitivePath(redactPath(p)), isTrue, reason: p);
     }
+  });
+
+  test('an address with a query is never recorded: the splash screen carries the page it leads to', () {
+    expect(isSensitiveLocation(Uri.parse('/')), isFalse);
+    expect(isSensitiveLocation(Uri.parse('/?from=%2Fshared-questions%3Fkey%3Dsecret')), isTrue);
+    expect(isSensitiveLocation(Uri.parse('/shared-questions?key=secret')), isTrue);
+    expect(isSensitiveLocation(Uri()), isTrue);
+  });
+
+  test('the web bridge names the page itself on every hit, and loads Clarity only when recording is allowed', () {
+    final js = File('web/analytics.js').readAsStringSync();
+    expect(js, contains("gtag('set', { page_location: location.origin + path, page_referrer:"));
+    expect(js.indexOf("place('/')"), lessThan(js.indexOf("gtag('config'")));
+    expect(js, contains('if (!on) loadClarity();'));
+    expect(js, isNot(contains('location.href')));
+    expect(js, isNot(contains('location.search')));
   });
 
   test('the web bridge never calls Clarity identify and exposes the pause switch', () {

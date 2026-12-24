@@ -33,8 +33,6 @@ Pick by difficulty and volume. Small edits that cost less than writing a brief s
 - Cut NIM work into small batches (a few files each) so an interruption loses little.
 - Work that fails review twice moves up one row instead of being retried on the same model.
 - Model IDs change. `agy models` and `opencode models` are authoritative; update this table when they differ.
-- The opus/sonnet labels in `docs/03-dev-plan.md` describe difficulty: opus maps to the hard row, sonnet to
-  the ordinary or high-volume row.
 
 ### Fallback
 
@@ -80,7 +78,8 @@ Push only when the user asks, and only after every check below passes locally on
 in a clean worktree. If anything fails or cannot run, do not push; report it. `.github/workflows/ci.yml` is the
 source of truth: if it differs from this list, follow it and fix the list.
 
-Setup: Docker running, Postgres 17 on port 5432 (`dev`/`dev`), then `npm ci` in `api/`, `admin/` and `mcp-server/` and
+Setup: Docker running, Postgres 17 on port 5432 (`dev`/`dev`), then `npm ci` in `api/` and `admin/` (`mcp-server/node_modules` is a
+link to the API's; never run `npm install` there) and
 `flutter pub get` in `app/`. The four groups below are independent and can run in parallel; keep the commands
 inside a group in order. API test runs in different worktrees need different `TEST_DATABASE_URL` databases.
 
@@ -97,8 +96,8 @@ dart format --set-exit-if-changed lib test tool && flutter analyze \
 # admin/
 npm run check && npm audit --omit=dev --audit-level=high
 
-# mcp-server/
-npm run check && npm audit --omit=dev --audit-level=high && npx wrangler deploy --dry-run --outdir dist
+# mcp-server/ (after `npm ci` in api/)
+npm run check
 ```
 
 Then, once those pass:

@@ -94,8 +94,8 @@ export interface AuthOptions {
   own?: RouteRead;
 }
 
-/** What a route reads with the sign-in check; undefined: nothing for this request. */
-type RouteRead<T = unknown> = (db: Database, userId: string, c: Context<AppEnv>) => Read<T> | undefined;
+/** What a route reads with the sign-in check ([family]: the session's refresh family); undefined: nothing for this request. */
+type RouteRead<T = unknown> = (db: Database, userId: string, c: Context<AppEnv>, family: string) => Read<T> | undefined;
 
 async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise<AuthContext | null> {
   // Checked once per request: a guard in front of the route (middleware/sebGate.ts) may have asked already.
@@ -121,7 +121,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     claims.sub,
     claims.fam,
     firstReadOf(c.req.method, c.req.path),
-    own && ((db, userId) => own(db, userId, c)),
+    own && ((db, userId) => own(db, userId, c, claims.fam)),
   );
   if (session === null) throw new AppError('common.errUnauthorized');
   const { user } = session;

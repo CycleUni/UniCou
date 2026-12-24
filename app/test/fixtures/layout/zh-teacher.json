@@ -206,7 +206,7 @@
   "GET /config": {
    "api_version": "v1",
    "environment": "development",
-   "turnstile_site_key": "1x00000000000000000000AA",
+   "password_sign_in": true,
    "google_client_id": "",
    "apple_enabled": false,
    "apple_services_id": "",
@@ -216,7 +216,6 @@
    "web_auth_mode": "cookie",
    "account_center_url": "",
    "register_url": "",
-   "password_reset_url": "",
    "passkeys": {
     "provider": "local",
     "manage_url": ""

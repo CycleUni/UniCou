@@ -4,12 +4,24 @@
   var gaId = '';
   var started = false;
   var paused = false;
+  var clarityId = '';
   function gtag() { window.dataLayer.push(arguments); }
   function load(src) {
     var s = document.createElement('script');
     s.async = true;
     s.src = src;
     document.head.appendChild(s);
+  }
+  // GA adds the address bar and the referrer to every hit that names neither, events included, and those may hold a
+  // secret (`/login?from=…`, a share link's `?key=`, `#token=`). Set for all hits, before the first.
+  function place(path) {
+    gtag('set', { page_location: location.origin + path, page_referrer: document.referrer.split(/[?#]/)[0] });
+  }
+  // Clarity notes the address as soon as its tag runs, so the tag waits for the first page that may be recorded.
+  function loadClarity() {
+    if (!clarityId) return;
+    load('https://www.clarity.ms/tag/' + encodeURIComponent(clarityId));
+    clarityId = '';
   }
   window.unicouAnalytics = {
     init: function (ga, clarity) {
@@ -20,19 +32,22 @@
         window.dataLayer = window.dataLayer || [];
         window.gtag = gtag;
         gtag('js', new Date());
+        place('/');
         // Page views are sent on route changes (an SPA); no advertising signals (UniCou runs no ads).
         gtag('config', ga, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
         load('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(ga));
       }
       if (clarity) {
         window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
-        load('https://www.clarity.ms/tag/' + encodeURIComponent(clarity));
+        clarityId = clarity;
       }
     },
     // `path` is already redacted (no query, no fragment, ids → :id); page_location is rebuilt from it so the
     // address bar's #token= never reaches GA.
     page: function (path) {
-      if (gaId) gtag('event', 'page_view', { page_path: path, page_location: location.origin + path, page_title: document.title });
+      if (!gaId) return;
+      place(path);
+      gtag('event', 'page_view', { page_path: path, page_location: location.origin + path, page_title: document.title });
     },
     event: function (name, params) {
       if (gaId) gtag('event', name, params || {});
@@ -45,6 +60,7 @@
     // has loaded, the command is queued and runs first.
     sensitive: function (on) {
       on = !!on;
+      if (!on) loadClarity();
       if (on === paused) return;
       paused = on;
       if (on) document.body.setAttribute('data-clarity-mask', 'true');

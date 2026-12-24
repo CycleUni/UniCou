@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,9 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/two_panes.dart';
+import '../../core/platform/keep_awake.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/realtime/reload_gate.dart';
@@ -34,6 +38,7 @@ import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
+import '../exam/exam_models.dart';
 import '../exam/exam_windows.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
@@ -71,6 +76,9 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
   /// The console stays on a question after it settles, until the teacher leaves it.
   String? _last;
 
+  /// The strips move between the fixed head and the scroll view with their state.
+  final _strips = GlobalKey();
+
   String get courseId => widget.courseId;
 
   void _done() {
@@ -93,7 +101,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     // The strips above the console. Start-attendance and the projector remote share one
     // right-aligned row (a Wrap, so narrow widths and large text wrap instead of overflowing);
     // a running attendance sheet is a full-width banner and keeps its own row above the remote.
-    final strips = <Widget>[
+    final stripRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
       if (attendanceOpen) ...[
         AttendanceShortcut(courseId: courseId),
@@ -141,33 +149,38 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
           ),
         ),
     ];
+    final strips = [Column(key: _strips, crossAxisAlignment: CrossAxisAlignment.stretch, children: stripRows)];
     // Two panes: the strips stay fixed above the columns, as before. One pane: everything below
     // the course shell's banners is a single scroll view, so the strips scroll away with the
-    // console instead of pinning the top of the phone screen.
-    if (WindowSize.of(context).showsTwoPanes) {
-      return Column(
+    // console instead of pinning the top of the phone screen. The console stays in one place in the
+    // tree, so folding or resizing the window does not start it over.
+    final two = WindowSize.fitsPanesUnderHead(context);
+    final header = two ? const <Widget>[] : strips;
+    // The screen stays on while something runs: a teacher watches the answers come in without touching it.
+    return KeepAwakeWhile(
+      on: attendanceOpen || live.activities.values.any((a) => a.isOpen),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ...strips,
+          if (two) ...strips,
           Expanded(
-            child: id == null
-                ? (live.synced ? _IdlePanel(courseId: courseId) : const ULoading())
-                : ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done),
+            key: const ValueKey('live-console-body'),
+            child: id != null
+                ? ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: header)
+                : live.synced
+                ? _IdlePanel(courseId: courseId, scrollHeader: header)
+                : two
+                ? const ULoading()
+                : ListView(
+                    children: [
+                      ...strips,
+                      const SizedBox(height: 320, child: ULoading()),
+                    ],
+                  ),
           ),
         ],
-      );
-    }
-    if (id == null) {
-      return live.synced
-          ? _IdlePanel(courseId: courseId, scrollHeader: strips)
-          : ListView(
-              children: [
-                ...strips,
-                const SizedBox(height: 320, child: ULoading()),
-              ],
-            );
-    }
-    return ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: strips);
+      ),
+    );
   }
 }
 
@@ -520,6 +533,9 @@ class ActivityConsole extends ConsumerStatefulWidget {
 }
 
 class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
+  final _questionPanel = GlobalKey();
+  final _answersPanel = GlobalKey();
+
   Activity? _activity;
   ActivityStats? _stats;
   List<ResponseEntry> _responses = const [];
@@ -560,9 +576,23 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     super.dispose();
   }
 
-  Future<void> _refreshAll() async {
+  late final _ledger = HintLedger.of(context, widget.courseId);
+
+  /// Settled, then the key or the names were shown from elsewhere (the phone remote, a TA): only the activity itself moved, but a
+  /// quick question may have got its key with it, and then every answer was marked again.
+  Future<void> _refreshSettled() async {
+    if (_activity?.isQuick ?? false) return _refreshAll();
     try {
-      final results = await Future.wait([_repo.get(_aid), _repo.stats(_aid)]);
+      final a = await _ledger.during(() => _repo.get(_aid));
+      if (mounted) setState(() => _activity = a);
+    } on Object {
+      // Keep what is shown; the next hint retries.
+    }
+  }
+
+  Future<void> _refreshAll({bool again = false}) async {
+    try {
+      final results = await _ledger.during(() => Future.wait([_repo.get(_aid), _repo.stats(_aid)]));
       if (!mounted) return;
       setState(() {
         _activity = results[0] as Activity?;
@@ -570,6 +600,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _anonymous = _activity!.anonymous;
         _loadError = null;
       });
+      // Opened or reset while this was being read: read the new run.
+      final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
+      if (!again && live != null && live.runNo > _activity!.runNo) return await _refreshAll(again: true);
       await Future.wait([_answers.now(), _others.now()]);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -640,14 +673,16 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       );
     }
     final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
-    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null) || otherMoved) {
+    // A changed answer keeps the count; the new stats say that the list moved too.
+    if (prev?.answeredCount != next.answeredCount || !identical(prev?.stats, next.stats) || otherMoved) {
       _answers.poke();
     }
     // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
     if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
-    if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
-      // Replayed / reset: a new run starts empty.
-      _refreshAll();
+    // The first live state of a page just opened is no change: only another run, or a question opened since it was read.
+    if (prev == null ? a != null && (a.runNo != next.runNo || !a.isLive) : prev.runNo != next.runNo) {
+      // Replayed / reset: a new run starts empty. A replay from here reads once it is done (see [_rerun]).
+      if (!_busy.contains('rerun')) _refreshAll();
     }
   }
 
@@ -659,6 +694,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
     try {
       final s = await call();
+      await _ledger.during(() async {}); // the hint of this write is in its answer
       final a = _activity;
       if (!mounted || a == null) return;
       setState(
@@ -944,14 +980,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     Activity a, {
     required bool open,
     required bool settling,
-    required bool anyChoice,
+    required bool canReveal,
     required bool quickChoice,
     required ActivityItem? item,
   }) {
     // The on/off settings in their own row, apart from the one-off actions above.
     return <Widget>[
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
-      if (anyChoice || a.isExam)
+      if (canReveal || a.isExam)
         UChip(
           key: const ValueKey('live-reveal'),
           label: l10n.liveReveal,
@@ -1000,6 +1036,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final l10n = AppLocalizations.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // While it is live the channel itself says what moved (above).
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'activities',
+      _refreshSettled,
+      // A write of this console brings the new state in its answer.
+      active: () => mounted && _busy.isEmpty && ref.read(liveProvider(widget.courseId)).activities[_aid] == null,
+      ledger: _ledger,
+      onlyId: _aid,
+    );
     final a = _activity;
     if (a == null) {
       final body = _loadError == null
@@ -1031,12 +1078,20 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final item = a.item;
     final open = phase == 'open';
     final settling = settlingStatuses.contains(phase);
-    final anyChoice = a.items.any((i) => i.isChoice);
+    final canReveal = a.items.any((i) => i.canReveal);
     final quickChoice = a.isQuick && (item?.isChoice ?? false);
-    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
+    // A make-up reopens the exam for a few: what runs is their window, not the class's old deadline, and there is nothing
+    // to extend for the class.
+    final windows = a.isExam && open ? ref.watch(examWindowsProvider((courseId: widget.courseId, activityId: _aid))).value : null;
+    final makeup = windows?.makeupOpen ?? false;
+    final makeupEnds = [for (final w in windows?.makeupNow ?? const <ExamWindow>[]) ?w.makeupEndsAt];
+    final endsAt = makeup ? (makeupEnds.isEmpty ? null : makeupEnds.reduce(math.max)) : (liveAct?.endsAt ?? a.endsAt);
+    final timed = endsAt != null && !makeup;
 
     final header = _Header(
-      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
+      activity: a,
+      endsAt: endsAt,
+      makeup: makeup,
       phase: phase,
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
@@ -1045,7 +1100,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
     final actions = _actions(l10n, a, phase: phase, open: open, timed: timed, settling: settling);
     // The on/off settings in their own row, apart from the one-off actions above.
-    final toggles = _toggles(l10n, a, open: open, settling: settling, anyChoice: anyChoice, quickChoice: quickChoice, item: item);
+    final toggles = _toggles(l10n, a, open: open, settling: settling, canReveal: canReveal, quickChoice: quickChoice, item: item);
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1159,8 +1214,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             for (final r in _responses)
               if (r.itemId == items[picked].id) r,
           ];
-    final answers = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup);
-    final answersInline = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup, inline: true);
     Widget withKeys(Widget child) =>
         ItemKeys(enabled: multi, onStep: (d) => setState(() => _itemIndex = stepItem(picked, d, items.length)), child: child);
 
@@ -1185,7 +1238,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ],
       ),
     );
-    if (size == WindowSize.large) {
+    // The panels keep their state (what was expanded or typed) when the window changes between one and two panes.
+    final question = KeyedSubtree(key: _questionPanel, child: questionAndChart);
+    final large = size == WindowSize.large;
+    if (WindowSize.fitsPanesUnderHead(context)) {
       return withKeys(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1193,40 +1249,18 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             top,
             const RuleDivider(height: 1),
             Expanded(
-              child: Row(
-                key: const ValueKey('console-two-columns'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                  ),
-                  const RuleDivider(vertical: true),
-                  Expanded(flex: 2, child: answers),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    if (size.showsTwoPanes) {
-      return withKeys(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            top,
-            const RuleDivider(height: 1),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                  ),
-                  const RuleDivider(vertical: true),
-                  Expanded(child: answers),
-                ],
+              child: TwoPanes(
+                firstFlex: large ? 3 : 1,
+                secondFlex: large ? 2 : 1,
+                dividerKey: large ? const ValueKey('console-two-columns') : null,
+                first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
+                second: _ResponsesPanel(
+                  key: _answersPanel,
+                  items: items,
+                  responses: shownResponses,
+                  anonymous: _anonymous,
+                  group: a.isGroup,
+                ),
               ),
             ),
           ],
@@ -1234,15 +1268,26 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       );
     }
     return withKeys(
-      ListView(
+      // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
+      SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          ...widget.scrollHeader,
-          top,
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
-          const RuleDivider(height: 32),
-          answersInline,
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...widget.scrollHeader,
+            top,
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
+            const RuleDivider(height: 32),
+            _ResponsesPanel(
+              key: _answersPanel,
+              items: items,
+              responses: shownResponses,
+              anonymous: _anonymous,
+              group: a.isGroup,
+              inline: true,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1254,10 +1299,16 @@ class _Header extends StatelessWidget {
     required this.phase,
     required this.offsetMs,
     required this.answered,
+    required this.endsAt,
+    this.makeup = false,
     this.roster,
     this.group = false,
   });
   final Activity activity;
+
+  /// What the countdown runs to; during a [makeup], the end of its last window.
+  final int? endsAt;
+  final bool makeup;
   final String phase;
   final int offsetMs;
   final int answered;
@@ -1270,7 +1321,6 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final endsAt = activity.endsAt;
     return Wrap(
       spacing: 16,
       runSpacing: 8,
@@ -1292,8 +1342,10 @@ class _Header extends StatelessWidget {
           PaperTag(actKindLabel(l10n, activity), key: const ValueKey('live-kind')),
         if (phase == 'open')
           endsAt == null
-              ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
-              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
+              ? makeup
+                    ? const SizedBox.shrink()
+                    : Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
+              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt!, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
         Text(
           group
               ? (roster == null ? l10n.liveAnsweredGroups(answered) : l10n.liveAnsweredGroupsOf(answered, roster!))
@@ -1510,7 +1562,14 @@ int respondentCount(List<ResponseEntry> responses, {bool group = false}) {
 }
 
 class _ResponsesPanel extends StatefulWidget {
-  const _ResponsesPanel({required this.items, required this.responses, required this.anonymous, this.group = false, this.inline = false});
+  const _ResponsesPanel({
+    super.key,
+    required this.items,
+    required this.responses,
+    required this.anonymous,
+    this.group = false,
+    this.inline = false,
+  });
   final List<ActivityItem> items;
   final List<ResponseEntry> responses;
   final bool anonymous;

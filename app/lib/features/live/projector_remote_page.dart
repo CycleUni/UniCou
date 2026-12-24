@@ -133,6 +133,9 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
   Future<void> _load() async {
     try {
       final cursor = await _projector.get(_cid);
+      if (!mounted) return;
+      // Now, not after the reads below: a projector may announce itself meanwhile (_onEvent), and that is newer.
+      setState(() => _screens = cursor.screens);
       await _loadReady();
       var aid = cursor.activityId;
       // No projector has said what it shows: the question being answered, else the next saved one.
@@ -143,7 +146,6 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       aid ??= _queue.firstOrNull?.id;
       if (!mounted) return;
       setState(() {
-        _screens = cursor.screens;
         _aid = aid;
         _item = aid == cursor.activityId ? cursor.item : 0;
         _loaded = true;
@@ -318,7 +320,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     final runs = a != null && !a.isExam && !a.isPeer;
     final canOpen = runs && (phase == 'ready' || phase == 'closed');
     final canStop = runs && phase == 'open';
-    final canReveal = runs && !revealed && (phase == 'open' || phase == 'closed') && a.items.any((i) => i.isChoice);
+    final canReveal = runs && !revealed && (phase == 'open' || phase == 'closed') && a.items.any((i) => i.canReveal);
     final moreItems = index < items - 1;
     final queue = _queue;
     final canNext = moreItems || queue.isNotEmpty;

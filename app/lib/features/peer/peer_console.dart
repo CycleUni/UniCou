@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/two_panes.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -47,6 +48,9 @@ class PeerConsole extends ConsumerStatefulWidget {
 }
 
 class _PeerConsoleState extends ConsumerState<PeerConsole> {
+  final _targetsPanel = GlobalKey();
+  final _resultsPanel = GlobalKey();
+
   PeerResults? _results;
   bool _hideReviewers = false;
 
@@ -217,7 +221,8 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     final endsAt = liveAct?.endsAt ?? a.endsAt;
     final allowRevise = _allowRevise ?? liveAct?.allowRevise ?? a.allowRevise;
     final current = _pending ?? {for (final t in livePeer?.targets ?? results?.currentTargets ?? const <PeerTarget>[]) t.groupId};
-    final groups = results?.groups ?? const <PeerTarget>[];
+    // In the order they were made (ids are time-ordered), not by rank: the results arrive ranked, and a chip must not move under the finger as scores come in.
+    final groups = [...?results?.groups]..sort((x, y) => x.groupId.compareTo(y.groupId));
     final reviewers = results?.reviewerCount ?? livePeer?.reviewerCount ?? 0;
 
     final header = Wrap(
@@ -253,11 +258,13 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
-          UButton.secondary(
-            key: const ValueKey('live-extend-60'),
-            onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
-            label: Text(l10n.liveExtend(60)),
-          ),
+          // On an untimed review it would start a countdown instead.
+          if (endsAt != null)
+            UButton.secondary(
+              key: const ValueKey('live-extend-60'),
+              onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
+              label: Text(l10n.liveExtend(60)),
+            ),
           UChip(
             key: const ValueKey('live-allow-revise'),
             label: l10n.actAllowRevise,
@@ -407,37 +414,39 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text(l10n.peerResults, style: theme.textTheme.titleSmall),
     );
-    if (WindowSize.of(context).showsTwoPanes) {
+    // The panels keep their state when the window changes between one and two panes.
+    final targetsPanel = KeyedSubtree(key: _targetsPanel, child: targets);
+    final resultsPanel = KeyedSubtree(key: _resultsPanel, child: resultsView);
+    if (WindowSize.fitsPanesUnderHead(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           top,
           const RuleDivider(height: 1),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: targets),
-                ),
-                const RuleDivider(vertical: true),
-                Expanded(flex: 2, child: ListView(children: [resultsTitle, resultsView])),
-              ],
+            child: TwoPanes(
+              secondFlex: 2,
+              first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: targetsPanel),
+              second: ListView(children: [resultsTitle, resultsPanel]),
             ),
           ),
         ],
       );
     }
-    return ListView(
+    // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
+    return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        ...widget.scrollHeader,
-        top,
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targets),
-        const SizedBox(height: 16),
-        resultsTitle,
-        resultsView,
-      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...widget.scrollHeader,
+          top,
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targetsPanel),
+          const SizedBox(height: 16),
+          resultsTitle,
+          resultsPanel,
+        ],
+      ),
     );
   }
 }

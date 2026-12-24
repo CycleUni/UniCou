@@ -1,9 +1,10 @@
 import { d1 } from '../pg';
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
+import { app } from '../../src/app';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
-import { turnstile } from '../helpers/outbound';
 import { POLICY } from '../../src/lib/policy';
 
 const au = (over: Partial<UniAuthUser> = {}): UniAuthUser => ({
@@ -30,48 +31,52 @@ function fakeAuth(result: unknown) {
     sent.push({ method, input });
     return Promise.resolve(result);
   };
-  const rpc = { signInWithPassword: answer('signInWithPassword'), signInWithIdToken: answer('signInWithIdToken') } as unknown as UniAuthRpc;
+  const rpc = { signInWithIdToken: answer('signInWithIdToken') } as unknown as UniAuthRpc;
   return { rpc, sent, env: testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: rpc }) };
 }
-const body = { email: 'ua1@example.com', password: 'whatever-pw', client: 'web', turnstile_token: 'tok' };
+const body = { credential: 'id-token-0123456789-abcdef', client: 'web' };
 
 describe('AUTH_BACKEND=uniauth', () => {
-  it('password: UniAuth verifies (Turnstile token forwarded, not spent here), a mirror row is made and a session starts', async () => {
-    const t = turnstile(false); // would reject if UniCou checked it itself
-    try {
-      const f = fakeAuth({ ok: true, data: { user: au() } });
-      const res = await call('POST', '/auth/login', { body, env: f.env });
-      expect(res.status).toBe(200);
-      expect(f.sent[0]).toMatchObject({
-        method: 'signInWithPassword',
-        input: { email: 'ua1@example.com', password: 'whatever-pw', turnstileToken: 'tok' },
-      });
-      expect(await res.json()).toMatchObject({ user: { id: 'ua-user-1', email: 'ua1@example.com', role: 'student' } });
-      const row = await d1
-        .prepare('SELECT display_name, locale, password_hash, activated_at FROM users WHERE id = ?')
-        .bind('ua-user-1')
-        .first();
-      expect(row).toMatchObject({ display_name: 'Ua One', locale: 'en', password_hash: null });
-      expect(row?.activated_at).not.toBeNull();
-    } finally {
-      t.restore();
-    }
+  it('the e-mail and password sign-in does not exist, there or in production', async () => {
+    const f = fakeAuth({ ok: true, data: { user: au() } });
+    const password = { email: 'ua1@example.com', password: 'whatever-pw', client: 'native' };
+    expect((await call('POST', '/auth/login', { body: password, browser: false, env: f.env })).status).toBe(404);
+    const local = testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', UNICOU_AUTH: f.rpc });
+    // Over https: production refuses a plain http request before it reaches the route.
+    const ctx = createExecutionContext();
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(password) };
+    expect((await app.request('https://unicou.app/api/v1/auth/login', init, local, ctx)).status).toBe(404);
+    await waitOnExecutionContext(ctx);
+    expect(f.sent).toHaveLength(0);
+  });
+
+  it('UniAuth verifies the sign-in, a mirror row is made and a session starts', async () => {
+    const f = fakeAuth({ ok: true, data: { user: au() } });
+    const res = await call('POST', '/auth/google', { body, env: f.env });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ user: { id: 'ua-user-1', email: 'ua1@example.com', role: 'student' } });
+    const row = await d1
+      .prepare('SELECT display_name, locale, password_hash, activated_at FROM users WHERE id = ?')
+      .bind('ua-user-1')
+      .first();
+    expect(row).toMatchObject({ display_name: 'Ua One', locale: 'en', password_hash: null });
+    expect(row?.activated_at).not.toBeNull();
   });
 
   it("an account set to Hong Kong Chinese in UniAuth signs in with UniCou's Traditional Chinese", async () => {
     const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK' }) } });
-    const res = await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: f.env });
-    expect(res.status).toBe(200);
+    const res = await call('POST', '/auth/google', { body: body, env: f.env });
+    expect(res.status).toBe(201);
     const row = await d1.prepare('SELECT locale FROM users WHERE id = ?').bind('ua-hk').first();
     expect(row).toMatchObject({ locale: 'zh-TW' });
     // and a later sign-in, after the language changed there, keeps it valid here too
     const again = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK', displayName: 'HK' }) } });
-    expect((await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: again.env })).status).toBe(200);
+    expect((await call('POST', '/auth/google', { body: body, env: again.env })).status).toBe(200);
   });
 
   it('a second sign-in refreshes the mirror instead of duplicating it', async () => {
-    await call('POST', '/auth/login', { body, env: fakeAuth({ ok: true, data: { user: au() } }).env });
-    const res = await call('POST', '/auth/login', {
+    await call('POST', '/auth/google', { body, env: fakeAuth({ ok: true, data: { user: au() } }).env });
+    const res = await call('POST', '/auth/google', {
       body,
       env: fakeAuth({ ok: true, data: { user: au({ displayName: 'Renamed' }) } }).env,
     });
@@ -81,7 +86,7 @@ describe('AUTH_BACKEND=uniauth', () => {
   });
 
   it('a username set, changed or cleared in UniAuth follows on the next sign-in; a name another account holds is not taken', async () => {
-    const login = (user: UniAuthUser) => call('POST', '/auth/login', { body, env: fakeAuth({ ok: true, data: { user } }).env });
+    const login = (user: UniAuthUser) => call('POST', '/auth/google', { body, env: fakeAuth({ ok: true, data: { user } }).env });
     const username = async () =>
       (await d1.prepare("SELECT username FROM users WHERE id = 'ua-user-1'").first<{ username: string | null }>())?.username;
     await login(au());
@@ -141,25 +146,25 @@ describe('AUTH_BACKEND=uniauth', () => {
   });
 
   it("UniAuth's refusals pass through; unknown codes become 503", async () => {
-    const bad = await call('POST', '/auth/login', {
+    const bad = await call('POST', '/auth/google', {
       body,
       env: fakeAuth({ ok: false, code: 'auth.errInvalidCredentials', status: 401 }).env,
     });
     expect(bad.status).toBe(401);
     expect(await errCode(bad)).toBe('auth.errInvalidCredentials');
-    const odd = await call('POST', '/auth/login', { body, env: fakeAuth({ ok: false, code: 'auth.errSomethingNew', status: 400 }).env });
+    const odd = await call('POST', '/auth/google', { body, env: fakeAuth({ ok: false, code: 'auth.errSomethingNew', status: 400 }).env });
     expect(odd.status).toBe(503);
   });
 
   it('an account UniAuth has restricted is told so, not that the service is down', async () => {
     const extra = { kind: 'suspension', reasonCode: 'spam', publicNote: null, expiresAt: 1_900_000_000_000, appealUrl: null };
-    const res = await call('POST', '/auth/login', {
+    const res = await call('POST', '/auth/google', {
       body,
       env: fakeAuth({ ok: false, code: 'auth.errAccountRestricted', status: 403, extra }).env,
     });
     expect(res.status).toBe(403);
     expect(await errCode(res)).toBe('auth.errAccountDisabled');
-    const google = await call('POST', '/auth/login', {
+    const google = await call('POST', '/auth/google', {
       body,
       env: fakeAuth({ ok: false, code: 'auth.errEmailUnverified', status: 403 }).env,
     });
@@ -169,7 +174,7 @@ describe('AUTH_BACKEND=uniauth', () => {
   it('a ban kept in UniCou still blocks a sign-in UniAuth accepted', async () => {
     const u = await createUser({ email: 'banned@example.com' });
     await d1.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(u.id).run();
-    const res = await call('POST', '/auth/login', {
+    const res = await call('POST', '/auth/google', {
       body,
       env: fakeAuth({ ok: true, data: { user: au({ id: u.id, email: 'banned@example.com' }) } }).env,
     });
@@ -180,7 +185,7 @@ describe('AUTH_BACKEND=uniauth', () => {
   it('a pending local invitation with the same e-mail but another id is refused, not merged', async () => {
     const u = await createUser({ email: 'pending@example.com' });
     await d1.prepare('UPDATE users SET activated_at = NULL WHERE id = ?').bind(u.id).run();
-    const res = await call('POST', '/auth/login', {
+    const res = await call('POST', '/auth/google', {
       body,
       env: fakeAuth({ ok: true, data: { user: au({ id: 'ua-pending', email: 'pending@example.com' }) } }).env,
     });
@@ -218,9 +223,10 @@ describe('AUTH_BACKEND=uniauth', () => {
 
   it('default stays local: the binding is not called', async () => {
     const f = fakeAuth({ ok: true, data: { user: au() } });
-    const res = await call('POST', '/auth/login', { body, env: testEnv({ UNICOU_AUTH: f.rpc }) });
+    const password = { email: 'ua1@example.com', password: 'whatever-pw', client: 'web' };
+    const res = await call('POST', '/auth/login', { body: password, env: testEnv({ UNICOU_AUTH: f.rpc }) });
     expect(f.sent).toHaveLength(0);
-    expect([400, 401]).toContain(res.status);
+    expect(res.status).toBe(401);
   });
 
   it('an invitation gets its id from UniAuth, and that person signing in claims the same row', async () => {
@@ -238,7 +244,7 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(await add.json()).toMatchObject({ user_id: 'ua-invited-1' });
 
     const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-invited-1', email: 'invitee@example.edu' }) } });
-    const res = await call('POST', '/auth/login', { body: { ...body, email: 'invitee@example.edu' }, env: f.env });
+    const res = await call('POST', '/auth/google', { body: body, env: f.env });
     expect(res.status).toBe(200);
     const row = await d1
       .prepare(
@@ -292,14 +298,14 @@ describe('AUTH_BACKEND=uniauth', () => {
 
   it('terms: accepted at UniAuth means no second prompt; otherwise the acceptance is passed on to UniAuth', async () => {
     const accepted = fakeAuth({ ok: true, data: { user: au({ id: 'ua-terms-1', email: 'terms1@example.com' }), consentsRequired: [] } });
-    await call('POST', '/auth/login', { body: { ...body, email: 'terms1@example.com' }, env: accepted.env });
+    await call('POST', '/auth/google', { body: body, env: accepted.env });
     expect(await d1.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-1'").first()).toEqual({ n: 1 });
 
     const pending = fakeAuth({
       ok: true,
       data: { user: au({ id: 'ua-terms-2', email: 'terms2@example.com' }), consentsRequired: ['unicou'] },
     });
-    await call('POST', '/auth/login', { body: { ...body, email: 'terms2@example.com' }, env: pending.env });
+    await call('POST', '/auth/google', { body: body, env: pending.env });
     expect(await d1.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 0 });
 
     const getTerms = vi.fn().mockResolvedValue({

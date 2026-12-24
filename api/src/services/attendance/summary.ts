@@ -8,6 +8,7 @@ import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
 import { countedStudents } from '../roster/counted';
 import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
+import { localeOf } from '../accounts/users';
 
 interface StudentRow {
   user_id: string;
@@ -70,11 +71,7 @@ const STUDENT_HEADER: Record<UiLocale, string[]> = {
 /** One row per active student, one column per closed sheet (oldest first), then totals. UTF-8 BOM, formula-safe. */
 export async function attendanceCsv(env: Env, courseId: string, actorId?: string): Promise<string> {
   // The file is generated in the requesting operator's locale, read from their account.
-  const [operator] =
-    actorId === undefined
-      ? []
-      : await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
-  return toCsv(await attendanceRows(env, courseId, uiLocale(operator?.locale)));
+  return toCsv(await attendanceRows(env, courseId, actorId === undefined ? uiLocale(undefined) : await localeOf(env, actorId)));
 }
 
 /** Header + one row per active student (shared by the sync CSV and the export pipeline). */

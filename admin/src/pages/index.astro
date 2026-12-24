@@ -34,6 +34,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     }
     $('#stats').append(
       card(t('待審教師申請'), o.pending_teachers, o.pending_teachers > 0 ? t('點擊前往審核') : '', `${BASE}/teachers/`),
+      // Null for a school admin: reports are for platform admins.
+      ...(typeof o.open_reports === 'number' ? [card(t('未處理的檢舉'), o.open_reports, o.open_reports > 0 ? t('點擊前往處理') : '', `${BASE}/reports/`)] : []),
       card(t('使用者'), o.users.total, t('學生 {student}・助教 {ta}・教師 {teacher}・管理 {admin}', { student: o.users.student, ta: o.users.ta, teacher: o.users.teacher, admin: o.users.admin + o.users.school_admin })),
       card(t('課程（使用中）'), o.courses.active, t('已封存 {n}', { n: o.courses.archived })),
       card(t('近 7 日新帳號'), o.last_7d.new_users),

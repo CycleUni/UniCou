@@ -1,13 +1,25 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/session.dart';
 import '../../core/config/env.dart';
 import '../../core/network/api_base.dart';
 import '../../core/network/providers.dart';
 import '../../core/network/token_store.dart';
 import '../../core/platform/capabilities.dart';
 import '../../features/notice/site_notice.dart' show siteStatusProvider;
+import 'school_sso_native.dart' if (dart.library.js_interop) 'school_sso_web.dart' show signInAtAccountCenter;
 
+export 'browser_trip.dart' if (dart.library.js_interop) 'school_sso_web.dart' show cancelBrowserTrip;
 export 'school_sso_native.dart' if (dart.library.js_interop) 'school_sso_web.dart' show signInWithSchool;
+
+/// Signs in on CycleUni's page in the system's browser; false when the person closed or cancelled it. Tests override it.
+typedef AccountCenterSignIn = Future<bool> Function(SessionService session, {String? method});
+
+/// The apps' sign-in with a CycleUni account; null on the web, which leaves for the same page itself. The desktop apps
+/// use it for every method, because Apple and Google have no native sign-in there.
+final browserSignInProvider = Provider<AccountCenterSignIn?>(
+  (ref) => ref.watch(platformCapabilitiesProvider).isWeb ? null : signInAtAccountCenter,
+);
 
 /// A school whose own sign-in (OAuth 2.0 / OpenID Connect) is on: one button on the login page (SDD §22.20).
 class SsoSchool {

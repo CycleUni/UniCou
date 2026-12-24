@@ -88,7 +88,6 @@ export const POLICY = {
   INVITE_EXPIRY_WARNING: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
-  TURNSTILE_TIMEOUT: 5 * SECOND,
   /**
    * Version of the Terms of Service and Privacy Policy (published separately; both carry this string). Bump
    * it when either changes materially: every user is asked to accept again (403 auth.errTermsRequired until then).
@@ -119,9 +118,9 @@ export const POLICY = {
   /**
    * Sign-in endpoints see only the client IP, and a campus egresses through ~4. Sized for the first morning of
    * term, when every student signs in fresh: ~5,000 per IP (see API_READ_LIMIT) within a minute or so. The real
-   * per-identity guards are LOGIN_ACCOUNT_LIMIT / LOGIN_FAIL_LIMIT (per e-mail), Turnstile, and Google / Apple's
-   * signed ID tokens. Both are Rate Limiting bindings (UNICOU_LIMIT_6000_PER_MIN / _10_PER_MIN), checked before
-   * Turnstile, so a sign-in flood never reaches a Durable Object (each DO hit writes a row).
+   * per-identity guards are UniAuth's own limits and Google / Apple's
+   * signed ID tokens. Both are Rate Limiting bindings (UNICOU_LIMIT_6000_PER_MIN / _10_PER_MIN), checked
+   * first, so a sign-in flood never reaches a Durable Object (each DO hit writes a row).
    */
   LOGIN_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -133,7 +132,7 @@ export const POLICY = {
    * (→ sign in again), not a campus-wide 429 storm. A binding (UNICOU_LIMIT_6000_PER_MIN), like LOGIN_IP_LIMIT.
    */
   AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
-  /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
+  /** Public play joins per IP (a lecture hall shares one NAT, so generous); PUBLIC_GUESTS_* cap what gets through. Binding. */
   /** The anonymous /health answer is shared this long (a healthy one only); admins always get a live check. */
   HEALTH_CACHE_SECONDS: 20,
   /** Announcements that notify the class by push, per course and hour; the rest are stored and listed without a push. */
@@ -453,6 +452,8 @@ export const POLICY = {
    * them, shifted by at most this much, so a late open never turns late arrivals into on-time ones.
    */
   ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
+  /** The attendance history shows a scheduled sheet this long before it opens; later ones are in the upcoming list. */
+  ATT_UPCOMING_WINDOW: 24 * HOUR,
 
   /**
    * Scheduled activity play (cron, SDD §10.3): without a close time an open that keeps failing is given up this long
@@ -464,6 +465,8 @@ export const POLICY = {
 
   // ── Live interaction (DO) ──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** The same when the teacher ends an exam: no countdown warned the class, so every paper is sent on hearing of it. */
+  EXAM_STOP_GRACE_MS: 5 * SECOND,
   /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
   LIVE_RECEIVED_TOLERANCE_MS: 250,
   /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
@@ -666,8 +669,12 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
-  /** Open reports one list shows (course staff, platform admins). */
+  /** Open reports the course staff's list shows. */
   REPORTS_LIST_MAX: 200,
+  /** How much of a reported reply the console's list shows; the whole text is in the single, audited report. */
+  REPORT_EXCERPT_CHARS: 200,
+  /** Text of a reported question set kept with the report (SDD §22.82), characters. */
+  REPORT_SNAPSHOT_MAX_CHARS: 20_000,
   /** Handled reports are deleted after this. */
   REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
@@ -710,6 +717,8 @@ export const POLICY = {
   CLEANUP_BUDGET: 10 * MINUTE,
   /** …and after this many rounds: the hourly cleanup it replaced ran 24 a day. */
   CLEANUP_MAX_ROUNDS: 24,
+  /** Expired refresh tokens deleted per round: one is left per access TTL and device in use, more than CRON_BATCH_LIMIT × rounds a day. */
+  CLEANUP_TOKEN_BATCH: 5000,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 

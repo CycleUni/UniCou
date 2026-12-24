@@ -1,18 +1,19 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/auth/account_pages.dart';
+import 'package:unicou_app/shared/school_sso/school_sso.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
 /// What `GET /config` serves with AUTH_BACKEND=uniauth and an account center.
 const uniauth = AppConfig(
-  turnstileSiteKey: 'test-key',
   webAuthMode: 'cookie',
   accountCenterUrl: 'https://cycleuni.com/account/',
   registerUrl: 'https://cycleuni.com/account/register',
-  passwordResetUrl: 'https://cycleuni.com/account/forgot-password',
 );
 
 Override recordInto(List<String> opened) => openAccountPageProvider.overrideWithValue((url) async {
@@ -21,18 +22,15 @@ Override recordInto(List<String> opened) => openAccountPageProvider.overrideWith
 });
 
 void main() {
-  test('the URLs come from GET /config; missing ones are empty', () {
-    final c = AppConfig.fromJson({
-      'register_url': 'https://cycleuni.com/account/register',
-      'password_reset_url': 'https://cycleuni.com/account/forgot-password',
-    });
+  test('the sign-up page and the password form come from GET /config; neither without it', () {
+    final c = AppConfig.fromJson({'register_url': 'https://cycleuni.com/account/register', 'password_sign_in': true});
     expect(c.registerUrl, 'https://cycleuni.com/account/register');
-    expect(c.passwordResetUrl, 'https://cycleuni.com/account/forgot-password');
+    expect(c.passwordSignIn, isTrue);
     expect(AppConfig.fromJson(const {}).registerUrl, '');
-    expect(AppConfig.fromJson(const {}).passwordResetUrl, '');
+    expect(AppConfig.fromJson(const {}).passwordSignIn, isFalse);
   });
 
-  testWidgets('sign-in page: forgot password and sign up open UniAuth’s pages', (tester) async {
+  testWidgets('sign-in page: sign up opens UniAuth’s page', (tester) async {
     final opened = <String>[];
     await bootApp(tester, FakeApi({}), location: '/login', config: uniauth, extra: [recordInto(opened)]);
     Future<void> tap(String key) async {
@@ -41,33 +39,48 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap('go-forgot-password');
     await tap('go-register');
-    expect(opened, [uniauth.passwordResetUrl, uniauth.registerUrl]);
+    expect(opened, [uniauth.registerUrl]);
   });
 
-  testWidgets('sign up is offered even while the e-mail form is folded', (tester) async {
+  testWidgets('phones: Apple or Google of our own, the CycleUni account in the browser, no password form', (tester) async {
+    final methods = <String?>[];
+    // The iOS app needs a client id of its own for Google.
+    final own = defaultTargetPlatform == TargetPlatform.iOS ? 'apple' : 'google';
+    final api = FakeApi({'POST /auth/$own': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials')});
     await bootApp(
       tester,
-      FakeApi({}),
+      api,
       location: '/login',
       config: const AppConfig(
-        turnstileSiteKey: 'test-key',
         webAuthMode: 'cookie',
-        googleClientId: 'cid.apps.googleusercontent.com',
-        registerUrl: 'https://cycleuni.com/account/register',
-        passwordResetUrl: 'https://cycleuni.com/account/forgot-password',
+        accountCenterUrl: 'https://cycleuni.com/account/',
+        googleClientId: 'gid',
+        appleEnabled: true,
       ),
+      extra: [
+        browserSignInProvider.overrideWithValue((session, {method}) async {
+          methods.add(method);
+          return false;
+        }),
+      ],
     );
     expect(find.byKey(const ValueKey('login-password')), findsNothing);
-    expect(find.byKey(const ValueKey('go-register')), findsOneWidget);
-    expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
-  });
+    await tester.tap(find.byKey(ValueKey('$own-button')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/auth/$own'), hasLength(1));
+    expect(methods, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('account-center-button')));
+    await tester.pumpAndSettle();
+    expect(methods, [null]);
+    // Closed there: said so, and the page works.
+    expect(find.byKey(const ValueKey('sign-in-cancelled')), findsOneWidget);
+    expect(tester.widget<UButton>(find.byKey(const ValueKey('account-center-button'))).onPressed, isNotNull);
+  }, variant: TargetPlatformVariant.mobile());
 
-  testWidgets('local accounts: neither link', (tester) async {
+  testWidgets('local accounts: the password form, and no sign-up', (tester) async {
     await bootApp(tester, FakeApi({}), location: '/login');
     expect(find.byKey(const ValueKey('login-password')), findsOneWidget);
-    expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
     expect(find.byKey(const ValueKey('go-register')), findsNothing);
   });
 
@@ -76,7 +89,7 @@ void main() {
       tester,
       FakeApi({}),
       location: '/login',
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', registerUrl: 'javascript:alert(1)'),
+      config: const AppConfig(webAuthMode: 'cookie', registerUrl: 'javascript:alert(1)'),
     );
     await tester.ensureVisible(find.byKey(const ValueKey('go-register')));
     await tester.tap(find.byKey(const ValueKey('go-register')));

@@ -1,5 +1,5 @@
 /**
- * Any roster file → students (SDD §22.82). Pure code with one source and two homes: the API runs it for files the phone
+ * Any roster file → students (SDD §22.87). Pure code with one source and two homes: the API runs it for files the phone
  * App uploads, and scripts/build-site.sh bundles it (browser.ts) for the web App, which converts in the teacher's
  * browser so that the rest of a school report never leaves it. Nothing here may import API code.
  */

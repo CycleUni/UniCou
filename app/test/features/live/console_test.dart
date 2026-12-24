@@ -59,6 +59,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('opened on an open question: the first live state does not read it again, a new run does', (tester) async {
+    final api = await staffApi(const {});
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
+    await settle(tester);
+    expect(api.calls('GET', '/activities/q1'), hasLength(1));
+    await connectLive(tester, api, activities: [liveActivity(withKey: true, answered: 0)]);
+    await settle(tester);
+    expect(api.calls('GET', '/activities/q1'), hasLength(1));
+    api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true, runNo: 2));
+    await settle(tester);
+    expect(api.calls('GET', '/activities/q1').length, greaterThan(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('large: three columns; stats push updates the chart and refetches the answer list', (tester) async {
     var responses = <Map<String, dynamic>>[];
     final api = await staffApi({

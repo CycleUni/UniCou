@@ -1,10 +1,10 @@
 # Admin CSP notes.
-#  script-src  inline <script> hashes are added by scripts/build-site.sh (no 'unsafe-inline'). challenges.cloudflare.com is Turnstile
-#              and accounts.google.com/gsi/client is Google Identity Services; both are loaded by login.astro (loadTurnstile / loadGoogle).
-#  frame-src / connect-src  Turnstile widget iframe; GSI button/One Tap iframe and its requests (Google's documented CSP set).
+#  script-src  inline <script> hashes are added by scripts/build-site.sh (no 'unsafe-inline').
+#              accounts.google.com/gsi/client is Google Identity Services, loaded by login.astro (loadGoogle).
+#  frame-src / connect-src  GSI button/One Tap iframe and its requests (Google's documented CSP set).
 #  style-src   no 'unsafe-inline': Astro is built with inlineStylesheets 'never' and pages use classes, not style="" (csp-script-hashes.mjs
 #              fails the build if an inline style appears). accounts.google.com/gsi/style is the GSI button stylesheet.
-#              Script-set styles (el.style.x = ..., CSSOM) are not blocked by CSP, so Turnstile/GSI positioning still works.
+#              Script-set styles (el.style.x = ..., CSSOM) are not blocked by CSP, so GSI positioning still works.
 #  Cache-Control  /admin/* is no-cache: the HTML pages keep their paths across releases (/admin/, /admin/login/, ...)
 #              and must revalidate, or a stale page pins the console to the old build. The rule covers the whole
 #              tree because _headers matches request paths, not the index.html served for a directory; the hashed
@@ -20,7 +20,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Cache-Control: no-cache
-  Content-Security-Policy: default-src 'self'; script-src 'self' __INLINE_SCRIPT_HASHES__ https://challenges.cloudflare.com https://accounts.google.com/gsi/client; frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' __INLINE_SCRIPT_HASHES__ https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'
 /admin/_astro/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable

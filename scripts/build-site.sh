@@ -6,6 +6,7 @@
 #   /status/  Public service status page (site/status/)
 #   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
 #             course in the page, no API
+#   _redirects  /@username answers with the App instead of a redirect to /%40username
 #   _headers  App rules for /*; Admin rules for /admin/* and demo rules for /demo/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
@@ -58,7 +59,7 @@ cp "$ZXING/dist/reader/zxing_reader.wasm" "$ZXING/LICENSE" "$OUT/zxing/"
   echo 'ZXingWASM.prepareZXingModule({ overrides: { locateFile: (path) => `/zxing/${path}` } });'
 } > "$OUT/zxing/reader.js"
 
-# Roster file converter (SDD §22.82): the API's own source, run in the teacher's browser so that a school report never
+# Roster file converter (SDD §22.87): the API's own source, run in the teacher's browser so that a school report never
 # leaves the computer whole. The App loads it when a roster file is picked.
 mkdir -p "$OUT/roster"
 "$ROOT/api/node_modules/.bin/esbuild" "$ROOT/api/src/services/roster/convert/browser.ts" \
@@ -80,5 +81,9 @@ mkdir -p "$OUT/roster"
   # The demo may load its own files only (app/tool/gen_headers.dart, SDD §22.79).
   [[ "${SKIP_DEMO:-}" == 1 ]] || cat "$ROOT/app/build/demo_headers"
 } > "$OUT/_headers"
+
+# A share link is /@username. Static Assets answers it with a redirect to /%40username, so the address changed twice on every
+# load; serving the App under the address asked for keeps it still (SDD §22.85).
+echo '/@* / 200' > "$OUT/_redirects"
 
 echo "built site for $ENV into $OUT"

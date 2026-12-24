@@ -6,7 +6,8 @@ sealed class ScanTarget {
   const ScanTarget();
 }
 
-/// A page of the app: the check-in of a roll call, joining a course, or somebody's profile (with their friend pass).
+/// A page of the app: the check-in of a roll call, joining a course, somebody's profile (with their friend pass), or a
+/// shared question set.
 class ScannedPage extends ScanTarget {
   const ScannedPage(this.location);
   final String location;
@@ -18,6 +19,8 @@ class ScannedBarePass extends ScanTarget {
   final String pass;
 }
 
+/// The token of a share link, as the server makes it.
+final _shareToken = RegExp(r'^[0-9A-Za-z_-]{43}$');
 final _id = RegExp(r'^[0-9A-Za-z_-]{1,64}$');
 
 /// Pure: what [raw] is for, or null when it is none of UniCou's codes. The scanned link itself is never opened: only a
@@ -52,6 +55,9 @@ ScanTarget? parseScan(String raw, {required Uri site}) {
       final exp = int.tryParse(q['exp'] ?? '');
       final withCode = code != null && exp != null && RegExp(r'^\d{1,12}$').hasMatch(code);
       return ScannedPage('${Routes.checkIn(course, sheet: sheet)}${withCode ? '&code=$code&exp=$exp' : ''}');
+    case ['shared-questions']:
+      final token = q['key'];
+      return token == null || !_shareToken.hasMatch(token) ? null : ScannedPage(Routes.sharedQuestionSet(token));
     case [final name] when name.startsWith('@'):
       return switch (parseFriendScan(text)) {
         ScannedPass(:final pass, :final username?) => ScannedPage(Routes.profile(username, pass: pass)),

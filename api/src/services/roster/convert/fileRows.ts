@@ -1,5 +1,5 @@
 /**
- * A roster file as downloaded → rows of cell text (SDD §22.82): csv in UTF-8 or Big5, xlsx, xls, RTF, Crystal
+ * A roster file as downloaded → rows of cell text (SDD §22.87): csv in UTF-8 or Big5, xlsx, xls, RTF, Crystal
  * Reports XML, and the "xls" some school systems produce that is really an HTML page. Recognized by content, never by file name. What the rows mean is
  * convert.ts's business.
  */

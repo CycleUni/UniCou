@@ -620,7 +620,7 @@ export const contentReports = pgTable(
   {
     id: text('id').primaryKey(),
     reporterId: text('reporter_id').notNull(),
-    kind: text('kind', { enum: ['reply', 'question', 'user'] }).notNull(),
+    kind: text('kind', { enum: ['reply', 'question', 'user', 'question_set'] }).notNull(),
     targetId: text('target_id').notNull(),
     courseId: text('course_id'),
     reason: text('reason', { enum: ['spam', 'harassment', 'inappropriate', 'other'] }).notNull(),
@@ -631,6 +631,9 @@ export const contentReports = pgTable(
     resolvedBy: text('resolved_by'),
     resolvedAt: integer('resolved_at'),
     createdAt: integer('created_at').notNull(),
+    /** A shared question set's owner and its text when it was reported (migration 0018_question_set_sharing.sql); null otherwise. */
+    ownerId: text('owner_id'),
+    snapshot: text('snapshot'),
   },
   (t) => [
     uniqueIndex('ux_content_reports_once').on(t.reporterId, t.kind, t.targetId),
@@ -949,7 +952,6 @@ export const examWindows = pgTable(
   },
   (t) => [
     uniqueIndex('ux_exam_windows_user').on(t.activityId, t.runNo, t.userId),
-    index('ix_exam_windows_starts').on(t.makeupStartsAt),
     index('ix_exam_windows_ends').on(t.makeupEndsAt),
     index('ix_exam_windows_user').on(t.userId),
   ],

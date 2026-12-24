@@ -45,7 +45,7 @@ import {
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { submissionFileIds } from '../assignments/assignments';
-import { myReveals } from '../assignments/reveal';
+import { gateRows, myReveals, replyRows } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
@@ -412,6 +412,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       updated_at: questionSets.updatedAt,
       questions: questionSets.itemsJson,
       progress: questionSets.progressJson,
+      // Whether it is shared; the link itself is a secret and stays out of files.
+      shared: sql<number>`${questionSets.shareToken} IS NOT NULL`,
     })
     .from(questionSets)
     .where(eq(questionSets.ownerId, userId))
@@ -473,7 +475,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
           await db.select({ id: files.id, name: files.originalName, status: files.status }).from(files).where(inList(files.id, hwFileIds))
         ).map((f) => [f.id, f] as const),
   );
-  const reveal = await myReveals(db, userId, homeworkIds, homeworkIds);
+  const [gateRead, replyRead] = await runBatch(db, [gateRows(db, homeworkIds), replyRows(db, userId, homeworkIds)]);
+  const reveal = myReveals(gateRead, replyRead, homeworkIds);
 
   const data = {
     format: 'unicou.my-data',
@@ -504,7 +507,12 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     personal_timetable: timetable,
     study_exams: studyDates,
     review_progress: review,
-    question_sets: sets.map((q) => ({ ...q, created_at: q.created_at.getTime(), updated_at: q.updated_at.getTime() })),
+    question_sets: sets.map((q) => ({
+      ...q,
+      shared: Boolean(q.shared),
+      created_at: q.created_at.getTime(),
+      updated_at: q.updated_at.getTime(),
+    })),
     terms_accepted: consents,
     teacher_applications: applications,
     courses: memberships.map(({ history_enabled, course_deleted_at, ...m }) => ({

@@ -24,10 +24,12 @@ import 'show_on_home_switch.dart';
 const scheduleMaxSessions = 120;
 const scheduleMaxSpanDays = 366;
 
-/// Dates from [start] to [end] (inclusive, local calendar days) whose weekday (0 = Sunday) is in [weekdays].
-int countScheduleDates(DateTime start, DateTime end, Set<int> weekdays) {
+/// Dates from [start] to [end] (inclusive, local calendar days) whose weekday (0 = Sunday) is in [weekdays]. With [at]
+/// and [now], a day whose time has already passed is left out, as the server does.
+int countScheduleDates(DateTime start, DateTime end, Set<int> weekdays, {TimeOfDay? at, DateTime? now}) {
   var n = 0;
   for (var d = DateTime(start.year, start.month, start.day); !d.isAfter(end); d = DateTime(d.year, d.month, d.day + 1)) {
+    if (at != null && now != null && !DateTime(d.year, d.month, d.day, at.hour, at.minute).isAfter(now)) continue;
     if (weekdays.contains(d.weekday % 7)) n++;
   }
   return n;
@@ -83,7 +85,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
     super.dispose();
   }
 
-  int get _count => countScheduleDates(_start, _end, _weekdays);
+  int get _count => countScheduleDates(_start, _end, _weekdays, at: _time, now: DateTime.now());
   bool get _tooLong => _end.difference(_start).inDays > scheduleMaxSpanDays;
 
   /// The local reason the form cannot be sent, or null.

@@ -1,5 +1,5 @@
 /**
- * Student lists inside school reports (SDD §22.82): the five reports of Chihlee's course system and Zuvio's
+ * Student lists inside school reports (SDD §22.87): the five reports of Chihlee's course system and Zuvio's
  * attendance download. They were made for printing, so a header does not always sit above its data; each layout is
  * recognized by its labels. Only the student number and the name are read, plus e-mail and group columns the teacher
  * added: attendance and leave records in the same files are ignored, and so is the school e-mail in Zuvio's file (students

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
@@ -84,4 +85,20 @@ class AnnouncementUnread extends Notifier<int?> {
     final s = state;
     if (s != null && s > 0) state = s - 1;
   }
+}
+
+/// Announcements marked read on their own page by id: the list below it follows without reading again.
+final announcementsReadProvider = NotifierProvider.family<AnnouncementsRead, Set<String>, String>(AnnouncementsRead.new);
+
+class AnnouncementsRead extends Notifier<Set<String>> {
+  AnnouncementsRead(this.courseId);
+  final String courseId;
+
+  @override
+  Set<String> build() {
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null)); // another person has read nothing yet
+    return const {};
+  }
+
+  void add(String id) => state = {...state, id};
 }

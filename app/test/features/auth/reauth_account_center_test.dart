@@ -14,7 +14,6 @@ import '../../helpers/fake_api.dart';
 import 'account_test.dart' show scrollTo;
 
 const _config = AppConfig(
-  turnstileSiteKey: 'k',
   webAuthMode: 'cookie',
   accountCenterUrl: 'https://cycleuni.com/account/',
   googleClientId: 'gid',

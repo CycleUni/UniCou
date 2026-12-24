@@ -8,6 +8,7 @@ export '../../core/theme/tokens.dart';
 export '../../core/theme/typography.dart';
 export '../../core/theme/ui_metrics.dart';
 
+export 'browser_leave_guard.dart';
 export 'button.dart';
 export 'choice.dart';
 export 'dialog.dart';

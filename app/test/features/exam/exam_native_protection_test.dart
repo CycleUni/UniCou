@@ -197,15 +197,39 @@ void main() {
       view.physicalSize = split;
       await tester.pump();
       view.physicalSize = Size(full.width / 3, full.height);
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(heard, [MonitorSignal.multiWindow]);
       view.physicalSize = full;
       await tester.pump();
       view.physicalSize = split;
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(heard, [MonitorSignal.multiWindow, MonitorSignal.multiWindow]);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(minutes: 1)); // the monitor's last send after the page goes
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iPhone Duo: folding or opening it while answering is not split view', (tester) async {
+      final runner = FakeRunner(tester);
+      addTearDown(runner.dispose);
+      await openMonitored(tester, await monitoredApi(const {}));
+      final view = tester.view;
+      final inner = view.physicalSize;
+      final outer = Size(inner.width * 0.7, inner.height * 0.9);
+      view.display.size = inner;
+      addTearDown(view.display.resetSize);
+      await tester.pump();
+      // The window is the outer screen's first, the display follows; and back.
+      view.physicalSize = outer;
+      await tester.pump(const Duration(milliseconds: 400));
+      view.display.size = outer;
+      await tester.pump(const Duration(seconds: 2));
+      view.physicalSize = inner;
+      await tester.pump(const Duration(milliseconds: 400));
+      view.display.size = inner;
+      await tester.pump(const Duration(seconds: 2));
+      expect(heard, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 }

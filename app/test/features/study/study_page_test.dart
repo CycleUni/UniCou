@@ -85,6 +85,9 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('study-remove-e1')));
     await tester.tap(find.byKey(const ValueKey('study-remove-e1')));
     await tester.pumpAndSettle();
+    expect(deleted, isEmpty); // asked first
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
     expect(deleted, ['e1']);
 
     await tester.ensureVisible(find.byKey(const ValueKey('study-reminder')));

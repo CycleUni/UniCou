@@ -22,6 +22,8 @@ import '../auth/session.dart';
 import '../layout/selection_gate.dart';
 import '../update/last_route.dart';
 import 'app_shell.dart';
+import 'finish_pushes.dart';
+import 'first_page.dart';
 import 'guards.dart';
 import 'routes.dart';
 
@@ -40,9 +42,10 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(sebLockProvider, (_, _) => refresh.value++);
   ref.listen(openBookExamsProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
+    observers: [FirstPage()],
     refreshListenable: refresh,
     // Inside Safe Exam Browser the App stays on its exam first (seb_lock.dart), then the usual sign-in rules apply.
     redirect: (context, state) {
@@ -72,6 +75,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       studyRoute,
       notificationsRoute,
       profileRoute,
+      sharedQuestionsRoute,
       // Top level (SDD §16.5): Home / Courses / Questions / Timetable, each branch keeping its own state.
       StatefulShellRoute(
         navigatorContainerBuilder: selectionGatedBranches,
@@ -80,4 +84,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  finishPushesClosedByBrowser(router);
+  return router;
 });

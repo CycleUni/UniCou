@@ -206,7 +206,7 @@ void main() {
       api,
       location: '/courses/c1/live/q1',
       size: const Size(390, 2400),
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', orderingEnabled: true),
+      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
     );
     for (final chart in ['reversed', 'steps', 'distance']) {
       expect(find.byKey(ValueKey('order-chart-$chart')), findsOneWidget);
@@ -219,6 +219,49 @@ void main() {
     expect(find.byKey(const ValueKey('order-chart-reversed')), findsNothing);
     expect(find.byKey(const ValueKey('order-after-close')), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('sorting again reads the new run once, though the channel tells of it too', (tester) async {
+    var run = 1;
+    late final FakeApi api;
+    api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json({
+        ...activityJson(status: run == 1 ? 'closed' : 'open'),
+        'run_no': run,
+        'items': [_item(withKey: true)],
+      }),
+      'GET /activities/q1/stats': (o) async => json({'source': 'd1', 'phase': 'closed', 'stats': _stats(diagnosed: run == 1)}),
+      'POST /activities/q1/reset': (o) async => json({...activityJson(status: 'ready'), 'status': 'ready'}),
+      'POST /activities/q1/open': (o) async {
+        run = 2;
+        api.live.last.push(
+          'activity.opened',
+          seq: 9,
+          data: {
+            ...liveActivity(items: [_item()]),
+            'run_no': 2,
+          },
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        return json({'activity_id': 'q1', 'run_no': 2, 'phase': 'open', 'revealed': false, 'allow_revise': false});
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/live/q1',
+      size: const Size(390, 2400),
+      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
+      settle: false,
+    );
+    await connectLive(tester, api);
+    final before = api.calls('GET', '/activities/q1').length;
+    await _tap(tester, 'live-rerun-order');
+    await pumpFrames(tester);
+    expect(run, 2);
+    expect(api.calls('GET', '/activities/q1'), hasLength(before + 1));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -302,7 +345,7 @@ void main() {
       api,
       location: '/courses/c1/activities/new',
       size: const Size(360, 2600),
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', orderingEnabled: true),
+      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
     );
     final type = find.descendant(of: find.byKey(const ValueKey('act-type')), matching: find.text('排序'));
     await tester.ensureVisible(type);

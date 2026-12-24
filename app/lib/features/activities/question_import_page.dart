@@ -13,6 +13,7 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/uploads/file_drop_area.dart';
 import '../questions/question_set_models.dart';
 import '../questions/question_sets_repository.dart';
 import 'activity_labels.dart';
@@ -92,10 +93,12 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     await save(name, bytes, format == 'xlsx' ? xlsxMime : 'text/csv');
   });
 
-  Future<void> _pick() => _guard(() async {
+  Future<void> _pick() => _load(ref.read(questionFilePickerProvider));
+
+  Future<void> _load(Future<List<PickedSheet>> Function() read) => _guard(() async {
     final l10n = AppLocalizations.of(context);
     if (_pickProblem != null) setState(() => _pickProblem = null);
-    final files = await ref.read(questionFilePickerProvider)();
+    final files = await read();
     if (!mounted || files.isEmpty) return;
     final PickedSheet file;
     if (files.length == 1) {
@@ -189,7 +192,11 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
           child: switch (_step) {
-            _Step.pick => _pickStep(l10n),
+            _Step.pick => FileDropArea(
+              extensions: questionFileExtensions,
+              onFile: _busy ? null : (file, name) => _load(() async => [PickedSheet(name, await file.readAsBytes())]),
+              child: _pickStep(l10n),
+            ),
             _Step.preview => _previewStep(l10n, _preview!),
             _Step.done => _doneStep(l10n, _result!),
           },
@@ -249,6 +256,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
               ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.qimpParsing)])
               : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
         ),
+        const FileDropHint(),
         // Below the button, so that it stays on screen on a phone.
         const SizedBox(height: 16),
         Text(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),

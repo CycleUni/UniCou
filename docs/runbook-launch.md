@@ -4,10 +4,9 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值
-- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
+- [ ] `npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下面的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查
 - [x] `api/wrangler.jsonc`：`routes` 是 Custom Domain `unicou.app`，`SITE_ORIGIN` 是 https://unicou.app（原生 App 呼叫的網址）。說明中心是另一個 Worker，掛在 Workers Route `unicou.app/about*`，同一主機名稱上 Route 先於 Custom Domain 執行；部署後實際打開 https://unicou.app/about/ 與 https://unicou.app/robots.txt 確認各自由正確的 Worker 回應
-- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
 - [ ] `api/wrangler.jsonc`：`SUPPORT_EMAIL` 已填 support@unicou.app（同意條款頁「打不開文件？」會顯示它），上線前確認這個信箱收得到信
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 KV、R2、Queue 與 DLQ；資料庫是 Neon，先依 `database.md` 建好資料庫與 Hyperdrive 設定 `unicou`）
@@ -22,14 +21,13 @@ npx wrangler secret put SECRET_KEY
 ```
 
 - [ ] `SECRET_KEY`（≥ 32 字元）
-- [ ] `TURNSTILE_SECRET`（正式 key）
 - [ ] `SENTRY_DSN`
 - [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
 - [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID`（反轉後的 URL scheme 由建置步驟自動加入 Info.plist）；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client（Play 應用程式簽署金鑰的 SHA-1，見 `app/README.md`「上架打包」）
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
-- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
+- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity）、`CF_WEB_ANALYTICS`（`1`＝Cloudflare 後台已開啟 Web Analytics 自動加入），只影響 Web App 的建置與 CSP
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 
@@ -77,13 +75,14 @@ npx wrangler secret put SECRET_KEY
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] **順序：先 migrate，再 deploy。** `npm run deploy` 已依序執行 `deploy:check` → `build:site` → `migrate:remote` → `wrangler deploy`（`api/package.json`）；`migrate:remote` 用 `api/.dev.vars.neon` 的 `DATABASE_URL`（Neon **直連**字串，不是 pooled 也不是 Hyperdrive；一個 migration 是一個交易，記在 `schema_migrations`，已套用的不會重跑）。首次部署用 `npm run deploy:first`（先 deploy 再 migrate）。若改手動分步：`cd api && npm run migrate:remote`，成功後才 `npx wrangler deploy`
 - [ ] migration 一律寫成向後相容（新增欄位、資料表、索引；新版 migrate 後舊版 Worker 仍能執行），所以 Worker 回滾**不需要**回滾資料庫。**不向後相容的 migration（刪欄位、改型別、改限制）必須在它的 PR 與這份文件寫明**：用 `npm run deploy`（migrate 後立即 deploy），部署之後不可 `wrangler rollback` 到它之前的版本，要退版只能再發一版。目前 `src/db/migrations/` 的檔案沒有已知的這類 migration（負責人每次新增 migration 時複核：TODO）
+- **不可退回 2026-12-23 之前的版本**：課堂作答在 Durable Object 裡的主鍵改了（SDD §22.77），舊程式讀不了轉換後的資料，只能往前修
 - [ ] 新增的 migration 檔案若被文件引用，檔名必須真的存在：`test/lib/docMigrationRefs.test.ts` 在 CI 檢查
 
 ## 5. 部署後驗證
 
 - [ ] `curl -fsS $API_URL/api/v1/health` 回 `status: ok`
 - [ ] M1-B03：`npx playwright test smoke/auth-refresh.spec.ts`
-- [ ] M3-B07（上線前、還沒有真實使用者時）：`node loadtest/seed.mjs --remote`，暫時把 `TURNSTILE_SECRET` 換成測試 secret（見 `loadtest/lib.js`），再跑 `loadtest/login-300.js`（單一 IP、不可關限流）、`answer-300.js`、`checkin-300.js`、`settle-burst.js`，記錄 p95／p99 與 `settle_ms`；結束後 `node loadtest/seed.mjs --remote --cleanup` 並換回正式 `TURNSTILE_SECRET`
+- [ ] M3-B07 負載測試：`loadtest/` 的腳本以密碼登入，正式環境沒有密碼登入（SDD §22.86），只能對本機帳號的 Worker 跑（`loadtest/lib.js`）。要量正式環境，得先替腳本改用其他取得登入的方式
 
 ## 6. 管理員兩步驟驗證與 workers.dev
 
@@ -186,7 +185,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
 - [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行密鑰時 `amr` 含 `passkey`）
-- [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
+- [ ] UniAuth 管理 API 為 client `unicou` 登記 redirect URI（`api/wrangler.jsonc` 的 `CLIENT_REDIRECT_URIS`）：`https://<UniCou 站台>/auth/callback`（精確比對；App、管理後台與 MCP 共用，SDD §22.39）。**要先部署 UniAuth 再部署 UniCou**，否則網頁版、後台與 MCP 都無法用 CycleUni 登入
 - [ ] UniCou 的 migration 已套用（`npm run deploy` 會做；欄位與資料表都在 `0001_init.sql` 之後的基準內）；queue `uniauth-events-unicou` 與 DLQ 已建立
 - [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
 - [ ] 學校帳號登入（SDD §22.42.6）：UniAuth 版本含 `listSsoSchools` 與 authorize 的 `school=`；各校 SSO 設定建在 UniAuth（欄位對應含 `affiliation` 才能自動核准教師）；請校方把回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`；`unicou` 的 `redirect_uris` 加上 `https://<UniCou 站台>/api/v1/auth/sso/callback`
@@ -223,24 +222,63 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 - queue 仍會處理 UniAuth 事件（刪除、鎖定、合併、條款版本）。不想套用時，在 `wrangler.jsonc` 移除該 consumer
 - 因教師刪除帳號而封存的課程維持封存，管理員指派新教師的功能兩種模式都能用
 
-## 12. MCP server（`unicou-mcp`）
+## 12. MCP server
 
 設計見 `docs/11-mcp-server.md`。前置條件：`AUTH_BACKEND="uniauth"`、`unicou.app` 在同一個 Cloudflare 帳號。
 
-1. 部署 `unicou`（要含 `McpGateway`；`MCP_ENABLED` 為 `"1"`）。`unicou-mcp` 的 service binding 需要它先存在
-2. UniAuth 的 client `unicou`：`redirect_uris` **加上** `https://mcp.unicou.app/callback`（`PATCH /admin/clients/unicou`，保留原有的網址）
-3. 在 `mcp-server/` 執行 `npm ci`、`npm run deploy`。Durable Object、網域 `mcp.unicou.app` 與 `unicou.app/mcp` 的 route 會一起建立。`unicou` 和 `unicou-mcp` 要用同一版程式。push `main` 的自動部署**只含 `unicou`**，這個 Worker 要另外部署
-4. 驗證：
-   - `curl -s https://mcp.unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
-   - `curl -si -X POST https://unicou.app/mcp` 回 401，`WWW-Authenticate` 帶 `resource_metadata`。回 HTML 或 404／405 表示 route 沒有生效
+1. UniAuth 的 `CLIENT_REDIRECT_URIS` 有 `https://unicou.app/auth/callback`（全站共用，§10）
+2. 部署 `unicou`（push `main` 就會；`MCP_ENABLED` 為 `"1"`）。Durable Object `OAuthStore` 會一起建立。沒有另外的 Worker 或網域要設定
+3. 驗證：
+   - `curl -s https://unicou.app/.well-known/oauth-authorization-server` 的 `client_id_metadata_document_supported` 是 `true`
+   - `curl -si -X POST https://unicou.app/mcp` 回 401，`WWW-Authenticate` 帶 `resource_metadata`。回 HTML 表示 `run_worker_first` 沒有生效
    - `curl -s https://unicou.app/.well-known/oauth-protected-resource/mcp` 回 JSON，`resource` 是 `https://unicou.app/mcp`
    - `https://unicou.app/` 與 `https://unicou.app/api/v1/config` 照常
    - 三種身分各用一個 AI 工具連接一次，並呼叫「我的課程」之類的讀取工具
-5. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
+4. 上線後看 Workers 的 CPU time：Workers Free 每個請求上限 10 ms，本機量不到真實值。出現 `exceededCpu` 就要改用付費方案
 
-**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時移除 `unicou.app/mcp` 的 route 與 `mcp.unicou.app` 的 custom domain。
+**額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時在 zone 用 WAF 規則擋下 `unicou.app/mcp*`：在 Worker 裡拒絕的請求仍會計數。
 
 **緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
+
+## 13. macOS 與 Windows 桌面 App
+
+設計與各平台支援見 `docs/02-SDD.md` §22.83。先部署含 `GET /auth/sso/account/start` 的 API，並確認 UniAuth 的 `clients.unicou.redirect_uris` 有 `https://<UniCou>/api/v1/auth/sso/callback`（§10 已列）。
+
+### macOS
+
+```bash
+cd app
+dart run tool/defines.dart --production
+BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build macos --release --dart-define-from-file=build/dart-defines.json
+# build/macos/Build/Products/Release/UniCou.app
+```
+
+用 Swift Package Manager，不需要 CocoaPods。專案內是 ad-hoc 簽章，只能在自己的 Mac 上試；同一台 Mac 裝過團隊簽章的同名 App 時，第一次開啟會詢問是否存取其他 App 的資料。要給別人用，需要你先做：
+
+1. **簽章**：Xcode 開 `app/macos/Runner.xcworkspace` › Runner › Signing & Capabilities 選 Team。
+2. **二選一**：
+   - 直接下載：Apple Developer 建立 *Developer ID Application* 憑證，開啟 Hardened Runtime，以 `xcrun notarytool submit … --wait` 公證，再 `xcrun stapler staple UniCou.app`。
+   - Mac App Store：在 App Store Connect 的 UniCou 加上 macOS 平台，用 Xcode 封存上傳。上架後填 `APP_STORE_URL`，更新提示才有按鈕。
+3. 發佈前決定要不要改用 data protection keychain（要 provisioning profile；上線後再改，使用者要重新登入一次）。
+
+第一次在 Mac 實機要確認：登入（瀏覽器完成後回到 App）與重開後仍是登入狀態、選單列與快捷鍵、從 Finder 拖曳檔案到匯入題目／匯入名單／繳交作業、存檔後「在 Finder 中顯示」、貼上剪貼簿圖片、關閉再開的視窗位置、投影全螢幕與保持螢幕開啟、書寫工具在討論區改寫後文字正確而在考試頁沒有出現。
+
+### Windows
+
+GitHub 的 Actions › `windows-app` › Run workflow，artifact `unicou-windows` 是整個資料夾，解壓後執行 `UniCou.exe`。在 Windows 上自己建：Visual Studio 2022 的「使用 C++ 的桌面開發」，之後
+
+```bash
+cd app
+dart run tool/defines.dart --production
+flutter build windows --release --dart-define-from-file=build/dart-defines.json
+```
+
+建出來的檔案沒有簽章，SmartScreen 會警告。要發佈需要你決定：
+
+- **Microsoft Store（MSIX）**：Partner Center 開發者帳號、保留名稱，Store 會簽章。
+- **直接下載**：自備程式碼簽章憑證，並另做安裝程式。
+
+第一次在 Windows 實機要確認：登入（瀏覽器完成後回到 App）、關閉再開仍是登入狀態、投影全螢幕與保持螢幕開啟、選檔案與存檔、定位、高 DPI 螢幕的視窗大小。
 
 ## 備註
 

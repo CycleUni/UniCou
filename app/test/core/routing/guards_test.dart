@@ -82,6 +82,18 @@ void main() {
     expect(go(const SignedOut(), '/@'), '/login?from=%2F%40');
   });
 
+  test('a share link needs an account and is kept through the cold start, sign-in and the terms', () {
+    const link = '/shared-questions?key=0123456789_abcdefghijklmnopqrstuvwxyz-ABCDEF';
+    final from = Uri.encodeComponent(link);
+    expect(go(const AuthUnknown(), link), '/?from=$from');
+    expect(go(const SignedOut(), '/?from=$from'), '/login?from=$from');
+    expect(go(const SignedOut(), link), '/login?from=$from');
+    expect(go(student, '/login?from=$from'), link);
+    expect(go(student.copyWith(termsAccepted: false), link), '/consent?from=$from');
+    expect(go(student, '/consent?from=$from'), link);
+    expect(go(student, link), isNull);
+  });
+
   group('Safe Exam Browser sign-in (docs/05-seb-api.md §4.2, §4.3)', () {
     final exam = SignedIn(
       userId: 'u',

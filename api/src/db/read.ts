@@ -32,3 +32,6 @@ export function readTogether<R extends Record<string, Read<unknown>>>(reads: R):
 export async function runRead<T>(db: Database, r: Read<T>): Promise<T> {
   return r.of(await runBatch(db, r.statements));
 }
+
+/** The part of a merged read this request does not need: sends nothing and answers [value]. */
+export const nothing = <T>(value: T): Read<T> => ({ statements: [], of: () => value });

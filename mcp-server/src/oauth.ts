@@ -54,16 +54,24 @@ async function onTokenExchange(options: TokenExchangeCallbackOptions<Env>): Prom
     throw renewed.code === 'unavailable' ? unavailable() : over();
   }
   const { ticket, locale, expiresAt } = renewed.data;
-  return { newProps: { ...props, ticket, locale, expiresAt } satisfies Props, accessTokenTTL: ACCESS_TTL };
+  return {
+    newProps: { ...props, ticket, locale, expiresAt } satisfies Props,
+    accessTokenTTL: ACCESS_TTL,
+    // The grant lives as long as the new ticket: a connection in use does not end.
+    refreshTokenIdleTTL: Math.max(MIN_TTL, expiresAt - Math.floor(Date.now() / 1000)),
+  };
 }
 
 function build(origin: string, resource: string, dcr: boolean) {
   const authorizationServer = new OAuthAuthorizationServer<Env>({
+    // The site itself, so that discovery is at the plain well-known address every client tries; the endpoints are below /mcp.
     issuer: origin,
+    authorizeEndpoint: `${resource}/authorize`,
+    tokenEndpoint: `${resource}/oauth/token`,
     resources: [resource],
     scopesSupported: [...MCP_ALL_SCOPES, 'offline_access'],
     clientIdMetadataDocumentEnabled: true,
-    ...(dcr ? { clientRegistrationEndpoint: `${origin}/oauth/register` } : {}),
+    ...(dcr ? { clientRegistrationEndpoint: `${resource}/oauth/register` } : {}),
     accessTokenTTL: ACCESS_TTL,
     refreshTokenTTL: MCP_GRANT_TTL,
     tokenExchangeCallback: onTokenExchange,

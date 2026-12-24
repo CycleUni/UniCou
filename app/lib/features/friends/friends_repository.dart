@@ -254,9 +254,11 @@ final friendTimetableProvider = FutureProvider.autoDispose.family<FriendTimetabl
   ref.onDispose(timer.cancel);
   try {
     return await ref.watch(friendsRepositoryProvider).timetable(userId);
-  } on Object {
+  } on Object catch (e) {
     // A failure isn't kept: the next visit tries again.
     link.close();
+    // No longer friends: the list that led here is old.
+    if (e is AppError && e.code == 'friends.errNotFriends' && ref.mounted) ref.invalidate(friendsProvider);
     rethrow;
   }
 }, retry: noRetry);

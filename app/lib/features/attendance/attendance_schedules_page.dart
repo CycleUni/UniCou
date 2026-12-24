@@ -1,15 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart' show noRetry;
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_announce.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/paging/paged.dart';
+import '../../shared/paging/paged.dart' as paged show Page;
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -19,6 +23,7 @@ import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
 import 'create_schedule_dialog.dart';
+import 'sheet_row.dart';
 
 /// The course's schedules, patchable in place so delete / auto-open / create flip optimistically
 /// without a whole-list re-read (a failure restores the previous rows).
@@ -63,7 +68,7 @@ class AttendanceSchedulesNotifier extends AsyncNotifier<List<AttendanceSchedule>
 }
 
 /// T-ATT-09 staff page: the course's schedules (create / list / delete). Each schedule's sheets appear in
-/// the attendance history as `scheduled` until the backend cron opens them.
+/// the attendance history from a day before they open; all that are still to come are listed under the schedules.
 class AttendanceSchedulesPage extends ConsumerStatefulWidget {
   const AttendanceSchedulesPage({super.key, required this.courseId});
   final String courseId;
@@ -78,6 +83,60 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
   /// In-flight schedule ids (delete / auto-open), per entity: other rows stay usable.
   final Set<String> _busy = {};
 
+  late final PagedController<AttendanceSheet> _upcoming = PagedController(
+    (cursor) => cursor == null
+        ? _ledger.during(_firstPage)
+        : ref.read(attendanceRepositoryProvider).list(widget.courseId, cursor: cursor, upcoming: true),
+  );
+  late final HintLedger _ledger = HintLedger.of(context, widget.courseId);
+
+  Future<paged.Page<AttendanceSheet>> _firstPage() => ref.read(attendanceRepositoryProvider).list(widget.courseId, upcoming: true);
+
+  @override
+  void initState() {
+    super.initState();
+    _upcoming.loadMore();
+  }
+
+  @override
+  void dispose() {
+    _upcoming.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openSheet(AttendanceSheet s) async {
+    final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
+    await context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}');
+    // A single sheet can be deleted there (a holiday).
+    if (mounted && away.mayHaveChanged) unawaited(_upcoming.reload());
+  }
+
+  /// The sheets still to open, under the schedules; nothing while there are none.
+  Widget _upcomingSection() => ListenableBuilder(
+    listenable: _upcoming,
+    builder: (context, _) {
+      final l10n = AppLocalizations.of(context);
+      if (_upcoming.items.isEmpty) return const SizedBox.shrink();
+      return Column(
+        key: const ValueKey('upcoming-sheets'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 8),
+            child: Semantics(header: true, child: Text(l10n.attScheduleUpcoming, style: Theme.of(context).textTheme.titleMedium)),
+          ),
+          for (final s in _upcoming.items) AttendanceSheetRow(sheet: s, onTap: () => _openSheet(s)),
+          if (!_upcoming.done)
+            UButton.secondary(
+              key: const ValueKey('upcoming-more'),
+              onPressed: _upcoming.loading ? null : _upcoming.loadMore,
+              label: Text(l10n.attUpcomingMore),
+            ),
+        ],
+      );
+    },
+  );
+
   Future<void> _create() async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
@@ -85,6 +144,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     if (created == null || !mounted) return;
     // Insert from the create response at once; no whole-list re-read.
     ref.read(attendanceSchedulesProvider(widget.courseId).notifier).insert(created);
+    unawaited(_upcoming.reload());
     toast.show(l10n.attScheduleCreated(created.createdSessions ?? created.scheduled));
   }
 
@@ -112,7 +172,10 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
       ref
           .read(attendanceRepositoryProvider)
           .deleteSchedule(s.id)
-          .then((n) => toast.show(l10n.attScheduleDeleted(n)))
+          .then((n) {
+            toast.show(l10n.attScheduleDeleted(n));
+            if (mounted) unawaited(_upcoming.reload());
+          })
           .catchError((Object e) {
             notifier.restore(s, index);
             toast.showError(l10n, e);
@@ -156,10 +219,26 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     final l10n = AppLocalizations.of(context);
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final schedules = ref.watch(attendanceSchedulesProvider(widget.courseId));
-    listenCourseChanged(ref, widget.courseId, 'attendance', () {
-      ref.invalidate(attendanceSchedulesProvider(widget.courseId));
-      announceListUpdated(context);
-    }, active: () => mounted);
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () {
+        _upcoming.reload();
+        announceListUpdated(context);
+      },
+      active: () => mounted,
+      ledger: _ledger,
+    );
+    // The schedules themselves are patched from each answer, never read again after a save: every hint reads them.
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
+      active: () => mounted,
+      readKey: 'schedules',
+    );
     return UPage(
       title: Text(l10n.attSchedules),
       actions: [
@@ -180,7 +259,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
             ),
           Expanded(
             child: URefresh(
-              onRefresh: () => ref.refresh(attendanceSchedulesProvider(widget.courseId).future),
+              onRefresh: () => Future.wait([ref.refresh(attendanceSchedulesProvider(widget.courseId).future), _upcoming.reload()]),
               child: AsyncView<List<AttendanceSchedule>>(
                 value: schedules,
                 onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
@@ -203,12 +282,14 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
                 data: (list) => ListView.builder(
                   key: const ValueKey('schedules'),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                  itemCount: list.length,
-                  itemBuilder: (context, i) => _ScheduleCard(
-                    schedule: list[i],
-                    onDelete: () => _delete(list[i]),
-                    onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
-                  ),
+                  itemCount: list.length + 1,
+                  itemBuilder: (context, i) => i == list.length
+                      ? _upcomingSection()
+                      : _ScheduleCard(
+                          schedule: list[i],
+                          onDelete: () => _delete(list[i]),
+                          onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
+                        ),
                 ),
               ),
             ),
@@ -246,7 +327,10 @@ class _ScheduleCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${l10n.attScheduleWeekdays}$days ${s.timeOfDay}', style: theme.textTheme.titleMedium),
+                Text(
+                  '${l10n.attScheduleWeekdays}${l10n.localeName.startsWith('zh') ? '' : ' '}$days ${s.timeOfDay}',
+                  style: theme.textTheme.titleMedium,
+                ),
                 Text('${s.startDate} – ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
                 Text(
                   [

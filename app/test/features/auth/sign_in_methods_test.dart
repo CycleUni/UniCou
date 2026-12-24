@@ -6,18 +6,15 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import '../../helpers/fake_api.dart';
 
 void main() {
-  testWidgets('with Google configured: Google first, the school SSO form one tap away, no e-mail-only links', (tester) async {
+  testWidgets('a development server with Google configured: Google, then the password form, no e-mail-only links', (tester) async {
     final api = FakeApi({});
     await bootApp(
       tester,
       api,
       location: '/login',
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', googleClientId: 'cid.apps.googleusercontent.com'),
+      config: const AppConfig(passwordSignIn: true, webAuthMode: 'cookie', googleClientId: 'cid.apps.googleusercontent.com'),
     );
     expect(find.byKey(const ValueKey('google-button')), findsOneWidget);
-    expect(find.byKey(const ValueKey('login-email')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('sso-open')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     expect(find.text('帳號密碼登入'), findsOneWidget);
     for (final gone in ['還沒有帳號？註冊', '忘記密碼？', '啟用連結已過期？重寄啟用信']) {

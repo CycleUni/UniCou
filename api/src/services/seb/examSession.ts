@@ -1,8 +1,10 @@
 /** When an exam-only session (examScope.ts) ends: the student's time on the exam, judged from the activity's state. */
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
-import { getActivityRow } from '../activities/activities';
-import { myWindowRow, windowStateOf } from '../exams/windows';
+import { createDb } from '../../db';
+import { readTogether, runRead } from '../../db/read';
+import { activityRowRead } from '../activities/activities';
+import { myWindowRead, windowStateOf } from '../exams/windows';
 import type { ExamScope } from './examScope';
 
 /**
@@ -16,12 +18,16 @@ export async function examSessionScope(
   startedAt: number,
   t: number,
 ): Promise<ExamScope | null> {
-  const row = await getActivityRow(env, activityId);
+  const db = createDb(env.UNICOU_DB);
+  const { row, window } = await runRead(
+    db,
+    readTogether({ row: activityRowRead(db, activityId), window: myWindowRead(db, activityId, userId) }),
+  );
   if (row === null) return null;
   const cap = startedAt + POLICY.EXAM_SESSION_MAX;
   let end: number | null = null;
   if (row.status !== 'draft' && row.status !== 'ready' && row.status !== 'scheduled') {
-    const st = windowStateOf(row, await myWindowRow(env, row, userId), t);
+    const st = windowStateOf(row, row.kind === 'exam' ? window : null, t);
     const closedAt = row.status === 'open' ? null : (row.closed_at ?? row.status_changed_at);
     if (st.ends_at !== null) end = st.ends_at;
     else if (st.state === 'pending') end = null;

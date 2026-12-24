@@ -73,12 +73,6 @@ export const localeHere = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === '
 
 export interface UniAuthRpc {
   ping(): Promise<UniAuthResult<{ client: string; env: string }>>;
-  signInWithPassword(input: {
-    email: string;
-    password: string;
-    turnstileToken?: string | undefined;
-    clientIp?: string | undefined;
-  }): Promise<UniAuthResult<UniAuthExchange>>;
   signInWithIdToken(input: {
     provider: 'google' | 'apple';
     credential: string;

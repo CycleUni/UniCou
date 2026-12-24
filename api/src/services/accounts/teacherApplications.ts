@@ -24,6 +24,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueueDeliveries } from '../notify/push';
 import { isUniqueViolation } from '../roster/members';
@@ -145,7 +146,8 @@ export async function closePendingApplication(
   const db = createDb(env.UNICOU_DB);
   const id = await pendingIdOf(db, userId);
   if (id === null) return false;
-  const [res] = await runBatch(db, closeApplicationStmts(db, id, { ...how, userId, t: now() }));
+  const [close, audited] = closeApplicationStmts(db, id, { ...how, userId, t: now() });
+  const res = await writeTogether(db, [audited, close]);
   return writtenRows(res) > 0;
 }
 
@@ -182,7 +184,7 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
   const id = uuidv7();
   const t = now();
   try {
-    await runBatch(db, [
+    await writeTogether(db, [
       db.insert(teacherApplications).values({
         id,
         userId,
@@ -221,7 +223,7 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
 async function approveBySelf(env: Env, appId: string, userId: string, schoolId: string | null, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await runBatch(db, [
+  await writeTogether(db, [
     db
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'self', reviewedAt: t, updatedAt: t })
@@ -245,7 +247,7 @@ async function approveBySelf(env: Env, appId: string, userId: string, schoolId: 
 async function approveByStaffEmail(env: Env, appId: string, userId: string, schoolId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await runBatch(db, [
+  await writeTogether(db, [
     db
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'admin', autoRule: 'staff_email', reviewedAt: t, updatedAt: t })

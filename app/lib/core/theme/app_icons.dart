@@ -82,6 +82,7 @@ abstract final class AppIcons {
   static const IconData list = LucideIcons.list;
   static const IconData lock = LucideIcons.lock;
   static const IconData lockKeyhole = LucideIcons.lockKeyhole;
+  static const IconData logIn = LucideIcons.logIn;
   static const IconData logOut = LucideIcons.logOut;
   static const IconData mailWarning = LucideIcons.mailWarning;
   static const IconData map = LucideIcons.map;
@@ -141,6 +142,7 @@ abstract final class AppIcons {
   static const IconData link = LucideIcons.link;
   static const IconData qrCode = LucideIcons.qrCode;
   static const IconData scanQrCode = LucideIcons.scanQrCode;
+  static const IconData share2 = LucideIcons.share2;
   static const IconData shieldCheck = LucideIcons.shieldCheck;
 
   // Brand marks for the sign-in buttons (Lucide has no brand logos).

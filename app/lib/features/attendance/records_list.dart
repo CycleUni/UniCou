@@ -108,7 +108,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     // A co-teacher's override, or mine from another screen: read the sheet's rows once.
-    listenCourseChanged(ref, widget.courseId, 'attendance', reload, active: () => mounted);
+    listenCourseChanged(ref, widget.courseId, 'attendance', reload, active: () => mounted, onlyId: widget.attendanceId);
     ref.listen(liveProvider(widget.courseId).select((s) => s.lastChange), (_, c) {
       if (c != null && c.attendanceId == widget.attendanceId) {
         // The change carries no rev: fetch it lazily (a stale rev just reloads on 409).

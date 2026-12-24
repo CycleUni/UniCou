@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
@@ -9,7 +9,9 @@ import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/activities/question_import.dart';
 import 'package:unicou_app/features/questions/question_set_models.dart';
+import 'package:unicou_app/features/safety/safety_repository.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
+import 'package:unicou_app/shared/projector/projector_qr.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -46,6 +48,44 @@ Map<String, Object?> meta(String id, String title, {int count = 4, int rev = 0})
   'updated_at': 1790000000000,
 };
 
+final shareA = 'a' * 43;
+final shareB = 'b' * 43;
+
+/// What somebody else's share link answers.
+Map<String, Object?> sharedSet({String title = '消費者行為重點'}) => {
+  'mine': false,
+  'id': 's9',
+  'title': title,
+  'item_count': 2,
+  'updated_at': 1,
+  'owner': {'id': 'u9', 'display_name': '林同學'},
+  'items': [
+    {
+      'id': 'x1',
+      'type': 'single',
+      'prompt': '哪一個 P 和廣告最有關？',
+      'options': [
+        {'id': 'a', 'label': '產品'},
+        {'id': 'b', 'label': '推廣'},
+      ],
+      'allow_other': false,
+      'tags': <String>[],
+      'chapter': '第二章',
+      'has_answer': true,
+    },
+    {
+      'id': 'x2',
+      'type': 'text',
+      'prompt': '心得',
+      'options': <Object>[],
+      'allow_other': false,
+      'tags': <String>[],
+      'chapter': null,
+      'has_answer': false,
+    },
+  ],
+};
+
 /// A backend with one set `s1`; [progress] is what the server holds.
 class SetBackend {
   SetBackend({List<Map<String, Object?>>? items, this.progress = const {}})
@@ -57,6 +97,7 @@ class SetBackend {
   String title = '期中複習';
   int saveStatus = 204;
   bool conflictOnce = false;
+  String? shareToken;
 
   /// Keeps the first save waiting.
   Completer<void>? hold;
@@ -67,7 +108,20 @@ class SetBackend {
     'GET /me/question-sets': (o) async => json({
       'sets': [_meta],
     }),
-    'GET /me/question-sets/s1': (o) async => json({..._meta, 'items': items, 'progress': progress}),
+    'GET /me/question-sets/s1': (o) async => json({
+      ..._meta,
+      'items': items,
+      'progress': progress,
+      'share': shareToken == null ? null : {'token': shareToken, 'shared_at': 1},
+    }),
+    'POST /me/question-sets/s1/share': (o) async {
+      if (shareToken == null || bodyOf(o)['renew'] == true) shareToken = shareToken == null ? shareA : shareB;
+      return json({'token': shareToken, 'shared_at': 1});
+    },
+    'DELETE /me/question-sets/s1/share': (o) async {
+      shareToken = null;
+      return const FakeResponse(204);
+    },
     'PATCH /me/question-sets/s1': (o) async {
       final body = bodyOf(o);
       if (conflictOnce) {
@@ -524,6 +578,140 @@ void main() {
     });
   });
 
+  group('sharing', () {
+    final link = '/shared-questions?key=$shareA';
+
+    testWidgets('the owner turns the link on, copies it, replaces it and turns it off', (tester) async {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final b = SetBackend();
+      final api = await signedInApi({...courseRoutes(), ...b.routes()});
+      await bootApp(tester, api, location: '/questions/s1');
+      expect(find.text(l10nZh.qsetShare), findsOneWidget);
+      await tapKey(tester, 'qset-share');
+      expect(find.text(l10nZh.qsetShareCopies), findsOneWidget);
+      expect(find.byType(ProjectorQr), findsNothing);
+      await tapKey(tester, 'qset-share-start');
+      expect(tester.widget<ProjectorQr>(find.byType(ProjectorQr)).data, endsWith(link));
+      await tapKey(tester, 'qset-share-copy');
+      expect(copied.single, endsWith(link));
+
+      await tapKey(tester, 'qset-share-renew');
+      expect(find.text(l10nZh.qsetShareRenewConfirm), findsOneWidget);
+      expect(b.shareToken, shareA);
+      await tester.tap(find.text(l10nZh.confirm).last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ProjectorQr>(find.byType(ProjectorQr)).data, endsWith(shareB));
+
+      await tapKey(tester, 'qset-share-stop');
+      await tester.tap(find.text(l10nZh.qsetShareStop).last);
+      await tester.pumpAndSettle();
+      expect(b.shareToken, isNull);
+      expect(find.byType(ProjectorQr), findsNothing);
+      expect(find.byKey(const ValueKey('qset-share-start')), findsOneWidget);
+      expect(api.requests.where((r) => r.uri.toString().contains(shareA)), isEmpty);
+    });
+
+    testWidgets('a link shows the questions without answers, and saves one copy however often it is tried', (tester) async {
+      var fail = true;
+      final keys = <Object?>[];
+      final b = SetBackend();
+      final api = await signedInApi({
+        ...courseRoutes(),
+        ...b.routes(),
+        'POST /shared-question-sets/open': (o) async =>
+            bodyOf(o)['token'] == shareA ? json(sharedSet()) : FakeResponse.error(404, 'qset.errShareNotFound'),
+        'POST /shared-question-sets/save': (o) async {
+          keys.add(o.headers['Idempotency-Key']);
+          if (fail) return FakeResponse.error(409, 'qset.errTooMany');
+          return json(meta('s1', '期中複習'), 201);
+        },
+      });
+      final c = await bootApp(tester, api, location: link);
+      expect(find.text('消費者行為重點'), findsOneWidget);
+      expect(find.textContaining('林同學'), findsOneWidget);
+      expect(find.textContaining('推廣'), findsOneWidget);
+      expect(find.text(l10nZh.sharedSetHint), findsOneWidget);
+      // Short questions fill the column like the card above them.
+      double wide(String key) => tester.getSize(find.byKey(ValueKey(key))).width;
+      expect(wide('shared-item-x2'), 390 - 32);
+      await tapKey(tester, 'shared-set-save');
+      expect(currentPath(c), link);
+      fail = false;
+      await tapKey(tester, 'shared-set-save');
+      expect(currentPath(c), '/questions/s1');
+      expect(keys, hasLength(2));
+      expect(keys.first, isNotNull);
+      expect(keys.toSet(), hasLength(1));
+      expect(api.requests.where((r) => r.uri.toString().contains(shareA)), isEmpty);
+    });
+
+    testWidgets('the own link opens the set itself; a dead one says so, with a way back', (tester) async {
+      final api = await signedInApi({
+        ...courseRoutes(),
+        ...SetBackend().routes(),
+        'POST /shared-question-sets/open': (o) async =>
+            bodyOf(o)['token'] == shareA ? json({'mine': true, 'id': 's1'}) : FakeResponse.error(404, 'qset.errShareNotFound'),
+      });
+      final c = await bootApp(tester, api, location: link);
+      expect(currentPath(c), '/questions/s1');
+      c.read(routerProvider).go('/shared-questions?key=$shareB');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shared-set-gone')), findsOneWidget);
+      expect(find.byKey(const ValueKey('shared-set-menu')), findsNothing);
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/questions?tab=sets');
+      // Without a key there is nothing to show either.
+      c.read(routerProvider).go('/shared-questions');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shared-set-gone')), findsOneWidget);
+    });
+
+    testWidgets('a shared set can be reported, by its id', (tester) async {
+      Map<String, dynamic>? sent;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /shared-question-sets/open': (o) async => json(sharedSet()),
+        'POST /reports': (o) async {
+          sent = bodyOf(o);
+          return json({'id': 'r1'}, 201);
+        },
+      });
+      await bootApp(tester, api, location: link);
+      await tapKey(tester, 'shared-set-menu');
+      await tapKey(tester, 'shared-set-report');
+      expect(find.text(l10nZh.safetyReportSet), findsOneWidget);
+      expect(find.text(l10nZh.safetyReportUserHint), findsOneWidget);
+      await tapKey(tester, 'report-reason-${ReportReason.values.first.name}');
+      await tapKey(tester, 'report-send');
+      expect(sent, allOf(containsPair('kind', 'question_set'), containsPair('target_id', 's9')));
+    });
+  });
+
+  testWidgets('blocking the person who shared a set ends the page', (tester) async {
+    var blocked = false;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /shared-question-sets/open': (o) async => blocked ? FakeResponse.error(404, 'qset.errShareNotFound') : json(sharedSet()),
+      'POST /me/blocks': (o) async {
+        blocked = bodyOf(o)['user_id'] == 'u9';
+        return const FakeResponse(204);
+      },
+    });
+    await bootApp(tester, api, location: '/shared-questions?key=$shareA');
+    await tapKey(tester, 'shared-set-menu');
+    await tapKey(tester, 'shared-set-block');
+    await tester.tap(find.text(l10nZh.safetyBlock).last);
+    await tester.pumpAndSettle();
+    expect(blocked, isTrue);
+    expect(find.byKey(const ValueKey('shared-set-gone')), findsOneWidget);
+  });
+
   group('layout', () {
     for (final lang in ['zhTw', 'en']) {
       for (final (size, scale) in [
@@ -545,6 +733,9 @@ void main() {
             final api = await signedInApi({
               ...courseRoutes(list: [courseSummary('c1', '微積分')]),
               ...b.routes(),
+              'POST /shared-question-sets/open': (o) async => bodyOf(o)['token'] == shareB
+                  ? FakeResponse.error(404, 'qset.errShareNotFound')
+                  : json(sharedSet(title: '行銷管理期中考複習：消費者行為與品牌定位（自行整理的完整版本）')),
             });
             final c = await bootApp(tester, api, size: size);
             await c.read(languageProvider.notifier).set(lang == 'en' ? LanguagePref.en : LanguagePref.zhTw);
@@ -557,6 +748,8 @@ void main() {
               '/questions/s1/edit?item=q1',
               '/questions/s1/edit?item=q3',
               '/questions/s1/practice',
+              '/shared-questions?key=$shareA',
+              '/shared-questions?key=$shareB',
               '/me',
             ]) {
               c.read(routerProvider).go('/home');
@@ -566,6 +759,13 @@ void main() {
               expect(tester.takeException(), isNull, reason: path);
             }
             expect(find.text(lang == 'en' ? 'Account' : '帳號'), findsWidgets);
+            c.read(routerProvider).go('/questions/s1');
+            await tester.pumpAndSettle();
+            await tapKey(tester, 'qset-share');
+            expect(tester.takeException(), isNull, reason: 'share dialog, off');
+            await tapKey(tester, 'qset-share-start');
+            expect(find.byType(ProjectorQr), findsOneWidget);
+            expect(tester.takeException(), isNull, reason: 'share dialog, on');
           });
         }
       }

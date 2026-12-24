@@ -15,7 +15,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -52,7 +52,7 @@ import { deadlineClock } from './policies/receivedAt';
 import { SCHEMA_VERSION, schemaIsCurrent } from './schemaVersion';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, wsRatePersist, type WindowState } from './policies/wsRate';
-import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
+import { projectorCursor, projectorSeen, type ProjectorCursor, type ProjectorState } from './projector';
 import {
   attNumber,
   CLOSE,
@@ -71,7 +71,7 @@ import {
   type RpcResult,
 } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
-import { runBatch, statusRank, type Stmt, type UnitAdapter } from './units/adapter';
+import { runBatch, statusRank, withStatsBump, type Stmt, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { awaitsRevote, markFirst, parseAnswer, storedAnswer, supportsLearning, type Confidence, type TwoRound } from './units/learning';
 import { asksReason } from '../../services/learning/explainSetting';
@@ -105,6 +105,7 @@ import {
   drawItems,
   examAccess,
   examSettingsOf,
+  examCloseGrace,
   examWindow,
   extraMsOf,
   orderSeed,
@@ -601,6 +602,9 @@ const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
 /** An exam's unit: its deadline follows the individual windows (SDD §22.32.3). */
 const isExamUnit = (u: UnitRow) => u.kind === 'activity' && (JSON.parse(u.config_json) as ActivityConfig).kind === 'exam';
 
+/** How long after it ended a unit still takes what was sent in time. */
+const closeGrace = (u: UnitRow) => (isExamUnit(u) ? examCloseGrace(u.close_reason) : POLICY.LIVE_SUBMIT_GRACE_MS);
+
 const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
 const actCfg = (u: UnitRow): ActivityConfig => JSON.parse(u.config_json) as ActivityConfig;
 
@@ -954,54 +958,50 @@ export class CourseLive extends DurableObject<Env> {
             [...changes].filter(([, c]) => c.kind === k && c.op === 'open').map(([id]) => id);
           const sheetIds = opened('attendance');
           const activityIds = opened('activity');
-          // One after another: reads awaited together outside a transaction stay pending through Hyperdrive.
-          const rows = await db
-            .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
-            .from(courseMembers)
-            .innerJoin(users, eq(users.id, courseMembers.userId))
-            .where(
-              and(
-                eq(courseMembers.courseId, courseId),
-                eq(courseMembers.status, 'active'),
-                gt(users.homeLiveUntil, clockNow()),
-                isNull(users.deletedAt),
-                eq(users.isActive, true),
-                eq(users.isBanned, false),
+          // One statement (an empty list matches no row).
+          const [rows, course, sheets, acts] = await runBatch(db, [
+            db
+              .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
+              .from(courseMembers)
+              .innerJoin(users, eq(users.id, courseMembers.userId))
+              .where(
+                and(
+                  eq(courseMembers.courseId, courseId),
+                  eq(courseMembers.status, 'active'),
+                  gt(users.homeLiveUntil, clockNow()),
+                  isNull(users.deletedAt),
+                  eq(users.isActive, true),
+                  eq(users.isBanned, false),
+                ),
               ),
-            );
-          const course = await db
-            .select({ title: courses.title, visible: courses.visibleToStudents })
-            .from(courses)
-            .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
-            .limit(1);
-          const sheets =
-            sheetIds.length === 0
-              ? []
-              : await db
-                  .select({
-                    id: attendanceSessions.id,
-                    title: attendanceSessions.title,
-                    status: attendanceSessions.status,
-                    opened_at: attendanceSessions.openedAt,
-                    closes_at: attendanceSessions.closesAt,
-                    show_on_home: attendanceSessions.showOnHome,
-                  })
-                  .from(attendanceSessions)
-                  .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt)));
-          const acts =
-            activityIds.length === 0
-              ? []
-              : await db
-                  .select({
-                    id: activities.id,
-                    kind: activities.kind,
-                    title: activities.title,
-                    status: activities.status,
-                    opened_at: activities.openedAt,
-                    ends_at: activities.endsAt,
-                  })
-                  .from(activities)
-                  .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt)));
+            db
+              .select({ title: courses.title, visible: courses.visibleToStudents })
+              .from(courses)
+              .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
+              .limit(1),
+            db
+              .select({
+                id: attendanceSessions.id,
+                title: attendanceSessions.title,
+                status: attendanceSessions.status,
+                opened_at: attendanceSessions.openedAt,
+                closes_at: attendanceSessions.closesAt,
+                show_on_home: attendanceSessions.showOnHome,
+              })
+              .from(attendanceSessions)
+              .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt))),
+            db
+              .select({
+                id: activities.id,
+                kind: activities.kind,
+                title: activities.title,
+                status: activities.status,
+                opened_at: activities.openedAt,
+                ends_at: activities.endsAt,
+              })
+              .from(activities)
+              .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt))),
+          ]);
           const c = course[0];
           if (c === undefined) return;
           const input: HomeNudgeInput = {
@@ -2396,24 +2396,15 @@ export class CourseLive extends DurableObject<Env> {
     if (intent.kind === 'attendance') {
       const s = attendanceSessions;
       const [res] = await this.batch(db, [
-        db
-          .update(s)
-          .set({ deletedAt: t })
-          .where(and(eq(s.id, unitId), eq(s.status, 'closed'), isNull(s.deletedAt))),
-        db
-          .update(courses)
-          .set({ statsRev: sql`${courses.statsRev} + 1` })
-          .where(
-            and(
-              eq(courses.id, intent.course_id),
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(s)
-                  .where(and(eq(s.id, unitId), eq(s.deletedAt, t))),
-              ),
-            ),
-          ),
+        // The run leaves the course statistics, only if this applied (SDD §12.2).
+        withStatsBump(
+          db
+            .update(s)
+            .set({ deletedAt: t })
+            .where(and(eq(s.id, unitId), eq(s.status, 'closed'), isNull(s.deletedAt)))
+            .returning({ id: s.id }),
+          intent.course_id,
+        ),
       ]);
       if (writtenRows(res) === 1) {
         if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
@@ -2425,24 +2416,15 @@ export class CourseLive extends DurableObject<Env> {
     }
     const a = activities;
     const [res] = await this.batch(db, [
-      db
-        .update(a)
-        .set({ deletedAt: t, updatedAt: t })
-        .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt))),
-      db
-        .update(courses)
-        .set({ statsRev: sql`${courses.statsRev} + 1` })
-        .where(
-          and(
-            eq(courses.id, intent.course_id),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(a)
-                .where(and(eq(a.id, unitId), eq(a.deletedAt, t))),
-            ),
-          ),
-        ),
+      // The run leaves the course statistics, only if this applied (SDD §12.2).
+      withStatsBump(
+        db
+          .update(a)
+          .set({ deletedAt: t, updatedAt: t })
+          .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt)))
+          .returning({ id: a.id }),
+        intent.course_id,
+      ),
     ]);
     if (writtenRows(res) === 1) {
       if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
@@ -2460,53 +2442,43 @@ export class CourseLive extends DurableObject<Env> {
     const input = { courseId, activityId, runNo };
     const db = this.db;
     const [res] = await this.batch(db, [
-      db
-        .update(activities)
-        .set({
-          status: 'ready',
-          runNo: next,
-          revealed: false,
-          openedAt: null,
-          endsAt: null,
-          closedAt: null,
-          hardCloseAt: null,
-          closeReason: null,
-          flushedAt: null,
-          responseCount: null,
-          submissionCount: null,
-          classSessionId: null,
-          // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
-          generalEndedAt: null,
-          firstRevealedAt: null,
-          makeupBaseJson: null,
-          statusChangedAt: t,
-          rev: sql`${activities.rev} + 1`,
-          updatedAt: t,
-        })
-        .where(
-          and(
-            eq(activities.id, input.activityId),
-            eq(activities.courseId, input.courseId),
-            eq(activities.runNo, input.runNo),
-            eq(activities.status, 'closed'),
-            isNull(activities.deletedAt),
-          ),
-        ),
-      // The closed run leaves the course statistics (SDD §12.2).
-      db
-        .update(courses)
-        .set({ statsRev: sql`${courses.statsRev} + 1` })
-        .where(
-          and(
-            eq(courses.id, input.courseId),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(activities)
-                .where(and(eq(activities.id, input.activityId), eq(activities.runNo, next), eq(activities.statusChangedAt, t))),
+      // The run leaves the course statistics, only if this applied (SDD §12.2).
+      withStatsBump(
+        db
+          .update(activities)
+          .set({
+            status: 'ready',
+            runNo: next,
+            revealed: false,
+            openedAt: null,
+            endsAt: null,
+            closedAt: null,
+            hardCloseAt: null,
+            closeReason: null,
+            flushedAt: null,
+            responseCount: null,
+            submissionCount: null,
+            classSessionId: null,
+            // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
+            generalEndedAt: null,
+            firstRevealedAt: null,
+            makeupBaseJson: null,
+            statusChangedAt: t,
+            rev: sql`${activities.rev} + 1`,
+            updatedAt: t,
+          })
+          .where(
+            and(
+              eq(activities.id, input.activityId),
+              eq(activities.courseId, input.courseId),
+              eq(activities.runNo, input.runNo),
+              eq(activities.status, 'closed'),
+              isNull(activities.deletedAt),
             ),
-          ),
-        ),
+          )
+          .returning({ id: activities.id }),
+        input.courseId,
+      ),
     ]);
     return writtenRows(res) === 1;
   }
@@ -2601,10 +2573,25 @@ export class CourseLive extends DurableObject<Env> {
       if (input.answers.some((a) => !mine.has(a.itemId))) return fail('exam.errItemNotAssigned');
     }
     const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    // A blank paper at the end is a page nobody wrote on, handing itself in: the answers saved from the student's other
+    // device or tab are the paper then, as {@link settleExamDrafts} would have made them.
+    const acc = examAccess(this.examTiming(u, c, t), this.personal(u, c, input.actor.userId));
+    const over = u.phase === 'closing' || !acc.open || (acc.ends_at !== null && t >= acc.ends_at);
+    const draft =
+      over && !handedIn && input.answers.length === 0 ? getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.actor.userId) : null;
+    const paper: SubmitSetInput['answers'] =
+      draft === null
+        ? input.answers
+        : (JSON.parse(draft.answers_json) as StoredDraftAnswer[]).map((a) => ({
+            itemId: a.itemId,
+            answer: JSON.parse(a.answerJson) as Answer,
+          }));
     const usableFiles = new Set(input.usableFileIds ?? []);
+    if (draft !== null)
+      for (const a of paper) if ('file_id' in a.answer && typeof a.answer.file_id === 'string') usableFiles.add(a.answer.file_id);
     const accepted: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null; existing: AnswerRow | null }[] =
       [];
-    for (const [i, a] of input.answers.entries()) {
+    for (const [i, a] of paper.entries()) {
       // The window was decided above by examWindow (individual deadlines included); only the answer is checked here.
       const verdict = acceptAnswer({
         phase: 'open',
@@ -3103,7 +3090,7 @@ export class CourseLive extends DurableObject<Env> {
           const all = this.store.units();
           const dueCount = all.filter(
             (u) =>
-              (u.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) ||
+              (u.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + closeGrace(u)) ||
               ((u.phase === 'flushing' || u.phase === 'flush_failed') && (u.next_retry_at ?? 0) <= t),
           ).length;
           const rank = (u: UnitRow): number =>
@@ -3122,7 +3109,7 @@ export class CourseLive extends DurableObject<Env> {
               if (t >= deadline) this.beginClose(u, u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap', deadline);
               u = this.store.unit(u.unit_id);
             }
-            if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) {
+            if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + closeGrace(u)) {
               this.seal(u, dueCount);
               u = this.store.unit(u.unit_id);
             }
@@ -3675,7 +3662,7 @@ export class CourseLive extends DurableObject<Env> {
       if (u.phase === 'open' && isExamUnit(u)) candidates.push(this.examDeadline(u, actCfg(u), t).at);
       else if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
-      } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
+      } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + closeGrace(u));
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
       else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
       const due = this.store.meta(`stats_due:${u.unit_id}`);
@@ -3750,6 +3737,7 @@ export class CourseLive extends DurableObject<Env> {
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
       generalEndedAt: c.general_ended_at ?? null,
+      generalEndReason: c.general_end_reason ?? null,
       makeup: c.makeup !== undefined,
     };
   }
@@ -4020,40 +4008,30 @@ export class CourseLive extends DurableObject<Env> {
     try {
       const db = this.db;
       const [res] = await runBatch(db, [
-        db
-          .update(activities)
-          .set({
-            status: 'open',
-            flushedAt: null,
-            statusChangedAt: t,
-            hardCloseAt: hard,
-            makeupBaseJson: JSON.stringify({ user_ids: input.userIds }),
-            generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${activities.closedAt}, ${input.generalEndedAt})`,
-          })
-          .where(
-            and(
-              eq(activities.id, input.activityId),
-              eq(activities.runNo, input.runNo),
-              eq(activities.status, 'closed'),
-              isNull(activities.firstRevealedAt),
-              isNull(activities.deletedAt),
-            ),
-          ),
-        // The run leaves the statistics while it is open again (SDD §10.3.7), and comes back at its verify.
-        db
-          .update(courses)
-          .set({ statsRev: sql`${courses.statsRev} + 1` })
-          .where(
-            and(
-              eq(courses.id, input.courseId),
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(activities)
-                  .where(and(eq(activities.id, input.activityId), eq(activities.status, 'open'), eq(activities.statusChangedAt, t))),
+        // The run leaves the course statistics, only if this applied (SDD §12.2).
+        withStatsBump(
+          db
+            .update(activities)
+            .set({
+              status: 'open',
+              flushedAt: null,
+              statusChangedAt: t,
+              hardCloseAt: hard,
+              makeupBaseJson: JSON.stringify({ user_ids: input.userIds }),
+              generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${activities.closedAt}, ${input.generalEndedAt})`,
+            })
+            .where(
+              and(
+                eq(activities.id, input.activityId),
+                eq(activities.runNo, input.runNo),
+                eq(activities.status, 'closed'),
+                isNull(activities.firstRevealedAt),
+                isNull(activities.deletedAt),
               ),
-            ),
-          ),
+            )
+            .returning({ id: activities.id }),
+          input.courseId,
+        ),
       ]);
       if (writtenRows(res) !== 1) {
         this.store.deleteUnit(input.activityId);
@@ -4942,8 +4920,10 @@ export class CourseLive extends DurableObject<Env> {
       }
       case 'view': {
         if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
+          const moved = (att.view === 'projector') !== (data.mode === 'projector');
           att.view = data.mode;
           persist(true);
+          if (moved) projectorSeen(this.store, this.sockets(), att.uid, t);
           await this.scheduleAlarm();
         } else persist();
         return;

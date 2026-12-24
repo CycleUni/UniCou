@@ -9,10 +9,8 @@ if (__ENV.CONFIRM_LOADTEST !== 'yes') {
 }
 
 export const BASE = `${__ENV.BASE_URL}/api/v1`;
-// Logins need Turnstile. For the pre-launch run, temporarily set Cloudflare's always-pass test secret
-// (`npx wrangler secret put TURNSTILE_SECRET` → 1x0000000000000000000000000000000AA), then any token string is
-// accepted; put the real secret back afterwards. Locally .dev.vars already uses the test secret.
-const TURNSTILE = __ENV.TURNSTILE_TOKEN || 'XXXX.DUMMY.TOKEN.XXXX';
+// The scripts sign in with a password, which only a Worker with local accounts takes (AUTH_BACKEND=local and ENVIRONMENT
+// not "production", as in .dev.vars.example). Production answers 404 to POST /auth/login.
 
 export function uuid() {
   // RFC 4122 v4 from Math.random — good enough for idempotency keys in a load test.
@@ -23,7 +21,7 @@ export function uuid() {
 }
 
 export function login(email, password) {
-  const res = http.post(`${BASE}/auth/login`, JSON.stringify({ email, password, client: 'native', turnstile_token: TURNSTILE }), {
+  const res = http.post(`${BASE}/auth/login`, JSON.stringify({ email, password, client: 'native' }), {
     headers: { 'Content-Type': 'application/json' },
     tags: { name: 'login' },
   });

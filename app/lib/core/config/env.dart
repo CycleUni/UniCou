@@ -18,8 +18,6 @@ class Env {
 
   static const String apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:8787');
 
-  static const String turnstileSiteKey = String.fromEnvironment('TURNSTILE_SITE_KEY');
-
   /// Google sign-in: the OAuth *web* client id (also the audience native ID tokens are issued for). `/config`
   /// overrides it at run time; empty = no Google button.
   static const String googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
@@ -35,6 +33,9 @@ class Env {
   /// Web analytics (like UniBooks): Google Analytics 4 measurement id and Microsoft Clarity project id. Empty = off.
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
   static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
+
+  /// Cloudflare adds its own analytics script to the web pages (nothing in the App loads it).
+  static const bool cloudflareAnalytics = String.fromEnvironment('CF_WEB_ANALYTICS') == '1';
 
   /// Web push (FCM web): the Firebase Web app's public config. Empty VAPID key = the Web App has no push.
   static const String fcmProjectId = String.fromEnvironment('FCM_PROJECT_ID');

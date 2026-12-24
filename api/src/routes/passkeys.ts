@@ -4,7 +4,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getOriginConfig, isAllowedOrigin } from '../lib/origins';
-import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { getAuth, requireAuth, requireRecentSignIn, signedInWith } from '../middleware/auth';
 import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -19,7 +19,7 @@ import {
 } from '../services/accounts/uniauthPasskeys';
 import {
   deletePasskey,
-  listPasskeys,
+  passkeysRead,
   registrationOptions,
   renamePasskey,
   secondFactorOptions,
@@ -49,15 +49,16 @@ const verifyBody = z.object({ challenge_id: z.string().min(1).max(64), response:
 const renameBody = z.object({ name: z.string().trim().min(1).max(60) });
 const idParam = z.object({ id: z.string().min(1).max(512) });
 
+/** Nothing to read here with AUTH_BACKEND=uniauth: UniAuth keeps them. */
+const signedInPasskeys = signedInWith((db, userId, c) => (uniauthEnabled(c.env) ? undefined : passkeysRead(db, userId)));
+
 export const passkeyRoutes = new Hono<AppEnv>()
   .use('*', async (c, next) => {
     await next();
     c.header('Cache-Control', 'private, no-store');
   })
-  .get('/passkeys', requireAuth(), async (c) =>
-    c.json({
-      results: uniauthEnabled(c.env) ? await uniauthListPasskeys(c, getAuth(c).userId) : await listPasskeys(c.env, getAuth(c).userId),
-    }),
+  .get('/passkeys', signedInPasskeys.guard, async (c) =>
+    c.json({ results: uniauthEnabled(c.env) ? await uniauthListPasskeys(c, getAuth(c).userId) : signedInPasskeys.of(c) }),
   )
   // AUTH_BACKEND=uniauth: the passkeys are kept at UniAuth (like UniBooks) and these routes proxy to it. The second step
   // below stays refused there: a UniCou passkey must not pass the admin gate, only the CycleUni sign-in does.

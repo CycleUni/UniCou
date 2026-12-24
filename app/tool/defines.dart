@@ -90,7 +90,6 @@ Map<String, String> defines({
     // Web only, for the CSP (tool/gen_headers.dart); the App itself reads it from GET /config.
     if (web && (vars['ACCOUNT_CENTER_URL'] ?? '').isNotEmpty) 'ACCOUNT_CENTER_URL': vars['ACCOUNT_CENTER_URL']!,
     'API_BASE': web ? '' : origin,
-    'TURNSTILE_SITE_KEY': vars['TURNSTILE_SITE_KEY'] ?? '',
     'GOOGLE_CLIENT_ID': vars['GOOGLE_CLIENT_ID'] ?? '',
     'GOOGLE_IOS_CLIENT_ID': vars['GOOGLE_IOS_CLIENT_ID'] ?? '',
     'APPLE_SERVICES_ID': vars['APPLE_SERVICES_ID'] ?? '',
@@ -98,6 +97,7 @@ Map<String, String> defines({
     'APP_STORE_URL': vars['APP_STORE_URL'] ?? '',
     'GA_MEASUREMENT_ID': vars['GA_MEASUREMENT_ID'] ?? '',
     'CLARITY_PROJECT_ID': vars['CLARITY_PROJECT_ID'] ?? '',
+    'CF_WEB_ANALYTICS': vars['CF_WEB_ANALYTICS'] ?? '',
     // Web push (FCM web): public Firebase Web app config; the VAPID key empty = no push on the Web App. Web builds only.
     'FCM_PROJECT_ID': web ? (vars['FCM_PROJECT_ID'] ?? '') : '',
     'FCM_WEB_API_KEY': web ? (vars['FCM_WEB_API_KEY'] ?? '') : '',

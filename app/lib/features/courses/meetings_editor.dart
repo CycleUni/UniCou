@@ -77,10 +77,10 @@ class MeetingTimesCard extends ConsumerStatefulWidget {
   final CourseDetail course;
 
   @override
-  ConsumerState<MeetingTimesCard> createState() => _MeetingTimesCardState();
+  ConsumerState<MeetingTimesCard> createState() => MeetingTimesCardState();
 }
 
-class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
+class MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   final _rows = <_Row>[];
   bool _dirty = false;
 
@@ -99,13 +99,14 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   }
 
   @override
-  void didUpdateWidget(MeetingTimesCard old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(MeetingTimesCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
     // The server's version (after saving or a reload) replaces the list unless there are unsaved edits.
-    if (!_dirty && (!identical(old.course.meetings, widget.course.meetings) || !identical(old.course.periods, widget.course.periods))) {
+    if (!_dirty &&
+        (!identical(oldWidget.course.meetings, widget.course.meetings) || !identical(oldWidget.course.periods, widget.course.periods))) {
       _reset();
     } else if (_dirty &&
-        (!identical(old.course.meetings, widget.course.meetings) || !identical(old.course.periods, widget.course.periods))) {
+        (!identical(oldWidget.course.meetings, widget.course.meetings) || !identical(oldWidget.course.periods, widget.course.periods))) {
       _stale = true; // build follows
     }
   }
@@ -144,6 +145,13 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   });
 
   void _remove(int i) => _edit(() => _rows.removeAt(i).location.dispose());
+
+  /// Saves edits still on the card; false when they could not be saved (the card says why).
+  Future<bool> saveEdits() async {
+    if (_busy) return false;
+    if (_dirty) await _save();
+    return !_dirty;
+  }
 
   Future<void> _save() async {
     final container = ProviderScope.containerOf(context, listen: false);

@@ -9,7 +9,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import 'roster_repository.dart';
 
-/// Preview of a list that only has student numbers (SDD §22.83). Rows whose number and name both agree start selected;
+/// Preview of a list that only has student numbers (SDD §22.88). Rows whose number and name both agree start selected;
 /// a different name is for staff to judge, so it does not.
 class RosterMatchView extends StatefulWidget {
   const RosterMatchView({

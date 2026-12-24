@@ -14,7 +14,7 @@ import { AppError } from '../../lib/errors';
 import { jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { getActivityRow, isSettling, loadActivity, toActivityJson } from '../activities/activities';
+import { getActivityRow, isSettling, loadActivity, toActivityJson, type FullActivity } from '../activities/activities';
 import { bumpStatsRev } from '../roster/members';
 import { notifyContent } from '../live/liveClient';
 import { staffGradingTarget, studentScoreTargets } from './liveExams';
@@ -24,14 +24,14 @@ const KEY_EDITABLE = ['draft', 'ready', 'scheduled', 'closed'] as const;
 
 export async function setTextKey(
   env: Env,
-  activityId: string,
+  a: FullActivity,
   itemId: string,
   input: { correct_text: string | null; rev: number },
   actorId: string,
   meta: RequestMeta,
 ) {
-  const a = await loadActivity(env, activityId);
   const r = a.row;
+  const activityId = r.id;
   if (r.kind !== 'exam') throw new AppError('exam.errNotExam');
   if (r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
   if (isSettling(r.status)) throw new AppError('live.errSettling');

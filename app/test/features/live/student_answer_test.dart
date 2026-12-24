@@ -61,6 +61,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a question named after the start of its own prompt is not written twice; a title of its own shows', (tester) async {
+    for (final (title, shown) in [('1+1=?', false), ('Warm-up', true)]) {
+      final api = await studentApi();
+      await open(tester, api, [
+        {...liveActivity(), 'title': title},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('answer-prompt')), findsOneWidget);
+      expect(find.text('1+1=?'), findsOneWidget, reason: title);
+      expect(find.text('Warm-up'), shown ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
     final api = await studentApi();
     await open(tester, api);
@@ -301,6 +315,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('已作答，這題不開放修改'), findsOneWidget);
     expect(api.calls('GET', '/activities/q1/my-response'), isNotEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('closed while the answer was being changed: the page shows the one that counts', (tester) async {
+    final api = await studentApi({'POST /activities/q1/responses': (o) async => json(receipt(revise: true))});
+    await open(tester, api, [liveActivity(allowRevise: true)]);
+    bool picked(int i) => (tester.widget(find.byKey(ValueKey('option-$i'))) as dynamic).selected as bool; // a private widget
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('revise-answer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('option-1')));
+    await tester.pumpAndSettle();
+    expect(picked(1), isTrue);
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'closed_at': 2000, 'reason': 'manual'});
+    await tester.pumpAndSettle();
+    expect(picked(0), isTrue);
+    expect(picked(1), isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 }

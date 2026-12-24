@@ -56,10 +56,12 @@ class PickedSheet {
   }
 }
 
+const questionFileExtensions = {'csv', 'xlsx', 'zip', 'xml'};
+
 /// Opens the platform picker for one or more question files; empty list when canceled. Overridden in tests.
 final questionFilePickerProvider = Provider<Future<List<PickedSheet>> Function()>(
   (ref) => () async {
-    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'zip', 'xml']);
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: questionFileExtensions.toList());
     return [for (final f in files) PickedSheet(f.name, await f.readAsBytes())];
   },
 );

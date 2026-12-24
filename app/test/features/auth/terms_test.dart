@@ -12,7 +12,7 @@ import '../../helpers/fake_api.dart';
 import 'login_test.dart' show fillLogin;
 
 const _legalConfig = AppConfig(
-  turnstileSiteKey: 'test-key',
+  passwordSignIn: true,
   webAuthMode: 'cookie',
   privacyUrl: 'https://legal.example/privacy',
   termsUrl: 'https://legal.example/terms',
@@ -147,7 +147,7 @@ void main() {
       tester,
       api,
       location: '/courses',
-      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', supportEmail: 'help@example.edu'),
+      config: const AppConfig(webAuthMode: 'cookie', supportEmail: 'help@example.edu'),
     );
     expect(find.text('文件無法開啟時，請寄送電子郵件至 help@example.edu。'), findsOneWidget);
   });

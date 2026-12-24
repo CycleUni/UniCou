@@ -11,7 +11,7 @@ import 'package:unicou_app/shared/pdf/pdf_slides.dart';
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
-const _on = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', slidesEnabled: true);
+const _on = AppConfig(webAuthMode: 'cookie', slidesEnabled: true);
 const _wide = Size(1280, 900);
 
 /// A 1×1 PNG: something Image.memory can decode.

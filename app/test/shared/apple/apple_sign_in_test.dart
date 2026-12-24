@@ -15,8 +15,8 @@ void main() {
   });
 
   group('appleSignInAvailable', () {
-    const on = AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true);
-    const off = AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie');
+    const on = AppConfig(webAuthMode: 'cookie', appleEnabled: true);
+    const off = AppConfig(webAuthMode: 'cookie');
 
     test('iOS: when the server has Apple', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

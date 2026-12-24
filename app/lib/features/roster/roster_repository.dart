@@ -186,7 +186,7 @@ class AddMemberResult {
 }
 
 /// One previewed row (T-ROS-02). `status`: new_account / existing_account / already_member / error; in a comparison by
-/// student number: matched / confirm / name_differs / conflict / not_joined / error (SDD §22.83).
+/// student number: matched / confirm / name_differs / conflict / not_joined / error (SDD §22.88).
 class ImportRow {
   const ImportRow({
     required this.line,
@@ -274,7 +274,7 @@ class ImportPreview {
 
   final String importId;
 
-  /// The file only has student numbers: they are compared with the members', and nobody is added (SDD §22.83).
+  /// The file only has student numbers: they are compared with the members', and nobody is added (SDD §22.88).
   final bool isMatch;
 
   /// What the file was recognized as: `table`, or a report (`chihlee`, `zuvio_attendance`).
@@ -528,7 +528,7 @@ class RosterRepository {
     return {for (final r in res.data!['students'] as List<dynamic>) (r as Map)['user_id'] as String: (r['seat_no'] as num).toInt()};
   });
 
-  /// Confirms the numbers of these members of a comparison, and applies the file's groups (SDD §22.83).
+  /// Confirms the numbers of these members of a comparison, and applies the file's groups (SDD §22.88).
   Future<MatchResult> confirmNumbers(String importId, List<String> userIds) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/roster-imports/$importId/confirm-numbers', data: {'user_ids': userIds});
     int n(String k) => (res.data![k] as num?)?.toInt() ?? 0;

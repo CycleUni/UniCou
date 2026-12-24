@@ -64,6 +64,21 @@ void main() {
     expect(api.calls('GET', '/activities/q1'), hasLength(2));
   });
 
+  testWidgets('remote: a projector that announces itself while the page loads is not forgotten', (tester) async {
+    final api = await _api(cursor: _cursor('q1', screens: 0));
+    final list = api.routes['GET /courses/c1/activities']!;
+    api.routes['GET /courses/c1/activities'] = (o) async {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      return list(o);
+    };
+    await bootApp(tester, api, location: '/courses/c1/live/remote', size: phone, settle: false);
+    await tester.pump(const Duration(milliseconds: 100));
+    api.live.last.push('projector.cursor', data: _cursor('q1'));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('remote-screen-on')), findsOneWidget);
+  });
+
   testWidgets('remote: stop and reveal while open; no projector is said plainly', (tester) async {
     final api = await _api(status: 'open', cursor: _cursor('q1', screens: 0));
     await bootApp(tester, api, location: '/courses/c1/live/remote', size: phone, settle: false);

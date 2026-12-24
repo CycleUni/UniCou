@@ -7,8 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/platform/capabilities.dart';
 
 /// The system's side of signing in with a CycleUni passkey (`PasskeySignIn` in the runners).
-///  - iOS 16+: the passkey is suggested above the keyboard while a user name field has the focus.
-///  - Android 9+: the system's sheet, and only when this device has a passkey to offer.
+/// iOS 16+ and Android 9+: the system's sheet, and only when this device has a passkey to offer.
 /// Everything that is not a chosen passkey (none there, closed, an older system) is null, never an error.
 class PasskeySystem {
   const PasskeySystem();
@@ -46,9 +45,6 @@ typedef PasskeyChallenge = ({String id, Map<String, dynamic> options});
 class PasskeyOffer {
   PasskeyOffer({required this.system, required this.platform, required this.challenge, required this.picked});
 
-  /// The API's challenge lasts 10 minutes, and the suggestion may wait longer than that for a tap.
-  static const renewAfter = Duration(minutes: 9);
-
   final PasskeySystem system;
   final PlatformCapabilities platform;
   final Future<PasskeyChallenge> Function() challenge;
@@ -57,12 +53,12 @@ class PasskeyOffer {
   /// The run in progress; a new object for each, so an old run notices that it was replaced.
   Object? _run;
 
-  /// Offered once per page on Android: its sheet covers the page, and closing it is an answer.
+  /// Offered once per page: the sheet covers it, and closing the sheet is an answer.
   bool _shown = false;
 
-  /// Start offering, unless that is already going on.
+  /// Offer them, unless this page already did.
   void start() {
-    if (_run != null || !platform.isMobileApp || (platform.isAndroid && _shown)) return;
+    if (_shown || !platform.isMobileApp) return;
     _shown = true;
     unawaited(_offer(_run = Object()));
   }
@@ -75,34 +71,15 @@ class PasskeyOffer {
 
   Future<void> _offer(Object run) async {
     try {
-      while (_run == run) {
-        final asked = await challenge();
-        if (_run != run) return;
-        var renew = false;
-        // The Android sheet is not kept waiting, and showing it again would be a second question.
-        final timer = platform.isAndroid
-            ? null
-            : Timer(renewAfter, () {
-                renew = true;
-                unawaited(system.cancel());
-              });
-        final Map<String, dynamic>? response;
-        try {
-          response = await system.get(asked.options);
-        } finally {
-          timer?.cancel();
-        }
-        if (_run != run) return;
-        if (response != null) {
-          _run = null;
-          picked(asked.id, response);
-          return;
-        }
-        if (!renew) break;
-      }
+      final asked = await challenge();
+      if (_run != run) return;
+      final response = await system.get(asked.options);
+      if (_run != run) return;
+      _run = null;
+      if (response != null) picked(asked.id, response);
     } on Object {
       // Offline, or an API without passkeys.
+      if (_run == run) _run = null;
     }
-    if (_run == run) _run = null;
   }
 }

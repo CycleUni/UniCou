@@ -231,6 +231,23 @@ void main() {
       );
     }
 
+    testWidgets('a make-up counts down to the end of its window, and offers no extra time for the class', (tester) async {
+      final api = await consoleApi({
+        'GET /activities/q1/windows': (o) async => json(
+          windowsJson(
+            [windowJson('s2', '學生乙', seat: 2, makeupStartsAt: _now - 60000, makeupEndsAt: _now + 1500000, state: 'makeup')],
+            status: 'open',
+            makeupOpen: true,
+          ),
+        ),
+      });
+      await openConsole(tester, api);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(ValueKey('cd-${_now + 1500000}')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-extend-30')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('stop with students on extra time: end the class period or everyone (confirmed)', (tester) async {
       final api = await consoleApi({
         'GET /activities/q1/windows': (o) async =>
@@ -380,5 +397,30 @@ void main() {
     expect(find.byKey(const ValueKey('exam-stat-item-1-drawn')), findsNothing);
     expect(find.text('還有 1 位學生的延時或補考尚未結束'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-student-s3-status'))).data, contains('待補考'));
+  });
+
+  testWidgets('stopping an exam nobody has extra time on is confirmed first', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(activity: examJson(status: 'open')),
+      'GET /activities/q1/windows': (o) async => json(windowsJson(const [], status: 'open')),
+      'POST /activities/q1/close': (o) async => json({'status': 'closing', 'closed_at': _now}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(1280, 1600));
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(kind: 'exam', items: [examItem('i1')]),
+      ],
+    );
+    await tapKey(tester, 'live-stop');
+    expect(find.textContaining('立即停止作答'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/close'), isEmpty);
+    await tapKey(tester, 'live-stop');
+    await tapKey(tester, 'confirm-ok');
+    expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
   });
 }

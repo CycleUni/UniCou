@@ -80,6 +80,10 @@ import Layout from '../layouts/Layout.astro';
     pickAll.checked = boxes.length > 0 && boxes.every((b) => b.checked);
   };
 
+  // A link to one account (from a report): search for its id. Anything that is not an id is ignored.
+  const wanted = new URLSearchParams(location.search).get('id') ?? '';
+  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(wanted)) searchBox.value = wanted;
+
   const list = pager<AdminUser>(
     (cursor) => {
       const f = new FormData(form);

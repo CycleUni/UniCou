@@ -1,4 +1,5 @@
 /** Bindings, vars and secrets of the API Worker (SDD §4.2, §4.3). */
+import type { OAuthStore } from '../../mcp-server/src/store';
 import type { JobAlarm } from './durable-objects/JobAlarm';
 import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
@@ -26,6 +27,9 @@ export interface Env {
   /** One instance: the alarm that runs the time-driven jobs when something is due (durable-objects/JobAlarm.ts). */
   UNICOU_JOB_ALARM: DurableObjectNamespace<JobAlarm>;
 
+  /** One instance: the MCP server's OAuth grants and pending consents (mcp-server/src/store.ts). */
+  UNICOU_MCP_OAUTH: DurableObjectNamespace<OAuthStore>;
+
   /** UniAuth RPC (UniCouClient entrypoint). See src/lib/uniauth.ts. */
   UNICOU_AUTH: UniAuthRpc;
 
@@ -45,6 +49,9 @@ export interface Env {
   UNICOU_LIMIT_120_PER_MIN: RateLimit;
   UNICOU_LIMIT_300_PER_MIN: RateLimit;
   UNICOU_LIMIT_6000_PER_MIN: RateLimit;
+  UNICOU_MCP_AUTHORIZE_LIMIT: RateLimit;
+  UNICOU_MCP_TOKEN_LIMIT: RateLimit;
+  UNICOU_MCP_USER_LIMIT: RateLimit;
 
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;
@@ -60,11 +67,10 @@ export interface Env {
   APP_ORIGINS: string;
   WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;
-  /** "uniauth": password and Google / Apple sign-in go through UNICOU_AUTH (UniAuth); anything else: UniCou's own. */
+  /** "uniauth": every sign-in goes through UNICOU_AUTH (UniAuth); anything else: UniCou's own, with passwords (development only). */
   AUTH_BACKEND?: string;
   /** AUTH_BACKEND=uniauth: hours a session keeps refreshing while UniAuth cannot be reached (default 6; 0 = none). */
   UNIAUTH_CHECK_GRACE_HOURS?: string;
-  TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
@@ -80,8 +86,14 @@ export interface Env {
   ORDERING_ENABLED?: string;
   /** SDD §22.57.2: "1" = the decision card after a choice question. */
   DECISION_CARD_ENABLED?: string;
-  /** docs/11-mcp-server.md: "1" = AI tools may connect through the MCP server (McpGateway). Anything else: every connection ends at once. */
+  /** docs/11-mcp-server.md: "1" = AI tools may connect through the MCP server. Anything else: every connection ends at once. */
   MCP_ENABLED?: string;
+  /** "1" = dynamic client registration (local clients such as MCP Inspector). Never in production (docs/11 §6). */
+  MCP_DCR_ENABLED?: string;
+  /** The site's public origin; the MCP server's address is <SITE_ORIGIN>/mcp. Empty = there is none. */
+  SITE_ORIGIN?: string;
+  /** The help centre, no trailing slash. */
+  ABOUT_BASE?: string;
   /** Web push (FCM web): the Firebase Web app's public config and the Web Push certificate's public key. Only build tooling reads them (app/tool/defines.dart). VAPID key empty = no push on the Web App. */
   FCM_WEB_API_KEY?: string;
   FCM_WEB_APP_ID?: string;
@@ -106,6 +118,8 @@ export interface Env {
    *  pack (SDD §22.44) whether they are set. */
   GA_MEASUREMENT_ID?: string;
   CLARITY_PROJECT_ID?: string;
+  /** '1': Cloudflare Web Analytics is on for the zone; the App's CSP allows its script (app/tool/gen_headers.dart). */
+  CF_WEB_ANALYTICS?: string;
   /** Support mailbox shown on /welcome/, in the teacher FAQ and in the review pack (SDD §22.44). Empty = not yet given. */
   SUPPORT_EMAIL?: string;
   /** Public URLs of the Privacy Policy and the Terms of Service (published separately; GET /config). Empty = not linked. */
@@ -116,7 +130,6 @@ export interface Env {
   SECRET_KEY?: string;
   /** Only during a SECRET_KEY rotation: the old key, to open secrets sealed under it until they are re-sealed (SDD §22.46). */
   SECRET_KEY_PREVIOUS?: string;
-  TURNSTILE_SECRET?: string;
   FCM_SERVICE_ACCOUNT?: string;
   SENTRY_DSN?: string;
   /** API token with "Account Analytics: Read"; without it the admin console shows no active-user figures. */

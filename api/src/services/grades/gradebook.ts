@@ -10,13 +10,14 @@
  *
  * The download needs the digest of the report: if anything the report said has changed since, it is refused.
  */
-import { and, eq, isNull } from 'drizzle-orm';
-import { activities, courseMembers, createDb, submissions, users } from '../../db';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { activities, courseMembers, createDb, type Database, submissions, users } from '../../db';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
-import { localized, uiLocale } from '../../lib/localeText';
+import { localized } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -25,7 +26,9 @@ import { XlsxReadError } from '../../lib/xlsxRead';
 import type { GradebookMapping } from '../../schemas/gradebook';
 import { GRADE_COMPONENTS, type GradeComponent } from '../../schemas/grades';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { countsInGrade, getScheme, gradePage, type GradeRow, homeworkColumns } from './grades';
+import { countedStudents } from '../roster/counted';
+import { countsInGrade, GRADE_CLASS_PAGE, gradePage, type GradeRow, homeworkRead, schemeRead } from './grades';
+import { localeOf } from '../accounts/users';
 
 export type GradebookIssueType =
   | 'missing_score'
@@ -122,8 +125,8 @@ const COMPONENT_TITLE: Record<GradeComponent, readonly [string, string]> = {
   peer: ['互評', 'Peer review'],
 };
 
-async function examsOf(env: Env, courseId: string) {
-  return createDb(env.UNICOU_DB)
+function examsRead(db: Database, courseId: string) {
+  const exams = db
     .select({ id: activities.id, title: activities.title, run_no: activities.runNo, revealed: activities.revealed })
     .from(activities)
     .where(
@@ -136,17 +139,17 @@ async function examsOf(env: Env, courseId: string) {
       ),
     )
     .orderBy(activities.createdAt, activities.id);
+  return read([exams], ([rows]) => rows);
 }
 
 /** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
 export async function gradebookSources(env: Env, courseId: string, actorId: string) {
-  const [scheme, exams, hw, actor] = await Promise.all([
-    getScheme(env, courseId),
-    examsOf(env, courseId),
-    homeworkColumns(env, courseId, []),
-    createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1),
-  ]);
-  const locale = uiLocale(actor[0]?.locale);
+  const db = createDb(env.UNICOU_DB);
+  const locale = await localeOf(env, actorId);
+  const { scheme, exams, hw } = await runRead(
+    db,
+    readTogether({ scheme: schemeRead(db, courseId), exams: examsRead(db, courseId), hw: homeworkRead(db, courseId) }),
+  );
   return {
     sources: [
       { key: 'total', kind: 'total' as const, title: localized(locale, '平時成績', 'Course grade') },
@@ -184,16 +187,21 @@ async function valuesFor(env: Env, courseId: string, sources: readonly string[],
   if (computed) {
     let cursor: Cursor | undefined;
     do {
-      const page = await gradePage(env, courseId, { cursor, limit: 100 });
+      const page = await gradePage(env, courseId, { cursor, limit: GRADE_CLASS_PAGE });
       for (const r of page.results) grades.set(r.user_id, r);
       cursor = page.next_cursor === null ? undefined : (decodeCursor(page.next_cursor) ?? undefined);
     } while (cursor !== undefined);
   }
-  const [exams, hw] = await Promise.all([examsOf(env, courseId), homeworkColumns(env, courseId, userIds)]);
+  const db = createDb(env.UNICOU_DB);
+  const counted = db.select({ id: courseMembers.userId }).from(courseMembers).where(countedStudents(courseId));
+  const { exams, hw } = await runRead(
+    db,
+    readTogether({ exams: examsRead(db, courseId), hw: homeworkRead(db, courseId, sql`ARRAY(${counted.getSQL()})`) }),
+  );
   const wanted = exams.filter((e) => sources.includes(`exam:${e.id}`) || (computed && e.revealed));
   const subs = new Map<string, { status: string; total: number | null }>();
   if (wanted.length > 0) {
-    const rows = await createDb(env.UNICOU_DB)
+    const rows = await db
       .select({
         activity_id: submissions.activityId,
         run_no: submissions.runNo,

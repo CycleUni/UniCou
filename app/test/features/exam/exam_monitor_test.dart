@@ -404,6 +404,33 @@ void main() {
       });
     });
 
+    for (final os in ['macos', 'windows']) {
+      test('the $os app: a window that lost the focus is a blur, a hidden one a leave', () {
+        fakeAsync((async) {
+          final m = ExamMonitorReporter(
+            activityId: 'q1',
+            userId: 's1',
+            runNo: 1,
+            deviceId: 'dev-a',
+            device: (client: 'other', os: os, browser: null),
+            clock: () => now,
+            listen: false,
+            send: (body) async => sent.add(body),
+          );
+          m.start();
+          async.flushMicrotasks();
+          expect(m.web, isFalse, reason: 'no browser checks');
+          m.onLifecycle(AppLifecycleState.inactive);
+          m.onLifecycle(AppLifecycleState.resumed);
+          m.onLifecycle(AppLifecycleState.hidden);
+          m.onLifecycle(AppLifecycleState.resumed);
+          m.dispose();
+          async.flushMicrotasks();
+          expect(kinds(), ['open', 'away', 'leave', 'blur']);
+        });
+      });
+    }
+
     test('the App: inactive (a notification shade, a system sheet) is nothing', () {
       fakeAsync((async) {
         final m = ExamMonitorReporter(

@@ -91,6 +91,9 @@ class FlutterSecureKeyValue implements SecureKeyValue {
   static const _storage = FlutterSecureStorage(
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
     aOptions: AndroidOptions(),
+    // The Mac's login Keychain (encrypted, unlocked with the account): the data protection one needs a build with a
+    // provisioning profile (docs/02-SDD.md §22.83).
+    mOptions: MacOsOptions(accessibility: KeychainAccessibility.first_unlock_this_device, usesDataProtectionKeychain: false),
   );
 
   @override
@@ -101,7 +104,8 @@ class FlutterSecureKeyValue implements SecureKeyValue {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Native apps (SDD §6.1): access and refresh in Keychain / Keystore. The access token is kept too, so opening the
+/// Native apps (SDD §6.1): access and refresh in Keychain / Keystore (Windows: a file only
+/// this Windows user can decrypt, DPAPI). The access token is kept too, so opening the
 /// App within its hour (ACCESS_TTL_NATIVE) goes straight to the API instead of refreshing first; an expired one is
 /// dropped on load. The server still checks the account and this device's session on every request.
 class NativeTokenStore implements TokenStore {

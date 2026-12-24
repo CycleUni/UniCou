@@ -9,25 +9,26 @@
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
-import { activities, activityItems, courseMembers, courses, createDb, itemOptions, users, runBatch } from '../../db';
+import { activities, activityItems, courseMembers, courses, createDb, itemOptions, users, runBatch, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadCourseAccess } from '../courses/membership';
+import { oneWrite } from '../courses/oneWrite';
 import { assertSameSchool, copyMedia } from '../courses/mediaCopy';
 
-/** GET /courses/{cid}/question-sources: the actor's other staff courses of the same school (archived included). */
-export async function questionSources(env: Env, targetCid: string, actorId: string) {
-  const db = createDb(env.UNICOU_DB);
+/** GET /courses/{cid}/question-sources: the actor's other staff courses of the same school (archived included). Rides the sign-in check. */
+export function questionSourcesRead(db: Database, targetCid: string, actorId: string) {
   const school = sql<string | null>`COALESCE(${courses.schoolId}, ${users.schoolId})`;
-  const [target] = await db
+  const target = db
     .select({ school })
     .from(courses)
     .leftJoin(users, eq(users.id, courses.ownerId))
     .where(eq(courses.id, targetCid))
     .limit(1);
-  const rows = await db
+  const staffOf = db
     .select({ id: courses.id, title: courses.title, semester: courses.semester, archived_at: courses.archivedAt, school })
     .from(courseMembers)
     .innerJoin(courses, eq(courses.id, courseMembers.courseId))
@@ -42,12 +43,14 @@ export async function questionSources(env: Env, targetCid: string, actorId: stri
       ),
     )
     .orderBy(sql`${courses.archivedAt} IS NOT NULL`, asc(courses.title), asc(courses.id));
-  const mine = target?.school ?? null;
-  return {
-    results: rows
-      .filter((r) => r.school === mine)
-      .map((r) => ({ id: r.id, title: r.title, semester: r.semester, archived: r.archived_at !== null })),
-  };
+  return read([target, staffOf], ([[own], rows]) => {
+    const mine = own?.school ?? null;
+    return {
+      results: rows
+        .filter((r) => r.school === mine)
+        .map((r) => ({ id: r.id, title: r.title, semester: r.semester, archived: r.archived_at !== null })),
+    };
+  });
 }
 
 /** POST /courses/{cid}/question-picks. */
@@ -135,8 +138,7 @@ export async function pickQuestions(
     details: { count: input.item_ids.length, files: media.map.size },
     ...meta,
   });
-  if (commit === null) await audit;
-  else await runBatch(db, [commit, audit]);
+  await oneWrite(db, commit === null ? [audit] : [commit, audit]);
 
   return {
     items: input.item_ids.map((id) => {

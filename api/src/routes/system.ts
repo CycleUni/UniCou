@@ -17,6 +17,7 @@ import { limitsDisabled } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { appleAudiences } from '../services/accounts/apple';
+import { passwordSignInEnabled } from '../services/accounts/uniauth';
 import { termCalendars } from '../services/courses/terms';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
@@ -51,7 +52,6 @@ function accountPages(env: Env) {
   return {
     account_center_url: center,
     register_url: base && `${base}/register`,
-    password_reset_url: base && `${base}/forgot-password`,
   };
 }
 
@@ -60,7 +60,8 @@ export function configDocument(env: Env) {
   return {
     api_version: API_VERSION,
     environment: env.ENVIRONMENT,
-    turnstile_site_key: env.TURNSTILE_SITE_KEY,
+    /** The e-mail / password form (local development only). */
+    password_sign_in: passwordSignInEnabled(env),
     /** Google sign-in client id (public); "" = Google sign-in is off and clients hide the button. */
     google_client_id: env.GOOGLE_CLIENT_ID?.trim() ?? '',
     /** SDD §22.15: Sign in with Apple is configured (clients show the button). */

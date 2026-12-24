@@ -64,7 +64,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; mar
 .offline .btn { margin-top: 6px; }
 .brand-tag { font: 700 11px/1 var(--sans); letter-spacing: 0.14em; padding: 5px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
 nav { display: flex; gap: 2px; flex-wrap: wrap; }
-nav a { padding: 6px 12px; border-radius: var(--r-button); text-decoration: none; color: var(--ink-soft); border-bottom: 2px solid transparent; border-radius: var(--r-button) var(--r-button) 0 0; }
+nav a { white-space: nowrap; padding: 6px 12px; border-radius: var(--r-button); text-decoration: none; color: var(--ink-soft); border-bottom: 2px solid transparent; border-radius: var(--r-button) var(--r-button) 0 0; }
 nav a:hover { background: var(--accent-soft); color: var(--ink); }
 nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
 .page { max-width: 1100px; margin: 0 auto; padding: 24px var(--gutter) 64px; }
@@ -81,10 +81,6 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 @media (prefers-color-scheme: dark) { .mark-body { fill: var(--ink); } .mark-spine { fill: #e08a5f; } }
 .login-note { text-align: center; margin: 0 0 20px; }
 .login-form { display: grid; gap: 12px; }
-.login-forgot { text-align: center; margin: 12px 0 0; }
-/* Turnstile (interaction-only, as in UniBooks): zero height — and no grid gap — until the check needs the visitor. */
-.login-form .challenge-box { display: flex; justify-content: center; height: 0; overflow: hidden; margin-top: -12px; }
-.login-form .challenge-box.interactive { height: auto; min-height: 65px; overflow: visible; margin-top: 4px; }
 .btn.block { width: 100%; }
 .title { font-size: 25px; margin: 0 0 20px; }
 .title::after { content: ''; display: block; width: 22px; height: 2px; background: var(--accent); margin-top: 6px; }
@@ -168,9 +164,10 @@ dl.kv dd { margin: 0; }
   table:not(.periods):not(.cohorts), table:not(.periods):not(.cohorts) tbody { display: block; }
   table:not(.periods):not(.cohorts) thead { display: none; }
   table:not(.periods):not(.cohorts) tr { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 4px 12px; margin-bottom: 8px; }
-  table:not(.periods):not(.cohorts) td { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 0; text-align: right; overflow-wrap: anywhere; }
+  table:not(.periods):not(.cohorts) td { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: flex-end; align-items: baseline; padding: 6px 0; border-bottom: 0; text-align: right; overflow-wrap: anywhere; }
   table:not(.periods):not(.cohorts) td + td { border-top: 1px solid var(--line); }
-  table:not(.periods):not(.cohorts) td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700; flex: none; text-align: left; }
+  table:not(.periods):not(.cohorts) td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700; flex: none; margin-right: auto; text-align: left; }
+  table:not(.periods):not(.cohorts) td.id-cell { max-width: none; white-space: normal; }
   table:not(.periods):not(.cohorts) td:empty { display: none; }
   table:not(.periods):not(.cohorts) td.actions::before { content: none; }
   table:not(.periods):not(.cohorts) td.actions { justify-content: flex-end; white-space: normal; }
@@ -286,3 +283,16 @@ table[aria-busy='true'] { opacity: 0.6; }
   white-space: nowrap;
   font-family: monospace;
 }
+
+/* reports (lib/reports.ts): text users wrote keeps its line breaks, wraps anywhere and cannot reorder what is around it */
+.user-text { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.quoted { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); max-height: 60vh; overflow-y: auto; }
+bdi { overflow-wrap: anywhere; }
+.reported-items { padding-left: 24px; }
+.reported-items > li { margin-bottom: 12px; }
+.reported-items ul { margin: 4px 0; padding-left: 20px; }
+.reported-items .sub { color: var(--muted); font-size: 12px; }
+#failed p { margin: 0 0 8px; }
+@media (min-width: 641px) { table.reports { min-width: 920px; } table.reports .excerpt { max-width: 32ch; } }
+@media (max-width: 640px) { table.reports td > div { min-width: 0; } }

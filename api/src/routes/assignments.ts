@@ -1,23 +1,28 @@
 /** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2, assignments, §22.26 grading; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
-import { keepFiles } from '../services/assignments/fileRetention';
+import { keepFiles, keepRead } from '../services/assignments/fileRetention';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { idempotentCreate } from '../middleware/idempotentCreate';
 import { params, uuid } from '../schemas/common';
 import {
+  assignmentsRead,
   createAssignment,
   deleteAssignment,
+  editRead,
+  gradeRead,
   gradeSubmission,
   listAssignments,
-  listSubmissions,
   MAX_SUBMISSION_FILES,
+  mySubmissionRead,
+  submissionsPage,
+  submissionsRead,
   submitAssignment,
   updateAssignment,
 } from '../services/assignments/assignments';
@@ -69,10 +74,22 @@ const gradeBody = z
 export const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, { resource: 'assignments', id: (c) => c.req.param('hid') });
 
+// What each route reads rides the sign-in check (SDD §22.77); its answer is used after the course role was checked.
+const signedInList = signedInWith((db, userId, c) => assignmentsRead(db, c.req.param('cid') ?? '', userId));
+const signedInEdit = signedInWith((db, _userId, c) => editRead(db, c.req.param('hid') ?? ''));
+const signedInMine = signedInWith((db, userId, c) => mySubmissionRead(db, c.req.param('hid') ?? '', userId));
+const signedInKeep = signedInWith((db, _userId, c) => keepRead(db, c.req.param('hid') ?? ''));
+const signedInGrade = signedInWith((db, _userId, c) => gradeRead(db, c.req.param('hid') ?? '', c.req.param('uid') ?? ''));
+// A query that does not parse is refused by the route's own validation.
+const signedInSubmissions = signedInWith((db, _userId, c) => {
+  const q = pageQuery.safeParse(c.req.query());
+  return q.success ? submissionsRead(db, c.req.param('hid') ?? '', q.data) : undefined;
+});
+
 export const courseAssignmentRoutes = new Hono<AppEnv>()
-  .get('/:cid/assignments', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+  .get('/:cid/assignments', signedInList.guard, validate('param', params.cid), requireCourseRole(MEMBER), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listAssignments(c.env, getCourse(c).courseId, { staff: isStaff(getCourse(c).role), userId: getAuth(c).userId }));
+    return c.json(listAssignments(signedInList.of(c), { staff: isStaff(getCourse(c).role) }));
   })
   .post(
     '/:cid/assignments',
@@ -89,12 +106,12 @@ export const courseAssignmentRoutes = new Hono<AppEnv>()
 export const assignmentRoutes = new Hono<AppEnv>()
   .patch(
     '/:hid',
-    requireAuth(),
+    signedInEdit.guard,
     validate('param', hidParam),
     byAssignment(STAFF),
     platformRateLimit('assignments', '30/min'),
     validate('json', updateBody),
-    async (c) => c.json(await updateAssignment(c.env, c.req.valid('param').hid, c.req.valid('json'))),
+    async (c) => c.json(await updateAssignment(c.env, c.req.valid('param').hid, signedInEdit.of(c), c.req.valid('json'))),
   )
   .delete(
     '/:hid',
@@ -104,13 +121,13 @@ export const assignmentRoutes = new Hono<AppEnv>()
     platformRateLimit('assignments', '30/min'),
     noBody(),
     async (c) => {
-      await deleteAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, requestMeta(c));
+      await deleteAssignment(c.env, c.req.valid('param').hid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )
   .put(
     '/:hid/my-submission',
-    requireAuth(),
+    signedInMine.guard,
     validate('param', hidParam),
     byAssignment(['student']),
     platformRateLimit('hw-submit', '10/min'),
@@ -119,25 +136,35 @@ export const assignmentRoutes = new Hono<AppEnv>()
     async (c) => {
       const body = c.req.valid('json');
       const ids = 'file_ids' in body ? body.file_ids : [body.file_id];
-      return c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, ids, requestMeta(c)));
+      return c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, signedInMine.of(c), ids, requestMeta(c)));
     },
   )
   .post(
     '/:hid/keep-files',
-    requireAuth(),
+    signedInKeep.guard,
     validate('param', hidParam),
     byAssignment(STAFF),
     platformRateLimit('assignments', '30/min'),
     noBody(),
-    async (c) => c.json(await keepFiles(c.env, c.req.valid('param').hid, getAuth(c).userId, requestMeta(c))),
+    async (c) =>
+      c.json(
+        await keepFiles(c.env, c.req.valid('param').hid, getCourse(c).courseId, signedInKeep.of(c), getAuth(c).userId, requestMeta(c)),
+      ),
   )
-  .get('/:hid/submissions', requireAuth(), validate('param', hidParam), byAssignment(STAFF), validate('query', pageQuery), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await listSubmissions(c.env, c.req.valid('param').hid, c.req.valid('query')));
-  })
+  .get(
+    '/:hid/submissions',
+    signedInSubmissions.guard,
+    validate('param', hidParam),
+    byAssignment(STAFF),
+    validate('query', pageQuery),
+    (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(submissionsPage(signedInSubmissions.of(c), c.req.valid('query').limit));
+    },
+  )
   .put(
     '/:hid/submissions/:uid/grade',
-    requireAuth(),
+    signedInGrade.guard,
     validate('param', submissionParam),
     byAssignment(STAFF),
     // Grading stays allowed in an archived course (SDD §22.11, like exam grading).
@@ -145,6 +172,6 @@ export const assignmentRoutes = new Hono<AppEnv>()
     validate('json', gradeBody),
     async (c) => {
       const { hid, uid } = c.req.valid('param');
-      return c.json(await gradeSubmission(c.env, hid, uid, getAuth(c).userId, c.req.valid('json'), requestMeta(c)));
+      return c.json(await gradeSubmission(c.env, hid, uid, signedInGrade.of(c), getAuth(c).userId, c.req.valid('json'), requestMeta(c)));
     },
   );

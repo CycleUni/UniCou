@@ -1,6 +1,9 @@
 # Copy to .dev.vars for `wrangler dev` (npm run dev does it for you on first run). Never commit .dev.vars.
 # wrangler.jsonc's top-level vars are production values; these override them locally.
 ENVIRONMENT=development
+# UniCou's own accounts with e-mail and password (seed-local.mjs): the sign-in pages show the password form only here.
+# Production signs in through CycleUni ("uniauth") and never takes a password, whatever this says.
+AUTH_BACKEND=local
 # A stack trace in the body of a 500 (local debugging only; a deploy refuses this var).
 EXPOSE_STACK=1
 # Public origin of the local site (native app builds against `wrangler dev`; app/tool/defines.dart reads it).
@@ -10,10 +13,12 @@ ABOUT_BASE=http://localhost:5173/about
 # Hot-reload dev servers on other ports: flutter run (8080) and astro dev (4321). `npm start` (one port) needs none.
 APP_ORIGINS=http://localhost:8080,http://localhost:4321
 SMOKE_ENABLED=1
+# The MCP server (docs/11-mcp-server.md): its address is http://localhost:8787/mcp. Local clients
+# (MCP Inspector) usually have no metadata document on the web, so they register themselves.
+MCP_DCR_ENABLED=1
 # "1" = admins need two-step verification (passkey, Google, Apple or school; not a password alone). Local admins
 # (seed-local.mjs) only have a password.
 ADMIN_PASSKEY_REQUIRED=0
-TURNSTILE_SITE_KEY=1x00000000000000000000AA
 # Google sign-in (public web client id); its authorized JavaScript origins need http://localhost:8787.
 GOOGLE_CLIENT_ID=
 # Sign in with Apple (public ids): the iOS bundle id, and the web Services ID. Apple refuses localhost Return URLs,
@@ -25,7 +30,6 @@ EXAM_MIN_APP_VERSION=
 
 # Secrets
 SECRET_KEY=change-me-to-a-random-string-of-at-least-32-chars
-TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 FCM_SERVICE_ACCOUNT=
 SENTRY_DSN=
 

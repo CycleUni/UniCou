@@ -42,7 +42,7 @@
 
 **學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校，課程依開課教師的學校歸校；沒有學校的人與其課程不屬於任何 school_admin。
 
-所有寫入需要「近期登入」（`requireRecentSignIn`），超時後前端導向重新登入。
+所有寫入需要「近期登入」（`requireRecentSignIn`；標記檢舉為已處理除外，它不改動內容或帳號），超時後前端導向重新登入。
 
 ## 3. 頁面
 
@@ -50,7 +50,7 @@
 
 | 路徑 | 頁面 | 內容 | 角色 |
 |---|---|---|---|
-| `/login/` | 登入 | Email、密碼、Turnstile；或「使用 Google 帳號登入」（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；成功後依角色導向 `/` | 公開 |
+| `/login/` | 登入 | 「用 CycleUni 帳號登入」；或 Google（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；本機開發另有 Email 與密碼表單；成功後依角色導向 `/` | 公開 |
 | `/` | 總覽 | 使用者數（依角色）、待審教師申請數（點擊進教師審核）、課程數（使用中／封存）、近 7 日開課活動與點名數；SA 只算自己的學校 | A、SA |
 | `/teachers/` | 教師審核 | 教師申請列表（預設待審），篩選狀態、學校（A；含「未選學校」）、搜尋申請人；每列：申請人、Email、目前角色與學校、申請學校、送出時間；動作：核准（確認）、退回（必填理由 1–500 字）；已結案顯示結果、理由、審核者與結案來源（§4.5） | A、SA |
 | `/alerts/` | 學習預警 | 依系所／課程彙總期間內的學習預警（預警學生、各規則次數、已關懷／已處理比例），匯出 CSV／Excel，對應高教深耕「學習預警與輔導」（SDD 22.23）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
@@ -60,6 +60,8 @@
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
 | `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表、學期制）、新增／改名／設定學期制／刪除 | A |
 | `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選「平台預設」或任一學校；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
+| `/reports/` | 檢舉 | 檢舉列表（預設未處理），篩選狀態與類型、分頁；不顯示檢舉人（SDD §22.63） | A |
+| `/reports/detail/?id=` | 檢舉詳情 | 被檢舉的內容、理由、檢舉人、所屬帳號與課程；標記為已處理、關閉題目集的分享連結。每次打開寫稽核 | A |
 | `/audit/` | 稽核 | 依操作者、課程篩選，展開 details | A |
 
 導覽列依角色顯示；伺服器端仍會再檢查（前端守衛只為體驗）。
@@ -120,6 +122,10 @@
 | GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數）；SA 只列自己學校的課程 |
 | GET | `/admin/courses/{cid}` | A、SA | 課程詳情與計數；SA 對他校課程得 404 |
 | PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive`；SA 對他校課程得 404 |
+| GET | `/admin/reports?status=&kind=&cursor=&limit=` | A | 檢舉列表（SDD §22.63） |
+| GET | `/admin/reports/{rid}` | A | 單筆檢舉全文與檢舉人；寫稽核 `admin.report_view` |
+| POST | `/admin/reports/{rid}/resolve` | A | 標記為已處理（同一內容的一起） |
+| DELETE | `/admin/reports/{rid}/share` | A＋近期登入 | 關閉被檢舉題目集的分享連結；稽核 `admin.question_set_unshare` |
 | GET | `/admin/audit` | A | 既有，改為僅 admin |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
@@ -135,13 +141,14 @@
 {
   "users": { "total": 0, "student": 0, "ta": 0, "teacher": 0, "school_admin": 0, "admin": 0, "banned": 0 },
   "pending_teachers": 0,
+  "open_reports": 0,
   "courses": { "active": 0, "archived": 0 },
   "last_7d": { "activities": 0, "attendance_sessions": 0, "new_users": 0 },
   "generated_at": 0
 }
 ```
 
-全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。
+全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。`open_reports` 是未處理的檢舉數，SA 為 `null`。
 
 ### 4.4 統計（參照 UniBooks 的後台統計）
 
@@ -168,7 +175,7 @@
 ## 5. 前端（admin/）
 
 - **Astro 5 靜態輸出**，TypeScript；不引入 UI 框架。每頁一支 `src/scripts/*.ts`，共用 `lib/api.ts`、`lib/auth.ts`、`lib/ui.ts`。
-- **登入**：`POST /auth/login`（`client: "web"`，cookie 模式，`credentials: "include"`）。Turnstile site key 取自 `GET /config`。
+- **登入**：`POST /auth/uniauth/exchange`（CycleUni 帳號）或 `POST /auth/google`（`client: "web"`，cookie 模式，`credentials: "include"`）。`GET /config` 的 `password_sign_in` 為 true（只有本機開發）才顯示密碼表單，走 `POST /auth/login`。
 - **Session**：access 過期（`auth.errTokenExpired`，或瀏覽器已在 Max-Age 到時丟掉 access cookie 而回 `common.errUnauthorized`、且 `uc_session` 提示還在）→ 同一頁共用一次 `POST /auth/refresh` 後重試，所以後台開著超過 15 分鐘也不用重新登入；refresh 回 400／401／403 才導向登入，5xx 或連不上只顯示暫時無法使用。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。
 - **守衛**：每頁載入先取 `GET /me`，角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
 - **減少請求**（比照 UniBooks 的 AuthStore：資料取一次，過期才重取）：後台每頁都是整頁載入，所以 `GET /me` 與 `GET /admin/schools` 存在分頁的 sessionStorage 5 分鐘（`cachedGet`，`lib/api.ts`），換頁不再重問。登入回應的 user 直接當作 `/me` 存起來；任何成功的變更請求（POST／PUT／PATCH／DELETE）、401／403、登出、進登入頁都會清空。學校頁一律重新取（它會改學校）並更新快取。統計頁只重抓請求網址真的變了的區塊（改期間不重抓留存；超過 90 天的期間是同一個活躍使用者請求）。這只是畫面上的捷徑，每個 `/admin/*` 請求伺服器仍會檢查權限。

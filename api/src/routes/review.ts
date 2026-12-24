@@ -10,42 +10,55 @@
  */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { reminderBody, reviewAnswerBody, reviewQuery, studyExamBody } from '../schemas/review';
-import { readReminder, saveReminder } from '../services/learning/reminders';
-import { answerReview, courseHotspots, reviewBook, reviewQueue } from '../services/learning/review';
-import { addStudyExam, deleteStudyExam, studyPlan, studyPlanCalendar } from '../services/learning/studyPlan';
+import { reminderJson, reminderRead, saveReminder } from '../services/learning/reminders';
+import { answerReview, courseHotspots, reviewBook, reviewEntriesRead, reviewItemRead, reviewQueue } from '../services/learning/review';
+import { addStudyExam, deleteStudyExam, planRead, studyPlan, studyPlanCalendar } from '../services/learning/studyPlan';
+
+// Each page's first read goes with the sign-in check. A bad query or id reads nothing here and is refused by `validate` right after.
+const signedInEntries = signedInWith((db, userId, c) => {
+  const q = reviewQuery.safeParse(c.req.query()).data;
+  return q && reviewEntriesRead(db, userId, { courseId: q.course_id });
+});
+const signedInItem = signedInWith((db, userId, c) => {
+  const id = params.iid.safeParse(c.req.param()).data;
+  return id && reviewItemRead(db, userId, id.iid);
+});
+const signedInPlan = signedInWith(planRead);
+const signedInReminder = signedInWith(reminderRead);
 
 export const meReviewRoutes = new Hono<AppEnv>()
-  .get('/review/queue', requireAuth(), validate('query', reviewQuery), async (c) => {
+  .get('/review/queue', signedInEntries.guard, validate('query', reviewQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await reviewQueue(c.env, getAuth(c).userId, c.req.valid('query').course_id));
+    return c.json(await reviewQueue(c.env, signedInEntries.of(c)));
   })
-  .get('/review/book', requireAuth(), validate('query', reviewQuery), async (c) => {
+  .get('/review/book', signedInEntries.guard, validate('query', reviewQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await reviewBook(c.env, getAuth(c).userId, c.req.valid('query').course_id));
+    return c.json(await reviewBook(c.env, signedInEntries.of(c)));
   })
   .post(
     '/review/items/:iid',
-    requireAuth(),
+    signedInItem.guard,
     platformRateLimit('review-answer', '120/min'),
     validate('param', params.iid),
     validate('json', reviewAnswerBody),
-    async (c) => c.json(await answerReview(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').options)),
+    async (c) =>
+      c.json(await answerReview(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').options, signedInItem.of(c))),
   )
-  .get('/study-plan', requireAuth(), async (c) => {
+  .get('/study-plan', signedInPlan.guard, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await studyPlan(c.env, getAuth(c).userId));
+    return c.json(await studyPlan(c.env, getAuth(c).userId, getAuth(c).locale, signedInPlan.of(c)));
   })
-  .get('/study-plan.ics', requireAuth(), platformRateLimit('study-plan-ics', '30/min'), async (c) => {
+  .get('/study-plan.ics', signedInPlan.guard, platformRateLimit('study-plan-ics', '30/min'), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     c.header('Content-Type', 'text/calendar; charset=utf-8');
     c.header('Content-Disposition', 'attachment; filename="unicou-study-plan.ics"');
-    return c.body(await studyPlanCalendar(c.env, getAuth(c).userId));
+    return c.body(await studyPlanCalendar(c.env, getAuth(c).userId, getAuth(c).locale, signedInPlan.of(c)));
   })
   .post('/study-exams', requireAuth(), platformRateLimit('study-exams', '30/min'), validate('json', studyExamBody), async (c) =>
     c.json(await addStudyExam(c.env, getAuth(c).userId, c.req.valid('json')), 201),
@@ -61,12 +74,16 @@ export const meReviewRoutes = new Hono<AppEnv>()
       return c.body(null, 204);
     },
   )
-  .get('/study-reminder', requireAuth(), async (c) => {
+  .get('/study-reminder', signedInReminder.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await readReminder(c.env, getAuth(c).userId));
+    return c.json(reminderJson(signedInReminder.of(c)));
   })
-  .put('/study-reminder', requireAuth(), platformRateLimit('study-reminder', '30/min'), validate('json', reminderBody), async (c) =>
-    c.json(await saveReminder(c.env, getAuth(c).userId, c.req.valid('json'))),
+  .put(
+    '/study-reminder',
+    signedInReminder.guard,
+    platformRateLimit('study-reminder', '30/min'),
+    validate('json', reminderBody),
+    async (c) => c.json(await saveReminder(c.env, getAuth(c).userId, c.req.valid('json'), signedInReminder.of(c))),
   );
 
 export const courseReviewRoutes = new Hono<AppEnv>().get(

@@ -192,6 +192,16 @@ describe('school sign-in', () => {
     expect(await errCode(again)).toBe('auth.errSchoolHandoffInvalid');
   });
 
+  it('native on Windows: the answer goes to the port the app listens on; no CycleUni page with local accounts', async () => {
+    const schoolId = await schoolWithSso();
+    const challenge = await sha256B64Url('p'.repeat(64));
+    const { url } = await start(schoolId, `?client=native&code_challenge=${challenge}&port=50200`);
+    const cb = await navigate(`/auth/sso/callback?state=${url.searchParams.get('state') ?? ''}&error=access_denied`);
+    expect(cb.headers.get('Location')).toBe('http://127.0.0.1:50200/sso?sso_error=auth.errSchoolSsoFailed');
+    const none = await call('GET', `/auth/sso/account/start?code_challenge=${challenge}`, { browser: false });
+    expect(await errCode(none)).toBe('auth.errSchoolSsoUnavailable');
+  });
+
   it('native: the right verifier gets tokens', async () => {
     const schoolId = await schoolWithSso();
     const verifier = 'q'.repeat(64);

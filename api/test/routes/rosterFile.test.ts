@@ -1,4 +1,4 @@
-/** Roster files as schools export them (SDD §22.82). Every person below is made up. */
+/** Roster files as schools export them (SDD §22.87). Every person below is made up. */
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';

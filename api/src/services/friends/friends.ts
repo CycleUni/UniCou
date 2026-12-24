@@ -8,16 +8,15 @@
 import { notifyFriendsChanged } from '../live/liveClient';
 import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { createDb, friendships as f, users, writtenRows, type Database } from '../../db';
-import { read, readTogether, runRead } from '../../db/read';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { issueFriendPass, verifyFriendPass } from '../../lib/friendPass';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { blockedEitherWay, blockState } from '../safety/safety';
-import { listMyCourses } from '../courses/courses';
+import { blockRead } from '../safety/safety';
 import { onTimetable } from '../courses/terms';
-import { listPersonalEntries, personalEntriesRead } from '../timetable/personal';
+import { personalEntriesRead, weekOfUser } from '../timetable/personal';
 import type { TimetableVisibility } from '../accounts/users';
 
 const pair = (a: string, b: string) => (a < b ? { lo: a, hi: b } : { lo: b, hi: a });
@@ -27,7 +26,8 @@ const pairWhere = (a: string, b: string) => {
   return and(eq(f.userLo, p.lo), eq(f.userHi, p.hi));
 };
 /** An account people can reach: not deleted, banned, switched off, or a never-claimed invitation. */
-const reachable = and(isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false), isNotNull(users.activatedAt));
+/** An account people can reach. */
+export const reachable = and(isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false), isNotNull(users.activatedAt));
 
 export type Relationship = 'self' | 'friends' | 'outgoing' | 'incoming' | 'none';
 
@@ -89,11 +89,6 @@ function friendsOf(rows: readonly FriendRow[], userId: string) {
 export const timetablePageRead = (db: Database, userId: string) =>
   readTogether({ personal: personalEntriesRead(db, userId), friends: friendsRead(db, userId) });
 
-export function listFriends(env: Env, userId: string) {
-  const db = createDb(env.UNICOU_DB);
-  return runRead(db, friendsRead(db, userId));
-}
-
 /**
  * How many requests wait for this user's answer, counted like `incoming_count` above (the requester still exists).
  * One statement for GET /me/home's batch: the App's badge comes from Home, not from a GET /me/friends on every start.
@@ -107,10 +102,14 @@ export function incomingRequestCount(db: Database, userId: string) {
     .where(and(mine(userId), eq(f.status, 'pending'), ne(f.requestedBy, userId)));
 }
 
+/** What GET /me/friends/pass shows next to the pass. */
+export function usernameRead(db: Database, userId: string) {
+  return read([db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1)], ([[u]]) => u?.username ?? null);
+}
+
 /** GET /me/friends/pass: a fresh friend pass (QR) for the signed-in user. */
-export async function myFriendPass(env: Env, userId: string) {
-  const [u] = await createDb(env.UNICOU_DB).select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1);
-  return { ...(await issueFriendPass(env.SECRET_KEY, userId)), username: u?.username ?? null };
+export async function myFriendPass(env: Env, userId: string, username: string | null) {
+  return { ...(await issueFriendPass(env.SECRET_KEY, userId)), username };
 }
 
 /** Exactly one of the two (the schema enforces it); `username` already normalized. */
@@ -153,12 +152,27 @@ export async function requestFriend(
     if (!check.valid && !target.open) throw new AppError('friends.errPassExpired');
   }
   if (target.id === userId) throw new AppError('friends.errSelf');
+  const { block, existing, n } = await runRead(
+    db,
+    readTogether({
+      block: blockRead(db, userId, target.id),
+      existing: read([db.select().from(f).where(pairWhere(userId, target.id)).limit(1)], ([[row]]) => row),
+      n: read(
+        [
+          db
+            .select({ n: sql<number>`COUNT(*)` })
+            .from(f)
+            .where(mine(userId)),
+        ],
+        ([[row]]) => row?.n ?? 0,
+      ),
+    }),
+  );
   // A block either way reads as no such person, so the blocked side learns nothing.
-  if (await blockedEitherWay(env, userId, target.id)) {
+  if (block.byViewer || block.byOther) {
     throw new AppError(input.username !== undefined ? 'friends.errUserNotFound' : 'friends.errPassInvalid');
   }
   const user = { user_id: target.id, username: target.username, display_name: target.name };
-  const [existing] = await db.select().from(f).where(pairWhere(userId, target.id)).limit(1);
   const t = now();
   if (existing !== undefined) {
     if (existing.status === 'accepted') throw new AppError('friends.errAlreadyFriends');
@@ -168,10 +182,6 @@ export async function requestFriend(
     return { status: 'accepted', user };
   }
   if (input.username !== undefined && !target.open) throw new AppError('friends.errRequestsClosed');
-  const [{ n } = { n: 0 }] = await db
-    .select({ n: sql<number>`COUNT(*)` })
-    .from(f)
-    .where(mine(userId));
   if (n >= POLICY.FRIENDS_MAX) throw new AppError('friends.errTooMany');
   const p = pair(userId, target.id);
   await db.insert(f).values({ userLo: p.lo, userHi: p.hi, requestedBy: userId, status: 'pending', createdAt: t }).onConflictDoNothing();
@@ -196,16 +206,14 @@ export async function removeFriend(env: Env, userId: string, other: string): Pro
 }
 
 /** How [viewer] stands with [other]. */
-export async function relationshipOf(env: Env, viewer: string, other: string): Promise<Relationship> {
-  if (viewer === other) return 'self';
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ status: f.status, by: f.requestedBy })
-    .from(f)
-    .where(pairWhere(viewer, other))
-    .limit(1);
-  if (row === undefined) return 'none';
-  if (row.status === 'accepted') return 'friends';
-  return row.by === viewer ? 'outgoing' : 'incoming';
+function relationshipRead(db: Database, viewer: string, other: string): Read<Relationship> {
+  if (viewer === other) return read([], () => 'self');
+  const row = db.select({ status: f.status, by: f.requestedBy }).from(f).where(pairWhere(viewer, other)).limit(1);
+  return read([row], ([[r]]) => {
+    if (r === undefined) return 'none';
+    if (r.status === 'accepted') return 'friends';
+    return r.by === viewer ? 'outgoing' : 'incoming';
+  });
 }
 
 /** private → only the owner; friends → the owner and accepted friends; public → anyone, signed in or not. */
@@ -219,7 +227,7 @@ export function timetableVisibleTo(visibility: TimetableVisibility, rel: Relatio
  * from each course's own table) and their hand-added classes. Nothing else of theirs.
  */
 async function weekOf(env: Env, user: { id: string; name: string }) {
-  const [courses, personal] = await Promise.all([listMyCourses(env, user.id), listPersonalEntries(env, user.id)]);
+  const { courses, personal } = await weekOfUser(env, user.id);
   return {
     user_id: user.id,
     display_name: user.name,
@@ -233,12 +241,17 @@ async function weekOf(env: Env, user: { id: string; name: string }) {
 
 /** GET /me/friends/{uid}/timetable: accepted friends only, and not when the friend set it to private. */
 export async function friendTimetable(env: Env, userId: string, other: string) {
-  if (other === userId || (await relationshipOf(env, userId, other)) !== 'friends') throw new AppError('friends.errNotFriends');
-  const [u] = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const friend = db
     .select({ name: users.displayName, visibility: users.timetableVisibility })
     .from(users)
     .where(eq(users.id, other))
     .limit(1);
+  const { relationship, u } = await runRead(
+    db,
+    readTogether({ relationship: relationshipRead(db, userId, other), u: read([friend], ([[row]]) => row) }),
+  );
+  if (relationship !== 'friends') throw new AppError('friends.errNotFriends');
   if (u?.visibility === 'private') throw new AppError('friends.errTimetableHidden');
   return weekOf(env, { id: other, name: u?.name ?? '' });
 }
@@ -249,7 +262,8 @@ export async function friendTimetable(env: Env, userId: string, other: string) {
  * Deleted, banned, switched-off and unclaimed (invitation) accounts are 404.
  */
 export async function publicProfile(env: Env, viewerId: string | null, username: string) {
-  const [u] = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const [u] = await db
     .select({
       id: users.id,
       username: users.username,
@@ -262,10 +276,15 @@ export async function publicProfile(env: Env, viewerId: string | null, username:
     .limit(1);
   if (u === undefined || u.username === null) throw new AppError('common.errNotFound');
   // Someone who blocked the viewer is not there for them; someone the viewer blocked shows without their week.
-  const block = viewerId === null || viewerId === u.id ? null : await blockState(env, viewerId, u.id);
+  const { block, relationship } = await runRead(
+    db,
+    readTogether({
+      block: viewerId === null || viewerId === u.id ? read([], () => null) : blockRead(db, viewerId, u.id),
+      relationship: viewerId === null ? read([], () => null) : relationshipRead(db, viewerId, u.id),
+    }),
+  );
   if (block?.byOther === true) throw new AppError('common.errNotFound');
   const blocked = block?.byViewer === true;
-  const relationship = viewerId === null ? null : await relationshipOf(env, viewerId, u.id);
   return {
     user_id: u.id,
     username: u.username,

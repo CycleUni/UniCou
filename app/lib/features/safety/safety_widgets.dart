@@ -81,16 +81,18 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
         ReportKind.reply => l10n.safetyReportReply,
         ReportKind.question => l10n.safetyReportQuestion,
         ReportKind.user => l10n.safetyReportUser,
+        ReportKind.questionSet => l10n.safetyReportSet,
       }),
       scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.kind == ReportKind.user ? l10n.safetyReportUserHint : l10n.safetyReportHint,
-            style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted),
-          ),
+          Text(switch (widget.kind) {
+            ReportKind.reply || ReportKind.question => l10n.safetyReportHint,
+            // No course, so no teacher: only the platform sees these.
+            ReportKind.user || ReportKind.questionSet => l10n.safetyReportUserHint,
+          }, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -324,6 +326,7 @@ class _CourseReportsDialogState extends ConsumerState<_CourseReportsDialog> {
                             ReportKind.reply => l10n.safetyReportOfReply,
                             ReportKind.question => l10n.safetyReportOfQuestion,
                             ReportKind.user => l10n.safetyReportOfUser,
+                            ReportKind.questionSet => l10n.sharedSetTitle,
                           },
                           reportReasonLabel(l10n, r.reason),
                           dateTime(r.createdAt),

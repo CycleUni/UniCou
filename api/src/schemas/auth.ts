@@ -1,13 +1,12 @@
 import { schoolIdOrNull } from './schools';
 import { z } from 'zod';
-import { clientKind, deviceLabel, rawNonce, displayName, email, studentNo, turnstileToken, username } from './common';
+import { clientKind, deviceLabel, rawNonce, displayName, email, studentNo, username } from './common';
 
 export const loginBody = z.object({
   email,
   password: z.string().min(1).max(256),
   client: clientKind,
   device_label: deviceLabel,
-  turnstile_token: turnstileToken,
 });
 
 /** POST /auth/google: a Google ID token from Google Identity Services (web) or google_sign_in (native). */

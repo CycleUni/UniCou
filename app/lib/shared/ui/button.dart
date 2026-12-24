@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import '../../core/update/last_route.dart' show frontLocation;
 import 'overlay_depth.dart';
 import 'progress.dart';
 import 'tappable.dart';
@@ -136,12 +138,21 @@ class _UButtonState extends State<UButton> {
   }
 
   void _tap() {
+    // Read first: the handler may have moved on by the time it returns.
+    final delegate = GoRouter.maybeOf(context)?.routerDelegate;
+    final here = _front(delegate);
     final r = widget.onPressed?.call();
     if (r is! Future) return;
     setState(() => _running = true);
+    void done() {
+      if (mounted) setState(() => _running = false);
+    }
+
+    final stop = _onReturn(delegate, here, done);
     unawaited(
       r.whenComplete(() {
-        if (mounted) setState(() => _running = false);
+        stop();
+        done();
       }),
     );
   }
@@ -312,12 +323,21 @@ class _UIconButtonState extends State<UIconButton> {
   }
 
   void _tap() {
+    // Read first: the handler may have moved on by the time it returns.
+    final delegate = GoRouter.maybeOf(context)?.routerDelegate;
+    final here = _front(delegate);
     final r = widget.onPressed?.call();
     if (r is! Future) return;
     setState(() => _running = true);
+    void done() {
+      if (mounted) setState(() => _running = false);
+    }
+
+    final stop = _onReturn(delegate, here, done);
     unawaited(
       r.whenComplete(() {
-        if (mounted) setState(() => _running = false);
+        stop();
+        done();
       }),
     );
   }
@@ -365,4 +385,25 @@ class _UIconButtonState extends State<UIconButton> {
       },
     );
   }
+}
+
+String _front(GoRouterDelegate? delegate) =>
+    delegate == null || delegate.currentConfiguration.isEmpty ? '' : '${frontLocation(delegate.currentConfiguration)}';
+
+/// Calls [back] once the app is at [here] again after having left it. A page opened with `context.push` and left with
+/// the browser's Back never completes its future: a button waiting for it would spin on.
+void Function() _onReturn(GoRouterDelegate? delegate, String here, void Function() back) {
+  if (delegate == null) return () {};
+  var left = _front(delegate) != here;
+  void listener() {
+    if (_front(delegate) != here) {
+      left = true;
+    } else if (left) {
+      delegate.removeListener(listener);
+      back();
+    }
+  }
+
+  delegate.addListener(listener);
+  return () => delegate.removeListener(listener);
 }

@@ -17,8 +17,8 @@ import { join } from 'node:path';
 import { closeBrowser, Person, sleep, until } from './lib/browser.mjs';
 import { API, DATABASE_URL, OUT } from './lib/env.mjs';
 
-const loaded = createRequire(`${API}/package.json`)('postgres');
-const postgres = loaded.default ?? loaded; // Node's export condition for require() differs by version
+// An ES module since postgres 4: `require` answers with its namespace.
+const { default: postgres } = createRequire(`${API}/package.json`)('postgres');
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -249,7 +249,7 @@ async function run(lang) {
     await step('exam: the teacher closes, grades the written answer and publishes; the student sees the score', async () => {
       await teacher.load(C(`/live/${s.exam}`));
       await teacher.settle();
-      await teacher.confirmed(teacher.t('liveStop'));
+      await teacher.confirmed(teacher.t('liveStop'), teacher.t('examStopTitle'));
       await until('closed', async () => (await teacher.api('GET', `/activities/${s.exam}`)).status === 'closed', { timeout: 30_000, every: 1000 });
       await teacher.go(C(`/activities/${s.exam}/grading`));
       await teacher.see(x.written, { exact: false });

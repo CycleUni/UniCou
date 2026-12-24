@@ -22,6 +22,8 @@ const sameAsTemplate = {
   'examMonitorDeviceWeb',
   'examMonitorDeviceIosApp',
   'examMonitorDeviceAndroidApp',
+  'examMonitorDeviceMacosApp',
+  'examMonitorDeviceWindowsApp',
   'examMonitorDeviceOsWindows',
   'examMonitorDeviceOsMacos',
   'examMonitorDeviceOsLinux',

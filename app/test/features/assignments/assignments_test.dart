@@ -91,6 +91,16 @@ final pickOverride = filePickerFnProvider.overrideWithValue(
   ),
 );
 
+final filesOverride = filesPickerFnProvider.overrideWithValue(
+  () async => [
+    PickedFile(
+      file: XFile.fromData(Uint8List.fromList(List.filled(1500, 7)), name: '心得.pdf'),
+      name: '心得.pdf',
+      size: 1500,
+    ),
+  ],
+);
+
 void main() {
   group('staff', () {
     testWidgets('create: title, deadline, an uploaded attachment, publish', (tester) async {
@@ -103,7 +113,7 @@ void main() {
           return json(hwJson('h2', title: '作業二'), 201);
         },
       }, list: []);
-      await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900), extra: [pickOverride]);
+      await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900), extra: [pickOverride, filesOverride]);
       expect(find.byKey(const ValueKey('hw-empty')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-new')));
       await tester.pumpAndSettle();
@@ -384,6 +394,13 @@ void main() {
         await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '8.5');
         await tester.enterText(find.byKey(const ValueKey('hw-grade-feedback')), '結構清楚');
         await tester.pumpAndSettle();
+        // Esc or a tap outside asks before dropping what was typed.
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('取消').last);
+        await tester.pumpAndSettle();
+        expect(find.text('結構清楚'), findsOneWidget);
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
         await tester.pumpAndSettle();
         expect(grades.single, {'score': 8.5, 'feedback': '結構清楚'});
@@ -607,7 +624,7 @@ void main() {
         },
         list: [hwJson('h1', staff: false)],
       );
-      await bootApp(tester, api, location: '/courses/c1/assignments', extra: [pickOverride]);
+      await bootApp(tester, api, location: '/courses/c1/assignments', extra: [pickOverride, filesOverride]);
       expect(find.byKey(const ValueKey('hw-new')), findsNothing);
       expect(find.textContaining('未繳交'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
@@ -684,7 +701,7 @@ void main() {
         {...uploadRoutes('f1'), 'PUT /assignments/h1/my-submission': (o) async => FakeResponse.error(403, 'hw.errPastDue')},
         list: [hwJson('h1', staff: false)],
       );
-      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, filesOverride]);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-submit')));
@@ -713,7 +730,7 @@ void main() {
         },
         list: [hwJson('h1', staff: false)],
       );
-      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, filesOverride]);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
@@ -731,6 +748,36 @@ void main() {
       expect(find.byKey(const ValueKey('hw-staged-f2')), findsNothing);
     });
 
+    testWidgets('files picked together are all staged', (tester) async {
+      var n = 0;
+      final api = await studentApi(
+        {
+          'POST /uploads': (o) async {
+            n++;
+            return json({'file_id': 'f$n', 'upload_url': '/api/v1/uploads/f$n', 'upload_token': 'tok$n', 'expires_in': 900}, 201);
+          },
+          'PUT /uploads/f1': (o) async => json({'file_id': 'f1'}, 201),
+          'PUT /uploads/f2': (o) async => json({'file_id': 'f2'}, 201),
+        },
+        list: [hwJson('h1', staff: false)],
+      );
+      final two = filesPickerFnProvider.overrideWithValue(
+        () async => [
+          for (final name in ['a.pdf', 'b.pdf'])
+            PickedFile(
+              file: XFile.fromData(Uint8List.fromList(List.filled(1500, 7)), name: name),
+              name: name,
+              size: 1500,
+            ),
+        ],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, two]);
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-staged-f2')), findsOneWidget);
+    });
+
     testWidgets('a failed attach is retried without uploading again', (tester) async {
       var attempts = 0;
       final api = await studentApi(
@@ -741,7 +788,7 @@ void main() {
         },
         list: [hwJson('h1', staff: false)],
       );
-      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, filesOverride]);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-submit')));

@@ -9,6 +9,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/uploads/file_drop_area.dart';
 import 'convert/roster_converter.dart';
 import 'roster_file_picker.dart';
 import 'roster_match_view.dart';
@@ -20,7 +21,7 @@ enum _Source { file, paste }
 
 /// T-ROS-02 wizard: choose a file (or paste rows, T-ROS-05) → server preview with per-row errors and the
 /// groups named in the file (T-ROS-10) → confirm → counts. A list without e-mails is compared by student number
-/// instead (SDD §22.83, [RosterMatchView]).
+/// instead (SDD §22.88, [RosterMatchView]).
 /// Pops `true` when something was imported so the roster reloads.
 class RosterImportPage extends ConsumerStatefulWidget {
   const RosterImportPage({super.key, required this.courseId});
@@ -64,8 +65,10 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     }
   }
 
-  Future<void> _pick() => _guard(() async {
-    final file = await ref.read(rosterFilePickerProvider)();
+  Future<void> _pick() => _load(ref.read(rosterFilePickerProvider));
+
+  Future<void> _load(Future<PickedRoster?> Function() read) => _guard(() async {
+    final file = await read();
     if (file == null) return;
     final convert = ref.read(rosterConverterProvider);
     final preview = convert == null
@@ -131,7 +134,13 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 960),
             child: switch (_step) {
-              _Step.pick => _pickStep(l10n),
+              _Step.pick => FileDropArea(
+                extensions: rosterFileExtensions,
+                onFile: _busy || _source != _Source.file
+                    ? null
+                    : (file, name) => _load(() async => PickedRoster(name, await file.readAsBytes())),
+                child: _pickStep(l10n),
+              ),
               _Step.preview when _preview!.isMatch => RosterMatchView(
                 key: ValueKey(_preview!.importId),
                 preview: _preview!,
@@ -234,6 +243,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
           : UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
     ),
+    const FileDropHint(),
     const SizedBox(height: 16),
     // Below the button, so that it stays on a small screen.
     Text(l10n.importReportHint, key: const ValueKey('import-report-hint'), style: Theme.of(context).textTheme.bodyMedium),

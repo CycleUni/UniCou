@@ -98,12 +98,11 @@ export async function listAdminCourses(
 
 export async function getAdminCourse(env: Env, cid: string, schoolId: string | null) {
   const db = createDb(env.UNICOU_DB);
-  const [row] = await adminCourseQuery(db)
-    .where(and(eq(courses.id, cid), isNull(courses.deletedAt), schoolId === null ? undefined : eq(users.schoolId, schoolId)))
-    .limit(1);
-  if (!row) throw new AppError('common.errNotFound');
   const count = sql<number>`COUNT(*)`;
-  const [acts, atts, hw] = await runBatch(db, [
+  const [[row], acts, atts, hw] = await runBatch(db, [
+    adminCourseQuery(db)
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt), schoolId === null ? undefined : eq(users.schoolId, schoolId)))
+      .limit(1),
     db
       .select({ n: count })
       .from(activities)
@@ -117,6 +116,7 @@ export async function getAdminCourse(env: Env, cid: string, schoolId: string | n
       .from(assignments)
       .where(and(eq(assignments.courseId, cid), isNull(assignments.deletedAt))),
   ]);
+  if (!row) throw new AppError('common.errNotFound');
   const n = (r: { n: number }[]): number => r[0]?.n ?? 0;
   return { ...toAdminCourse(row), counts: { activities: n(acts), attendance_sessions: n(atts), assignments: n(hw) } };
 }

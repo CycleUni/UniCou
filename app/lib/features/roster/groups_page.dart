@@ -138,8 +138,11 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
     final view = groups.value;
     // Someone else changed a group, or a student left the course and with it their group (SDD 9.4.4): read again, in place.
     void reload() => ref.invalidate(groupsProvider(widget.courseId));
-    listenCourseChanged(ref, widget.courseId, 'groups', reload, active: () => mounted);
-    listenCourseChanged(ref, widget.courseId, 'roster', reload, active: () => mounted);
+    // One roster write may send both hints: they share a read, and the read after an own change covers its hint.
+    final ledger = ref.watch(hintLedgerProvider((widget.courseId, 'groups')));
+    for (final scope in const ['groups', 'roster']) {
+      listenCourseChanged(ref, widget.courseId, scope, reload, active: () => mounted, ledger: ledger, readKey: 'groups');
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

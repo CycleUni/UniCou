@@ -1,5 +1,5 @@
 /**
- * SQL fragments (SDD §12.3, carried over from UniBooks). List predicates bind ONE JSON array and expand it in SQL, so a statement's parameter
+ * SQL fragments (SDD §12.3, carried over from UniBooks). List predicates bind ONE array and expand it in SQL, so a statement's parameter
  * count does not grow with the list (D1 capped it at 100; Postgres allows 65535, but one parameter also keeps the query text,
  * and so the prepared statement, the same for any length).
  */
@@ -13,10 +13,19 @@ function elements(values: readonly (string | number)[]): SQL {
     : sql`(SELECT e AS e FROM jsonb_array_elements_text(${json}::jsonb) AS e)`;
 }
 
+/**
+ * The values as ONE bound Postgres array. Not a sub-select over a JSON array: Postgres cannot see how long that is, takes it for 100
+ * rows, and then reads the whole table instead of the index (358 pages instead of 5 for the questions of one course).
+ */
+function arrayOf(values: readonly (string | number)[]): SQL {
+  if (values.every((v) => typeof v === 'number')) return sql`${`{${values.join(',')}}`}::bigint[]`;
+  return sql`${`{${values.map((v) => `"${String(v).replace(/[\\"]/g, '\\$&')}"`).join(',')}}`}::text[]`;
+}
+
 /** `col IN (…values)` with a single bound parameter. An empty list matches nothing. */
 export function inList(column: SQLWrapper, values: readonly (string | number)[]): SQL {
   if (values.length === 0) return sql`FALSE`;
-  return sql`${column} IN (SELECT t.e FROM ${elements(values)} AS t)`;
+  return sql`${column} = ANY(${arrayOf(values)})`;
 }
 
 /** A FROM item with one row per list value, in a column named `value`, from a single bound parameter (INSERT … SELECT). */
@@ -27,7 +36,7 @@ export function listTable(values: readonly (string | number)[]): SQL {
 /** `col NOT IN (…values)`; an empty list matches everything. */
 export function notInList(column: SQLWrapper, values: readonly (string | number)[]): SQL {
   if (values.length === 0) return sql`TRUE`;
-  return sql`${column} NOT IN (SELECT t.e FROM ${elements(values)} AS t)`;
+  return sql`${column} <> ALL(${arrayOf(values)})`;
 }
 
 /**

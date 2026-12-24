@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../shared/brand/unicou_mark.dart';
 import '../../shared/ui/ui.dart';
 import 'breakpoints.dart';
+import 'nav_shortcuts.dart';
 
 /// Widest the page area grows on a desktop window; wider monitors get side margins.
 const desktopContentMaxWidth = 1440.0;
@@ -48,8 +49,9 @@ class AdaptiveDestination {
 Widget _navChrome(Widget child) => SelectionContainer.disabled(child: child);
 
 /// Navigation that follows the window size (SDD §16.5):
-/// compact → bottom bar ([UNavBar]); medium → icon rail ([URail]); expanded → labeled rail; large → permanent sidebar.
-class AdaptiveScaffold extends StatelessWidget {
+/// compact → bottom bar ([UNavBar]); medium → icon rail ([URail]); expanded → the same, labelled from
+/// [WindowSize.labelledRailMinWidth]; large → permanent sidebar.
+class AdaptiveScaffold extends StatefulWidget {
   const AdaptiveScaffold({
     super.key,
     required this.destinations,
@@ -57,6 +59,7 @@ class AdaptiveScaffold extends StatelessWidget {
     required this.onDestinationSelected,
     required this.body,
     this.title,
+    this.documentTitle,
     this.leading,
     this.actions = const [],
     this.userMenu,
@@ -68,6 +71,9 @@ class AdaptiveScaffold extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final Widget body;
   final Widget? title;
+
+  /// The browser tab's name where [title] is more than a text.
+  final String? documentTitle;
   final Widget? leading;
   final List<Widget> actions;
 
@@ -80,13 +86,36 @@ class AdaptiveScaffold extends StatelessWidget {
   final bool contentsOnCompact;
 
   @override
-  Widget build(BuildContext context) {
+  State<AdaptiveScaffold> createState() => _AdaptiveScaffoldState();
+}
+
+class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
+  /// The page moves in the tree when the navigation changes sides (fold, rotation, resize) and keeps its state.
+  final _body = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) =>
+      NavShortcuts(count: widget.destinations.length, onSelected: widget.onDestinationSelected, child: _frame(context));
+
+  Widget _frame(BuildContext context) {
+    final AdaptiveScaffold(
+      :destinations,
+      :selectedIndex,
+      :onDestinationSelected,
+      :title,
+      :leading,
+      :actions,
+      :userMenu,
+      :contentsOnCompact,
+    ) = widget;
+    final body = KeyedSubtree(key: _body, child: widget.body);
     final size = WindowSize.of(context);
     final desktop = size == WindowSize.large;
     final menu = desktop ? userMenu : null;
     final contents = size.isCompact && contentsOnCompact && destinations.length >= 2;
     if (size.isCompact || destinations.length < 2) {
       return UPage(
+        documentTitle: widget.documentTitle,
         title: title,
         leading: leading,
         // No title: the shell has no head of its own (its pages bring theirs).
@@ -112,9 +141,10 @@ class AdaptiveScaffold extends StatelessWidget {
             destinations: destinations,
             selectedIndex: selectedIndex,
             onSelected: onDestinationSelected,
-            extended: size == WindowSize.expanded,
+            extended: MediaQuery.sizeOf(context).width >= WindowSize.labelledRailMinWidth,
           );
     return UPage(
+      documentTitle: widget.documentTitle,
       title: title,
       leading: leading,
       actions: title == null ? const [] : [...actions, ?menu],

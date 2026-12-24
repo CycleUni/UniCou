@@ -1,6 +1,6 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, users, runBatch } from '../../db';
+import { activities, activityItems, createDb, users, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
@@ -15,13 +15,15 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
 import { passwordKeys, readSebFile, writeSebFile, type PasswordKeys } from './file';
-import { evaluateAccess, isExempt, waysIn, type SebRequest } from './gate';
+import { evaluateAccess, exemptStmt, isExempt, waysIn, type SebRequest } from './gate';
 import { nonceHeader, staffKeys, studentStatus, type GateReason } from './access';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import {
   configKeyFor,
   generatedConfig,
   loadSettings,
+  settingsOf,
+  settingsStmt,
   PROCTOR_PASSWORD_INFO,
   type SebMode,
   type SebSettings,
@@ -42,12 +44,6 @@ async function courseOf(env: Env, activityId: string): Promise<string> {
   const id = await activityCourseId(env, activityId);
   if (id === null) throw new AppError('common.errNotFound');
   return id;
-}
-
-async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
-  if (ids.length === 0) return new Map();
-  const rows = await createDb(env.UNICOU_DB).select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, ids));
-  return new Map(rows.map((r) => [r.id, r.name]));
 }
 
 /**
@@ -144,11 +140,13 @@ interface ExamRef {
   monitor: MonitorJson;
 }
 
-async function examOf(env: Env, activityId: string): Promise<ExamRef | null> {
-  const [a] = await createDb(env.UNICOU_DB)
+const examStmt = (db: Database, activityId: string) =>
+  db
     .select({ kind: activities.kind, status: activities.status, settings: activities.settingsJson, rev: activities.rev })
     .from(activities)
     .where(eq(activities.id, activityId));
+
+function examOf([a]: Awaited<ReturnType<typeof examStmt>>): ExamRef | null {
   if (a === undefined || a.kind !== 'exam') return null;
   const e = examSettingsOf(a.settings);
   return {
@@ -164,7 +162,7 @@ async function examOf(env: Env, activityId: string): Promise<ExamRef | null> {
  * nothing changes.
  */
 async function applyMonitor(env: Env, activityId: string, m: { enabled: boolean; fullscreen: boolean }): Promise<void> {
-  const exam = await examOf(env, activityId);
+  const exam = examOf(await examStmt(createDb(env.UNICOU_DB), activityId));
   if (exam === null || exam.monitor.locked) return;
   const fullscreen = m.enabled && m.fullscreen;
   if (exam.monitor.enabled === m.enabled && exam.monitor.fullscreen === fullscreen) return;
@@ -179,22 +177,23 @@ async function applyMonitor(env: Env, activityId: string, m: { enabled: boolean;
 }
 
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
-  const exam = await examOf(env, s.activityId);
+  const db = createDb(env.UNICOU_DB);
+  const [act, exempt] = await runBatch(db, [
+    examStmt(db, s.activityId),
+    db
+      .select({ user_id: sebExemptions.userId, display_name: users.displayName })
+      .from(sebExemptions)
+      .leftJoin(users, eq(users.id, sebExemptions.userId))
+      .where(eq(sebExemptions.activityId, s.activityId)),
+  ]);
+  const exam = examOf(act);
   let templateStart: string | null = null;
   if (s.templateXml !== null) {
     const v = parsePlist(s.templateXml).startURL;
     templateStart = typeof v === 'string' ? v : null;
   }
-  const rows = await sebDb(env.UNICOU_DB)
-    .select({ u: sebExemptions.userId })
-    .from(sebExemptions)
-    .where(eq(sebExemptions.activityId, s.activityId));
-  const names = await namesOf(
-    env,
-    rows.map((r) => r.u),
-  );
   return {
-    exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
+    exempt: exempt.map((r) => ({ user_id: r.user_id, display_name: r.display_name ?? '' })),
     take_a_test: s.tat,
     monitor: exam?.monitor ?? null,
     take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
@@ -233,8 +232,7 @@ async function syncLive(env: Env, courseId: string, activityId: string): Promise
   }
 }
 
-export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
-  const courseId = await courseOf(env, activityId);
+export async function getSettings(env: Env, activityId: string, courseId: string, origin: string): Promise<SettingsJson> {
   return render(env, (await loadSettings(env, activityId)) ?? { ...DEFAULTS, activityId }, origin, courseId);
 }
 
@@ -286,12 +284,13 @@ function sameSettings(cur: SebSettings, input: SettingsInput, quitHash: string |
 export async function putSettings(
   env: Env,
   activityId: string,
+  /** The activity's course, which the role check resolved. */
+  courseId: string,
   input: SettingsInput,
   origin: string,
   actorId: string,
   meta: RequestMeta,
 ): Promise<SettingsJson> {
-  const courseId = await courseOf(env, activityId);
   if (input.verify !== 'config_key' && input.bek.length === 0)
     throw new AppError('common.errValidation', { extra: { reason: 'seb.needKey' } });
   // Questions that need a locked-down browser must not be readable from the title in lists (titles.ts).
@@ -330,10 +329,11 @@ export async function putSettings(
     updatedBy: actorId,
     updatedAt: at,
   };
-  await sebDb(env.UNICOU_DB)
+  const [saved] = await sebDb(env.UNICOU_DB)
     .insert(sebSettings)
     .values({ activityId, ...values })
-    .onConflictDoUpdate({ target: sebSettings.activityId, set: values });
+    .onConflictDoUpdate({ target: sebSettings.activityId, set: values })
+    .returning();
   await audit(env, {
     actorId,
     courseId,
@@ -352,7 +352,8 @@ export async function putSettings(
     ...meta,
   });
   await syncLive(env, courseId, activityId);
-  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+  if (saved === undefined) throw new AppError('common.errInternal');
+  return render(env, settingsOf(saved), origin, courseId);
 }
 
 /**
@@ -362,13 +363,14 @@ export async function putSettings(
 export async function putTemplate(
   env: Env,
   activityId: string,
+  /** The activity's course, which the role check resolved. */
+  courseId: string,
   file: string,
   password: string | undefined,
   origin: string,
   actorId: string,
   meta: RequestMeta,
 ): Promise<SettingsJson> {
-  const courseId = await courseOf(env, activityId);
   let bytes: Uint8Array;
   try {
     bytes = fromBase64Url(file.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
@@ -378,28 +380,32 @@ export async function putTemplate(
   const { xml } = await readSebFile(bytes, password);
   const at = stampAfter((await loadSettings(env, activityId))?.updatedAt);
   const row = { templateXml: xml, updatedBy: actorId, updatedAt: at };
-  await sebDb(env.UNICOU_DB)
+  const [saved] = await sebDb(env.UNICOU_DB)
     .insert(sebSettings)
     .values({ activityId, mode: 'off', verify: 'config_key', ...row })
-    .onConflictDoUpdate({ target: sebSettings.activityId, set: row });
+    .onConflictDoUpdate({ target: sebSettings.activityId, set: row })
+    .returning();
   await audit(env, { actorId, courseId, action: 'seb.template', targetType: 'activity', targetId: activityId, ...meta });
-  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+  if (saved === undefined) throw new AppError('common.errInternal');
+  return render(env, settingsOf(saved), origin, courseId);
 }
 
 export async function deleteTemplate(
   env: Env,
   activityId: string,
+  /** The activity's course, which the role check resolved. */
+  courseId: string,
   origin: string,
   actorId: string,
   meta: RequestMeta,
 ): Promise<SettingsJson> {
-  const courseId = await courseOf(env, activityId);
   const s = await loadSettings(env, activityId);
   if (s === null) return render(env, { ...DEFAULTS, activityId }, origin, courseId);
-  await sebDb(env.UNICOU_DB)
+  const [saved] = await sebDb(env.UNICOU_DB)
     .update(sebSettings)
     .set({ templateXml: null, updatedBy: actorId, updatedAt: stampAfter(s.updatedAt) })
-    .where(eq(sebSettings.activityId, activityId));
+    .where(eq(sebSettings.activityId, activityId))
+    .returning();
   await audit(env, {
     actorId,
     courseId,
@@ -409,15 +415,22 @@ export async function deleteTemplate(
     details: { removed: true },
     ...meta,
   });
-  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+  if (saved === undefined) throw new AppError('common.errInternal');
+  return render(env, settingsOf(saved), origin, courseId);
 }
 
 /** The `.seb` for an activity, ready to serve. */
-export async function configFile(env: Env, activityId: string, origin: string): Promise<Uint8Array> {
-  const courseId = await courseOf(env, activityId);
+export async function configFile(env: Env, activityId: string, courseId: string, origin: string): Promise<Uint8Array> {
   const s = await loadSettings(env, activityId);
   if (s === null || s.mode === 'off') throw conflict('seb.off');
   return writeSebFile(generatedConfig(s, origin, courseId), await proctorKeys(env, s, origin, courseId));
+}
+
+/** The exam's settings and whether this student is exempt from them. */
+async function settingsFor(env: Env, activityId: string, userId: string): Promise<{ s: SebSettings | null; exempt: boolean }> {
+  const db = sebDb(env.UNICOU_DB);
+  const [[row], exempt] = await runBatch(db, [settingsStmt(db, activityId), exemptStmt(db, activityId, userId)]);
+  return { s: row === undefined ? null : settingsOf(row), exempt: exempt.length > 0 };
 }
 
 /** A student asks for the link that opens SEB with this exam's settings, signed in as them when the file allows it. */
@@ -427,9 +440,9 @@ export async function startLaunch(
   userId: string,
   url: URL,
 ): Promise<{ launch_url: string; download_url: string; expires_in: number }> {
-  const s = await loadSettings(env, activityId);
+  const { s, exempt } = await settingsFor(env, activityId, userId);
   if (s === null || s.mode === 'off') throw conflict('seb.off');
-  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  if (exempt) throw conflict('seb.exempt');
   const loginId = embedsLogin(s) ? await createLogin(env, s, userId) : null;
   const token = await issueToken(env, activityId, userId, loginId, now());
   const path = `${url.host}/api/v1/seb/config/${token}`;
@@ -444,7 +457,7 @@ export async function startLaunch(
 export async function configFileByToken(env: Env, token: string, origin: string): Promise<Uint8Array> {
   const t = await readToken(env, token, now());
   if (t === null) throw new AppError('common.errUnauthorized', { extra: { reason: 'seb.token' } });
-  if (t.loginId === null) return configFile(env, t.activityId, origin);
+  if (t.loginId === null) return configFile(env, t.activityId, await courseOf(env, t.activityId), origin);
   const row = await loginRow(env, t.loginId);
   if (row === null || row.activityId !== t.activityId || row.userId !== t.userId)
     throw new AppError('common.errUnauthorized', { extra: { reason: 'seb.token' } });
@@ -462,9 +475,9 @@ export async function configFileByToken(env: Env, token: string, origin: string)
  * carries no code, or one whose code ran out. Shown by the app on the student's own signed-in device.
  */
 export async function startShortLogin(env: Env, activityId: string, userId: string): Promise<{ code: string; expires_in: number }> {
-  const s = await loadSettings(env, activityId);
+  const { s, exempt } = await settingsFor(env, activityId, userId);
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off')) throw conflict('seb.off');
-  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  if (exempt) throw conflict('seb.exempt');
   return { code: await createShortLogin(env, s, userId), expires_in: POLICY.SEB_LOGIN_TTL / 1000 };
 }
 
@@ -532,11 +545,16 @@ export async function status(
 }
 
 /** The link that opens this exam in Windows Take a Test, signed in as the student (it starts with no cookies either). */
-export async function startTatLaunch(env: Env, activityId: string, userId: string, origin: string): Promise<{ launch_url: string }> {
-  const courseId = await courseOf(env, activityId);
-  const s = await loadSettings(env, activityId);
+export async function startTatLaunch(
+  env: Env,
+  activityId: string,
+  courseId: string,
+  userId: string,
+  origin: string,
+): Promise<{ launch_url: string }> {
+  const { s, exempt } = await settingsFor(env, activityId, userId);
   if (s === null || s.tat.mode === 'off') throw conflict('tat.off');
-  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  if (exempt) throw conflict('seb.exempt');
   const code = await loginCode(env, await createLogin(env, s, userId));
   return { launch_url: tatLaunchUrl(withLogin(startUrlOf(origin, courseId, activityId), code), s.tat) };
 }
@@ -544,12 +562,13 @@ export async function startTatLaunch(env: Env, activityId: string, userId: strin
 export async function setExempt(
   env: Env,
   activityId: string,
+  /** The activity's course, which the role check resolved. */
+  courseId: string,
   userId: string,
   exempt: boolean,
   actorId: string,
   meta: RequestMeta,
 ): Promise<{ exempt: boolean }> {
-  const courseId = await courseOf(env, activityId);
   const db = sebDb(env.UNICOU_DB);
   if (exempt) {
     await db.insert(sebExemptions).values({ activityId, userId, setBy: actorId, setAt: now() }).onConflictDoNothing();
@@ -584,11 +603,11 @@ export async function listEvents(
   activityId: string,
   opts: { userId?: string | undefined; cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<EventJson>> {
-  await courseOf(env, activityId);
   const c = opts.cursor;
   const rows = await sebDb(env.UNICOU_DB)
-    .select()
+    .select({ event: sebEvents, name: users.displayName })
     .from(sebEvents)
+    .leftJoin(users, eq(users.id, sebEvents.userId))
     .where(
       and(
         eq(sebEvents.activityId, activityId),
@@ -601,13 +620,12 @@ export async function listEvents(
     .orderBy(desc(sebEvents.createdAt), desc(sebEvents.id))
     .limit(opts.limit + 1);
   const page = rows.slice(0, opts.limit);
-  const last = page.at(-1);
-  const names = await namesOf(env, [...new Set(page.map((r) => r.userId))]);
+  const last = page.at(-1)?.event;
   return {
-    results: page.map((r) => ({
+    results: page.map(({ event: r, name }) => ({
       id: r.id,
       user_id: r.userId,
-      display_name: names.get(r.userId) ?? '',
+      display_name: name ?? '',
       reason: r.reason,
       enforced: r.enforced,
       user_agent: r.userAgent,

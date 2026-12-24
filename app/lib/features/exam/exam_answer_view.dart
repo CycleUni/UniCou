@@ -9,8 +9,10 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/fold_split.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/network/providers.dart' show appUpdateRequiredProvider, AppUpdateSignal;
+import '../../core/platform/desktop_shell.dart';
 import '../../core/platform/device_id.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -133,9 +135,13 @@ String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
 /// time is up), revising when allowed, and — once settled and revealed — the score, the key and each
 /// item's explanation.
 class ExamAnswerView extends ConsumerStatefulWidget {
-  const ExamAnswerView({super.key, required this.courseId, required this.activityId});
+  const ExamAnswerView({super.key, required this.courseId, required this.activityId, this.paper, this.mine});
   final String courseId;
   final String activityId;
+
+  /// The paper and my answers as the page around this one just read them (null: this view reads them itself).
+  final Activity? paper;
+  final Future<MyResponse>? mine;
 
   @override
   ConsumerState<ExamAnswerView> createState() => _ExamAnswerViewState();
@@ -145,12 +151,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   final Map<String, _Input> _inputs = {};
   Activity? _exam;
   Object? _loadError;
+  bool _handedOver = false;
   MySubmission? _submission;
   final Map<String, MyAnswer> _mine = {};
 
   /// Local changes not handed in yet (kept over a refresh, saved as the draft).
   bool _dirty = false;
   bool _restored = false;
+
+  /// Something was written on this page itself (not only restored from the draft) since it opened or was handed in.
+  bool _written = false;
   bool _editing = false;
   bool _busy = false;
   bool _autoTried = false;
@@ -201,6 +211,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     super.initState();
     // `ref` is gone by dispose(), where the pending change is still written: everything it needs is held here.
     _draftUser = _userId;
+    _desktop = ref.read(desktopShellProvider);
     final repo = ref.read(examRepositoryProvider);
     _drafts = DraftController(
       store: _store,
@@ -228,11 +239,15 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _drafts.dispose();
     _makeupTimer?.cancel();
     _monitor?.dispose();
+    _desktop?.answering(this, false);
     for (final i in _inputs.values) {
       i.dispose();
     }
     super.dispose();
   }
+
+  /// macOS and Windows: no writing help and no menu commands while the paper can be answered.
+  DesktopShell? _desktop;
 
   /// Proctoring runs exactly while the paper can be answered ([want]); a new run gets a new reporter.
   void _syncMonitor(bool want, int runNo) {
@@ -261,10 +276,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   Future<void> _load({bool initial = false}) async {
     try {
-      final a = await _repo.get(_aid);
+      // What the page read to learn that this is an exam serves the first load.
+      final paper = _handedOver ? null : widget.paper;
+      final myRead = _handedOver ? null : widget.mine;
+      _handedOver = true;
+      final a = paper ?? await _repo.get(_aid);
       MyResponse? mine;
       try {
-        mine = await _repo.myResponse(_aid);
+        mine = await (myRead ?? _repo.myResponse(_aid));
       } on Object {
         // The paper itself still shows; answers come with the next refresh.
       }
@@ -288,6 +307,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ..clear()
             ..addEntries([for (final r in mine.results) MapEntry(r.itemId, r)]);
         }
+        // Over, with a paper of mine at the server: that one is shown, not changes on this device it never got.
+        if (a.status == 'closed' && mine != null && (_submission?.handedIn ?? false) && !owed) _dirty = _restored = _editing = false;
         if (!_dirty) {
           for (final i in _inputs.values) {
             i.clear();
@@ -369,7 +390,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   void _changed(VoidCallback f) {
     setState(() {
       f();
-      _dirty = true;
+      _dirty = _written = true;
       _key = null; // a different paper is a different request (body hash)
       _error = null;
     });
@@ -394,7 +415,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         }
         _mine.clear();
         _submission = null;
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _autoTried = false;
@@ -402,9 +423,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       _load();
       return;
     }
-    // T-EXAM-14: my time ran out while others still write (the server flips my copy to closed / time up), maybe before
-    // my own countdown fired: hand in what is on the paper now, inside the grace period.
-    if (prev?.phase == 'open' && next.phase != 'open' && next.endedReason == 'time_up') _timeUp();
+    // My time ran out while others still write (T-EXAM-14), or the teacher ended the exam, maybe before my own countdown
+    // fired: hand in what is on the paper now, inside the grace period. The server's draft can be 24 s old.
+    // Ended by the teacher, a page nothing was written on sends nothing: the paper may be open on another device or tab,
+    // and the server's draft counts.
+    if (prev?.phase == 'open' && next.phase != 'open' && (next.endedReason == 'time_up' || _written)) _timeUp();
     if (next.revealed != (prev?.revealed ?? next.revealed)) spreadFetch(_loadIfMounted);
     // Handed in on another device.
     if (!_busy && next.submissionRev > (prev?.submissionRev ?? 0) && !(_submission?.handedIn ?? false)) _load();
@@ -498,7 +521,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         for (final e in answers.entries) {
           _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
         }
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _key = null;
@@ -554,7 +577,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (mounted && (next == SendState.delivered || next == SendState.refused || next == SendState.reopened)) _scrollToReceipt();
     if (next == SendState.delivered) {
       setState(() {
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _key = null;
@@ -855,6 +878,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final monitorOn = a.exam?.monitor == true;
     final gate = monitorOn && canEdit && _acked != '$_userId:$runNo';
     final monitoring = monitorOn && canEdit && !gate;
+    _desktop?.answering(this, canEdit);
     // SDD §22.28: the Web asks for full screen on starting to answer and offers it again while it is left.
     final fullscreen = monitorOn && a.exam?.monitorFullscreen == true;
     if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {
@@ -869,182 +893,185 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final answering = open && (!handedIn || _editing);
 
     // The paper scrolls under a pinned strip: time left and how many items have an answer stay in view.
-    return _PaperFrame(
-      bar: answering
-          ? _AnswerBar(
-              countdown: endsAt == null
-                  ? null
-                  : Countdown(
-                      key: ValueKey('exam-cd-$endsAt'),
-                      endsAt: endsAt,
-                      offsetMs: liveState.offsetMs,
-                      style: theme.textTheme.titleLarge,
-                      urgentWithin: const Duration(minutes: 5),
-                      urgentColor: context.appColors.brick,
-                      urgentLabel: l10n.examTimeLow,
-                      semanticsLabel: l10n.examTimeLeftSemantics,
-                      announcements: [
-                        CountdownAnnouncement(const Duration(minutes: 5), l10n.examTimeLeftFiveMin),
-                        CountdownAnnouncement(const Duration(minutes: 1), l10n.examTimeLeftOneMin),
+    return ExamTextInput(
+      child: _PaperFrame(
+        bar: answering
+            ? _AnswerBar(
+                countdown: endsAt == null
+                    ? null
+                    : Countdown(
+                        key: ValueKey('exam-cd-$endsAt'),
+                        endsAt: endsAt,
+                        offsetMs: liveState.offsetMs,
+                        style: theme.textTheme.titleLarge,
+                        urgentWithin: const Duration(minutes: 5),
+                        urgentColor: context.appColors.brick,
+                        urgentLabel: l10n.examTimeLow,
+                        semanticsLabel: l10n.examTimeLeftSemantics,
+                        announcements: [
+                          CountdownAnnouncement(const Duration(minutes: 5), l10n.examTimeLeftFiveMin),
+                          CountdownAnnouncement(const Duration(minutes: 1), l10n.examTimeLeftOneMin),
+                        ],
+                        onDone: _timeUp,
+                      ),
+                progress: gate ? null : l10n.examAnswerProgress(items.where((i) => _input(i.id!).touched(i)).length, items.length),
+                draft: gate ? null : _drafts.status,
+              )
+            : null,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // SDD §22.68: FLAG_SECURE, the app-switcher cover and the native reports, only on a monitored paper
+                // while it can be answered (after the notice).
+                NativeExamGuard(active: monitoring),
+                Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PaperTag(
+                      [l10n.examKindCount(a.itemsPerStudent ?? items.length), l10n.examTotalPoints(formatScore(a.totalPoints))].join(' · '),
+                      key: const ValueKey('exam-chip'),
+                    ),
+                    if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
+                  ],
+                ),
+                // T-EXAM-14: the extension-included note, or on an untimed exam how long I may go on after the teacher ends it.
+                if (open && (!handedIn || _editing) && extraSec != null && extraSec > 0 && (myState == 'class' || myState == 'extended'))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      endsAt == null ? l10n.examExtraAfterEnd(_minutes(extraSec)) : l10n.examExtraIncluded(_minutes(extraSec)),
+                      key: const ValueKey('exam-extra-note'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                if (handedIn && !_editing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SubmittedReceipt(
+                      title: sub?.submittedAt != null ? l10n.examSubmittedAt(clockTime(sub!.submittedAt!)) : l10n.examStatusSubmitted,
+                      titleKey: const ValueKey('exam-submitted'),
+                      note: l10n.examHandedInNote,
+                    ),
+                  ),
+                OutboxNotices(targetId: _aid, padding: const EdgeInsets.only(top: 8)),
+                if (pendingMakeup) _makeupCard(context, makeupStartsAt),
+                if (endedForMe) _timeUpCard(context, handedIn: handedIn),
+                if (open && (!handedIn || _editing) && !gate)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: ExamProtectionRow(monitorOn: monitorOn, fullscreen: fullscreen),
+                  ),
+                if (monitoring && fullscreen && kIsWeb && browserFullscreenSupported) _fullscreenPrompt(context),
+                if (_restored && canEdit)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      l10n.examDraftRestored,
+                      key: const ValueKey('exam-draft-restored'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                if (showResult && sub?.totalScore != null)
+                  UCard(
+                    key: const ValueKey('exam-result'),
+                    color: context.appColors.accentSoft,
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(l10n.examMyScore, textAlign: TextAlign.center, style: theme.textTheme.labelLarge),
+                        Text(
+                          examScoreOf(l10n, sub!.totalScore, a.totalPoints),
+                          key: const ValueKey('exam-total-score'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        Text(
+                          l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       ],
-                      onDone: _timeUp,
                     ),
-              progress: gate ? null : l10n.examAnswerProgress(items.where((i) => _input(i.id!).touched(i)).length, items.length),
-              draft: gate ? null : _drafts.status,
-            )
-          : null,
-      child: SingleChildScrollView(
-        controller: _scroll,
-        padding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // SDD §22.68: FLAG_SECURE, the app-switcher cover and the native reports, only on a monitored paper
-              // while it can be answered (after the notice).
-              NativeExamGuard(active: monitoring),
-              Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  PaperTag(
-                    [l10n.examKindCount(a.itemsPerStudent ?? items.length), l10n.examTotalPoints(formatScore(a.totalPoints))].join(' · '),
-                    key: const ValueKey('exam-chip'),
                   ),
-                  if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
+                // SDD §22.58: what a correction did to my score.
+                if (showResult)
+                  MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
+                if (gate)
+                  _monitorGate(context, runNo, fullscreen: fullscreen)
+                else ...[
+                  const SizedBox(height: 16),
+                  for (var i = 0; i < items.length; i++) _item(context, i, items[i], canEdit: canEdit, showResult: showResult),
+                  if (!open && !showResult && !endedForMe && !pendingMakeup)
+                    Text(
+                      handedIn
+                          ? l10n.examAwaitReveal
+                          : (phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase)),
+                      key: const ValueKey('exam-closed'),
+                      textAlign: TextAlign.center,
+                    )
+                  else if (open && timeUp && !handedIn && !_busy)
+                    Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
+                  ErrorBanner(error: _error),
+                  if (canEdit) ...[
+                    if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                    const SizedBox(height: 8),
+                    SubmitButton(
+                      key: const ValueKey('exam-submit'),
+                      // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                      label: pending ? l10n.outboxRetryNow : (_editing ? l10n.liveSubmitRevision : l10n.examSubmit),
+                      busy: _busy,
+                      // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
+                      onPressed: pending ? () => unawaited(_outbox.flush()) : () => _submit(),
+                    ),
+                    if (_editing)
+                      UButton.quiet(
+                        key: const ValueKey('exam-cancel-revise'),
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                unawaited(_drafts.clear());
+                                unawaited(_outbox.discard(_aid));
+                                setState(() {
+                                  _editing = false;
+                                  _dirty = false;
+                                  _restored = false;
+                                  for (final i in _inputs.values) {
+                                    i.clear();
+                                  }
+                                  for (final m in _mine.values) {
+                                    _input(m.itemId).fill(m.answer);
+                                  }
+                                });
+                              },
+                        label: Text(l10n.cancel),
+                      ),
+                  ] else if (handedIn && open && !timeUp && allowRevise)
+                    UButton.secondary(
+                      key: const ValueKey('exam-revise'),
+                      onPressed: () => setState(() {
+                        _editing = true;
+                        _autoTried = false;
+                      }),
+                      icon: AppIcons.pencil,
+                      label: Text(l10n.liveRevise),
+                    ),
                 ],
-              ),
-              // T-EXAM-14: the extension-included note, or on an untimed exam how long I may go on after the teacher ends it.
-              if (open && (!handedIn || _editing) && extraSec != null && extraSec > 0 && (myState == 'class' || myState == 'extended'))
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    endsAt == null ? l10n.examExtraAfterEnd(_minutes(extraSec)) : l10n.examExtraIncluded(_minutes(extraSec)),
-                    key: const ValueKey('exam-extra-note'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              if (handedIn && !_editing)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SubmittedReceipt(
-                    title: sub?.submittedAt != null ? l10n.examSubmittedAt(clockTime(sub!.submittedAt!)) : l10n.examStatusSubmitted,
-                    titleKey: const ValueKey('exam-submitted'),
-                    note: l10n.examHandedInNote,
-                  ),
-                ),
-              OutboxNotices(targetId: _aid, padding: const EdgeInsets.only(top: 8)),
-              if (pendingMakeup) _makeupCard(context, makeupStartsAt),
-              if (endedForMe) _timeUpCard(context, handedIn: handedIn),
-              if (open && (!handedIn || _editing) && !gate)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: ExamProtectionRow(monitorOn: monitorOn, fullscreen: fullscreen),
-                ),
-              if (monitoring && fullscreen && kIsWeb && browserFullscreenSupported) _fullscreenPrompt(context),
-              if (_restored && canEdit)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    l10n.examDraftRestored,
-                    key: const ValueKey('exam-draft-restored'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              if (showResult && sub?.totalScore != null)
-                UCard(
-                  key: const ValueKey('exam-result'),
-                  color: context.appColors.accentSoft,
-                  margin: const EdgeInsets.only(top: 12),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(l10n.examMyScore, textAlign: TextAlign.center, style: theme.textTheme.labelLarge),
-                      Text(
-                        examScoreOf(l10n, sub!.totalScore, a.totalPoints),
-                        key: const ValueKey('exam-total-score'),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                      Text(
-                        l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ],
-                  ),
-                ),
-              // SDD §22.58: what a correction did to my score.
-              if (showResult) MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
-              if (gate)
-                _monitorGate(context, runNo, fullscreen: fullscreen)
-              else ...[
-                const SizedBox(height: 16),
-                for (var i = 0; i < items.length; i++) _item(context, i, items[i], canEdit: canEdit, showResult: showResult),
-                if (!open && !showResult && !endedForMe && !pendingMakeup)
-                  Text(
-                    handedIn
-                        ? l10n.examAwaitReveal
-                        : (phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase)),
-                    key: const ValueKey('exam-closed'),
-                    textAlign: TextAlign.center,
-                  )
-                else if (open && timeUp && !handedIn && !_busy)
-                  Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
-                ErrorBanner(error: _error),
-                if (canEdit) ...[
-                  if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  SubmitButton(
-                    key: const ValueKey('exam-submit'),
-                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
-                    label: pending ? l10n.outboxRetryNow : (_editing ? l10n.liveSubmitRevision : l10n.examSubmit),
-                    busy: _busy,
-                    // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
-                    onPressed: pending ? () => unawaited(_outbox.flush()) : () => _submit(),
-                  ),
-                  if (_editing)
-                    UButton.quiet(
-                      key: const ValueKey('exam-cancel-revise'),
-                      onPressed: _busy
-                          ? null
-                          : () {
-                              unawaited(_drafts.clear());
-                              unawaited(_outbox.discard(_aid));
-                              setState(() {
-                                _editing = false;
-                                _dirty = false;
-                                _restored = false;
-                                for (final i in _inputs.values) {
-                                  i.clear();
-                                }
-                                for (final m in _mine.values) {
-                                  _input(m.itemId).fill(m.answer);
-                                }
-                              });
-                            },
-                      label: Text(l10n.cancel),
-                    ),
-                ] else if (handedIn && open && !timeUp && allowRevise)
-                  UButton.secondary(
-                    key: const ValueKey('exam-revise'),
-                    onPressed: () => setState(() {
-                      _editing = true;
-                      _autoTried = false;
-                    }),
-                    icon: AppIcons.pencil,
-                    label: Text(l10n.liveRevise),
-                  ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1220,14 +1247,16 @@ class _PaperFrame extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ?bar,
-      Expanded(
-        child: Align(alignment: Alignment.topCenter, child: child),
-      ),
-    ],
+  Widget build(BuildContext context) => OneSideOfFold(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?bar,
+        Expanded(
+          child: Align(alignment: Alignment.topCenter, child: child),
+        ),
+      ],
+    ),
   );
 }
 
@@ -1304,7 +1333,15 @@ class _AnswerBar extends StatelessWidget {
                     );
                   }
                   final at = st.savedAt;
-                  if (at == null) return const SizedBox.shrink();
+                  // Its line is kept from the start: appearing on the first answer, it moved the options under the finger.
+                  if (at == null) {
+                    return ExcludeSemantics(
+                      child: Visibility.maintain(
+                        visible: false,
+                        child: Text(l10n.examDraftSavedAt('00:00'), style: theme.textTheme.labelMedium),
+                      ),
+                    );
+                  }
                   return Semantics(
                     liveRegion: true,
                     child: Text(

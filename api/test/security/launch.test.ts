@@ -95,7 +95,15 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.vars.APP_ORIGINS).toBe('');
     expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
     for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);
-    expect(cfg.assets.run_worker_first).toEqual(['/api/*']);
+    // The API, the way back from CycleUni (test/lib/signInCallback.test.ts), and the MCP server's paths (test/mcp/site.test.ts). Never '/' or a page of the App: each load would count as a request.
+    expect(cfg.assets.run_worker_first).toEqual([
+      '/api/*',
+      '/auth/callback',
+      '/mcp',
+      '/mcp/*',
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-authorization-server',
+    ]);
   });
 
   it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), (KV and Hyperdrive are pinned by id: auto-provisioning would name the KV unicou-unicou-kv)', () => {
@@ -130,7 +138,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
   });
 
   it('no secret is configured as a plain var', () => {
-    const secrets = ['SECRET_KEY', 'TURNSTILE_SECRET', 'FCM_SERVICE_ACCOUNT', 'SENTRY_DSN', 'CF_ANALYTICS_TOKEN'];
+    const secrets = ['SECRET_KEY', 'FCM_SERVICE_ACCOUNT', 'SENTRY_DSN', 'CF_ANALYTICS_TOKEN'];
     for (const s of secrets) expect(cfg.vars).not.toHaveProperty(s);
   });
 

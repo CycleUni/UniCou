@@ -46,7 +46,7 @@ const fileRow = z.strictObject({
 });
 
 /**
- * Exactly one of `rows` (a file the web App converted, SDD §22.82), `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
+ * Exactly one of `rows` (a file the web App converted, SDD §22.87), `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
  * (T-ROS-05: lines of "<student_no or email>\t<name>[\t<group>]" (Chinese header aliases work too)). Raw text/csv bodies are accepted too
  * (`?email_domain=` in the query string).
  */
@@ -57,7 +57,7 @@ export const rosterImportBody = z
     rows: z.array(fileRow).min(1, 'roster.validation.csvEmpty').max(POLICY.ROSTER_MAX, 'roster.validation.csvTooManyRows').optional(),
     /** What the converted file was. */
     source: z.enum(['table', 'chihlee', 'zuvio_attendance']).optional(),
-    /** The App shows a comparison by student number when no row has an e-mail (SDD §22.83). */
+    /** The App shows a comparison by student number when no row has an e-mail (SDD §22.88). */
     match: z.boolean().optional(),
     email_domain: emailDomain.optional(),
   })

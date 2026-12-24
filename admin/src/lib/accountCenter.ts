@@ -1,7 +1,8 @@
 /**
  * Shared CycleUni accounts (API with AUTH_BACKEND=uniauth, SDD §22.39): signing in on CycleUni's own page, which is
- * where a passkey, Google, Apple or a school signs in. Authorization code + PKCE; the account centre sends the browser back to /admin/login/ and
- * the code is exchanged at POST /auth/uniauth/exchange. `/admin/login/` must be a registered redirect URI there.
+ * where a passkey, Google, Apple or a school signs in. Authorization code + PKCE; the account centre sends the browser back to
+ * /auth/callback, the one address of UniCou registered there. The Worker passes the answer on to the part whose name is in front of the
+ * `state` (api/src/lib/signInCallback.ts), here /admin/login/, and the code is exchanged at POST /auth/uniauth/exchange.
  */
 import { api, API_BASE, loginUrl, type Me } from './api';
 
@@ -20,12 +21,13 @@ const base64url = (bytes: Uint8Array): string =>
     .replaceAll('/', '_')
     .replace(/=+$/, '');
 const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)));
-const redirectUri = (): string => new URL(loginUrl(), location.origin).href;
+const STATE_PREFIX = 'admin.';
+const redirectUri = (): string => `${location.origin}/auth/callback`;
 
 /** Leave for CycleUni; [next] is the console page to open afterwards. */
 export async function goToAccountCenter(center: string, next: string | null): Promise<void> {
   const verifier = random();
-  const state = random();
+  const state = STATE_PREFIX + random();
   sessionStorage.setItem(KEY, JSON.stringify({ verifier, state, next }));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   const query = new URLSearchParams({
@@ -52,10 +54,12 @@ export async function finishAccountCenterSignIn(params: URLSearchParams): Promis
   history.replaceState(null, '', location.pathname);
   const { verifier, state, next } = JSON.parse(saved) as { verifier: string; state: string; next: string | null };
   if (params.get('state') !== state) return null;
+  // A login page loaded before /auth/callback existed left with its own address. Can go when UniAuth drops that one (docs/backlog.md).
+  const redirect = state.startsWith(STATE_PREFIX) ? redirectUri() : new URL(loginUrl(), location.origin).href;
   const { user } = await api<{ user: Me }>('POST', '/auth/uniauth/exchange', {
     code,
     code_verifier: verifier,
-    redirect_uri: redirectUri(),
+    redirect_uri: redirect,
     client: 'web',
     device_label: 'admin-console',
   });

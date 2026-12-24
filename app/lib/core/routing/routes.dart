@@ -64,6 +64,11 @@ class Routes {
   /// Editing one question of a set; without [itemId], a new one.
   static String questionEdit(String id, [String? itemId]) => '/questions/$id/edit${itemId == null ? '' : '?item=$itemId'}';
 
+  /// Somebody's question set behind its share link, `<site>/shared-questions?key=<token>` (SDD §22.82). Outside [questions],
+  /// where any name would be a set's id; the token is in the query, which analytics and the remembered page leave out.
+  static const sharedQuestions = '/shared-questions';
+  static String sharedQuestionSet(String token) => Uri(path: sharedQuestions, queryParameters: {'key': token}).toString();
+
   /// Address of the review page in notifications (SDD §22.52); shows [questionsReview].
   static const study = '/study';
 

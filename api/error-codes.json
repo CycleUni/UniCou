@@ -274,10 +274,6 @@
       "status": 401
     },
     {
-      "code": "auth.errTurnstileFailed",
-      "status": 400
-    },
-    {
       "code": "calendar.errFeedNotFound",
       "status": 404
     },
@@ -824,6 +820,10 @@
     {
       "code": "qimport.errUnreadable",
       "status": 400
+    },
+    {
+      "code": "qset.errShareNotFound",
+      "status": 404
     },
     {
       "code": "qset.errStorageFull",

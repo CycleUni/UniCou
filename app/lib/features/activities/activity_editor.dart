@@ -423,14 +423,22 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _exam = _exam.copyWith(drawGroups: groups);
   });
 
+  /// The field at fault can be far from the save button: say so here and bring it into view.
+  void _pointToError() {
+    UToaster.of(context).show(AppLocalizations.of(context).formCheckFields);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showFirstFieldError(context);
+    });
+  }
+
   Future<void> _save(String status) async {
     // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
-    if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return;
-    if (_contentEditable && !_drawGroupsOk) return;
+    if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return _pointToError();
+    if (_contentEditable && !_drawGroupsOk) return _pointToError();
     // An exam is not named after its first question: students would read it in lists.
     if (_isExam && _title.text.trim().isEmpty) {
       setState(() => _titleMissing = true);
-      return;
+      return _pointToError();
     }
     // Five minutes or less collects the whole class almost at once: confirm it is meant (D6).
     if (_isExam && _durationSec != null && _durationSec! <= 5 * 60) {
@@ -475,6 +483,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         await _resolveConflict(draft);
       } else {
         setState(() => _error = e);
+        if (e.fields.isNotEmpty) _pointToError();
       }
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -1155,7 +1164,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               });
             }
           },
-          child: child!,
+          child: BrowserLeaveGuard(isDirty: () => _dirty, confirm: _confirmDiscard, child: child!),
         );
       },
     );

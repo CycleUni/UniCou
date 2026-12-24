@@ -1,4 +1,4 @@
-/** Roster import by student number, for students who use accounts of their own (SDD §22.83). */
+/** Roster import by student number, for students who use accounts of their own (SDD §22.88). */
 import { describe, expect, it } from 'vitest';
 import { API, APP_ORIGIN, call, errCode, testEnv } from '../helpers/app';
 import { app } from '../../src/app';

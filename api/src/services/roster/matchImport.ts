@@ -1,5 +1,5 @@
 /**
- * Roster import by student number (SDD §22.83): the file has no e-mail, so nobody is invited and no account is made.
+ * Roster import by student number (SDD §22.88): the file has no e-mail, so nobody is invited and no account is made.
  * Students join by code with an account of their own and type their number in; the file tells staff which of those
  * claims the school's list backs up. Who has not joined yet is shown from the preview and not kept beyond it.
  *
@@ -7,8 +7,9 @@
  * commit names the members to confirm, and each must still be exactly what the preview showed.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { courseMembers, createDb, rosterImports, runBatch, type Statement, users, writtenRows } from '../../db';
+import { courseMembers, createDb, type Database, rosterImports, runBatch, type Statement, users, writtenRows } from '../../db';
 import type { Env } from '../../env';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
@@ -17,9 +18,10 @@ import { jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
-import { activeGroupCount, importGroupQueries, importGroups } from './groups';
+import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import type { ParsedImport, RawRow } from './importParse';
 import { bumpStatsRev } from './members';
+import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
 
 export type MatchStatus =
@@ -59,8 +61,8 @@ const nameKey = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCa
 const numberKey = (s: string) => s.trim().toUpperCase();
 const joined = (r: MatchRow) => r.user_id !== undefined;
 
-const activeStudents = (env: Env, cid: string) =>
-  createDb(env.UNICOU_DB)
+const activeStudentsStmt = (db: Database, cid: string) =>
+  db
     .select({
       user_id: courseMembers.userId,
       email: users.email,
@@ -75,7 +77,7 @@ const activeStudents = (env: Env, cid: string) =>
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.courseRole, 'student')));
 
-type Student = Awaited<ReturnType<typeof activeStudents>>[number];
+type Student = Awaited<ReturnType<typeof activeStudentsStmt>>[number];
 
 function matchRow(p: RawRow, holders: ReadonlyMap<string, Student[]>, unnumbered: readonly Student[], seen: Set<string>): MatchRow {
   const row = {
@@ -105,7 +107,8 @@ function matchRow(p: RawRow, holders: ReadonlyMap<string, Student[]>, unnumbered
 }
 
 export async function previewMatch(env: Env, cid: string, actorId: string, parsed: ParsedImport, field: string) {
-  const students = await activeStudents(env, cid);
+  const db = createDb(env.UNICOU_DB);
+  const [students, groupNames] = await runBatch(db, [activeStudentsStmt(db, cid), groupNamesStmt(db, cid)]);
   const holders = new Map<string, Student[]>();
   for (const s of students)
     if (s.student_no !== null) holders.set(numberKey(s.student_no), [...(holders.get(numberKey(s.student_no)) ?? []), s]);
@@ -124,26 +127,24 @@ export async function previewMatch(env: Env, cid: string, actorId: string, parse
     errors: count('error'),
   };
   // Only members can be put in a group; the rest of the class gets theirs when the file is imported again.
-  const groups = await importGroups(env, cid, rows.filter(joined));
-  if (groups.filter((g) => !g.exists).length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX)
+  const groups = importGroups(groupNames, rows.filter(joined));
+  if (groups.filter((g) => !g.exists).length + groupNames.length > POLICY.GROUPS_MAX)
     throw new AppError('common.errValidation', {
       extra: { fields: { [field]: 'group.validation.tooMany' }, max_groups: POLICY.GROUPS_MAX },
     });
   const id = uuidv7();
   const t = now();
-  await createDb(env.UNICOU_DB)
-    .insert(rosterImports)
-    .values({
-      id,
-      courseId: cid,
-      createdBy: actorId,
-      // Members only: people who have not joined are shown to staff now and stored nowhere.
-      rowsJson: JSON.stringify(rows.filter(joined)),
-      summaryJson: JSON.stringify(summary),
-      status: 'preview',
-      expiresAt: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
-      createdAt: t,
-    });
+  await db.insert(rosterImports).values({
+    id,
+    courseId: cid,
+    createdBy: actorId,
+    // Members only: people who have not joined are shown to staff now and stored nowhere.
+    rowsJson: JSON.stringify(rows.filter(joined)),
+    summaryJson: JSON.stringify(summary),
+    status: 'preview',
+    expiresAt: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
+    createdAt: t,
+  });
   return {
     import_id: id,
     expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
@@ -186,7 +187,8 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
     const t = now();
     if (imp.status !== 'preview' || imp.expires_at <= t) throw new AppError('roster.errImportNotPending');
     // The commit writes only where the member is still who the preview showed; the addresses are for the group queries.
-    const students = new Map((await activeStudents(env, cid)).map((s) => [s.user_id, s]));
+    const [active, groupNames] = await runBatch(db, [activeStudentsStmt(db, cid), groupNamesStmt(db, cid)]);
+    const students = new Map(active.map((s) => [s.user_id, s]));
     const still = (r: MatchRow, state: string) => {
       const s = students.get(r.user_id ?? '');
       return (
@@ -202,8 +204,8 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
     );
     const placed = [...confirming, ...rows.filter((r) => r.status === 'matched' && still(r, 'confirmed'))].filter((r) => r.group !== null);
     const assign = placed.map((r) => ({ email: students.get(r.user_id ?? '')?.email, group: r.group }));
-    const newGroups = (await importGroups(env, cid, placed)).filter((g) => !g.exists);
-    if (newGroups.length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
+    const newGroups = importGroups(groupNames, placed).filter((g) => !g.exists);
+    if (newGroups.length + groupNames.length > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
     const committed = sql`(SELECT ${rosterImports.status} FROM ${rosterImports} WHERE ${rosterImports.id} = ${importId}) = 'committed'`;
     const queries: [Statement, ...Statement[]] = [
       lockCourse(cid),
@@ -263,6 +265,9 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
   });
   if (!res.ran) throw new AppError('roster.errImportInProgress');
   // The members hear it too: their own page says whether the number is confirmed.
-  await notifyRosterChanged(env, cid, { groups: true, users: res.result.users });
+  await Promise.all([
+    bumpVersions(env, [courseNs(cid), ...res.result.users.map(userCoursesNs)]),
+    notifyRosterChanged(env, cid, { groups: true, users: res.result.users }),
+  ]);
   return { confirmed: res.result.confirmed, grouped: res.result.grouped, changed: chosen.length - res.result.confirmed };
 }

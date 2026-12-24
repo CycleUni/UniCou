@@ -1,5 +1,5 @@
 /**
- * The first sheet of an Excel 97-2003 workbook (BIFF8 inside an OLE compound file) as rows of cell text (SDD §22.82).
+ * The first sheet of an Excel 97-2003 workbook (BIFF8 inside an OLE compound file) as rows of cell text (SDD §22.87).
  * Text and number cells only: formulas and formatting are not read. Every offset comes from the file, so every read is
  * bounds-checked (DataView throws) and every chain of sectors is limited.
  */

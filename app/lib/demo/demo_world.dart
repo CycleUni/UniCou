@@ -39,6 +39,9 @@ class DemoWorld {
   static const setId = 'demo-set-midterm';
   static const friendId = 'demo-friend-1';
 
+  /// The share link of a set of the demo friend's.
+  static const sharedToken = 'demo-share-000000000000000000000000000000-0';
+
   static const _min = 60000;
   static const _hour = 60 * _min;
   static const _day = 24 * _hour;
@@ -1027,6 +1030,20 @@ class DemoWorld {
     'updated_at': s['updated_at'],
   };
 
+  /// The questions behind [sharedToken].
+  List<DemoJson> _friendsQuestions() => [
+    for (final (i, r) in _importRows().indexed)
+      {
+        ...r,
+        'id': 'demo-f${i + 1}',
+        'correct_text': null,
+        'chapter': null,
+        'options': [
+          for (final (j, o) in _rows(r, 'options').indexed) {...o, 'id': 'demo-f${i + 1}-${j + 1}'},
+        ],
+      },
+  ];
+
   /// What a chosen import file reads as: always the same three rows, whatever the file (nothing is uploaded or parsed).
   List<DemoJson> _importRows() => [
     for (final (i, r) in [
@@ -1076,6 +1093,12 @@ class DemoWorld {
     409,
     {
       'error': {'code': 'common.errConflict'},
+    },
+  );
+  static const _shareGone = (
+    404,
+    {
+      'error': {'code': 'qset.errShareNotFound'},
     },
   );
   static const _missing = (
@@ -1340,6 +1363,54 @@ class DemoWorld {
       return (200, {..._setMeta(s), if (r.body['items'] is List) 'items': s['items']});
     },
     'DELETE /me/question-sets/:id': (r) => sets.remove(r.p[0]) == null ? _missing : _gone,
+    'POST /me/question-sets/:id/share': (r) {
+      final s = sets[r.p[0]];
+      if (s == null) return _missing;
+      if (s['share'] == null || r.body['renew'] == true) {
+        s['share'] = {'token': 'demo-share-${'${++_next}'.padLeft(32, '0')}', 'shared_at': now()};
+      }
+      return (200, s['share'] as DemoJson);
+    },
+    'DELETE /me/question-sets/:id/share': (r) {
+      final s = sets[r.p[0]];
+      if (s == null) return _missing;
+      s['share'] = null;
+      return _gone;
+    },
+    'POST /shared-question-sets/open': (r) {
+      final token = r.body['token'];
+      final own = sets.values.where((s) => (s['share'] as Map?)?['token'] == token).firstOrNull;
+      if (own != null) return (200, {'mine': true, 'id': own['id']});
+      if (token != sharedToken) return _shareGone;
+      final items = _friendsQuestions();
+      return (
+        200,
+        {
+          'mine': false,
+          'id': 'demo-set-friend',
+          'title': t('消費者行為重點', 'Consumer behavior essentials'),
+          'item_count': items.length,
+          'updated_at': _t0 - _day,
+          'owner': {'id': friendId, 'display_name': t('示範好友一', 'Demo friend one')},
+          'items': [
+            for (final i in items)
+              {
+                for (final k in const ['id', 'type', 'prompt', 'tags', 'chapter']) k: i[k],
+                'allow_other': false,
+                'has_answer': _rows(i, 'options').any((o) => o['is_correct'] == true),
+                'options': [
+                  for (final o in _rows(i, 'options')) {'id': o['id'], 'label': o['label']},
+                ],
+              },
+          ],
+        },
+      );
+    },
+    'POST /shared-question-sets/save': (r) {
+      if (r.body['token'] != sharedToken) return _shareGone;
+      final copy = _newSet(t('消費者行為重點', 'Consumer behavior essentials'), imported: false)..['items'] = _friendsQuestions();
+      return (201, _setMeta(copy));
+    },
     'PUT /me/question-sets/:id/progress': (r) {
       sets[r.p[0]]?['progress'] = r.body['items'];
       return _gone;
@@ -1605,7 +1676,11 @@ class DemoWorld {
         'results': <Object>[],
       },
     ),
-    'GET /courses/:cid/attendance': (_) => (200, _page),
+    'GET /courses/:cid/attendance': (r) {
+      final rows = _isMain(r.p[0]) ? _rows(recorded('/courses/$cid/attendance')) : <Map<String, dynamic>>[];
+      final upcoming = r.q['view'] == 'upcoming';
+      return (200, {'results': rows.where((x) => (x['status'] == 'scheduled') == upcoming).toList(), 'next_cursor': null});
+    },
     'GET /courses/:cid/live': (_) => (200, {'server_now': now(), 'attendance': <Object>[], 'activities': <Object>[]}),
     'GET /courses/:cid/attendance/summary': (r) =>
         (200, _isMain(r.p[0]) ? recorded('/courses/$cid/attendance/summary') : {'closed_sessions': 0, ..._none}),

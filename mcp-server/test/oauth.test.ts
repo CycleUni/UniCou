@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MCP_ADMIN_GRANT_TTL, MCP_ALL_SCOPES } from '../../api/src/mcp/contract';
+import { kvOn } from '../src/store';
 import {
   authorizeUrl,
   callTool,
@@ -26,6 +27,9 @@ const TEACHER = ['student', 'teacher'] as const;
 
 afterEach(() => env.API.testSettings({ enabled: true, adminPasskeyRequired: true }));
 
+/** Where CycleUni sends people back to: not our own page, but the address that passes them on to it. */
+const CALLBACK = `${ORIGIN}/auth/callback`;
+
 describe('discovery', () => {
   it('one address, on the App’s own domain, sends a client without a token to the metadata', async () => {
     expect(RESOURCE).toBe('https://unicou.app/mcp');
@@ -40,9 +44,9 @@ describe('discovery', () => {
     expect(refused.headers.get('WWW-Authenticate')).not.toContain('scope=');
   });
 
-  it('answers nothing else on the App’s domain', async () => {
-    for (const path of ['/', '/authorize', '/callback', '/oauth/token', '/health', '/.well-known/oauth-authorization-server']) {
-      expect((await send(`https://unicou.app${path}`)).status, path).toBe(404);
+  it('answers nothing outside /mcp', async () => {
+    for (const path of ['/', '/authorize', '/callback', '/oauth/token', '/mcp/', '/mcp/nothing']) {
+      expect((await send(path)).status, path).toBe(404);
     }
   });
 
@@ -50,6 +54,8 @@ describe('discovery', () => {
     const metadata = await (await send('/.well-known/oauth-authorization-server')).json<Record<string, unknown>>();
     expect(metadata).toMatchObject({
       issuer: ORIGIN,
+      authorization_endpoint: `${RESOURCE}/authorize`,
+      token_endpoint: `${RESOURCE}/oauth/token`,
       code_challenge_methods_supported: ['S256'],
       client_id_metadata_document_supported: true,
       scopes_supported: [...MCP_ALL_SCOPES, 'offline_access'],
@@ -63,11 +69,11 @@ describe('discovery', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ redirect_uris: [REDIRECT], client_name: 'x', token_endpoint_auth_method: 'none' }),
     };
-    expect((await send('/oauth/register', init)).status).toBe(404);
+    expect((await send('/mcp/oauth/register', init)).status).toBe(404);
     const on = { ...env, API: env.API, DCR_ENABLED: '1' };
-    expect((await send('/oauth/register', init, on)).status).toBe(201);
+    expect((await send('/mcp/oauth/register', init, on)).status).toBe(201);
     const metadata = await (await send('/.well-known/oauth-authorization-server', {}, on)).json<Record<string, unknown>>();
-    expect(metadata.registration_endpoint).toBe(`${ORIGIN}/oauth/register`);
+    expect(metadata.registration_endpoint).toBe(`${RESOURCE}/oauth/register`);
   });
 });
 
@@ -94,9 +100,11 @@ describe('the whole flow', () => {
     expect(to.origin + to.pathname).toBe(`${CYCLEUNI}/account/authorize`);
     expect(Object.fromEntries(to.searchParams)).toMatchObject({
       client_id: 'unicou',
-      redirect_uri: `${ORIGIN}/callback`,
+      redirect_uri: CALLBACK,
       code_challenge_method: 'S256',
     });
+    // How the address all of UniCou shares knows whose answer it is (api/src/lib/signInCallback.ts).
+    expect(to.searchParams.get('state')).toMatch(/^mcp\../);
     expect(to.searchParams.has('prompt')).toBe(false);
     expect((await env.API.testLog(consent.userId)).map((e) => e.rpc)).toEqual(['signIn']);
 
@@ -108,7 +116,7 @@ describe('the whole flow', () => {
 
     const [signedIn, opened] = await env.API.testLog(consent.userId);
     if (signedIn?.rpc !== 'signIn' || opened?.rpc !== 'open') throw new Error('not opened');
-    expect(signedIn.input).toMatchObject({ code: consent.userId, redirectUri: `${ORIGIN}/callback` });
+    expect(signedIn.input).toMatchObject({ code: consent.userId, redirectUri: CALLBACK });
     expect(opened.input).toMatchObject({
       identity: `identity:${consent.userId}:1`,
       scopes: ['student:read', 'teacher:read', 'teacher:students'],
@@ -155,7 +163,7 @@ describe('requests that are refused', () => {
 
   it('for a resource that is not ours; without one it is our only one', async () => {
     expect((await openConsent(['student'], { params: { resource: undefined } })).page.status).toBe(200);
-    expect(await refusedWith({ resource: `${ORIGIN}/mcp` })).toBe('invalid_target');
+    expect(await refusedWith({ resource: `${ORIGIN}/` })).toBe('invalid_target');
     expect(await refusedWith({ resource: 'https://evil.example/mcp' })).toBe('invalid_target');
   });
 
@@ -192,12 +200,26 @@ describe('requests that are refused', () => {
   it('too often from one address', async () => {
     const headers = { 'CF-Connecting-IP': '203.0.113.9' };
     let last = 0;
-    for (let i = 0; i < 70 && last !== 429; i++) last = (await send('/authorize', { headers })).status;
+    for (let i = 0; i < 70 && last !== 429; i++) last = (await send('/mcp/authorize', { headers })).status;
     expect(last).toBe(429);
   });
 });
 
 describe('the consent page', () => {
+  it('takes an answer only from a page the person sees, not from a script or a frame on the App’s pages', async () => {
+    const consent = await openConsent(['student']);
+    expect(consent.html).toContain('action="/mcp/authorize"');
+    const post = (mode: string, dest: string) =>
+      send('/mcp/authorize', {
+        method: 'POST',
+        body: new URLSearchParams({ handle: consent.handle, action: 'approve' }),
+        headers: { Cookie: consent.cookie, 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': mode, 'Sec-Fetch-Dest': dest },
+      });
+    expect((await post('cors', 'empty')).status).toBe(400);
+    expect((await post('navigate', 'iframe')).status).toBe(400);
+    expect(location(await post('navigate', 'document')).searchParams.has('code')).toBe(true);
+  });
+
   it('escapes what the client says about itself', async () => {
     const name = `<script>alert(1)</script>"><img src=x>\u202E`;
     const { html, page } = await openConsent(['student'], { clientId: await client(name) });
@@ -313,7 +335,7 @@ describe('the decision', () => {
   it('a callback from another browser, or a second time, is refused', async () => {
     const { start } = await openConsent(['student'], { headers: { Cookie: 'none=1' } });
     const state = location(start).searchParams.get('state') ?? '';
-    expect((await send(`/callback?code=x&state=${state}`)).status).toBe(400);
+    expect((await send(`/mcp/callback?code=x&state=${state}`)).status).toBe(400);
     const other = (await openConsent(['student'])).start;
     // openConsent has been back with it once.
     expect((await signIn(other, crypto.randomUUID())).status).toBe(400);
@@ -332,7 +354,7 @@ describe('the decision', () => {
       }),
     );
     const state = location(start).searchParams.get('state') ?? '';
-    const back = await send(`/callback?error=access_denied&state=${state}`, { headers: { Cookie: cookies(start) } });
+    const back = await send(`/mcp/callback?error=access_denied&state=${state}`, { headers: { Cookie: cookies(start) } });
     expect(location(back).searchParams.get('error')).toBe('access_denied');
   });
 });
@@ -439,6 +461,28 @@ describe('tokens', () => {
     expect((await refresh(renewed.body.refresh_token)).status).toBe(400);
   });
 
+  it('a refresh moves the end of the grant to that of the new ticket', async () => {
+    const userId = crypto.randomUUID();
+    // About to end when it is refreshed.
+    await env.API.testAnswer(userId, { ttl: 100, renewedTtl: 5000 });
+    const { clientId, tokens } = await connect(['student'], [], userId);
+    const grantEnd = async () => {
+      const kv = kvOn(env.OAUTH_STORE);
+      const [key] = (await kv.list({ prefix: `grant:${userId}:` })).keys;
+      const grant = await kv.get<{ expiresAt: number }>(key?.name ?? '', 'json');
+      return (grant?.expiresAt ?? 0) - Math.floor(Date.now() / 1000);
+    };
+    expect(await grantEnd()).toBeLessThanOrEqual(100);
+    const { status } = await token({
+      grant_type: 'refresh_token',
+      refresh_token: tokens.refresh_token ?? '',
+      client_id: clientId,
+      resource: RESOURCE,
+    });
+    expect(status).toBe(200);
+    expect(await grantEnd()).toBeGreaterThan(4900);
+  });
+
   it('administrators: eight hours, no refresh token', async () => {
     const { tokens } = await connect(['admin']);
     expect(tokens.expires_in).toBe(MCP_ADMIN_GRANT_TTL);
@@ -482,20 +526,19 @@ describe('tokens', () => {
   it('are limited per person', async () => {
     const { tokens } = await connect(['student']);
     let last: Response | undefined;
-    for (let i = 0; i < 70 && last?.status !== 429; i++) last = await rpc(tokens.access_token, 'ping');
+    // The count starts again on the minute, so a run across that moment may get two full allowances of 60 first.
+    for (let i = 0; i < 125 && last?.status !== 429; i++) last = await rpc(tokens.access_token, 'ping');
     expect(last?.status).toBe(429);
     expect(last?.headers.get('Retry-After')).toBe('60');
   });
 });
 
 describe('the site', () => {
-  it('has a guide, a health check, and nothing to index', async () => {
-    expect((await send('/')).headers.get('Location')).toBe(env.GUIDE_URL);
-    const health = await send('/health');
-    expect(await health.json()).toEqual({ ok: true });
-    expect(health.headers.get('X-Robots-Tag')).toContain('noindex');
-    expect(health.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    expect(await (await send('/robots.txt')).text()).toContain('Disallow: /');
+  it('tells a browser where the guide is, and has nothing to index', async () => {
+    const nothing = await send('/');
+    expect(nothing.status).toBe(404);
+    expect(nothing.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(nothing.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect((await send(authorizeUrl({}))).status).toBe(400);
     for (const path of ['/student', '/teacher', '/admin']) expect((await send(path)).status).toBe(404);
     const browser = await send(RESOURCE, { headers: { Accept: 'text/html,*/*' } });

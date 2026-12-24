@@ -3,7 +3,7 @@
 #   app      format, analyze, tests, error-code translations, l10n and API contract checks (golden images in a job of their own)
 #   integration  flutter integration_test against a local API (not required yet)
 #   admin    astro check + vitest + build
-#   mcp      the MCP server Worker: lint, typecheck, format, tests, deploy dry run
+#   mcp      the MCP server (part of the API's Worker): lint, typecheck, format, tests
 #   secrets  gitleaks over the full git history (no secrets needed)
 #   bundle   builds the whole site (Flutter + Astro) and checks the Worker deploys (dry run)
 name: ci
@@ -61,7 +61,7 @@ jobs:
         with:
           args: -color
 
-  # Leaked credentials in any commit fail the build. .gitleaks.toml allowlists the api unit-test fixtures and one public link in docs/research.
+  # Leaked credentials in any commit fail the build. .gitleaks.toml allowlists the api unit-test fixtures and one public link in deleted research notes.
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -141,8 +141,6 @@ jobs:
         run: |
           npm ci
           cp .dev.vars.example .dev.vars
-          # Only UniCou's Worker runs here: without this every sign-in asks the missing UniAuth service.
-          echo 'AUTH_BACKEND=local' >> .dev.vars
           PGPASSWORD=dev psql -h 127.0.0.1 -U dev -d postgres -c 'create database unicou_dev'
           node --env-file=.dev.vars scripts/migrate.mjs
           node --env-file=.dev.vars scripts/seed-local.mjs
@@ -194,7 +192,7 @@ jobs:
       - run: npm run check
       - run: npm audit --omit=dev --audit-level=high
 
-  # The MCP server (docs/11-mcp-server.md): its own Worker, which shares only api/src/mcp/contract.ts with the API.
+  # The MCP server (docs/11-mcp-server.md), against a stand-in for the API. Its packages are the API's (node_modules is a link).
   mcp:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -207,11 +205,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: mcp-server/package-lock.json
+          cache-dependency-path: api/package-lock.json
       - run: npm ci
+        working-directory: api
       - run: npm run check
-      - run: npm audit --omit=dev --audit-level=high
-      - run: npx wrangler deploy --dry-run --outdir dist
 
   # The Worker serves the App and Admin builds as Static Assets; check the whole thing deploys.
   bundle:

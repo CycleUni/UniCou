@@ -23,14 +23,14 @@ export interface TicketExtra {
 }
 export type Ticket = Claims<TicketExtra>;
 
-/** [exp] epoch seconds: a renewal passes the one it had, so a connection never outlives its first term. */
+/** [exp] epoch seconds. A renewal passes a later one; a ticket with admin scopes is never renewed. */
 export const signTicket = (env: Env, userId: string, t: TicketExtra, exp: number): Promise<string> =>
   signJwt(env.SECRET_KEY, 'mcp', userId, t, { exp });
 
 /** The ticket's contents; null when it is forged, changed, expired or another kind of token. */
 export const readTicket = (env: Env, token: unknown): Promise<Ticket | null> => read<TicketExtra>(env, 'mcp', token);
 
-/** A sign-in that nobody has approved anything with yet (McpGateway.signIn). A type of its own, so it can never pass as a ticket. */
+/** A sign-in that nobody has approved anything with yet (gateway.ts signIn). A type of its own, so it can never pass as a ticket. */
 export interface IdentityExtra extends Pick<TicketExtra, 'tv' | 'at' | 'ua'> {
   /** Epoch ms a passkey was used in this sign-in; absent without one. */
   pk?: number;

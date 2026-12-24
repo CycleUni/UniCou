@@ -127,9 +127,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errTokenExpired => '登入已逾時，請重新登入';
 
   @override
-  String get err_auth_errTurnstileFailed => '人機驗證失敗，請再試一次。';
-
-  @override
   String get err_client_errNetwork => '目前處於離線狀態，或網路連線不穩定。請檢查網路連線後再試。';
 
   @override
@@ -388,9 +385,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_auth_validation_invalidToken => '連結無效或已過期';
 
   @override
-  String get v_auth_validation_turnstileRequired => '請完成人機驗證';
-
-  @override
   String get v_common_validation_emailTooLong => 'Email 太長';
 
   @override
@@ -583,9 +577,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get validationGeneric => '欄位內容不正確';
 
   @override
-  String get turnstileUnavailable => '人機驗證暫時無法使用，請稍後再試';
-
-  @override
   String retryInSeconds(int n) {
     return '請在 $n 秒後再試';
   }
@@ -598,6 +589,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signInCancelled => '已取消登入，請重新選擇登入方式';
+
+  @override
+  String get signInInBrowser => '請在開啟的瀏覽器頁面完成登入，完成後會自動回到這裡。';
 
   @override
   String get deleteAccountTitle => '刪除帳號';
@@ -648,9 +642,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errMergeTokenInvalid => '合併確認已過期，請重新連結一次';
-
-  @override
-  String get ssoSignIn => '使用校園 SSO 登入';
 
   @override
   String get ssoFormTitle => '帳號密碼登入';
@@ -1260,13 +1251,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scanTitle => '掃描 QR code';
 
   @override
-  String get scanHint => '對準點名、加入課程或好友的 QR code，會自動開啟對應的頁面。';
+  String get scanHint => '對準點名、加入課程、好友或分享題目集的 QR code，會自動開啟對應的頁面。';
 
   @override
   String get scanOpening => '正在開啟相機。系統詢問時請允許使用相機。';
 
   @override
-  String get scanUnknown => '這不是 UniCou 的點名、加入課程或好友 QR code。';
+  String get scanUnknown => '這不是 UniCou 的點名、加入課程、好友或分享題目集 QR code。';
 
   @override
   String get scanDenied => '未取得相機權限。請在系統或瀏覽器設定中允許使用相機後再試一次。';
@@ -1907,6 +1898,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveEnded => '作答已結束';
 
   @override
+  String get liveEndedUnanswered => '作答已結束，未送出答案';
+
+  @override
   String get liveAnonymousNotice => '匿名作答：教師看不到你的姓名';
 
   @override
@@ -1988,6 +1982,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get uploadDownload => '下載';
+
+  @override
+  String get uploadPasteImage => '貼上剪貼簿的圖片';
+
+  @override
+  String get uploadPasteNone => '剪貼簿裡沒有圖片';
+
+  @override
+  String get showInFinder => '在 Finder 中顯示';
+
+  @override
+  String get showInExplorer => '在檔案總管中顯示';
+
+  @override
+  String get dropHint => '也可以把檔案拖曳到這個視窗';
+
+  @override
+  String dropWrongType(String types) {
+    return '這裡只能放入這些檔案：$types';
+  }
 
   @override
   String uploadSaved(String name) {
@@ -2154,6 +2168,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwSubmitDone => '已繳交作業';
+
+  @override
+  String hwFilesNotAdded(int count) {
+    return '尚有 $count 個檔案未加入，請確認後再新增';
+  }
 
   @override
   String get hwAddFile => '新增附件';
@@ -2737,6 +2756,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attSchedulesHint => '依每週固定時間建立點名單。';
+
+  @override
+  String get attScheduleUpcoming => '尚未開放的點名單';
+
+  @override
+  String get attUpcomingMore => '顯示更多';
 
   @override
   String get attScheduleAutoOpen => '依排程自動開放';
@@ -5179,10 +5204,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get googleSignIn => '使用 Google 帳號登入';
 
   @override
-  String get googleUnavailable => '無法載入 Google 登入，請改用 Email 與密碼。';
+  String get googleUnavailable => '無法載入 Google 登入，請改用其他登入方式。';
 
   @override
-  String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 Email 與密碼';
+  String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 CycleUni 帳號';
 
   @override
   String get err_auth_errGoogleTokenInvalid => 'Google 登入驗證失敗，請再試一次';
@@ -5230,13 +5255,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
 
   @override
-  String get forgotPasswordLink => '忘記密碼？';
-
-  @override
   String get registerLink => '建立 CycleUni 帳號';
-
-  @override
-  String get accountPagesHint => '於 CycleUni 網頁完成操作後，請返回此處並使用 Email 與密碼登入。';
 
   @override
   String get linkOpenFailed => '無法開啟網頁。請檢查網路連線後再試一次。';
@@ -6103,6 +6122,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get msgEmptyStaff => '尚無學生傳訊息';
 
   @override
+  String get msgEmptyWithStudent => '尚無訊息';
+
+  @override
   String get msgAwaiting => '待回覆';
 
   @override
@@ -6539,6 +6561,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorGateApp => 'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）';
 
   @override
+  String get examMonitorGateDesktop => '電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）';
+
+  @override
   String get examMonitorGatePicker => '用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄';
 
   @override
@@ -6648,6 +6673,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMonitorDeviceAndroidApp => 'Android App';
+
+  @override
+  String get examMonitorDeviceMacosApp => 'macOS App';
+
+  @override
+  String get examMonitorDeviceWindowsApp => 'Windows App';
 
   @override
   String get examMonitorDeviceUnknown => '—';
@@ -7337,6 +7368,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examStopTitle => '結束考試';
+
+  @override
+  String get examStopConfirm => '結束後所有學生立即停止作答，畫面上的答案會自動交卷。';
+
+  @override
+  String get formCheckFields => '尚未儲存，請修正標示的欄位';
+
+  @override
+  String get attMinutesRequired => '請輸入分鐘數';
 
   @override
   String get examStopExtended => '以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：';
@@ -9145,7 +9185,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。';
 
   @override
-  String get dataDialogHosting => '資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
+  String get dataDialogHosting => '資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
 
   @override
   String dataDialogAnalytics(String names) {
@@ -9774,6 +9814,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_qset_errTooMany => '題目集數量已達上限，請先刪除不需要的題目集。';
+
+  @override
+  String get err_qset_errShareNotFound => '此分享連結無效，或已停止分享。';
 
   @override
   String get err_qset_errStorageFull => '題目集的總容量已滿，請先刪除不需要的題目集或題目。';
@@ -11312,10 +11355,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetEmpty => '目前沒有題目集';
 
   @override
-  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。';
+  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
 
   @override
-  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。';
+  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
 
   @override
   String get qsetImport => '匯入題目';
@@ -11508,6 +11551,68 @@ class AppLocalizationsZh extends AppLocalizations {
   String qsetTooManyAnswers(int max) {
     return '最多 $max 個可接受的答案';
   }
+
+  @override
+  String get qsetShare => '分享';
+
+  @override
+  String get qsetShared => '分享中';
+
+  @override
+  String get qsetShareTitle => '分享題目集';
+
+  @override
+  String get qsetShareIntro => '拿到分享連結或 QR code 並登入的人都可以看到你的名稱與所有題目，並存一份副本，副本包含答案。';
+
+  @override
+  String get qsetShareCopies => '每份副本各自獨立：之後的修改不會同步到副本，停止分享後，已存的副本仍會保留。';
+
+  @override
+  String get qsetShareStart => '開啟分享';
+
+  @override
+  String get qsetShareQr => '題目集分享連結的 QR code';
+
+  @override
+  String get qsetShareRenew => '換新連結';
+
+  @override
+  String get qsetShareRenewConfirm => '目前的連結與 QR code 會立即失效，確定要換新連結嗎？';
+
+  @override
+  String get qsetShareRenewed => '已換新連結';
+
+  @override
+  String get qsetShareStop => '停止分享';
+
+  @override
+  String get qsetShareStopConfirm => '連結與 QR code 會立即失效；再次開啟分享時會產生新的連結。已存的副本不受影響。';
+
+  @override
+  String get qsetShareStopped => '已停止分享';
+
+  @override
+  String get sharedSetTitle => '分享的題目集';
+
+  @override
+  String sharedSetBy(String name) {
+    return '$name 分享';
+  }
+
+  @override
+  String get sharedSetHint => '儲存副本後即可練習，答案會包含在副本中。副本由你自行管理，與原題目集互不影響。';
+
+  @override
+  String get sharedSetSave => '存到我的題目集';
+
+  @override
+  String get sharedSetSaved => '已存到我的題目集';
+
+  @override
+  String get sharedSetGoneHint => '請向分享的人索取新的連結。';
+
+  @override
+  String get safetyReportSet => '檢舉這份題目集';
 
   @override
   String get qsetAddToCourse => '加入課程';

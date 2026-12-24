@@ -11,6 +11,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const nav = [
   { href: `${base}/`, label: '總覽' },
   { href: `${base}/teachers/`, label: '教師審核', count: 'pending-teachers' },
+  { href: `${base}/reports/`, label: '檢舉', platform: true, count: 'open-reports' },
   { href: `${base}/stats/`, label: '統計' },
   { href: `${base}/alerts/`, label: '學習預警' },
   { href: `${base}/users/`, label: '使用者' },

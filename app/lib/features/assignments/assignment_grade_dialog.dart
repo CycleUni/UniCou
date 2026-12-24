@@ -147,94 +147,100 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
     final r = _row;
     final max = _max;
     final local = _scoreError;
-    return UDialog(
-      title: Row(
-        children: [
-          if (widget.rows.length > 1)
-            UIconButton(
-              key: const ValueKey('hw-grade-prev'),
-              tooltip: l10n.gradingPrev,
-              onPressed: _busy || !_hasPrev ? null : () => _step(-1),
-              icon: AppIcons.chevronLeft,
-            ),
-          Expanded(child: Text(l10n.hwGradeTitle([if (r.seatNo != null) '${r.seatNo}', ?r.studentNo, r.displayName].join(' ')))),
-          if (widget.rows.length > 1) ...[
-            Text('${_index + 1} / ${widget.rows.length}', key: const ValueKey('hw-grade-position')),
-            UIconButton(
-              key: const ValueKey('hw-grade-next'),
-              tooltip: l10n.gradingNext,
-              onPressed: _busy || !_hasNext ? null : () => _step(1),
-              icon: AppIcons.chevronRight,
-            ),
+    // Esc or a tap outside would lose the score and the comment typed so far.
+    return UnsavedGuard(
+      isDirty: () => _dirty,
+      listenable: Listenable.merge([_score, _feedback]),
+      popResult: _lastSaved,
+      child: UDialog(
+        title: Row(
+          children: [
+            if (widget.rows.length > 1)
+              UIconButton(
+                key: const ValueKey('hw-grade-prev'),
+                tooltip: l10n.gradingPrev,
+                onPressed: _busy || !_hasPrev ? null : () => _step(-1),
+                icon: AppIcons.chevronLeft,
+              ),
+            Expanded(child: Text(l10n.hwGradeTitle([if (r.seatNo != null) '${r.seatNo}', ?r.studentNo, r.displayName].join(' ')))),
+            if (widget.rows.length > 1) ...[
+              Text('${_index + 1} / ${widget.rows.length}', key: const ValueKey('hw-grade-position')),
+              UIconButton(
+                key: const ValueKey('hw-grade-next'),
+                tooltip: l10n.gradingNext,
+                onPressed: _busy || !_hasNext ? null : () => _step(1),
+                icon: AppIcons.chevronRight,
+              ),
+            ],
           ],
-        ],
-      ),
-      scrollable: true,
-      maxWidth: 480,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_error != null) ErrorBanner(error: _error),
-          if (r.resubmittedAfterGrade) ...[
-            Text(
-              l10n.hwResubmitted,
-              key: const ValueKey('hw-grade-resubmitted'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-            const SizedBox(height: 8),
-          ],
-          if (max != null)
-            Row(
-              children: [
-                SizedBox(
-                  width: 160,
-                  child: UTextField(
-                    key: const ValueKey('hw-grade-score'),
-                    controller: _score,
-                    enabled: !_busy,
-                    autofocus: true,
-                    boxed: true,
-                    label: l10n.hwScore,
-                    suffixText: '/ ${formatScore(max)}',
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    error: local != null ? ErrorCodeMapper.field(l10n, local) : ErrorCodeMapper.fieldError(l10n, _error, 'score'),
-                    onChanged: (_) => setState(() {}),
+        ),
+        scrollable: true,
+        maxWidth: 480,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null) ErrorBanner(error: _error),
+            if (r.resubmittedAfterGrade) ...[
+              Text(
+                l10n.hwResubmitted,
+                key: const ValueKey('hw-grade-resubmitted'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (max != null)
+              Row(
+                children: [
+                  SizedBox(
+                    width: 160,
+                    child: UTextField(
+                      key: const ValueKey('hw-grade-score'),
+                      controller: _score,
+                      enabled: !_busy,
+                      autofocus: true,
+                      boxed: true,
+                      label: l10n.hwScore,
+                      suffixText: '/ ${formatScore(max)}',
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      error: local != null ? ErrorCodeMapper.field(l10n, local) : ErrorCodeMapper.fieldError(l10n, _error, 'score'),
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                ),
-                UIconButton(
-                  key: const ValueKey('hw-grade-full'),
-                  tooltip: l10n.hwGiveFullMarks,
-                  onPressed: _busy ? null : () => setState(() => _score.text = formatScore(max)),
-                  icon: AppIcons.checkCheck,
-                ),
-              ],
+                  UIconButton(
+                    key: const ValueKey('hw-grade-full'),
+                    tooltip: l10n.hwGiveFullMarks,
+                    onPressed: _busy ? null : () => setState(() => _score.text = formatScore(max)),
+                    icon: AppIcons.checkCheck,
+                  ),
+                ],
+              ),
+            const SizedBox(height: 8),
+            UTextField(
+              key: const ValueKey('hw-grade-feedback'),
+              controller: _feedback,
+              enabled: !_busy,
+              boxed: true,
+              minLines: 3,
+              maxLines: 8,
+              maxLength: 2000,
+              label: l10n.hwFeedback,
+              hint: l10n.hwFeedbackHint,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'feedback'),
             ),
-          const SizedBox(height: 8),
-          UTextField(
-            key: const ValueKey('hw-grade-feedback'),
-            controller: _feedback,
-            enabled: !_busy,
-            boxed: true,
-            minLines: 3,
-            maxLines: 8,
-            maxLength: 2000,
-            label: l10n.hwFeedback,
-            hint: l10n.hwFeedbackHint,
-            error: ErrorCodeMapper.fieldError(l10n, _error, 'feedback'),
-          ),
+          ],
+        ),
+        actions: [
+          UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).maybePop(_lastSaved), label: Text(l10n.cancel)),
+          if (_hasNext)
+            UButton.secondary(
+              key: const ValueKey('hw-grade-save-next'),
+              onPressed: local == null && !_busy ? () => _save(advance: true) : null,
+              label: Text(l10n.hwGradeSaveNext),
+            ),
+          SubmitButton(key: const ValueKey('hw-grade-save'), label: l10n.save, busy: _busy, onPressed: local == null ? _save : null),
         ],
       ),
-      actions: [
-        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(_lastSaved), label: Text(l10n.cancel)),
-        if (_hasNext)
-          UButton.secondary(
-            key: const ValueKey('hw-grade-save-next'),
-            onPressed: local == null && !_busy ? () => _save(advance: true) : null,
-            label: Text(l10n.hwGradeSaveNext),
-          ),
-        SubmitButton(key: const ValueKey('hw-grade-save'), label: l10n.save, busy: _busy, onPressed: local == null ? _save : null),
-      ],
     );
   }
 }

@@ -32,6 +32,8 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0015_files_course.sql',
   '0016_second_factor_method.sql',
   '0017_activity_image_retention.sql',
+  '0018_question_set_sharing.sql',
+  '0019_unused_indexes.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

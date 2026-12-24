@@ -1,5 +1,5 @@
 /**
- * The text of an RTF file as pieces, one per paragraph, table cell or tab stop (SDD §22.82). Chihlee's reports are saved
+ * The text of an RTF file as pieces, one per paragraph, table cell or tab stop (SDD §22.87). Chihlee's reports are saved
  * as RTF both as .rtf and as .doc. Layout is dropped: what a piece means is read from the order of the pieces.
  */
 import { decodeBig5 } from './fileRows';

@@ -37,7 +37,6 @@ export const ERROR_CODES = {
   'auth.errExamSessionScope': 403,
   /** The exam-only session is over: the student's time on the exam is up, or its cap is reached. Not refreshed. */
   'auth.errExamSessionEnded': 401,
-  'auth.errTurnstileFailed': 400,
   'auth.errDuplicateRefreshCookie': 400,
   /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */
   'auth.errGoogleNotConfigured': 503,
@@ -180,6 +179,8 @@ export const ERROR_CODES = {
   'qset.errTooMany': 409,
   /** All their sets together would pass QUESTION_SETS_TOTAL_MAX_BYTES (`extra.max_bytes`, `extra.used_bytes`). */
   'qset.errStorageFull': 409,
+  /** A share link that is wrong, turned off, replaced, or whose owner is gone or blocked (SDD §22.82): one answer for all of them. */
+  'qset.errShareNotFound': 404,
 
   'group.errNameTaken': 409,
   'group.errTooMany': 409,

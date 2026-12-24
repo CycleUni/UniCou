@@ -39,7 +39,8 @@ StatefulShellBranch coursesBranch(GlobalKey<NavigatorState> rootNavigatorKey) =>
   routes: [
     GoRoute(
       path: Routes.courses,
-      builder: (_, _) => const CourseListPage(),
+      // Under every course page: read once the list itself is on screen.
+      builder: (_, state) => BuiltOnTop(location: state.matchedLocation, builder: (_) => const CourseListPage()),
       routes: [
         GoRoute(
           path: 'join',

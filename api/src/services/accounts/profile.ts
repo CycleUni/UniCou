@@ -17,8 +17,10 @@ import {
   MAX_DISMISSED_HINTS,
   parseDismissedHints,
   parseNotifyPrefs,
+  readMe,
   type NotifyPrefs,
   type TimetableVisibility,
+  type UserRow,
 } from './users';
 
 export interface ProfilePatch {
@@ -34,9 +36,9 @@ export interface ProfilePatch {
   friend_requests_open?: boolean | undefined;
 }
 
-export async function updateProfile(env: Env, userId: string, patch: ProfilePatch) {
-  const user = await findUserById(env, userId);
-  if (user === null) throw new AppError('common.errUnauthorized');
+/** [user]: the account as the sign-in check of this request read it. */
+export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch) {
+  const userId = user.id;
   // Keeping one's own (even a now-reserved) name is not a change; a new name must not be reserved.
   if (patch.username != null && patch.username !== user.username && isReservedUsername(patch.username))
     throw new AppError('users.errUsernameReserved');
@@ -98,9 +100,9 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
   }
   // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
   if (displayName !== undefined && displayName !== user.display_name) await refreshOwnedCourseCaches(env, userId);
-  const fresh = await findUserById(env, userId);
-  if (fresh === null) throw new AppError('common.errUnauthorized');
-  return loadMe(env, fresh);
+  const me = await readMe(env, userId);
+  if (me === null) throw new AppError('common.errUnauthorized');
+  return me;
 }
 
 /**

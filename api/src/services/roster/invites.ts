@@ -1,6 +1,7 @@
 /** A course's unclaimed invitations: what is about to lapse, and renewal by staff (accounts/invitations.ts). */
-import { sql, type SQL } from 'drizzle-orm';
-import { createDb } from '../../db';
+import { and, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+import { courseMembers, createDb, users, type Database } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -23,26 +24,44 @@ export interface InviteSummary {
   warning_days: number;
 }
 
-export async function inviteSummary(env: Env, courseId: string): Promise<InviteSummary> {
-  const [row] = await createDb(env.UNICOU_DB).execute<{ pending: number; soon: number; earliest: number | null }>(
-    sql`SELECT COUNT(*) AS pending, COUNT(*) FILTER (WHERE u.invite_expires_at < ${now() + POLICY.INVITE_EXPIRY_WARNING}) AS soon,
-               MIN(u.invite_expires_at) AS earliest ${pending(courseId)}`,
-  );
-  return {
+/** `when`: an extra condition; nothing is counted unless it holds. */
+export function inviteSummary(db: Database, courseId: string, when?: SQL): Read<InviteSummary> {
+  const until = users.inviteExpiresAt;
+  const counts = db
+    .select({
+      pending: sql<number>`COUNT(*)`,
+      soon: sql<number>`COUNT(*) FILTER (WHERE ${until} < ${now() + POLICY.INVITE_EXPIRY_WARNING})`,
+      earliest: sql<number | null>`MIN(${until})`,
+    })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(
+      and(
+        eq(courseMembers.courseId, courseId),
+        eq(courseMembers.status, 'active'),
+        isNull(users.activatedAt),
+        isNull(users.deletedAt),
+        isNotNull(until),
+        when,
+      ),
+    );
+  return read([counts], ([[row]]) => ({
     pending: row?.pending ?? 0,
     expiring_soon: row?.soon ?? 0,
     earliest_expires_at: row?.earliest ?? null,
     warning_days: POLICY.INVITE_EXPIRY_WARNING / 86_400_000,
-  };
+  }));
 }
 
 /** Staff renew every unclaimed invitation of the course, or the one of [userId]. */
 export async function renewCourseInvites(env: Env, courseId: string, actorId: string, meta: RequestMeta, userId?: string) {
-  if (userId !== undefined && (await membershipOf(env, courseId, userId))?.status !== 'active') throw new AppError('common.errNotFound');
   const results = await createDb(env.UNICOU_DB).execute<{ id: string }>(
     sql`SELECT u.id ${pending(courseId)} AND (${userId ?? null}::text IS NULL OR u.id = ${userId ?? null})`,
   );
-  if (userId !== undefined && results.length === 0) throw new AppError('roster.errInviteNotPending');
+  if (userId !== undefined && results.length === 0) {
+    if ((await membershipOf(env, courseId, userId))?.status !== 'active') throw new AppError('common.errNotFound');
+    throw new AppError('roster.errInviteNotPending');
+  }
   const ids = results.map((r) => r.id);
   const r = await renewInvites(env, ids);
   if (r.renewed.length > 0) await notifyRosterChanged(env, courseId);

@@ -12,7 +12,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { itemsAsInput, loadActivity, readinessErrors } from './activities';
+import { activityRowCols, found, getActivityRow, itemsAsInput, readinessErrors, type FullActivity } from './activities';
 import { notifyCourseStudents } from '../notify/inbox';
 
 export interface ScheduleView {
@@ -24,11 +24,11 @@ export interface ScheduleView {
 
 export async function scheduleActivity(
   env: Env,
-  id: string,
+  a: FullActivity,
   input: { open_at: number; close_at?: number | null | undefined },
 ): Promise<ScheduleView> {
-  const a = await loadActivity(env, id);
   const r = a.row;
+  const { id } = r;
   if (r.status !== 'ready' && r.status !== 'scheduled') throw new AppError('live.errNotSchedulable');
   const t = now();
   const closeAt = input.close_at ?? null;
@@ -61,18 +61,19 @@ export async function scheduleActivity(
   return { activity_id: id, status: 'scheduled', scheduled_open_at: input.open_at, scheduled_close_at: closeAt };
 }
 
-export async function unscheduleActivity(env: Env, id: string): Promise<ScheduleView> {
-  const a = await loadActivity(env, id);
+export async function unscheduleActivity(env: Env, a: FullActivity): Promise<ScheduleView> {
+  const { id } = a.row;
   if (a.row.status === 'ready') return { activity_id: id, status: 'ready', scheduled_open_at: null, scheduled_close_at: null };
   if (a.row.status !== 'scheduled') throw new AppError('live.errNotSchedulable');
   const t = now();
-  await createDb(env.UNICOU_DB)
+  const [written] = await createDb(env.UNICOU_DB)
     .update(activities)
     .set({ status: 'ready', scheduledOpenAt: null, scheduledCloseAt: null, statusChangedAt: t, updatedAt: t })
-    .where(and(eq(activities.id, id), eq(activities.status, 'scheduled')));
-  const fresh = await loadActivity(env, id);
-  // Lost the race to the cron: it is already playing; the caller sees the real status.
-  if (fresh.row.status !== 'ready') throw new AppError('live.errNotSchedulable');
-  await notifyExamRow(env, fresh.row);
+    .where(and(eq(activities.id, id), eq(activities.status, 'scheduled'), isNull(activities.deletedAt)))
+    .returning(activityRowCols);
+  // Nothing written: somebody else moved it. Another cancel leaves it as asked; the cron has it playing already.
+  const fresh = written ?? found(await getActivityRow(env, id));
+  if (fresh.status !== 'ready') throw new AppError('live.errNotSchedulable');
+  await notifyExamRow(env, fresh);
   return { activity_id: id, status: 'ready', scheduled_open_at: null, scheduled_close_at: null };
 }

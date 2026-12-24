@@ -133,6 +133,16 @@ describe('automatic groups (T-ROS-09)', () => {
     expect(list.groups.map((g) => g.name)).toEqual(['Group 01', 'Group 02']);
   });
 
+  it('two taps at once both succeed and leave one set of groups, everyone in one of them', async () => {
+    const { cid, h, students } = await setup(6);
+    const auto = () => call('POST', `/courses/${cid}/groups/auto`, { body: { group_count: 3 }, headers: h });
+    await auto();
+    expect((await Promise.all([auto(), auto(), auto()])).map((r) => r.status)).toEqual([200, 200, 200]);
+    const list = await (await call('GET', `/courses/${cid}/groups`, { headers: h })).json<GroupList>();
+    expect(list.groups).toHaveLength(3);
+    expect(list.groups.flatMap((g) => ids(g.members)).sort()).toEqual(students.map((s) => s.id).sort());
+  });
+
   it('rejects more groups than students', async () => {
     const { cid, h } = await setup(2);
     const res = await call('POST', `/courses/${cid}/groups/auto`, { body: { group_count: 3 }, headers: h });

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/changed_reader.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart' show ContentEvent;
@@ -41,7 +42,12 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
 
   /// Grades, a bulk grade, a key change and corrections move the numbers: read again on the hint, at most once per gap (the page
   /// keeps showing the old numbers meanwhile).
-  late final ChangedReader _reader = ChangedReader(_load, active: () => mounted);
+  late final ChangedReader _reader = ChangedReader(_reread, active: () => mounted);
+
+  /// Grades move the numbers only; the title and settings are read again when the exam itself changed or a gap may hide that.
+  bool _activityDue = false;
+
+  void _reread() => _load(activity: _activityDue || _activity == null);
   StreamSubscription<ContentEvent>? _sub;
 
   @override
@@ -64,19 +70,21 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool activity = true}) async {
     setState(() => _error = null);
+    if (activity) _activityDue = false;
     try {
       final results = await Future.wait<Object>([
         ref.read(examRepositoryProvider).stats(widget.activityId),
-        ref.read(activitiesRepositoryProvider).get(widget.activityId),
+        if (activity) ref.read(activitiesRepositoryProvider).get(widget.activityId),
       ]);
       if (!mounted) return;
       setState(() {
         _stats = results[0] as ExamStats;
-        _activity = results[1] as Activity;
+        if (activity) _activity = results[1] as Activity;
       });
     } on Object catch (e) {
+      if (activity) _activityDue = true;
       if (mounted) setState(() => _error = e);
     }
   }
@@ -86,6 +94,10 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
     final l10n = AppLocalizations.of(context);
     final s = _stats;
     final title = _activity?.title;
+    ref.listen(
+      liveProvider(widget.courseId).select((s) => (s.changedRevision['exams'], s.reconnectRevision)),
+      (_, _) => _activityDue = true,
+    );
     listenChangedScope(ref, widget.courseId, 'exam_grading', _reader, onlyId: widget.activityId);
     listenChangedScope(ref, widget.courseId, 'exams', _reader, onlyId: widget.activityId);
     listenReconnect(ref, widget.courseId, _reader);
@@ -118,8 +130,9 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
               onPatterns: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/answer-patterns'),
               // A correction changes the statistics, so read them again on the way back.
               onCorrect: () async {
+                final away = AwayFromList(ref, widget.courseId);
                 await context.push('/courses/${widget.courseId}/activities/${widget.activityId}/corrections');
-                if (mounted) await _load();
+                if (mounted && away.mayHaveChanged) await _load();
               },
               onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
             ),

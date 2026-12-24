@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/two_columns.dart';
+import '../../core/network/providers.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -33,7 +35,13 @@ class CourseSettingsPage extends ConsumerWidget {
     final course = ref.watch(courseProvider(courseId));
     // Another teacher changed the title, meetings, periods or join code (docs/02-SDD.md 9.4.6): the course is read once. A form being
     // edited keeps its rows (see the meeting times card) and shows a notice instead.
-    listenCourseChanged(ref, courseId, 'settings', () => ref.invalidate(courseProvider(courseId)));
+    listenCourseChanged(
+      ref,
+      courseId,
+      'settings',
+      () => ref.invalidate(courseProvider(courseId)),
+      ledger: ref.watch(hintLedgerProvider((courseId, 'course'))),
+    );
     final auth = ref.watch(authStateProvider);
     return AsyncView(
       value: course,
@@ -70,19 +78,16 @@ class CourseSettingsPage extends ConsumerWidget {
           padding: const EdgeInsets.all(16),
           children: [
             if (restore != null) ...[restore, const SizedBox(height: 12)],
-            if (WindowSize.of(context).showsTwoPanes)
-              // Wide windows: details on the left, what the course does and the dangerous ones on the right.
-              Row(
-                key: const ValueKey('settings-two-columns'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _Stack(details)),
-                  const SizedBox(width: 16),
-                  Expanded(child: _Stack(manage)),
-                ],
-              )
-            else
-              _Stack([...details, ...manage]),
+            // Wide windows: details on the left, what the course does and the dangerous ones on the right.
+            TwoColumns(
+              key: ValueKey('settings-columns-${c.id}'),
+              name: 'settings',
+              two: WindowSize.of(context).showsTwoPanes,
+              gap: 16,
+              stackedGap: 12,
+              first: _Stack(details),
+              second: _Stack(manage),
+            ),
             const SizedBox(height: 12),
             const DataBadge(),
           ],
@@ -130,7 +135,11 @@ class _CourseInfoCard extends ConsumerWidget {
                   label: Text(l10n.courseEdit),
                   onPressed: () async {
                     final container = ProviderScope.containerOf(context, listen: false);
+                    final api = container.read(apiClientProvider);
+                    final writes = api.writes;
                     await showCourseFormDialog(context, existing: course);
+                    // Cancelled: nothing was sent, nothing to read.
+                    if (api.writes == writes) return;
                     // Saved or conflicted: either way show the server's current version.
                     container
                       ..invalidate(courseProvider(course.id))

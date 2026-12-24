@@ -6,7 +6,7 @@
  * deadline cannot be moved or the switch turned off once it has passed, so a score once shown stays shown. The coursework grade is not touched: it counts an assignment only once the
  * teacher releases it.
  */
-import { and, eq, notExists, or } from 'drizzle-orm';
+import { and, type AnyColumn, eq, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Database } from '../../db';
 import { files } from '../../db';
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
@@ -36,18 +36,25 @@ export function scoreVisible(released: boolean, gate: Gate | undefined, reply: R
   return at >= gate.until;
 }
 
-/** The switched-on assignments among `ids`. */
-export async function gatesOf(db: Database, ids: readonly string[]): Promise<Map<string, Gate>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.select().from(assignmentReveals).where(inList(assignmentReveals.assignmentId, ids));
+/** Assignments: their ids, or a sub-select of them (every assignment of a course), so a read need not wait for the ids. */
+export type AssignmentIds = readonly string[] | { of: SQLWrapper };
+
+/** An array, so that Postgres looks the few ids up instead of reading a whole small table. */
+export const among = (column: SQLWrapper, ids: AssignmentIds): SQL =>
+  'of' in ids ? sql`${column} = ANY(ARRAY(${ids.of}))` : inList(column, ids);
+
+export function gateRows(db: Database, ids: AssignmentIds) {
+  return db.select().from(assignmentReveals).where(among(assignmentReveals.assignmentId, ids));
+}
+
+export function gateMap(rows: readonly (typeof assignmentReveals.$inferSelect)[]): Map<string, Gate> {
   return new Map(rows.map((r) => [r.assignmentId, { until: r.untilAt, allow_revision: r.allowRevision }]));
 }
 
-/** One student's own rows, by assignment id. */
-export async function repliesOf(db: Database, userId: string, ids: readonly string[]): Promise<Map<string, Reply>> {
-  if (ids.length === 0) return new Map();
+/** One student's own rows. */
+export function replyRows(db: Database, userId: string, ids: AssignmentIds) {
   const r = assignmentRevealReplies;
-  const rows = await db
+  return db
     .select({
       assignment_id: r.assignmentId,
       opened_at: r.openedAt,
@@ -60,20 +67,26 @@ export async function repliesOf(db: Database, userId: string, ids: readonly stri
     })
     .from(r)
     .leftJoin(files, eq(files.id, r.revisionFileId))
-    .where(and(eq(r.userId, userId), inList(r.assignmentId, ids)));
+    .where(and(eq(r.userId, userId), among(r.assignmentId, ids)));
+}
+
+function replyMap(rows: readonly ({ assignment_id: string } & Reply)[]): Map<string, Reply> {
   return new Map(rows.map(({ assignment_id, ...x }) => [assignment_id, x]));
 }
 
 /**
- * One student's feedback-first state over the assignments `ids`, as their assignment list and data download read it. Their
- * replies are read for the switched-on ones and for `withReplies` (where a reply still matters with the switch off:
+ * One student's feedback-first state, as their assignment list and data download read it, from the `gateRows` and `replyRows` of the
+ * same assignments. Their replies count for the switched-on ones and for `withReplies` (where a reply still matters with the switch off:
  * an unreleased score it revealed, or the reply itself in the download); elsewhere a reply changes nothing.
  */
-export async function myReveals(db: Database, userId: string, ids: readonly string[], withReplies: readonly string[] = []) {
+export function myReveals(
+  gateRowsRead: Parameters<typeof gateMap>[0],
+  replyRowsRead: Parameters<typeof replyMap>[0],
+  withReplies: readonly string[] = [],
+) {
   const wanted = new Set(withReplies);
-  const [gates, some] = await Promise.all([gatesOf(db, ids), repliesOf(db, userId, [...wanted])]);
-  const rest = [...gates.keys()].filter((id) => !wanted.has(id));
-  const replies = rest.length === 0 ? some : new Map([...some, ...(await repliesOf(db, userId, rest))]);
+  const gates = gateMap(gateRowsRead);
+  const replies = replyMap(replyRowsRead.filter((r) => wanted.has(r.assignment_id) || gates.has(r.assignment_id)));
   const at = now();
   return {
     gates,
@@ -82,8 +95,8 @@ export async function myReveals(db: Database, userId: string, ids: readonly stri
   };
 }
 
-/** SQL condition: no response record points at this file, so a resubmission may orphan it (the original version is kept). */
-export function notKeptByReply(db: Database, userId: string, fileId: string) {
+/** SQL condition: no response record of the student points at this file (a column), so a resubmission may orphan it (the original version is kept). */
+export function notKeptByReply(db: Database, userId: string, fileId: AnyColumn) {
   const r = assignmentRevealReplies;
   return notExists(
     db

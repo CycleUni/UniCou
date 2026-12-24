@@ -413,6 +413,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[widget.activityId]), _onLive);
+    // The key or the names shown after the question closed: the live channel no longer holds it.
+    ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['activities']), (_, _) {
+      final live = ref.read(liveProvider(widget.courseId));
+      if (live.changedId['activities'] == widget.activityId && live.activities[widget.activityId] == null) _refresh();
+    });
     final a = _activity;
     final liveAct = live.activities[widget.activityId];
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;

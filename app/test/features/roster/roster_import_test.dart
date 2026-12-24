@@ -225,7 +225,7 @@ void main() {
   bool checked(WidgetTester tester, int line) =>
       tester.widget<UCheckRow>(find.descendant(of: find.byKey(ValueKey('match-row-$line')), matching: find.byType(UCheckRow))).value;
 
-  testWidgets('a list of student numbers: agreeing names start selected, others are for staff, and only the chosen are sent (SDD §22.83)', (
+  testWidgets('a list of student numbers: agreeing names start selected, others are for staff, and only the chosen are sent (SDD §22.88)', (
     tester,
   ) async {
     Object? sent;
@@ -297,7 +297,7 @@ void main() {
     expect(find.byKey(const ValueKey('import-grouped')), findsOneWidget);
   });
 
-  testWidgets('on the web the file is converted first: only the rows are sent, and a refusal needs no request (SDD §22.82)', (
+  testWidgets('on the web the file is converted first: only the rows are sent, and a refusal needs no request (SDD §22.87)', (
     tester,
   ) async {
     Object? sent;

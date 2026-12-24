@@ -55,14 +55,9 @@ export async function imageRetentionJson(env: Env, a: Closed, items: readonly { 
 }
 
 /** Staff: keep the pictures another year, never beyond the maximum. */
-export async function keepImages(env: Env, id: string, actorId: string, meta: RequestMeta) {
+export async function keepImages(env: Env, a: Closed & { course_id: string }, actorId: string, meta: RequestMeta) {
   const db = createDb(env.UNICOU_DB);
-  const [a] = await db
-    .select({ course_id: activities.courseId, status: activities.status, closed_at: activities.closedAt })
-    .from(activities)
-    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
-    .limit(1);
-  if (!a) throw new AppError('common.errNotFound');
+  const { id } = a;
   if (a.status !== 'closed' || a.closed_at === null) throw new AppError('live.errNotClosed');
   const current = expiresAt(a.closed_at, await keptUntil(env, id));
   if (current <= now()) throw new AppError('live.errImagesExpired');

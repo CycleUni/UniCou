@@ -39,6 +39,31 @@ void main() {
     expect((((config as Map)['terms'] as List).single as Map)['current'], containsPair('code', '115-2'));
   });
 
+  test('a set can be shared, and the friend\'s set previewed without answers and saved', () async {
+    final b = DemoBackend();
+    const path = '/me/question-sets/${DemoWorld.setId}';
+    String? tokenOf(Object? set) => ((set as Map)['share'] as Map?)?['token'] as String?;
+    expect(DemoWorld.sharedToken, hasLength(43));
+    expect(tokenOf((await ask(b, 'GET', path)).$2), isNull);
+    final first = ((await ask(b, 'POST', '$path/share', '', {'renew': false})).$2 as Map)['token'];
+    expect(first, hasLength(43));
+    expect(((await ask(b, 'POST', '$path/share', '', {'renew': false})).$2 as Map)['token'], first);
+    expect(tokenOf((await ask(b, 'GET', path)).$2), first);
+    expect((await ask(b, 'POST', '/shared-question-sets/open', '', {'token': first})).$2, {'mine': true, 'id': DemoWorld.setId});
+    await ask(b, 'POST', '$path/share', '', {'renew': true});
+    expect((await ask(b, 'POST', '/shared-question-sets/open', '', {'token': first})).$1, 404);
+    expect((await ask(b, 'DELETE', '$path/share')).$1, 204);
+    expect(tokenOf((await ask(b, 'GET', path)).$2), isNull);
+
+    final (_, shared) = await ask(b, 'POST', '/shared-question-sets/open', '', {'token': DemoWorld.sharedToken});
+    expect('$shared', isNot(contains('is_correct')));
+    final (saved, copy) = await ask(b, 'POST', '/shared-question-sets/save', '', {'token': DemoWorld.sharedToken});
+    expect(saved, 201);
+    final (_, mine) = await ask(b, 'GET', '/me/question-sets/${(copy as Map)['id']}');
+    expect((mine as Map)['items'], hasLength(copy['item_count'] as int));
+    expect('$mine', contains('is_correct'));
+  });
+
   test('question sets are kept in memory: create, edit with rev, progress, add to a course, delete', () async {
     final b = DemoBackend();
     final (made, set) = await ask(b, 'POST', '/me/question-sets', '', {'title': 'Mine'});

@@ -94,6 +94,13 @@ export const ssoStartQuery = z.object({
   client: z.enum(['web', 'native']).default('web'),
   return_to: z.string().max(500).optional(),
   code_challenge: z.string().max(100).optional(),
+  /** Native on Windows: the port of 127.0.0.1 the app listens on. */
+  port: z.coerce.number().int().min(1024).max(65535).optional(),
+});
+
+/** GET /auth/sso/account/start: the desktop apps' sign-in on CycleUni's page. */
+export const ssoAccountStartQuery = ssoStartQuery.pick({ code_challenge: true, port: true }).extend({
+  method: z.enum(['apple', 'google', 'passkey']).optional(),
 });
 
 /** GET /auth/sso/callback: whatever the school's provider sends back. */

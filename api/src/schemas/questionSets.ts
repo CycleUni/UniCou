@@ -105,6 +105,13 @@ export const questionSetImportQuery = z.object({
   skip_invalid: z.enum(['0', '1'], 'qimport.validation.skipInvalid').default('0'),
 });
 
+/** Turning the link on; `renew` replaces one that is already on. */
+export const questionSetShareBody = z.strictObject({ renew: z.boolean('common.validation.invalidValue').default(false) });
+/** The token of a share link. A malformed one is answered like a wrong one (404), so only its length is checked here. */
+export const sharedSetBody = z.strictObject({
+  token: z.string('common.validation.invalidValue').max(200, 'common.validation.invalidValue'),
+});
+
 export const questionSetPatchBody = z
   .strictObject({ rev: z.number().int().min(0), title: setTitle.optional(), items: setItems.optional() })
   .refine((b) => b.title !== undefined || b.items !== undefined, { error: 'common.validation.nothingToUpdate' });
