@@ -38,7 +38,7 @@ async function runConfirmed(name: string, args: Row, api: ReturnType<typeof fake
 /** Enough of an answer for the tools that look something up before they write. */
 const ANSWER: Answer = () => ({
   status: 200,
-  body: { id: ID, entries: [{ id: ID }], periods: { periods: [{ label: '1' }] } },
+  body: { id: ID, entries: [{ id: ID }], periods: { periods: [{ label: '1' }] }, results: [{ id: ID }] },
 });
 /** Enough arguments for every tool; those a tool does not know are dropped by its schema. */
 const ARGS: Row = {
@@ -53,6 +53,21 @@ const ARGS: Row = {
   body: 'B',
   exam_at: '2026-09-14T09:00:00+08:00',
   questions: [{ type: 'text', prompt: 'Why?' }],
+  source_course_id: ID,
+  folder_id: ID,
+  activity_ids: [ID],
+  question_ids: [ID],
+  criteria: [{ name: 'Clarity' }],
+  options: [{ option_id: ID, misconception: null }],
+  open_at: '2026-09-14T09:00:00+08:00',
+  until: '2026-09-14T09:00:00+08:00',
+  confidence: true,
+  ask_reason: true,
+  name: 'N',
+  what: 'folder',
+  meetings: [{ weekday: 'Monday', from_period: '1' }],
+  periods: [{ label: '1', start_time: '08:00', end_time: '08:50' }],
+  archived: true,
 };
 
 /** The `| tool | scope | API |` rows of docs/11 §4. A tool for two roles names a scope of each. */

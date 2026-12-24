@@ -27,7 +27,8 @@ const DOC: Record<McpScope, string> = {
   'teacher:students':
     'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
   'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
-  'teacher:content': '',
+  'teacher:content':
+    'GET /courses/terms, GET /courses/{id}/question-sources, GET /courses/{id}/slides, GET /courses/{id}/calibration, GET /activities/{id}/learning, GET /activities/{id}/reasons, GET /activities/{id}/transfer/suggestions, GET /assignments/{id}/feedback-first, POST /courses/{id}/activities, PUT /activities/{id}, POST /activities/{id}/duplicate, DELETE /activities/{id}, POST /activities/{id}/restore, PUT /activities/{id}/schedule, DELETE /activities/{id}/schedule, PUT /activities/{id}/misconceptions, PUT /activities/{id}/learning, PUT /activities/{id}/reasons, POST /courses/{id}/copy-activities, POST /courses/{id}/question-picks, PATCH /assignments/{id}, DELETE /assignments/{id}, POST /assignments/{id}/restore, PUT /assignments/{id}/feedback-first, DELETE /assignments/{id}/feedback-first, POST /courses/{id}/folders, PATCH /folders/{id}, DELETE /folders/{id}, POST /folders/{id}/restore, POST /courses, POST /courses/{id}/copy, PATCH /courses/{id}, PUT /courses/{id}/meetings, PUT /courses/{id}/periods, DELETE /courses/{id}/periods, POST /courses/{id}/archive, POST /courses/{id}/unarchive',
   'teacher:live': '',
   'teacher:grades': '',
   'teacher:roster': '',
@@ -93,23 +94,16 @@ describe('the allowlist', () => {
      POST /activities/{id}/peer/reviews
      PUT /assignments/{id}/my-submission
      PUT /assignments/{id}/submissions/{id}/grade
-     PUT /activities/{id}
-     DELETE /activities/{id}
      POST /activities/{id}/open
      POST /activities/{id}/close
-     PUT /activities/{id}/schedule
      PATCH /activities/{id}/live
      PATCH /activities/{id}/public
      POST /activities/{id}/grades:bulk
      PATCH /responses/{id}/grade
      POST /courses/{id}/quick
-     PATCH /assignments/{id}
-     DELETE /assignments/{id}
      PATCH /announcements/{id}
      DELETE /announcements/{id}
-     PATCH /courses/{id}
      DELETE /courses/{id}
-     POST /courses
      POST /courses/join
      POST /courses/{id}/join-code
      POST /courses/{id}/members
@@ -230,8 +224,22 @@ describe('what may be written', () => {
     });
   });
   it('no exam and no peer review', () => {
-    for (const b of [{ kind: 'exam' }, { kind: 'peer' }, { kind: 'quick' }, { kind: null, exam: {} }, { exam: {} }, { peer: {} }]) {
+    const wrong = [{ kind: 'quick' }, { kind: null, exam: {} }, { exam: {} }, { peer: {} }];
+    for (const b of [{ kind: 'exam' }, { kind: 'peer' }, ...wrong]) {
       expect(mcpBody(activities, b)).toBeNull();
+      const call = mcpCallFor(['teacher:draft'], 'POST', activities)?.call;
+      expect(call?.body?.(b, ['teacher:draft'])).toBeNull();
     }
+    // teacher:content makes them, as drafts too.
+    const body = mcpCallFor(['teacher:content'], 'POST', activities)?.call.body;
+    expect(body?.({ kind: 'exam', status: 'ready' }, ['teacher:content'])).toEqual({ kind: 'exam', status: 'draft' });
+    expect(body?.({ kind: 'peer', peer: {} }, ['teacher:content'])).toEqual({ kind: 'peer', peer: {}, status: 'draft' });
+    for (const b of wrong) expect(body?.(b, ['teacher:content'])).toBeNull();
+  });
+  it('an edit of an assignment touches neither its files nor who sees the scores', () => {
+    const body = mcpCallFor(['teacher:content'], 'PATCH', `/assignments/${ID}`)?.call.body;
+    expect(body?.({ rev: 1, title: 'a' })).toEqual({ rev: 1, title: 'a' });
+    expect(body?.({ rev: 1, scores_released: true })).toBeNull();
+    expect(body?.({ rev: 1, attachment_ids: [] })).toBeNull();
   });
 });

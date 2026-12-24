@@ -107,7 +107,7 @@ async function dispatch(env: Env, ctx: ExecutionContext, t: Ticket, raw: McpCall
   if (found === null || !mcpQueryAllowed(query)) return no('forbidden');
   const { call } = found;
   // A rule about the body holds for a request without one too.
-  const body = call.body === undefined ? input.body : call.body(input.body ?? {});
+  const body = call.body === undefined ? input.body : call.body(input.body ?? {}, granted);
   if (body === null) return no('forbidden');
   const by: Caller = {
     ...{ env, ctx, userId: t.sub, clientIp: input.clientIp },

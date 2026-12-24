@@ -26,6 +26,8 @@ export interface ChangeCheck {
   list?: string;
   key?: string;
   id?: string;
+  /** Keys left out of whatever is nested in the fields, because every save makes new ones. */
+  ignore?: readonly string[];
 }
 
 export interface Change {
@@ -44,10 +46,11 @@ export interface Change {
 export interface McpWrite {
   target: McpTarget;
   action: 'create' | 'edit' | 'delete';
-  /** The fields shown as before → after and compared before taking it back. */
-  fields: readonly string[];
+  /** The fields shown as before → after and compared before taking it back; those of an edit may depend on what was sent. */
+  fields: readonly string[] | ((sent: Row) => readonly string[]);
   /**
-   * How to read it. `{1}`, `{2}` stand for the ids of the path, `{new}` for the id in the answer of a create. Without it, a create is
+   * How to read it. `{1}`, `{2}` stand for the ids of the path, `{new}` for the id in the answer of a create,
+   * `{course}` for the course of the path (of a thing that is only in a list of its course). Without it, a create is
    * recorded from its answer and an edit from what was sent, and neither can say what was there before.
    */
   read?: ChangeCheck;
@@ -55,7 +58,12 @@ export interface McpWrite {
   course?: (c: Change) => string | null | Promise<string | null>;
   /** What to call it in the notice, from the fields after (or before). Default: the field `title`. */
   title?: (fields: Row, c: Change) => string;
-  /** The request that takes it back; null or absent when there is none (a notification that went out). */
+  /** The id of what a create made, when the answer does not have it as `id`; '' for several, null: it made nothing, and nothing is written down. */
+  made?: (answer: Row) => string | null;
+  /**
+   * The request that takes it back; null or absent when there is none (a notification that went out). A `rev` in its body is replaced
+   * by the current one when it is sent.
+   */
   undo?: (c: Change) => ChangeRequest | null | Promise<ChangeRequest | null>;
 }
 
@@ -64,8 +72,8 @@ export interface McpCall {
   method: McpMethod;
   /** `{id}` stands for one UUID. */
   path: string;
-  /** The body as it may be written, or null when it may not be. */
-  body?: (body: Row) => Row | null;
+  /** The body as it may be written, or null when it may not be; `granted` are the scopes of this call. */
+  body?: (body: Row, granted?: readonly McpScope[]) => Row | null;
   /** Required of every call that changes something; `null` for one that leaves nothing to show (marking as read). */
   write?: McpWrite | null;
 }

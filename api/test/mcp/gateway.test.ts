@@ -514,15 +514,22 @@ describe('call', () => {
     });
   });
 
-  it('writes drafts only: questions and assignments, whatever status is asked; no exam, no peer review', async () => {
+  it('writes drafts only: questions and assignments, whatever status is asked; no exam, no peer review without teacher:content', async () => {
     const c = await classroom();
+    const DRAFT = MCP_SCOPES.teacher.filter((scope) => scope !== 'teacher:content');
     const post = (path: string, body: Record<string, unknown>, over: Partial<McpCallInput> = {}) =>
-      via(c.ta, 'teacher', { method: 'POST', path: `/courses/${c.cid}/${path}`, body, ...over });
+      via(c.ta, DRAFT, { method: 'POST', path: `/courses/${c.cid}/${path}`, body, ...over });
     for (const body of [question, { ...question, status: 'ready' }, { ...question, kind: 'set', status: 'ready', open_at: 1 }]) {
       expect(await post('activities', body)).toMatchObject({ ok: true, data: { status: 201, body: { status: 'draft' } } });
     }
     expect(await post('activities', { ...question, kind: 'exam', title: 'Final' })).toEqual({ ok: false, code: 'forbidden' });
     expect(await post('activities', { kind: 'peer', peer: {} })).toEqual({ ok: false, code: 'forbidden' });
+    const exam = {
+      method: 'POST',
+      path: `/courses/${c.cid}/activities`,
+      body: { ...question, kind: 'exam', title: 'Final', status: 'ready' },
+    } as const;
+    expect(await via(c.ta, 'teacher', exam)).toMatchObject({ ok: true, data: { status: 201, body: { kind: 'exam', status: 'draft' } } });
 
     const key = crypto.randomUUID();
     const hw = () => post('assignments', { title: 'HW', status: 'published' }, { idempotencyKey: key });

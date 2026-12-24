@@ -1137,6 +1137,32 @@ export async function updateFolder(env: Env, fid: string, input: { name?: string
   return toFolderJson(row);
 }
 
+/** Puts a deleted folder back, with the activities that were in it (they kept its id). */
+export async function restoreFolder(env: Env, fid: string) {
+  const f = folders;
+  const db = createDb(env.UNICOU_DB);
+  const [found] = await db
+    .select({ course_id: f.courseId, created_at: f.createdAt, auto_date: f.autoDate })
+    .from(f)
+    .where(and(eq(f.id, fid), isNotNull(f.deletedAt)))
+    .limit(1);
+  if (found === undefined) throw new AppError('common.errNotFound');
+  const [row] = await db
+    .update(f)
+    .set({
+      deletedAt: null,
+      // A day has one dated folder: when another was made since, this one goes on as an ordinary folder.
+      autoDate: sql`CASE WHEN EXISTS (SELECT 1 FROM folders o WHERE o.course_id = ${found.course_id} AND o.auto_date = ${found.auto_date} AND o.deleted_at IS NULL)
+        THEN NULL ELSE ${f.autoDate} END`,
+      ...(found.auto_date === null ? { createdAt: capped('folders', found.created_at, found.course_id) } : {}),
+    })
+    .where(and(eq(f.id, fid), isNotNull(f.deletedAt)))
+    .returning(folderCols);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
+  return toFolderJson(row);
+}
+
 /** Soft delete. Activities keep their folder_id and appear unfiled (M3). Idempotent. */
 export async function deleteFolder(env: Env, fid: string): Promise<void> {
   const [row] = await createDb(env.UNICOU_DB)

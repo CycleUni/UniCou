@@ -8,7 +8,7 @@
  * change it at any time; a resubmission keeps the grade. Students see their own score and feedback only once staff
  * release the assignment's scores (`scores_released`, like an exam's `revealed`).
  */
-import { and, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { assignments, assignmentSubmissions, attachments, courseMembers, createDb, type Database, files, users, firstRow } from '../../db';
 import { assignmentReveals } from '../../db/reveal';
 import { read, readTogether } from '../../db/read';
@@ -26,7 +26,7 @@ import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { retentionJson, retentionMap, retentionRows } from './fileRetention';
 import { countedStudents } from '../roster/counted';
 import { among, type AssignmentIds, gateMap, gateRows, myReveals, notKeptByReply, replyRows } from './reveal';
-import { changedTargets, homeSpec, notifyContent, sized } from '../live/liveClient';
+import { changedTargets, homeSpec, notifyContent, notifyCourseChanged, sized } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
 import { notifyCourseStudents } from '../notify/inbox';
 
@@ -433,6 +433,27 @@ export async function deleteAssignment(env: Env, id: string, courseId: string, a
   // Somebody else deleted it a moment ago, and told the course.
   if (row === undefined) return;
   await notifyAssignment(env, fromReturned(row), null, []);
+}
+
+/** Puts a deleted assignment back as it was, with what was handed in. Open apps read it again; no notification goes out. */
+export async function restoreAssignment(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta) {
+  const db = createDb(env.UNICOU_DB);
+  const row = await oneWriteRow<ReturnedRow>(
+    db,
+    [
+      db
+        .update(assignments)
+        // The deletion was announced with the next `rev`, so this is the one after it.
+        .set({ deletedAt: null, rev: sql`${assignments.rev} + 2`, updatedAt: capped('assignments', now(), courseId) })
+        .where(and(eq(assignments.id, id), isNotNull(assignments.deletedAt))),
+      auditWhen({ actorId, courseId, action: 'assignment.restore', targetType: 'assignment', targetId: id, ...meta }, wrote(0)),
+    ],
+    returned,
+  );
+  if (row === undefined) throw new AppError('common.errNotFound');
+  const a = fromReturned(row);
+  await notifyCourseChanged(env, courseId, { scope: 'assignments', audience: a.status === 'draft' ? 'staff' : 'both', id });
+  return toJson(a, now(), attachmentMap(await attachmentRows(db, [id])).get(id) ?? [], true);
 }
 
 /** A page of the course's active students with what each handed in; rides the sign-in check, the role is checked before its use. */

@@ -27,8 +27,8 @@ export interface ToolApi {
   /** The scopes of the token, for answers that hold more than the tool's own scope covers. */
   scopes: readonly string[];
   get(path: string, query?: Query): Promise<Row>;
-  /** With an idempotency key of its own. */
-  post(path: string, body?: Row): Promise<Row>;
+  /** With an idempotency key of its own, unless a later call has to continue this one: then `key` (a UUID) is the same for both. */
+  post(path: string, body?: Row, key?: string): Promise<Row>;
   put(path: string, body?: Row): Promise<Row>;
   patch(path: string, body: Row): Promise<Row>;
   delete(path: string): Promise<Row>;
@@ -97,7 +97,7 @@ export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly 
       const set = Object.entries(query).filter(([, v]) => v !== undefined);
       return call('GET', path, set.length ? { query: Object.fromEntries(set.map(([k, v]) => [k, String(v)])) } : {});
     },
-    post: (path, body) => call('POST', path, { ...(body === undefined ? {} : { body }), idempotencyKey: crypto.randomUUID() }),
+    post: (path, body, key = crypto.randomUUID()) => call('POST', path, { ...(body === undefined ? {} : { body }), idempotencyKey: key }),
     put: (path, body) => call('PUT', path, body === undefined ? {} : { body }),
     patch: (path, body) => call('PATCH', path, { body }),
     delete: (path) => call('DELETE', path, {}),

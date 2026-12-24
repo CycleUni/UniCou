@@ -18,23 +18,43 @@ import { type Change, type ChangeCheck, type McpCall, type McpTarget, type McpWr
 
 const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The thing as it is now; null when it is not there. */
-async function readThing(by: Caller, check: ChangeCheck, fields: readonly string[]): Promise<Row | null> {
-  const body = await readApi(by, check.path);
-  if (body === null) return null;
-  if (check.list === undefined) return only(body, fields);
-  const list = body[check.list];
-  const found: unknown = Array.isArray(list) ? list.find((r) => isRow(r) && r[check.key ?? 'id'] === check.id) : undefined;
-  return isRow(found) ? only(found, fields) : null;
+/** `value` without these keys, at any depth. */
+function without(value: unknown, keys: readonly string[]): unknown {
+  if (Array.isArray(value)) return value.map((v) => without(v, keys));
+  if (!isRow(value)) return value;
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (keys.includes(k) ? [] : [[k, without(v, keys)]])));
 }
 
-const fill = (template: string, ids: readonly string[], made: string) =>
-  template.replace(/\{(\d|new)\}/g, (_m, k: string) => (k === 'new' ? made : (ids[Number(k) - 1] ?? '')));
+/** The whole row as it is now; null when it is not there. */
+async function readRow(by: Caller, check: ChangeCheck): Promise<Row | null> {
+  const body = await readApi(by, check.path);
+  if (body === null || check.list === undefined) return body;
+  const list = body[check.list];
+  const found: unknown = Array.isArray(list) ? list.find((r) => isRow(r) && r[check.key ?? 'id'] === check.id) : undefined;
+  return isRow(found) ? found : null;
+}
 
-const checkFor = (read: ChangeCheck, ids: readonly string[], made: string): ChangeCheck => ({
+const fieldsOf = (row: Row | null, check: ChangeCheck, fields: readonly string[]): Row | null =>
+  row === null ? null : Object.fromEntries(Object.entries(only(row, fields)).map(([k, v]) => [k, without(v, check.ignore ?? [])]));
+
+/** The thing as it is now; null when it is not there. */
+const readThing = async (by: Caller, check: ChangeCheck, fields: readonly string[]): Promise<Row | null> =>
+  fieldsOf(await readRow(by, check), check, fields);
+
+interface Named {
+  ids: readonly string[];
+  made: string;
+  course: string | null;
+}
+const fill = (template: string, { ids, made, course }: Named) =>
+  template.replace(/\{(\d|new|course)\}/g, (_m, k: string) =>
+    k === 'new' ? made : k === 'course' ? (course ?? '') : (ids[Number(k) - 1] ?? ''),
+  );
+
+const checkFor = (read: ChangeCheck, named: Named): ChangeCheck => ({
   ...read,
-  path: fill(read.path, ids, made),
-  ...(read.id === undefined ? {} : { id: fill(read.id, ids, made) }),
+  path: fill(read.path, named),
+  ...(read.id === undefined ? {} : { id: fill(read.id, named) }),
 });
 
 /** The course of a path: named by it, or by the resource it starts with. */
@@ -49,6 +69,11 @@ async function courseOfPath(by: Caller, path: string, ids: readonly string[]): P
   if (!known.includes(resource)) return null;
   return (await loadVisibleCourseAccess(by.env, id, by.userId, resource as CourseResource))?.courseId ?? null;
 }
+
+/** The same value whatever order its keys are in: a `jsonb` column does not keep it. */
+const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
+const canonical = (v: unknown): string =>
+  JSON.stringify(v ?? null, (_k, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
 
 const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v ?? null)).byteLength;
 
@@ -67,15 +92,20 @@ export async function recorded(
   if (!write) return make();
   // Its reads are not among those the person allowed the tool, and it does not see them.
   const reader: Caller = { ...by, session: { auth_time: by.session.auth_time, fam: by.session.fam, tv: by.session.tv } };
-  const [before, course] = await Promise.all([
-    write.read === undefined || write.action === 'create' ? null : readThing(reader, checkFor(write.read, ids, ''), write.fields),
-    write.course === undefined ? courseOfPath(reader, path, ids) : null,
-  ]);
+  const { read } = write;
+  const fields = typeof write.fields === 'function' ? write.fields(sent) : write.fields;
+  const finding = write.course === undefined ? courseOfPath(reader, path, ids) : Promise.resolve(null);
+  const readBefore = async () => {
+    if (read === undefined || write.action === 'create') return null;
+    const named = { ids, made: '', course: read.path.includes('{course}') ? await finding : null };
+    return readThing(reader, checkFor(read, named), fields);
+  };
+  const [before, course] = await Promise.all([readBefore(), finding]);
   const res = await make();
   if (!res.ok || res.status === 202) return res;
   try {
     const parsed: unknown = res.status === 204 ? {} : await res.clone().json();
-    await record(reader, write, { ids, before, sent, answer: isRow(parsed) ? parsed : {} }, course);
+    await record(reader, write, fields, { ids, before, sent, answer: isRow(parsed) ? parsed : {} }, course);
   } catch (e) {
     captureError(e, { route: 'mcp:record' });
   }
@@ -85,19 +115,22 @@ export async function recorded(
 async function record(
   by: Caller,
   write: McpWrite,
+  fields: readonly string[],
   c: Pick<Change, 'ids' | 'before' | 'sent' | 'answer'>,
   course: string | null,
 ): Promise<void> {
-  const made = typeof c.answer.id === 'string' ? c.answer.id : '';
-  const check = write.read === undefined ? null : checkFor(write.read, c.ids, made);
+  const madeId = write.made === undefined ? c.answer.id : write.made(c.answer);
+  if (write.made !== undefined && madeId === null) return;
+  const made = typeof madeId === 'string' ? madeId : '';
+  const check = write.read === undefined ? null : checkFor(write.read, { ids: c.ids, made, course });
   const after =
     write.action === 'delete'
       ? null
       : check !== null
-        ? await readThing(by, check, write.fields)
-        : only(write.action === 'create' ? { ...c.sent, ...c.answer } : c.sent, write.fields);
+        ? await readThing(by, check, fields)
+        : only(write.action === 'create' ? { ...c.sent, ...c.answer } : c.sent, fields);
   // Nothing is different: nothing to tell.
-  if (write.action === 'edit' && c.before !== null && JSON.stringify(c.before) === JSON.stringify(after)) return;
+  if (write.action === 'edit' && c.before !== null && same(c.before, after)) return;
   const change: Change = { ...c, after, read: async (path) => (await readApi(by, path)) ?? {} };
   const undo = (await write.undo?.(change)) ?? null;
   const shown = after ?? c.before ?? {};
@@ -110,7 +143,7 @@ async function record(
       actorId: by.userId,
       courseId: write.course === undefined ? course : await write.course(change),
       target: write.target,
-      targetId: write.action === 'create' && made !== '' ? made : (c.ids.at(-1) ?? null),
+      targetId: write.action === 'create' && made !== '' ? made : write.made === undefined ? (c.ids.at(-1) ?? null) : null,
       action: write.action,
       title: title.slice(0, 200),
       before: tooBig ? null : c.before,
@@ -223,11 +256,14 @@ export async function undoAiChange(by: Caller, id: string): Promise<void> {
   }
   if (change.undoneAt !== null) throw new AppError('aiChanges.errAlreadyUndone');
   if (change.undo === null) throw new AppError('aiChanges.errCannotUndo');
+  let undo = change.undo;
   if (change.check !== null) {
     const fields = Object.keys(change.after ?? change.before ?? {});
-    const current = await readThing(by, change.check, fields);
-    if (JSON.stringify(current) !== JSON.stringify(change.after === null ? null : only(change.after, fields)))
-      throw new AppError('aiChanges.errChangedSince');
+    const row = await readRow(by, change.check);
+    const current = fieldsOf(row, change.check, fields);
+    if (!same(current, change.after === null ? null : only(change.after, fields))) throw new AppError('aiChanges.errChangedSince');
+    // Every save counts it up, also one that changed something else. Whoever saves after this read makes the request fail.
+    if (undo.body?.rev !== undefined && row?.rev !== undefined) undo = { ...undo, body: { ...undo.body, rev: row.rev } };
   }
   // Claimed first, so that two presses do it once; given back if it does not work out.
   const claimed = await db
@@ -238,7 +274,7 @@ export async function undoAiChange(by: Caller, id: string): Promise<void> {
   if (claimed.length === 0) throw new AppError('aiChanges.errAlreadyUndone');
   let res: Response | undefined;
   try {
-    res = await callApi(by, change.undo);
+    res = await callApi(by, undo);
   } finally {
     if (res?.ok !== true) await db.update(aiChanges).set({ undoneAt: null, undoneBy: null }).where(eq(aiChanges.id, id));
   }

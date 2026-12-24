@@ -398,7 +398,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   );
   const guestRes = await safe('guests', () => purgeGuests(db, t), { n: 0, more: false });
   if (guestRes.more) unfinished.add('guests');
-  // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
+  // Deleted by the teacher (no grace period: restoring an activity does not bring these back); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
   const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));

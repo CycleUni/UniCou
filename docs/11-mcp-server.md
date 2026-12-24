@@ -148,6 +148,39 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
+| `create_exam` | `teacher:content` | `POST /courses/{c}/activities`（kind `exam`，一律草稿） |
+| `create_peer_review` | `teacher:content` | `POST /courses/{c}/activities`（kind `peer`，一律草稿） |
+| `update_activity` | `teacher:content` | `GET /activities/{id}`、`PUT /activities/{id}`（設定；題目用下一個工具） |
+| `edit_questions` | `teacher:content` | `GET /activities/{id}`、`PUT /activities/{id}`（先預覽再確認；學生拿過題目後不能改，所以不會改到成績） |
+| `list_question_sources` | `teacher:content` | `GET /courses/{c}/question-sources` |
+| `add_questions_from_course` | `teacher:content` | `GET /activities/{id}`、`GET /courses/{c}`、`POST /courses/{c}/question-picks`、`PUT /activities/{id}`（先預覽再確認） |
+| `duplicate_activity` | `teacher:content` | `POST /activities/{id}/duplicate` |
+| `copy_activities` | `teacher:content` | `GET /courses/{c}`、`POST /courses/{c}/copy-activities`（先預覽再確認；一次複製多個就沒有還原鍵） |
+| `delete_activity` | `teacher:content` | `GET /activities/{id}`、`DELETE /activities/{id}`（先預覽再確認；說明哪些紀錄回不來） |
+| `schedule_activity` | `teacher:content` | `GET /activities/{id}`、`PUT /activities/{id}/schedule`（先預覽再確認；時間到學生就拿到。取消排程時改用同一路徑的 DELETE） |
+| `set_misconceptions` | `teacher:content` | `GET /activities/{id}`、`PUT /activities/{id}/misconceptions` |
+| `get_learning_settings` | `teacher:content` | `GET /activities/{id}/learning`、`GET /activities/{id}/reasons`（全班統計，不含是誰） |
+| `update_learning_settings` | `teacher:content` | `GET /activities/{id}`、`PUT /activities/{id}/learning`、`PUT /activities/{id}/reasons`（先預覽再確認；只送有給的那一項） |
+| `list_transfer_suggestions` | `teacher:content` | `GET /activities/{id}/transfer/suggestions` |
+| `get_confidence_calibration` | `teacher:content` | `GET /courses/{c}/calibration` |
+| `update_assignment` | `teacher:content` | `GET /courses/{c}/assignments`、`PATCH /assignments/{id}`（先預覽再確認；發布與改期限會通知全班；不能改附件與公布成績） |
+| `delete_assignment` | `teacher:content` | `GET /courses/{c}/assignments`、`DELETE /assignments/{id}`（先預覽再確認） |
+| `get_feedback_first` | `teacher:content` | `GET /assignments/{id}/feedback-first`（只有設定與人數） |
+| `set_feedback_first` | `teacher:content` | `GET /assignments/{id}/feedback-first`、`PUT /assignments/{id}/feedback-first`（先預覽再確認；關閉時改用同一路徑的 DELETE） |
+| `create_folder` | `teacher:content` | `POST /courses/{c}/folders` |
+| `update_folder` | `teacher:content` | `PATCH /folders/{id}` |
+| `delete_folder` | `teacher:content` | `GET /courses/{c}/folders`、`DELETE /folders/{id}`（先預覽再確認；裡面的活動留著） |
+| `restore_deleted` | `teacher:content` | `POST /folders/{id}/restore`（先預覽再確認；活動與作業是 `/activities`、`/assignments` 的同名路徑，30 天內） |
+| `list_course_terms` | `teacher:content` | `GET /courses/terms` |
+| `create_course` | `teacher:content` | `POST /courses`（先預覽再確認；沒有還原鍵） |
+| `copy_course` | `teacher:content` | `GET /courses/{c}`、`POST /courses/{c}/copy`（先預覽再確認；沒有還原鍵。檔案多時要用同一組參數再呼叫，由參數算出同一個 Idempotency-Key） |
+| `update_course` | `teacher:content` | `GET /courses/{c}`、`PATCH /courses/{c}`（先預覽再確認；改日期沒有還原鍵） |
+| `set_course_meetings` | `teacher:content` | `GET /courses/{c}`、`PUT /courses/{c}/meetings`（先預覽再確認） |
+| `set_course_periods` | `teacher:content` | `GET /courses/{c}`、`PUT /courses/{c}/periods`（先預覽再確認；改回學校的節次表時改用同一路徑的 DELETE） |
+| `archive_course` | `teacher:content` | `GET /courses/{c}`、`POST /courses/{c}/archive`（先預覽再確認；取消封存是 unarchive） |
+| `list_slide_decks` | `teacher:content` | `GET /courses/{c}/slides`（只有名稱與頁數） |
+
+不開放：刪除整門課（約一小時內就整門清除，做不出安全的還原）、檔案與簡報的上傳、題目檔匯入匯出、SEB 設定、公開作答的開關、考試的個別時間（延長與補考）、清除紀錄重新作答、作業附件、公布成績與催繳提醒。
 
 ### 4.3.2 上課與點名
 
@@ -223,5 +256,5 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 - **誰記**：gateway。每個會寫入的呼叫在 `api/src/mcp/rules/` 宣告 `write`：改的是什麼（`target`）、記哪些欄位、從哪裡讀、怎麼還原。呼叫前後各讀一次，寫進 `ai_changes`；記錄失敗不影響已完成的動作（稽核紀錄照樣有）。
 - **誰看得到**：課程的修改給該課的教師與助教看，學生只看得到自己做的；不屬於課程的只有本人看得到。
 - **怎麼顯示**：App 在對應的頁面顯示「透過 AI 工具修改」，列出時間、項目與前後內容，有「還原」和「關閉提示」，兩者都要再確認一次。關閉記在伺服器（`ai_change_dismissals`），每人每門課每一類各自記錄，換裝置也不會再出現；之後有新的修改才會再顯示。
-- **還原**：以按下的人的身分送出一個一般請求，權限、驗證與稽核都和手動操作相同。東西在那之後又被改過就拒絕（`aiChanges.errChangedSince`），避免蓋掉別人的修改。已送出的通知、訊息收不回來，標明不能還原。
+- **還原**：以按下的人的身分送出一個一般請求，權限、驗證與稽核都和手動操作相同。東西在那之後又被改過就拒絕（`aiChanges.errChangedSince`），避免蓋掉別人的修改；只比對記下的欄位，其他欄位的存檔不影響，送出時用當下的 `rev`。刪除的活動、作業、資料夾由 `POST …/restore` 還原。已送出的通知、訊息收不回來，標明不能還原。
 - **保留 30 天**（`AI_CHANGE_RETENTION`），之後由每日清理刪除。單筆超過 64 KB 只記「改過」，不記內容，也不能還原。

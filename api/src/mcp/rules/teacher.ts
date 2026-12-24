@@ -29,19 +29,22 @@ export const TEACHER_CALLS: readonly McpCall[] = [
     '/courses/{id}/early-warning',
   ),
   {
-    scopes: ['teacher:draft'],
+    scopes: ['teacher:draft', 'teacher:content'],
     method: 'POST',
     path: '/courses/{id}/activities',
-    // The default of an activity is `ready`. Exams and peer reviews are not made with this scope.
-    body: (body) => {
+    // The default of an activity is `ready`. Exams and peer reviews take teacher:content.
+    body: (body, granted = []) => {
       const kind = body.kind ?? 'question';
-      if ((kind !== 'question' && kind !== 'set') || 'exam' in body || 'peer' in body) return null;
+      const plain = (kind === 'question' || kind === 'set') && !('exam' in body) && !('peer' in body);
+      if (!plain && (!granted.includes('teacher:content') || (kind !== 'exam' && kind !== 'peer'))) return null;
       return { ...body, kind, status: 'draft' };
     },
     write: {
       target: 'activity',
       action: 'create',
       fields: ['title', 'kind', 'status'],
+      // Not taken back any more once it was opened.
+      read: { path: '/activities/{new}' },
       undo: ({ answer }) => ({ method: 'DELETE', path: `/activities/${String(answer.id)}` }),
     },
   },

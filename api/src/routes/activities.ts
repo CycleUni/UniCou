@@ -40,6 +40,7 @@ import {
   createActivity,
   deleteActivity,
   duplicateActivity,
+  restoreActivity,
   getActivityFor,
   listActivities,
   setMisconceptions,
@@ -58,6 +59,7 @@ import {
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { commitQuestionImport, importRead, previewQuestionImport } from '../services/activities/questionImport';
+import { courseOfDeleted } from '../services/courses/membership';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 import { readQuestionFile, sendTemplate } from './questionFile';
@@ -289,6 +291,15 @@ export const activityRoutes = new Hono<AppEnv>()
       await deleteActivity(c.env, activityRowOf(c), getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:aid/restore',
+    requireAuth(),
+    validate('param', aidParam),
+    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'activities', c.req.param('aid') ?? '')),
+    platformRateLimit('activities', '60/min'),
+    noBody(),
+    async (c) => c.json(await restoreActivity(c.env, c.req.valid('param').aid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
   )
   .post(
     '/:aid/keep-images',
