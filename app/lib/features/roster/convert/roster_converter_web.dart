@@ -38,5 +38,5 @@ Future<void> _load() {
   script.onload = ((web.Event _) => globalContext[_global] == null ? c.completeError(const AppError.network()) : c.complete()).toJS;
   script.onerror = ((web.Event _) => c.completeError(const AppError.network())).toJS;
   web.document.head!.append(script);
-  return c.future.whenComplete(script.remove);
+  return c.future.whenComplete(() => script.remove());
 }
