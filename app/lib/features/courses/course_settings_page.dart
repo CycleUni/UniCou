@@ -5,6 +5,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/two_columns.dart';
+import '../../core/network/providers.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -34,7 +35,13 @@ class CourseSettingsPage extends ConsumerWidget {
     final course = ref.watch(courseProvider(courseId));
     // Another teacher changed the title, meetings, periods or join code (docs/02-SDD.md 9.4.6): the course is read once. A form being
     // edited keeps its rows (see the meeting times card) and shows a notice instead.
-    listenCourseChanged(ref, courseId, 'settings', () => ref.invalidate(courseProvider(courseId)));
+    listenCourseChanged(
+      ref,
+      courseId,
+      'settings',
+      () => ref.invalidate(courseProvider(courseId)),
+      ledger: ref.watch(hintLedgerProvider((courseId, 'course'))),
+    );
     final auth = ref.watch(authStateProvider);
     return AsyncView(
       value: course,
@@ -128,7 +135,11 @@ class _CourseInfoCard extends ConsumerWidget {
                   label: Text(l10n.courseEdit),
                   onPressed: () async {
                     final container = ProviderScope.containerOf(context, listen: false);
+                    final api = container.read(apiClientProvider);
+                    final writes = api.writes;
                     await showCourseFormDialog(context, existing: course);
+                    // Cancelled: nothing was sent, nothing to read.
+                    if (api.writes == writes) return;
                     // Saved or conflicted: either way show the server's current version.
                     container
                       ..invalidate(courseProvider(course.id))

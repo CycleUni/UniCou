@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveStatus;
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -34,7 +36,7 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
     final opened = await _openedBadges();
     if (opened == null) return refresh();
     if (ref.mounted) {
-      _lastFetched = DateTime.now();
+      _counted();
       state = opened;
     }
   }
@@ -53,6 +55,19 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
     }
   }
 
+  /// The course's channel generation the counts belong to (the first one while it is still opening).
+  int _countedOn = 0;
+
+  void _counted() {
+    _lastFetched = DateTime.now();
+    _countedOn = _generation;
+  }
+
+  int get _generation {
+    // ignore: deprecated_member_use
+    return ref.exists(liveProvider(courseId)) ? ref.read(liveProvider(courseId)).reconnectRevision : 0;
+  }
+
   /// Read again when the cached counts are older than [maxAge] (used on tab switches).
   Future<void> refreshIfStale([Duration maxAge = const Duration(seconds: 60)]) async {
     final last = _lastFetched;
@@ -68,7 +83,7 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
       final api = ref.read(apiClientProvider);
       final res = await apiCall(() => api.dio.get<Map<String, dynamic>>('/courses/$courseId/badges'));
       if (ref.mounted) {
-        _lastFetched = DateTime.now();
+        _counted();
         state = CourseBadges.fromJson(res.data!);
       }
     } on Object {
@@ -91,13 +106,23 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
     if (s != null && n != null) state = s.copyWith(assignments: n + 1);
   }
 
-  /// Discussions was opened: its count goes away now and on the server.
+  /// The channel's generation; null while none is open.
+  int? get _openGeneration {
+    // ignore: deprecated_member_use
+    final open = ref.exists(liveProvider(courseId)) && ref.read(liveProvider(courseId)).status == LiveStatus.open;
+    return open ? _generation : null;
+  }
+
+  /// Discussions was opened: its count goes away now and on the server. With no post since the last count (the channel, open
+  /// without a gap, would have told) there is nothing to mark.
   Future<void> discussionsSeen() async {
     final s = state;
+    if (s != null && s.discussions == 0 && _openGeneration == _countedOn) return;
     if (s != null) state = s.copyWith(discussions: 0);
     try {
       final api = ref.read(apiClientProvider);
       await apiCall(() => api.dio.put<void>('/courses/$courseId/discussions/seen'));
+      _countedOn = _generation;
     } on Object {
       // Shown again next time; harmless.
     }

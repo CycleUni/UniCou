@@ -666,8 +666,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
     // The first live state of a page just opened is no change: only another run, or a question opened since it was read.
     if (prev == null ? a != null && (a.runNo != next.runNo || !a.isLive) : prev.runNo != next.runNo) {
-      // Replayed / reset: a new run starts empty.
-      _refreshAll();
+      // Replayed / reset: a new run starts empty. A replay from here reads once it is done (see [_rerun]).
+      if (!_busy.contains('rerun')) _refreshAll();
     }
   }
 

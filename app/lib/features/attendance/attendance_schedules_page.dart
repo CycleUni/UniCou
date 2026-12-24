@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart' show noRetry;
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_announce.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paging/paged.dart' as paged show Page;
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -82,8 +84,13 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
   final Set<String> _busy = {};
 
   late final PagedController<AttendanceSheet> _upcoming = PagedController(
-    (cursor) => ref.read(attendanceRepositoryProvider).list(widget.courseId, cursor: cursor, upcoming: true),
+    (cursor) => cursor == null
+        ? _ledger.during(_firstPage)
+        : ref.read(attendanceRepositoryProvider).list(widget.courseId, cursor: cursor, upcoming: true),
   );
+  late final HintLedger _ledger = HintLedger.of(context, widget.courseId);
+
+  Future<paged.Page<AttendanceSheet>> _firstPage() => ref.read(attendanceRepositoryProvider).list(widget.courseId, upcoming: true);
 
   @override
   void initState() {
@@ -98,9 +105,10 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
   }
 
   Future<void> _openSheet(AttendanceSheet s) async {
+    final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
     await context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}');
     // A single sheet can be deleted there (a holiday).
-    if (mounted) unawaited(_upcoming.reload());
+    if (mounted && away.mayHaveChanged) unawaited(_upcoming.reload());
   }
 
   /// The sheets still to open, under the schedules; nothing while there are none.
@@ -211,11 +219,26 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     final l10n = AppLocalizations.of(context);
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final schedules = ref.watch(attendanceSchedulesProvider(widget.courseId));
-    listenCourseChanged(ref, widget.courseId, 'attendance', () {
-      ref.invalidate(attendanceSchedulesProvider(widget.courseId));
-      _upcoming.reload();
-      announceListUpdated(context);
-    }, active: () => mounted);
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () {
+        _upcoming.reload();
+        announceListUpdated(context);
+      },
+      active: () => mounted,
+      ledger: _ledger,
+    );
+    // The schedules themselves are patched from each answer, never read again after a save: every hint reads them.
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
+      active: () => mounted,
+      readKey: 'schedules',
+    );
     return UPage(
       title: Text(l10n.attSchedules),
       actions: [

@@ -64,9 +64,11 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
     _load();
   }
 
+  late final HintLedger _ledger = HintLedger.of(context, _cid);
+
   Future<void> _load() async {
     try {
-      final l = await _repo.list(_cid);
+      final l = await _ledger.during(() => _repo.list(_cid));
       if (mounted) {
         setState(() {
           _list = l;
@@ -159,7 +161,7 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
   @override
   Widget build(BuildContext context) {
     // A deck of another teacher became ready or was deleted (docs/02-SDD.md 9.4.6): the list is read once.
-    listenCourseChanged(ref, _cid, 'slides', _load, active: () => mounted);
+    listenCourseChanged(ref, _cid, 'slides', _load, active: () => mounted, ledger: _ledger);
     final l10n = AppLocalizations.of(context);
     return UPage(
       title: Text(l10n.slidesTitle),

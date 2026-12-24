@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/course_changed.dart';
 
 /// A student inside a group (T-ROS-08). In the student view (S-ROS-01) classmates' [studentNo] is null.
 class GroupMember {
@@ -109,7 +110,7 @@ class GroupsRepository {
 
 final groupsRepositoryProvider = Provider<GroupsRepository>((ref) => GroupsRepository(ref.watch(apiClientProvider)));
 
-final groupsProvider = FutureProvider.autoDispose.family<GroupsView, String>(
-  (ref, cid) => ref.watch(groupsRepositoryProvider).list(cid),
-  retry: noRetry,
-);
+final groupsProvider = FutureProvider.autoDispose.family<GroupsView, String>((ref, cid) {
+  final repo = ref.watch(groupsRepositoryProvider);
+  return ref.read(hintLedgerProvider((cid, 'groups'))).during(() => repo.list(cid));
+}, retry: noRetry);

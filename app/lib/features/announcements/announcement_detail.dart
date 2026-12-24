@@ -145,6 +145,7 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
     try {
       await ref.read(announcementsRepositoryProvider).markRead(a.id);
       container.read(announcementUnreadProvider(courseId).notifier).decrement();
+      container.read(announcementsReadProvider(courseId).notifier).add(a.id);
       onRead?.call();
     } on Object {
       // Stays unread; the next visit tries again.

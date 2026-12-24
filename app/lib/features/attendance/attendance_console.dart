@@ -6,14 +6,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_announce.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveStatus;
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paging/paged.dart' as paged show Page;
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
@@ -43,8 +46,11 @@ class AttendanceConsole extends ConsumerStatefulWidget {
 
 class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
   late final PagedController<AttendanceSheet> _history = PagedController(
-    (cursor) => ref.read(attendanceRepositoryProvider).list(widget.courseId, cursor: cursor),
+    (cursor) => cursor == null ? _ledger.during(_firstPage) : ref.read(attendanceRepositoryProvider).list(widget.courseId, cursor: cursor),
   );
+  late final HintLedger _ledger = HintLedger.of(context, widget.courseId);
+
+  Future<paged.Page<AttendanceSheet>> _firstPage() => ref.read(attendanceRepositoryProvider).list(widget.courseId);
 
   /// Wide windows: the sheet whose records show in the right pane.
   String? _selectedId;
@@ -95,7 +101,10 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
             closesAt: sheet.closesAt ?? 0,
             codeRequired: sheet.codeRequired,
           );
-      unawaited(ref.read(liveProvider(widget.courseId).notifier).pollOnce());
+      // An open channel says it itself (`attendance.opened`).
+      if (ref.read(liveProvider(widget.courseId)).status != LiveStatus.open) {
+        unawaited(ref.read(liveProvider(widget.courseId).notifier).pollOnce());
+      }
       unawaited(_history.reload());
       return;
     }
@@ -113,9 +122,11 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
 
   void _retrySettlement(EntitySettlement s) {
     // The row flips back to settling synchronously; settlement finishes behind it.
+    final settled = ref.read(liveProvider(widget.courseId)).settledRevision;
     unawaited(
       ref.read(liveProvider(widget.courseId).notifier).retrySettlement(s.id, kind: 'attendance', title: s.title).then((_) {
-        if (mounted) unawaited(_history.reload());
+        // One that settled has moved the revision, which reloads the history already (see build).
+        if (mounted && ref.read(liveProvider(widget.courseId)).settledRevision == settled) unawaited(_history.reload());
       }),
     );
   }
@@ -155,10 +166,17 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _history.reload());
     // Another teacher made, edited or deleted a sheet or a schedule (docs/02-SDD.md 9.4.6): the list is read once.
-    listenCourseChanged(ref, widget.courseId, 'attendance', () {
-      _history.reload();
-      announceListUpdated(context);
-    }, active: () => mounted);
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () {
+        _history.reload();
+        announceListUpdated(context);
+      },
+      active: () => mounted,
+      ledger: _ledger,
+    );
     final current = live.openAttendance;
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
@@ -181,9 +199,10 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
               UButton.secondary(
                 key: const ValueKey('attendance-schedules'),
                 onPressed: () async {
+                  final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
                   await context.push('/courses/${widget.courseId}/attendance/schedules');
                   // Scheduled sheets due soon show up in the history (old rows stay meanwhile).
-                  if (mounted) unawaited(_history.reload());
+                  if (mounted && away.mayHaveChanged) unawaited(_history.reload());
                 },
                 icon: AppIcons.calendarSync,
                 label: Text(l10n.attSchedules),
