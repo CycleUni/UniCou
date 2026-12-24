@@ -4,14 +4,14 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
 import { MVP_KINDS } from '../services/exports/generators';
-import { downloadExport, exportCourseId, listExports, requestExport } from '../services/exports/exports';
-import { getExportLayouts, putExportLayout } from '../services/exports/layouts';
+import { downloadExport, exportJobRead, listExports, requestExport } from '../services/exports/exports';
+import { getExportLayouts, putExportLayout, savedLayoutsRead } from '../services/exports/layouts';
 import { exportLayout, layoutKindParam, putExportLayoutBody } from '../schemas/exports';
 import { requestMeta } from './helpers';
 
@@ -21,15 +21,28 @@ const exportBody = z.object({
   params: z.strictObject({ activity_id: uuid.optional(), layout: exportLayout.optional() }).default({}),
 });
 
+// Sent with the sign-in check (a bad id reads nothing and is refused by `validate` right after); used once the course role is checked.
+const signedInLayouts = signedInWith((db, userId, c) => {
+  const at = layoutKindParam.safeParse(c.req.param()).data;
+  return at && savedLayoutsRead(db, at.cid, userId, at.kind);
+});
+const eidParam = z.object({ eid: uuid });
+const signedInJob = signedInWith((db, _userId, c) => {
+  const id = eidParam.safeParse(c.req.param()).data;
+  return id && exportJobRead(db, id.eid);
+});
+
 export const courseExportRoutes = new Hono<AppEnv>()
   // School-administration export format (SDD §22.43).
-  .get('/:cid/export-layouts/:kind', requireAuth(), validate('param', layoutKindParam), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/export-layouts/:kind', signedInLayouts.guard, validate('param', layoutKindParam), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getExportLayouts(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').kind));
+    return c.json(
+      await getExportLayouts(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').kind, signedInLayouts.of(c)),
+    );
   })
   .put(
     '/:cid/export-layouts/:kind',
-    requireAuth(),
+    signedInLayouts.guard,
     validate('param', layoutKindParam),
     requireCourseRole(STAFF),
     platformRateLimit('course-update', '60/min'),
@@ -42,6 +55,7 @@ export const courseExportRoutes = new Hono<AppEnv>()
           getAuth(c).userId,
           c.req.valid('param').kind,
           c.req.valid('json'),
+          signedInLayouts.of(c),
           requestMeta(c),
         ),
       ),
@@ -62,10 +76,10 @@ export const courseExportRoutes = new Hono<AppEnv>()
 
 export const exportRoutes = new Hono<AppEnv>().get(
   '/:eid/download',
-  requireAuth(),
-  validate('param', z.object({ eid: uuid })),
+  signedInJob.guard,
+  validate('param', eidParam),
   // requested_by is always staff of the course; any current staff may download (SDD §9.2).
-  requireCourseRole(STAFF, (c) => exportCourseId(c.env, c.req.param('eid') ?? '')),
+  requireCourseRole(STAFF, (c) => signedInJob.of(c)?.course_id ?? null),
   platformRateLimit('export-download', '30/min'),
-  async (c) => downloadExport(c.env, c.req.valid('param').eid, getAuth(c).userId, requestMeta(c)),
+  async (c) => downloadExport(c.env, signedInJob.of(c), getAuth(c).userId, requestMeta(c)),
 );

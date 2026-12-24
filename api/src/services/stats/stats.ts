@@ -23,12 +23,13 @@ import {
   type Database,
   runBatch,
 } from '../../db';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
 import { POLICY } from '../../lib/policy';
-import { inList } from '../../lib/sql';
 import { itemShare, shareCount } from './applicable';
-import { countedResponse, countedStudents } from '../roster/counted';
+import { countedAnswer, inClosedActivities, inClosedSheets } from './scope';
+import { countedStudents } from '../roster/counted';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -53,14 +54,22 @@ const notGuest = (db: Database) =>
       .where(eq(guests.id, responses.userId)),
   );
 
-/** Responses in scope; above STATS_SYNC_MAX_ROWS the caller answers 202 and computes in the background. */
+/** An answer of the activity's current run (`responses` JOIN `activities`). */
+const currentRun = and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo));
+const closedActivity = (courseId: string) =>
+  and(eq(activities.courseId, courseId), eq(activities.status, 'closed'), isNull(activities.deletedAt));
+
+/** Responses in scope, counted up to one past STATS_SYNC_MAX_ROWS: above it the caller answers 202 and computes in the background. */
 export async function statsRowCount(env: Env, courseId: string): Promise<number> {
   const db = createDb(env.UNICOU_DB);
-  const [r] = await db
-    .select({ n: sql<number>`COUNT(*)` })
+  const counted = db
+    .select({ one: sql<number>`1`.as('one') })
     .from(responses)
-    .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
-    .where(and(eq(activities.courseId, courseId), eq(activities.status, 'closed'), isNull(activities.deletedAt), notGuest(db)));
+    .innerJoin(activities, currentRun)
+    .where(and(closedActivity(courseId), inClosedActivities(responses.activityId, courseId), notGuest(db)))
+    .limit(POLICY.STATS_SYNC_MAX_ROWS + 1)
+    .as('counted');
+  const [r] = await db.select({ n: sql<number>`COUNT(*)` }).from(counted);
   return r?.n ?? 0;
 }
 
@@ -77,130 +86,174 @@ export const groupExpandOn: SQL = and(
   eq(activityGroupSnapshots.groupId, responses.groupId),
 ) as SQL;
 
-/** Closed, non-deleted, non-peer activities of the course (the `acts` CTE). */
-const closedActs = (db: Database, courseId: string, extra?: SQL) =>
-  db.$with('acts').as(
-    db
-      .select({ id: activities.id, run_no: activities.runNo, folder_id: activities.folderId })
-      .from(activities)
-      .where(
-        and(
-          eq(activities.courseId, courseId),
-          eq(activities.status, 'closed'),
-          isNull(activities.deletedAt),
-          ne(activities.kind, 'peer'),
-          extra,
-        ),
-      ),
-  );
+/** The activities statistics count: closed, not deleted, no peer reviews (as a WHERE on `activities`). */
+const statsActivity = (courseId: string) => and(closedActivity(courseId), ne(activities.kind, 'peer'));
 
 /** Per-student scope: anonymous activities never count (D-05). */
-export const attributedActs = (db: Database, courseId: string, folder?: string) =>
-  closedActs(db, courseId, and(eq(activities.anonymous, false), folder === undefined ? undefined : eq(activities.folderId, folder)));
+export const attributedActivity = (courseId: string, folder?: string) =>
+  and(statsActivity(courseId), eq(activities.anonymous, false), folder === undefined ? undefined : eq(activities.folderId, folder)) as SQL;
+
+/** `correct` and `keyless` of a group of answers, beside its COUNT(*). */
+export const answerTally = {
+  answered: sql<number>`COUNT(*)`.as('answered'),
+  correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 THEN 1 ELSE 0 END)`.as('correct'),
+  keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL THEN 1 ELSE 0 END)`.as('keyless'),
+};
+
+export interface StudentPage {
+  cursor?: Cursor | undefined;
+  limit: number;
+}
+
+const seatKey = sql`COALESCE(${courseMembers.seatNo}, 1000000000)`;
+/** The counted students of one page, by seat. */
+const onPage = (courseId: string, { cursor }: StudentPage) =>
+  and(
+    countedStudents(courseId),
+    cursor ? or(sql`${seatKey} > ${cursor.k}`, and(sql`${seatKey} = ${cursor.k}`, gt(courseMembers.userId, cursor.id))) : undefined,
+  );
+
+/** The ids of `studentStatsRead`'s page as a Postgres array, so what else a page needs goes in the same statement. */
+export const studentPageIds = (db: Database, courseId: string, q: StudentPage): SQL => {
+  const ids = db
+    .select({ id: courseMembers.userId })
+    .from(courseMembers)
+    .where(onPage(courseId, q))
+    .orderBy(seatKey, courseMembers.userId)
+    .limit(q.limit);
+  return sql`ARRAY(${ids.getSQL()})`;
+};
 
 /** T-GRD-01: per student, optionally limited to one folder; cursor-paged by seat. */
-export async function studentStats(
-  env: Env,
+export function studentStatsRead(
+  db: Database,
   courseId: string,
-  q: { folder?: string | undefined; cursor?: Cursor | undefined; limit: number },
-): Promise<Page<StudentStats>> {
-  const db = createDb(env.UNICOU_DB);
-  const acts = attributedActs(db, courseId, q.folder);
-  // Items per student (applicable.ts): a draw-group item counts pick / |group|.
-  const items = db.$with('items').as(
-    db
-      .select({ id: activityItems.id, share: sql<number>`${itemShare('activity_items')}`.as('share') })
-      .from(activityItems)
-      .innerJoin(acts, eq(acts.id, activityItems.activityId)),
-  );
-  const resp = db.$with('resp').as(
-    db
-      .select({
-        user_id: sql<string>`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId})`.as('user_id'),
-        is_correct: responses.isCorrect,
-      })
-      .from(responses)
-      .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
-      .leftJoin(activityGroupSnapshots, groupExpandOn),
-  );
-  const key = sql`COALESCE(${courseMembers.seatNo}, 1000000000)`;
-  const mine = sql`${resp.user_id} = ${courseMembers.userId}`;
-  const results = await db
-    .with(acts, items, resp)
+  q: StudentPage & { folder?: string | undefined },
+): Read<Page<StudentStats>> {
+  const scope = attributedActivity(courseId, q.folder);
+  const page = db
     .select({
-      id: sql<string>`${courseMembers.userId}`.as('id'),
       user_id: courseMembers.userId,
       display_name: users.displayName,
       student_no: courseMembers.studentNo,
       seat_no: courseMembers.seatNo,
-      total_items: sql<number>`(SELECT ${shareCount(sql`SUM(${items.share})`)} FROM ${items})`.as('total_items'),
-      answered: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${mine})`.as('answered'),
-      correct: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${mine} AND ${resp.is_correct} = 1)`.as('correct'),
-      keyless: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${mine} AND ${resp.is_correct} IS NULL)`.as('keyless'),
     })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
-    .where(
-      and(
-        countedStudents(courseId),
-        q.cursor ? or(sql`${key} > ${q.cursor.k}`, and(sql`${key} = ${q.cursor.k}`, gt(courseMembers.userId, q.cursor.id))) : undefined,
-      ),
-    )
-    .orderBy(key, courseMembers.userId)
-    .limit(q.limit + 1);
-  return toPage(
-    results,
-    q.limit,
-    (r) => r.seat_no ?? 1_000_000_000,
-    (r) => ({
-      user_id: r.user_id,
-      display_name: r.display_name,
-      student_no: r.student_no,
-      seat_no: r.seat_no,
-      total_items: r.total_items,
-      answered: r.answered,
-      correct: r.correct,
-      answer_rate: ratio(r.answered, r.total_items),
-      correct_rate: ratio(r.correct, r.answered - r.keyless),
-    }),
+    .where(onPage(courseId, q))
+    .orderBy(seatKey, courseMembers.userId)
+    .limit(q.limit + 1)
+    .as('page');
+  // The course's answers counted once, not once per student.
+  const tally = db
+    .select({ user_id: sql<string>`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId})`.as('tally_user'), ...answerTally })
+    .from(responses)
+    .innerJoin(activities, currentRun)
+    .leftJoin(activityGroupSnapshots, groupExpandOn)
+    .where(and(scope, inClosedActivities(responses.activityId, courseId)))
+    .groupBy(sql`1`)
+    .as('tally');
+  // Items per student (applicable.ts): a draw-group item counts pick / |group|.
+  const items = db
+    .select({ n: shareCount(sql`SUM(${itemShare('activity_items')})`).as('n') })
+    .from(activityItems)
+    .innerJoin(activities, eq(activities.id, activityItems.activityId))
+    .where(scope);
+  const rows = db
+    .select({
+      id: sql<string>`${page.user_id}`.as('id'),
+      user_id: page.user_id,
+      display_name: page.display_name,
+      student_no: page.student_no,
+      seat_no: page.seat_no,
+      total_items: sql<number>`(${items.getSQL()})`.as('total_items'),
+      answered: sql<number>`COALESCE(${tally.answered}, 0)`.as('answered'),
+      correct: sql<number>`COALESCE(${tally.correct}, 0)`.as('correct'),
+      keyless: sql<number>`COALESCE(${tally.keyless}, 0)`.as('keyless'),
+    })
+    .from(page)
+    .leftJoin(tally, eq(tally.user_id, page.user_id))
+    .orderBy(sql`COALESCE(${page.seat_no}, 1000000000)`, page.user_id);
+  return read([rows], ([results]) =>
+    toPage(
+      results,
+      q.limit,
+      (r) => r.seat_no ?? 1_000_000_000,
+      (r) => ({
+        user_id: r.user_id,
+        display_name: r.display_name,
+        student_no: r.student_no,
+        seat_no: r.seat_no,
+        total_items: r.total_items,
+        answered: r.answered,
+        correct: r.correct,
+        answer_rate: ratio(r.answered, r.total_items),
+        correct_rate: ratio(r.correct, r.answered - r.keyless),
+      }),
+    ),
   );
+}
+
+export async function studentStats(
+  env: Env,
+  courseId: string,
+  q: StudentPage & { folder?: string | undefined },
+): Promise<Page<StudentStats>> {
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, studentStatsRead(db, courseId, q));
 }
 
 /** T-GRD-02: per folder (null = unfiled), anonymous activities included as aggregates. */
 export async function folderStats(env: Env, courseId: string) {
   const db = createDb(env.UNICOU_DB);
-  const acts = closedActs(db, courseId);
-  const resp = db.$with('resp').as(
-    db
-      .select({ folder_id: acts.folder_id, is_correct: responses.isCorrect })
-      .from(responses)
-      .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
-      .where(and(notGuest(db), countedResponse(courseId, responses.groupId, responses.userId))),
-  );
-  const same = sql`${resp.folder_id} IS NOT DISTINCT FROM ${acts.folder_id}`;
+  const scope = statsActivity(courseId);
+  const acts = db
+    .select({ folder_id: activities.folderId, n: sql<number>`COUNT(*)`.as('activity_count') })
+    .from(activities)
+    .where(scope)
+    .groupBy(activities.folderId)
+    .as('acts');
+  // Items per student (applicable.ts) × roster below.
+  const items = db
+    .select({ folder_id: activities.folderId, n: shareCount(sql`SUM(${itemShare('activity_items')})`).as('item_count') })
+    .from(activityItems)
+    .innerJoin(activities, eq(activities.id, activityItems.activityId))
+    .where(scope)
+    .groupBy(activities.folderId)
+    .as('items');
+  const tally = db
+    .select({ folder_id: activities.folderId, ...answerTally })
+    .from(responses)
+    .innerJoin(activities, currentRun)
+    .where(
+      and(
+        scope,
+        inClosedActivities(responses.activityId, courseId),
+        notGuest(db),
+        countedAnswer(courseId, responses.groupId, responses.userId),
+      ),
+    )
+    .groupBy(activities.folderId)
+    .as('tally');
   const [roster, rows] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(courseMembers)
       .where(countedStudents(courseId)),
     db
-      .with(acts, resp)
       .select({
         folder_id: acts.folder_id,
         folder_name: folders.name,
-        activities: sql<number>`COUNT(DISTINCT ${acts.id})`.as('activities'),
-        // Items per student (applicable.ts) × roster below.
-        items:
-          sql<number>`(SELECT ${shareCount(sql`SUM(${itemShare('activity_items')})`)} FROM ${activityItems} JOIN ${acts} x ON x.id = ${activityItems.activityId} WHERE x.folder_id IS NOT DISTINCT FROM ${acts.folder_id})`.as(
-            'items',
-          ),
-        responses: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${same})`.as('responses'),
-        correct: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${same} AND ${resp.is_correct} = 1)`.as('correct'),
-        keyless: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${same} AND ${resp.is_correct} IS NULL)`.as('keyless'),
+        activities: acts.n,
+        items: sql<number>`COALESCE(${items.n}, 0)`.as('items'),
+        responses: sql<number>`COALESCE(${tally.answered}, 0)`.as('responses'),
+        correct: sql<number>`COALESCE(${tally.correct}, 0)`.as('correct'),
+        keyless: sql<number>`COALESCE(${tally.keyless}, 0)`.as('keyless'),
       })
       .from(acts)
+      .leftJoin(items, sql`${items.folder_id} IS NOT DISTINCT FROM ${acts.folder_id}`)
+      .leftJoin(tally, sql`${tally.folder_id} IS NOT DISTINCT FROM ${acts.folder_id}`)
       .leftJoin(folders, eq(folders.id, acts.folder_id))
-      .groupBy(acts.folder_id, folders.name, folders.sort)
       .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, acts.folder_id),
   ]);
   const n = roster[0]?.n ?? 0;
@@ -218,52 +271,63 @@ export async function folderStats(env: Env, courseId: string) {
   };
 }
 
-/** T-GRD-04: one row per student — attendance + answering, cursor-paged by seat. */
-export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) {
-  const answering = await studentStats(env, courseId, q);
-  const ids = answering.results.map((r) => r.user_id);
-  const db = createDb(env.UNICOU_DB);
+const closedSheet = (courseId: string) =>
+  and(eq(attendanceSessions.courseId, courseId), eq(attendanceSessions.status, 'closed'), isNull(attendanceSessions.deletedAt));
+
+/** How many sheets of the course count, and the records on them of the students in the Postgres array `userIds`. */
+export function attendanceTallyRead(db: Database, courseId: string, userIds: SQL) {
   const ar = attendanceRecords;
-  const closedSheet = and(
-    eq(attendanceSessions.courseId, courseId),
-    eq(attendanceSessions.status, 'closed'),
-    isNull(attendanceSessions.deletedAt),
+  const count = (status: string) => sql<number>`SUM(CASE WHEN ${ar.status} = ${status} THEN 1 ELSE 0 END)`.as(status);
+  return read(
+    [
+      db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(attendanceSessions)
+        .where(closedSheet(courseId)),
+      db
+        .select({ user_id: ar.userId, on_time: count('on_time'), late: count('late'), absent: count('absent'), leave: count('leave') })
+        .from(ar)
+        .innerJoin(attendanceSessions, eq(attendanceSessions.id, ar.attendanceId))
+        .where(and(closedSheet(courseId), inClosedSheets(ar.attendanceId, courseId), sql`${ar.userId} = ANY(${userIds})`))
+        .groupBy(ar.userId),
+    ],
+    ([sessions, rows]) => ({ closed: sessions[0]?.n ?? 0, byUser: new Map(rows.map((r) => [r.user_id, r])) }),
   );
-  const [sessions, att] = await runBatch(db, [
-    db
-      .select({ n: sql<number>`COUNT(*)` })
-      .from(attendanceSessions)
-      .where(closedSheet),
-    db
-      .select({
-        user_id: ar.userId,
-        on_time: sql<number>`SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END)`.as('on_time'),
-        late: sql<number>`SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END)`.as('late'),
-        absent: sql<number>`SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END)`.as('absent'),
-        leave: sql<number>`SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END)`.as('leave'),
-      })
-      .from(ar)
-      .innerJoin(attendanceSessions, eq(attendanceSessions.id, ar.attendanceId))
-      .where(and(closedSheet, inList(ar.userId, ids)))
-      .groupBy(ar.userId),
-  ]);
-  const closed = sessions[0]?.n ?? 0;
-  const byUser = new Map(att.map((r) => [r.user_id, r]));
-  return {
-    closed_sessions: closed,
-    results: answering.results.map((r) => {
-      const a = byUser.get(r.user_id) ?? { on_time: 0, late: 0, absent: 0, leave: 0 };
-      return {
-        ...r,
-        on_time: a.on_time,
-        late: a.late,
-        absent: a.absent,
-        leave: a.leave,
-        attendance_rate: ratio(a.on_time + a.late, closed),
-      };
-    }),
-    next_cursor: answering.next_cursor,
+}
+
+/** T-GRD-04: one row per student — attendance + answering, cursor-paged by seat. */
+export function summaryStatsRead(db: Database, courseId: string, q: StudentPage) {
+  const parts = readTogether({
+    answering: studentStatsRead(db, courseId, q),
+    attendance: attendanceTallyRead(db, courseId, studentPageIds(db, courseId, q)),
+  });
+  const of = (rows: readonly unknown[]) => {
+    const {
+      answering,
+      attendance: { closed, byUser },
+    } = parts.of(rows);
+    return {
+      closed_sessions: closed,
+      results: answering.results.map((r) => {
+        const a = byUser.get(r.user_id) ?? { on_time: 0, late: 0, absent: 0, leave: 0 };
+        return {
+          ...r,
+          on_time: a.on_time,
+          late: a.late,
+          absent: a.absent,
+          leave: a.leave,
+          attendance_rate: ratio(a.on_time + a.late, closed),
+        };
+      }),
+      next_cursor: answering.next_cursor,
+    };
   };
+  return { statements: parts.statements, of };
+}
+
+export async function summaryStats(env: Env, courseId: string, q: StudentPage) {
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, summaryStatsRead(db, courseId, q));
 }
 
 /**

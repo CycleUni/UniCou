@@ -6,7 +6,8 @@
 import { notifyCourseChanged } from '../live/liveClient';
 import { traceField } from '../../lib/requestId';
 import { and, desc, eq, lt, lte, or, sql } from 'drizzle-orm';
-import { courses, createDb, exportJobs, runBatch, users } from '../../db';
+import { courses, createDb, type Database, exportJobs, runBatch, users } from '../../db';
+import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { csvCell } from '../../lib/csv';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
@@ -16,6 +17,7 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { R2MultipartWriter } from '../../lib/r2Multipart';
 import { DAY, now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { XlsxWriter } from '../../lib/xlsx';
 import { viewerCacheKey } from '../../middleware/cache';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
@@ -66,7 +68,7 @@ const exportCols = {
 
 const asExportRow = (r: { kind: string; format: string } & Omit<ExportRow, 'kind' | 'format'>): ExportRow => r as ExportRow;
 
-export const toExportJson = (r: ExportRow) => ({
+export const toExportJson = (r: Omit<ExportRow, 'course_id' | 'requested_by' | 'r2_key' | 'attempts'>) => ({
   id: r.id,
   kind: r.kind,
   format: r.format,
@@ -127,16 +129,9 @@ export async function requestExport(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    db.insert(exportJobs).values({
-      id,
-      courseId,
-      requestedBy: actorId,
-      kind: input.kind,
-      format: input.format,
-      paramsJson: JSON.stringify(input.params),
-      createdAt: t,
-    }),
+  const paramsJson = JSON.stringify(input.params);
+  await writeTogether(db, [
+    db.insert(exportJobs).values({ id, courseId, requestedBy: actorId, kind: input.kind, format: input.format, paramsJson, createdAt: t }),
     auditInsert(db, {
       actorId,
       courseId,
@@ -148,9 +143,19 @@ export async function requestExport(
     }),
   ]);
   await env.UNICOU_EXPORT_QUEUE.send({ type: 'export', job_id: id, ...traceField() }, { contentType: 'json' });
-  const [row] = await db.select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
-  if (!row) throw new AppError('common.errInternal');
-  return toExportJson(asExportRow(row));
+  return toExportJson({
+    id,
+    kind: input.kind,
+    format: input.format,
+    params_json: paramsJson,
+    status: 'queued',
+    file_name: null,
+    row_count: null,
+    error_code: null,
+    created_at: t,
+    finished_at: null,
+    expires_at: null,
+  });
 }
 
 export async function listExports(
@@ -177,24 +182,17 @@ export async function listExports(
   return toPage(results.map(asExportRow), q.limit, (r) => r.created_at, toExportJson);
 }
 
-export async function exportCourseId(env: Env, id: string): Promise<string | null> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .select({ course_id: exportJobs.courseId })
-    .from(exportJobs)
-    .where(eq(exportJobs.id, id))
-    .limit(1);
-  return row?.course_id ?? null;
-}
+/** One export job, whoever asks: rides the sign-in check, and its course is the one the caller must be staff of. */
+export const exportJobRead = (db: Database, id: string): Read<ExportRow | null> =>
+  read([db.select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1)], ([[row]]) => (row ? asExportRow(row) : null));
 
-export async function downloadExport(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<Response> {
-  const [found] = await createDb(env.UNICOU_DB).select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
-  if (!found) throw new AppError('common.errNotFound');
-  const job = asExportRow(found);
+export async function downloadExport(env: Env, job: ExportRow | null, actorId: string, meta: RequestMeta): Promise<Response> {
+  if (!job) throw new AppError('common.errNotFound');
   if (job.status === 'expired' || (job.expires_at !== null && job.expires_at <= now())) throw new AppError('export.errExpired');
   if (job.status !== 'done' || job.r2_key === null) throw new AppError('export.errNotReady');
   const obj = await env.UNICOU_R2_EXPORTS.get(job.r2_key);
   if (obj === null) throw new AppError('export.errExpired');
-  await audit(env, { actorId, courseId: job.course_id, action: 'export.download', targetType: 'export', targetId: id, ...meta });
+  await audit(env, { actorId, courseId: job.course_id, action: 'export.download', targetType: 'export', targetId: job.id, ...meta });
   return new Response(obj.body, {
     headers: {
       'Content-Type': contentType(job),

@@ -7,6 +7,7 @@
  * question qualifies only when the student could read both on the activity's own page right now, without any device
  * proof. Add a new reason to withhold a question there.
  */
+import { countedAnswer, inClosedActivities } from '../stats/scope';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
@@ -291,35 +292,44 @@ export async function answerReview(env: Env, userId: string, itemId: string, cho
  */
 export async function courseHotspots(env: Env, courseId: string) {
   const db = createDb(env.UNICOU_DB);
-  const rows = await db
+  const isWrong = sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END)`;
+  // Counted before the question and its activity are looked up, so those are read once per question and not once per answer.
+  const tally = db
     .select({
       item_id: responses.itemId,
-      activity_id: activities.id,
-      title: activities.title,
-      prompt: activityItems.prompt,
-      answered: sql<number>`COUNT(*)`,
-      wrong: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END)`,
+      activity_id: responses.activityId,
+      answered: sql<number>`COUNT(*)`.as('answered'),
+      wrong: isWrong.as('wrong'),
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
-    .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
     .where(
       and(
         eq(activities.courseId, courseId),
         eq(activities.status, 'closed'),
         isNull(activities.deletedAt),
-        inArray(activityItems.type, ['single', 'multi']),
+        inClosedActivities(responses.activityId, courseId),
         sql`${responses.isCorrect} IS NOT NULL`,
-        countedResponse(courseId, responses.groupId, responses.userId),
+        countedAnswer(courseId, responses.groupId, responses.userId),
       ),
     )
-    .groupBy(responses.itemId, activities.id, activities.title, activityItems.prompt)
-    .having(sql`COUNT(*) >= ${POLICY.REVIEW_HOTSPOT_MIN_ANSWERS} AND SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END) > 0`)
-    .orderBy(
-      sql`SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END) * 1.0 / COUNT(*) DESC`,
-      sql`COUNT(*) DESC`,
-      asc(responses.itemId),
-    )
+    .groupBy(responses.itemId, responses.activityId)
+    .having(sql`COUNT(*) >= ${POLICY.REVIEW_HOTSPOT_MIN_ANSWERS} AND ${isWrong} > 0`)
+    .as('tally');
+  const rows = await db
+    .select({
+      item_id: tally.item_id,
+      activity_id: tally.activity_id,
+      title: activities.title,
+      prompt: activityItems.prompt,
+      answered: tally.answered,
+      wrong: tally.wrong,
+    })
+    .from(tally)
+    .innerJoin(activities, eq(activities.id, tally.activity_id))
+    .innerJoin(activityItems, eq(activityItems.id, tally.item_id))
+    .where(inArray(activityItems.type, ['single', 'multi']))
+    .orderBy(sql`${tally.wrong} * 1.0 / ${tally.answered} DESC`, sql`${tally.answered} DESC`, asc(tally.item_id))
     .limit(POLICY.REVIEW_HOTSPOTS_MAX);
   const tags = await misconceptionPicks(
     env,
