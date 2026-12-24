@@ -13,10 +13,10 @@ import type { AppEnv } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { AppError } from '../lib/errors';
 import { ConfigError, getOriginConfig, selfOrigin } from '../lib/origins';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { bindingLimit, clientIp, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { createOrResetFeed, deleteFeed, FEED_TOKEN, getFeed, renderFeed, updateFeed } from '../services/calendar/feed';
+import { createOrResetFeed, deleteFeed, FEED_TOKEN, feedRead, renderFeed, updateFeed } from '../services/calendar/feed';
 
 const createBody = z.object({ include_assignments: z.boolean().optional() });
 const patchBody = z.object({ include_assignments: z.boolean() });
@@ -29,10 +29,12 @@ function originOf(c: Context<AppEnv>): string {
   return self ?? new URL(c.req.url).origin;
 }
 
+const signedInFeed = signedInWith(feedRead);
+
 export const meCalendarRoutes = new Hono<AppEnv>()
-  .get('/', requireAuth(), async (c) => {
+  .get('/', signedInFeed.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getFeed(c.env, getAuth(c).userId, originOf(c)));
+    return c.json(signedInFeed.of(c)(originOf(c)));
   })
   .post('/', requireAuth(), platformRateLimit('calendar-feed', '10/min'), validate('json', createBody), async (c) => {
     c.header('Cache-Control', 'private, no-store');

@@ -2,11 +2,12 @@
  * Notification-center cron work (migration 0011), registered in jobs/index.ts:
  *  - hourly: assignments due within 24 h remind the active students who have not handed in
  *    (`assignment_due_soon`, must-deliver). The dedupe key carries the due time, so the hourly
- *    runs inside the window insert once, and a changed deadline reminds again.
+ *    runs inside the window insert once, and a changed deadline reminds again. Who has it already is left out of the
+ *    read, so a run with nobody new to remind is that one statement.
  *  - daily: inbox rows older than 180 days are deleted (purgeOldNotifications).
  */
 import { and, eq, gt, isNull, lte, notExists, sql } from 'drizzle-orm';
-import { assignments, assignmentSubmissions, courseMembers, courses, createDb, users } from '../db';
+import { assignments, assignmentSubmissions, courseMembers, courses, createDb, notifications, users } from '../db';
 import type { Env } from '../env';
 import { DAY, now } from '../lib/time';
 import { notifyMany, purgeOldNotifications } from '../services/notify/inbox';
@@ -20,6 +21,7 @@ export async function assignmentDueReminders(env: Env, at: number = now()): Prom
   const db = createDb(env.UNICOU_DB);
   const a = assignments;
   const s = assignmentSubmissions;
+  const n = notifications;
   const rows = await db
     .select({
       assignment_id: a.id,
@@ -53,6 +55,12 @@ export async function assignmentDueReminders(env: Env, at: number = now()): Prom
             .select({ one: sql`1` })
             .from(s)
             .where(and(eq(s.assignmentId, a.id), eq(s.userId, courseMembers.userId))),
+        ),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(n)
+            .where(and(eq(n.userId, courseMembers.userId), eq(n.dedupeKey, sql`'assignment_due_soon:' || ${a.id} || ':' || ${a.dueAt}`))),
         ),
       ),
     );

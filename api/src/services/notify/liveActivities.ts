@@ -10,8 +10,8 @@
  * drops the rows. Answering ends it on the device, which removes its row. Rows are for ids only: never answers.
  */
 import { traceField } from '../../lib/requestId';
-import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm';
-import { createDb, deviceTokens, liveActivityDevices, runBatch } from '../../db';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { createDb, deviceTokens, liveActivityDevices, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { log } from '../../lib/log';
@@ -54,34 +54,27 @@ export async function registerLiveActivity(
   // Exams and peer reviews never go on the lock screen (the App leaves them out, and nothing would end them).
   if (a.row.status !== 'open' || a.row.run_no !== input.run_no || a.row.kind === 'exam' || a.row.kind === 'peer')
     throw new AppError('live.errClosed');
-  const db = createDb(env.UNICOU_DB);
-  const [device] = await db
-    .select({ platform: deviceTokens.platform })
-    .from(deviceTokens)
-    .where(and(eq(deviceTokens.token, deviceToken), eq(deviceTokens.userId, userId)))
-    .limit(1);
-  if (!device) throw new AppError('common.errNotFound');
-  // The lock-screen question is an iOS Live Activity or an Android Live Update; a browser has neither.
-  if (device.platform === 'web') throw new AppError('common.errNotFound');
   const t = now();
-  const apnsToken = device.platform === 'ios' ? (input.apns_token ?? null) : null;
-  await runBatch(db, [
-    db
-      .insert(liveActivityDevices)
-      .values({ deviceToken, activityId, runNo: input.run_no, userId, apnsToken, createdAt: t })
-      .onConflictDoUpdate({
-        target: [liveActivityDevices.deviceToken, liveActivityDevices.activityId],
-        // A repeat without a token (the App restarted and asks iOS for it again) keeps the token of the same run;
-        // a new run is a new Live Activity, so an older run's token goes.
-        set: {
-          runNo: input.run_no,
-          userId,
-          apnsToken: sql`CASE WHEN excluded.run_no = ${liveActivityDevices.runNo} THEN coalesce(excluded.apns_token, ${liveActivityDevices.apnsToken}) ELSE excluded.apns_token END`,
-          createdAt: t,
-        },
-      }),
-    db.delete(liveActivityDevices).where(lt(liveActivityDevices.createdAt, t - LIVE_ACTIVITY_ROW_TTL)),
-  ]);
+  // One statement: the device must be the user's own (else nothing is inserted: 404), and rows left behind are swept. The
+  // lock-screen question is an iOS Live Activity or an Android Live Update; a browser has neither. A repeat without a token
+  // (the App restarted and asks iOS for it again) keeps the token of the same run; a new run is a new Live Activity, so an
+  // older run's token goes.
+  const res = await createDb(env.UNICOU_DB).execute(sql`
+    WITH swept AS (
+      DELETE FROM live_activity_devices
+       WHERE created_at < ${t - LIVE_ACTIVITY_ROW_TTL} AND NOT (device_token = ${deviceToken} AND activity_id = ${activityId})
+    )
+    INSERT INTO live_activity_devices AS l (device_token, activity_id, run_no, user_id, apns_token, created_at)
+    SELECT d.token, ${activityId}::text, ${input.run_no}::bigint, d.user_id,
+           CASE WHEN d.platform = 'ios' THEN ${input.apns_token ?? null}::text END, ${t}::bigint
+      FROM device_tokens d
+     WHERE d.token = ${deviceToken} AND d.user_id = ${userId} AND d.platform <> 'web'
+    ON CONFLICT (device_token, activity_id) DO UPDATE SET
+      run_no = excluded.run_no,
+      user_id = excluded.user_id,
+      apns_token = CASE WHEN excluded.run_no = l.run_no THEN COALESCE(excluded.apns_token, l.apns_token) ELSE excluded.apns_token END,
+      created_at = excluded.created_at`);
+  if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
   return { activity_id: activityId, run_no: input.run_no };
 }
 

@@ -20,24 +20,30 @@ import { approvedBySchoolSignIn } from './teacherApplications';
 import { unwrapAuth } from './uniauth';
 import { findUserById, type UserRow } from './users';
 
-/** Fill in the account's school if it has none. Never for admins: a school admin's school is what they administer. */
-async function adoptSchool(env: Env, user: UserRow, schoolId: string): Promise<void> {
-  if (user.school_id !== null || user.role === 'admin') return;
+/**
+ * Fill in the account's school if it has none. Never for admins: a school admin's school is what they administer. True
+ * when the account may have changed.
+ */
+async function adoptSchool(env: Env, user: UserRow, schoolId: string): Promise<boolean> {
+  if (user.school_id !== null || user.role === 'admin') return false;
   try {
     await setUserSchool(env, user.id, schoolId, { touch: true });
   } catch (e) {
     // The teacher's timetable does not fit that school's periods: they choose it themselves, with the explanation.
     if (!(e instanceof AppError)) throw e;
   }
+  return true;
 }
 
+/** True when the account may have changed. */
 async function fromSchoolSignIn(
   env: Env,
   user: UserRow,
   uniauthSchoolId: string,
   claims: { studentNo?: string; affiliation?: string },
-): Promise<void> {
+): Promise<boolean> {
   const db = createDb(env.UNICOU_DB);
+  let changed = false;
   const said = {
     uniauthSchoolId,
     studentNo: claims.studentNo ?? null,
@@ -53,11 +59,12 @@ async function fromSchoolSignIn(
       .update(users)
       .set({ defaultStudentNo: claims.studentNo, updatedAt: now() })
       .where(and(eq(users.id, user.id), isNull(users.defaultStudentNo)));
+    changed = true;
   }
   const school = await schoolForUniauthId(env, uniauthSchoolId);
-  if (school === null) return;
-  await adoptSchool(env, user, school.id);
-  if (user.role !== 'student' || school.uniauthActive === false || !isStaffAffiliation(claims.affiliation, school)) return;
+  if (school === null) return changed;
+  if (await adoptSchool(env, user, school.id)) changed = true;
+  if (user.role !== 'student' || school.uniauthActive === false || !isStaffAffiliation(claims.affiliation, school)) return changed;
   const res = await db
     .update(users)
     .set({ role: 'teacher', updatedAt: now() })
@@ -69,7 +76,7 @@ async function fromSchoolSignIn(
         sql`NOT EXISTS (SELECT 1 FROM user_school_identities i WHERE i.user_id = ${user.id} AND i.auto_teacher_blocked_at IS NOT NULL)`,
       ),
     );
-  if (writtenRows(res) === 0) return;
+  if (writtenRows(res) === 0) return changed;
   await auditInsert(db, {
     actorId: null,
     action: 'teacher.auto_approve',
@@ -78,17 +85,19 @@ async function fromSchoolSignIn(
     details: { via: 'sso', school_id: school.id },
   });
   await approvedBySchoolSignIn(env, user.id);
+  return true;
 }
 
 /**
  * Apply it after a sign-in, and answer the account as it is then. Best effort: nothing here may keep someone from
- * signing in, and the next sign-in tries again.
+ * signing in, and the next sign-in tries again. [stale]: something was written since [user] was read (syncConsent).
  */
-export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthExchange['ctx']): Promise<UserRow> {
+export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthExchange['ctx'], stale: boolean): Promise<UserRow> {
   if (user.is_banned === 1 || user.is_active === 0) return user;
+  let changed = true; // after a failure too: part of it may have been written
   try {
     if (ctx?.schoolId !== undefined) {
-      await fromSchoolSignIn(env, user, ctx.schoolId, ctx.schoolClaims ?? {});
+      changed = await fromSchoolSignIn(env, user, ctx.schoolId, ctx.schoolClaims ?? {});
     } else {
       if (user.school_id !== null || user.role === 'admin') return user;
       const match = unwrapAuth(
@@ -105,7 +114,7 @@ export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthE
   } catch (e) {
     log('warn', { msg: 'uniauth.school_identity_failed', err: e instanceof Error ? e.message : String(e) });
   }
-  return (await findUserById(env, user.id)) ?? user;
+  return changed || stale ? ((await findUserById(env, user.id)) ?? user) : user;
 }
 
 /** An admin said this person is not a teacher (or, with [blocked] false, that they are): remember it. */

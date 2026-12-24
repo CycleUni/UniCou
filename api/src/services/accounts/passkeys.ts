@@ -19,7 +19,8 @@ import {
 } from '@simplewebauthn/server';
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers';
 import { and, eq, gt, sql } from 'drizzle-orm';
-import { createDb, sessionSecondFactors, userPasskeys, webauthnChallenges, runBatch } from '../../db';
+import { createDb, sessionSecondFactors, userPasskeys, webauthnChallenges, runBatch, type Database } from '../../db';
+import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -65,20 +66,26 @@ async function takeChallenge(env: Env, id: string, userId: string, kind: 'regist
   return row.challenge;
 }
 
-export async function countPasskeys(env: Env, userId: string): Promise<number> {
-  const [r] = await createDb(env.UNICOU_DB)
+export function passkeyCountRead(db: Database, userId: string): Read<number> {
+  const count = db
     .select({ n: sql<number>`COUNT(*)` })
     .from(userPasskeys)
     .where(eq(userPasskeys.userId, userId));
-  return r?.n ?? 0;
+  return read([count], ([[row]]) => row?.n ?? 0);
 }
 
-export async function listPasskeys(env: Env, userId: string) {
-  return createDb(env.UNICOU_DB)
+async function countPasskeys(env: Env, userId: string): Promise<number> {
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, passkeyCountRead(db, userId));
+}
+
+export function passkeysRead(db: Database, userId: string) {
+  const passkeys = db
     .select({ id: userPasskeys.id, name: userPasskeys.name, created_at: userPasskeys.createdAt, last_used_at: userPasskeys.lastUsedAt })
     .from(userPasskeys)
     .where(eq(userPasskeys.userId, userId))
     .orderBy(userPasskeys.createdAt);
+  return read([passkeys], ([rows]) => rows);
 }
 
 export async function registrationOptions(env: Env, rp: RelyingParty, user: { id: string; email: string; displayName: string }) {
@@ -207,13 +214,13 @@ export interface SecondFactor {
 }
 
 /** How and when (ms) this sign-in session met two-step verification, or null. */
-export async function secondFactorOf(env: Env, familyId: string, userId: string): Promise<SecondFactor | null> {
-  const [row] = await createDb(env.UNICOU_DB)
+export function secondFactorRead(db: Database, familyId: string, userId: string): Read<SecondFactor | null> {
+  const factor = db
     .select({ at: sessionSecondFactors.verifiedAt, method: sessionSecondFactors.method })
     .from(sessionSecondFactors)
     .where(and(eq(sessionSecondFactors.familyId, familyId), eq(sessionSecondFactors.userId, userId)))
     .limit(1);
-  return row ?? null;
+  return read([factor], ([[row]]) => row ?? null);
 }
 
 /**
@@ -222,16 +229,16 @@ export async function secondFactorOf(env: Env, familyId: string, userId: string)
  */
 export const adminTwoStepRequired = (env: Env): boolean => env.ADMIN_PASSKEY_REQUIRED === '1';
 
-/** Record how a session met two-step verification. */
-export async function recordSecondFactor(
-  env: Env,
-  session: { userId: string; familyId: string },
-  { at, method }: SecondFactor,
-): Promise<void> {
-  await createDb(env.UNICOU_DB)
+/** Record how a session met two-step verification (with the session itself: issueSession's `also`). */
+export function secondFactorInsert(db: Database, session: { userId: string; familyId: string }, { at, method }: SecondFactor) {
+  return db
     .insert(sessionSecondFactors)
     .values({ familyId: session.familyId, userId: session.userId, verifiedAt: at, method })
     .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt: at, method } });
+}
+
+export async function recordSecondFactor(env: Env, session: { userId: string; familyId: string }, factor: SecondFactor): Promise<void> {
+  await secondFactorInsert(createDb(env.UNICOU_DB), session, factor);
 }
 
 /** Rename a passkey of this user (404 when it is not theirs). */

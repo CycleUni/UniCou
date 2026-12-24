@@ -9,7 +9,6 @@ import type { AppEnv } from '../env';
 import {
   type AuthContext,
   getAuth,
-  requireAuth,
   requireGlobalRole,
   requirePlatformAdmin,
   requireRecentSignIn,
@@ -67,7 +66,7 @@ import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
-import { requireSecondFactor } from '../middleware/secondFactor';
+import { secondFactorGate } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 import { getAdminReport, listAdminReports, stopReportedShare } from '../services/safety/adminReports';
 import { resolveReport } from '../services/safety/safety';
@@ -104,9 +103,11 @@ function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope
   return { schoolId: auth.schoolId };
 }
 
+const { signedIn, requireSecondFactor } = secondFactorGate();
+
 export const adminRoutes = new Hono<AppEnv>()
   // SDD §22.16: two-step verification, once per sign-in session (a password alone is refused when ADMIN_PASSKEY_REQUIRED=1).
-  .use('*', requireAuth(), requireGlobalRole('admin'), requireSecondFactor(), requireAdminSchool())
+  .use('*', signedIn, requireGlobalRole('admin'), requireSecondFactor, requireAdminSchool())
   .get('/overview', async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await adminOverview(c.env, adminSchool(getAuth(c))));

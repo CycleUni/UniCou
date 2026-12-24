@@ -17,8 +17,9 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import type { z } from 'zod';
 import type { AppEnv } from '../env';
 import { sha256Hex } from '../lib/crypto';
+import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { idempotentCreate } from '../middleware/idempotentCreate';
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -40,10 +41,10 @@ import {
   addSetToCourse,
   createQuestionSet,
   deleteQuestionSet,
-  getQuestionSet,
   itemsOfFile,
-  listQuestionSets,
   previewSetFile,
+  questionSetRead,
+  questionSetsRead,
   saveProgress,
   updateQuestionSet,
 } from '../services/questionSets/questionSets';
@@ -89,8 +90,15 @@ const createInput: MiddlewareHandler<SetsEnv> = async (c, next) => {
 /** The body is read and checked in the route itself (for test/zod-coverage.test.ts). */
 const checksBody = <T extends MiddlewareHandler<SetsEnv>>(mw: T): T => Object.assign(mw, { [VALIDATES]: 'json' });
 
+const signedInSets = signedInWith(questionSetsRead);
+// A bad id reads nothing here and is refused by `validate` right after.
+const signedInSet = signedInWith((db, userId, c) => {
+  const id = params.iid.safeParse(c.req.param()).data;
+  return id && questionSetRead(db, userId, id.iid);
+});
+
 export const questionSetRoutes = new Hono<SetsEnv>()
-  .get('/', requireAuth(), async (c) => c.json(await listQuestionSets(c.env, getAuth(c).userId)))
+  .get('/', signedInSets.guard, (c) => c.json(signedInSets.of(c)))
   .get('/template', requireAuth(), validate('query', questionTemplateQuery), (c) => {
     const q = c.req.valid('query');
     return sendTemplate(c, q.format, q.lang);
@@ -113,9 +121,11 @@ export const questionSetRoutes = new Hono<SetsEnv>()
         : { items: input.items, skipped: 0 };
     return c.json({ ...(await createQuestionSet(c.env, getAuth(c).userId, input.title, items)), skipped }, 201);
   })
-  .get('/:iid', requireAuth(), validate('param', params.iid), async (c) =>
-    c.json(await getQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid)),
-  )
+  .get('/:iid', signedInSet.guard, validate('param', params.iid), (c) => {
+    const set = signedInSet.of(c);
+    if (set === undefined) throw new AppError('common.errNotFound');
+    return c.json(set);
+  })
   .patch(
     '/:iid',
     requireAuth(),

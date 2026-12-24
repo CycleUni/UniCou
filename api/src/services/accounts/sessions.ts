@@ -1,7 +1,8 @@
 /**
  * Sessions: access + rotating refresh tokens (SDD §6.2, §6.5).
  *  - Each refresh JWT maps to one refresh_tokens row (jti); rows chain by family_id.
- *  - Rotation is a conditional INSERT…SELECT + UPDATE in one batch; only one concurrent rotation wins.
+ *  - Rotation is one statement: a conditional UPDATE whose row, if it got one, is copied to the successor; only one
+ *    concurrent rotation wins.
  *  - Within REFRESH_REPLAY_GRACE a replay of the just-rotated token returns the successor again
  *    (deterministic re-sign of the successor row); beyond it the whole family is revoked.
  *  - Families are bound to their channel: `web` only via cookie, `native`/`web_bearer` only via body.
@@ -12,6 +13,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database, runBatch, writtenRows } from '../../db';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -20,13 +22,14 @@ import { log } from '../../lib/log';
 import { captureError } from '../../lib/sentry';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
+import { writeTogether, type Write } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import type { UniAuthSessionCheck } from '../../lib/uniauth';
 import { deleteAccountOfUniauth } from './uniauthDeletion';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
-import { findUserById, type UserRow } from './users';
+import { accountRead, findUserById, type Me, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
 import { examSessionScope } from '../seb/examSession';
 
@@ -145,6 +148,8 @@ export async function issueSession(
     authTokenVersion?: number;
     /** An exam-only session (Safe Exam Browser sign-in): good for that exam alone, until its end. */
     exam?: ExamScope;
+    /** What is written with the new session, in its statement (writeTogether): the audit row, the second factor. */
+    also?: (db: Database, session: { userId: string; familyId: string }) => readonly Write[];
   } = {},
 ): Promise<IssuedSession> {
   const iat = nowSeconds();
@@ -153,21 +158,19 @@ export async function issueSession(
   const exam = opts.exam ?? null;
   const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat)), exam, iat);
   const row = { jti: uuidv7(), user_id: userId, issued_at: iat * 1000, expires_at: exp * 1000 };
-  await d1(() =>
-    createDb(env.UNICOU_DB)
-      .insert(refreshTokens)
-      .values({
-        jti: row.jti,
-        userId,
-        familyId,
-        clientKind,
-        deviceLabel: opts.deviceLabel?.slice(0, 60) ?? null,
-        issuedAt: row.issued_at,
-        expiresAt: row.expires_at,
-        ...(opts.authTokenVersion === undefined ? {} : { authTokenVersion: opts.authTokenVersion, authCheckedAt: now() }),
-        examActivityId: exam?.activityId ?? null,
-      }),
-  );
+  const db = createDb(env.UNICOU_DB);
+  const insert = db.insert(refreshTokens).values({
+    jti: row.jti,
+    userId,
+    familyId,
+    clientKind,
+    deviceLabel: opts.deviceLabel?.slice(0, 60) ?? null,
+    issuedAt: row.issued_at,
+    expiresAt: row.expires_at,
+    ...(opts.authTokenVersion === undefined ? {} : { authTokenVersion: opts.authTokenVersion, authCheckedAt: now() }),
+    examActivityId: exam?.activityId ?? null,
+  });
+  await d1(() => writeTogether(db, [insert, ...(opts.also?.(db, { userId, familyId }) ?? [])]));
   const access = await signAccess(env, userId, tokenVersion, authTime, familyId, clientKind, iat, exam);
   const refreshToken = await signRefreshForRow(env, row, {
     fam: familyId,
@@ -219,15 +222,13 @@ export function revokeAllForUser(db: Database, userId: string) {
   ] as const;
 }
 
-export async function familyClientKind(env: Env, familyId: string): Promise<ClientKind | null> {
-  const [row] = await d1(() =>
-    createDb(env.UNICOU_DB)
-      .select({ client_kind: refreshTokens.clientKind })
-      .from(refreshTokens)
-      .where(eq(refreshTokens.familyId, familyId))
-      .limit(1),
-  );
-  return row?.client_kind ?? null;
+export function familyClientKindRead(db: Database, familyId: string): Read<ClientKind | null> {
+  const family = db
+    .select({ client_kind: refreshTokens.clientKind })
+    .from(refreshTokens)
+    .where(eq(refreshTokens.familyId, familyId))
+    .limit(1);
+  return read([family], ([[row]]) => row?.client_kind ?? null);
 }
 
 export interface RefreshInput {
@@ -256,14 +257,17 @@ const refreshRowCols = {
   exam_activity_id: refreshTokens.examActivityId,
 };
 
+const refreshRowStmt = (db: Database, jti: string) =>
+  db.select(refreshRowCols).from(refreshTokens).where(eq(refreshTokens.jti, jti)).limit(1);
+
 async function refreshRow(db: Database, jti: string): Promise<RefreshRow | null> {
-  const [row] = await d1(() => db.select(refreshRowCols).from(refreshTokens).where(eq(refreshTokens.jti, jti)).limit(1));
+  const [row] = await d1(() => refreshRowStmt(db, jti));
   return row ?? null;
 }
 
-/** A rotation also hands back the account it read, so the route answers without reading it again. */
+/** A rotation also hands back the profile it read, so the route answers without reading it again. */
 export interface RotatedSession extends IssuedSession {
-  user: UserRow;
+  me: Me;
 }
 
 export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): Promise<RotatedSession> {
@@ -275,7 +279,17 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     throw e;
   }
   const db = createDb(env.UNICOU_DB);
-  const row = await refreshRow(db, claims.jti);
+  // The token, its account (checked below) and the profile the response carries, in one statement.
+  const found = await d1(() =>
+    runRead(
+      db,
+      readTogether({
+        row: read([refreshRowStmt(db, claims.jti)], ([[r]]): RefreshRow | null => r ?? null),
+        account: accountRead(db, claims.sub),
+      }),
+    ),
+  );
+  const row = found.row;
   if (row === null || row.user_id !== claims.sub || row.family_id !== claims.fam) throw revoked();
   if (row.revoked_at !== null) throw revoked();
 
@@ -297,8 +311,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   }
   if (row.client_kind === 'web_bearer' && !input.originAllowed) throw new AppError('auth.errClientMismatch');
 
-  // The full account row: it is checked here and is also what the response's `user` is built from.
-  let user = await d1(() => findUserById(env, row.user_id));
+  let user = found.account.user;
   if (user === null) throw revoked();
   if (user.is_banned || !user.is_active) throw new AppError('auth.errAccountDisabled');
 
@@ -310,6 +323,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     if (confirmed.changed) user = (await d1(() => findUserById(env, row.user_id))) ?? user;
   }
 
+  const me = found.account.profile(user);
   const t = now();
   const extraBase = {
     fam: row.family_id,
@@ -335,7 +349,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
         const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
         return {
           userId: user.id,
-          user,
+          me,
           accessToken: access.token,
           refreshToken: await signRefreshForRow(env, succ, extraBase),
           accessExp: access.exp,
@@ -366,35 +380,20 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst)), exam, claims.fst);
   if (exp <= iat) throw exam === null ? new AppError('auth.errSessionExpired') : examSessionEnded();
   const next = { jti: uuidv7(), user_id: row.user_id, issued_at: iat * 1000, expires_at: exp * 1000 };
-  const currentRow = and(eq(refreshTokens.jti, row.jti), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt));
-
-  const [ins] = await d1(() =>
-    runBatch(db, [
-      // Conditional INSERT…SELECT: copies the row only while it is still current, so one concurrent rotation wins.
-      db.insert(refreshTokens).select(
-        db
-          .select({
-            jti: sql<string>`${next.jti}`.as('jti'),
-            userId: refreshTokens.userId,
-            familyId: refreshTokens.familyId,
-            clientKind: refreshTokens.clientKind,
-            deviceLabel: refreshTokens.deviceLabel,
-            issuedAt: sql<number>`${next.issued_at}`.as('issued_at'),
-            expiresAt: sql<number>`${next.expires_at}`.as('expires_at'),
-            rotatedAt: sql<number | null>`NULL`.as('rotated_at'),
-            replacedBy: sql<string | null>`NULL`.as('replaced_by'),
-            revokedAt: sql<number | null>`NULL`.as('revoked_at'),
-            authTokenVersion: sql<number | null>`${stamp.authTokenVersion}`.as('auth_token_version'),
-            authCheckedAt: sql<number | null>`${stamp.authCheckedAt}`.as('auth_checked_at'),
-            examActivityId: refreshTokens.examActivityId,
-          })
-          .from(refreshTokens)
-          .where(currentRow)
-          // Row lock: a concurrent rotation waits here and then finds the row rotated (READ COMMITTED would let both insert).
-          .for('update'),
-      ),
-      db.update(refreshTokens).set({ rotatedAt: t, replacedBy: next.jti }).where(currentRow),
-    ]),
+  // The UPDATE gets the row only while it is still current. A concurrent rotation waits for its row lock, then finds the row
+  // rotated and updates nothing, so nothing is copied either: one of them wins.
+  const ins = await d1(() =>
+    db.execute(sql`
+      WITH cur AS (
+        UPDATE refresh_tokens SET rotated_at = ${t}, replaced_by = ${next.jti}
+         WHERE jti = ${row.jti} AND rotated_at IS NULL AND revoked_at IS NULL
+        RETURNING user_id, family_id, client_kind, device_label, exam_activity_id
+      )
+      INSERT INTO refresh_tokens (jti, user_id, family_id, client_kind, device_label, issued_at, expires_at,
+                                  auth_token_version, auth_checked_at, exam_activity_id)
+      SELECT ${next.jti}::text, user_id, family_id, client_kind, device_label, ${next.issued_at}::bigint, ${next.expires_at}::bigint,
+             ${stamp.authTokenVersion}::bigint, ${stamp.authCheckedAt}::bigint, exam_activity_id
+        FROM cur`),
   );
   if (writtenRows(ins) === 0) {
     // Lost a concurrent rotation: re-evaluate as a (probably in-grace) replay.
@@ -404,7 +403,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
   return {
     userId: user.id,
-    user,
+    me,
     accessToken: access.token,
     refreshToken: await signRefreshForRow(env, next, extraBase),
     accessExp: access.exp,
@@ -492,11 +491,14 @@ export async function applySessionCheck(env: Env, mirror: UserRow, check: UniAut
   return changed;
 }
 
-/** Revoke the family of a presented refresh token (native logout body). Invalid tokens are ignored. */
-export async function revokeByRefreshToken(env: Env, token: string, userId: string): Promise<void> {
+/**
+ * Revoke the family of a presented refresh token (native logout body), unless it is [revokedFamily], which the caller
+ * has just revoked. Invalid tokens are ignored.
+ */
+export async function revokeByRefreshToken(env: Env, token: string, userId: string, revokedFamily: string): Promise<void> {
   try {
     const claims = await verifyJwt<RefreshExtra>(env.SECRET_KEY, 'refresh', token);
-    if (claims.sub === userId) await revokeFamily(env, claims.fam);
+    if (claims.sub === userId && claims.fam !== revokedFamily) await revokeFamily(env, claims.fam);
   } catch (e) {
     if (!(e instanceof JwtError)) throw e;
   }

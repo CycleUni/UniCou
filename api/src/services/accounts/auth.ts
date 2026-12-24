@@ -7,6 +7,7 @@
 import { callAuth } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userIdentities, users, runBatch } from '../../db';
+import { readTogether, runRead } from '../../db/read';
 import { fromBase64Url } from '../../lib/crypto';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import type { Env } from '../../env';
@@ -15,8 +16,9 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import type { UniAuthExchange, UniAuthUser } from '../../lib/uniauth';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { outcomeGuard } from '../../middleware/rateLimit';
-import { audit, auditInsert, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
 import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
@@ -24,14 +26,14 @@ import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
 import { applySchoolIdentity } from './schoolIdentity';
 import { assertEmailVerified, mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
-import { recordSecondFactor, secondFactorOf } from './passkeys';
+import { secondFactorInsert, secondFactorRead, type SecondFactor } from './passkeys';
 import { passkeyResult } from './uniauthPasskeys';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
-import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
+import { familyClientKindRead, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
 import { kickUserLiveIfOpen } from '../live/homePresence';
 import { closePendingApplication } from './teacherApplications';
-import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
+import { findUserByEmail, findUserById, normaliseEmail, userRead, type UserRow } from './users';
 
 export interface SessionResult {
   session: IssuedSession;
@@ -78,14 +80,18 @@ export async function login(
       .set({ passwordHash: hash, passwordParams: params, updatedAt: now() })
       .where(eq(users.id, user.id));
   }
-  const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
-  await audit(env, {
-    actorId: user.id,
-    action: 'auth.login',
-    targetType: 'refresh_family',
-    targetId: session.familyId,
-    details: { client: input.client },
-    ...meta,
+  const session = await issueSession(env, user.id, user.token_version, input.client, {
+    deviceLabel: input.deviceLabel ?? null,
+    also: (db, { familyId }) => [
+      auditInsert(db, {
+        actorId: user.id,
+        action: 'auth.login',
+        targetType: 'refresh_family',
+        targetId: familyId,
+        details: { client: input.client },
+        ...meta,
+      }),
+    ],
   });
   return { session, user };
 }
@@ -357,17 +363,21 @@ export async function startProviderSession(
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
   assertUsable(user);
-  const session = await issueSession(env, user.id, user.token_version, how.client, { deviceLabel: how.deviceLabel ?? null });
-  await audit(env, {
-    actorId: user.id,
-    action: how.created ? `auth.register_${how.provider}` : 'auth.login',
-    targetType: 'refresh_family',
-    targetId: session.familyId,
-    details: { client: how.client, method: how.provider },
-    ...meta,
+  const session = await issueSession(env, user.id, user.token_version, how.client, {
+    deviceLabel: how.deviceLabel ?? null,
+    also: (db, s) => [
+      auditInsert(db, {
+        actorId: user.id,
+        action: how.created ? `auth.register_${how.provider}` : 'auth.login',
+        targetType: 'refresh_family',
+        targetId: s.familyId,
+        details: { client: how.client, method: how.provider },
+        ...meta,
+      }),
+      // Not a password: counts as two-step verification when the admin API requires it (middleware/secondFactor.ts).
+      secondFactorInsert(db, s, { at: now(), method: 'sign_in' }),
+    ],
   });
-  // Not a password: counts as two-step verification when the admin API requires it (middleware/secondFactor.ts).
-  await recordSecondFactor(env, session, { at: now(), method: 'sign_in' });
   return { session, user, created: how.created };
 }
 
@@ -462,9 +472,7 @@ export async function rebindIdentity(
     const au = unwrapAuth(
       await callAuth(() => env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof: uniauthProof(input.proof) }), { name: 'rebind' }),
     );
-    const mirrored = await mirrorUser(env, au.user);
-    await syncConsent(env, mirrored.id, au.consentsRequired);
-    const applied = await applySchoolIdentity(env, mirrored, au.ctx);
+    const { user: applied } = await mirrorSignIn(env, au);
     const { session, user } = await startUniauthSession(env, applied, au.user, 'rebind', input, meta, false, provenAt(au.ctx));
     return { session, user };
   }
@@ -519,17 +527,21 @@ export async function rebindIdentity(
   const fresh = await findUserById(env, user.id);
   if (fresh === null) throw new AppError('auth.errRebindTokenInvalid');
   assertUsable(fresh);
-  const session = await issueSession(env, fresh.id, fresh.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
-  await audit(env, {
-    actorId: fresh.id,
-    action: 'auth.login',
-    targetType: 'refresh_family',
-    targetId: session.familyId,
-    details: { client: input.client, method: provider },
-    ...meta,
+  const session = await issueSession(env, fresh.id, fresh.token_version, input.client, {
+    deviceLabel: input.deviceLabel ?? null,
+    also: (tx, s) => [
+      auditInsert(tx, {
+        actorId: fresh.id,
+        action: 'auth.login',
+        targetType: 'refresh_family',
+        targetId: s.familyId,
+        details: { client: input.client, method: provider },
+        ...meta,
+      }),
+      // Proven with the password, it is a password sign-in; the new identity counts from its next sign-in on.
+      ...(input.proof.provider === 'sso' ? [] : [secondFactorInsert(tx, s, { at: now(), method: 'sign_in' })]),
+    ],
   });
-  // Proven with the password, it is a password sign-in; the new identity counts from its next sign-in on.
-  if (input.proof.provider !== 'sso') await recordSecondFactor(env, session, { at: now(), method: 'sign_in' });
   return { session, user: fresh };
 }
 
@@ -626,7 +638,15 @@ export async function reauthenticate(
 ): Promise<SessionResult> {
   const guard = outcomeGuard(env, 'reauth-fail', POLICY.REAUTH_FAIL_LIMIT, auth.userId);
   await guard.check();
-  const user = await findUserById(env, auth.userId);
+  const db = createDb(env.UNICOU_DB);
+  const { user, kind, before } = await runRead(
+    db,
+    readTogether({
+      user: userRead(db, auth.userId),
+      kind: familyClientKindRead(db, auth.familyId),
+      before: secondFactorRead(db, auth.familyId, auth.userId),
+    }),
+  );
   if (user === null) throw new AppError('common.errUnauthorized');
   assertUsable(user);
   let authTokenVersion: number | undefined;
@@ -637,40 +657,36 @@ export async function reauthenticate(
     ({ tokenVersion: authTokenVersion, proven } = await proveWithUniauthCode(env, user, input, guard));
   } else if (uniauthEnabled(env)) authTokenVersion = await proveWithUniauth(env, user, input, guard);
   else await proveAccountOwner(env, user, input, guard);
-  const kind = (await familyClientKind(env, auth.familyId)) ?? 'native';
-  const db = createDb(env.UNICOU_DB);
-  const session = await issueSession(env, user.id, user.token_version, kind, {
-    ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
-  });
   // Anything but a password proves the session anew. After a password it keeps what it was opened with, at its old time; a local
   // passkey step is not kept (it is asked again in the new session).
-  if (proven !== undefined) await recordSecondFactor(env, session, { at: proven, method: 'sign_in' });
-  else {
-    const before = await secondFactorOf(env, auth.familyId, user.id);
-    if (before !== null && (uniauthEnabled(env) || before.method === 'sign_in')) await recordSecondFactor(env, session, before);
-  }
-  await runBatch(db, [
-    revokeFamilyUpdate(db, auth.familyId),
-    auditInsert(db, {
-      actorId: user.id,
-      action: 'auth.reauth',
-      targetType: 'refresh_family',
-      targetId: session.familyId,
-      details: { provider: input.provider },
-      ...meta,
-    }),
-  ]);
+  const kept = before !== null && (uniauthEnabled(env) || before.method === 'sign_in') ? before : null;
+  const factor: SecondFactor | null = proven === undefined ? kept : { at: proven, method: 'sign_in' };
+  const session = await issueSession(env, user.id, user.token_version, kind ?? 'native', {
+    ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
+    also: (tx, s) => [
+      ...(factor === null ? [] : [secondFactorInsert(tx, s, factor)]),
+      revokeFamilyUpdate(tx, auth.familyId),
+      auditInsert(tx, {
+        actorId: user.id,
+        action: 'auth.reauth',
+        targetType: 'refresh_family',
+        targetId: s.familyId,
+        details: { provider: input.provider },
+        ...meta,
+      }),
+    ],
+  });
   return { session, user };
 }
 
-export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Promise<void> {
+/** [homeLiveUntil]: as the sign-in check of this request read it. */
+export async function logoutAll(env: Env, userId: string, homeLiveUntil: number | null, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  const [account] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1);
-  await runBatch(db, [
+  await writeTogether(db, [
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
-  await kickUserLiveIfOpen(env, userId, account?.homeLiveUntil, 4001);
+  await kickUserLiveIfOpen(env, userId, homeLiveUntil, 4001);
 }
 
 // ── through UniAuth (AUTH_BACKEND=uniauth, see uniauth.ts) ──
@@ -682,10 +698,14 @@ export async function redeemUniauthCode(env: Env, input: { code: string; codeVer
       { name: 'exchangeCode' },
     ),
   );
-  const existed = (await findUserById(env, res.user.id)) !== null;
-  const mirrored = await mirrorUser(env, res.user);
-  await syncConsent(env, mirrored.id, res.consentsRequired);
-  return { res, user: await applySchoolIdentity(env, mirrored, res.ctx), created: !existed };
+  return { res, ...(await mirrorSignIn(env, res)) };
+}
+
+/** The account here for someone UniAuth has just signed in: created or refreshed, its consent and its school applied. */
+async function mirrorSignIn(env: Env, res: UniAuthExchange): Promise<{ user: UserRow; created: boolean }> {
+  const { user: mirrored, created } = await mirrorUser(env, res.user);
+  const stale = await syncConsent(env, mirrored, res.consentsRequired);
+  return { user: await applySchoolIdentity(env, mirrored, res.ctx, stale), created };
 }
 
 /**
@@ -711,16 +731,18 @@ export async function startUniauthSession(
   const session = await issueSession(env, user.id, user.token_version, input.client, {
     deviceLabel: input.deviceLabel ?? null,
     authTokenVersion: au.tokenVersion,
+    also: (db, s) => [
+      auditInsert(db, {
+        actorId: user.id,
+        action: created ? `auth.register_${method}` : 'auth.login',
+        targetType: 'refresh_family',
+        targetId: s.familyId,
+        details: { client: input.client, method, via: 'uniauth' },
+        ...meta,
+      }),
+      ...(proven === undefined ? [] : [secondFactorInsert(db, s, { at: proven, method: 'sign_in' })]),
+    ],
   });
-  await audit(env, {
-    actorId: user.id,
-    action: created ? `auth.register_${method}` : 'auth.login',
-    targetType: 'refresh_family',
-    targetId: session.familyId,
-    details: { client: input.client, method, via: 'uniauth' },
-    ...meta,
-  });
-  if (proven !== undefined) await recordSecondFactor(env, session, { at: proven, method: 'sign_in' });
   return { session, user, created };
 }
 
@@ -752,11 +774,8 @@ async function uniauthIdToken(
       { name: 'signInWithIdToken' },
     ),
   );
-  const existed = (await findUserById(env, res.user.id)) !== null;
-  const mirrored = await mirrorUser(env, res.user);
-  await syncConsent(env, mirrored.id, res.consentsRequired);
-  const user = await applySchoolIdentity(env, mirrored, res.ctx);
-  return startUniauthSession(env, user, res.user, provider, input, meta, !existed, provenAt(res.ctx));
+  const { user, created } = await mirrorSignIn(env, res);
+  return startUniauthSession(env, user, res.user, provider, input, meta, created, provenAt(res.ctx));
 }
 
 /**
@@ -797,11 +816,8 @@ export async function passkeySignIn(
       name: 'signInWithPasskey',
     }),
   );
-  const existed = (await findUserById(env, res.user.id)) !== null;
-  const mirrored = await mirrorUser(env, res.user);
-  await syncConsent(env, mirrored.id, res.consentsRequired);
-  const user = await applySchoolIdentity(env, mirrored, res.ctx);
-  return startUniauthSession(env, user, res.user, 'passkey', input, meta, !existed, provenAt(res.ctx));
+  const { user, created } = await mirrorSignIn(env, res);
+  return startUniauthSession(env, user, res.user, 'passkey', input, meta, created, provenAt(res.ctx));
 }
 
 /**

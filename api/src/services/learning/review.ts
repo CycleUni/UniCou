@@ -9,7 +9,7 @@
  */
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
-import { read, runRead, type Read } from '../../db/read';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import { reviewStates } from '../../db/review';
 import type { Env } from '../../env';
 import { choiceCorrectness } from '../../durable-objects/live/policies/acceptAnswer';
@@ -25,6 +25,33 @@ import { tagKey } from '../stats/itemAnalysis';
 import { orderSession } from './interleave';
 import { afterReview, firstSchedule, type ReviewReason } from './schedule';
 
+interface Only {
+  courseId?: string | undefined;
+  itemId?: string;
+}
+
+/** What decides when an answered question comes back: all that the counts need (Home, the daily reminder). */
+const scheduleCols = {
+  item_id: responses.itemId,
+  run_no: activities.runNo,
+  answer_json: responses.answerJson,
+  is_correct: sql<number>`${responses.isCorrect}`,
+  submitted_at: responses.submittedAt,
+};
+
+const answerCols = {
+  ...scheduleCols,
+  activity_id: activities.id,
+  kind: activities.kind,
+  title: activities.title,
+  tags_json: activities.tagsJson,
+  course_id: courses.id,
+  course_title: courses.title,
+  type: activityItems.type,
+  prompt: activityItems.prompt,
+  media_file_id: activityItems.mediaFileId,
+};
+
 /**
  * The student's own choice answers that may be shown back with the key:
  *  - the activity's current run, closed and with the answer revealed (so never an exam or question being played, nor
@@ -35,24 +62,9 @@ import { afterReview, firstSchedule, type ReviewReason } from './schedule';
  *  - not while the student still has a make-up period of it ahead;
  *  - in a course they are an active student of, which shows itself and its history to students and is not archived.
  */
-function eligibleAnswers(db: Database, userId: string, at: number, only: { courseId?: string | undefined; itemId?: string } = {}) {
+function eligibleAnswers(db: Database, cols: typeof answerCols, userId: string, at: number, only: Only = {}) {
   return db
-    .select({
-      item_id: responses.itemId,
-      activity_id: activities.id,
-      kind: activities.kind,
-      title: activities.title,
-      tags_json: activities.tagsJson,
-      run_no: activities.runNo,
-      course_id: courses.id,
-      course_title: courses.title,
-      type: activityItems.type,
-      prompt: activityItems.prompt,
-      media_file_id: activityItems.mediaFileId,
-      answer_json: responses.answerJson,
-      is_correct: sql<number>`${responses.isCorrect}`,
-      submitted_at: responses.submittedAt,
-    })
+    .select(cols)
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
     .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
@@ -90,56 +102,58 @@ function eligibleAnswers(db: Database, userId: string, at: number, only: { cours
 }
 
 type Answer = Awaited<ReturnType<typeof eligibleAnswers>>[number];
-export type ReviewEntry = Answer & { reason: ReviewReason; step: number; due_at: number | null };
+type Schedule = Pick<Answer, keyof typeof scheduleCols>;
+interface Standing {
+  reason: ReviewReason;
+  step: number;
+  due_at: number | null;
+}
+export type ReviewEntry = Answer & Standing;
 
-/** Every question in the student's review book, with where it stands (`review_states`, keyed `item:run`). */
-function entriesRead(db: Database, userId: string, only: { courseId?: string | undefined; itemId?: string } = {}): Read<ReviewEntry[]> {
-  const states = db.select().from(reviewStates).where(eq(reviewStates.userId, userId));
-  return read([eligibleAnswers(db, userId, now(), only), states], ([rows, stored]) => {
-    const progress = new Map(stored.map((r) => [`${r.itemId}:${r.runNo}`, { step: r.step, due_at: r.dueAt }]));
-    return rows.flatMap((r) => {
-      const first = firstSchedule({
-        correct: r.is_correct === 1,
-        confidence: parseAnswer(r.answer_json).confidence,
-        submitted_at: r.submitted_at,
-      });
-      if (first === null) return [];
-      return [{ ...r, ...first, ...progress.get(`${r.item_id}:${r.run_no}`) }];
+type State = typeof reviewStates.$inferSelect;
+const statesStmt = (db: Database, userId: string) => db.select().from(reviewStates).where(eq(reviewStates.userId, userId));
+
+/** The answers that are in the book, with where each stands (`review_states`, keyed `item:run`). */
+function standings<T extends Schedule>(rows: readonly T[], stored: readonly State[]): (T & Standing)[] {
+  const progress = new Map(stored.map((r) => [`${r.itemId}:${r.runNo}`, { step: r.step, due_at: r.dueAt }]));
+  return rows.flatMap((r) => {
+    const first = firstSchedule({
+      correct: r.is_correct === 1,
+      confidence: parseAnswer(r.answer_json).confidence,
+      submitted_at: r.submitted_at,
     });
+    if (first === null) return [];
+    return [{ ...r, ...first, ...progress.get(`${r.item_id}:${r.run_no}`) }];
   });
 }
 
-export function reviewEntries(
-  env: Env,
-  userId: string,
-  only: { courseId?: string | undefined; itemId?: string } = {},
-): Promise<ReviewEntry[]> {
+/** Every question in the student's review book; rides the sign-in check (routes/review.ts). */
+export function reviewEntriesRead(db: Database, userId: string, only: Only = {}): Read<ReviewEntry[]> {
+  return read([eligibleAnswers(db, answerCols, userId, now(), only), statesStmt(db, userId)], ([rows, stored]) => standings(rows, stored));
+}
+
+export function reviewEntries(env: Env, userId: string, only: Only = {}): Promise<ReviewEntry[]> {
   const db = createDb(env.UNICOU_DB);
-  return runRead(db, entriesRead(db, userId, only));
+  return runRead(db, reviewEntriesRead(db, userId, only));
 }
 
-const isDue = (e: ReviewEntry, at: number) => e.due_at !== null && e.due_at <= at;
+const isDue = (e: Standing, at: number) => e.due_at !== null && e.due_at <= at;
 
-export async function dueCount(env: Env, userId: string): Promise<number> {
-  const at = now();
-  return (await reviewEntries(env, userId)).filter((e) => isDue(e, at)).length;
-}
+const optionsStmt = (db: Database, itemIds: readonly string[]) =>
+  db
+    .select({
+      id: itemOptions.id,
+      item_id: itemOptions.itemId,
+      label: itemOptions.label,
+      media_file_id: itemOptions.mediaFileId,
+      correct: itemOptions.isCorrect,
+    })
+    .from(itemOptions)
+    .where(inList(itemOptions.itemId, itemIds))
+    .orderBy(asc(itemOptions.sort), asc(itemOptions.id));
 
 async function optionsOf(env: Env, itemIds: readonly string[]) {
-  const rows =
-    itemIds.length === 0
-      ? []
-      : await createDb(env.UNICOU_DB)
-          .select({
-            id: itemOptions.id,
-            item_id: itemOptions.itemId,
-            label: itemOptions.label,
-            media_file_id: itemOptions.mediaFileId,
-            correct: itemOptions.isCorrect,
-          })
-          .from(itemOptions)
-          .where(inList(itemOptions.itemId, itemIds))
-          .orderBy(asc(itemOptions.sort), asc(itemOptions.id));
+  const rows = itemIds.length === 0 ? [] : await optionsStmt(createDb(env.UNICOU_DB), itemIds);
   const out = new Map<string, typeof rows>();
   for (const r of rows) out.set(r.item_id, [...(out.get(r.item_id) ?? []), r]);
   return out;
@@ -179,7 +193,7 @@ async function present(env: Env, entries: readonly ReviewEntry[]) {
   });
 }
 
-function reviewCountsOf(all: ReviewEntry[], at: number) {
+function reviewCountsOf<T extends Standing>(all: readonly T[], at: number) {
   const due = all.filter((e) => isDue(e, at));
   const later = all.flatMap((e) => (e.due_at !== null && e.due_at > at ? [e.due_at] : []));
   return {
@@ -193,16 +207,16 @@ function reviewCountsOf(all: ReviewEntry[], at: number) {
   };
 }
 
-/** Only the counts of the review queue: what Home's card shows, without presenting any question. */
+/** Only the counts of the review queue: what Home's card and the daily reminder say, without reading any question. */
 export function reviewCountsRead(db: Database, userId: string) {
-  const entries = entriesRead(db, userId);
-  return { statements: entries.statements, of: (rows: readonly unknown[]) => reviewCountsOf(entries.of(rows), now()).counts };
+  // The same rows with fewer columns: the cast names columns that are not there, so the rows are only used as `Schedule`.
+  const answers = eligibleAnswers(db, scheduleCols as typeof answerCols, userId, now());
+  return read([answers, statesStmt(db, userId)], ([rows, stored]) => reviewCountsOf(standings<Schedule>(rows, stored), now()).counts);
 }
 
 /** A review session: what is due now, without any key. */
-export async function reviewQueue(env: Env, userId: string, courseId: string | undefined) {
+export async function reviewQueue(env: Env, all: readonly ReviewEntry[]) {
   const at = now();
-  const all = await reviewEntries(env, userId, { courseId });
   const { due: dueAll, counts } = reviewCountsOf(all, at);
   const due = dueAll.sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0));
   // Which questions come is decided by how overdue they are; the order within the session by their concepts (P2-18).
@@ -218,9 +232,8 @@ export async function reviewQueue(env: Env, userId: string, courseId: string | u
 }
 
 /** Wrong-answer book: every question in the book with the original answer and the key, newest first. */
-export async function reviewBook(env: Env, userId: string, courseId: string | undefined) {
-  const all = await reviewEntries(env, userId, { courseId });
-  const shown = await present(env, all.reverse().slice(0, POLICY.REVIEW_BOOK_MAX));
+export async function reviewBook(env: Env, all: readonly ReviewEntry[]) {
+  const shown = await present(env, [...all].reverse().slice(0, POLICY.REVIEW_BOOK_MAX));
   return {
     total: all.length,
     items: shown.map(({ entry, question, options }) => ({
@@ -234,13 +247,22 @@ export async function reviewBook(env: Env, userId: string, courseId: string | un
   };
 }
 
+/** The question [itemId] of the caller's book with its options; rides the sign-in check. */
+export function reviewItemRead(db: Database, userId: string, itemId: string) {
+  return readTogether({
+    entries: reviewEntriesRead(db, userId, { itemId }),
+    options: read([optionsStmt(db, [itemId])], ([rows]) => rows),
+  });
+}
+type ReviewItem = ReturnType<ReturnType<typeof reviewItemRead>['of']>;
+
 /** One review answer: feedback at once, and the next date. Only a question that is due can be answered. */
-export async function answerReview(env: Env, userId: string, itemId: string, chosen: readonly string[]) {
+export async function answerReview(env: Env, userId: string, itemId: string, chosen: readonly string[], found: ReviewItem) {
   const at = now();
-  const [entry] = await reviewEntries(env, userId, { itemId });
+  const [entry] = found.entries;
   if (entry === undefined) throw new AppError('common.errNotFound');
   if (!isDue(entry, at)) throw new AppError('review.errNotDue');
-  const options = (await optionsOf(env, [itemId])).get(itemId) ?? [];
+  const { options } = found;
   const key = options.filter((o) => o.correct).map((o) => o.id);
   if (key.length === 0) throw new AppError('common.errNotFound');
   const picked = [...new Set(chosen)];

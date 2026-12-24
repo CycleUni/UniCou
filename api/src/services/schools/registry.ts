@@ -17,6 +17,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import type { UniAuthSchool } from '../../lib/uniauth';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { unwrapAuth } from '../accounts/uniauth';
 import { SCHOOL_PERIODS_NS } from '../periods/periods';
@@ -161,6 +162,7 @@ export async function syncSchoolRegistry(env: Env, opts: { announced?: number; f
   const data = unwrapAuth(await callAuth(() => env.UNICOU_AUTH.listSchools({ since }), { name: 'listSchools', retries: READ_RETRIES }));
   const report = await applyRecords(env, data.schools);
   const version = Math.max(stored, data.version);
+  if (version === stored) return { version, ...report };
   const t = now();
   await createDb(env.UNICOU_DB)
     .insert(platformSettings)
@@ -230,7 +232,7 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
     });
   const t = now();
   if (uniauthId === null) {
-    await runBatch(db, [
+    await writeTogether(db, [
       db
         .update(schools)
         .set({
@@ -272,7 +274,8 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
       updatedBy: actorId,
     })
     .where(eq(schools.id, schoolId));
-  if (drop === null) await runBatch(db, [update, audit()]);
+  if (drop === null) await writeTogether(db, [update, audit()]);
+  // In order: the row dropped holds the registry id the other one takes.
   else await runBatch(db, [db.delete(schools).where(eq(schools.id, drop.id)), update, audit()]);
   await bumpVersion(env, SCHOOL_PERIODS_NS);
 }

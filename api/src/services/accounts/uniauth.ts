@@ -23,7 +23,7 @@ import { currentTermsVersion } from './termsVersion';
 import { ask } from './uniauthSession';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData } from './linking';
-import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
+import { findUserById, findUserByIdOrEmail, normaliseEmail, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
@@ -89,37 +89,37 @@ export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser
 /**
  * Pull what the account center holds now (name, address, language, username) into this account, without waiting for the
  * next sign-in or token rotation. Best effort: UniAuth being slow or unreachable, or an account it does not have, leaves
- * the local copy as it was. Does nothing without AUTH_BACKEND=uniauth.
+ * the local copy as it was. Does nothing without AUTH_BACKEND=uniauth. True when [existing] may be out of date now.
  */
-export async function syncFromAccountCenter(env: Env, userId: string): Promise<void> {
-  if (!uniauthEnabled(env)) return;
-  const existing = await findUserById(env, userId);
-  if (existing === null) return;
-  const check = await ask(env, userId);
-  if (check === 'unreachable' || check === 'refused' || check.status !== 'ok' || check.user === undefined) return;
+export async function syncFromAccountCenter(env: Env, existing: UserRow): Promise<boolean> {
+  if (!uniauthEnabled(env)) return false;
+  const check = await ask(env, existing.id);
+  if (check === 'unreachable' || check === 'refused' || check.status !== 'ok' || check.user === undefined) return false;
   try {
-    await refreshMirror(env, existing, check.user);
+    return await refreshMirror(env, existing, check.user);
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'uniauth.sync_failed', err: e instanceof Error ? e.message : String(e) }));
+    return true;
   }
 }
 
-/** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale) after. */
-export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
+/** The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, address, locale) after. */
+export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: UserRow; created: boolean }> {
   assertEmailVerified(au); // before anything is written: this also claims invitations
   const db = createDb(env.UNICOU_DB);
   const t = now();
   const email = normaliseEmail(au.email);
-  const existing = await findUserById(env, au.id);
+  const { byId: existing, byEmail } = await findUserByIdOrEmail(env, au.id, email);
   if (existing !== null) {
-    if (existing.activated_at === null) {
+    const claimed = existing.activated_at === null;
+    if (claimed) {
       // The invited row (made with UniAuth's id): signing in claims it.
       await db.update(users).set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: t, updatedAt: t }).where(eq(users.id, au.id));
     }
-    await refreshMirror(env, existing, au);
-    return (await findUserById(env, au.id)) ?? existing;
+    const changed = await refreshMirror(env, existing, au);
+    return { user: changed || claimed ? ((await findUserById(env, au.id)) ?? existing) : existing, created: false };
   }
-  if ((await findUserByEmail(env, email)) !== null) throw new AppError('common.errConflict');
+  if (byEmail !== null) throw new AppError('common.errConflict');
   try {
     await db.insert(users).values({
       id: au.id,
@@ -140,7 +140,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
   }
   const row = await findUserById(env, au.id);
   if (row === null) throw new AppError('common.errConflict');
-  return row;
+  return { user: row, created: true };
 }
 
 /**
@@ -229,15 +229,17 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
 /**
  * Make the local acceptance agree with UniAuth after a sign-in. Nothing left to accept there: record it here, so UniCou
  * does not ask a second time. Something left: forget the local one, so UniCou's prompt runs and acceptTerms passes the
- * acceptance on to UniAuth. No answer: leave things as they are.
+ * acceptance on to UniAuth. No answer, or [user] (just read) agrees already: leave things as they are. True when it wrote.
  */
-export async function syncConsent(env: Env, userId: string, consentsRequired: readonly string[] | undefined): Promise<void> {
-  if (consentsRequired === undefined) return;
-  if (consentsRequired.length > 0) return forgetConsent(env, userId);
-  await createDb(env.UNICOU_DB)
-    .insert(userConsents)
-    .values({ userId, version: await currentTermsVersion(env), acceptedAt: now() })
-    .onConflictDoNothing();
+export async function syncConsent(env: Env, user: UserRow, consentsRequired: readonly string[] | undefined): Promise<boolean> {
+  if (consentsRequired === undefined) return false;
+  const accepted = consentsRequired.length === 0;
+  if (accepted === (user.terms_accepted_at !== null)) return false;
+  const db = createDb(env.UNICOU_DB);
+  const version = user.terms_version;
+  if (accepted) await db.insert(userConsents).values({ userId: user.id, version, acceptedAt: now() }).onConflictDoNothing();
+  else await db.delete(userConsents).where(and(eq(userConsents.userId, user.id), eq(userConsents.version, version)));
+  return true;
 }
 
 /** UniAuth no longer holds an acceptance of the current documents: the person is asked again. */

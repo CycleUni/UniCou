@@ -10,7 +10,18 @@
  *    blocked person is not told.
  */
 import { and, desc, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
-import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users, runBatch } from '../../db';
+import {
+  contentReports as cr,
+  createDb,
+  discussionReplies,
+  discussionTopics,
+  friendships,
+  userBlocks,
+  users,
+  runBatch,
+  type Database,
+} from '../../db';
+import { read, type Read } from '../../db/read';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { capped } from '../../lib/caps';
@@ -18,8 +29,9 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import type { SetItem } from '../../schemas/questionSets';
-import { audit, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadVisibleCourseAccess } from '../courses/membership';
 
 export type ReportKind = 'reply' | 'question' | 'user' | 'question_set';
@@ -61,19 +73,19 @@ export async function unblockUser(env: Env, userId: string, other: string): Prom
 }
 
 /** GET /me/blocks: the people I blocked, newest first. */
-export async function listBlocks(env: Env, userId: string) {
-  const rows = await createDb(env.UNICOU_DB)
+export function blocksRead(db: Database, userId: string) {
+  const blocks = db
     .select({ user_id: userBlocks.blockedId, display_name: users.displayName, username: users.username, blocked_at: userBlocks.createdAt })
     .from(userBlocks)
     .innerJoin(users, eq(users.id, userBlocks.blockedId))
     .where(eq(userBlocks.blockerId, userId))
     .orderBy(desc(userBlocks.createdAt));
-  return { results: rows };
+  return read([blocks], ([rows]) => ({ results: rows }));
 }
 
-/** Who blocked whom between [viewer] and [other], in one read. */
-export async function blockState(env: Env, viewer: string, other: string): Promise<{ byViewer: boolean; byOther: boolean }> {
-  const rows = await createDb(env.UNICOU_DB)
+/** Who blocked whom between [viewer] and [other]. */
+export function blockRead(db: Database, viewer: string, other: string): Read<{ byViewer: boolean; byOther: boolean }> {
+  const blocks = db
     .select({ blocker: userBlocks.blockerId })
     .from(userBlocks)
     .where(
@@ -82,13 +94,10 @@ export async function blockState(env: Env, viewer: string, other: string): Promi
         and(eq(userBlocks.blockerId, other), eq(userBlocks.blockedId, viewer)),
       ),
     );
-  return { byViewer: rows.some((r) => r.blocker === viewer), byOther: rows.some((r) => r.blocker === other) };
-}
-
-/** Whether either of the two blocked the other. */
-export async function blockedEitherWay(env: Env, a: string, b: string): Promise<boolean> {
-  const s = await blockState(env, a, b);
-  return s.byViewer || s.byOther;
+  return read([blocks], ([rows]) => ({
+    byViewer: rows.some((r) => r.blocker === viewer),
+    byOther: rows.some((r) => r.blocker === other),
+  }));
 }
 
 // ── reports ─────────────────────────────────────────────
@@ -245,16 +254,18 @@ export async function resolveReport(
     .limit(1);
   if (row === undefined) throw new AppError('common.errNotFound');
   const t = now();
-  await db
-    .update(cr)
-    .set({ status: 'resolved', resolvedBy: actorId, resolvedAt: t })
-    .where(and(eq(cr.kind, row.kind), eq(cr.targetId, row.target_id), eq(cr.status, 'open')));
-  await audit(env, {
-    actorId,
-    courseId: row.course_id,
-    action: 'report.resolve',
-    targetType: row.kind,
-    targetId: row.target_id,
-    ...meta,
-  });
+  await writeTogether(db, [
+    db
+      .update(cr)
+      .set({ status: 'resolved', resolvedBy: actorId, resolvedAt: t })
+      .where(and(eq(cr.kind, row.kind), eq(cr.targetId, row.target_id), eq(cr.status, 'open'))),
+    auditInsert(db, {
+      actorId,
+      courseId: row.course_id,
+      action: 'report.resolve',
+      targetType: row.kind,
+      targetId: row.target_id,
+      ...meta,
+    }),
+  ]);
 }

@@ -9,11 +9,11 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import {
-  getNotificationPrefs,
   hasUnreadRead,
-  listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  notificationPrefsRead,
+  notificationsRead,
   putNotificationPrefs,
 } from '../services/notify/inbox';
 
@@ -27,19 +27,17 @@ const idParam = z.object({ id: uuid });
 const prefsBody = z.object({ push_enabled: z.boolean('common.validation.invalid_value') });
 
 const signedInUnread = signedInWith(hasUnreadRead);
+const signedInPrefs = signedInWith(notificationPrefsRead);
+const signedInList = signedInWith((db, userId, c) => {
+  // Not validated yet (sign-in comes first): a bad query reads nothing here and is refused by `validate` right after.
+  const q = listQuery.safeParse(c.req.query()).data;
+  return q && notificationsRead(db, userId, { cursor: q.cursor, limit: q.limit, courseId: q.course_id, read: q.read });
+});
 
 export const notificationRoutes = new Hono<AppEnv>()
-  .get('/', requireAuth(), validate('query', listQuery), async (c) => {
+  .get('/', signedInList.guard, validate('query', listQuery), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const q = c.req.valid('query');
-    return c.json(
-      await listNotifications(c.env, getAuth(c).userId, {
-        cursor: q.cursor,
-        limit: q.limit,
-        courseId: q.course_id,
-        read: q.read,
-      }),
-    );
+    return c.json(signedInList.of(c));
   })
   // The unread dot, not a count: { has_unread }. Both paths answer the same. GET /me/home carries
   // the same field for the home page; these stay for a dot refresh away from Home and older apps.
@@ -51,9 +49,9 @@ export const notificationRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(signedInUnread.of(c));
   })
-  .get('/preferences', requireAuth(), async (c) => {
+  .get('/preferences', signedInPrefs.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getNotificationPrefs(c.env, getAuth(c).userId));
+    return c.json(signedInPrefs.of(c));
   })
   .put('/preferences', requireAuth(), platformRateLimit('notifications-prefs', '30/min'), validate('json', prefsBody), async (c) =>
     c.json(await putNotificationPrefs(c.env, getAuth(c).userId, c.req.valid('json').push_enabled)),

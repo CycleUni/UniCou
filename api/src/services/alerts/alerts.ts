@@ -15,7 +15,7 @@
  * sees it again re-opens the row as a new episode (status open, handled fields reset, note kept) and notifies.
  * New alerts of a run are pushed to the course staff as one count; students never see alerts.
  */
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import {
   alertSettings,
   courseMembers,
@@ -23,7 +23,6 @@ import {
   createDb,
   deviceTokens,
   learningAlerts,
-  schools,
   users,
   type Database,
   type Statement,
@@ -731,80 +730,63 @@ const rate = (handled: number, total: number) => (total === 0 ? null : Math.roun
 export async function alertStats(env: Env, q: { days: number; schoolId: string | null }) {
   const db = createDb(env.UNICOU_DB);
   const since = now() - q.days * 86_400_000;
-  const schoolFilter = q.schoolId === null ? sql`1 = 1` : sql`o.school_id = ${q.schoolId}`;
-  const rows = await db.execute<{
-    course_id: string;
-    title: string;
-    semester: string | null;
-    department: string | null;
-    owner_name: string;
-    school_name: string | null;
-    rule: AlertRule;
-    status: AlertStatus;
-    n: number;
-  }>(sql`
-    SELECT c.id AS course_id, c.title AS title, c.semester AS semester, c.department AS department,
-           o.display_name AS owner_name, sc.name AS school_name, la.rule AS rule, la.status AS status, COUNT(*) AS n
-    FROM learning_alerts la
-    JOIN courses c ON c.id = la.course_id AND c.deleted_at IS NULL
+  // Counted per student first and per course from that, so the alerts are read once and the students need no DISTINCT;
+  // the names join the few courses that are left.
+  const count = (where: SQL) => sql`COUNT(*) FILTER (WHERE ${where})`;
+  const counted = [
+    ...ALERT_RULES.map((r) => ({ as: sql.identifier(r), of: count(sql`la.rule = ${sql.raw(`'${r}'`)}`) })),
+    { as: sql.identifier('cared'), of: count(sql`la.status = 'cared'`) },
+    { as: sql.identifier('resolved'), of: count(sql`la.status = 'resolved'`) },
+  ];
+  const comma = sql`, `;
+  const rows = await rowsOf<Omit<AlertCourseStat, 'by_rule' | 'handled_rate'> & Record<AlertRule, number>>(
+    db,
+    sql`
+    WITH per_student AS (
+      SELECT la.course_id, la.user_id, COUNT(*) AS alerts, ${sql.join(
+        counted.map((c) => sql`${c.of} AS ${c.as}`),
+        comma,
+      )}
+      FROM learning_alerts la
+      WHERE la.triggered_at >= ${since}${
+        q.schoolId === null
+          ? sql``
+          : sql` AND la.course_id IN (SELECT c.id FROM courses c JOIN users o ON o.id = c.owner_id WHERE o.school_id = ${q.schoolId})`
+      }
+      GROUP BY la.course_id, la.user_id
+    ), per_course AS (
+      SELECT course_id, COUNT(*) AS alerted_students, SUM(alerts) AS alerts, ${sql.join(
+        counted.map((c) => sql`SUM(${c.as}) AS ${c.as}`),
+        comma,
+      )}
+      FROM per_student GROUP BY course_id
+    )
+    SELECT c.title, c.semester, c.department, o.display_name AS owner_name, sc.name AS school_name,
+      (SELECT COUNT(*) FROM course_members m
+        WHERE m.course_id = c.id AND m.course_role = 'student' AND m.status = 'active' AND m.auditing = 0) AS students,
+      p.*
+    FROM per_course p
+    JOIN courses c ON c.id = p.course_id AND c.deleted_at IS NULL
     JOIN users o ON o.id = c.owner_id
-    LEFT JOIN ${schools} sc ON sc.id = o.school_id
-    WHERE la.triggered_at >= ${since} AND ${schoolFilter}
-    GROUP BY c.id, o.display_name, sc.name, la.rule, la.status`);
-  const courseIds = [...new Set(rows.map((r) => r.course_id))];
-  const [students, alerted] =
-    courseIds.length === 0
-      ? [[], []]
-      : await Promise.all([
-          db
-            .select({ course_id: courseMembers.courseId, n: sql<number>`COUNT(*)` })
-            .from(courseMembers)
-            .where(
-              and(
-                inArray(courseMembers.courseId, courseIds),
-                eq(courseMembers.courseRole, 'student'),
-                eq(courseMembers.status, 'active'),
-                eq(courseMembers.auditing, false),
-              ),
-            )
-            .groupBy(courseMembers.courseId),
-          db
-            .select({ course_id: learningAlerts.courseId, n: sql<number>`COUNT(DISTINCT ${learningAlerts.userId})` })
-            .from(learningAlerts)
-            .where(and(inArray(learningAlerts.courseId, courseIds), sql`${learningAlerts.triggeredAt} >= ${since}`))
-            .groupBy(learningAlerts.courseId),
-        ]);
-  const studentsBy = new Map(students.map((r) => [r.course_id, r.n]));
-  const alertedBy = new Map(alerted.map((r) => [r.course_id, r.n]));
-  const byCourse = new Map<string, AlertCourseStat>();
-  for (const r of rows) {
-    let s = byCourse.get(r.course_id);
-    if (!s) {
-      s = {
-        course_id: r.course_id,
-        title: r.title,
-        semester: r.semester,
-        department: r.department,
-        owner_name: r.owner_name,
-        school_name: r.school_name,
-        students: studentsBy.get(r.course_id) ?? 0,
-        alerted_students: alertedBy.get(r.course_id) ?? 0,
-        alerts: 0,
-        by_rule: zeroRules(),
-        cared: 0,
-        resolved: 0,
-        handled_rate: null,
-      };
-      byCourse.set(r.course_id, s);
-    }
-    s.alerts += r.n;
-    s.by_rule[r.rule] += r.n;
-    if (r.status === 'cared') s.cared += r.n;
-    if (r.status === 'resolved') s.resolved += r.n;
-  }
-  const courseStats = [...byCourse.values()]
-    .map((s) => ({ ...s, handled_rate: rate(s.cared + s.resolved, s.alerts) }))
-    .sort((a, b) => b.alerts - a.alerts || a.title.localeCompare(b.title));
+    LEFT JOIN schools sc ON sc.id = o.school_id`,
+  );
+  const courseStats: AlertCourseStat[] = rows
+    .map((r) => ({
+      course_id: r.course_id,
+      title: r.title,
+      semester: r.semester,
+      department: r.department,
+      owner_name: r.owner_name,
+      school_name: r.school_name,
+      students: r.students,
+      alerted_students: r.alerted_students,
+      alerts: r.alerts,
+      by_rule: Object.fromEntries(ALERT_RULES.map((rule) => [rule, r[rule]])) as Record<AlertRule, number>,
+      cared: r.cared,
+      resolved: r.resolved,
+      handled_rate: rate(r.cared + r.resolved, r.alerts),
+    }))
+    .sort((a, b) => b.alerts - a.alerts || a.title.localeCompare(b.title) || (a.course_id < b.course_id ? -1 : 1));
   const byDept = new Map<string, AlertDepartmentStat>();
   for (const c of courseStats) {
     const k = c.department ?? '';

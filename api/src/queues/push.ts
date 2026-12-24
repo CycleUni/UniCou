@@ -1,11 +1,11 @@
 /**
  * UNICOU_PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18; docs/runbook-push.md §7). See services/notify/push.ts
  * for the message contract. Per message:
- *  fanout  → dedupe(event key) → course visible? ref still there? → recipients (active students with a
+ *  fanout  → one read: dedupe(event key), course visible? ref still there? → recipients (active students with a
  *            device token, preference allows, not the actor, not online for live events) → `deliver` messages of
  *            PUSH_CHUNK recipients → record dedupe.
- *  deliver → dedupe(message key and item keys, one query) → drop what has outlived its TTL → the recipients' devices,
- *            re-checking account state and push switches (one query) → FCM, at most PUSH_SENDS_PER_INVOCATION
+ *  deliver → drop what has outlived its TTL → one read: dedupe(message key and item keys) and the recipients' devices,
+ *            re-checking account state and push switches → FCM, at most PUSH_SENDS_PER_INVOCATION
  *            requests per run (Workers free plan: 50 outbound requests per invocation):
  *              sent                         → done
  *              UNREGISTERED / token INVALID → token deleted (one statement per message)
@@ -23,13 +23,14 @@
  */
 import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import { activities, announcements, courseMembers, courses, createDb, deviceTokens, queueDedupe, users, type Database } from '../db';
+import { read, readTogether, runRead, type Read } from '../db/read';
 import type { Env } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { log } from '../lib/log';
 import { captureError } from '../lib/sentry';
 import { forEachLimit } from '../lib/concurrency';
 import { now } from '../lib/time';
-import { deleteInvalidTokens, sendableTokens } from '../services/notify/deviceTokens';
+import { deleteInvalidTokens, sendableTokensStmt } from '../services/notify/deviceTokens';
 import {
   dropCachedAccessToken,
   FcmAuthError,
@@ -69,19 +70,14 @@ const MAX_DELAY_SECONDS = 43_200;
 
 const tokenHash = async (token: string) => (await sha256Hex(token)).slice(0, 16);
 
-/** Which of `keys` are already recorded (one query). A failed read counts as none: the work is redone, never lost. */
-async function seenKeys(db: Database, keys: readonly string[]): Promise<Set<string>> {
-  if (keys.length === 0) return new Set();
-  try {
-    const rows = await db
-      .select({ key: queueDedupe.key })
-      .from(queueDedupe)
-      .where(inArray(queueDedupe.key, [...keys]));
-    return new Set(rows.map((r) => r.key));
-  } catch (e) {
-    log('warn', { msg: 'push.dedupe_read_failed', err: String(e) });
-    return new Set();
-  }
+/** Which of `keys` are already recorded; read together with what the message needs. A failed read is retried by the queue. */
+function seenRead(db: Database, keys: readonly string[]): Read<Set<string>> {
+  if (keys.length === 0) return read([], () => new Set());
+  const seen = db
+    .select({ key: queueDedupe.key })
+    .from(queueDedupe)
+    .where(inArray(queueDedupe.key, [...keys]));
+  return read([seen], ([rows]) => new Set(rows.map((r) => r.key)));
 }
 
 /** Records `keys` in one statement, only after the work (SDD §14.3). */
@@ -98,28 +94,20 @@ async function remember(db: Database, keys: readonly string[]): Promise<void> {
   }
 }
 
-async function refTitle(db: Database, m: FanoutMessage): Promise<{ title: string } | undefined> {
+/** The course (live, visible to students), the announcement or question, and the active students who have a device. */
+function fanoutRead(db: Database, m: FanoutMessage) {
   const t = m.event === 'announcement' ? announcements : activities;
-  const [row] = await db
+  const ref = db
     .select({ title: t.title })
     .from(t)
     .where(and(eq(t.id, m.ref_id), eq(t.courseId, m.course_id), isNull(t.deletedAt)))
     .limit(1);
-  return row;
-}
-
-/** Recipients of a course event: active students of a live, student-visible course who have a device. */
-export async function fanoutRecipients(env: Env, m: FanoutMessage): Promise<DeliverItem[]> {
-  const db = createDb(env.UNICOU_DB);
-  const [course] = await db
+  const course = db
     .select({ title: courses.title })
     .from(courses)
     .where(and(eq(courses.id, m.course_id), isNull(courses.deletedAt), eq(courses.visibleToStudents, true)))
     .limit(1);
-  if (!course) return [];
-  const ref = await refTitle(db, m);
-  if (!ref) return [];
-  const results = await db
+  const students = db
     .select({ id: users.id, locale: users.locale, notify_prefs_json: users.notifyPrefsJson })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
@@ -139,6 +127,16 @@ export async function fanoutRecipients(env: Env, m: FanoutMessage): Promise<Deli
         ),
       ),
     );
+  return read([course, ref, students], ([[c], [r], people]) => ({ course: c, ref: r, students: people }));
+}
+
+type FanoutRows = ReturnType<ReturnType<typeof fanoutRead>['of']>;
+
+/** Recipients of a course event: active students of a live, student-visible course who have a device. */
+export async function fanoutRecipients(env: Env, m: FanoutMessage, rows?: FanoutRows): Promise<DeliverItem[]> {
+  const db = createDb(env.UNICOU_DB);
+  const { course, ref, students: results } = rows ?? (await runRead(db, fanoutRead(db, m)));
+  if (!course || !ref) return [];
   const online = ONLINE_EXCLUDED[m.event] && results.length > 0 ? await onlineUserIds(env, m.course_id) : new Set<string>();
   return results
     .filter((u) => u.id !== m.actor_id && !online.has(u.id) && pushAllowed(u.notify_prefs_json, m.event))
@@ -157,12 +155,13 @@ async function handleFanout(env: Env, message: Message, m: FanoutMessage): Promi
   const db = createDb(env.UNICOU_DB);
   const key = eventKey(m);
   const base = { event: m.event, course_id: m.course_id, message_id: message.id };
-  if ((await seenKeys(db, [key])).has(key)) {
+  const { seen, rows } = await runRead(db, readTogether({ seen: seenRead(db, [key]), rows: fanoutRead(db, m) }));
+  if (seen.has(key)) {
     log('info', { msg: 'push.fanout_duplicate', ...base });
     message.ack();
     return;
   }
-  const items = await fanoutRecipients(env, m);
+  const items = await fanoutRecipients(env, m, rows);
   // Deterministic chunk keys: a fanout that runs again after a crash re-sends chunks that the consumer then skips.
   const chunks = deliverChunks(items, { at: m.at, keyOf: (i) => `${key}#${i}` });
   await sendPushMessages(env.UNICOU_PUSH_QUEUE, chunks);
@@ -286,21 +285,23 @@ async function handleDeliver(env: Env, session: FcmSession, message: Message, m:
   const db = createDb(env.UNICOU_DB);
   const base = { message_id: message.id, attempt: m.attempt, items: m.items.length, event: m.items[0]?.event };
   const itemKeys = m.items.flatMap((i) => (i.dedupe_key === undefined ? [] : [i.dedupe_key]));
-  const seen = await seenKeys(db, m.key === undefined ? itemKeys : [m.key, ...itemKeys]);
+  const t = now();
+  const live = m.items.filter((i) => pushDelivery(i, m.at).expiresAt > t);
+  const userIds = live.map((i) => i.user_id);
+  const { seen, devices } = await runRead(
+    db,
+    readTogether({
+      seen: seenRead(db, m.key === undefined ? itemKeys : [m.key, ...itemKeys]),
+      devices: userIds.length === 0 ? read([], () => []) : read([sendableTokensStmt(db, userIds)], ([rows]) => rows),
+    }),
+  );
   if (m.key !== undefined && seen.has(m.key)) {
     log('info', { msg: 'push.duplicate', ...base });
     message.ack();
     return;
   }
-  const t = now();
-  const live = m.items.filter((i) => pushDelivery(i, m.at).expiresAt > t);
   if (live.length < m.items.length) log('info', { msg: 'push.expired', count: m.items.length - live.length, ...base });
   const items = live.filter((i) => i.dedupe_key === undefined || !seen.has(i.dedupe_key));
-
-  const devices = await sendableTokens(
-    db,
-    items.map((i) => i.user_id),
-  );
   const hashes = new Map<string, string>();
   if (items.some((i) => i.only !== undefined)) for (const d of devices) hashes.set(d.token, await tokenHash(d.token));
   const sends: Send[] = [];
