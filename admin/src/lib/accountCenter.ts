@@ -54,7 +54,7 @@ export async function finishAccountCenterSignIn(params: URLSearchParams): Promis
   history.replaceState(null, '', location.pathname);
   const { verifier, state, next } = JSON.parse(saved) as { verifier: string; state: string; next: string | null };
   if (params.get('state') !== state) return null;
-  // A login page loaded before /auth/callback existed left with its own address. Can go when UniAuth drops that one (docs/handoff.md).
+  // A login page loaded before /auth/callback existed left with its own address. Can go when UniAuth drops that one (docs/backlog.md).
   const redirect = state.startsWith(STATE_PREFIX) ? redirectUri() : new URL(loginUrl(), location.origin).href;
   const { user } = await api<{ user: Me }>('POST', '/auth/uniauth/exchange', {
     code,

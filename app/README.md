@@ -1,6 +1,6 @@
 # UniCou App
 
-UniCou 的 Flutter 前端（iOS、Android、Web、macOS、Windows）。設計見 [`docs/02-SDD.md`](../docs/02-SDD.md) §16，任務見 [`docs/03-dev-plan.md`](../docs/03-dev-plan.md)（M*-F*）。
+UniCou 的 Flutter 前端（iOS、Android、Web、macOS、Windows）。設計見 [`docs/02-SDD.md`](../docs/02-SDD.md) §16，待辦見 [`docs/backlog.md`](../docs/backlog.md)。
 
 ## 狀態
 
