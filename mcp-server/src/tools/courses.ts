@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiPage, localPage } from './api';
 import { announcement, attachments, course } from './common';
-import { courseId, defineTool, paging, type Tool } from './define';
+import { courseId, defineTool, empty, paging, type Tool } from './define';
 import { pick, row, rows, type Row } from './shape';
 
 /** Which role counts is the API's to say, course by course: these only shape what it answers. */
@@ -23,7 +23,7 @@ const assignment =
     };
   };
 
-/** For courses taken and courses taught alike. */
+/** For courses taken and courses taught alike, and the week of either. */
 export const courseTools: Tool[] = [
   defineTool(EITHER, 'list_my_courses', {
     title: ['我的課程', 'My courses'],
@@ -43,6 +43,17 @@ export const courseTools: Tool[] = [
     input: z.object({ course_id: courseId }),
     untrusted: true,
     run: async ({ course_id }, api) => course(await api.get(`/courses/${course_id}`)),
+  }),
+  defineTool(EITHER, 'get_my_timetable', {
+    title: ['我的課表', 'My timetable'],
+    description:
+      'Get the classes the user added to their timetable by hand (courses that are not in UniCou). Meeting times of UniCou courses are in list_my_courses; combine both for a full week.',
+    input: empty,
+    run: async (_args, api) => ({
+      entries: rows((await api.get('/me/timetable')).entries).map((e) =>
+        pick(e, 'title', 'teacher', 'weekday', 'start_time', 'end_time', 'from_label', 'to_label', 'location'),
+      ),
+    }),
   }),
   defineTool(EITHER, 'list_assignments', {
     title: ['作業列表', 'Assignments'],

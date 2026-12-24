@@ -478,6 +478,9 @@ describe('call', () => {
     expect(await q({ path: course, query: { open: 'true' } })).toBe('forbidden');
     expect(await status(c.student, 'student', { path: '/me/timetable', query: { friends: '1' } })).toBe('forbidden');
     expect(await status(c.student, 'student', { path: '/me/timetable' })).toBe(200);
+    // Teachers add classes by hand too; the friends list stays out for them as well.
+    expect(await status(c.teacher, 'teacher', { path: '/me/timetable' })).toBe(200);
+    expect(await status(c.teacher, 'teacher', { path: '/me/timetable', query: { friends: '1' } })).toBe('forbidden');
     expect(await q({ path: course, method: 'DELETE' as 'GET' })).toBe('forbidden');
     expect(await q({ path: course, idempotencyKey: 'not-a-uuid' })).toBe('forbidden');
     expect(await q({ path: course, clientIp: '1.2.3.4, evil' })).toBe('forbidden');

@@ -42,8 +42,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'teacher:read': {
     label: { 'zh-TW': '課程、題目與統計', en: 'Courses, questions and statistics' },
     detail: {
-      'zh-TW': '讀取你教的課、題目與正解、作業、公告和全班統計，不含個別學生的資料。',
-      en: 'Read the courses you teach, questions with their answers, assignments, announcements and class statistics. No data about individual students.',
+      'zh-TW': '讀取你教的課、課表、題目與正解、作業、公告和全班統計，不含個別學生的資料。',
+      en: 'Read the courses you teach, your timetable, questions with their answers, assignments, announcements and class statistics. No data about individual students.',
     },
   },
   'teacher:students': {

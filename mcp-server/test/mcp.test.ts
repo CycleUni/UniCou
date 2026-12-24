@@ -96,11 +96,19 @@ describe('the official client', () => {
 });
 
 describe('one connection for several roles', () => {
+  it('a teacher alone reads their own timetable too', async () => {
+    const { tokens } = await connect(['teacher']);
+    const names = await toolNames(tokens.access_token);
+    expect(names).toContain('get_my_timetable');
+    expect(names).not.toContain('get_announcement');
+  });
+
   it('has the tools of each, once, and knows the course roles', async () => {
     const { userId, tokens } = await connect(['student', 'teacher'], ['student:records', 'teacher:draft']);
     const names = await toolNames(tokens.access_token);
     expect(new Set(names).size).toBe(names.length);
-    for (const name of ['list_my_courses', 'get_my_grade', 'list_activities', 'create_question_draft']) expect(names).toContain(name);
+    for (const name of ['list_my_courses', 'get_my_timetable', 'get_my_grade', 'list_activities', 'create_question_draft'])
+      expect(names).toContain(name);
     for (const name of ['list_students', 'add_study_exam', 'get_overview']) expect(names).not.toContain(name);
     const results = [
       { id: 'taken', role: 'student' },

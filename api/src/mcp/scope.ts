@@ -46,6 +46,7 @@ export const MCP_ALLOWED: Readonly<Record<McpScope, readonly (readonly ['GET' | 
   'teacher:read': [
     ['GET', '/courses'],
     ['GET', '/courses/{id}'],
+    ['GET', '/me/timetable'],
     ['GET', '/courses/{id}/folders'],
     ['GET', '/courses/{id}/activities'],
     ['GET', '/activities/{id}'],

@@ -91,6 +91,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 |---|---|---|
 | `list_my_courses` | `student:read`、`teacher:read` | `GET /courses`（含每門課的角色，只留 scope 涵蓋的角色） |
 | `get_course` | `student:read`、`teacher:read` | `GET /courses/{c}` |
+| `get_my_timetable` | `student:read`、`teacher:read` | `GET /me/timetable`（自己手動加的課；UniCou 課程的時間在 `list_my_courses`） |
 | `list_assignments` | `student:read`、`teacher:read` | `GET /courses/{c}/assignments`（分數與評語另需 `student:records`；草稿只有教的課看得到） |
 | `list_announcements` | `student:read`、`teacher:read` | `GET /courses/{c}/announcements` |
 
@@ -98,7 +99,6 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
-| `get_my_timetable` | `student:read` | `GET /me/timetable` |
 | `get_announcement` | `student:read` | `GET /announcements/{id}` |
 | `get_my_grade` | `student:records` | `GET /courses/{c}/me/grade` |
 | `get_my_attendance` | `student:records` | `GET /courses/{c}/me/attendance` |
