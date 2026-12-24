@@ -92,7 +92,9 @@ void main() {
       api,
       location: '/courses/c1/activities',
       size: const Size(1280, 900),
-      extra: [questionFilePickerProvider.overrideWithValue(() async => files[picks++])],
+      extra: [
+        questionFilePickerProvider.overrideWithValue(() async => [files[picks++]]),
+      ],
     );
     await tester.tap(find.byKey(const ValueKey('import-questions')));
     await tester.pumpAndSettle();
@@ -152,7 +154,9 @@ void main() {
       tester,
       api,
       location: '/courses/c1/activities/import',
-      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('x.csv', Uint8List.fromList('a,b'.codeUnits)))],
+      extra: [
+        questionFilePickerProvider.overrideWithValue(() async => [PickedSheet('x.csv', Uint8List.fromList('a,b'.codeUnits))]),
+      ],
     );
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
@@ -186,7 +190,9 @@ void main() {
       api,
       location: '/courses/c1/activities/import',
       size: const Size(1280, 900),
-      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('q.csv', Uint8List(1)))],
+      extra: [
+        questionFilePickerProvider.overrideWithValue(() async => [PickedSheet('q.csv', Uint8List(1))]),
+      ],
     );
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
@@ -243,7 +249,9 @@ void main() {
       api,
       location: '/courses/c1/activities/import',
       size: const Size(1280, 900),
-      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('bank.zip', Uint8List(4)))],
+      extra: [
+        questionFilePickerProvider.overrideWithValue(() async => [PickedSheet('bank.zip', Uint8List(4))]),
+      ],
     );
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
@@ -298,7 +306,9 @@ void main() {
       api,
       location: '/courses/c1/activities/import',
       size: const Size(1280, 900),
-      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('ai.csv', Uint8List(1)))],
+      extra: [
+        questionFilePickerProvider.overrideWithValue(() async => [PickedSheet('ai.csv', Uint8List(1))]),
+      ],
     );
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
@@ -310,5 +320,162 @@ void main() {
     final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
     expect(commit.onPressed, isNotNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('multi-file bundle: zip preview, source labels, skip_invalid=1, and retry keeps bytes and key', (tester) async {
+    final picked = [
+      PickedSheet('q1.xlsx', Uint8List.fromList([0x50, 0x4b, 1])),
+      PickedSheet('q2.xlsx', Uint8List.fromList([0x50, 0x4b, 2])),
+      PickedSheet('bad.csv', Uint8List.fromList('bad'.codeUnits)),
+    ];
+    String? previewContentType;
+    Uint8List? previewBytes;
+    final commitQueries = <Map<String, dynamic>>[];
+    final commitKeys = <String?>[];
+    final commitBodies = <Uint8List>[];
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'POST /courses/c1/question-imports/preview': (o) async {
+        previewContentType = o.contentType;
+        previewBytes = o.data as Uint8List;
+        return json({
+          'format': 'bundle',
+          'total': 3,
+          'valid_count': 2,
+          'error_count': 1,
+          'new_folders': <String>[],
+          'rows': [
+            {...row(1, prompt: '第一題'), 'source': 'q1.xlsx'},
+            {...row(2, prompt: '第二題'), 'source': 'q2.xlsx', 'source_row': 3},
+            {
+              'row': 3,
+              'type': null,
+              'prompt': '',
+              'options': <Object>[],
+              'allow_other': false,
+              'folder': null,
+              'tags': <String>[],
+              'source': 'bad.csv',
+              'errors': [
+                {'field': 'file', 'message': 'qimport.validation.fileNotRecognized'},
+              ],
+            },
+          ],
+        });
+      },
+      'POST /courses/c1/question-imports': (o) async {
+        commitQueries.add(o.queryParameters);
+        commitKeys.add(o.headers['Idempotency-Key'] as String?);
+        commitBodies.add(o.data as Uint8List);
+        if (commitKeys.length == 1) return FakeResponse.error(500, 'common.errInternal');
+        return json({'created': 2, 'folders_created': 0, 'status': 'ready', 'skipped': 1}, 201);
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      size: const Size(1280, 900),
+      extra: [questionFilePickerProvider.overrideWithValue(() async => picked)],
+    );
+    expect(find.byKey(const ValueKey('qimp-zuvio-hint')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+
+    expect(previewContentType, 'application/zip');
+    expect(previewBytes, isNotNull);
+    expect(find.text('已選擇 3 個檔案'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qimp-source-1')), findsOneWidget);
+    expect(find.text('q1.xlsx'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qimp-source-2')), findsOneWidget);
+    expect(find.text('q2.xlsx，第 3 列'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qimp-source-3')), findsOneWidget);
+    expect(find.text('第 3 題'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('qimp-commit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('qimp-commit')));
+    await tester.pumpAndSettle();
+
+    expect(commitQueries, hasLength(2));
+    expect(commitQueries.first['skip_invalid'], '1');
+    expect(commitKeys.first, matches(RegExp(r'^[0-9a-f-]{36}$')));
+    expect(commitKeys.last, commitKeys.first);
+    expect(commitBodies.first, equals(previewBytes));
+    expect(commitBodies.last, equals(previewBytes));
+    expect(find.byKey(const ValueKey('qimp-done-skipped')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mixed .xlsx and .zip stays on pick step, sends nothing, and clears on valid pick', (tester) async {
+    var pick = 0;
+    final batches = [
+      [PickedSheet('a.xlsx', Uint8List(4)), PickedSheet('b.zip', Uint8List(4))],
+      [
+        PickedSheet('a.xlsx', Uint8List.fromList([0x50, 0x4b, 3, 4])),
+      ],
+    ];
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'POST /courses/c1/question-imports/preview': (o) async => json({
+        'total': 1,
+        'valid_count': 1,
+        'error_count': 0,
+        'new_folders': <String>[],
+        'rows': [row(2, prompt: 'OK')],
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      extra: [questionFilePickerProvider.overrideWithValue(() async => batches[pick++])],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('qimp-pick-problem')), findsOneWidget);
+    expect(api.calls('POST', '/courses/c1/question-imports/preview'), isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('qimp-pick-problem')), findsNothing);
+    expect(api.calls('POST', '/courses/c1/question-imports/preview'), hasLength(1));
+  });
+
+  testWidgets('one file picked keeps its own content type', (tester) async {
+    String? contentType;
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'POST /courses/c1/question-imports/preview': (o) async {
+        contentType = o.contentType;
+        return json({
+          'total': 1,
+          'valid_count': 1,
+          'error_count': 0,
+          'new_folders': <String>[],
+          'rows': [row(2, prompt: 'Single')],
+        });
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      extra: [
+        questionFilePickerProvider.overrideWithValue(
+          () async => [
+            PickedSheet('one.xlsx', Uint8List.fromList([0x50, 0x4b, 3, 4])),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+
+    expect(contentType, startsWith('application/vnd.openxmlformats'));
+    expect(find.byKey(const ValueKey('qimp-source-2')), findsNothing);
   });
 }

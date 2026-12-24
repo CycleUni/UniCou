@@ -3928,6 +3928,37 @@
   "qimpFieldOther": "開放其他",
   "qimpFieldFolder": "章節",
   "qimpFieldTags": "標籤",
+  "qimpFieldFile": "檔案",
+  "qimpZuvioHint": "從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。",
+  "qimpFilesPicked": "已選擇 {n} 個檔案",
+  "@qimpFilesPicked": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpBundleSetTitle": "匯入的題目",
+  "qimpSourceRow": "{file}，第 {row} 列",
+  "@qimpSourceRow": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      },
+      "row": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpMixedFiles": "一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。",
+  "qimpTooManyFiles": "一次最多選 {max} 個檔案，請分批匯入。",
+  "@qimpTooManyFiles": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "err_qimport_errUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
   "err_qimport_errNoHeader": "第一列需要「題型」與「題目」欄位，請參考範本",
   "err_qimport_errEmpty": "檔案中沒有題目，請確認檔案內容後再試。",
@@ -3959,6 +3990,10 @@
   "v_qimport_validation_tagTooLong": "每個標籤最多 30 個字",
   "v_qimport_validation_fileEmpty": "請選擇檔案",
   "v_qimport_validation_status": "匯入狀態需為草稿或可開放作答",
+  "v_qimport_validation_fileUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
+  "v_qimport_validation_fileNotRecognized": "看不出這是題目檔",
+  "v_qimport_validation_fileNoQuestions": "檔案中沒有題目",
+  "v_qimport_validation_fileTooLarge": "檔案超過 1 MB",
   "liveItemOf": "第 {n} / {total} 題",
   "@liveItemOf": {
     "placeholders": {
@@ -5744,7 +5779,7 @@
   "faqJoinQ": "學生如何加入課程？",
   "faqJoinA": "可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
-  "faqZuvioA": "目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。",
+  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以用 CSV 匯入或直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
   "faqProxyQ": "如何降低代為簽到的情形？",

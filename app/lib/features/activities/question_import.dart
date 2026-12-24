@@ -7,34 +7,60 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
+import 'store_zip.dart';
 
 /// T-QST-14 question import (SDD §22.27): the file goes to the API as is; parsing and validation happen
 /// there, so the preview and the commit run the same checks. QTI packages (SDD §22.56) take the same way.
 
 const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-/// One `.csv` / `.xlsx`, or a QTI `.zip` / `.xml`, the teacher picked.
+/// One `.csv` / `.xlsx`, a QTI `.zip` / `.xml`, or a bundle of spreadsheets, the teacher picked.
 class PickedSheet {
-  const PickedSheet(this.name, this.bytes);
+  const PickedSheet(this.name, this.bytes) : fileCount = 1, _zip = false;
+
+  const PickedSheet._bundle(this.bytes, this.fileCount) : name = '', _zip = true;
   final String name;
   final Uint8List bytes;
+  final int fileCount;
+  final bool _zip;
 
   String get mime => switch (name.toLowerCase().split('.').last) {
+    _ when _zip => 'application/zip',
     'xlsx' => xlsxMime,
     // The content type is how the API tells a QTI package from a spreadsheet.
     'zip' => 'application/zip',
     'xml' => 'application/xml',
     _ => 'text/csv; charset=utf-8',
   };
+
+  /// Packs multiple spreadsheets into a deterministic zip bundle, deduplicating names case-insensitively.
+  static PickedSheet bundle(List<PickedSheet> files) {
+    final seen = <String>{};
+    final entries = <({String name, Uint8List bytes})>[];
+    for (final f in files) {
+      var name = f.name;
+      if (seen.contains(name.toLowerCase())) {
+        final dot = name.lastIndexOf('.');
+        final stem = dot > 0 ? name.substring(0, dot) : name;
+        final ext = dot > 0 ? name.substring(dot) : '';
+        var n = 2;
+        do {
+          name = '$stem ($n)$ext';
+          n++;
+        } while (seen.contains(name.toLowerCase()));
+      }
+      seen.add(name.toLowerCase());
+      entries.add((name: name, bytes: f.bytes));
+    }
+    return PickedSheet._bundle(storeZip(entries), files.length);
+  }
 }
 
-/// Opens the platform picker for one question file; null when canceled. Overridden in tests.
-final questionFilePickerProvider = Provider<Future<PickedSheet?> Function()>(
+/// Opens the platform picker for one or more question files; empty list when canceled. Overridden in tests.
+final questionFilePickerProvider = Provider<Future<List<PickedSheet>> Function()>(
   (ref) => () async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'zip', 'xml']);
-    if (files.isEmpty) return null;
-    final f = files.first;
-    return PickedSheet(f.name, await f.readAsBytes());
+    return [for (final f in files) PickedSheet(f.name, await f.readAsBytes())];
   },
 );
 
@@ -76,6 +102,8 @@ class ImportedQuestion {
     this.hasImage = false,
     this.warnings = const [],
     this.checks = const [],
+    this.source,
+    this.sourceRow,
   });
 
   factory ImportedQuestion.fromJson(Map<String, dynamic> j) => ImportedQuestion(
@@ -101,6 +129,8 @@ class ImportedQuestion {
     hasImage: j['has_image'] == true,
     warnings: _notes(j['warnings']),
     checks: _notes(j['checks']),
+    source: j['source'] as String?,
+    sourceRow: (j['source_row'] as num?)?.toInt(),
   );
 
   /// Row number in the file (the header is row 1 in the template).
@@ -122,6 +152,12 @@ class ImportedQuestion {
   /// SDD §22.56.3: duplicates, answer contradictions and paste leftovers worth a look. Never blocks.
   final List<ImportNote> checks;
 
+  /// QTI / bundle: the item's file in the package.
+  final String? source;
+
+  /// Bundle: original row number in [source] when that file produced more than one question.
+  final int? sourceRow;
+
   static List<ImportNote> _notes(Object? list) => [
     for (final n in (list as List<dynamic>? ?? const [])) ImportNote((n as Map)['code'] as String? ?? '', n['detail'] as String?),
   ];
@@ -137,6 +173,7 @@ class QuestionImportPreview {
     this.newFolders = const [],
     this.rows = const [],
     this.isQti = false,
+    this.isBundle = false,
   });
 
   factory QuestionImportPreview.fromJson(Map<String, dynamic> j) => QuestionImportPreview(
@@ -146,6 +183,7 @@ class QuestionImportPreview {
     newFolders: [for (final f in (j['new_folders'] as List<dynamic>? ?? const [])) '$f'],
     rows: [for (final r in (j['rows'] as List<dynamic>? ?? const [])) ImportedQuestion.fromJson(Map<String, dynamic>.from(r as Map))],
     isQti: j['format'] == 'qti',
+    isBundle: j['format'] == 'bundle',
   );
 
   final int total;
@@ -158,6 +196,11 @@ class QuestionImportPreview {
 
   /// A QTI package: the items that cannot be imported may be skipped.
   final bool isQti;
+
+  /// A bundle of spreadsheets: rows/files that cannot be imported may be skipped.
+  final bool isBundle;
+
+  bool get canSkip => isQti || isBundle;
 }
 
 class QuestionImportResult {

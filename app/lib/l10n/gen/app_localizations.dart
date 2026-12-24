@@ -11576,6 +11576,48 @@ abstract class AppLocalizations {
   /// **'標籤'**
   String get qimpFieldTags;
 
+  /// No description provided for @qimpFieldFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案'**
+  String get qimpFieldFile;
+
+  /// No description provided for @qimpZuvioHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。'**
+  String get qimpZuvioHint;
+
+  /// No description provided for @qimpFilesPicked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選擇 {n} 個檔案'**
+  String qimpFilesPicked(int n);
+
+  /// No description provided for @qimpBundleSetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入的題目'**
+  String get qimpBundleSetTitle;
+
+  /// No description provided for @qimpSourceRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'{file}，第 {row} 列'**
+  String qimpSourceRow(String file, int row);
+
+  /// No description provided for @qimpMixedFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。'**
+  String get qimpMixedFiles;
+
+  /// No description provided for @qimpTooManyFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多選 {max} 個檔案，請分批匯入。'**
+  String qimpTooManyFiles(int max);
+
   /// No description provided for @err_qimport_errUnreadable.
   ///
   /// In zh, this message translates to:
@@ -11761,6 +11803,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'匯入狀態需為草稿或可開放作答'**
   String get v_qimport_validation_status;
+
+  /// No description provided for @v_qimport_validation_fileUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv'**
+  String get v_qimport_validation_fileUnreadable;
+
+  /// No description provided for @v_qimport_validation_fileNotRecognized.
+  ///
+  /// In zh, this message translates to:
+  /// **'看不出這是題目檔'**
+  String get v_qimport_validation_fileNotRecognized;
+
+  /// No description provided for @v_qimport_validation_fileNoQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案中沒有題目'**
+  String get v_qimport_validation_fileNoQuestions;
+
+  /// No description provided for @v_qimport_validation_fileTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案超過 1 MB'**
+  String get v_qimport_validation_fileTooLarge;
 
   /// No description provided for @liveItemOf.
   ///
@@ -16619,7 +16685,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以用 CSV 匯入或直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.

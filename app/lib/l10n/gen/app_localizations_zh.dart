@@ -6290,6 +6290,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpFieldTags => '標籤';
 
   @override
+  String get qimpFieldFile => '檔案';
+
+  @override
+  String get qimpZuvioHint => '從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。';
+
+  @override
+  String qimpFilesPicked(int n) {
+    return '已選擇 $n 個檔案';
+  }
+
+  @override
+  String get qimpBundleSetTitle => '匯入的題目';
+
+  @override
+  String qimpSourceRow(String file, int row) {
+    return '$file，第 $row 列';
+  }
+
+  @override
+  String get qimpMixedFiles => '一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。';
+
+  @override
+  String qimpTooManyFiles(int max) {
+    return '一次最多選 $max 個檔案，請分批匯入。';
+  }
+
+  @override
   String get err_qimport_errUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
 
   @override
@@ -6381,6 +6408,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => '匯入狀態需為草稿或可開放作答';
+
+  @override
+  String get v_qimport_validation_fileUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
+
+  @override
+  String get v_qimport_validation_fileNotRecognized => '看不出這是題目檔';
+
+  @override
+  String get v_qimport_validation_fileNoQuestions => '檔案中沒有題目';
+
+  @override
+  String get v_qimport_validation_fileTooLarge => '檔案超過 1 MB';
 
   @override
   String liveItemOf(int n, int total) {
@@ -9060,7 +9099,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
 
   @override
-  String get faqZuvioA => '目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。';
+  String get faqZuvioA =>
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以用 CSV 匯入或直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';

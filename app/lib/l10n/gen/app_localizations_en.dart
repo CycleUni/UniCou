@@ -6444,6 +6444,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpFieldTags => 'Tags';
 
   @override
+  String get qimpFieldFile => 'File';
+
+  @override
+  String get qimpZuvioHint =>
+      'Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
+
+  @override
+  String qimpFilesPicked(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n files', one: '1 file');
+    return '$_temp0 selected';
+  }
+
+  @override
+  String get qimpBundleSetTitle => 'Imported questions';
+
+  @override
+  String qimpSourceRow(String file, int row) {
+    return '$file, row $row';
+  }
+
+  @override
+  String get qimpMixedFiles => 'When selecting several files, use only .xlsx or .csv. Import a QTI question bank on its own.';
+
+  @override
+  String qimpTooManyFiles(int max) {
+    return 'Select up to $max files at a time and import the rest afterwards.';
+  }
+
+  @override
   String get err_qimport_errUnreadable => 'This file cannot be read; use .xlsx or a UTF-8 .csv';
 
   @override
@@ -6536,6 +6565,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => 'Import as a draft or ready to open';
+
+  @override
+  String get v_qimport_validation_fileUnreadable => 'This file cannot be read. Use .xlsx or a UTF-8 .csv.';
+
+  @override
+  String get v_qimport_validation_fileNotRecognized => 'This does not look like a question file.';
+
+  @override
+  String get v_qimport_validation_fileNoQuestions => 'There are no questions in this file.';
+
+  @override
+  String get v_qimport_validation_fileTooLarge => 'The file is larger than 1 MB.';
 
   @override
   String liveItemOf(int n, int total) {
@@ -9313,7 +9354,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      'There is no Zuvio importer yet. Rosters can be imported as CSV or pasted; questions can be put into the import template (CSV or Excel, up to 200 at a time) and imported in Questions. Past answers and attendance cannot be imported.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported as CSV or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
