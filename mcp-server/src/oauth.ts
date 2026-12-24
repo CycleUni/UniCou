@@ -59,11 +59,14 @@ async function onTokenExchange(options: TokenExchangeCallbackOptions<Env>): Prom
 
 function build(origin: string, resource: string, dcr: boolean) {
   const authorizationServer = new OAuthAuthorizationServer<Env>({
+    // The site itself, so that discovery is at the plain well-known address every client tries; the endpoints are below /mcp.
     issuer: origin,
+    authorizeEndpoint: `${resource}/authorize`,
+    tokenEndpoint: `${resource}/oauth/token`,
     resources: [resource],
     scopesSupported: [...MCP_ALL_SCOPES, 'offline_access'],
     clientIdMetadataDocumentEnabled: true,
-    ...(dcr ? { clientRegistrationEndpoint: `${origin}/oauth/register` } : {}),
+    ...(dcr ? { clientRegistrationEndpoint: `${resource}/oauth/register` } : {}),
     accessTokenTTL: ACCESS_TTL,
     refreshTokenTTL: MCP_GRANT_TTL,
     tokenExchangeCallback: onTokenExchange,

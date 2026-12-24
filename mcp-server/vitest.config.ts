@@ -2,17 +2,30 @@ import { readFileSync } from 'node:fs';
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
-// The tests run inside workerd, with the production configuration and a stand-in for the API behind the service binding.
+const compatibilityDate = '2026-11-01';
+
+// The MCP server alone, inside workerd, with a stand-in for the API (test/helpers/unicou-stub.mjs). How the `unicou` Worker calls it
+// is tested in api/test/mcp/.
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: './wrangler.jsonc' },
+      main: './test/helpers/worker.ts',
       miniflare: {
-        // A developer's .dev.vars would otherwise win over wrangler.jsonc: the production values, pinned.
+        compatibilityDate,
+        // As in api/wrangler.jsonc: without the second flag the OAuth library switches client metadata documents off.
+        compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
+        durableObjects: { OAUTH_STORE: { className: 'OAuthStore', useSQLite: true } },
+        ratelimits: {
+          AUTHORIZE_LIMIT: { namespace_id: '1', simple: { limit: 30, period: 60 } },
+          TOKEN_LIMIT: { namespace_id: '2', simple: { limit: 300, period: 60 } },
+          MCP_USER_LIMIT: { namespace_id: '3', simple: { limit: 60, period: 60 } },
+        },
+        serviceBindings: { API: { name: 'unicou', entrypoint: 'McpGateway' } },
         bindings: {
-          PUBLIC_ORIGIN: 'https://mcp.unicou.app',
+          PUBLIC_ORIGIN: 'https://unicou.app',
           RESOURCE_URL: 'https://unicou.app/mcp',
           ACCOUNT_AUTHORIZE_URL: 'https://cycleuni.com/account/authorize',
+          UNIAUTH_CLIENT_ID: 'unicou',
           GUIDE_URL: 'https://unicou.app/about/guide/mcp',
           DCR_ENABLED: '0',
         },
@@ -20,7 +33,7 @@ export default defineConfig({
           {
             name: 'unicou',
             modules: true,
-            compatibilityDate: '2026-11-01',
+            compatibilityDate,
             script: readFileSync(`${import.meta.dirname}/test/helpers/unicou-stub.mjs`, 'utf8'),
           },
         ],

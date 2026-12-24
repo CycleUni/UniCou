@@ -12,13 +12,13 @@
   - 網頁第一個畫面只等常用字型，少下載約 6 MB（§22.64）；完整字型載完前，姓名裡的罕用字（瑄、堃、鑫…）會暫時空白，載完自動補上（已在 Chrome 測過）；`app/tool/subset_cjk_font.py` 重建常用字型。
   - 題目列表與課堂畫面顯示「幾人作答」而不是答案筆數；課堂報告算入同儕互評的人。
   - 課表標題就是學期選單（§22.75）；CycleUni 登入按鈕使用 CycleUni 標誌。
-  - MCP server（PR 73）的程式。合併只部署 `unicou`；`unicou-mcp` 還沒部署，見下面「MCP server」。
+  - MCP server（PR 73）的程式，見下面「MCP server」。
   - 管理員也能用加課碼以學生身分加入課程（§6.6）。
   - 首頁鈴鐺旁的掃碼按鈕，自動判斷點名、加入課程、好友（§22.81）。真手機與 iOS Safari 的相機還沒試。
   - `CLAUDE.md`。
 - PR 70（`postgres` 3→4）：這個驅動程式在真的 Hyperdrive 上的行為本機驗不到，出現資料庫連線錯誤時先查它。
 - CycleUni 首頁（PR 28）已合併上線；UniCou-About 的舊示範 App 已移除、刪除帳號說明頁已加入（PR 7、PR 1 已合併）。
-- UniCou-About PR 9（MCP 說明）要等 `mcp.unicou.app` 上線才能合併。
+- UniCou-About PR 9（MCP 說明）要等 MCP 上線才能合併。
 - UniAuth PR 30 收了其餘 PR 與相依套件更新；PR 7（信件樣式）和 `main` 的現行版本重複，未收。
 
 ### 這批做了什麼
@@ -112,15 +112,15 @@
 
 ## MCP server（2026-12-23，尚未部署）
 
-讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。`mcp-server/` 是獨立的 Worker，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About 分支 `docs/mcp-single-address`（接在 `docs/mcp-guide`、PR #9 後面；PR #9 單獨合併會寫著舊網址，要一起合併，而且等部署後再合併）。
+讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。程式在 `mcp-server/`，由 Worker `unicou` 載入並一起部署，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About PR #9，等 MCP 上線後再合併。
 
-- 單一網址、登入後由系統判斷身分的版本（PR 79）已在 `main`。部署 `unicou-mcp` 時要用與 `unicou` 同一版的程式：兩個 Worker 的介面必須一致。
+- 單一網址、登入後由系統判斷身分（PR 79），並改由 Worker `unicou` 直接提供、沒有子網域（PR 81），兩者都已合併到 `main`。獨立的 Worker `unicou-mcp` 不再使用，**不要部署它**。UniAuth 要有 MCP 的 redirect URI（見下），否則沒有人能完成登入。
 
 尚未完成或未驗證：
 
-- `unicou.app/mcp` 的 Worker route 蓋過 `unicou` 的 custom domain：依 Cloudflare 文件如此，部署後才能實測（runbook §12 第 4 步）
+- 正式環境的 `unicou.app/mcp`：本機測過，部署後照 runbook §12 第 3 步再確認
 - 真實的 CycleUni 登入（端對端測試用假的 UniAuth）、真實的 AI 工具完整連接一次、Workers Free 的 CPU 時間
-- UniAuth client `unicou` 還沒加 `https://mcp.unicou.app/callback`
+- UniAuth client `unicou` 還沒加 `https://unicou.app/mcp/callback`
 - Workers Free 的每日請求額度與上課共用，單一使用者的迴圈就可能用完（docs/11 §6）；大量開放前要決定是否升級方案
 - 沒有「逐一中斷連線」的畫面；目前只能「登出所有裝置」
 - 隱私權聲明沒有提到教師可以把學生資料送到自己的 AI 工具，要由負責人決定是否增列
