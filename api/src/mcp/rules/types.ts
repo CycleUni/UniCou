@@ -54,7 +54,7 @@ export interface McpWrite {
   /** The course it belongs to: `{1}` of a path under /courses unless given; null for something of the person's own. */
   course?: (c: Change) => string | null | Promise<string | null>;
   /** What to call it in the notice, from the fields after (or before). Default: the field `title`. */
-  title?: (fields: Row, c: Change) => string;
+  title?: (fields: Row, c: Change) => string | Promise<string>;
   /** The request that takes it back; null or absent when there is none (a notification that went out). */
   undo?: (c: Change) => ChangeRequest | null | Promise<ChangeRequest | null>;
 }

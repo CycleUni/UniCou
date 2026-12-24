@@ -30,7 +30,11 @@ export function mcpOfClaim(claim: unknown): McpAccess | null {
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
-const RULES = MCP_CALLS.map((call) => ({ call, path: new RegExp(`^${call.path.replaceAll('{id}', `(${UUID})`)}$`) }));
+/** As USERNAME_RE bounds it; `{username}` is not one of the ids. */
+const USERNAME = '[a-z0-9_.]{3,20}';
+const patternOf = (path: string) => path.replaceAll('{id}', `(${UUID})`).replaceAll('{username}', USERNAME);
+
+const RULES = MCP_CALLS.map((call) => ({ call, path: new RegExp(`^${patternOf(call.path)}$`) }));
 
 const allowing = (scopes: readonly string[], method: string, path: string) =>
   RULES.find((r) => r.call.method === method && r.call.scopes.some((s) => scopes.includes(s)) && r.path.test(path));

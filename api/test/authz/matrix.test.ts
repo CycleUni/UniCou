@@ -603,6 +603,10 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
   { method: 'PATCH', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 }, body: () => ({ rev: 0, title: 'x' }) },
   { method: 'DELETE', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
+  // Makes the set under this id when there is none, so an empty body: signed out is 401, everyone else is stopped by validation.
+  // Another person's id (404) is in test/mcp/me.test.ts.
+  { method: 'PUT', path: '/api/v1/me/question-sets/:iid', expect: { ...all(400), anon: 401 }, body: () => ({}) },
+  { method: 'GET', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 } },
   { method: 'PUT', path: '/api/v1/me/question-sets/:iid/progress', expect: { ...all(404), anon: 401 }, body: () => ({ items: {} }) },
   { method: 'POST', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 }, body: () => ({}) },
   { method: 'DELETE', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 } },

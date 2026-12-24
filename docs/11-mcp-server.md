@@ -99,6 +99,41 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `delete_timetable_class` | `me:timetable` | `GET /me/timetable`、`DELETE /me/timetable/entries/{id}` |
 | `list_timetable_history` | `me:timetable` | `GET /me/timetable/history` |
 | `restore_timetable_class` | `me:timetable` | `POST /me/timetable/history/{id}/restore` |
+| `list_question_sets` | `me:library` | `GET /me/question-sets`（自己的題庫清單） |
+| `get_question_set` | `me:library` | `GET /me/question-sets/{id}`（題目、答案與練習結果；分享連結本身不提供） |
+| `create_question_set` | `me:library` | `POST /me/question-sets`（不匯入檔案） |
+| `update_question_set` | `me:library` | `GET /me/question-sets/{id}`、`PATCH /me/question-sets/{id}`（逐題新增、修改、刪除；先預覽再確認） |
+| `delete_question_set` | `me:library` | `GET /me/question-sets/{id}`、`DELETE /me/question-sets/{id}`（先預覽再確認；練習結果與分享連結不會回來） |
+| `save_question_set_progress` | `me:library` | `GET /me/question-sets/{id}`、`PUT /me/question-sets/{id}/progress` |
+| `stop_sharing_question_set` | `me:library` | `GET /me/question-sets/{id}`、`DELETE /me/question-sets/{id}/share`（只能關閉分享；先確認） |
+| `add_question_set_to_course` | `teacher:draft` | `POST /me/question-sets/{id}/add-to-course`（加進自己教的課，一律是草稿，每題可各自還原） |
+| `get_review_queue` | `me:library` | `GET /me/review/queue` |
+| `get_review_book` | `me:library` | `GET /me/review/book` |
+| `answer_review_item` | `me:library` | `GET /me/review/queue`、`POST /me/review/items/{id}`（只送使用者選的答案；會標示但不能還原，先確認） |
+| `list_study_exams` | `me:library` | `GET /me/study-plan` |
+| `delete_study_exam` | `me:library` | `GET /me/study-plan`、`DELETE /me/study-exams/{id}` |
+| `get_study_reminder` | `me:library` | `GET /me/study-reminder` |
+| `update_study_reminder` | `me:library` | `PUT /me/study-reminder` |
+| `get_my_settings` | `me:settings` | `GET /me`、`GET /notifications/preferences`（不含 Email 與登入方式） |
+| `update_preferences` | `me:settings` | `PATCH /me`、`PUT /notifications/preferences`（語言、預設學號、通知開關） |
+| `list_school_choices` | `me:settings` | `GET /schools` |
+| `update_profile` | `me:settings` | `GET /me`、`GET /schools`、`PATCH /me`（課表公開程度、是否接受邀請、學校；先確認。姓名與使用者名稱歸帳號中心） |
+| `set_class_periods` | `me:settings` | `PUT /me/periods` |
+| `reset_class_periods` | `me:settings` | `DELETE /me/periods` |
+| `list_notifications` | `me:settings` | `GET /notifications` |
+| `mark_notification_read` | `me:settings` | `POST /notifications/{id}/read` |
+| `mark_all_notifications_read` | `me:settings` | `GET /notifications`、`POST /notifications/read-all`（先確認） |
+| `get_teacher_application` | `me:settings` | `GET /me/teacher-application`（只讀） |
+| `list_friends` | `me:social` | `GET /me/friends` |
+| `get_friend_timetable` | `me:social` | `GET /me/friends/{id}/timetable`（只有對方公開給好友的內容） |
+| `get_public_profile` | `me:social` | `GET /users/@{username}` |
+| `send_friend_request` | `me:social` | `GET /users/@{username}`、`POST /me/friends/requests`（只用使用者名稱，不用交友碼；先確認） |
+| `accept_friend_request` | `me:social` | `GET /me/friends`、`POST /me/friends/{id}/accept`（先確認） |
+| `remove_friend` | `me:social` | `GET /me/friends`、`DELETE /me/friends/{id}`（解除好友、拒絕或取消邀請；先確認，不能還原） |
+| `list_blocked_people` | `me:social` | `GET /me/blocks` |
+| `block_user` | `me:social` | `GET /me/friends`、`POST /me/blocks`（先確認；還原只解除封鎖，好友關係不會回來） |
+| `unblock_user` | `me:social` | `GET /me/blocks`、`DELETE /me/blocks/{id}`（先確認） |
+| `report_content` | `me:social` | `POST /reports`（送給課程教學者與管理員，收不回來；先確認） |
 
 ### 4.1 修的課與教的課都能用
 

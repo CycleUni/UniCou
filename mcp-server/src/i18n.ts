@@ -29,8 +29,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'me:library': {
     label: { 'zh-TW': '題庫、複習與讀書計畫', en: 'Question sets, review and study plan' },
     detail: {
-      'zh-TW': '讀取和編輯你自己的題庫、複習進度、考試日期與提醒。每次修改都會標示在 App 裡，30 天內可以還原。',
-      en: 'Read and edit your own question sets, review progress, exam dates and reminders. Every change is marked in the app and can be taken back for 30 days.',
+      'zh-TW': '讀取和編輯你自己的題庫、複習進度、考試日期與提醒。修改會標示在 App 裡，大多可以在 30 天內還原；不能還原的會先請你確認。',
+      en: 'Read and edit your own question sets, review progress, exam dates and reminders. Changes are marked in the app, and most can be taken back for 30 days; for the rest it asks you first.',
     },
   },
   'me:settings': {
@@ -43,8 +43,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'me:social': {
     label: { 'zh-TW': '好友與封鎖', en: 'Friends and blocking' },
     detail: {
-      'zh-TW': '讀取好友與他們公開的課表，送出或接受邀請、移除好友、封鎖。送出的邀請對方會收到。',
-      en: 'Read your friends and the timetables they share, send or accept requests, remove friends and block people. They see the requests you send.',
+      'zh-TW': '讀取好友與他們公開的課表，送出或接受邀請、移除好友、封鎖、檢舉。送出的邀請對方會收到。',
+      en: 'Read your friends and the timetables they share, send or accept requests, remove friends, block and report people. They see the requests you send.',
     },
     students: true,
   },

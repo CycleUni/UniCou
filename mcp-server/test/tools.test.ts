@@ -36,7 +36,17 @@ async function runConfirmed(name: string, args: Row, api: ReturnType<typeof fake
 }
 
 /** Enough of an answer for the tools that look something up before they write. */
-const ANSWER: Answer = () => ({
+/** What the tools of someone's own things look up. */
+const OWN = {
+  items: [{ id: ID, item_id: ID, options: [{ id: ID, label: 'a' }] }],
+  events: [{ id: ID, kind: 'exam' }],
+  friends: [{ user_id: ID }],
+  incoming: [{ user_id: ID }],
+  results: [{ user_id: ID, id: ID }],
+  shared: true,
+  rev: 0,
+};
+const ANSWER: Answer = ({ path }) => ({
   status: 200,
   body: {
     id: ID,
@@ -44,6 +54,7 @@ const ANSWER: Answer = () => ({
     periods: { periods: [{ label: '1' }] },
     replies: [{ id: ID }],
     results: [{ id: ID }],
+    ...(/^\/(me\/(question-sets|review|study-plan|friends|blocks)|schools)/.test(path) ? OWN : {}),
   },
 });
 /** Enough arguments for every tool; those a tool does not know are dropped by its schema. */
@@ -66,6 +77,23 @@ const ARGS: Row = {
   code: 'ABC123',
   point: 'P',
   note: 'N',
+  set_id: ID,
+  item_id: ID,
+  item_ids: [ID],
+  option_ids: [ID],
+  exam_id: ID,
+  user_id: ID,
+  notification_id: ID,
+  target_id: ID,
+  username: 'amy',
+  target_kind: 'user',
+  reason: 'spam',
+  locale: 'en',
+  push_enabled: true,
+  timetable_visibility: 'private',
+  school_id: ID,
+  periods: [{ label: '1', start_time: '08:00', end_time: '09:00' }],
+  results: [{ item_id: ID, correct: true }],
 };
 
 /** The `| tool | scope | API |` rows of docs/11 §4. A tool for two roles names a scope of each. */
@@ -75,7 +103,7 @@ function documented() {
     name,
     scopes: [...(scopes ?? '').matchAll(/`([\w:]+)`/g)].map(([, scope]) => scope),
     calls: [...(api ?? '').matchAll(/`(GET|POST|PUT|PATCH|DELETE) ([^`]+)`/g)].map(
-      ([, method, path]) => `${method} ${path?.replace(/\{\w+\}/g, ID)}`,
+      ([, method, path]) => `${method} ${path?.replace('{username}', 'amy').replace(/\{\w+\}/g, ID)}`,
     ),
   }));
 }

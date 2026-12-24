@@ -50,6 +50,11 @@ async function courseOfPath(by: Caller, path: string, ids: readonly string[]): P
   return (await loadVisibleCourseAccess(by.env, id, by.userId, resource as CourseResource))?.courseId ?? null;
 }
 
+/** The same value whatever order its keys are in: a `jsonb` column does not keep it. */
+const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
+const canonical = (v: unknown): string =>
+  JSON.stringify(v ?? null, (_k, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+
 const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v ?? null)).byteLength;
 
 /**
@@ -82,13 +87,19 @@ export async function recorded(
   return res;
 }
 
+/** The id of what was made: of itself, or the one activity questions were copied into. */
+function madeId({ id, activity_ids }: Row): string {
+  const made: unknown = id ?? (Array.isArray(activity_ids) ? activity_ids[0] : undefined);
+  return typeof made === 'string' ? made : '';
+}
+
 async function record(
   by: Caller,
   write: McpWrite,
   c: Pick<Change, 'ids' | 'before' | 'sent' | 'answer'>,
   course: string | null,
 ): Promise<void> {
-  const made = typeof c.answer.id === 'string' ? c.answer.id : '';
+  const made = madeId(c.answer);
   const check = write.read === undefined ? null : checkFor(write.read, c.ids, made);
   const after =
     write.action === 'delete'
@@ -97,11 +108,11 @@ async function record(
         ? await readThing(by, check, write.fields)
         : only(write.action === 'create' ? { ...c.sent, ...c.answer } : c.sent, write.fields);
   // Nothing is different: nothing to tell.
-  if (write.action === 'edit' && c.before !== null && JSON.stringify(c.before) === JSON.stringify(after)) return;
+  if (write.action === 'edit' && c.before !== null && same(c.before, after)) return;
   const change: Change = { ...c, after, read: async (path) => (await readApi(by, path)) ?? {} };
   const undo = (await write.undo?.(change)) ?? null;
   const shown = after ?? c.before ?? {};
-  const title = write.title?.(shown, change) ?? (typeof shown.title === 'string' ? shown.title : '');
+  const title = (await write.title?.(shown, change)) ?? (typeof shown.title === 'string' ? shown.title : '');
   const tooBig = byteLength(c.before) + byteLength(after) + byteLength(undo) > POLICY.AI_CHANGE_MAX_BYTES;
   await createDb(by.env.UNICOU_DB)
     .insert(aiChanges)
@@ -141,7 +152,7 @@ const fresh = () => gt(aiChanges.createdAt, new Date(now() - POLICY.AI_CHANGE_RE
 
 function differing(before: Row | null, after: Row | null): AiChangeJson['fields'] {
   return [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])]
-    .filter((f) => JSON.stringify(before?.[f] ?? null) !== JSON.stringify(after?.[f] ?? null))
+    .filter((f) => !same(before?.[f], after?.[f]))
     .map((field) => ({ field, ...(before === null ? {} : { before: before[field] }), ...(after === null ? {} : { after: after[field] }) }));
 }
 
@@ -226,8 +237,7 @@ export async function undoAiChange(by: Caller, id: string): Promise<void> {
   if (change.check !== null) {
     const fields = Object.keys(change.after ?? change.before ?? {});
     const current = await readThing(by, change.check, fields);
-    if (JSON.stringify(current) !== JSON.stringify(change.after === null ? null : only(change.after, fields)))
-      throw new AppError('aiChanges.errChangedSince');
+    if (!same(current, change.after === null ? null : only(change.after, fields))) throw new AppError('aiChanges.errChangedSince');
   }
   // Claimed first, so that two presses do it once; given back if it does not work out.
   const claimed = await db
