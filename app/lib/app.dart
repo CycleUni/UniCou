@@ -5,6 +5,8 @@ import 'core/activity/activity_monitor.dart';
 import 'core/analytics/analytics_tracking.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
+import 'core/layout/ios_fold.dart';
+import 'core/platform/desktop_shell.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
@@ -39,6 +41,8 @@ class UniCouApp extends ConsumerWidget {
     ref.listen(outboxProvider, (_, _) {});
     // SDD §22.79: Google Play's in-app updates, and the page to come back to after one.
     ref.listen(appUpdatesProvider, (_, _) {});
+    // SDD §22.83: the desktop apps' menu commands, dropped files and Finder / Explorer.
+    ref.watch(desktopShellProvider);
     // Web analytics (GA4 / Clarity, like UniBooks): page views and the signed-in user.
     ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(
@@ -52,12 +56,15 @@ class UniCouApp extends ConsumerWidget {
       // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
       // above the Navigator's Overlay, so provide one here whose OverlayEntry reads the latest child
       // through an InheritedWidget instead of closing over `initialEntries` on first mount.
-      builder: (context, child) => PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
+      // SDD §22.84: where an iPhone or iPad folds, which Flutter's iOS engine does not say.
+      builder: (context, child) => IosFold(
+        child: PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
+      ),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       // D54: follow the system unless the user pinned light / dark on this device.
       themeMode: ref.watch(appearanceProvider).themeMode,
-      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+      onGenerateTitle: (_) => UDocumentTitle.current,
       locale: ref.watch(l10n.languageProvider).locale,
       localeListResolutionCallback: (device, _) => l10n.resolveLocale(device),
       supportedLocales: l10n.supportedLocales,

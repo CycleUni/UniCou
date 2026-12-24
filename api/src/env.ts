@@ -119,6 +119,8 @@ export interface Env {
    *  pack (SDD §22.44) whether they are set. */
   GA_MEASUREMENT_ID?: string;
   CLARITY_PROJECT_ID?: string;
+  /** '1': Cloudflare Web Analytics is on for the zone; the App's CSP allows its script (app/tool/gen_headers.dart). */
+  CF_WEB_ANALYTICS?: string;
   /** Support mailbox shown on /welcome/, in the teacher FAQ and in the review pack (SDD §22.44). Empty = not yet given. */
   SUPPORT_EMAIL?: string;
   /** Public URLs of the Privacy Policy and the Terms of Service (published separately; GET /config). Empty = not linked. */

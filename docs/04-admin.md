@@ -42,7 +42,7 @@
 
 **學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校，課程依開課教師的學校歸校；沒有學校的人與其課程不屬於任何 school_admin。
 
-所有寫入需要「近期登入」（`requireRecentSignIn`），超時後前端導向重新登入。
+所有寫入需要「近期登入」（`requireRecentSignIn`；標記檢舉為已處理除外，它不改動內容或帳號），超時後前端導向重新登入。
 
 ## 3. 頁面
 
@@ -60,6 +60,8 @@
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
 | `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表、學期制）、新增／改名／設定學期制／刪除 | A |
 | `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選「平台預設」或任一學校；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
+| `/reports/` | 檢舉 | 檢舉列表（預設未處理），篩選狀態與類型、分頁；不顯示檢舉人（SDD §22.63） | A |
+| `/reports/detail/?id=` | 檢舉詳情 | 被檢舉的內容、理由、檢舉人、所屬帳號與課程；標記為已處理、關閉題目集的分享連結。每次打開寫稽核 | A |
 | `/audit/` | 稽核 | 依操作者、課程篩選，展開 details | A |
 
 導覽列依角色顯示；伺服器端仍會再檢查（前端守衛只為體驗）。
@@ -120,6 +122,10 @@
 | GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數）；SA 只列自己學校的課程 |
 | GET | `/admin/courses/{cid}` | A、SA | 課程詳情與計數；SA 對他校課程得 404 |
 | PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive`；SA 對他校課程得 404 |
+| GET | `/admin/reports?status=&kind=&cursor=&limit=` | A | 檢舉列表（SDD §22.63） |
+| GET | `/admin/reports/{rid}` | A | 單筆檢舉全文與檢舉人；寫稽核 `admin.report_view` |
+| POST | `/admin/reports/{rid}/resolve` | A | 標記為已處理（同一內容的一起） |
+| DELETE | `/admin/reports/{rid}/share` | A＋近期登入 | 關閉被檢舉題目集的分享連結；稽核 `admin.question_set_unshare` |
 | GET | `/admin/audit` | A | 既有，改為僅 admin |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
@@ -135,13 +141,14 @@
 {
   "users": { "total": 0, "student": 0, "ta": 0, "teacher": 0, "school_admin": 0, "admin": 0, "banned": 0 },
   "pending_teachers": 0,
+  "open_reports": 0,
   "courses": { "active": 0, "archived": 0 },
   "last_7d": { "activities": 0, "attendance_sessions": 0, "new_users": 0 },
   "generated_at": 0
 }
 ```
 
-全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。
+全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。`open_reports` 是未處理的檢舉數，SA 為 `null`。
 
 ### 4.4 統計（參照 UniBooks 的後台統計）
 

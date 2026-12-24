@@ -131,6 +131,14 @@ describe('the allowlist', () => {
      GET /admin/trust-pack
      GET /admin/stats/alerts/export
      GET /admin/reports
+     GET /admin/reports/{id}
+     POST /admin/reports/{id}/resolve
+     DELETE /admin/reports/{id}/share
+     GET /me/question-sets/{id}
+     POST /me/question-sets/{id}/share
+     DELETE /me/question-sets/{id}/share
+     POST /shared-question-sets/open
+     POST /shared-question-sets/save
      PUT /admin/site-notice`
       .split('\n')
       .map((l) => l.trim().split(' ') as [string, string]),

@@ -21,11 +21,12 @@ const lastRouteKey = StoreKey.session('last_route');
 const lastRouteMaxAge = Duration(minutes: 30);
 
 /// Pages never opened again by themselves: exams and the live tab with everything under it, check-in and the projected
-/// code, joining, sign-in and the exam browser's pages, profile links, and a page this version does not know.
+/// code, joining, sign-in and the exam browser's pages, profile and share links, and a page this version does not know.
 final _never = [
   RegExp(r'^/(login|consent|update|exam-session|exam-ended|exam-code)?$'),
   RegExp(r'^/seb(/|$)'),
   RegExp(r'^/(@|%40)'),
+  RegExp(r'^/shared-questions$'),
   RegExp(r'^/courses/join$'),
   RegExp(r'^/courses/[^/]+/(exam|live)(/|$)'),
   RegExp(r'^/courses/[^/]+/attendance/check-in$'),

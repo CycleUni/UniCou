@@ -1,5 +1,6 @@
-/** Drizzle table of migration 0014_question_sets.sql (SDD §22.72), kept out of schema.ts like the other independent modules. */
-import { index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+/** Drizzle table of migrations 0014_question_sets.sql and 0018_question_set_sharing.sql (SDD §22.72, §22.82), kept out of schema.ts like the other independent modules. */
+import { sql } from 'drizzle-orm';
+import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { ProgressMap, SetItem } from '../schemas/questionSets';
 import { users } from './schema';
 
@@ -16,8 +17,17 @@ export const questionSets = pgTable(
     bytes: integer('bytes').notNull(),
     rev: integer('rev').notNull().default(0),
     progressJson: jsonb('progress_json').$type<ProgressMap>(),
+    /** The secret of the share link; null = not shared. Never logged and only ever answered to the owner. */
+    shareToken: text('share_token'),
+    /** When sharing was last turned on; stays after turning it off. */
+    sharedAt: timestamp('shared_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
   },
-  (t) => [index('ix_question_sets_owner').on(t.ownerId, t.updatedAt.desc())],
+  (t) => [
+    index('ix_question_sets_owner').on(t.ownerId, t.updatedAt.desc()),
+    uniqueIndex('ux_question_sets_share')
+      .on(t.shareToken)
+      .where(sql`${t.shareToken} IS NOT NULL`),
+  ],
 );

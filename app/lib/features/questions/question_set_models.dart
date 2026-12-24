@@ -174,7 +174,7 @@ class QuestionSetSummary {
 
 /// `GET /me/question-sets/{id}`.
 class QuestionSet {
-  const QuestionSet({required this.meta, this.items = const [], this.progress = const {}});
+  const QuestionSet({required this.meta, this.items = const [], this.progress = const {}, this.shareToken});
 
   factory QuestionSet.fromJson(Map<String, dynamic> j) => QuestionSet(
     meta: QuestionSetSummary.fromJson(j),
@@ -183,6 +183,7 @@ class QuestionSet {
       for (final e in ((j['progress'] as Map?) ?? const {}).entries)
         if (e.value is Map) '${e.key}': ItemProgress.fromJson((e.value as Map).cast<String, dynamic>()),
     },
+    shareToken: (j['share'] as Map?)?['token'] as String?,
   );
 
   static List<SetItem> itemsFromJson(Object? v) => [for (final i in _list(v)) SetItem.fromJson(i)];
@@ -191,6 +192,9 @@ class QuestionSet {
   final List<SetItem> items;
   final SetProgress progress;
 
+  /// The secret of the share link (SDD §22.82); null while the set is not shared.
+  final String? shareToken;
+
   /// Questions whose latest result was wrong.
   List<SetItem> get wrongItems => [
     for (final i in items)
@@ -198,7 +202,52 @@ class QuestionSet {
   ];
 
   QuestionSet copyWith({QuestionSetSummary? meta, List<SetItem>? items, SetProgress? progress}) =>
-      QuestionSet(meta: meta ?? this.meta, items: items ?? this.items, progress: progress ?? this.progress);
+      QuestionSet(meta: meta ?? this.meta, items: items ?? this.items, progress: progress ?? this.progress, shareToken: shareToken);
+
+  QuestionSet withShare(String? token) => QuestionSet(meta: meta, items: items, progress: progress, shareToken: token);
+}
+
+/// `POST /shared-question-sets/open`: a set behind its share link, without the answers.
+class SharedSet {
+  const SharedSet({
+    required this.id,
+    this.mine = false,
+    this.title = '',
+    this.ownerId = '',
+    this.ownerName = '',
+    this.items = const [],
+    this.answered = const {},
+  });
+
+  factory SharedSet.fromJson(Map<String, dynamic> j) {
+    final owner = (j['owner'] as Map?) ?? const {};
+    return SharedSet(
+      id: j['id'] as String,
+      mine: j['mine'] == true,
+      title: j['title'] as String? ?? '',
+      ownerId: owner['id'] as String? ?? '',
+      ownerName: owner['display_name'] as String? ?? '',
+      items: QuestionSet.itemsFromJson(j['items']),
+      answered: {
+        for (final i in _list(j['items']))
+          if (i['has_answer'] == true) '${i['id']}',
+      },
+    );
+  }
+
+  final String id;
+
+  /// The viewer's own link: nothing else is told, the set itself has it all.
+  final bool mine;
+  final String title;
+  final String ownerId;
+  final String ownerName;
+
+  /// Their right options and accepted answers are empty here whatever the set has; see [answered].
+  final List<SetItem> items;
+
+  /// Ids of the questions whose answer comes with a copy.
+  final Set<String> answered;
 }
 
 /// `POST /me/question-sets/{id}/add-to-course`.

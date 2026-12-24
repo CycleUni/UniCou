@@ -78,6 +78,30 @@ class QuestionSetsRepository {
     ),
   );
 
+  /// Turns the share link on and returns its token (SDD §22.82): the one it has, or with [renew] a new one that ends it.
+  Future<String> share(String id, {bool renew = false}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('$_base/$id/share', data: {'renew': renew});
+    return res.data!['token'] as String;
+  });
+
+  Future<void> unshare(String id) => apiCall(() => _api.dio.delete<void>('$_base/$id/share'));
+
+  /// The token goes in the body, so no address holds it.
+  Future<SharedSet> openShared(String token) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/shared-question-sets/open', data: {'token': token});
+    return SharedSet.fromJson(res.data!);
+  });
+
+  /// A copy among the person's own sets.
+  Future<QuestionSetSummary> saveShared(String token, {required String idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/shared-question-sets/save',
+      data: {'token': token},
+      options: idempotentCreateOptions(idempotencyKey),
+    );
+    return QuestionSetSummary.fromJson(res.data!);
+  });
+
   Future<AddToCourseResult> addToCourse(
     String id, {
     required String courseId,
@@ -166,6 +190,20 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
     _listed((l) => l.put(r.meta));
   }
 
+  /// Turns the share link on, or replaces it.
+  Future<void> share({bool renew = false}) async => _shared(await _repo.share(id, renew: renew));
+
+  Future<void> unshare() async {
+    await _repo.unshare(id);
+    _shared(null);
+  }
+
+  void _shared(String? token) {
+    if (!ref.mounted) return;
+    final s = state.value;
+    if (s != null) state = AsyncData(s.withShare(token));
+  }
+
   /// Reads the set again, keeping the old one on screen meanwhile.
   Future<void> reload() async {
     final fresh = await _repo.get(id);
@@ -189,6 +227,12 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
     if (ref.read(questionSetsProvider.exists)) f(ref.read(questionSetsProvider.notifier));
   }
 }
+
+/// What a share link shows. Asked once per visit; not retried by itself.
+final sharedSetProvider = FutureProvider.autoDispose.family<SharedSet, String>((ref, token) {
+  _perAccount(ref);
+  return ref.watch(questionSetsRepositoryProvider).openShared(token);
+}, retry: noRetry);
 
 /// Active courses the person teaches (owner or assistant), where questions of a set can go. Read from the course list,
 /// which is kept for the whole session.

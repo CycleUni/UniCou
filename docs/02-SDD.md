@@ -1203,6 +1203,10 @@ erDiagram
 | GET | `/admin/teacher-applications?status=&school_id=&no_school=&q=&cursor=&limit=` | A（school admin 只看申請自己學校者） | R | — | C-AUTH-10（22.33） |
 | POST | `/admin/teacher-applications/{appId}/approve` | A＋近期登入 | 30/min（與 `/admin/users` 共用） | 已結案 409 | C-AUTH-10、T-AUTH-01（22.33） |
 | POST | `/admin/teacher-applications/{appId}/reject` | A＋近期登入（body `{reason}`） | 30/min（同上） | 已結案 409 | C-AUTH-10（22.33） |
+| GET | `/admin/reports?status=&kind=&cursor=&limit=` | A（僅平台） | R | — | 檢舉（22.63） |
+| GET | `/admin/reports/{rid}` | A（僅平台；寫稽核 `admin.report_view`） | R | — | 檢舉（22.63、22.82） |
+| POST | `/admin/reports/{rid}/resolve` | A（僅平台） | 30/min（與 `/admin/users` 共用） | 天然冪等 | 檢舉（22.63） |
+| DELETE | `/admin/reports/{rid}/share` | A（僅平台）＋近期登入 | 30/min（同上） | 天然冪等 | 關閉被檢舉題目集的分享（22.63、22.82） |
 | GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
 | GET | `/admin/settings/periods` | A | R | — | 學校預設節次表（22.10） |
 | PUT | `/admin/settings/periods` | A（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
@@ -2276,7 +2280,7 @@ sequenceDiagram
 
 ### 16.1 平台、建置與 Web 部署（A-05）
 
-- 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器）。桌面原生（macOS/Windows）不在範圍。
+- 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器），以及 macOS、Windows 桌面 App（§22.83）。Linux 桌面不在範圍。
 - Web 建置成整站 Worker 的 Static Assets（4.2）：`scripts/build-site.sh <env>` 呼叫 `tool/build_web.sh --mode root --env <env>`，再與管理後台合併到 `build/site`。
 - 環境以 `--dart-define-from-file=build/dart-defines.json`（`tool/defines.dart` 由 `api/wrangler.jsonc` 產生）注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
 
@@ -2369,8 +2373,8 @@ app/
 | 類別 | 寬度 | 典型裝置 | 導覽 | 版面 |
 |---|---|---|---|---|
 | compact | < 600 dp | 手機 | 底部導覽列（貼底、滿寬、上緣 1px 線，無陰影、無膠囊；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面） | 單欄；清單 → 推入詳情頁 |
-| medium | 600～839 dp | 直向平板、展開的摺疊機、小視窗 | NavigationRail | 單欄加寬；表單兩欄；list-detail 雙欄（清單最多佔 40%） |
-| expanded | 840～1199 dp | 橫向平板、筆電 | NavigationRail（展開標籤） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
+| medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄；list-detail 雙欄（清單最多佔 40%） |
+| expanded | 840～1199 dp | 橫向平板、展開的摺疊機、筆電 | NavigationRail（960 dp 起展開標籤；網頁版 840 dp 起） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
 | large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」 |
 
 - list-detail（`core/layout/list_detail.dart`）從 medium 起雙欄；頁面以 `ListDetail.isSideBySide` 判斷點選時要推入詳情頁還是顯示在右欄。摺疊機半開（`DisplayFeature` fold、`postureHalfOpened`）或雙螢幕的轉軸（hinge）由上到下穿過畫面時，分欄線對齊摺痕，轉軸遮住的區域不放內容；平放的摺疊機、橫向摺痕、或任一欄會小於 200 dp 時照一般寬度。
@@ -2953,7 +2957,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **設定**：每校一組，平台管理員在管理後台「校務系統串接」填寫（需最近登入），學校管理員唯讀。欄位：授權／Token／Userinfo 端點、JWKS、Issuer、Client ID／Secret（AES-GCM 密封存放，金鑰由 `SECRET_KEY` 以 HKDF 導出）、scope、學校 Email 網域、欄位對應（`sub`、`email`、`name`、學號、身分欄位與代表教師的值）。`POST /admin/sso/discover {url}` 讀 `.well-known/openid-configuration` 帶入端點。所有網址必須是 https。回呼網址固定為 `<站台>/api/v1/auth/sso/callback`，須登記在學校的登入系統。
 - **流程**：授權碼＋PKCE（S256），`state`、`nonce` 每次隨機，`sso_flows` 只存雜湊、10 分鐘、只能用一次（`UPDATE … WHERE consumed_at IS NULL … RETURNING`）。有 `id_token` 時以 JWKS 驗 RS256、`iss`、`aud`、`nonce`；只支援 OAuth 2.0 的學校改由 Userinfo 取得身分。
   - Web：`GET /auth/sso/{schoolId}/start?return_to=` 設 `__Host-uc_sso`（HttpOnly、Secure、Lax、600 秒）綁定瀏覽器，防登入 CSRF；回呼設定工作階段 cookie 後轉回 `return_to`（只接受站內路徑），失敗轉到 `/login?sso_error=<code>`。只在 cookie 模式且 App 與 API 同源時提供。
-  - App（iOS／Android）：以系統的驗證瀏覽器（ASWebAuthenticationSession／Custom Tabs，`flutter_web_auth_2`）開啟 `start?client=native&code_challenge=`，回呼轉到 `com.cycleuni.unicou:/sso?code=`（失敗為 `?sso_error=`），App 以 `POST /auth/sso/exchange {code, code_verifier}` 換取工作階段；交接碼 2 分鐘、只能用一次，且綁定 App 的 PKCE challenge。
+  - App（iOS／Android）：以系統的驗證瀏覽器（ASWebAuthenticationSession／Custom Tabs，`flutter_web_auth_2`）開啟 `start?client=native&code_challenge=`，回呼轉到 `com.cycleuni.unicou:/sso?code=`（失敗為 `?sso_error=`；macOS 相同，Windows 改為本機連接埠，見 §22.83），App 以 `POST /auth/sso/exchange {code, code_verifier}` 換取工作階段；交接碼 2 分鐘、只能用一次，且綁定 App 的 PKCE challenge。
 - **帳號對應**：先以 `(school, sub)` 找已連結的帳號；否則只在 Email 網域屬於學校設定的網域時以 Email 對應既有帳號並連結（管理員帳號一律不以 Email 連結，回 `auth.errSchoolEmailTaken`）；都沒有則建立帳號。登入時寫入學校與學號，身分欄位符合教師值時把學生帳號升為教師（不降級）。
 - **錯誤**：`auth.errSchoolSsoUnavailable`（未啟用）、`auth.errSchoolSsoFailed`、`auth.errSchoolSsoNoEmail`、`auth.errSchoolAccountMismatch`、`auth.errSchoolEmailTaken`、`auth.errSchoolHandoffInvalid`。
 - `GET /auth/sso/schools` 列出已啟用的學校（`id`、`name`、`button_label`），登入頁每校一個按鈕。
@@ -5152,15 +5156,29 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 課程討論：一般成員看不到自己封鎖的人的留言（同一個查詢用 NOT EXISTS 濾掉，不多一次讀取）；老師與助教看得到全部，因為他們負責管理課程。
 - 對方不會收到通知。
 
-**檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）或 `user`（個人）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
+**檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）、`user`（個人）或 `question_set`（分享的題目集，22.82）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
 - 課程內容的檢舉給該課程的老師與助教：`GET /courses/{cid}/reports`（未處理的，最新在前，附留言內容與作者；不顯示檢舉人）、`POST /courses/{cid}/reports/{rid}/resolve`（同一內容的未處理檢舉一起標為已處理，寫稽核紀錄 `report.resolve`）。刪除內容沿用原本的刪留言、隱藏提問。
-- 平台管理者看全部，包含檢舉個人：`GET /admin/reports`、`POST /admin/reports/{rid}/resolve`（只限平台管理者）。
+- 平台管理者看全部，包含檢舉個人（只限平台管理者，校方 403；一律 `private, no-store`；不回 Email）：
+  - `GET /admin/reports?status=&kind=&cursor=&limit=`：`status` 是 `open`（預設）或 `resolved`，可再選一種 `kind`，新到舊，游標分頁。每筆有理由、補充說明、課程、內容所屬的人與處理者；留言只給前 `REPORT_EXCERPT_CHARS`（200）字，不含檢舉人。一句 SQL。
+  - `GET /admin/reports/{rid}`：單筆全文，加上檢舉人 `reporter`、內容所屬帳號 `person`（含是否停權或停用；帳號已刪除為 null）、討論主題；題目集另附 `snapshot` 與 `items`（22.82）。一句 SQL，另寫一筆稽核 `admin.report_view`，因為會看到檢舉人是誰。
+  - `POST /admin/reports/{rid}/resolve`：同一內容的未處理檢舉一起標為已處理，稽核 `report.resolve`。
+  - `DELETE /admin/reports/{rid}/share`（要近期登入）：關閉被檢舉題目集的分享連結，稽核 `admin.question_set_unshare`（`{report_id}`）。只能經由檢舉找到題目集，管理者不能任意翻看別人的題目集。可重複呼叫，只記一次；題目集已刪除或檢舉的不是題目集回 404。已存的副本不受影響，擁有者可以再次分享（新的連結）。
+  - 課堂提問沒有內容也沒有提問者（`target`、`person` 為 null）：問答牆是匿名的（D-05），資料只在 Durable Object。
+  - `GET /admin/overview` 多 `open_reports`（未處理筆數；校方為 null）。
 - 已處理的檢舉在 `REPORT_RETENTION`（180 天）後由每日清理刪除；未處理的保留。
 - 刪除帳號時刪掉他的封鎖（兩個方向）、他送出的檢舉，以及別人對他個人的檢舉。
 
 **App**：討論留言（別人的、非老師）右側選單「檢舉這則留言」「封鎖」；課堂問答別人的提問有檢舉按鈕；個人頁右上選單「檢舉這個人」「封鎖」，封鎖後顯示「你已封鎖這個人」與「解除封鎖」；隱私設定有「已封鎖的人」清單；課程討論分頁（老師與助教）有「檢舉」按鈕，打開時才讀取，不增加分頁本身的請求。
 
-**測試**：`api/test/routes/safety.test.ts`、`api/test/authz/matrix.test.ts`（新路由）、`app/test/features/safety/safety_test.dart`。
+**後台**（`admin/src/pages/reports/`、`lib/reports.ts`）：「檢舉」只給平台管理者，校方看不到選單，直接輸入網址也只會看到說明、不送請求。
+- `/reports/` 列表：預設未處理，可選狀態與類型。`/reports/detail/?id=`：單筆內容、檢舉人、課程與帳號連結，按鈕是「標記為已處理」與「關閉分享連結」，都先確認。標記後重讀這一筆，因為課程的教師或助教可能已先處理，處理者與時間要以資料庫為準。
+- 「查看帳號」開 `/users/?id=<uuid>`，以 id 搜尋；停權與停用在使用者頁處理。
+- 選單的未處理筆數取自每頁本來就會讀（並快取）的總覽，不另外請求，也不輪詢。檢舉資料不進 `sessionStorage`。
+- 使用者寫的文字一律只成為文字節點，不當 HTML；`user-text` 另外隔離文字方向控制字元。
+- 需要重新登入時，`next` 帶查詢字串，登入後回到同一筆。
+- 後台不能刪除留言、隱藏提問或刪除題目集；前兩者由課程的教師與助教在 App 處理。
+
+**測試**：`api/test/routes/safety.test.ts`、`api/test/routes/sharedQuestionSets.test.ts`（關閉被檢舉題目集的分享）、`api/test/authz/matrix.test.ts`（新路由）、`admin/test/reports.test.ts`、`admin/test/shell.test.ts`、`app/test/features/safety/safety_test.dart`。
 
 ### 22.64 上架打包與安裝大小（不需 migration）
 
@@ -5354,11 +5372,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
 | `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
-| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress` |
+| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`share`（22.82） |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
 | `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
 | `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
+| `POST`、`DELETE /me/question-sets/{id}/share` | 開啟、關閉分享連結（22.82） |
 
 **圖片**：課程檔案屬於課程，題目集不存圖片。QTI 的圖片略過，並在該題 `warnings` 標 `imageDropped`；選項只有圖片（沒有文字與替代文字）的題目列為錯誤，可用 `skip_invalid` 略過。
 
@@ -5601,9 +5620,146 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | 加入課程 | 開啟加入課程頁，加課碼已填好，由學生自己按加入 |
 | 好友條碼 | 開啟對方的個人頁並帶著條碼，看到是誰之後按一下才加入 |
 | 個人連結 | 開啟個人頁 |
+| 分享的題目集 | 開啟分享的題目集，看過之後由本人按下儲存（§22.82） |
 | 其他 | 說明不是 UniCou 的 QR code，相機繼續掃 |
 
-- **不開啟掃到的網址**：`parseScan` 只認這個站台（主機、連接埠、`<base href>` 路徑）的上述四種連結，並用取出的欄位重新組出 App 內的路徑。其他網站的 `/@name` 或本站的其他頁面都不算。
+- **不開啟掃到的網址**：`parseScan` 只認這個站台（主機、連接埠、`<base href>` 路徑）的上述五種連結，並用取出的欄位重新組出 App 內的路徑。其他網站的 `/@name` 或本站的其他頁面都不算。
 - 相機與簽到頁共用 `ScanPanel`、`attendanceCameraProvider`（§22.78.2）：手機、平板與網頁版都有；沒有相機支援的平台不顯示按鈕。離開或進入背景時釋放相機，沒有權限時說明原因並可重試。
 - 示範站沒有東西可掃，不提供相機，也就不會詢問訪客權限。
 - **測試**：`test/features/scan/`（App 產生的每一種 QR 都能對應到頁面；其他網站與格式都不行）。
+
+### 22.82 分享個人題目集（migration 0018_question_set_sharing.sql）
+
+題目集（22.72）的擁有者可以開啟分享，得到一條連結與 QR code。拿到連結且已登入的人可以先看題目，再存一份到自己的題目集。沒有公開目錄，也不能搜尋；`/me/question-sets/{id}` 對別人仍是 404。
+
+| 端點 | 說明 |
+|---|---|
+| `POST /me/question-sets/{id}/share` `{renew?}` | 擁有者開啟分享，回 `{token, shared_at}`。已開啟時回同一條，連點兩次不會讓剛顯示的連結失效；`renew: true` 換新連結，舊的立即失效 |
+| `DELETE /me/question-sets/{id}/share` | 204。關閉分享，連結立即失效 |
+| `POST /shared-question-sets/open` `{token}` | 看題目：`{mine: false, id, title, item_count, updated_at, owner: {id, display_name}, items}`；自己的連結回 `{mine: true, id}`，App 直接開自己的題目集 |
+| `POST /shared-question-sets/save` `{token}` | 201，存成自己的題目集並回中繼資料。可帶 `Idempotency-Key` |
+| `GET /admin/reports/{rid}` | 平台管理者看單筆檢舉；題目集另附 `snapshot`（檢舉當下的文字）與 `items`（目前的題目，已刪除為 null） |
+
+**連結**
+- `token` 是 32 bytes 亂數（256 bits）的 base64url，存在 `question_sets.share_token`（部分唯一索引）。存原文而不是雜湊：擁有者之後要能再打開同一條連結與 QR code，而它能打開的內容就在同一列，雜湊保護不到更多東西。
+- 開關分享不算編輯，`rev` 與 `updated_at` 不變，不會讓編輯中的畫面出現 409。
+- token 錯誤、已關閉、已換新、題目集已刪除、擁有者被停權／停用／刪除、任一方向有封鎖，一律回相同的 404 `qset.errShareNotFound`，看不出原因。合併帳號後連結照常有效。
+- `open` 與 `save` 合計每人每分鐘 30 次，在查詢之前計數，錯誤的連結也算。回應一律 `private, no-store`。考試專用 session 與 MCP 都不能呼叫。
+
+**token 不外流**：API 只從請求本體收 token，不放在網址，所以請求紀錄、指標、Sentry 與路由名稱都不會有它；資料庫錯誤訊息原本就會去除參數。`POST …/share` 不支援 `Idempotency-Key`，因為儲存的回應會留下 token。資料匯出只寫 `shared` 是或否。App 的處理見下方。
+
+**看題目時不含答案**：沒有正解、可接受的答案與迷思概念，只有 `has_answer`。題目集是拿來練習的，先看到答案就失去作用；答案會隨副本一起存下。這不是保密措施，擁有連結的人存一份就看得到答案，App 在開啟分享時會說明。
+
+**副本**
+- 一句 `INSERT … SELECT` 在資料庫內複製，題目不經過 Worker；連結、封鎖、50 份與 5 MB 上限都在同一句判斷，並與建立題目集共用同一把每人的 advisory lock。看題目 2 句、開關分享 2 句、儲存 5 句 SQL（含登入重讀；帶 `Idempotency-Key` 再加 2 句）。
+- 不含擁有者的練習結果與分享狀態。題目 `id` 沿用：它只需要在同一份題目集內唯一，練習結果也是每份各自儲存。
+- 從此各自獨立：擁有者之後的修改不會同步，關閉分享、刪除題目集或帳號也不影響已存的副本。
+
+**檢舉**（22.63）：`POST /reports {kind: "question_set", target_id: 題目集 id}`。只能檢舉別人曾分享過的題目集；`shared_at` 在關閉分享後保留，所以先關閉也躲不掉。檢舉不屬於課程，只給平台管理者。擁有者可以事後修改或刪除，所以檢舉時另存一份純文字（`content_reports.snapshot`，最多 `REPORT_SNAPSHOT_MAX_CHARS` 20,000 字）與擁有者 `owner_id`；清單不附全文。擁有者刪除帳號時一併刪除，已處理的檢舉 180 天後清除。平台管理者在後台的「檢舉」看全文，並可關閉分享連結（22.63）；擁有者可以再次分享，要完全阻止需停用帳號。
+
+**App**（`features/questions/share_set_dialog.dart`、`shared_set_page.dart`）
+- 題目集頁的「分享」按鈕：開啟分享、QR code（`ProjectorQr`，任何主題都是白底）、複製連結、換新連結、停止分享；後兩者先確認。開啟前就說明誰看得到、副本包含答案、修改不會同步。App 沒有系統分享功能的套件，所以只提供複製與 QR code。
+- 連結是 `<site>/shared-questions?key=<token>`，不放在 `/questions/` 底下，因為那裡的任何名稱都是題目集 `id`。未登入時經過啟動畫面、登入與同意條款後會回到連結。
+- 儲存按鈕在整個頁面使用同一個 `Idempotency-Key`，重試不會多存一份。選單可檢舉題目集與封鎖分享的人。示範站可操作全部流程。
+- token 不外流：分析用的路徑不含查詢字串（`redactPath`），更新後回到的頁面（`last_route`）不記錄這一頁。GA 會替沒有指定網址的事件補上網址列與來源網址，`/login?from=…` 就會帶出 token，所以 `web/analytics.js` 先替所有事件設定去除查詢字串的 `page_location` 與 `page_referrer`；Clarity 的腳本一執行就記下網址，所以等到第一個允許錄製的畫面才載入，而帶有查詢字串的網址一律不算（`isSensitiveLocation`）。加課碼與好友條碼的連結同樣受惠。限制：直接從連結進入時，在這些畫面都不會載入 Clarity；但若先從沒有查詢字串的 `/` 進站，腳本已經載入，之後在站內開啟分享連結時只靠暫停錄製，Clarity 暫停時是否仍會記下網址未能驗證（加課碼與好友條碼原本就是如此）。
+
+**部署**：只加可為空的欄位並放寬 `kind` 的 CHECK，舊版 Worker 不受影響。
+
+**測試**：`api/test/routes/sharedQuestionSets.test.ts`、授權矩陣、`api/test/seb/examSession.test.ts`、`api/test/mcp/scope.test.ts`；`app/test/features/questions/`、`scan/`、`app/test/core/`（路由、登入後返回、分析）、`app/test/demo/`。
+
+### 22.83 macOS 與 Windows 桌面 App（App 與 API；不需 migration）
+
+同一份 Flutter 程式多兩個 runner（`app/macos/`、`app/windows/`），Bundle ID 與 iOS 相同（`com.cycleuni.unicou`）。平台差異集中在 `PlatformCapabilities`（`isDesktop`、`webView`、`loopbackSignIn`）。
+
+| 功能 | macOS | Windows |
+|---|---|---|
+| 登入 | 系統瀏覽器開 CycleUni 頁面，以 `com.cycleuni.unicou:` 回到 App | 系統瀏覽器，回到 `http://127.0.0.1:<連接埠>/sso` |
+| 權杖存放 | 登入鑰匙圈（Keychain） | 以 DPAPI 加密、只有該 Windows 使用者能解開的檔案 |
+| 推播、上課提醒、鎖定畫面題目 | 無 | 無 |
+| 掃 QR code 點名 | 按按鈕才開相機 | 無（`mobile_scanner` 不支援），輸入代碼 |
+| 掃好友條碼、拍照上傳 | 無，用連結或選檔案 | 同左 |
+| GPS 點名 | 有（電腦的定位通常不準） | 同左 |
+| 說明與條款 | App 內頁面 | 開啟瀏覽器 |
+| 訂閱行事曆 | 系統行事曆（`webcal:`） | 先開 Google 日曆 |
+| 投影 | 保持螢幕開啟，F 鍵或按鈕全螢幕 | 同左 |
+| Safe Exam Browser | 以 `seb://` 開啟 SEB | 同左 |
+| 更新提示 | 有設定 `APP_STORE_URL` 才有按鈕 | 只有文字 |
+
+**登入**
+
+- 桌面沒有自己的 Apple／Google 登入（沒有對應的 OAuth 用戶端），Windows 也沒有 WebView 可跑 Turnstile，所以共用帳號時登入頁的 Apple、Google 與 CycleUni 按鈕都開啟 CycleUni 的頁面（只差哪一種登入方式排在最前面），App 裡沒有帳號密碼表單。
+- `GET /auth/sso/account/start?code_challenge=[&port=][&method=]`：與學校登入同一套流程，但不指定學校，302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&prompt=login`。只在 `AUTH_BACKEND=uniauth` 提供，否則 `auth.errSchoolSsoUnavailable`。**UniAuth 登記的 redirect URI 不變**，仍是 `/api/v1/auth/sso/callback`。
+- `port`（1024–65535，`/{schoolId}/start?client=native` 也接受）：回呼改轉到 `http://127.0.0.1:<port>/sso`（RFC 8252 §7.3），成功與失敗都一樣。網址由伺服器組成，請求只能給連接埠，不能指定別的主機。連接埠由系統分配，只在登入進行中開啟、只綁 127.0.0.1，收到 `/sso` 的答案或 10 分鐘後關閉；網頁以程式或圖片發出的請求（`Sec-Fetch-Mode` 不是 `navigate`）不算答案。
+- 交接碼綁定 App 的 PKCE challenge，別的程式攔到或塞入的代碼都換不到工作階段。
+- Windows 無法得知瀏覽器分頁被關掉，登入頁提供「取消」。
+- 需要重新確認身分時（`auth.errRecentSignInRequired`）：有密碼的帳號在對話框輸入密碼；只有 Apple／Google 的帳號說明沒有可用的方式，請使用者重新登入。
+- 沒有共用帳號時（`local`，本機開發）：macOS 有帳號密碼表單，Windows 顯示機器人驗證無法使用。
+- 桌面 App 上線前要先部署含這個端點的 API。
+
+**考試監控**：桌面沒有截圖與錄影偵測，也沒有防截圖。視窗失去焦點記為 `blur`（不列為可疑），最小化記為離開（macOS 還包括視窗被完全遮住），考前告知只列出實際會記錄的項目。事件的 `client` 是 `other`、`os` 是 `macos`／`windows`，名單與匯出顯示「macOS App」「Windows App」。要防護的考試請用 SEB。
+
+**視窗**：最小 360×560，預設 1200×800，不超過螢幕；記住上次的位置與大小（macOS 用視窗的 autosave；Windows 存在 `HKCU\Software\CycleUni\UniCou`，含最大化）。隱藏或最小化的視窗維持即時連線。
+
+**桌面功能**（`app/lib/core/platform/desktop_shell.dart`，兩個 runner 共用頻道 `com.cycleuni.unicou/desktop`，沒有新增套件）
+
+- **選單與快捷鍵**：首頁、課程、題目、課表、通知是 ⌘1–⌘5，設定 ⌘,，返回 ⌘[，重新整理 ⌘R，都在 macOS 的選單列。Windows 沒有選單列，按鍵是 Ctrl+1–5、Ctrl+,、Alt+←、Ctrl+R 或 F5。有對話框開著、在考試中或在編輯頁時不會跳離；「返回」照常詢問未儲存的內容。
+- **拖曳檔案**：匯入題目、匯入名單（CSV 模式）、學生繳交作業的頁面可以把檔案放到視窗的任何位置，檢查與選檔案相同；一次放多個只取第一個。可以放入時 macOS 會顯示外框，Windows 只有游標會變。
+- **剪貼簿圖片**：選圖片的選單多一個「貼上剪貼簿的圖片」（Windows 只讀 PNG 格式，剪取工具、瀏覽器與 Office 都會提供）。
+- **存檔後**：提示附「在 Finder 中顯示」或「在檔案總管中顯示」。
+- **系統的書寫功能（macOS）**：考卷作答中（不論從考試頁或題目列表開啟）與考試頁關閉書寫工具、行內預測與自動完成，離開後恢復。其他頁面的書寫工具改完後，結果才交給 Flutter；期間文字若已改變，或文字欄的內容和 Flutter 不同步（例如 VoiceOver 開啟時），就不套用，避免蓋掉使用者的文字。聽寫、「服務」選單與全系統的翻譯，App 無法關閉；Windows 沒有對應的開關。要限制這些請用 SEB。
+- **第二螢幕**：投影全螢幕使用視窗所在的螢幕，先把視窗移到投影機再按 F。Flutter 3.50 stable 沒有正式的多視窗 API，所以沒有獨立的投影視窗。
+
+**macOS**：App Sandbox，權限只有對外連線、使用者選取的檔案、相機、定位；Debug 另有 JIT 與本機伺服器。鑰匙圈用登入鑰匙圈而不是 data protection keychain，因為後者需要 provisioning profile；改用要先有正式簽章，既有登入會失效一次。
+
+**限制**
+
+- Windows 的程式只在 CI 編譯（`.github/workflows/windows-app.yml`：runner 或外掛變動時，或手動執行），還沒有在實機跑過。
+- 桌面選取的 HEIC 照片會原檔上傳（手機會轉成 JPEG），裡面的拍攝位置不會移除。
+- 上傳與簽章步驟：`docs/runbook-launch.md` §13。
+
+**測試**：`app/test/desktop/`、`app/macos/RunnerTests/`（選單、拖曳、書寫工具；CI 沒有跑，要在 Mac 上執行）、`app/test/shared/projector/projector_platform_test.dart`、`app/test/features/exam/exam_monitor_test.dart`、`api/test/routes/schoolRegistry.test.ts`、`api/test/routes/auth.schoolSso.test.ts`。
+
+### 22.84 摺疊機與平板（只改 App；不需 migration）
+
+**裝置實際回報的尺寸**（模擬器量測，dp；iPad 尚未在模擬器量測）：
+
+| 裝置 | 視窗 | 安全區 | 摺痕 |
+|---|---|---|---|
+| Pixel 10 Pro Fold 展開 | 852×883 | 上 56、下 32 | x=426，寬 0；平放 `postureFlat`、半開 `postureHalfOpened` |
+| 同上，闔上 | 443×970（橫放 970×443） | 上 62、下 24（橫放左 62） | 無；相機開孔 `cutout` |
+| iPhone Duo 展開 | 951×669（轉直 669×951） | **右 84**、下 34（轉直上 82） | 只有半開時有：x=455.5～495.5，寬 40（含兩側各 20 的邊界） |
+| 同上，闔上 | 466×678 | **右 84**、下 34 | 無 |
+| Android 平板 10 吋 | 1280×800、800×1280 | 上 24 | 無 |
+
+- iPhone Duo 的狀態列在畫面**右側**，不在上方。不在課程外框裡的頁面（帳號子頁、簽到頁）原本會畫到時鐘底下，現在由 `UPage` 統一避開左右安全區；手機橫放時的相機開孔同理。寬度要看頁面實際拿到的（`LayoutBuilder`），不能用視窗寬度：投影頁的頂列也因此修正。
+- Flutter 的 iOS 引擎不回報 `displayFeatures`。`FoldRegions`（`AppDelegate.swift`）讀 UIKit 的 `reservedRegions`（division，iOS 27.1 起），`IosFold`（`core/layout/ios_fold.dart`）放進 `MediaQuery`，其餘版面與 Android 走同一條路。API 在執行時查找，較舊的 Xcode 也能建置。
+
+**狀態不遺失**：摺疊、展開、旋轉、改視窗大小時 Activity 不重建（`configChanges`），元件也留在樹的同一個位置：`TwoColumns`、`TwoPanes`、`ListDetail` 只搬動內容，不重建。打到一半的表單、考卷與課堂作答、開著的對話框與選單、課程分頁都保留；簽到與掃碼的相機只開一次。
+
+**版面**：
+
+- 半開且摺痕由上到下時：清單＋詳情的分欄線對齊摺痕；對話框、選單與底部面板只放在其中一側；簽到頁與考卷（`OneSideOfFold`）整頁放在左側，倒數與按鈕不會壓在摺痕上。
+- 半開立在桌上（摺痕左右向）且**相機開著**時，簽到頁的相機在上半、代碼與按鈕在下半（`FoldSplit(axis: Axis.vertical)`）；沒開相機時照一般版面，倒數卡片可能橫跨摺痕。課堂作答頁兩種半開姿勢都沒有另做。
+- 首頁與課程設定的兩欄（`TwoColumns`）看頁面自己的寬度（扣掉側邊導覽與狀態列）：寬度 ÷ 字級倍率不到 420 dp 就改單欄，Fold、Duo 與 8 吋平板在 200% 字級不會把字拆斷。網頁版相同。
+- 上方有固定標題列的教師控制台需要至少 480 dp 高才分兩欄；摺疊機闔上橫放時改成一欄捲動。
+
+**原生功能**：
+
+- 上課中（開放中的題目、點名、考卷）螢幕不變暗：`KeepAwake` 計數，最後一個放開才恢復；只在 Android 與 iOS。
+- 考試作答欄（`ExamTextInput`）關閉自動更正、拼字檢查、智慧標點與輸入法學習，選單只留剪下、複製、貼上、全選；其他欄位維持系統功能。手寫輸入（Scribble、觸控筆）兩者都能用。Android 不設 `enableSuggestions: false`，因為那會讓中文輸入法無法使用；Flutter 沒有提供關閉 Apple Writing Tools 的設定。
+- 接鍵盤的平板：⌘／Ctrl＋1～9 切換目的地；有對話框時不作用。
+- 監考中的「分割畫面」改為持續 1 秒才記錄，摺疊 Duo 的瞬間不會誤記。代價是不到 1 秒的分割畫面不會記錄。
+- 只有一個 scene，也沒有 Android `Presentation`，所以外螢幕或第二螢幕不會另外顯示考卷；鏡像輸出照 §22.68 記為錄影。
+
+**設定檢查**：Android 沒有鎖方向，也沒有關閉 `resizeableActivity`；iPad 四個方向都支援，`TARGETED_DEVICE_FAMILY` 為 `1,2`，沒有 `UIRequiresFullScreen`。App 沒有使用系統分享面板，不需要 anchor。
+
+**測試**：`test/layout/fold_state_test.dart`、`test/layout/fold_tasks_test.dart`（摺疊中的作答、相機、對話框、選單、側邊狀態列）；`test/layout/layout_matrix.dart` 對每一頁加上 Fold、Duo 與 iPad 的尺寸，中英文、100% 與 200% 字級。
+
+### 22.85 網址不跳動的啟動與 Cloudflare 網站分析（不需 migration）
+
+重新整理 `/@username` 時，網址、分頁標題與畫面原本都會動好幾次。現在依序只看到啟動畫面、要開的頁面，網址與標題不變。
+
+- **網址**：Static Assets 遇到路徑裡的 `@` 會先 307 轉到 `/%40…`，App 再改回來。`scripts/build-site.sh` 寫出 `_redirects`：`/@* / 200`（代理，不是轉址），直接在原網址回 App。只含靜態檔規則，不會執行 Worker。
+- **畫面**：網頁版在確認登入狀態時保留啟動畫面（`FirstPage.holdLaunchScreen`，最多 5 秒；失敗時立刻放開並顯示重試），第一個頁面直接就位、不滑入；之後的換頁動畫不變。測試 `test/core/routing/first_page_test.dart`。
+- **標題**：`splash.js` 在離開頁面時把標題記在 `sessionStorage`，同一分頁重新整理同一網址時先放回；App 在第一個頁面命名之前不改標題（`UDocumentTitle.current`）。
+- **Cloudflare Web Analytics**：由 Cloudflare 自動加進網頁，原本被 CSP 擋下。var `CF_WEB_ANALYTICS` 為 `1` 時，App 的 `script-src` 只多放行 `https://static.cloudflareinsights.com/beacon.min.js/`；數據送往本站的 `/cdn-cgi/rum`。管理後台與 `/demo/` 的 CSP 維持不放行。它會送出頁面路徑（不含 query 與 `#`，但包含課程 id 與 `/@username`），已列入校方審查文件與課程設定頁的資料說明。

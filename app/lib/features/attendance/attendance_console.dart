@@ -236,7 +236,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                   ),
                 ),
               ),
-              detail: twoPanes && _selectedId != null
+              detail: _selectedId != null
                   ? AttendanceRecordsPage(
                       key: ValueKey('records-pane-$_selectedId'),
                       courseId: widget.courseId,
@@ -249,6 +249,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                       },
                     )
                   : null,
+              onCloseDetail: () => setState(() => _selectedId = null),
               placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
             ),
           ),

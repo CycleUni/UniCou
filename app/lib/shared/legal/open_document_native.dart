@@ -2,12 +2,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../core/platform/capabilities.dart';
 import '../ui/ui.dart';
 import 'document_body.dart';
 import 'same_site_link.dart';
 
-/// iOS / Android: the document in a web view page above the current one (back returns).
-void openDocument(BuildContext context, String url, String title) => _push(context, url, title);
+/// The apps: the document in a web view page above the current one (back returns); in the browser where the app has no
+/// web view (Windows).
+void openDocument(BuildContext context, String url, String title) {
+  if (!PlatformCapabilities.current().webView) {
+    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    return;
+  }
+  _push(context, url, title);
+}
 
 void _push(BuildContext context, String url, String title, {bool linked = false}) => Navigator.of(context, rootNavigator: true).push(
   MaterialPageRoute<void>(
@@ -75,8 +83,8 @@ class _DocumentPageState extends State<_DocumentPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The app's ground while the page loads, not the web view's white.
-    _controller.setBackgroundColor(Theme.of(context).scaffoldBackgroundColor);
+    // The app's ground while the page loads, not the web view's white. The plugin throws for it on macOS.
+    if (PlatformCapabilities.current().isMobileApp) _controller.setBackgroundColor(Theme.of(context).scaffoldBackgroundColor);
   }
 
   @override

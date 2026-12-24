@@ -69,8 +69,9 @@ import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } f
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
-import { listAllReports, resolveReport } from '../services/safety/safety';
-import { reportParam } from '../schemas/safety';
+import { getAdminReport, listAdminReports, stopReportedShare } from '../services/safety/adminReports';
+import { resolveReport } from '../services/safety/safety';
+import { listReportsQuery, reportParam } from '../schemas/safety';
 
 /** A school admin without a school has no data to see: refuse every /admin/* request (403 admin.errNoSchool). */
 function requireAdminSchool(): MiddlewareHandler<AppEnv> {
@@ -293,10 +294,15 @@ export const adminRoutes = new Hono<AppEnv>()
       'Cache-Control': 'private, no-store',
     });
   })
-  // Reports of content and people (SDD §22.63): every open report, for platform admins.
-  .get('/reports', requirePlatformAdmin(), async (c) => {
+  // Reports of content and people (SDD §22.63): for platform admins.
+  .get('/reports', requirePlatformAdmin(), validate('query', listReportsQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listAllReports(c.env));
+    return c.json(await listAdminReports(c.env, c.req.valid('query')));
+  })
+  // One report with who made it and everything reported (audited): a question set's text when it was reported and its questions now (SDD §22.82).
+  .get('/reports/:rid', requirePlatformAdmin(), validate('param', reportParam), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getAdminReport(c.env, c.req.valid('param').rid, getAuth(c).userId, requestMeta(c)));
   })
   .post(
     '/reports/:rid/resolve',
@@ -306,6 +312,19 @@ export const adminRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => {
       await resolveReport(c.env, c.req.valid('param').rid, getAuth(c).userId, null, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  // Turns off the share link of a reported question set (SDD §22.82).
+  .delete(
+    '/reports/:rid/share',
+    requirePlatformAdmin(),
+    validate('param', reportParam),
+    requireRecentSignIn(),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) => {
+      await stopReportedShare(c.env, c.req.valid('param').rid, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )

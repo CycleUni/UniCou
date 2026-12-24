@@ -1268,6 +1268,12 @@ abstract class AppLocalizations {
   /// **'已取消登入，請重新選擇登入方式'**
   String get signInCancelled;
 
+  /// No description provided for @signInInBrowser.
+  ///
+  /// In zh, this message translates to:
+  /// **'請在開啟的瀏覽器頁面完成登入，完成後會自動回到這裡。'**
+  String get signInInBrowser;
+
   /// No description provided for @deleteAccountTitle.
   ///
   /// In zh, this message translates to:
@@ -2519,7 +2525,7 @@ abstract class AppLocalizations {
   /// No description provided for @scanHint.
   ///
   /// In zh, this message translates to:
-  /// **'對準點名、加入課程或好友的 QR code，會自動開啟對應的頁面。'**
+  /// **'對準點名、加入課程、好友或分享題目集的 QR code，會自動開啟對應的頁面。'**
   String get scanHint;
 
   /// No description provided for @scanOpening.
@@ -2531,7 +2537,7 @@ abstract class AppLocalizations {
   /// No description provided for @scanUnknown.
   ///
   /// In zh, this message translates to:
-  /// **'這不是 UniCou 的點名、加入課程或好友 QR code。'**
+  /// **'這不是 UniCou 的點名、加入課程、好友或分享題目集 QR code。'**
   String get scanUnknown;
 
   /// No description provided for @scanDenied.
@@ -3859,6 +3865,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'下載'**
   String get uploadDownload;
+
+  /// No description provided for @uploadPasteImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上剪貼簿的圖片'**
+  String get uploadPasteImage;
+
+  /// No description provided for @uploadPasteNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪貼簿裡沒有圖片'**
+  String get uploadPasteNone;
+
+  /// No description provided for @showInFinder.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 Finder 中顯示'**
+  String get showInFinder;
+
+  /// No description provided for @showInExplorer.
+  ///
+  /// In zh, this message translates to:
+  /// **'在檔案總管中顯示'**
+  String get showInExplorer;
+
+  /// No description provided for @dropHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可以把檔案拖曳到這個視窗'**
+  String get dropHint;
+
+  /// No description provided for @dropWrongType.
+  ///
+  /// In zh, this message translates to:
+  /// **'這裡只能放入這些檔案：{types}'**
+  String dropWrongType(String types);
 
   /// No description provided for @uploadSaved.
   ///
@@ -11966,6 +12008,12 @@ abstract class AppLocalizations {
   /// **'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）'**
   String get examMonitorGateApp;
 
+  /// No description provided for @examMonitorGateDesktop.
+  ///
+  /// In zh, this message translates to:
+  /// **'電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）'**
+  String get examMonitorGateDesktop;
+
   /// No description provided for @examMonitorGatePicker.
   ///
   /// In zh, this message translates to:
@@ -12181,6 +12229,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Android App'**
   String get examMonitorDeviceAndroidApp;
+
+  /// No description provided for @examMonitorDeviceMacosApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'macOS App'**
+  String get examMonitorDeviceMacosApp;
+
+  /// No description provided for @examMonitorDeviceWindowsApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows App'**
+  String get examMonitorDeviceWindowsApp;
 
   /// No description provided for @examMonitorDeviceUnknown.
   ///
@@ -17846,6 +17906,12 @@ abstract class AppLocalizations {
   /// **'題目集數量已達上限，請先刪除不需要的題目集。'**
   String get err_qset_errTooMany;
 
+  /// No description provided for @err_qset_errShareNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'此分享連結無效，或已停止分享。'**
+  String get err_qset_errShareNotFound;
+
   /// No description provided for @err_qset_errStorageFull.
   ///
   /// In zh, this message translates to:
@@ -20543,13 +20609,13 @@ abstract class AppLocalizations {
   /// No description provided for @qsetEmptyHint.
   ///
   /// In zh, this message translates to:
-  /// **'匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。'**
+  /// **'匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。'**
   String get qsetEmptyHint;
 
   /// No description provided for @qsetEmptyHintTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。'**
+  /// **'匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。'**
   String get qsetEmptyHintTeacher;
 
   /// No description provided for @qsetImport.
@@ -20875,6 +20941,126 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 {max} 個可接受的答案'**
   String qsetTooManyAnswers(int max);
+
+  /// No description provided for @qsetShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享'**
+  String get qsetShare;
+
+  /// No description provided for @qsetShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享中'**
+  String get qsetShared;
+
+  /// No description provided for @qsetShareTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享題目集'**
+  String get qsetShareTitle;
+
+  /// No description provided for @qsetShareIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'拿到分享連結或 QR code 並登入的人都可以看到你的名稱與所有題目，並存一份副本，副本包含答案。'**
+  String get qsetShareIntro;
+
+  /// No description provided for @qsetShareCopies.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份副本各自獨立：之後的修改不會同步到副本，停止分享後，已存的副本仍會保留。'**
+  String get qsetShareCopies;
+
+  /// No description provided for @qsetShareStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟分享'**
+  String get qsetShareStart;
+
+  /// No description provided for @qsetShareQr.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集分享連結的 QR code'**
+  String get qsetShareQr;
+
+  /// No description provided for @qsetShareRenew.
+  ///
+  /// In zh, this message translates to:
+  /// **'換新連結'**
+  String get qsetShareRenew;
+
+  /// No description provided for @qsetShareRenewConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的連結與 QR code 會立即失效，確定要換新連結嗎？'**
+  String get qsetShareRenewConfirm;
+
+  /// No description provided for @qsetShareRenewed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已換新連結'**
+  String get qsetShareRenewed;
+
+  /// No description provided for @qsetShareStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止分享'**
+  String get qsetShareStop;
+
+  /// No description provided for @qsetShareStopConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'連結與 QR code 會立即失效；再次開啟分享時會產生新的連結。已存的副本不受影響。'**
+  String get qsetShareStopConfirm;
+
+  /// No description provided for @qsetShareStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止分享'**
+  String get qsetShareStopped;
+
+  /// No description provided for @sharedSetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享的題目集'**
+  String get sharedSetTitle;
+
+  /// No description provided for @sharedSetBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} 分享'**
+  String sharedSetBy(String name);
+
+  /// No description provided for @sharedSetHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存副本後即可練習，答案會包含在副本中。副本由你自行管理，與原題目集互不影響。'**
+  String get sharedSetHint;
+
+  /// No description provided for @sharedSetSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'存到我的題目集'**
+  String get sharedSetSave;
+
+  /// No description provided for @sharedSetSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已存到我的題目集'**
+  String get sharedSetSaved;
+
+  /// No description provided for @sharedSetGoneHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'請向分享的人索取新的連結。'**
+  String get sharedSetGoneHint;
+
+  /// No description provided for @safetyReportSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這份題目集'**
+  String get safetyReportSet;
 
   /// No description provided for @qsetAddToCourse.
   ///

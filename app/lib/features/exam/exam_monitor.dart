@@ -331,8 +331,8 @@ const _maxCount = 1000;
 /// out so staff see it live. On start it reports `open` with this device's id, which the server turns into a
 /// multi-device event on a second device.
 ///
-/// A blurred browser window that stays visible (inactive, Web only) is a `blur` signal, never suspicious; one that is
-/// then hidden is a leave from the moment it blurred. In the App `inactive` is a notification shade or a system sheet
+/// A blurred window that stays visible (inactive; Web and desktop apps) is a `blur` signal, never suspicious; one that is
+/// then hidden is a leave from the moment it blurred. On a phone `inactive` is a notification shade or a system sheet
 /// over it and does not count (SDD §22.32.5). While UniCou's own picker is open ([whileOwnPicker]: an answer upload's
 /// camera, photos or file dialog) nothing is reported unless the paper stays off the screen (or the window blurred)
 /// longer than [ownPickerAllowance]; then it is a leave marked `picker` with no live `away` (or a blur).
@@ -374,9 +374,11 @@ class ExamMonitorReporter {
   /// Client and OS / browser families (T-EXAM-12); never the user agent.
   final MonitorDeviceType device;
 
-  /// Web: a blurred window (`inactive`) counts as away; in the App only `paused` / `hidden` / `detached` do. By default
-  /// the Web is the device whose client is `web`.
+  /// The browser's own checks run (clipboard, full screen). By default the Web is the device whose client is `web`.
   bool get web => isWeb ?? device.client == 'web';
+
+  /// `inactive` is a window that lost the focus: in a browser and in the desktop apps. On a phone it is a system sheet.
+  bool get windowed => web || (device.client == 'other' && const {'macos', 'windows'}.contains(device.os));
   final bool? isWeb;
   final ExamMonitorStore store;
 
@@ -395,7 +397,7 @@ class ExamMonitorReporter {
   /// The current leave began while UniCou's own picker was open.
   bool _leftInPicker = false;
 
-  /// Web: the window lost focus at (while the page stayed visible), and whether UniCou's own picker was open then.
+  /// [windowed]: the window lost focus at (while the page stayed visible), and whether UniCou's own picker was open then.
   int? _blurAt;
   bool _blurInPicker = false;
 
@@ -492,11 +494,11 @@ class ExamMonitorReporter {
   }
 
   /// `resumed` is the paper on screen; `hidden` / `paused` / `detached` are away; `inactive` is a blurred window on the
-  /// Web and nothing in the App (SDD §22.32.5: a pulled-down notification shade or a system dialog is not leaving).
+  /// Web and the desktop apps, and nothing on a phone (SDD §22.32.5: a pulled-down notification shade or a system dialog is not leaving).
   void onLifecycle(AppLifecycleState s) {
     if (_stopped || !_started) return;
     if (s == AppLifecycleState.inactive) {
-      if (web && _leftAt == null && _blurAt == null) {
+      if (windowed && _leftAt == null && _blurAt == null) {
         _blurAt = _clock();
         _blurInPicker = ownPickerOpen;
       }

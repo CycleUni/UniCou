@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/two_panes.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -47,6 +48,9 @@ class PeerConsole extends ConsumerStatefulWidget {
 }
 
 class _PeerConsoleState extends ConsumerState<PeerConsole> {
+  final _targetsPanel = GlobalKey();
+  final _resultsPanel = GlobalKey();
+
   PeerResults? _results;
   bool _hideReviewers = false;
 
@@ -407,37 +411,39 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text(l10n.peerResults, style: theme.textTheme.titleSmall),
     );
-    if (WindowSize.of(context).showsTwoPanes) {
+    // The panels keep their state when the window changes between one and two panes.
+    final targetsPanel = KeyedSubtree(key: _targetsPanel, child: targets);
+    final resultsPanel = KeyedSubtree(key: _resultsPanel, child: resultsView);
+    if (WindowSize.fitsPanesUnderHead(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           top,
           const RuleDivider(height: 1),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: targets),
-                ),
-                const RuleDivider(vertical: true),
-                Expanded(flex: 2, child: ListView(children: [resultsTitle, resultsView])),
-              ],
+            child: TwoPanes(
+              secondFlex: 2,
+              first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: targetsPanel),
+              second: ListView(children: [resultsTitle, resultsPanel]),
             ),
           ),
         ],
       );
     }
-    return ListView(
+    // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
+    return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        ...widget.scrollHeader,
-        top,
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targets),
-        const SizedBox(height: 16),
-        resultsTitle,
-        resultsView,
-      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...widget.scrollHeader,
+          top,
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targetsPanel),
+          const SizedBox(height: 16),
+          resultsTitle,
+          resultsPanel,
+        ],
+      ),
     );
   }
 }

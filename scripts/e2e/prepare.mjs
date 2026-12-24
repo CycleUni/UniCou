@@ -14,7 +14,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { ACCOUNTS_FILE, API, DATABASE_URL, PORT, STATE_DIR } from './lib/env.mjs';
 
-const postgres = createRequire(`${API}/package.json`)('postgres');
+// An ES module since postgres 4: `require` answers with its namespace.
+const { default: postgres } = createRequire(`${API}/package.json`)('postgres');
 const url = new URL(DATABASE_URL);
 const dbName = url.pathname.slice(1);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || !/^[a-z0-9_]*(qa|e2e)[a-z0-9_]*$/.test(dbName)) {
@@ -39,6 +40,7 @@ const ours = {
   APPLE_SERVICES_ID: '',
   GA_MEASUREMENT_ID: '',
   CLARITY_PROJECT_ID: '',
+  CF_WEB_ANALYTICS: '',
   FCM_PROJECT_ID: '',
   FCM_WEB_API_KEY: '',
   FCM_WEB_APP_ID: '',

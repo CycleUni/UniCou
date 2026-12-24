@@ -5,7 +5,19 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 
 /// What a report is about (SDD §22.63).
-enum ReportKind { reply, question, user }
+enum ReportKind {
+  reply('reply'),
+  question('question'),
+  user('user'),
+
+  /// A question set seen behind its share link (SDD §22.82).
+  questionSet('question_set');
+
+  const ReportKind(this.wire);
+
+  /// Its name in the API.
+  final String wire;
+}
 
 /// Why it is reported.
 enum ReportReason { spam, harassment, inappropriate, other }
@@ -44,7 +56,7 @@ class ContentReport {
     final author = t['author'] is Map ? Map<String, dynamic>.from(t['author'] as Map) : const <String, dynamic>{};
     return ContentReport(
       id: j['id'] as String,
-      kind: ReportKind.values.firstWhere((k) => k.name == j['kind'], orElse: () => ReportKind.reply),
+      kind: ReportKind.values.firstWhere((k) => k.wire == j['kind'], orElse: () => ReportKind.reply),
       reason: ReportReason.values.firstWhere((r) => r.name == j['reason'], orElse: () => ReportReason.other),
       note: j['note'] as String?,
       createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
@@ -91,7 +103,7 @@ class SafetyRepository {
         () => _api.dio.post<void>(
           '/reports',
           data: {
-            'kind': kind.name,
+            'kind': kind.wire,
             'target_id': targetId,
             'course_id': ?courseId,
             'reason': reason.name,

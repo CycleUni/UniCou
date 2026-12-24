@@ -2,7 +2,9 @@
  * /api/v1/auth/sso/* (SDD §22.20): sign in with the school's account.
  *   GET  /schools            schools whose sign-in is on (the sign-in page's buttons)
  *   GET  /{schoolId}/start   → 302 to the school's provider (a browser navigation, not an XHR)
+ *   GET  /account/start      the desktop apps: → 302 to CycleUni's sign-in page, every method (AUTH_BACKEND=uniauth)
  *   GET  /callback           ← the provider's redirect; web: session cookies + 302 into the App; native: 302 to the app
+ *                            (its URI scheme, or on Windows the port of 127.0.0.1 it listens on)
  *   POST /exchange           native: one-time hand-off code + the app's PKCE verifier → tokens
  * The callback is a navigation, so failures are redirects too: /login?sso_error=<code> (web) or the app's URI with
  * `sso_error=<code>` (native, when the flow is known to be native).
@@ -17,14 +19,8 @@ import { setWebSession } from '../lib/session';
 import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params } from '../schemas/common';
-import { ssoCallbackQuery, ssoExchangeBody, ssoStartQuery } from '../schemas/schools';
-import {
-  exchangeSchoolHandoff,
-  finishSchoolSignIn,
-  NATIVE_REDIRECT,
-  SchoolSignInError,
-  startSchoolSignIn,
-} from '../services/accounts/schoolSso';
+import { ssoAccountStartQuery, ssoCallbackQuery, ssoExchangeBody, ssoStartQuery } from '../schemas/schools';
+import { exchangeSchoolHandoff, finishSchoolSignIn, SchoolSignInError, startSchoolSignIn } from '../services/accounts/schoolSso';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { uniauthSsoSchools } from '../services/schools/registry';
 import { listSsoSchools } from '../services/schools/sso';
@@ -76,7 +72,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
     deleteCookie(c, COOKIE_BINDING, { secure: true, path: '/' });
     try {
       const res = await finishSchoolSignIn(c.env, origin(c), { ...q, binding }, requestMeta(c));
-      if (res.client === 'native') return c.redirect(`${NATIVE_REDIRECT}?code=${encodeURIComponent(res.handoffCode)}`, 302);
+      if (res.client === 'native') return c.redirect(`${res.redirect}?code=${encodeURIComponent(res.handoffCode)}`, 302);
       const s = res.signIn.session;
       setWebSession(c, {
         access: s.accessToken,
@@ -91,7 +87,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
       const { error } = e;
       if (error.status >= 500)
         console.error(JSON.stringify({ level: 'error', msg: 'school sign-in failed', code: error.code, cause: String(error.cause) }));
-      const target = e.client === 'native' ? NATIVE_REDIRECT : '/login';
+      const target = e.client === 'native' ? e.redirect : '/login';
       return c.redirect(`${target}?sso_error=${encodeURIComponent(error.code)}`, 302);
     }
   })
@@ -104,6 +100,19 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);
+  })
+
+  .get('/account/start', ipRateLimit('login', '6000/min'), validate('query', ssoAccountStartQuery), async (c) => {
+    noStore(c);
+    const q = c.req.valid('query');
+    const { location } = await startSchoolSignIn(c.env, origin(c), {
+      schoolId: null,
+      client: 'native',
+      codeChallenge: q.code_challenge,
+      port: q.port,
+      method: q.method,
+    });
+    return c.redirect(location, 302);
   })
 
   .get(
@@ -119,6 +128,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
         client: q.client,
         returnTo: q.return_to,
         codeChallenge: q.code_challenge,
+        port: q.port,
       });
       if (binding !== null) {
         setCookie(c, COOKIE_BINDING, binding, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: BINDING_MAX_AGE });

@@ -68,6 +68,10 @@ String redactPath(String location) {
 /// by [redactPath].
 bool isSensitivePath(String path) => path != '/';
 
+/// Whether recording must stay off at [uri]: a page of [isSensitivePath], an address with a query (the splash screen
+/// carries the page it leads to, which may be a share link), or none yet.
+bool isSensitiveLocation(Uri uri) => uri.path.isEmpty || uri.hasQuery || uri.hasFragment || isSensitivePath(redactPath(uri.toString()));
+
 typedef AnalyticsEvent = ({String name, Map<String, Object?> params});
 
 final _checkIn = RegExp(r'^/attendance/[^/]+/check-in$');

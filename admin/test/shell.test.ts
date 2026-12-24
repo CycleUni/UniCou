@@ -31,3 +31,29 @@ describe('bootstrap(): the first request of a page', () => {
     expect(document.querySelector('.offline')).toBeNull();
   });
 });
+
+describe('bootstrap(): the counts in the menu', () => {
+  const menu = async (admin_scope: string, open_reports: number | null) => {
+    document.body.innerHTML = '<nav><a href="/reports/" data-platform-only hidden>R<span data-count="open-reports" hidden></span></a></nav><main></main>';
+    cachedGet.mockImplementation(async (path: string) =>
+      path === '/me' ? { id: 'a', role: 'admin', admin_scope, display_name: 'A', school: { id: 's', name: 'S' } } : { pending_teachers: 0, open_reports },
+    );
+    await bootstrap();
+    await Promise.resolve();
+    return { link: document.querySelector('a')!, count: document.querySelector('span')! };
+  };
+
+  it('open reports come with the overview: one request for both counts', async () => {
+    const { link, count } = await menu('platform', 120);
+    expect(link.hidden).toBe(false);
+    expect(count.hidden).toBe(false);
+    expect(count.textContent).toBe('99+');
+    expect(cachedGet.mock.calls.map(([p]) => p)).toEqual(['/me', '/admin/overview']);
+  });
+
+  it('a school admin sees neither the page nor a count', async () => {
+    const { link, count } = await menu('school', null);
+    expect(link.hidden).toBe(true);
+    expect(count.hidden).toBe(true);
+  });
+});

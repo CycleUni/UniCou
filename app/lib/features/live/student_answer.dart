@@ -10,6 +10,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/lock_screen/lock_screen_questions.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
+import '../../core/platform/keep_awake.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -889,8 +890,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     );
   }
 
+  /// The screen stays on while the question or the paper is open: thinking is not touching, and a paper that went dark
+  /// would count as left (SDD §22.32.5).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KeepAwakeWhile(
+    on: ref.watch(liveProvider(widget.courseId).select((s) => s.activities[_aid]?.isOpen ?? false)),
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));

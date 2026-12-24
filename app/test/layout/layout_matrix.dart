@@ -15,10 +15,23 @@ import 'package:unicou_app/core/theme/web_fonts.dart';
 import 'package:unicou_app/core/time/clock.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/fold.dart';
 
 /// Phone (small, usual), tablet, desktop; the second height is tall, so lists build what is below the fold.
 const _sizes = [Size(320, 568), Size(390, 844), Size(768, 1024), Size(1440, 900), Size(320, 4000), Size(768, 4000)];
 const _scales = [1.0, 1.5, 2.0];
+
+/// Foldables as measured (SDD §22.84) and iPads by their nominal sizes: a Pixel Fold open, closed on its side and open again half folded (the
+/// panes meet at the fold), an iPad 11" on its side, a 13" upright; an iPhone Duo closed and half open. At the ends of the text sizes only.
+const _more = [
+  (Size(852, 883), false),
+  (Size(970, 443), false),
+  (Size(852, 883), true),
+  (Size(1194, 834), false),
+  (Size(1024, 1366), false),
+  (duoClosed, false),
+  (duoOpen, true),
+];
 
 /// Known problems, `<role>/<page>` → why it is skipped. Remove an entry with its fix; keep this empty otherwise.
 const _known = <String, String>{};
@@ -69,6 +82,7 @@ void layoutMatrix(String lang, String role) {
       }, me: recorded['GET /me'] as Map<String, dynamic>);
       api.language = lang == 'en' ? LanguagePref.en : LanguagePref.zhTw;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.reset);
 
       final found = <String>{};
       var at = '';
@@ -90,13 +104,29 @@ void layoutMatrix(String lang, String role) {
             ..push('snapshot', seq: 1, ts: now.millisecondsSinceEpoch, data: snapshot);
         }
         await pumpFrames(tester);
+        Future<void> look(Size size, double scale, {bool half = false}) async {
+          at = '${size.width.toInt()}×${size.height.toInt()}${half ? ' half open' : ''} @$scale';
+          tester.view.physicalSize = size * tester.view.devicePixelRatio;
+          final duo = size == duoClosed || size == duoOpen;
+          tester.view.displayFeatures = [if (half) halfOpenFold(size, width: duo ? duoFoldWidth : 0)];
+          final dpr = tester.view.devicePixelRatio;
+          tester.view.padding = duo
+              ? FakeViewPadding(right: duoPadding.right * dpr, bottom: duoPadding.bottom * dpr)
+              : FakeViewPadding.zero;
+          tester.view.viewPadding = tester.view.padding;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
         for (final size in _sizes) {
           for (final scale in _scales) {
-            at = '${size.width.toInt()}×${size.height.toInt()} @$scale';
-            tester.view.physicalSize = size * tester.view.devicePixelRatio;
-            tester.platformDispatcher.textScaleFactorTestValue = scale;
-            await tester.pump();
-            await tester.pump(const Duration(milliseconds: 400));
+            await look(size, scale);
+          }
+        }
+        for (final (size, half) in _more) {
+          for (final scale in [_scales.first, _scales.last]) {
+            await look(size, scale, half: half);
           }
         }
         at = 'closing';

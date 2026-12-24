@@ -133,7 +133,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     );
 
     Widget? detail;
-    if (twoPanes && _selectedId != null) {
+    if (_selectedId != null) {
       final a = list.value?.where((x) => x.id == _selectedId).firstOrNull;
       if (a != null) {
         detail = staff
@@ -160,6 +160,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
           : ListDetail(
               list: listPane,
               detail: detail,
+              onCloseDetail: () => setState(() => _selectedId = null),
               placeholder: EmptyView(icon: AppIcons.clipboardList, message: l10n.hwPickOne),
             ),
     );

@@ -88,7 +88,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 - 作答監控：每份考卷可開關（預設關閉），記錄離開畫面、多裝置與裝置類型供教師即時查看；只記錄、不自動處置。
 - 校務整合：學校帳號登入採 OIDC／OAuth 2.0（授權碼＋PKCE）；選課名單可由管理員上傳 CSV 或每日呼叫學校 API 同步，自動建立課程並帶入教師、助教與學生，退選自動移出，同步與設定變更留稽核紀錄。
 - 投影模式：結果全螢幕投影，題組與考卷可逐題切換；開放式回答與圖片回答可投影瀏覽，問答可切換文字雲。
-- 學生資料不送第三方模型：平台不整合 LLM，智慧功能以規則與統計實現。
+- 學生資料不送第三方模型：平台本身不呼叫 AI API，智慧功能以規則與統計實現；作業系統內建的輔助功能由使用者自己的裝置提供，考試作答時關閉。
 - 管理後台可要求兩步驟驗證（通行密鑰、Google、Apple 或學校帳號，不接受只用密碼）；重要操作留稽核紀錄，簽到座標等資料到期自動清除。
 
 ### 適用場景
@@ -224,7 +224,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | Custom Domain | `api/wrangler.jsonc` `routes` | 選填，目前空 |
 | Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`TURNSTILE_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
-| 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）；空著＝關閉 |
+| 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）、`CF_WEB_ANALYTICS`（`1`＝放行 Cloudflare Web Analytics 的腳本）；空著＝關閉 |
 
 完整的上線檢查見 [`docs/runbook-launch.md`](docs/runbook-launch.md)。
 

@@ -8,6 +8,16 @@ import 'practice_page.dart';
 import 'question_editor_page.dart';
 import 'question_set_page.dart';
 import 'questions_page.dart';
+import 'shared_set_page.dart';
+
+/// A share link (SDD §22.82). Another link is another page, though the path is the same.
+final sharedQuestionsRoute = GoRoute(
+  path: Routes.sharedQuestions,
+  builder: (_, state) {
+    final token = state.uri.queryParameters['key'] ?? '';
+    return SharedSetPage(key: ValueKey('shared-set-$token'), token: token);
+  },
+);
 
 /// The questions branch of the top-level shell (SDD §22.74). A set, its practice, the editor and the import open full
 /// screen above the shell, with the page they came from below them.

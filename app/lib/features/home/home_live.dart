@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +10,7 @@ import '../../core/config/env.dart';
 import '../../core/network/api_base.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/platform/capabilities.dart';
 import '../../core/realtime/course_changed.dart' show spreadChanged;
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
 import '../../core/realtime/live_socket.dart';
@@ -184,7 +184,7 @@ class HomeLive {
         _background?.cancel();
         _background = null;
       case AppLifecycleState.paused || AppLifecycleState.hidden:
-        if (kIsWeb) return;
+        if (PlatformCapabilities.current().keepsSocketInBackground) return;
         _background ??= Timer(liveBackgroundGrace, () {
           _background = null;
           _socket.suspend();

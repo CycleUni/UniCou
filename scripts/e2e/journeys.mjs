@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { closeBrowser, Person, sleep, until } from './lib/browser.mjs';
 import { API, DATABASE_URL, OUT } from './lib/env.mjs';
 
-const postgres = createRequire(`${API}/package.json`)('postgres');
+// An ES module since postgres 4: `require` answers with its namespace.
+const { default: postgres } = createRequire(`${API}/package.json`)('postgres');
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`);

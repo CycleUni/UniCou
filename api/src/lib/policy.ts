@@ -664,8 +664,12 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
-  /** Open reports one list shows (course staff, platform admins). */
+  /** Open reports the course staff's list shows. */
   REPORTS_LIST_MAX: 200,
+  /** How much of a reported reply the console's list shows; the whole text is in the single, audited report. */
+  REPORT_EXCERPT_CHARS: 200,
+  /** Text of a reported question set kept with the report (SDD §22.82), characters. */
+  REPORT_SNAPSHOT_MAX_CHARS: 20_000,
   /** Handled reports are deleted after this. */
   REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */

@@ -2,40 +2,39 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import '../../core/auth/session.dart';
 import '../../core/config/env.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/network/api_base.dart';
+import 'browser_trip.dart';
 
-/// The app's redirect scheme; the API sends `com.cycleuni.unicou:/sso?code=…` (or `?sso_error=…`) back.
-const _callbackScheme = 'com.cycleuni.unicou';
+/// The apps: the school's sign-in in the system's auth browser ([browserTrip]), never a web view. The API hands back a
+/// one-time code bound to this run's PKCE challenge; the verifier redeems it for the session (`POST /auth/sso/exchange`).
+/// Closing the browser is not an error. Throws AppErrors.
+Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}) =>
+    _signIn(ref.read(sessionProvider), Uri.encodeComponent(schoolId), {'client': 'native'});
 
-/// iOS / Android: the school's sign-in in the system's auth browser (ASWebAuthenticationSession / Custom Tabs), never
-/// a web view. The API hands back a one-time code bound to this run's PKCE challenge; the verifier redeems it for
-/// the session (`POST /auth/sso/exchange`). Closing the browser is not an error. Throws AppErrors.
-Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}) async {
-  final session = ref.read(sessionProvider);
+/// Desktop apps with shared accounts: the same trip to CycleUni's own sign-in page, where every method works; [method]
+/// (`apple` / `google`) goes first there. False when the person closed or cancelled it.
+Future<bool> signInAtAccountCenter(SessionService session, {String? method}) => _signIn(session, 'account', {'method': ?method});
+
+Future<bool> _signIn(SessionService session, String page, Map<String, String> query) async {
   final verifier = _verifier();
   final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
-  final start = Uri.parse('${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/${Uri.encodeComponent(schoolId)}/start')
-      .replace(queryParameters: {'client': 'native', 'code_challenge': challenge});
-  final String result;
-  try {
-    result = await FlutterWebAuth2.authenticate(url: start.toString(), callbackUrlScheme: _callbackScheme);
-  } on PlatformException catch (e) {
-    if (e.code == 'CANCELED') return;
-    throw const AppError(code: 'auth.errSchoolSsoFailed');
-  }
-  final back = Uri.parse(result).queryParameters;
+  final start = Uri.parse('${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/$page/start');
+  final back = await browserTrip(
+    (port) => start.replace(queryParameters: {...query, 'code_challenge': challenge, if (port != null) 'port': '$port'}),
+  );
+  if (back == null) return false;
   final error = back['sso_error'];
-  if (error != null) throw AppError(code: error);
+  // An unknown code is shown as it is, and anything on this computer can send one: only what looks like a code of ours.
+  if (error != null) throw AppError(code: RegExp(r'^[A-Za-z]+\.err[A-Za-z]+$').hasMatch(error) ? error : 'auth.errSchoolSsoFailed');
   final code = back['code'];
   if (code == null) throw const AppError(code: 'auth.errSchoolSsoFailed');
   await session.schoolSignIn(code: code, verifier: verifier);
+  return true;
 }
 
 /// RFC 7636 code verifier: 64 characters from the unreserved set.

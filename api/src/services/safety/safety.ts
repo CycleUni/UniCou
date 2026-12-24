@@ -3,22 +3,26 @@
  *  - Anyone can report a discussion reply or a class Q&A question in a course they can see, or a person. Course
  *    content goes to that course's staff, who already moderate it (they delete replies and questions); every
  *    report also reaches platform admins, who handle reports of people.
+ *  - A question set can be reported by whoever saw it behind its share link (SDD §22.82); that report goes to platform
+ *    admins, with the text as it was, since the owner can edit or delete the set.
  *  - Blocking someone ends any friendship between you, stops their friend requests and their view of your profile,
  *    and hides their discussion replies from you. Course staff still see every reply in their course, and the
  *    blocked person is not told.
  */
-import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users, runBatch } from '../../db';
+import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import type { SetItem } from '../../schemas/questionSets';
 import { audit, type RequestMeta } from '../admin/audit';
 import { loadVisibleCourseAccess } from '../courses/membership';
 
-export type ReportKind = 'reply' | 'question' | 'user';
+export type ReportKind = 'reply' | 'question' | 'user' | 'question_set';
 export type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'other';
 
 /** An account people can reach (the same rule as friends): not deleted, banned, switched off or unclaimed. */
@@ -98,6 +102,38 @@ export interface ReportInput {
   note?: string | undefined;
 }
 
+/** What a report of a question set keeps with it. */
+interface SetEvidence {
+  ownerId: string;
+  snapshot: string;
+}
+
+/** The set as plain text for whoever handles the report, cut at REPORT_SNAPSHOT_MAX_CHARS. */
+function setText(title: string, items: readonly SetItem[]): string {
+  const lines = [title];
+  for (const [i, it] of items.entries()) {
+    lines.push(`${i + 1}. ${it.prompt}`);
+    if (it.chapter !== null || it.tags.length > 0) lines.push(`  [${[it.chapter, ...it.tags].filter((v) => v !== null).join(', ')}]`);
+    for (const o of it.options) lines.push(`  - ${o.label}${o.misconception === null ? '' : ` (${o.misconception})`}`);
+    if (it.correct_text !== null) lines.push(`  = ${it.correct_text.replaceAll('\n', ' / ')}`);
+  }
+  return lines.join('\n').slice(0, POLICY.REPORT_SNAPSHOT_MAX_CHARS);
+}
+
+/**
+ * Somebody else's set that has been shared: its id is only ever shown behind the link. One whose link was turned off since can
+ * still be reported, so turning it off is no way out.
+ */
+async function reportedSet(env: Env, reporterId: string, setId: string): Promise<SetEvidence> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ ownerId: questionSets.ownerId, title: questionSets.title, items: questionSets.itemsJson })
+    .from(questionSets)
+    .where(and(eq(questionSets.id, setId), isNotNull(questionSets.sharedAt), ne(questionSets.ownerId, reporterId)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return { ownerId: row.ownerId, snapshot: setText(row.title, row.items) };
+}
+
 /** The course a report belongs to, after checking the reporter can see what they report. */
 async function reportCourse(env: Env, reporterId: string, input: ReportInput): Promise<string | null> {
   if (input.kind === 'user') {
@@ -123,7 +159,8 @@ async function reportCourse(env: Env, reporterId: string, input: ReportInput): P
 
 /** POST /reports. Reporting the same thing twice keeps the first report. */
 export async function createReport(env: Env, reporterId: string, input: ReportInput): Promise<void> {
-  const courseId = await reportCourse(env, reporterId, input);
+  const set = input.kind === 'question_set' ? await reportedSet(env, reporterId, input.target_id) : null;
+  const courseId = set === null ? await reportCourse(env, reporterId, input) : null;
   await createDb(env.UNICOU_DB)
     .insert(cr)
     .values({
@@ -134,89 +171,58 @@ export async function createReport(env: Env, reporterId: string, input: ReportIn
       courseId,
       reason: input.reason,
       note: input.note?.trim() || null,
+      ownerId: set?.ownerId ?? null,
+      snapshot: set?.snapshot ?? null,
       createdAt: capped('reports', now(), reporterId, { sub: input.target_id }),
     })
     .onConflictDoNothing();
 }
 
-const reportCols = {
-  id: cr.id,
-  kind: cr.kind,
-  target_id: cr.targetId,
-  course_id: cr.courseId,
-  reason: cr.reason,
-  note: cr.note,
-  status: cr.status,
-  created_at: cr.createdAt,
-  resolved_at: cr.resolvedAt,
-};
-
-/** What a reply report points at, for the people who handle it: the reply's text and author. */
-async function withTargets<T extends { kind: ReportKind; target_id: string }>(env: Env, rows: T[]) {
-  const replyIds = rows.filter((r) => r.kind === 'reply').map((r) => r.target_id);
-  const userIds = rows.filter((r) => r.kind === 'user').map((r) => r.target_id);
-  const db = createDb(env.UNICOU_DB);
-  const [replies, people] = await Promise.all([
-    replyIds.length === 0
-      ? []
-      : db
-          .select({
-            id: discussionReplies.id,
-            topic_id: discussionReplies.topicId,
-            body: discussionReplies.body,
-            deleted: discussionReplies.deletedAt,
-            author_id: discussionReplies.authorId,
-            author_name: users.displayName,
-          })
-          .from(discussionReplies)
-          .leftJoin(users, eq(users.id, discussionReplies.authorId))
-          .where(inArray(discussionReplies.id, replyIds)),
-    userIds.length === 0
-      ? []
-      : db.select({ id: users.id, name: users.displayName, username: users.username }).from(users).where(inArray(users.id, userIds)),
-  ]);
-  const replyById = new Map(replies.map((r) => [r.id, r]));
-  const userById = new Map(people.map((u) => [u.id, u]));
-  return rows.map((r) => {
-    const reply = r.kind === 'reply' ? replyById.get(r.target_id) : undefined;
-    const person = r.kind === 'user' ? userById.get(r.target_id) : undefined;
-    return {
-      ...r,
-      target:
-        reply !== undefined
-          ? {
-              topic_id: reply.topic_id,
-              body: reply.body,
-              removed: reply.deleted !== null,
-              author: { id: reply.author_id, display_name: reply.author_name ?? null },
-            }
-          : person !== undefined
-            ? { display_name: person.name, username: person.username }
-            : null,
-    };
-  });
-}
-
-/** GET /courses/{cid}/reports (staff): the course's open reports, newest first. Who reported stays hidden. */
+/**
+ * GET /courses/{cid}/reports (staff): the course's open reports, newest first, a reply with its text and author. Who reported stays
+ * hidden, and a class question has no target: its wall is anonymous. Platform admins read reports through adminReports.ts.
+ */
 export async function listCourseReports(env: Env, courseId: string) {
   const rows = await createDb(env.UNICOU_DB)
-    .select(reportCols)
+    .select({
+      report: {
+        id: cr.id,
+        kind: cr.kind,
+        target_id: cr.targetId,
+        course_id: cr.courseId,
+        reason: cr.reason,
+        note: cr.note,
+        status: cr.status,
+        created_at: cr.createdAt,
+        resolved_at: cr.resolvedAt,
+      },
+      reply_id: discussionReplies.id,
+      topic_id: discussionReplies.topicId,
+      body: discussionReplies.body,
+      deleted: discussionReplies.deletedAt,
+      author_id: discussionReplies.authorId,
+      author_name: users.displayName,
+    })
     .from(cr)
+    .leftJoin(discussionReplies, and(eq(cr.kind, 'reply'), eq(discussionReplies.id, cr.targetId)))
+    .leftJoin(users, eq(users.id, discussionReplies.authorId))
     .where(and(eq(cr.courseId, courseId), eq(cr.status, 'open')))
     .orderBy(desc(cr.createdAt))
     .limit(POLICY.REPORTS_LIST_MAX);
-  return { results: await withTargets(env, rows) };
-}
-
-/** GET /admin/reports (platform admins): every open report, newest first. */
-export async function listAllReports(env: Env) {
-  const rows = await createDb(env.UNICOU_DB)
-    .select(reportCols)
-    .from(cr)
-    .where(eq(cr.status, 'open'))
-    .orderBy(desc(cr.createdAt))
-    .limit(POLICY.REPORTS_LIST_MAX);
-  return { results: await withTargets(env, rows) };
+  return {
+    results: rows.map((r) => ({
+      ...r.report,
+      target:
+        r.reply_id === null
+          ? null
+          : {
+              topic_id: r.topic_id,
+              body: r.body,
+              removed: r.deleted !== null,
+              author: { id: r.author_id, display_name: r.author_name },
+            },
+    })),
+  };
 }
 
 /**

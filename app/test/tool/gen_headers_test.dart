@@ -54,6 +54,14 @@ void main() {
     expect(headersFor(const {}), contains('Referrer-Policy: strict-origin-when-cross-origin'));
   });
 
+  test('CF_WEB_ANALYTICS allows only the script Cloudflare adds to the pages', () {
+    const beacon = 'https://static.cloudflareinsights.com/beacon.min.js/';
+    expect(csp(const {'CF_WEB_ANALYTICS': '1'}), matches(RegExp('script-src [^;]*${RegExp.escape(beacon)}[ ;]')));
+    expect(RegExp('cloudflareinsights').allMatches(csp(const {'CF_WEB_ANALYTICS': '1'})), hasLength(1));
+    expect(csp(const {'CF_WEB_ANALYTICS': ''}), isNot(contains('cloudflareinsights')));
+    expect(demoHeadersFor(const ['https://unicou.app']), isNot(contains('cloudflareinsights')));
+  });
+
   test('entry points revalidate and the unhashed asset trees cache for a week, never immutable', () {
     final h = headersFor(const {});
     for (final p in [

@@ -25,6 +25,7 @@ void main() {
       '/seb/quit',
       '/@ming?pass=secret',
       '/courses/join?code=ABC123',
+      '/shared-questions?key=secret',
       '/courses/c1/exam/a1',
       '/courses/c1/live',
       '/courses/c1/live/a1/projector',

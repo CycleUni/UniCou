@@ -27,7 +27,8 @@ const pairWhere = (a: string, b: string) => {
   return and(eq(f.userLo, p.lo), eq(f.userHi, p.hi));
 };
 /** An account people can reach: not deleted, banned, switched off, or a never-claimed invitation. */
-const reachable = and(isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false), isNotNull(users.activatedAt));
+/** An account people can reach. */
+export const reachable = and(isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false), isNotNull(users.activatedAt));
 
 export type Relationship = 'self' | 'friends' | 'outgoing' | 'incoming' | 'none';
 

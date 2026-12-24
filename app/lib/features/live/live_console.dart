@@ -9,6 +9,8 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/two_panes.dart';
+import '../../core/platform/keep_awake.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/realtime/reload_gate.dart';
@@ -71,6 +73,9 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
   /// The console stays on a question after it settles, until the teacher leaves it.
   String? _last;
 
+  /// The strips move between the fixed head and the scroll view with their state.
+  final _strips = GlobalKey();
+
   String get courseId => widget.courseId;
 
   void _done() {
@@ -93,7 +98,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     // The strips above the console. Start-attendance and the projector remote share one
     // right-aligned row (a Wrap, so narrow widths and large text wrap instead of overflowing);
     // a running attendance sheet is a full-width banner and keeps its own row above the remote.
-    final strips = <Widget>[
+    final stripRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
       if (attendanceOpen) ...[
         AttendanceShortcut(courseId: courseId),
@@ -141,33 +146,38 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
           ),
         ),
     ];
+    final strips = [Column(key: _strips, crossAxisAlignment: CrossAxisAlignment.stretch, children: stripRows)];
     // Two panes: the strips stay fixed above the columns, as before. One pane: everything below
     // the course shell's banners is a single scroll view, so the strips scroll away with the
-    // console instead of pinning the top of the phone screen.
-    if (WindowSize.of(context).showsTwoPanes) {
-      return Column(
+    // console instead of pinning the top of the phone screen. The console stays in one place in the
+    // tree, so folding or resizing the window does not start it over.
+    final two = WindowSize.fitsPanesUnderHead(context);
+    final header = two ? const <Widget>[] : strips;
+    // The screen stays on while something runs: a teacher watches the answers come in without touching it.
+    return KeepAwakeWhile(
+      on: attendanceOpen || live.activities.values.any((a) => a.isOpen),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ...strips,
+          if (two) ...strips,
           Expanded(
-            child: id == null
-                ? (live.synced ? _IdlePanel(courseId: courseId) : const ULoading())
-                : ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done),
+            key: const ValueKey('live-console-body'),
+            child: id != null
+                ? ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: header)
+                : live.synced
+                ? _IdlePanel(courseId: courseId, scrollHeader: header)
+                : two
+                ? const ULoading()
+                : ListView(
+                    children: [
+                      ...strips,
+                      const SizedBox(height: 320, child: ULoading()),
+                    ],
+                  ),
           ),
         ],
-      );
-    }
-    if (id == null) {
-      return live.synced
-          ? _IdlePanel(courseId: courseId, scrollHeader: strips)
-          : ListView(
-              children: [
-                ...strips,
-                const SizedBox(height: 320, child: ULoading()),
-              ],
-            );
-    }
-    return ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: strips);
+      ),
+    );
   }
 }
 
@@ -520,6 +530,9 @@ class ActivityConsole extends ConsumerStatefulWidget {
 }
 
 class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
+  final _questionPanel = GlobalKey();
+  final _answersPanel = GlobalKey();
+
   Activity? _activity;
   ActivityStats? _stats;
   List<ResponseEntry> _responses = const [];
@@ -1159,8 +1172,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             for (final r in _responses)
               if (r.itemId == items[picked].id) r,
           ];
-    final answers = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup);
-    final answersInline = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup, inline: true);
     Widget withKeys(Widget child) =>
         ItemKeys(enabled: multi, onStep: (d) => setState(() => _itemIndex = stepItem(picked, d, items.length)), child: child);
 
@@ -1185,7 +1196,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ],
       ),
     );
-    if (size == WindowSize.large) {
+    // The panels keep their state (what was expanded or typed) when the window changes between one and two panes.
+    final question = KeyedSubtree(key: _questionPanel, child: questionAndChart);
+    final large = size == WindowSize.large;
+    if (WindowSize.fitsPanesUnderHead(context)) {
       return withKeys(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1193,40 +1207,18 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             top,
             const RuleDivider(height: 1),
             Expanded(
-              child: Row(
-                key: const ValueKey('console-two-columns'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                  ),
-                  const RuleDivider(vertical: true),
-                  Expanded(flex: 2, child: answers),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    if (size.showsTwoPanes) {
-      return withKeys(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            top,
-            const RuleDivider(height: 1),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                  ),
-                  const RuleDivider(vertical: true),
-                  Expanded(child: answers),
-                ],
+              child: TwoPanes(
+                firstFlex: large ? 3 : 1,
+                secondFlex: large ? 2 : 1,
+                dividerKey: large ? const ValueKey('console-two-columns') : null,
+                first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
+                second: _ResponsesPanel(
+                  key: _answersPanel,
+                  items: items,
+                  responses: shownResponses,
+                  anonymous: _anonymous,
+                  group: a.isGroup,
+                ),
               ),
             ),
           ],
@@ -1234,15 +1226,26 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       );
     }
     return withKeys(
-      ListView(
+      // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
+      SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          ...widget.scrollHeader,
-          top,
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
-          const RuleDivider(height: 32),
-          answersInline,
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...widget.scrollHeader,
+            top,
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
+            const RuleDivider(height: 32),
+            _ResponsesPanel(
+              key: _answersPanel,
+              items: items,
+              responses: shownResponses,
+              anonymous: _anonymous,
+              group: a.isGroup,
+              inline: true,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1510,7 +1513,14 @@ int respondentCount(List<ResponseEntry> responses, {bool group = false}) {
 }
 
 class _ResponsesPanel extends StatefulWidget {
-  const _ResponsesPanel({required this.items, required this.responses, required this.anonymous, this.group = false, this.inline = false});
+  const _ResponsesPanel({
+    super.key,
+    required this.items,
+    required this.responses,
+    required this.anonymous,
+    this.group = false,
+    this.inline = false,
+  });
   final List<ActivityItem> items;
   final List<ResponseEntry> responses;
   final bool anonymous;

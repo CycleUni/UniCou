@@ -6,7 +6,12 @@
  *  - POST   /                      create from a file, or from JSON {title, items}
  *  - GET/PATCH/DELETE /{iid}       one set with its answers and results / edit (rev) / delete
  *  - PUT    /{iid}/progress        the results, once per practice session
+ *  - POST/DELETE /{iid}/share      the share link: on (`renew`: a new one) / off (SDD §22.82)
  *  - POST   /{iid}/add-to-course   staff of an active course: copy questions into its bank
+ *
+ * /api/v1/shared-question-sets (SDD §22.82): somebody's set behind its share link. The token is in the body, never in the address.
+ *  - POST   /open                  the questions without the answers; the owner is told it is their own
+ *  - POST   /save                  a copy among the caller's own sets
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { z } from 'zod';
@@ -27,6 +32,8 @@ import {
   questionSetImportQuery,
   questionSetPatchBody,
   questionSetProgressBody,
+  questionSetShareBody,
+  sharedSetBody,
   type SetItemInput,
 } from '../schemas/questionSets';
 import {
@@ -40,6 +47,7 @@ import {
   saveProgress,
   updateQuestionSet,
 } from '../services/questionSets/questionSets';
+import { openSharedSet, saveSharedSet, shareQuestionSet, unshareQuestionSet } from '../services/questionSets/sharing';
 import { requestMeta } from './helpers';
 import { rawFile, readQuestionFile, readUpload, sendTemplate, type QuestionFile } from './questionFile';
 
@@ -131,6 +139,29 @@ export const questionSetRoutes = new Hono<SetsEnv>()
       return c.body(null, 204);
     },
   )
+  // No Idempotency-Key here: turning on twice gives the same link, and a stored answer would keep the token.
+  .post(
+    '/:iid/share',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    validate('json', questionSetShareBody),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await shareQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').renew));
+    },
+  )
+  .delete(
+    '/:iid/share',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    noBody(),
+    async (c) => {
+      await unshareQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid);
+      return c.body(null, 204);
+    },
+  )
   .post(
     '/:iid/add-to-course',
     requireAuth(),
@@ -152,4 +183,19 @@ export const questionSetRoutes = new Hono<SetsEnv>()
         ),
         201,
       ),
+  );
+
+/** Counted before the link is looked up, so wrong and malformed links count as well. */
+const linkLimit = platformRateLimit('shared-question-sets', '30/min');
+
+export const sharedQuestionSetRoutes = new Hono<AppEnv>()
+  .use('*', async (c, next) => {
+    await next();
+    c.header('Cache-Control', 'private, no-store');
+  })
+  .post('/open', requireAuth(), linkLimit, validate('json', sharedSetBody), async (c) =>
+    c.json(await openSharedSet(c.env, getAuth(c).userId, c.req.valid('json').token)),
+  )
+  .post('/save', requireAuth(), linkLimit, validate('json', sharedSetBody), idempotentCreate(), async (c) =>
+    c.json(await saveSharedSet(c.env, getAuth(c).userId, c.req.valid('json').token), 201),
   );

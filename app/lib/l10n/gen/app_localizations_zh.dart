@@ -600,6 +600,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInCancelled => '已取消登入，請重新選擇登入方式';
 
   @override
+  String get signInInBrowser => '請在開啟的瀏覽器頁面完成登入，完成後會自動回到這裡。';
+
+  @override
   String get deleteAccountTitle => '刪除帳號';
 
   @override
@@ -1260,13 +1263,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scanTitle => '掃描 QR code';
 
   @override
-  String get scanHint => '對準點名、加入課程或好友的 QR code，會自動開啟對應的頁面。';
+  String get scanHint => '對準點名、加入課程、好友或分享題目集的 QR code，會自動開啟對應的頁面。';
 
   @override
   String get scanOpening => '正在開啟相機。系統詢問時請允許使用相機。';
 
   @override
-  String get scanUnknown => '這不是 UniCou 的點名、加入課程或好友 QR code。';
+  String get scanUnknown => '這不是 UniCou 的點名、加入課程、好友或分享題目集 QR code。';
 
   @override
   String get scanDenied => '未取得相機權限。請在系統或瀏覽器設定中允許使用相機後再試一次。';
@@ -1988,6 +1991,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get uploadDownload => '下載';
+
+  @override
+  String get uploadPasteImage => '貼上剪貼簿的圖片';
+
+  @override
+  String get uploadPasteNone => '剪貼簿裡沒有圖片';
+
+  @override
+  String get showInFinder => '在 Finder 中顯示';
+
+  @override
+  String get showInExplorer => '在檔案總管中顯示';
+
+  @override
+  String get dropHint => '也可以把檔案拖曳到這個視窗';
+
+  @override
+  String dropWrongType(String types) {
+    return '這裡只能放入這些檔案：$types';
+  }
 
   @override
   String uploadSaved(String name) {
@@ -6503,6 +6526,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorGateApp => 'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）';
 
   @override
+  String get examMonitorGateDesktop => '電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）';
+
+  @override
   String get examMonitorGatePicker => '用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄';
 
   @override
@@ -6612,6 +6638,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMonitorDeviceAndroidApp => 'Android App';
+
+  @override
+  String get examMonitorDeviceMacosApp => 'macOS App';
+
+  @override
+  String get examMonitorDeviceWindowsApp => 'Windows App';
 
   @override
   String get examMonitorDeviceUnknown => '—';
@@ -9739,6 +9771,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_qset_errTooMany => '題目集數量已達上限，請先刪除不需要的題目集。';
 
   @override
+  String get err_qset_errShareNotFound => '此分享連結無效，或已停止分享。';
+
+  @override
   String get err_qset_errStorageFull => '題目集的總容量已滿，請先刪除不需要的題目集或題目。';
 
   @override
@@ -11275,10 +11310,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetEmpty => '目前沒有題目集';
 
   @override
-  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。';
+  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
 
   @override
-  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。';
+  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
 
   @override
   String get qsetImport => '匯入題目';
@@ -11471,6 +11506,68 @@ class AppLocalizationsZh extends AppLocalizations {
   String qsetTooManyAnswers(int max) {
     return '最多 $max 個可接受的答案';
   }
+
+  @override
+  String get qsetShare => '分享';
+
+  @override
+  String get qsetShared => '分享中';
+
+  @override
+  String get qsetShareTitle => '分享題目集';
+
+  @override
+  String get qsetShareIntro => '拿到分享連結或 QR code 並登入的人都可以看到你的名稱與所有題目，並存一份副本，副本包含答案。';
+
+  @override
+  String get qsetShareCopies => '每份副本各自獨立：之後的修改不會同步到副本，停止分享後，已存的副本仍會保留。';
+
+  @override
+  String get qsetShareStart => '開啟分享';
+
+  @override
+  String get qsetShareQr => '題目集分享連結的 QR code';
+
+  @override
+  String get qsetShareRenew => '換新連結';
+
+  @override
+  String get qsetShareRenewConfirm => '目前的連結與 QR code 會立即失效，確定要換新連結嗎？';
+
+  @override
+  String get qsetShareRenewed => '已換新連結';
+
+  @override
+  String get qsetShareStop => '停止分享';
+
+  @override
+  String get qsetShareStopConfirm => '連結與 QR code 會立即失效；再次開啟分享時會產生新的連結。已存的副本不受影響。';
+
+  @override
+  String get qsetShareStopped => '已停止分享';
+
+  @override
+  String get sharedSetTitle => '分享的題目集';
+
+  @override
+  String sharedSetBy(String name) {
+    return '$name 分享';
+  }
+
+  @override
+  String get sharedSetHint => '儲存副本後即可練習，答案會包含在副本中。副本由你自行管理，與原題目集互不影響。';
+
+  @override
+  String get sharedSetSave => '存到我的題目集';
+
+  @override
+  String get sharedSetSaved => '已存到我的題目集';
+
+  @override
+  String get sharedSetGoneHint => '請向分享的人索取新的連結。';
+
+  @override
+  String get safetyReportSet => '檢舉這份題目集';
 
   @override
   String get qsetAddToCourse => '加入課程';

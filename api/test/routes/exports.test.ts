@@ -121,6 +121,8 @@ describe('export routes', () => {
       expect(deviceLabel({ client: 'web', os: 'android', browser: 'samsung' }, locale)).toBe('Web · Android · Samsung Internet');
       expect(deviceLabel({ client: 'ios', os: 'ios', browser: null }, locale)).toBe('iOS App');
       expect(deviceLabel({ client: 'android', os: 'android', browser: null }, locale)).toBe('Android App');
+      expect(deviceLabel({ client: 'other', os: 'macos', browser: null }, locale)).toBe('macOS App');
+      expect(deviceLabel({ client: 'other', os: 'windows', browser: null }, locale)).toBe('Windows App');
       // Unknown OS / browser families are left out, never shown raw.
       expect(deviceLabel({ client: 'web', os: 'other', browser: 'other' }, locale)).toBe('Web');
       expect(deviceLabel({ client: 'web', os: 'beos', browser: 'netscape' }, locale)).toBe('Web');

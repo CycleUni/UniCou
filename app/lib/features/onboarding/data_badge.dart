@@ -3,6 +3,7 @@
 /// the school review pack (api/src/services/admin/trustPack.ts).
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,8 +15,13 @@ import '../../shared/ui/ui.dart';
 
 /// The analytics services this build actually loads (web only).
 final analyticsNamesProvider = Provider<List<String>>((ref) {
-  if (ref.watch(analyticsProvider) is NoAnalytics) return const [];
-  return [if (Env.gaMeasurementId.isNotEmpty) 'Google Analytics', if (Env.clarityProjectId.isNotEmpty) 'Microsoft Clarity'];
+  return [
+    if (ref.watch(analyticsProvider) is! NoAnalytics) ...[
+      if (Env.gaMeasurementId.isNotEmpty) 'Google Analytics',
+      if (Env.clarityProjectId.isNotEmpty) 'Microsoft Clarity',
+    ],
+    if (kIsWeb && Env.cloudflareAnalytics) 'Cloudflare Web Analytics',
+  ];
 });
 
 class DataBadge extends ConsumerWidget {

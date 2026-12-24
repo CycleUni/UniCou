@@ -599,7 +599,7 @@ describe('question sets: account', () => {
     await call('PUT', `${SETS}/${made.id}/progress`, { body: { items: progress }, headers: me.h });
     const text = await (await call('POST', '/me/data-export', { headers: me.h })).text();
     expect((JSON.parse(text) as { question_sets: unknown }).question_sets).toEqual([
-      { title: 'Set', created_at: made.created_at, updated_at: made.updated_at, questions: full.items, progress },
+      { title: 'Set', created_at: made.created_at, updated_at: made.updated_at, questions: full.items, progress, shared: false },
     ]);
     expect(text).not.toContain('NOT MINE');
     expect((await call('DELETE', '/me', { headers: me.h })).status).toBe(204);

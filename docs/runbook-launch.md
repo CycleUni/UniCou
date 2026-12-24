@@ -29,7 +29,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
-- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
+- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity）、`CF_WEB_ANALYTICS`（`1`＝Cloudflare 後台已開啟 Web Analytics 自動加入），只影響 Web App 的建置與 CSP
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 
@@ -240,6 +240,46 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 **額度**：Workers Free 的每日請求數由整個帳號共用，MCP 用量大會連上課一起受影響（docs/11 §6）。大量開放前改用付費方案。用量異常時在 zone 用 WAF 規則擋下 `unicou.app/mcp*`：在 Worker 裡拒絕的請求仍會計數。
 
 **緊急關閉**：`MCP_ENABLED` 改 `"0"` 重新部署 `unicou`，所有連線在下一個請求失效。單一使用者：停權，或讓他「登出所有裝置」。輪替 `SECRET_KEY` 也會結束所有連線。
+
+## 13. macOS 與 Windows 桌面 App
+
+設計與各平台支援見 `docs/02-SDD.md` §22.83。先部署含 `GET /auth/sso/account/start` 的 API，並確認 UniAuth 的 `clients.unicou.redirect_uris` 有 `https://<UniCou>/api/v1/auth/sso/callback`（§10 已列）。
+
+### macOS
+
+```bash
+cd app
+dart run tool/defines.dart --production
+BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build macos --release --dart-define-from-file=build/dart-defines.json
+# build/macos/Build/Products/Release/UniCou.app
+```
+
+用 Swift Package Manager，不需要 CocoaPods。專案內是 ad-hoc 簽章，只能在自己的 Mac 上試；同一台 Mac 裝過團隊簽章的同名 App 時，第一次開啟會詢問是否存取其他 App 的資料。要給別人用，需要你先做：
+
+1. **簽章**：Xcode 開 `app/macos/Runner.xcworkspace` › Runner › Signing & Capabilities 選 Team。
+2. **二選一**：
+   - 直接下載：Apple Developer 建立 *Developer ID Application* 憑證，開啟 Hardened Runtime，以 `xcrun notarytool submit … --wait` 公證，再 `xcrun stapler staple UniCou.app`。
+   - Mac App Store：在 App Store Connect 的 UniCou 加上 macOS 平台，用 Xcode 封存上傳。上架後填 `APP_STORE_URL`，更新提示才有按鈕。
+3. 發佈前決定要不要改用 data protection keychain（要 provisioning profile；上線後再改，使用者要重新登入一次）。
+
+第一次在 Mac 實機要確認：登入（瀏覽器完成後回到 App）與重開後仍是登入狀態、選單列與快捷鍵、從 Finder 拖曳檔案到匯入題目／匯入名單／繳交作業、存檔後「在 Finder 中顯示」、貼上剪貼簿圖片、關閉再開的視窗位置、投影全螢幕與保持螢幕開啟、書寫工具在討論區改寫後文字正確而在考試頁沒有出現。
+
+### Windows
+
+GitHub 的 Actions › `windows-app` › Run workflow，artifact `unicou-windows` 是整個資料夾，解壓後執行 `UniCou.exe`。在 Windows 上自己建：Visual Studio 2022 的「使用 C++ 的桌面開發」，之後
+
+```bash
+cd app
+dart run tool/defines.dart --production
+flutter build windows --release --dart-define-from-file=build/dart-defines.json
+```
+
+建出來的檔案沒有簽章，SmartScreen 會警告。要發佈需要你決定：
+
+- **Microsoft Store（MSIX）**：Partner Center 開發者帳號、保留名稱，Store 會簽章。
+- **直接下載**：自備程式碼簽章憑證，並另做安裝程式。
+
+第一次在 Windows 實機要確認：登入（瀏覽器完成後回到 App）、關閉再開仍是登入狀態、投影全螢幕與保持螢幕開啟、選檔案與存檔、定位、高 DPI 螢幕的視窗大小。
 
 ## 備註
 

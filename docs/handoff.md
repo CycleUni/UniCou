@@ -7,7 +7,7 @@
 - 分支 `feat/backlog-2026-12-22`（worktree `.claude/worktrees/integ`）：**已合併（PR 75）並於 2026-12-23 部署**。內含 migration 0013（課程日期）、0014（題目集）、0015（檔案所屬課程）、0016（登入方式是否算兩步驟驗證）、0017（拍照作答圖片的保存期限）。
 - 已併入 `origin/main` 到 PR 76（App 通行密鑰登入）；帳號頁白畫面修正（83d7ffad）已經在 `origin/main`。
 - **合併到 `main` 就會由 Workers Builds 自動部署**，下面「部署順序與注意」要在合併前做完。
-- **PR 78**（分支 `feat/scan-button`，內含 PR 77 `feat/merge-remaining-2026-12-23`）：把 PR 75 之後剩下的分支收成一次部署；合併 PR 78 就等於合併 PR 77、73、61–65。內容：
+- **PR 78、79、70 已合併並部署（2026-12-23）**。PR 78 把 PR 75 之後剩下的分支收成一次部署（含 PR 77、73、61–65）。內容：
   - 其他畫面跟著 WebSocket 更新（名單、分組、題目、簽到、匯出、好友、統計；SDD §9.4.6），匯出不再每 3 秒查詢，改為等通知加每分鐘一次的保底讀取（最多 10 次）。
   - 網頁第一個畫面只等常用字型，少下載約 6 MB（§22.64）；完整字型載完前，姓名裡的罕用字（瑄、堃、鑫…）會暫時空白，載完自動補上（已在 Chrome 測過）；`app/tool/subset_cjk_font.py` 重建常用字型。
   - 題目列表與課堂畫面顯示「幾人作答」而不是答案筆數；課堂報告算入同儕互評的人。
@@ -16,7 +16,7 @@
   - 管理員也能用加課碼以學生身分加入課程（§6.6）。
   - 首頁鈴鐺旁的掃碼按鈕，自動判斷點名、加入課程、好友（§22.81）。真手機與 iOS Safari 的相機還沒試。
   - `CLAUDE.md`。
-- PR 70（`postgres` 3→4）單獨留著：本機測試通過，但這個驅動程式在真的 Hyperdrive 上的行為本機驗不到。
+- PR 70（`postgres` 3→4）：這個驅動程式在真的 Hyperdrive 上的行為本機驗不到，出現資料庫連線錯誤時先查它。
 - CycleUni 首頁（PR 28）已合併上線；UniCou-About 的舊示範 App 已移除、刪除帳號說明頁已加入（PR 7、PR 1 已合併）。
 - UniCou-About PR 9（MCP 說明）要等 MCP 上線才能合併。
 - UniAuth PR 30 收了其餘 PR 與相依套件更新；PR 7（信件樣式）和 `main` 的現行版本重複，未收。
@@ -77,12 +77,45 @@
 - 網頁版開啟無障礙模式（螢幕閱讀器）時，點進輸入框約 0.2 秒內打的字，偶爾只留在瀏覽器的輸入框而沒進到 App：畫面看得到分數「10」，儲存成功，但伺服器收到的是空白（批改視窗約 30 次出現 1 次；間隔 0.5 秒未再出現）。屬 Flutter 引擎的無障礙輸入，尚未修。一般模式 20 次中 14 次正確儲存，6 次因測試程式留下的舊文字超過滿分而被擋下，沒有存錯分數。
 - 課表同一時段課程很多時會擠成細條；英文日期格式不完全一致。
 
+## 分享、檢舉與多平台（2026-12-23，分支 `feat/sharing-and-platforms`，尚未合併）
+
+**合併到 `main` 就會部署**；含 migration 0018（只加欄位並放寬檢查條件，舊版 Worker 不受影響）。
+
+| 項目 | SDD |
+|---|---|
+| 分享自己的題目集（連結與 QR code，拿到的人存成副本） | §22.82 |
+| 後台檢舉畫面（列表、單筆、標記已處理、關閉題目集的分享連結） | §22.82、`docs/04-admin.md` |
+| macOS 與 Windows 桌面 App | §22.83 |
+| 摺疊機與平板 | §22.84 |
+| 重新整理 `/@username` 時網址、標題、畫面不再跳動；放行 Cloudflare Web Analytics | §22.85 |
+
+已用真實的本機 API 在 Chrome 走過：開啟分享、未登入開連結再登入、存副本、檢舉、後台關閉連結與標記已處理。
+
+**要決定**
+
+1. 監考中的 iOS「分割畫面」改成持續 1 秒才記錄（摺疊 iPhone Duo 的瞬間會被誤認）；不到 1 秒的不再記錄。
+2. 後台只能關閉題目集的分享連結，不能刪除題目集、留言或提問；擁有者可以再次開啟分享。
+3. 隱私權政策與 Play 資料安全表單要補上 Cloudflare Web Analytics（會收到頁面路徑，包含 `/@username`）。
+
+**部署時**
+
+- 桌面 App 登入用的 redirect URI `https://unicou.app/api/v1/auth/sso/callback` 已登記（UniAuth PR 44，2026-12-24 合併）。
+- 上線後在 Cloudflare 後台確認 Web Analytics 有資料；不要時把 `CF_WEB_ANALYTICS` 設為 `"0"`。
+
+**還沒驗證**
+
+- iPad：沒有在模擬器上完整測試（未取得模擬器使用權），只有自動化版面測試涵蓋它的尺寸。
+- Android 的分割畫面與自由視窗；摺疊機上的監考；課堂作答頁在半開時不會避開摺痕。
+- Pixel Fold 模擬器曾在 Google Play 服務更新後被系統關閉 App 一次，未再重現。
+- Windows App 只在 CI 編譯，沒有在實機執行過。macOS 需要人操作的項目、簽章、公證與上架見 `docs/runbook-launch.md` §13。
+- iOS 的書寫工具在考試時關不掉（Flutter 沒有設定）；聽寫、翻譯等系統服務也一樣。正式考試請用 SEB。
+
 ## MCP server（2026-12-24 合併）
 
 讓學生、教師、管理員用自己的 AI 工具（Claude、VS Code…）連接 UniCou，每個人都用同一個網址 `https://unicou.app/mcp`。程式在 `mcp-server/`，由 Worker `unicou` 載入並一起部署，API 端在 `api/src/mcp/`。設計 `docs/11-mcp-server.md`，部署步驟 `docs/runbook-launch.md` §12，使用說明在 UniCou-About PR #9，等 MCP 上線後再合併。
 
 - PR 81 已於 2026-12-24 合併：由 `unicou` 直接提供，全部在 `unicou.app/mcp` 底下，沒有另外的 Worker 或子網域。
-- 登入後回來的網址改成全站共用的 `/auth/callback`（分支 `feat/shared-sign-in-callback`，SDD §22.39）。**UniAuth 的分支 `feat/unicou-shared-callback` 要先合併並部署**，否則網頁版、後台與 MCP 都無法用 CycleUni 登入。之後要做：舊版網頁不再使用時，從 UniAuth 的 `CLIENT_REDIRECT_URIS` 移除 `/login`、`/admin/login/`、`/mcp/callback`，並刪掉 `account_center_web.dart` 的 `_old…` 與 `admin/src/lib/accountCenter.ts` 裡對舊網址的處理。
+- 登入後回來的網址改成全站共用的 `/auth/callback`（PR 83，SDD §22.39），UniAuth 已登記（PR 43）。之後要做：舊版網頁不再使用時，從 UniAuth 的 `CLIENT_REDIRECT_URIS` 移除 `/login`、`/admin/login/`、`/mcp/callback`，並刪掉 `account_center_web.dart` 的 `_old…` 與 `admin/src/lib/accountCenter.ts` 裡對舊網址的處理。
 
 尚未完成或未驗證：
 
@@ -123,7 +156,7 @@
 | 開發順序與已完成清單 | `docs/development-order.md` |
 | P0 各項任務細節（T0–T12） | `docs/07-agent-task-specs-p0.md` |
 | 即時互動新功能任務細節（L1–L5） | `docs/08-agent-task-specs-live.md` |
-| 系統設計；2026-12-22 這批在 §22.71–§22.79 | `docs/02-SDD.md` |
+| 系統設計；2026-12-22 這批在 §22.71–§22.79，分享與多平台在 §22.82–§22.85 | `docs/02-SDD.md` |
 | SEB（考試鎖定） | `docs/05-seb-api.md` |
 | 上線步驟（§10 是切換到 UniAuth） | `docs/runbook-launch.md` |
 | 用量、額度、何時升級付費 | `docs/database.md`「成本與免費方案」 |
@@ -195,6 +228,6 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 - commit 不加 `Co-Authored-By`。
 - 回覆用繁體中文。
 - 同時最多三個子代理，各自獨立 worktree。
-- 不接任何 LLM。帳號身分功能放在 UniAuth。不改 UniCou-App、UniCou-Admin、UniBooks。
+- 專案本身不呼叫任何 AI API；作業系統內建的功能（含 Apple Intelligence）可以支援，考試作答時關閉。帳號身分功能放在 UniAuth。不改 UniCou-App、UniCou-Admin、UniBooks。
 - 合併後在乾淨的 worktree 跑 CI 同樣的檢查（本機 `.dev.vars` 會掩蓋問題）。
 - 推送、部署前先問。

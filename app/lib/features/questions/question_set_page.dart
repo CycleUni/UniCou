@@ -17,6 +17,7 @@ import 'question_set_models.dart';
 import 'question_sets_repository.dart';
 import 'question_sets_section.dart';
 import 'set_name_dialog.dart';
+import 'share_set_dialog.dart';
 
 /// `/questions/{id}`: the questions of one set, to practise, edit, or (course staff) add to a course.
 class QuestionSetPage extends ConsumerStatefulWidget {
@@ -58,6 +59,8 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
       },
     );
   }
+
+  Future<void> _share() => showShareSetDialog(context, setId: widget.setId);
 
   Future<void> _delete(QuestionSet s) async {
     if (await deleteQuestionSet(context, ref, s.meta) && mounted) _back();
@@ -121,6 +124,7 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
             onSelected: (action) => action(),
             items: [
               UMenuItem(key: const ValueKey('qset-rename'), value: () => _rename(s), icon: AppIcons.pencil, label: l10n.rename),
+              UMenuItem(key: const ValueKey('qset-menu-share'), value: _share, icon: AppIcons.share2, label: l10n.qsetShareTitle),
               UMenuItem(
                 key: const ValueKey('qset-delete'),
                 value: () => _delete(s),
@@ -229,6 +233,12 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
                 onPressed: () => setState(() => _picked = {}),
                 label: Text(l10n.qsetAddToCourse),
               ),
+            UButton.secondary(
+              key: const ValueKey('qset-share'),
+              onPressed: _share,
+              icon: AppIcons.share2,
+              label: Text(s.shareToken == null ? l10n.qsetShare : l10n.qsetShared),
+            ),
             add,
           ],
         ),

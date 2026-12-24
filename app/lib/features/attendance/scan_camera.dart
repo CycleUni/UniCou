@@ -54,7 +54,9 @@ bool isHandheld(TargetPlatform platform) => platform == TargetPlatform.iOS || pl
 
 final attendanceCameraProvider = Provider<AttendanceCamera>((ref) {
   final handheld = isHandheld(defaultTargetPlatform);
-  return AttendanceCamera(available: kIsWeb || handheld, autoStart: handheld, open: _MobileScannerCamera.new);
+  // A Mac's camera opens from the button only; mobile_scanner has no Windows version, so the code is typed there.
+  final mac = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+  return AttendanceCamera(available: kIsWeb || handheld || mac, autoStart: handheld, open: _MobileScannerCamera.new);
 });
 
 /// The camera could not be used once: it is not opened by itself again until the app restarts or the button gets it

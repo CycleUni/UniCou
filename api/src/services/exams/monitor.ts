@@ -482,7 +482,7 @@ const DEVICE_TEXT = {
   },
 };
 
-/** "Web · Windows · Chrome", "iOS App", "Android App" in the viewer's locale (Chinese by default). */
+/** "Web · Windows · Chrome", "iOS App", "macOS App" in the viewer's locale (Chinese by default). */
 export function deviceLabel(d: MonitorDevice, locale: UiLocale = 'zh-TW'): string {
   const t = localized(locale, DEVICE_TEXT['zh-TW'], DEVICE_TEXT.en);
   if (d.client === 'ios') return t.iosApp;
@@ -493,6 +493,8 @@ export function deviceLabel(d: MonitorDevice, locale: UiLocale = 'zh-TW'): strin
       ...(d.os !== null && t.os[d.os] ? [t.os[d.os]] : []),
       ...(d.browser !== null && t.browser[d.browser] ? [t.browser[d.browser]] : []),
     ].join(' · ');
+  // The desktop apps: no client name of their own in the table, told apart by the system.
+  if (d.os === 'macos' || d.os === 'windows') return `${t.os[d.os]} App`;
   return t.unknown;
 }
 

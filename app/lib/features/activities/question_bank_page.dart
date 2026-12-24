@@ -123,23 +123,35 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     );
   }
 
+  /// The search box moves between the toolbar's arrangements and keeps the focus and the keyboard.
+  final _searchKey = GlobalKey();
+
+  /// Asks first when the editor has edits that would be dropped.
+  Future<bool> _mayLeaveEditor() async {
+    if (!_editorDirty) return true;
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.actUnsavedTitle,
+      message: l10n.actUnsavedMessage,
+      confirmLabel: l10n.actDiscard,
+      destructive: true,
+    );
+    return ok && mounted;
+  }
+
+  void _closeEditor() => setState(() {
+    _selected = null;
+    _editorDirty = false;
+  });
+
   Future<void> _open(String id) async {
     // A settling / failed row is not opened: its actions wait for the settlement (or the retry).
     if (ref.read(liveProvider(widget.courseId)).settlementFor('activity', id) != null) return;
     if (ListDetail.isSideBySide(context)) {
       if (id == _selected) return;
       // Picking another question (or a new one) would drop the edits: ask first.
-      if (_editorDirty) {
-        final l10n = AppLocalizations.of(context);
-        final ok = await confirm(
-          context,
-          title: l10n.actUnsavedTitle,
-          message: l10n.actUnsavedMessage,
-          confirmLabel: l10n.actDiscard,
-          destructive: true,
-        );
-        if (!ok || !mounted) return;
-      }
+      if (!await _mayLeaveEditor()) return;
       setState(() {
         _selected = id;
         _editorDirty = false;
@@ -248,13 +260,16 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       label: Text(l10n.actNew),
     );
     // D15: keyword search and kind filter, so an exam can be found without scrolling the whole bank.
-    final searchField = UTextField(
-      key: const ValueKey('bank-search'),
-      controller: _search,
-      dense: true,
-      prefixIcon: AppIcons.search,
-      hint: l10n.pickSearch,
-      onChanged: _onSearch,
+    final searchField = KeyedSubtree(
+      key: _searchKey,
+      child: UTextField(
+        key: const ValueKey('bank-search'),
+        controller: _search,
+        dense: true,
+        prefixIcon: AppIcons.search,
+        hint: l10n.pickSearch,
+        onChanged: _onSearch,
+      ),
     );
     final kindSelect = USelect<String?>(
       key: const ValueKey('kind-filter'),
@@ -474,6 +489,10 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     return ListDetail(
       list: list,
       placeholder: EmptyView(icon: AppIcons.notebookPen, message: l10n.actPickOne),
+      onCloseDetail: () async {
+        if (await _mayLeaveEditor()) _closeEditor();
+      },
+      detailHoldsBack: () => _editorDirty,
       detail: sel == null
           ? null
           : ActivityDetailPanel(
@@ -482,10 +501,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               activityId: sel == _newId ? null : sel,
               onSaved: _onSaved,
               onDirtyChanged: (d) => _editorDirty = d,
-              onCancel: () => setState(() {
-                _selected = null;
-                _editorDirty = false;
-              }),
+              onCancel: _closeEditor,
               onDeleted: () {
                 setState(() => _selected = null);
                 _list.reload();
