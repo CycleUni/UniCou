@@ -6,19 +6,8 @@
  * list carries the viewer's unread count. Attachments removed by an edit, or belonging to a deleted
  * announcement, become `orphaned` and the cleanup cron deletes them.
  */
-import { and, desc, eq, exists, gt, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
-import {
-  announcementReads,
-  announcements,
-  attachments,
-  createDb,
-  type Database,
-  files,
-  users,
-  runBatch,
-  writtenRows,
-  type Statement,
-} from '../../db';
+import { and, desc, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { announcementReads, announcements, attachments, createDb, type Database, files, firstRow, raw, users, runBatch } from '../../db';
 import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { cachedRevision } from '../../lib/cache';
@@ -32,6 +21,7 @@ import { limiterStub, limitsDisabled } from '../../middleware/rateLimit';
 import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { auditWhen, oneWriteRow, wrote } from '../courses/oneWrite';
 import { announcementData, homeSpec, notifyContent, toMembers } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -64,9 +54,6 @@ const headCols = {
   published_at: announcements.publishedAt,
   updated_at: announcements.updatedAt,
 };
-/** `SELECT *` as AnnouncementRow (snake_case keys). */
-const announcementCols = { ...headCols, body: announcements.body };
-
 /** `EXISTS (…read by userId)` as 0/1 (not a boolean column, so it stays a number as in raw SQL). */
 function isReadOf(db: Database, announcementId: SQL | typeof announcements.id, userId: string) {
   const r = announcementReads;
@@ -182,111 +169,95 @@ function eventItem(a: AnnouncementJson): Record<string, unknown> {
   return rest;
 }
 
-async function mustGet(env: Env, id: string): Promise<AnnouncementRow> {
-  const [a] = await createDb(env.UNICOU_DB)
-    .select(announcementCols)
-    .from(announcements)
-    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
-    .limit(1);
-  if (!a) throw new AppError('common.errNotFound');
-  return a;
-}
-
-async function readOne(env: Env, id: string, viewerId: string, staff: boolean): Promise<AnnouncementJson> {
-  const db = createDb(env.UNICOU_DB);
-  const [a] = await db
-    .select({ ...announcementCols, author_name: users.displayName, is_read: isReadOf(db, announcements.id, viewerId) })
-    .from(announcements)
-    .leftJoin(users, eq(users.id, announcements.authorId))
-    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
-    .limit(1);
-  if (!a) throw new AppError('common.errNotFound');
-  const files = await attachmentsStmt(db, [id]);
-  return toJson(
-    a,
-    files.map(({ owner_id: _owner, ...f }) => f),
-    staff,
-  );
-}
+/** For RETURNING of a write to `announcements`: the author's name, and the attachments as they were before the statement. */
+const authorName = sql`(SELECT display_name FROM users WHERE id = announcements.author_id) AS author_name`;
+const attachedBefore = sql`(SELECT COALESCE(json_agg(json_build_object('file_id', f.id, 'name', f.original_name, 'content_type', f.content_type,
+    'size_bytes', f.size_bytes) ORDER BY t.sort), '[]') FROM attachments t JOIN files f ON f.id = t.file_id
+  WHERE t.owner_type = 'announcement' AND t.owner_id = announcements.id) AS attachments`;
 
 /**
- * Replace the attachment set. Files must be committed `announcement` uploads of this course and not
- * attached to another announcement. Files dropped from the set become `orphaned`. With `afterRev`, every
- * statement only applies when the announcement already carries that rev (i.e. the guarded UPDATE in the
- * same batch succeeded), so a lost optimistic-lock race leaves the attachments untouched.
+ * The files of a new attachment set, in its order. They must be committed `announcement` uploads of this course and not attached to
+ * another announcement (`id` is the one being written). Undefined: the request does not touch the attachments.
  */
-async function attachmentStmts(
+async function filesToAttach(
   db: Database,
   courseId: string,
   id: string,
   fileIds: string[] | undefined,
-  afterRev?: number,
-): Promise<Statement[]> {
-  if (fileIds === undefined) return [];
+): Promise<AttachmentJson[] | undefined> {
+  if (fileIds === undefined) return undefined;
   const unique = [...new Set(fileIds)];
-  if (unique.length > 0) {
-    const [ok] = await db
-      .select({ n: sql<number>`COUNT(*)` })
-      .from(files)
-      .where(
-        and(
-          inList(files.id, unique),
-          eq(files.courseId, courseId),
-          eq(files.purpose, 'announcement'),
-          eq(files.status, 'committed'),
-          notExists(
-            db
-              .select({ one: sql`1` })
-              .from(attachments)
-              .where(
-                and(
-                  eq(attachments.fileId, files.id),
-                  // NOT (owner_type = 'announcement' AND owner_id = id); both columns are NOT NULL.
-                  or(ne(attachments.ownerType, 'announcement'), ne(attachments.ownerId, id)),
-                ),
-              ),
-          ),
-        ),
-      );
-    if ((ok?.n ?? 0) !== unique.length) throw new AppError('announce.errFileInvalid');
-  }
-  const keep = JSON.stringify(unique);
-  const guard =
-    afterRev === undefined
-      ? undefined
-      : exists(
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({ file_id: files.id, name: files.originalName, content_type: files.contentType, size_bytes: files.sizeBytes })
+    .from(files)
+    .where(
+      and(
+        inList(files.id, unique),
+        eq(files.courseId, courseId),
+        eq(files.purpose, 'announcement'),
+        eq(files.status, 'committed'),
+        notExists(
           db
             .select({ one: sql`1` })
-            .from(announcements)
-            .where(and(eq(announcements.id, id), eq(announcements.rev, Math.trunc(afterRev)))),
-        );
-  const mine = and(eq(attachments.ownerType, 'announcement'), eq(attachments.ownerId, id));
-  return [
-    db
-      .update(files)
-      .set({ status: 'orphaned' })
-      .where(
-        and(
-          eq(files.status, 'committed'),
-          inArray(
-            files.id,
-            db
-              .select({ file_id: attachments.fileId })
-              .from(attachments)
-              .where(and(mine, notInList(attachments.fileId, unique))),
-          ),
-          guard,
+            .from(attachments)
+            .where(
+              and(
+                eq(attachments.fileId, files.id),
+                // NOT (owner_type = 'announcement' AND owner_id = id); both columns are NOT NULL.
+                or(ne(attachments.ownerType, 'announcement'), ne(attachments.ownerId, id)),
+              ),
+            ),
         ),
       ),
-    db.delete(attachments).where(and(mine, guard)),
-    ...(unique.length > 0
+    );
+  const byId = new Map(rows.map((r) => [r.file_id, r]));
+  const found = unique.flatMap((x) => byId.get(x) ?? []);
+  if (found.length !== unique.length) throw new AppError('announce.errFileInvalid');
+  return found;
+}
+
+/**
+ * Writes making `list` the attachments of announcement `id`, for `oneWrite` after the announcement's own write: they apply only when that
+ * one hit (`wrote(0)`), so a lost optimistic-lock race leaves the attachments untouched. Files dropped from the set become `orphaned`.
+ * Rows that stay are updated, never deleted and inserted again: the parts of one statement run in no fixed order.
+ */
+function attachmentWrites(db: Database, id: string, list: AttachmentJson[] | undefined, isNew = false): SQLWrapper[] {
+  if (list === undefined) return [];
+  const keep = list.map((f) => f.file_id);
+  const dropped = and(
+    eq(attachments.ownerType, 'announcement'),
+    eq(attachments.ownerId, id),
+    notInList(attachments.fileId, keep),
+    wrote(0),
+  );
+  return [
+    ...(isNew
+      ? []
+      : [
+          db
+            .update(files)
+            .set({ status: 'orphaned' })
+            .where(
+              and(
+                eq(files.status, 'committed'),
+                inArray(files.id, db.select({ file_id: attachments.fileId }).from(attachments).where(dropped)),
+              ),
+            ),
+          db.delete(attachments).where(dropped),
+        ]),
+    ...(keep.length > 0
       ? [
           // insert().select(sql) lists every column in table order: owner_type, owner_id, file_id, sort.
           db
             .insert(attachments)
             .select(
-              sql`SELECT 'announcement', ${id}, ${jsonValue()}, CAST(${jsonIndex()} AS BIGINT) FROM ${jsonRows(keep)} WHERE ${guard ?? sql`TRUE`}`,
-            ),
+              sql`SELECT 'announcement', ${id}, ${jsonValue()}, CAST(${jsonIndex()} AS BIGINT) FROM ${jsonRows(JSON.stringify(keep))} WHERE ${wrote(0)}`,
+            )
+            .onConflictDoUpdate({
+              target: [attachments.ownerType, attachments.ownerId, attachments.fileId],
+              set: { sort: sql`excluded.sort` },
+            }),
         ]
       : []),
   ];
@@ -297,28 +268,8 @@ async function attachmentStmts(
  * the same title and body posted again within ANNOUNCEMENT_PUSH_DEDUPE_MS does not push twice, and a course gets at
  * most ANNOUNCEMENT_PUSH_PER_HOUR push-notifying announcements per hour (a fan-out is one message per member).
  */
-async function mayPush(
-  env: Env,
-  db: Database,
-  courseId: string,
-  id: string,
-  input: { title: string; body: string },
-  t: number,
-): Promise<boolean> {
-  const [dup] = await db
-    .select({ id: announcements.id })
-    .from(announcements)
-    .where(
-      and(
-        eq(announcements.courseId, courseId),
-        eq(announcements.title, input.title),
-        eq(announcements.body, input.body),
-        gt(announcements.publishedAt, t - POLICY.ANNOUNCEMENT_PUSH_DEDUPE_MS),
-        ne(announcements.id, id),
-      ),
-    )
-    .limit(1);
-  if (dup) return false;
+async function mayPush(env: Env, courseId: string, postedBefore: boolean): Promise<boolean> {
+  if (postedBefore) return false;
   if (limitsDisabled(env)) return true;
   const budget = POLICY.ANNOUNCEMENT_PUSH_LIMIT;
   const state = await limiterStub(env, `announce-push:${courseId}`).hit(budget.limit, budget.windowMs, Date.now());
@@ -336,22 +287,30 @@ export async function createAnnouncement(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await runBatch(db, [
-    db.insert(announcements).values({
-      id,
-      courseId,
-      title: input.title,
-      body: input.body,
-      authorId: actorId,
-      publishedAt: capped('announcements', t, courseId),
-      updatedAt: t,
-    }),
-    ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),
-    // The author has read their own announcement.
-    db.insert(announcementReads).values({ announcementId: id, userId: actorId, readAt: t }),
-    auditInsert(db, { actorId, courseId, action: 'announcement.create', targetType: 'announcement', targetId: id, ...meta }),
-  ]);
-  if (await mayPush(env, db, courseId, id, input, t)) {
+  const attached = await filesToAttach(db, courseId, id, input.attachment_ids);
+  const written = await oneWriteRow<{ author_name: string | null; posted_before: boolean }>(
+    db,
+    [
+      db.insert(announcements).values({
+        id,
+        courseId,
+        title: input.title,
+        body: input.body,
+        authorId: actorId,
+        publishedAt: capped('announcements', t, courseId),
+        updatedAt: t,
+      }),
+      ...attachmentWrites(db, id, attached, true),
+      // The author has read their own announcement.
+      db.insert(announcementReads).values({ announcementId: id, userId: actorId, readAt: t }),
+      auditInsert(db, { actorId, courseId, action: 'announcement.create', targetType: 'announcement', targetId: id, ...meta }),
+    ],
+    // The statement reads the rows from before it, so the new one is not its own duplicate.
+    sql`${authorName}, EXISTS (SELECT 1 FROM announcements d WHERE d.course_id = ${courseId} AND d.title = ${input.title}
+          AND d.body = ${input.body} AND d.published_at > ${t - POLICY.ANNOUNCEMENT_PUSH_DEDUPE_MS}) AS posted_before`,
+  );
+  if (written === undefined) throw new AppError('common.errInternal');
+  if (await mayPush(env, courseId, written.posted_before)) {
     await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
   }
   // Notification center: every student gets the inbox row; the fan-out above stays the push path (no double push).
@@ -363,7 +322,22 @@ export async function createAnnouncement(
     push: false,
     actorId,
   });
-  const created = await readOne(env, id, actorId, true);
+  const created = toJson(
+    {
+      id,
+      course_id: courseId,
+      title: input.title,
+      body: input.body,
+      author_id: actorId,
+      author_name: written.author_name,
+      rev: 0,
+      published_at: t,
+      updated_at: t,
+      is_read: 1,
+    },
+    attached ?? [],
+    true,
+  );
   await notifyContent(
     env,
     courseId,
@@ -396,31 +370,45 @@ export async function createAnnouncement(
 export async function updateAnnouncement(
   env: Env,
   id: string,
+  courseId: string,
   actorId: string,
   input: { rev: number; title?: string | undefined; body?: string | undefined; attachment_ids?: string[] | undefined },
   meta: RequestMeta,
 ): Promise<AnnouncementJson> {
-  const a = await mustGet(env, id);
   const db = createDb(env.UNICOU_DB);
-  // Undefined fields are left out of SET (= keep).
-  const update = db
-    .update(announcements)
-    .set({ title: input.title, body: input.body, rev: sql`${announcements.rev} + 1`, updatedAt: now() })
-    .where(and(eq(announcements.id, id), eq(announcements.rev, input.rev), isNull(announcements.deletedAt)));
-  const [res] = await runBatch(db, [
-    update,
-    ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids, input.rev + 1)),
-    auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }),
-  ]);
-  if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
-  const updated = await readOne(env, id, actorId, true);
+  const attached = await filesToAttach(db, courseId, id, input.attachment_ids);
+  const row = await oneWriteRow<AnnouncementRow & { author_name: string | null; is_read: number; attachments: AttachmentJson[] }>(
+    db,
+    [
+      // Undefined fields are left out of SET (= keep).
+      db
+        .update(announcements)
+        .set({ title: input.title, body: input.body, rev: sql`${announcements.rev} + 1`, updatedAt: now() })
+        .where(and(eq(announcements.id, id), eq(announcements.rev, input.rev), isNull(announcements.deletedAt))),
+      ...attachmentWrites(db, id, attached),
+      auditWhen({ actorId, courseId, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }, wrote(0)),
+    ],
+    sql`id, course_id, title, body, author_id, rev, published_at, updated_at, ${authorName}, ${attachedBefore},
+        (SELECT COUNT(*) FROM announcement_reads r WHERE r.announcement_id = announcements.id AND r.user_id = ${actorId}) AS is_read`,
+  );
+  if (row === undefined) {
+    const current = await db
+      .select({ rev: announcements.rev })
+      .from(announcements)
+      .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
+      .limit(1)
+      .then(firstRow);
+    if (current === undefined) throw new AppError('common.errNotFound');
+    throw new AppError('common.errConflict', { extra: { current_rev: current.rev } });
+  }
+  const updated = toJson(row, attached ?? row.attachments, true);
   await notifyContent(
     env,
-    a.course_id,
+    courseId,
     'announcement.changed',
     toMembers(
       announcementData(
-        a.course_id,
+        courseId,
         'update',
         {
           id,
@@ -437,31 +425,38 @@ export async function updateAnnouncement(
   return updated;
 }
 
-export async function deleteAnnouncement(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const a = await mustGet(env, id);
+export async function deleteAnnouncement(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta): Promise<void> {
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const mine = and(eq(attachments.ownerType, 'announcement'), eq(attachments.ownerId, id));
-  await runBatch(db, [
-    db
-      .update(announcements)
-      .set({ deletedAt: t, updatedAt: t })
-      .where(and(eq(announcements.id, id), isNull(announcements.deletedAt))),
-    db
-      .update(files)
-      .set({ status: 'orphaned' })
-      .where(
-        and(eq(files.status, 'committed'), inArray(files.id, db.select({ file_id: attachments.fileId }).from(attachments).where(mine))),
-      ),
-    db.delete(attachments).where(mine),
-    db.delete(announcementReads).where(eq(announcementReads.announcementId, id)),
-    auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.delete', targetType: 'announcement', targetId: id, ...meta }),
-  ]);
+  const gone = await oneWriteRow<{ rev: number }>(
+    db,
+    [
+      db
+        .update(announcements)
+        .set({ deletedAt: t, updatedAt: t })
+        .where(and(eq(announcements.id, id), isNull(announcements.deletedAt))),
+      db
+        .update(files)
+        .set({ status: 'orphaned' })
+        .where(
+          and(eq(files.status, 'committed'), inArray(files.id, db.select({ file_id: attachments.fileId }).from(attachments).where(mine))),
+        ),
+      db.delete(attachments).where(mine),
+      db.delete(announcementReads).where(eq(announcementReads.announcementId, id)),
+      auditWhen({ actorId, courseId, action: 'announcement.delete', targetType: 'announcement', targetId: id, ...meta }, wrote(0)),
+    ],
+    sql`rev`,
+    // An edit under way may be adding a file: waiting for it first, the statement sees that file and orphans it too.
+    { first: raw(sql`SELECT 1 FROM announcements WHERE id = ${id} FOR UPDATE`) },
+  );
+  // Somebody else deleted it a moment ago, and told the course.
+  if (gone === undefined) return;
   await notifyContent(
     env,
-    a.course_id,
+    courseId,
     'announcement.changed',
-    toMembers(announcementData(a.course_id, 'delete', { id, rev: a.rev + 1, updated_at: t })),
+    toMembers(announcementData(courseId, 'delete', { id, rev: gone.rev + 1, updated_at: t })),
   );
 }
 
@@ -566,6 +561,28 @@ export function unreadByCourse(db: Database, courseIds: readonly string[], userI
     .groupBy(n.courseId);
 }
 
+/** Whether the user still has this announcement to read; rides the sign-in check, so marking it read twice writes once. */
+export function isUnreadRead(db: Database, id: string, userId: string): Read<boolean> {
+  const n = announcements;
+  const unread = db
+    .select({ id: n.id })
+    .from(n)
+    .where(and(eq(n.id, id), isNull(n.deletedAt), unreadOf(db, userId)))
+    .limit(1);
+  return read([unread], ([rows]) => rows.length > 0);
+}
+
+/** Whether the course has anything the user has not read; rides the sign-in check like `isUnreadRead`. */
+export function anyUnreadRead(db: Database, courseId: string, userId: string): Read<boolean> {
+  const n = announcements;
+  const unread = db
+    .select({ id: n.id })
+    .from(n)
+    .where(and(eq(n.courseId, courseId), isNull(n.deletedAt), unreadOf(db, userId)))
+    .limit(1);
+  return read([unread], ([rows]) => rows.length > 0);
+}
+
 /** S-FBK-01 unread marks. Idempotent. */
 export async function markRead(env: Env, id: string, userId: string): Promise<void> {
   await createDb(env.UNICOU_DB).insert(announcementReads).values({ announcementId: id, userId, readAt: now() }).onConflictDoNothing();
@@ -584,7 +601,7 @@ export async function markAllRead(env: Env, courseId: string, userId: string): P
           readAt: sql<number>`${now()}`.as('read_at'),
         })
         .from(announcements)
-        .where(and(eq(announcements.courseId, courseId), isNull(announcements.deletedAt))),
+        .where(and(eq(announcements.courseId, courseId), isNull(announcements.deletedAt), unreadOf(db, userId))),
     )
     .onConflictDoNothing();
 }

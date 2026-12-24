@@ -13,9 +13,11 @@ import { params, uuid } from '../schemas/common';
 import {
   announcementHeadRead,
   announcementHeadsRead,
+  anyUnreadRead,
   createAnnouncement,
   deleteAnnouncement,
   getAnnouncement,
+  isUnreadRead,
   listAnnouncements,
   markAllRead,
   markRead,
@@ -46,6 +48,8 @@ const signedInHeads = signedInWith((db, userId, c) => {
   return q.success ? announcementHeadsRead(db, c.req.param('cid') ?? '', userId, q.data) : undefined;
 });
 const signedInHead = signedInWith((db, userId, c) => announcementHeadRead(db, c.req.param('nid') ?? '', userId));
+const signedInUnread = signedInWith((db, userId, c) => isUnreadRead(db, c.req.param('nid') ?? '', userId));
+const signedInAnyUnread = signedInWith((db, userId, c) => anyUnreadRead(db, c.req.param('cid') ?? '', userId));
 
 export const courseAnnouncementRoutes = new Hono<AppEnv>()
   .get(
@@ -73,13 +77,13 @@ export const courseAnnouncementRoutes = new Hono<AppEnv>()
   )
   .put(
     '/:cid/announcements/read',
-    requireAuth(),
+    signedInAnyUnread.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     platformRateLimit('announcements-read', '60/min'),
     noBody(),
     async (c) => {
-      await markAllRead(c.env, getCourse(c).courseId, getAuth(c).userId);
+      if (signedInAnyUnread.of(c)) await markAllRead(c.env, getCourse(c).courseId, getAuth(c).userId);
       return c.body(null, 204);
     },
   );
@@ -98,7 +102,17 @@ export const announcementRoutes = new Hono<AppEnv>()
     byAnnouncement(STAFF),
     platformRateLimit('announcements', '30/min'),
     validate('json', updateBody),
-    async (c) => c.json(await updateAnnouncement(c.env, c.req.valid('param').nid, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+    async (c) =>
+      c.json(
+        await updateAnnouncement(
+          c.env,
+          c.req.valid('param').nid,
+          getCourse(c).courseId,
+          getAuth(c).userId,
+          c.req.valid('json'),
+          requestMeta(c),
+        ),
+      ),
   )
   .delete(
     '/:nid',
@@ -108,19 +122,19 @@ export const announcementRoutes = new Hono<AppEnv>()
     platformRateLimit('announcements', '30/min'),
     noBody(),
     async (c) => {
-      await deleteAnnouncement(c.env, c.req.valid('param').nid, getAuth(c).userId, requestMeta(c));
+      await deleteAnnouncement(c.env, c.req.valid('param').nid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )
   .put(
     '/:nid/read',
-    requireAuth(),
+    signedInUnread.guard,
     validate('param', nidParam),
     byAnnouncement(MEMBER),
     platformRateLimit('announcements-read', '60/min'),
     noBody(),
     async (c) => {
-      await markRead(c.env, c.req.valid('param').nid, getAuth(c).userId);
+      if (signedInUnread.of(c)) await markRead(c.env, c.req.valid('param').nid, getAuth(c).userId);
       return c.body(null, 204);
     },
   );

@@ -26,15 +26,15 @@ import {
 import { userCoursesNs } from '../services/courses/courses';
 import { SCHOOL_PERIODS_NS } from '../services/periods/periods';
 import { versionsRead } from '../lib/cache';
-import { courseBadges, coursePageRead, markDiscussionsSeen } from '../services/courses/badges';
+import { courseBadges, coursePageRead, markDiscussionsSeen, newDiscussionsRead } from '../services/courses/badges';
 import { courseTicket } from './live';
 import { copyActivities } from '../services/courses/copy';
 import { copyCourse } from '../services/courses/copyCourse';
 import { requireIdempotencyKey } from '../middleware/idempotency';
 import { APP_HEADER } from '../services/exams/appVersion';
-import { pickQuestions, questionSources } from '../services/exams/questionPicks';
+import { pickQuestions, questionSourcesRead } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
-import { createSampleCourse, deleteSampleCourse } from '../services/courses/sample';
+import { createSampleCourse, deleteSampleCourse, sampleRead } from '../services/courses/sample';
 import {
   createCourse,
   createFolder,
@@ -63,8 +63,12 @@ const signedInList = signedInWith((db, userId) => versionsRead(db, [userCoursesN
 const signedInCourse = signedInWith((db, userId, c) =>
   coursePageRead(db, c.req.param('cid') ?? '', userId, c.req.query('open') === 'true'),
 );
+const signedInNewDiscussions = signedInWith((db, userId, c) => newDiscussionsRead(db, c.req.param('cid') ?? '', userId));
 const signedInBadges = signedInWith((db, userId, c) => courseBadges(db, c.req.param('cid') ?? '', userId));
 const signedInTerms = signedInWith((db, userId) => regionOf(db, userId));
+
+const signedInSample = signedInWith((db, userId) => sampleRead(db, userId));
+const signedInSources = signedInWith((db, userId, c) => questionSourcesRead(db, c.req.param('cid') ?? '', userId));
 
 export const courseRoutes = new Hono<AppEnv>()
   // `archived=true`: the archived list (SDD §22.11); default: active courses only.
@@ -89,12 +93,12 @@ export const courseRoutes = new Hono<AppEnv>()
   // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
   .post(
     '/sample',
-    requireAuth(),
+    signedInSample.guard,
     requireGlobalRole('teacher', 'admin'),
     platformRateLimit('course-create', '30/min'),
     noBody(),
     async (c) => {
-      const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
+      const r = await createSampleCourse(c.env, getAuth(c).userId, signedInSample.of(c), getAuth(c).locale, requestMeta(c));
       return c.json(r.course, r.created ? 201 : 200);
     },
   )
@@ -136,13 +140,13 @@ export const courseRoutes = new Hono<AppEnv>()
   })
   .put(
     '/:cid/discussions/seen',
-    requireAuth(),
+    signedInNewDiscussions.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     platformRateLimit('discussions-seen', '60/min'),
     noBody(),
     async (c) => {
-      await markDiscussionsSeen(c.env, getCourse(c).courseId, getAuth(c).userId);
+      if (signedInNewDiscussions.of(c) > 0) await markDiscussionsSeen(c.env, getCourse(c).courseId, getAuth(c).userId);
       return c.body(null, 204);
     },
   )
@@ -302,8 +306,8 @@ export const courseRoutes = new Hono<AppEnv>()
 
   // T-EXAM-08 (SDD §22.31): build an exam from other courses' questions — eligible sources, then a snapshot of
   // the picked items (pictures copied into this course). The target must be active; a source may be archived.
-  .get('/:cid/question-sources', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) =>
-    c.json(await questionSources(c.env, getCourse(c).courseId, getAuth(c).userId)),
+  .get('/:cid/question-sources', signedInSources.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) =>
+    c.json(signedInSources.of(c)),
   )
   .post(
     '/:cid/question-picks',

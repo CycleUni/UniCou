@@ -6,21 +6,9 @@
  * the file and refuses it whole if any row is invalid). Stateless: nothing is stored between the two calls,
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import {
-  activities,
-  activityItems,
-  courses,
-  createDb,
-  files,
-  folders,
-  itemOptions,
-  questionImportKeys,
-  runBatch,
-  users,
-  type Database,
-  type Statement,
-} from '../../db';
+import { and, eq, isNull, lt, sql, type SQLWrapper } from 'drizzle-orm';
+import { activities, activityItems, courses, createDb, files, folders, itemOptions, questionImportKeys, type Database } from '../../db';
+import { read, readTogether, runRead } from '../../db/read';
 import { assertUploadQuota } from '../files/uploads';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
@@ -28,13 +16,14 @@ import { parseCsv, toCsv } from '../../lib/csv';
 import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import type { UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { XlsxWriter } from '../../lib/xlsx';
 import { XlsxReadError, isZip, readXlsxRows } from '../../lib/xlsxRead';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { oneWrite } from '../courses/oneWrite';
 import { notifyCourseChanged } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { bankMatches, checkImport, type ImportCheck } from './importChecks';
@@ -483,15 +472,34 @@ function parseRow(
 }
 
 // ── service ─────────────────────────────────────────────
-async function courseFolders(env: Env, courseId: string): Promise<Map<string, string>> {
-  const results = await createDb(env.UNICOU_DB)
+function foldersRead(db: Database, courseId: string) {
+  const rows = db
     .select({ id: folders.id, name: folders.name })
     .from(folders)
     .where(and(eq(folders.courseId, courseId), isNull(folders.deletedAt)));
-  const byName = new Map<string, string>();
-  for (const f of results) if (!byName.has(f.name)) byName.set(f.name, f.id);
-  return byName;
+  return read([rows], ([results]) => {
+    const byName = new Map<string, string>();
+    for (const f of results) if (!byName.has(f.name)) byName.set(f.name, f.id);
+    return byName;
+  });
 }
+
+/** The stored row of an import's Idempotency-Key, expired or not. */
+function keyRead(db: Database, actorId: string, key: string) {
+  const k = questionImportKeys;
+  const row = db
+    .select({ course_id: k.courseId, body_hash: k.bodyHash, result_json: k.resultJson, created_at: k.createdAt })
+    .from(k)
+    .where(and(eq(k.actorId, actorId), eq(k.idemKey, key)))
+    .limit(1);
+  return read([row], ([[hit]]) => hit);
+}
+type StoredKey = ReturnType<ReturnType<typeof keyRead>['of']>;
+
+/** What an import starts from: the course's chapters by name and what its Idempotency-Key holds. Rides the sign-in check. */
+export const importRead = (db: Database, courseId: string, actorId: string, key: string | undefined) =>
+  readTogether({ folders: foldersRead(db, courseId), stored: keyRead(db, actorId, key ?? '') });
+type ImportStart = ReturnType<ReturnType<typeof importRead>['of']>;
 
 /** Where each row's pictures are in the package; sheets have none. */
 export interface Parsed {
@@ -525,21 +533,16 @@ export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFol
   };
 }
 
-/** The importing teacher's locale, for generated folder names and true/false labels. */
-async function actorLocale(env: Env, actorId: string | undefined): Promise<UiLocale> {
-  if (actorId === undefined) return 'zh-TW';
-  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
-  return uiLocale(row?.locale);
-}
-
+/** [locale]: the importing teacher's, for generated folder names and true/false labels. */
 export async function previewQuestionImport(
   env: Env,
   courseId: string,
+  own: ImportStart,
   bytes: Uint8Array,
-  format: ImportFormat = 'sheet',
-  actorId?: string,
+  format: ImportFormat,
+  locale: UiLocale,
 ): Promise<ImportPreview> {
-  const { preview } = parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys()), await actorLocale(env, actorId));
+  const { preview } = parseUpload(bytes, format, new Set(own.folders.keys()), locale);
   const checks = checkImport(preview.rows, await bankMatches(env, courseId, preview.rows));
   return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
@@ -613,13 +616,13 @@ export interface QuestionInsert {
 /**
  * The statements that add questions to a course's bank, in one place because the inserts list every column by position:
  * the file import and "add to a course" of a personal question set (SDD §22.72) both write through it. At most three
- * statements however many questions (each bound as one JSON parameter). `ids`: the new activities, in `rows` order.
+ * inserts however many questions (each bound as one JSON parameter), for one `oneWrite`. `ids`: the new activities, in `rows` order.
  */
 export function questionInserts(
   db: Database,
   to: { courseId: string; actorId: string; status: 'draft' | 'ready'; t: number },
   rows: readonly QuestionInsert[],
-): { ids: string[]; stmts: Statement[] } {
+): { ids: string[]; stmts: SQLWrapper[] } {
   const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
   const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null }[] = [];
   const options: { id: string; i: string; s: number; label: string; m: string | null; ok: number; c: string | null }[] = [];
@@ -639,7 +642,7 @@ export function questionInserts(
   }
   if (acts.length === 0) return { ids: [], stmts: [] };
   const j = (p: string) => jsonCol('j', p);
-  const stmts: Statement[] = [
+  const stmts: SQLWrapper[] = [
     // activities, in table order (see copy.ts): every play / schedule / public column starts empty.
     db.insert(activities).select(
       sql`SELECT ${j('id')}, ${to.courseId}, ${j('f')}, 'question', ${j('title')}, ${to.status}, 'individual', 0, 0,
@@ -690,13 +693,7 @@ async function importHash(courseId: string, status: string, bytes: Uint8Array, s
 }
 
 /** A live (within IDEMPOTENCY_TTL) key of this actor: the stored result, or 422 when it was used for another import. */
-async function replayOf(env: Env, actorId: string, key: string, courseId: string, hash: string, t: number): Promise<ImportResult | null> {
-  const k = questionImportKeys;
-  const [hit] = await createDb(env.UNICOU_DB)
-    .select({ course_id: k.courseId, body_hash: k.bodyHash, result_json: k.resultJson, created_at: k.createdAt })
-    .from(k)
-    .where(and(eq(k.actorId, actorId), eq(k.idemKey, key)))
-    .limit(1);
+function replayOf(hit: StoredKey, courseId: string, hash: string, t: number): ImportResult | null {
   if (hit === undefined || hit.created_at < t - POLICY.IDEMPOTENCY_TTL) return null;
   if (hit.course_id !== courseId || hit.body_hash !== hash) throw new AppError('common.errIdempotencyMismatch');
   return JSON.parse(hit.result_json) as ImportResult;
@@ -704,31 +701,31 @@ async function replayOf(env: Env, actorId: string, key: string, courseId: string
 
 /**
  * Writes every row as a `question` (draft or ready), creating missing chapters; all or nothing. With an
- * Idempotency-Key the result is stored in the same batch: a resend returns it (`replayed`) without writing again.
+ * Idempotency-Key the result is stored in the same statement: a resend returns it (`replayed`) without writing again.
  */
 export async function commitQuestionImport(
   env: Env,
   courseId: string,
   actorId: string,
+  own: ImportStart,
   bytes: Uint8Array,
   status: 'draft' | 'ready',
   meta: RequestMeta,
-  idemKey?: string,
-  opts: { format?: ImportFormat; skipInvalid?: boolean } = {},
+  idemKey: string | undefined,
+  opts: { format: ImportFormat; skipInvalid: boolean; locale: UiLocale },
 ): Promise<{ result: ImportResult; replayed: boolean }> {
   const t = now();
-  const format = opts.format ?? 'sheet';
-  const hash =
-    idemKey === undefined ? null : await importHash(courseId, status, bytes, format === 'qti' ? opts.skipInvalid === true : undefined);
+  const { format } = opts;
+  const hash = idemKey === undefined ? null : await importHash(courseId, status, bytes, format === 'qti' ? opts.skipInvalid : undefined);
   if (idemKey !== undefined && hash !== null) {
-    const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
+    const hit = replayOf(own.stored, courseId, hash, t);
     if (hit !== null) return { result: hit, replayed: true };
   }
-  const existing = await courseFolders(env, courseId);
-  const parsed = parseUpload(bytes, format, new Set(existing.keys()), await actorLocale(env, actorId));
+  const existing = own.folders;
+  const parsed = parseUpload(bytes, format, new Set(existing.keys()), opts.locale);
   const { preview } = parsed;
   // A sheet can be fixed and sent again; a package from another system usually cannot, so its bad items may be left out.
-  const skip = format === 'qti' && opts.skipInvalid === true && preview.valid_count > 0;
+  const skip = format === 'qti' && opts.skipInvalid && preview.valid_count > 0;
   if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
@@ -803,27 +800,22 @@ export async function commitQuestionImport(
     ...(format === 'qti' ? { skipped: preview.error_count } : {}),
   };
   const k = questionImportKeys;
-  const keyStmts =
+  // First of the parts, so that a resend overlapping this one waits on the key before anything else is checked.
+  const keyInsert =
     idemKey === undefined || hash === null
       ? []
-      : [
-          // An expired row of the same key would otherwise block the insert.
-          db.delete(k).where(and(eq(k.actorId, actorId), eq(k.idemKey, idemKey), lt(k.createdAt, t - POLICY.IDEMPOTENCY_TTL))),
-          db.insert(k).values({
-            actorId,
-            idemKey,
-            courseId,
-            bodyHash: hash,
-            resultJson: JSON.stringify(result),
-            createdAt: t,
-          }),
-        ];
+      : [db.insert(k).values({ actorId, idemKey, courseId, bodyHash: hash, resultJson: JSON.stringify(result), createdAt: t })];
+  // An expired row of the same key would otherwise block the insert; it has to be gone before the statement that inserts.
+  const expired =
+    idemKey === undefined || own.stored === undefined
+      ? {}
+      : { first: db.delete(k).where(and(eq(k.actorId, actorId), eq(k.idemKey, idemKey), lt(k.createdAt, t - POLICY.IDEMPOTENCY_TTL))) };
   try {
-    await runBatch(db, [...keyStmts, ...stmts]);
+    await oneWrite(db, [...keyInsert, ...stmts], expired);
   } catch (e) {
-    // A concurrent request with the same key committed first (the whole batch rolled back here).
+    // A concurrent request with the same key committed first (nothing was written here).
     if (idemKey !== undefined && hash !== null && isUniqueViolation(e, 'question_import_keys')) {
-      const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
+      const hit = replayOf(await runRead(db, keyRead(db, actorId, idemKey)), courseId, hash, t);
       if (hit !== null) return { result: hit, replayed: true };
     }
     throw e;

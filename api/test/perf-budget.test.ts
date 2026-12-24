@@ -112,9 +112,9 @@ describe('statements per request', () => {
     const runs: [string, () => Promise<Response>, number][] = [
       // Sign-in with the course role, the page of students, everything else in one.
       ['GET grades', () => call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders }), 3],
-      // Sign-in with the course role, the list, everything its rows need.
-      ['GET assignments (staff)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: lc.staffHeaders }), 3],
-      ['GET assignments (student)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: mine }), 3],
+      // Everything rides the sign-in check.
+      ['GET assignments (staff)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: lc.staffHeaders }), 1],
+      ['GET assignments (student)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: mine }), 1],
       // The activity and the student's own window come in one read.
       ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 2],
       ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 2],

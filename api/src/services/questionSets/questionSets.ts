@@ -15,6 +15,7 @@ import type { UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now, toIso } from '../../lib/time';
 import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../../schemas/questionSets';
+import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { checkImport } from '../activities/importChecks';
 import { parseUpload, questionInserts, type ImportedQuestion, type ImportFormat, type ImportPreview } from '../activities/questionImport';
@@ -346,7 +347,7 @@ export async function addSetToCourse(
       options: it.options.map((o) => ({ ...o, mediaId: null })),
     })),
   );
-  await runBatch(db, [
+  await oneWrite(db, [
     ...written.stmts,
     auditInsert(db, {
       actorId: userId,

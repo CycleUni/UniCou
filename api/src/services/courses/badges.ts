@@ -28,8 +28,13 @@ export interface CourseBadges {
   invites_expiring: number | null;
 }
 
-/** Read for a member of either role (it may ride the sign-in check, before the role is known); the answer is made for one. */
-export function courseBadges(db: Database, courseId: string, userId: string): Read<(student: boolean) => CourseBadges> {
+const count = (statement: Statement): Read<number> => ({
+  statements: [statement],
+  of: ([rows]) => Math.min((rows as { n: number }[])[0]?.n ?? 0, BADGE_CAP),
+});
+
+/** Topics and replies by others since the member last opened the discussion. */
+export function newDiscussionsRead(db: Database, courseId: string, userId: string): Read<number> {
   const t = discussionTopics;
   const r = discussionReplies;
   // Never opened: count from joining, so a new member does not start with the whole history as "new".
@@ -42,20 +47,21 @@ export function courseBadges(db: Database, courseId: string, userId: string): Re
   // Counted topic by topic: joined, Postgres read every reply of every course to find this one's.
   const replies = sql`(SELECT COUNT(*) FROM ${discussionReplies}
     WHERE ${eq(r.topicId, t.id)} AND ${isNull(r.deletedAt)} AND ${ne(r.authorId, userId)} AND ${gt(r.createdAt, since)})`;
-  const count = (statement: Statement): Read<number> => ({
-    statements: [statement],
-    of: ([rows]) => Math.min((rows as { n: number }[])[0]?.n ?? 0, BADGE_CAP),
-  });
+  return count(
+    db
+      .select({
+        n: sql<number>`COALESCE(SUM(${replies} + CASE WHEN ${ne(t.authorId, userId)} AND ${gt(t.createdAt, since)} THEN 1 ELSE 0 END), 0)::bigint`,
+      })
+      .from(t)
+      .where(and(eq(t.courseId, courseId), isNull(t.deletedAt))),
+  );
+}
+
+/** Read for a member of either role (it may ride the sign-in check, before the role is known); the answer is made for one. */
+export function courseBadges(db: Database, courseId: string, userId: string): Read<(student: boolean) => CourseBadges> {
   const { statements, of } = readTogether({
     announcements: count(unreadAcross(db, [courseId], userId)),
-    discussions: count(
-      db
-        .select({
-          n: sql<number>`COALESCE(SUM(${replies} + CASE WHEN ${ne(t.authorId, userId)} AND ${gt(t.createdAt, since)} THEN 1 ELSE 0 END), 0)::bigint`,
-        })
-        .from(t)
-        .where(and(eq(t.courseId, courseId), isNull(t.deletedAt))),
-    ),
+    discussions: newDiscussionsRead(db, courseId, userId),
     todo: count(db.select({ n: sql<number>`COUNT(*)` }).from(studentTodo(db, [courseId], userId, now(), BADGE_CAP).as('todo'))),
     invites: inviteSummary(db, courseId, isStaffOf(courseId, userId)),
   });
@@ -82,7 +88,7 @@ export function coursePageRead(db: Database, courseId: string, userId: string, o
   });
 }
 
-/** The member opened the discussion: everything up to now is seen. */
+/** The member opened the discussion: everything up to now is seen. Only needed when `newDiscussionsRead` found something. */
 export async function markDiscussionsSeen(env: Env, courseId: string, userId: string): Promise<void> {
   const at = now();
   await createDb(env.UNICOU_DB)

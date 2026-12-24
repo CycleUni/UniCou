@@ -575,8 +575,8 @@ describe('question sets: add to a course', () => {
       setQueryProbe(undefined);
     });
     expect(first.status).toBe(201);
-    // auth, course role, claim, set + folder, BEGIN, activities, items, options, audit, COMMIT, stored answer
-    expect(sent).toBe(11);
+    // auth, course role, claim, set + folder, one write (activities, items, options, audit), stored answer
+    expect(sent).toBe(6);
     const again = await go(ids);
     expect(again.headers.get('Idempotent-Replayed')).toBe('true');
     expect(await again.json()).toEqual(await first.json());
