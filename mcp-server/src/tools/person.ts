@@ -45,7 +45,7 @@ function lines(value: unknown, indent: string): string[] {
   }
   if (typeof value !== 'object' || value === null) return [`${indent}${plain(value)}`];
   return Object.entries(row(value))
-    .filter(([key, v]) => shown(key) && v !== undefined && v !== null && v !== '')
+    .filter(([key, v]) => shown(key) && v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
     .flatMap(([key, v]) => {
       const label = `${indent}${key.replaceAll('_', ' ')}:`;
       return typeof v === 'object' ? [label, ...lines(v, `${indent}  `)] : [`${label} ${plain(v).replaceAll('\n', `\n${indent}  `)}`];
