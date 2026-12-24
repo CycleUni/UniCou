@@ -158,6 +158,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// Local changes not handed in yet (kept over a refresh, saved as the draft).
   bool _dirty = false;
   bool _restored = false;
+
+  /// Something was written on this page itself (not only restored from the draft) since it opened or was handed in.
+  bool _written = false;
   bool _editing = false;
   bool _busy = false;
   bool _autoTried = false;
@@ -387,7 +390,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   void _changed(VoidCallback f) {
     setState(() {
       f();
-      _dirty = true;
+      _dirty = _written = true;
       _key = null; // a different paper is a different request (body hash)
       _error = null;
     });
@@ -412,7 +415,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         }
         _mine.clear();
         _submission = null;
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _autoTried = false;
@@ -422,7 +425,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     }
     // My time ran out while others still write (T-EXAM-14), or the teacher ended the exam, maybe before my own countdown
     // fired: hand in what is on the paper now, inside the grace period. The server's draft can be 24 s old.
-    if (prev?.phase == 'open' && next.phase != 'open') _timeUp();
+    // Ended by the teacher, a page nothing was written on sends nothing: the paper may be open on another device or tab,
+    // and the server's draft counts.
+    if (prev?.phase == 'open' && next.phase != 'open' && (next.endedReason == 'time_up' || _written)) _timeUp();
     if (next.revealed != (prev?.revealed ?? next.revealed)) spreadFetch(_loadIfMounted);
     // Handed in on another device.
     if (!_busy && next.submissionRev > (prev?.submissionRev ?? 0) && !(_submission?.handedIn ?? false)) _load();
@@ -516,7 +521,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         for (final e in answers.entries) {
           _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
         }
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _key = null;
@@ -572,7 +577,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (mounted && (next == SendState.delivered || next == SendState.refused || next == SendState.reopened)) _scrollToReceipt();
     if (next == SendState.delivered) {
       setState(() {
-        _dirty = false;
+        _dirty = _written = false;
         _restored = false;
         _editing = false;
         _key = null;

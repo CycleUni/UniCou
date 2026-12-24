@@ -156,4 +156,22 @@ describe('exam drafts (SDD §22.70)', () => {
       JSON.stringify({ text: 'the last sentence too' }),
     ]);
   });
+
+  it('a blank page handing itself in at the end never replaces the answers saved from another device', async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    await putDraft(s1, q, [{ item_id: item(q, 1), answer: { text: 'written on my laptop' } }]);
+    // While the exam goes on, handing in a blank paper is the student's own decision.
+    await putDraft(s2, q, [{ item_id: item(q, 1), answer: { text: 'taken back' } }]);
+    expect((await handIn(s2, q, [])).status).toBe(200);
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    expect((await handIn(s1, q, [])).status).toBe(200); // the phone, where the paper lay open untouched
+    await drainAlarms(lc.stub);
+    const kept = await d1
+      .prepare(`SELECT user_id, answer_json FROM responses WHERE activity_id = ?`)
+      .bind(q.id)
+      .all<{ user_id: string; answer_json: string }>();
+    expect(kept.results).toEqual([{ user_id: s1.id, answer_json: JSON.stringify({ text: 'written on my laptop' }) }]);
+  });
 });

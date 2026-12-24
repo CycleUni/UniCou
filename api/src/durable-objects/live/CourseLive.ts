@@ -2601,10 +2601,25 @@ export class CourseLive extends DurableObject<Env> {
       if (input.answers.some((a) => !mine.has(a.itemId))) return fail('exam.errItemNotAssigned');
     }
     const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    // A blank paper at the end is a page nobody wrote on, handing itself in: the answers saved from the student's other
+    // device or tab are the paper then, as {@link settleExamDrafts} would have made them.
+    const acc = examAccess(this.examTiming(u, c, t), this.personal(u, c, input.actor.userId));
+    const over = u.phase === 'closing' || !acc.open || (acc.ends_at !== null && t >= acc.ends_at);
+    const draft =
+      over && !handedIn && input.answers.length === 0 ? getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.actor.userId) : null;
+    const paper: SubmitSetInput['answers'] =
+      draft === null
+        ? input.answers
+        : (JSON.parse(draft.answers_json) as StoredDraftAnswer[]).map((a) => ({
+            itemId: a.itemId,
+            answer: JSON.parse(a.answerJson) as Answer,
+          }));
     const usableFiles = new Set(input.usableFileIds ?? []);
+    if (draft !== null)
+      for (const a of paper) if ('file_id' in a.answer && typeof a.answer.file_id === 'string') usableFiles.add(a.answer.file_id);
     const accepted: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null; existing: AnswerRow | null }[] =
       [];
-    for (const [i, a] of input.answers.entries()) {
+    for (const [i, a] of paper.entries()) {
       // The window was decided above by examWindow (individual deadlines included); only the answer is checked here.
       const verdict = acceptAnswer({
         phase: 'open',

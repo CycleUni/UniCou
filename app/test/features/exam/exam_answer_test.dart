@@ -608,4 +608,13 @@ void main() {
     expect(find.text('沒送到的最後一句'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('the teacher ends the exam: a page nothing was written on sends nothing (another device may have the paper)', (tester) async {
+    final api = await studentApi({'POST /activities/q1/submission': (o) async => json(receipt())});
+    await openLive(tester, api, [liveExam()]);
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'closed_at': _now, 'reason': 'manual'});
+    await tester.pump(const Duration(seconds: 2));
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
