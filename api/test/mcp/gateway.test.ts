@@ -398,17 +398,17 @@ describe('renew', () => {
   const checked = (over: Record<string, unknown> = {}) =>
     vi.fn(() => ok({ status: 'ok', tokenVersion: 3, consentsOutdated: false, ...over }));
 
-  it('asks UniAuth, keeps the end and the connection id, and stamps the answer', async () => {
+  it('asks UniAuth, starts the unused time anew, keeps the connection id, and stamps the answer', async () => {
     const u = await createUser();
-    const exp = nowSeconds() + 5000;
-    const ticket = await ticketFor(u, 'teacher', { gid: 'grant-1', ua: { authTokenVersion: 3, authCheckedAt: 1 } }, exp);
+    const ticket = await ticketFor(u, 'teacher', { gid: 'grant-1', ua: { authTokenVersion: 3, authCheckedAt: 1 } }, nowSeconds() + 5000);
     const checkSession = checked({ user: au(u, { displayName: 'New Name' }) });
     const r = await rpc(mcpEnv({ checkSession }), (g) => g.renew(ticket));
     if (!r.ok) throw new Error(r.code);
     expect(checkSession).toHaveBeenCalledWith({ userId: u.id });
-    expect(r.data).toMatchObject({ userId: u.id, displayName: 'New Name', expiresAt: exp });
+    expect(r.data).toMatchObject({ userId: u.id, displayName: 'New Name' });
+    expect(Math.abs(r.data.expiresAt - nowSeconds() - MCP_GRANT_TTL)).toBeLessThan(30);
     const t = await verifyJwt<TicketExtra>(testBindings.SECRET_KEY, 'mcp', r.data.ticket);
-    expect(t).toMatchObject({ gid: 'grant-1', exp, scopes: MCP_SCOPES.teacher });
+    expect(t).toMatchObject({ gid: 'grant-1', exp: r.data.expiresAt, scopes: MCP_SCOPES.teacher });
     expect(t.ua.authCheckedAt).toBeGreaterThan(1);
   });
 

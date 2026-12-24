@@ -75,6 +75,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] **順序：先 migrate，再 deploy。** `npm run deploy` 已依序執行 `deploy:check` → `build:site` → `migrate:remote` → `wrangler deploy`（`api/package.json`）；`migrate:remote` 用 `api/.dev.vars.neon` 的 `DATABASE_URL`（Neon **直連**字串，不是 pooled 也不是 Hyperdrive；一個 migration 是一個交易，記在 `schema_migrations`，已套用的不會重跑）。首次部署用 `npm run deploy:first`（先 deploy 再 migrate）。若改手動分步：`cd api && npm run migrate:remote`，成功後才 `npx wrangler deploy`
 - [ ] migration 一律寫成向後相容（新增欄位、資料表、索引；新版 migrate 後舊版 Worker 仍能執行），所以 Worker 回滾**不需要**回滾資料庫。**不向後相容的 migration（刪欄位、改型別、改限制）必須在它的 PR 與這份文件寫明**：用 `npm run deploy`（migrate 後立即 deploy），部署之後不可 `wrangler rollback` 到它之前的版本，要退版只能再發一版。目前 `src/db/migrations/` 的檔案沒有已知的這類 migration（負責人每次新增 migration 時複核：TODO）
+- **不可退回 2026-12-23 之前的版本**：課堂作答在 Durable Object 裡的主鍵改了（SDD §22.77），舊程式讀不了轉換後的資料，只能往前修
 - [ ] 新增的 migration 檔案若被文件引用，檔名必須真的存在：`test/lib/docMigrationRefs.test.ts` 在 CI 檢查
 
 ## 5. 部署後驗證

@@ -23,7 +23,7 @@ export interface TicketExtra {
 }
 export type Ticket = Claims<TicketExtra>;
 
-/** [exp] epoch seconds: a renewal passes the one it had, so a connection never outlives its first term. */
+/** [exp] epoch seconds. A renewal passes a later one; a ticket with admin scopes is never renewed. */
 export const signTicket = (env: Env, userId: string, t: TicketExtra, exp: number): Promise<string> =>
   signJwt(env.SECRET_KEY, 'mcp', userId, t, { exp });
 

@@ -33,8 +33,6 @@ Pick by difficulty and volume. Small edits that cost less than writing a brief s
 - Cut NIM work into small batches (a few files each) so an interruption loses little.
 - Work that fails review twice moves up one row instead of being retried on the same model.
 - Model IDs change. `agy models` and `opencode models` are authoritative; update this table when they differ.
-- The opus/sonnet labels in `docs/03-dev-plan.md` describe difficulty: opus maps to the hard row, sonnet to
-  the ordinary or high-volume row.
 
 ### Fallback
 
