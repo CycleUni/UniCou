@@ -52,7 +52,10 @@ async function confirmed<A extends Row>(
   if (person !== undefined) {
     if (person.answer?.code !== code) throw new AskPerson(question(title[person.locale], will, person.locale), code);
     if (person.answer.agreed) return run(args as unknown as A, api);
-    return { done: false, note: 'The user was asked and did not agree. Nothing has been done. Do not try again unless they ask for it.' };
+    return {
+      done: false,
+      note: 'Nothing has been done: the user did not agree, or this app could not ask them (it has to run interactively). Do not try again unless they ask for it. They can also do it in UniCou.',
+    };
   }
   if (confirm === code) return run(args as unknown as A, api);
   return {

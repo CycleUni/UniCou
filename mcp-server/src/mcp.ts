@@ -51,8 +51,16 @@ const COMMON =
 
 /** The one question a call may ask, and its answer in the call that follows. */
 const ASKED = 'confirm';
-/** Accepting is the answer: there is nothing to fill in. */
-const NO_FIELDS = { type: 'object' as const, properties: {} };
+/**
+ * A box the person has to tick. Accepting alone is not enough: run without anybody watching, opencode 2.6.6 accepts a question without
+ * fields by itself (seen 2026-12-24), and a form sent as it came says no.
+ */
+const agreement = (locale: Props['locale']) => ({
+  type: 'object' as const,
+  properties: { agree: { type: 'boolean' as const, title: AGREE[locale], default: false } },
+  required: ['agree'],
+});
+const AGREE = { 'zh-TW': '我看過了，同意執行', en: 'I have read this and agree' };
 
 /** Whether the app can put a question to the person: 2026-07-28 says so in every request. Older ones fall back to the confirm code. */
 export function personAt({ mcpReq }: Pick<ServerContext, 'mcpReq'>, locale: Props['locale']): Person | undefined {
@@ -61,9 +69,15 @@ export function personAt({ mcpReq }: Pick<ServerContext, 'mcpReq'>, locale: Prop
   const forms = can?.elicitation;
   // An empty object means forms, from before there was a choice.
   if (forms === undefined || (forms.form === undefined && forms.url !== undefined)) return undefined;
-  const answer = mcpReq.inputResponses?.[ASKED] as { action?: unknown } | undefined;
+  const answer = mcpReq.inputResponses?.[ASKED] as { action?: unknown; content?: { agree?: unknown } | null } | undefined;
   const code = mcpReq.requestState();
-  return { locale, answer: answer === undefined || typeof code !== 'string' ? undefined : { code, agreed: answer.action === 'accept' } };
+  return {
+    locale,
+    answer:
+      answer === undefined || typeof code !== 'string'
+        ? undefined
+        : { code, agreed: answer.action === 'accept' && answer.content?.agree === true },
+  };
 }
 
 function serverFor(props: Props, kinds: readonly McpKind[], tools: readonly Tool[], api: ToolApi): McpServer {
@@ -101,7 +115,7 @@ function serverFor(props: Props, kinds: readonly McpKind[], tools: readonly Tool
           }
           if (error instanceof AskPerson) {
             status = 'asked';
-            const ask = inputRequired.elicit({ message: error.message, requestedSchema: NO_FIELDS });
+            const ask = inputRequired.elicit({ message: error.message, requestedSchema: agreement(props.locale) });
             return inputRequired({ inputRequests: { [ASKED]: ask }, requestState: error.code });
           }
           status = error instanceof ToolError ? error.status : 'internal';

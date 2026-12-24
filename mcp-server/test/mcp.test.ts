@@ -97,10 +97,13 @@ describe('the official client', () => {
 
 describe('an app that can ask the person', () => {
   it.each([
-    ['accept', 1],
-    ['decline', 0],
-    ['cancel', 0],
-  ] as const)('%s: publishes %i time(s), whatever the model says', async (action, published) => {
+    ['ticks the box', { action: 'accept', content: { agree: true } }, 1],
+    ['leaves it', { action: 'accept', content: { agree: false } }, 0],
+    // What opencode sends when nobody is there.
+    ['is not there', { action: 'accept', content: {} }, 0],
+    ['declines', { action: 'decline' }, 0],
+    ['closes it', { action: 'cancel' }, 0],
+  ] as const)('who %s: %o publishes %i time(s), whatever the model says', async (_who, answer, published) => {
     const { userId, tokens } = await connect(['teacher'], ['teacher:announce']);
     await env.API.testRoute(userId, `GET /courses/${COURSE}`, 200, { id: COURSE, title: 'Calculus' });
     await env.API.testRoute(userId, `POST /courses/${COURSE}/announcements`, 201, { id: COURSE, title: 'No class' });
@@ -111,7 +114,7 @@ describe('an app that can ask the person', () => {
     const questions: string[] = [];
     mcp.setRequestHandler('elicitation/create', (request) => {
       questions.push(request.params.message);
-      return action === 'accept' ? { action, content: {} } : { action };
+      return answer;
     });
     await mcp.connect(
       new StreamableHTTPClientTransport(new URL(RESOURCE), {
@@ -123,7 +126,7 @@ describe('an app that can ask the person', () => {
     const result = await mcp.callTool({ name: 'publish_announcement', arguments: args });
     expect(questions).toHaveLength(1);
     expect(questions[0]).toContain('No class');
-    expect(JSON.stringify(result.content)).toContain(published ? 'Published' : 'did not agree');
+    expect(JSON.stringify(result.content)).toContain(published ? 'Published' : 'Nothing has been done');
     const posts = (await env.API.testLog(userId)).filter((e) => e.rpc === 'call' && e.input.method === 'POST');
     expect(posts).toHaveLength(published);
     await mcp.close();

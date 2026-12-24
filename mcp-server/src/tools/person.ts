@@ -23,8 +23,8 @@ export class AskPerson extends Error {
 
 const MAX_QUESTION = 2000;
 const HEAD: Record<Locale, (title: string) => string> = {
-  'zh-TW': (title) => `AI 工具要在 UniCou 執行「${title}」。請確認內容，同意才會執行：`,
-  en: (title) => `An AI tool wants to do this in UniCou: ${title}. It is only done if you accept:`,
+  'zh-TW': (title) => `AI 工具要在 UniCou 執行「${title}」。請確認內容，勾選同意才會執行：`,
+  en: (title) => `An AI tool wants to do this in UniCou: ${title}. It is only done if you tick the box and accept:`,
 };
 const CUT: Record<Locale, string> = {
   'zh-TW': '…（內容太長，沒有全部列出。不確定時請拒絕。）',
