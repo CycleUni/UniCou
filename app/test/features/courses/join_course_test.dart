@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -36,6 +38,26 @@ void main() {
     await pumpFrames(tester);
     expect(bodyOf(api.calls('POST', '/courses/join').single), {'code': 'ABC123'});
     expect(currentPath(c), '/courses/c1/live');
+  });
+
+  testWidgets('a link from the system on a cold start opens the join page with its code', (tester) async {
+    final me = Completer<FakeResponse>();
+    final api = await signedInApi({
+      ...courseRoutes(detail: courseDetail(role: 'student')),
+      // The session is still unknown when the link arrives.
+      'GET /me': (o) => me.future,
+      'POST /courses/join': (o) async => json({'course_id': 'c1', 'already_member': false}, 201),
+    });
+    await bootApp(tester, api, location: 'https://unicou.app/courses/join?code=abc123', settle: false);
+    me.complete(json(meJson(role: 'student')));
+    await tester.pumpAndSettle();
+    expect(find.text('ABC123'), findsOneWidget);
+    expect(api.calls('POST', '/courses/join'), isEmpty);
+  });
+
+  testWidgets('signed out: a link from the system waits for the sign-in', (tester) async {
+    final c = await bootApp(tester, FakeApi({}), location: 'https://unicou.app/courses/join?code=abc123');
+    expect(currentPath(c), '/login?from=${Uri.encodeComponent('/courses/join?code=abc123')}');
   });
 
   testWidgets('wrong code shows the translated error', (tester) async {

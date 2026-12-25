@@ -9,6 +9,18 @@ const admin = SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A');
 String? go(AuthState a, String loc) => redirectFor(a, Uri.parse(loc));
 
 void main() {
+  test('a link from the system comes with its host: the same page, whoever is signed in', () {
+    const link = 'https://unicou.app/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=9';
+    const local = '/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=9';
+    for (final who in [const AuthUnknown(), const SignedOut(), student]) {
+      expect(go(who, link), local);
+    }
+    expect(go(const SignedOut(), 'https://unicou.app/@lin?pass=t'), '/@lin?pass=t');
+    expect(go(student, 'https://unicou.app/questions?tab=sets#top'), '/questions?tab=sets#top');
+    expect(go(student, 'https://unicou.app'), '/');
+    expect(go(student, 'https://unicou.app//evil.example/x'), '/evil.example/x');
+  });
+
   test('while the session is unknown everything waits on the splash, remembering the target', () {
     expect(go(const AuthUnknown(), '/courses/c1/live'), '/?from=${Uri.encodeComponent('/courses/c1/live')}');
     expect(go(const AuthUnknown(), '/'), isNull);

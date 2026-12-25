@@ -3,6 +3,7 @@ import 'exam_lock.dart';
 import 'routes.dart';
 
 /// Pure redirect rule (SDD §16.4) — the backend still enforces everything; this is only UX.
+///  - a link the system opened the App with comes with its host → the same address without it, before any other rule;
 ///  - bootstrap pending → splash;
 ///  - signed out on a private page → `/login?from=<page>` (no `from` after an explicit sign-out);
 ///  - cold start on a public page → that page;
@@ -23,6 +24,15 @@ String? redirectFor(
   bool examBrowser = false,
   bool examOpenBook = false,
 }) {
+  // A link from the system (iOS, Android): only the page changes, so the host is not checked. Leading slashes
+  // are collapsed, or `//host` would read as another site.
+  if (location.hasScheme || location.hasAuthority) {
+    return Uri(
+      path: '/${location.path.replaceFirst(RegExp('^/+'), '')}',
+      query: location.hasQuery ? location.query : null,
+      fragment: location.hasFragment ? location.fragment : null,
+    ).toString();
+  }
   final path = location.path;
   // A link whose `@` came percent-encoded: the same profile.
   if (path.startsWith('/%40')) return location.replace(path: '/@${path.substring(4)}').toString();
