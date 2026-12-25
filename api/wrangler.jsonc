@@ -71,7 +71,7 @@
     // Apps below this version are asked to update at start-up (SDD §22.79). "0.0.0" = nobody.
     "MIN_APP_VERSION": "0.0.0",
     // The iOS app's page in the App Store ("https://apps.apple.com/app/id…"), for its update button. Only the Flutter build reads it.
-    "APP_STORE_URL": "",
+    "APP_STORE_URL": "https://apps.apple.com/app/id6848711651",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
     // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
     "EXAM_MIN_APP_VERSION": "",

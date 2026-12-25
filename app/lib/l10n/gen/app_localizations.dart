@@ -16841,13 +16841,13 @@ abstract class AppLocalizations {
   /// No description provided for @dataDialogNoAi.
   ///
   /// In zh, this message translates to:
-  /// **'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。'**
+  /// **'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。只有使用者自己連接 AI 工具時，資料才會送到該工具；教師連接並勾選後，可能包含學生的姓名、學號、作答與成績。'**
   String get dataDialogNoAi;
 
   /// No description provided for @dataDialogHosting.
   ///
   /// In zh, this message translates to:
-  /// **'資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。'**
+  /// **'帳號、名單、作答與成績等文字資料存放在 Neon 代管的資料庫，資料中心在台灣境外。上傳的檔案與進行中的課堂資料存放在 Cloudflare，可能在台灣境內或境外。登入由 CycleUni 帳號處理；登入、推播與錯誤回報等功能可能用到 Google、Apple、Sentry 等第三方服務。'**
   String get dataDialogHosting;
 
   /// No description provided for @dataDialogAnalytics.

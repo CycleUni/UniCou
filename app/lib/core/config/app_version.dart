@@ -25,7 +25,7 @@ List<int>? appHeaderSemver(String header) {
 }
 
 /// The pubspec version, used when the package info cannot be read.
-const appVersionFallback = '0.1.0';
+const appVersionFallback = '1.0.0';
 
 /// Before `runApp`: the header from the package info; a failure (tests, an odd platform) sends the pubspec default.
 Future<String> loadAppHeader() async {
