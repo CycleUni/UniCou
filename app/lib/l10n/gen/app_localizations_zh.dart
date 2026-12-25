@@ -9182,10 +9182,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataDialogTitle => '學生資料處理方式';
 
   @override
-  String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。';
+  String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。只有使用者自己連接 AI 工具時，資料才會送到該工具；教師連接並勾選後，可能包含學生的姓名、學號、作答與成績。';
 
   @override
-  String get dataDialogHosting => '資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
+  String get dataDialogHosting =>
+      '帳號、名單、作答與成績等文字資料存放在 Neon 代管的資料庫，資料中心在台灣境外。上傳的檔案與進行中的課堂資料存放在 Cloudflare，可能在台灣境內或境外。登入由 CycleUni 帳號處理；登入、推播與錯誤回報等功能可能用到 Google、Apple、Sentry 等第三方服務。';
 
   @override
   String dataDialogAnalytics(String names) {

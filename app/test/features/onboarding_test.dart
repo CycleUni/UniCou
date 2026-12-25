@@ -190,6 +190,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('data-badge')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('data-dialog')), findsOneWidget);
+    // Where the data is: the database is Neon's, the files are on Cloudflare (as in the privacy policy).
+    expect(find.textContaining('Neon'), findsOneWidget);
+    expect(find.textContaining('Cloudflare'), findsOneWidget);
     // No analytics in this build, so none is mentioned.
     expect(find.textContaining('網站分析'), findsNothing);
   });
