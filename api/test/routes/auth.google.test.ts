@@ -5,6 +5,8 @@ import { _resetGoogleKeyCache, verifyGoogleIdToken, GoogleTokenInvalid, GoogleUn
 import { sha256Hex } from '../../src/lib/crypto';
 import { googleDisplayName } from '../../src/services/accounts/auth';
 import { hashPassword } from '../../src/services/accounts/passwords';
+import type { Env } from '../../src/env';
+import { configDocument } from '../../src/routes/system';
 import { call, errCode, setCookies, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { mockOutbound } from '../helpers/outbound';
@@ -360,7 +362,19 @@ describe('POST /auth/google', () => {
 
   it('/config exposes the public client id', async () => {
     const res = await call('GET', '/config', { env: genv() });
-    expect((await res.json<{ google_client_id: string }>()).google_client_id).toBe(CLIENT_ID);
+    expect(await res.json()).toMatchObject({ google_client_id: CLIENT_ID, google_enabled: true });
+  });
+
+  it('/config: with an account center Google is offered there, without a client id of our own', () => {
+    const google = (vars: Partial<Env>) => {
+      const { google_client_id, google_enabled } = configDocument(testEnv({ GOOGLE_CLIENT_ID: '', ...vars }));
+      return { google_client_id, google_enabled };
+    };
+    expect(google({ AUTH_BACKEND: 'uniauth', ACCOUNT_CENTER_URL: 'https://cycleuni.test/account/' })).toEqual({
+      google_client_id: '',
+      google_enabled: true,
+    });
+    expect(google({ AUTH_BACKEND: 'local' })).toEqual({ google_client_id: '', google_enabled: false });
   });
 });
 

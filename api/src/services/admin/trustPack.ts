@@ -81,15 +81,15 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
     {
       name: t('Google Identity Services 腳本', 'Google Identity Services script'),
       hosts: ['accounts.google.com'],
-      enabled: true,
+      enabled: set(env.GOOGLE_CLIENT_ID),
       purpose: t('網頁版 Google 登入按鈕使用的腳本', 'The script behind the Google sign-in button in the web app'),
       data: t(
-        '網頁版 App 載入時瀏覽器就會向 Google 下載此腳本（即使本站沒有開啟 Google 登入），Google 因此會收到使用者的 IP 與瀏覽器資訊。',
-        "The browser downloads this script from Google when the web app loads (even if this site has not enabled Google sign-in), so Google receives the user's IP address and browser information.",
+        '網頁版 App 顯示 Google 登入按鈕時，瀏覽器會向 Google 下載此腳本，Google 因此會收到使用者的 IP 與瀏覽器資訊。',
+        "The browser downloads this script from Google when the web app shows the Google sign-in button, so Google receives the user's IP address and browser information.",
       ),
       source: t(
-        'app/tool/gen_headers.dart（CSP 一律允許並註明原因）',
-        'app/tool/gen_headers.dart (the CSP always allows it and states why)',
+        'app/tool/gen_headers.dart（設定 GOOGLE_CLIENT_ID 時 CSP 才允許）',
+        'app/tool/gen_headers.dart (the CSP allows it only with GOOGLE_CLIENT_ID)',
       ),
     },
     {

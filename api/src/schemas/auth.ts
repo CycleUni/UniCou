@@ -68,8 +68,8 @@ const accountProof = [
 ] as const;
 
 /**
- * POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password), or on the web a fresh
- * sign-in on CycleUni's page (`account_center`: its one-time code, PKCE).
+ * POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password), or a fresh sign-in
+ * on CycleUni's page (`account_center`: its one-time code, PKCE; the apps get theirs from GET /auth/sso/account/start?reauth=1).
  */
 export const reauthBody = z.discriminatedUnion('provider', [
   ...accountProof,

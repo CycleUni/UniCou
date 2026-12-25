@@ -20,7 +20,25 @@ Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}
 /// (`apple` / `google`) goes first there. False when the person closed or cancelled it.
 Future<bool> signInAtAccountCenter(SessionService session, {String? method}) => _signIn(session, 'account', {'method': ?method});
 
-Future<bool> _signIn(SessionService session, String page, Map<String, String> query) async {
+/// "Confirm your identity" with the same trip: the sign-in made there proves the account of the session in use. What comes back
+/// is CycleUni's own code, made for the API's callback address, and `POST /auth/reauth` redeems it.
+Future<bool> reauthAtAccountCenter(SessionService session, {String? method}) => _trip(
+  'account',
+  {'method': ?method, 'reauth': '1'},
+  ({required code, required verifier}) => session.reauthenticateAtAccountCenter(
+    code: code,
+    verifier: verifier,
+    redirectUri: '${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/callback',
+  ),
+);
+
+Future<bool> _signIn(SessionService session, String page, Map<String, String> query) => _trip(page, query, session.schoolSignIn);
+
+Future<bool> _trip(
+  String page,
+  Map<String, String> query,
+  Future<void> Function({required String code, required String verifier}) redeem,
+) async {
   final verifier = _verifier();
   final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
   final start = Uri.parse('${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/$page/start');
@@ -33,7 +51,7 @@ Future<bool> _signIn(SessionService session, String page, Map<String, String> qu
   if (error != null) throw AppError(code: RegExp(r'^[A-Za-z]+\.err[A-Za-z]+$').hasMatch(error) ? error : 'auth.errSchoolSsoFailed');
   final code = back['code'];
   if (code == null) throw const AppError(code: 'auth.errSchoolSsoFailed');
-  await session.schoolSignIn(code: code, verifier: verifier);
+  await redeem(code: code, verifier: verifier);
   return true;
 }
 

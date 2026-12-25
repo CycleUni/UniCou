@@ -23,7 +23,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] `SECRET_KEY`（≥ 32 字元）
 - [ ] `SENTRY_DSN`
 - [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
-- [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID`（反轉後的 URL scheme 由建置步驟自動加入 Info.plist）；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client（Play 應用程式簽署金鑰的 SHA-1，見 `app/README.md`「上架打包」）
+- [ ] Google 登入：在 CycleUni 的頁面進行，用 UniAuth 自己的 OAuth 用戶端，UniCou 不用設定（`GOOGLE_CLIENT_ID` 留空，docs/02-SDD.md §22.91）
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
@@ -196,7 +196,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
 2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`對 Neon 的 `unicou` 資料庫執行（直連字串，例如 `psql "$DATABASE_URL"`）：`UPDATE users SET role = 'admin', admin_scope = 'super' WHERE email = '<email>';`（第一位用 `super`；之後的平台管理員由超級管理員在後台授予）`
 3. 每位管理員到帳號中心新增通行密鑰（建議至少兩把），或連結 Google、Apple 或學校帳號（這些登入方式都算兩步驟驗證）；只有密碼的管理員在第 5 步之後進不了後台
-4. 每位管理員在 `/admin/login/` 用 Google，或按「用 CycleUni 帳號登入」以通行密鑰、Google、Apple 或學校帳號登入，確認進得了後台
+4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入」以通行密鑰、Google、Apple 或學校帳號登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
 6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 
@@ -204,7 +204,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 ### 緊急解除
 
-- 管理員進不了後台（通行密鑰遺失、帳號中心的通行密鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
+- 管理員進不了後台（通行密鑰遺失、帳號中心的通行密鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員在 CycleUni 的頁面用任何方式登入後台；修好後改回 `"1"`
 - UniAuth 整個連不上：已登入的 session 在 `UNIAUTH_CHECK_GRACE_HOURS` 內照常運作，超過後暫時無法使用（503，但不會被登出，恢復後照常），**新的登入一律失敗**。預期很快恢復就把寬限時數調大並重新部署；否則依下節回滾
 
 ## 11. 從 UniAuth 回滾到 `local`
