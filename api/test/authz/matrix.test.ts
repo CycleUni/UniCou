@@ -340,6 +340,7 @@ export const ROUTES: Row[] = [
     uid: 'targetStudent',
   },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/roster-imports/template', expect: staff },
   // The class list staff kept (SDD §22.89).
   { method: 'GET', path: '/api/v1/courses/:cid/roster-list', expect: staff },
   {

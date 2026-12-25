@@ -46,7 +46,8 @@ String? pushRoute(PushMessage m) {
   if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
-  final known = r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications';
+  final known =
+      r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications' || uri.path == '/questions';
   return known ? r : Routes.updateNeeded;
 }
 
