@@ -422,7 +422,13 @@
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
   "memberNotActivated": "邀請中",
-  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格需有 學號（或 student_no）或 Email 欄，也可只放一欄學號。",
+  "importTemplatesTitle": "範本",
+  "importTemplatesNote": "有 Email 才會新增或邀請學生；只有學號時不會加入任何人，只與加課碼加入的學生比對，也可保留名單給之後加入的學生比對。",
+  "importTemplateFullTitle": "完整名單（學號、姓名、Email、組別）",
+  "importTemplateNumbersTitle": "只有學號",
+  "importTemplateXlsx": "下載 Excel",
+  "importTemplateCsv": "下載 CSV",
   "importPick": "選擇名單檔案",
   "importParsing": "解析中…",
   "importTotal": "共 {n} 列",
@@ -8096,6 +8102,14 @@
       }
     }
   },
+  "matchTotalNoName": "無姓名待核對 {n}",
+  "@matchTotalNoName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "matchTotalConflicts": "需到名單處理 {n}",
   "@matchTotalConflicts": {
     "placeholders": {
@@ -8122,10 +8136,19 @@
       }
     }
   },
+  "matchStatusNoName": "名單沒有姓名，請核對",
   "matchStatusConflict": "可能有不只一位學生使用這個學號或姓名，請到名單處理",
   "matchStatusNotJoined": "尚未加入課程，或還沒填寫學號",
   "matchSelectDiffers": "全選姓名不同的 {n} 位",
   "@matchSelectDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchSelectNoName": "全選無姓名的 {n} 位",
+  "@matchSelectNoName": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -8159,7 +8182,7 @@
     }
   },
   "v_roster_validation_fileMissingColumns": "找不到學號或 Email 欄位，請檢查欄位名稱列",
-  "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 學號（或 student_no）或 Email，也可只放一欄學號。",
   "importWebHint": "Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。",
   "v_roster_validation_fileNeedsWeb": "這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入",
   "savedRosterTitle": "已保留的名單",

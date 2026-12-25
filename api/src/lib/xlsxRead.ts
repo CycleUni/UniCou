@@ -126,9 +126,10 @@ function firstSheetPath(files: Record<string, Uint8Array>): string {
 /**
  * Rows of the first worksheet, indexed by row number − 1 (blank or missing rows are []), so callers can
  * report spreadsheet row numbers. Cell text is untrimmed. When `budget` is given, each wanted part's
- * `originalSize` is subtracted from `budget.left` before inflating, throwing XlsxReadError below 0.
+ * `originalSize` is subtracted from `budget.left` before inflating, throwing XlsxReadError below 0. `numeric` rewrites the raw
+ * text of number cells.
  */
-export function readXlsxRows(bytes: Uint8Array, budget?: { left: number }): string[][] {
+export function readXlsxRows(bytes: Uint8Array, budget?: { left: number }, numeric?: (raw: string) => string): string[][] {
   if (!isZip(bytes)) throw new XlsxReadError('not a zip');
   let files: Record<string, Uint8Array>;
   let total = 0;
@@ -157,7 +158,7 @@ export function readXlsxRows(bytes: Uint8Array, budget?: { left: number }): stri
   const sheet = files[firstSheetPath(files)];
   if (!sheet) throw new XlsxReadError('no worksheet');
   const xml = strFromU8(sheet);
-  const out = sheetRows(xml, sharedStrings(files));
+  const out = sheetRows(xml, sharedStrings(files), numeric);
   fillVerticalMerges(xml, out);
   return out;
 }
@@ -170,7 +171,7 @@ export function sharedStrings(files: Record<string, Uint8Array>): string[] {
 }
 
 /** The cell text of one worksheet's XML, indexed by row number − 1; merged cells are not filled in. */
-export function sheetRows(xml: string, shared: readonly string[]): string[][] {
+export function sheetRows(xml: string, shared: readonly string[], numeric: (raw: string) => string = (raw) => raw): string[][] {
   const rows: string[][] = [];
   let nextRow = 0;
   for (const rm of elements(xml, 'row')) {
@@ -192,6 +193,7 @@ export function sheetRows(xml: string, shared: readonly string[]): string[][] {
       if (t === 's') text = shared[Number(v)] ?? '';
       else if (t === 'inlineStr') text = runsText(firstBody(body, 'is') ?? '');
       else if (t === 'b') text = v === '1' ? 'TRUE' : 'FALSE';
+      else if (t === undefined || t === 'n') text = numeric(unescapeXml(v ?? ''));
       else text = unescapeXml(v ?? '');
       while (cells.length < col) cells.push('');
       cells[col] = text;

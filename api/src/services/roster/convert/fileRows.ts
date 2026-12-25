@@ -10,6 +10,7 @@ import { RosterFileError } from './error';
 import { UNREADABLE_CHAR } from './unreadable';
 import { readRtfPieces } from './rtf';
 import { readXlsRows } from './xls';
+import { formatNumericCell } from './xlsx';
 
 const refuse = (key: string) => new RosterFileError(key);
 
@@ -75,7 +76,7 @@ export type FileContent = { rows: string[][]; printed?: true } | { pieces: strin
 export function readFileContent(bytes: Uint8Array): FileContent {
   if (isZip(bytes)) {
     try {
-      return { rows: readXlsxRows(bytes) };
+      return { rows: readXlsxRows(bytes, undefined, formatNumericCell) };
     } catch (e) {
       if (e instanceof XlsxReadError) throw refuse('roster.validation.fileUnreadable');
       throw e;

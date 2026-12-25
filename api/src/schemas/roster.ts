@@ -106,6 +106,12 @@ export const confirmNumbersBody = z
 
 export const rosterImportQuery = z.object({ email_domain: emailDomain.optional() });
 
+export const rosterTemplateQuery = z.object({
+  format: z.enum(['csv', 'xlsx']).default('xlsx'),
+  kind: z.enum(['full', 'numbers']).default('full'),
+  lang: z.enum(['zh', 'en']).default('zh'),
+});
+
 const userIds = z
   .array(uuid)
   .max(POLICY.ROSTER_MAX, 'group.validation.tooManyMembers')

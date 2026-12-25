@@ -44,15 +44,23 @@ const _order = ['name_differs', 'confirm', 'conflict', 'error', 'not_joined', 'm
 
 class _RosterMatchViewState extends State<RosterMatchView> {
   late final List<ImportRow> _rows = [
-    for (final s in _order) ...widget.preview.rows.where((r) => r.status == s),
-    ...widget.preview.rows.where((r) => !_order.contains(r.status)),
+    ...widget.preview.rows.where((r) => r.status == 'name_differs' && !r.noName),
+    ...widget.preview.rows.where((r) => r.noName),
+    ...widget.preview.rows.where((r) => r.status == 'confirm' && !r.noName),
+    for (final s in const ['conflict', 'error', 'not_joined', 'matched']) ...widget.preview.rows.where((r) => r.status == s && !r.noName),
+    ...widget.preview.rows.where((r) => !_order.contains(r.status) && !r.noName),
   ];
-  late final Set<String> _chosen = _ids('confirm');
-  late final Set<String> _differs = _ids('name_differs');
-
-  Set<String> _ids(String status) => {
+  late final Set<String> _chosen = {
     for (final r in widget.preview.rows)
-      if (r.status == status) ?r.userId,
+      if (r.status == 'confirm' && !r.noName) ?r.userId,
+  };
+  late final Set<String> _differs = {
+    for (final r in widget.preview.rows)
+      if (r.status == 'name_differs' && !r.noName) ?r.userId,
+  };
+  late final Set<String> _noNames = {
+    for (final r in widget.preview.rows)
+      if (r.noName && (r.status == 'confirm' || r.status == 'name_differs')) ?r.userId,
   };
 
   void _set(Iterable<String> ids, bool on) => setState(() => on ? _chosen.addAll(ids) : _chosen.removeAll(ids));
@@ -64,6 +72,7 @@ class _RosterMatchViewState extends State<RosterMatchView> {
     final s = p.summary;
     final errors = s['errors'] ?? 0;
     final conflicts = s['conflicts'] ?? 0;
+    final noName = s['no_name'] ?? p.rows.where((r) => r.noName).length;
     final unclear = p.rows.where((r) => r.nameUnclear).length;
     final enabled = !widget.busy;
     return Column(
@@ -109,6 +118,7 @@ class _RosterMatchViewState extends State<RosterMatchView> {
                           PaperTag(l10n.importTotal(s['total'] ?? 0)),
                           PaperTag(l10n.matchTotalConfirm(s['confirm'] ?? 0)),
                           PaperTag(l10n.matchTotalNameDiffers(s['name_differs'] ?? 0)),
+                          if (noName > 0) PaperTag(l10n.matchTotalNoName(noName), key: const ValueKey('match-total-no-name')),
                           PaperTag(l10n.matchTotalMatched(s['matched'] ?? 0)),
                           PaperTag(l10n.matchTotalNotJoined(s['not_joined'] ?? 0)),
                           if (conflicts > 0)
@@ -155,6 +165,13 @@ class _RosterMatchViewState extends State<RosterMatchView> {
                           title: Text(l10n.matchSelectDiffers(_differs.length)),
                           value: _chosen.containsAll(_differs),
                           onChanged: enabled ? (v) => _set(_differs, v) : null,
+                        ),
+                      if (_noNames.length > 1)
+                        UCheckRow(
+                          key: const ValueKey('match-select-no-name'),
+                          title: Text(l10n.matchSelectNoName(_noNames.length)),
+                          value: _chosen.containsAll(_noNames),
+                          onChanged: enabled ? (v) => _set(_noNames, v) : null,
                         ),
                     ],
                   ),
@@ -224,21 +241,21 @@ class _RosterMatchViewState extends State<RosterMatchView> {
     final scheme = Theme.of(context).colorScheme;
     final id = r.userId;
     final title = Text([?r.studentNo, if (r.name != null && r.name!.isNotEmpty) r.name!, ?r.group].join(' · '));
+    final statusText = r.noName
+        ? l10n.matchStatusNoName
+        : switch (r.status) {
+            'matched' => l10n.matchStatusMatched,
+            'confirm' => l10n.matchStatusConfirm,
+            'name_differs' => l10n.matchStatusNameDiffers(r.displayName ?? ''),
+            'conflict' => l10n.matchStatusConflict,
+            'not_joined' => l10n.matchStatusNotJoined,
+            _ => r.status,
+          };
+    final account = [if (r.noName && (r.displayName ?? '').isNotEmpty) r.displayName!, if (r.email.isNotEmpty) r.email].join(' · ');
     final detail = Text(
       r.isError
           ? ErrorCodeMapper.field(l10n, r.error ?? '')
-          : [
-              switch (r.status) {
-                'matched' => l10n.matchStatusMatched,
-                'confirm' => l10n.matchStatusConfirm,
-                'name_differs' => l10n.matchStatusNameDiffers(r.displayName ?? ''),
-                'conflict' => l10n.matchStatusConflict,
-                'not_joined' => l10n.matchStatusNotJoined,
-                _ => r.status,
-              },
-              if (r.email.isNotEmpty) r.email,
-              if (r.nameUnclear) l10n.importNameUnclear,
-            ].join('\n'),
+          : [statusText, if (account.isNotEmpty) account, if (r.nameUnclear) l10n.importNameUnclear].join('\n'),
       style: r.isError ? TextStyle(color: scheme.error) : null,
     );
     final open = id != null && (r.status == 'confirm' || r.status == 'name_differs');

@@ -1076,7 +1076,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberNotActivated => '邀請中';
 
   @override
-  String get importIntro => '請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+  String get importIntro => '請選擇 Excel、CSV 或學校系統匯出的名單。一般表格需有 學號（或 student_no）或 Email 欄，也可只放一欄學號。';
+
+  @override
+  String get importTemplatesTitle => '範本';
+
+  @override
+  String get importTemplatesNote => '有 Email 才會新增或邀請學生；只有學號時不會加入任何人，只與加課碼加入的學生比對，也可保留名單給之後加入的學生比對。';
+
+  @override
+  String get importTemplateFullTitle => '完整名單（學號、姓名、Email、組別）';
+
+  @override
+  String get importTemplateNumbersTitle => '只有學號';
+
+  @override
+  String get importTemplateXlsx => '下載 Excel';
+
+  @override
+  String get importTemplateCsv => '下載 CSV';
 
   @override
   String get importPick => '選擇名單檔案';
@@ -12294,6 +12312,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String matchTotalNoName(int n) {
+    return '無姓名待核對 $n';
+  }
+
+  @override
   String matchTotalConflicts(int n) {
     return '需到名單處理 $n';
   }
@@ -12315,6 +12338,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get matchStatusNoName => '名單沒有姓名，請核對';
+
+  @override
   String get matchStatusConflict => '可能有不只一位學生使用這個學號或姓名，請到名單處理';
 
   @override
@@ -12323,6 +12349,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String matchSelectDiffers(int n) {
     return '全選姓名不同的 $n 位';
+  }
+
+  @override
+  String matchSelectNoName(int n) {
+    return '全選無姓名的 $n 位';
   }
 
   @override
@@ -12350,7 +12381,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_roster_validation_fileMissingColumns => '找不到學號或 Email 欄位，請檢查欄位名稱列';
 
   @override
-  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 學號（或 student_no）或 Email，也可只放一欄學號。';
 
   @override
   String get importWebHint => 'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。';

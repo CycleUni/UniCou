@@ -5882,7 +5882,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 | 檔案 | 處理 |
 |---|---|
-| xlsx、xls（Excel 97-2003）、csv（UTF-8 或 Big5） | 欄位名稱列可以在前 20 列內的任何一列，上方的課程資訊略過；沒有學號也沒有 Email 欄時以 `fileMissingColumns` 拒絕 |
+| xlsx、xls（Excel 97-2003）、csv（UTF-8 或 Big5） | 欄位名稱列可以在前 20 列內的任何一列，上方的課程資訊略過；只放「學號」（或 `student_no`）欄或只放 Email 欄也算有效表頭，有「姓名」的表頭在前 20 列內優先於較弱的表頭，標題列如「學號名單」不視為表頭。沒有表頭但全檔只有一欄、且每個非空儲存格皆符合學號格式（英數字與連字號、4～20 字元、至少一個數字）時，含第 1 列一併匯入；其餘無法判斷者以 `fileMissingColumns` 拒絕。xlsx 的純數值儲存格若為整數，轉成不含科學記號與小數點的字串；文字儲存格保留前導零 |
 | 致理空白點名表 1、2（xlsx、xls、doc、rtf、csv、xml） | `.doc` 的內容其實是 RTF。排版用的 xls 每頁重複表頭，且表頭與資料不同欄；點名表 1 的 xlsx 把姓名放在「座號」欄。取學號之後第一個非空白、非數字的儲存格 |
 | 致理空白缺曠總表（xlsx、xls、doc、rtf）、缺曠總表（副檔名 `.xls`、內容是 HTML） | 學號、姓名、班級在同一格；合併儲存格與分頁造成的重複只取一次 |
 | Zuvio 出缺席檔（xlsx） | 只讀彙總區；去掉 `<學校>_` 前綴，拆開「姓名（學號）」。檔案內的學校信箱**不使用**（22.88） |
@@ -5892,6 +5892,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 缺曠與請假紀錄不讀取。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
 - **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名。
 - 回應的 `source`：`table`、`chihlee`、`zuvio_attendance`。
+- **範本下載**：`GET /api/v1/courses/{cid}/roster-imports/template?format=csv|xlsx&kind=full|numbers&lang=zh|en`（教職員限定、不寫入資料）。`full` 含學號、姓名、電子郵件、組別與兩筆虛構範例列（`example.edu`）；`numbers` 只有學號欄與兩筆範例。xlsx 的學號欄設為文字格式（`numFmtId="49"` `@`）以保留前導零；CSV 附 UTF-8 BOM 方便 Excel 開啟中文。兩種範本都能直接通過匯入解析。App 在選檔頁提供「範本」區（各含 Excel 與 CSV）與兩種格式的範例。
 - **測試**：`api/test/routes/rosterFile.test.ts`、`api/test/services/rosterXls.test.ts`（檔案在測試中組成，人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。
 
 ### 22.88 只有學號的名單：與學生自填的學號比對（不需 migration）
@@ -5899,13 +5900,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 在串接學校系統之前，學生一律用個人帳號，以加課碼加入並自填學號（22.69）。因此不再用「學號＋網域」產生 Email：匯入學校信箱會先建立另一個成員，之後用個人帳號加入的學生會撞上 `courses.errClaimInvitation`。
 
 - **何時比對**：請求帶 `match: true`、沒有 `email_domain`，且沒有任何一列含 `@`。有 Email 的名單仍走原本的帳號流程（T-ROS-02）。App 已移除網域欄位；API 仍接受 `email_domain`，供舊版 App 使用。
-- **預覽**（`mode: "match"`）：學號不分大小寫與現有學生比對，不建立帳號、不建立邀請、不加入任何人。
+- **預覽**（`mode: "match"`）：學號不分大小寫與現有學生比對，不建立帳號、不建立邀請、不加入任何人。貼上每列一個學號（有或無表頭）亦同，前導零以文字保留。`summary` 另計 `no_name`（不含於 `confirm` 與 `name_differs`）。
 
 | `status` | 意義 | App |
 |---|---|---|
 | `matched` | 學號已確認 | 只顯示 |
 | `confirm` | 學生自填，姓名相同（忽略空白與全半形） | 預設勾選 |
-| `name_differs` | 學生自填，姓名不同；並列兩個姓名 | 預設不勾，可全選 |
+| `name_differs` | 學生自填，姓名不同；並列兩個姓名。名單沒有姓名時另附 `no_name: true`（不用 `confirm`，因為舊版 App 會自動勾選） | 預設不勾，可全選；`no_name` 顯示「名單沒有姓名，請核對」與帳號姓名 |
 | `conflict` | 可能不只一人：學號衝突、大小寫不同的同一學號，或另一位沒有學號的成員填過這個學號或姓名相同 | 不可勾，到名單處理 |
 | `not_joined` | 沒有成員持有這個學號 | 只顯示 |
 | `error` | 該列有錯 | 只顯示 |

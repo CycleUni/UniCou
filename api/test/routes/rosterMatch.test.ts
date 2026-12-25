@@ -10,7 +10,7 @@ interface Preview {
   mode: string;
   summary: Record<string, number>;
   groups: { name: string; rows: number; exists: boolean }[];
-  rows: { student_no: string | null; status: string; user_id?: string; display_name?: string; error?: string }[];
+  rows: { student_no: string | null; status: string; no_name?: true; user_id?: string; display_name?: string; error?: string }[];
   missing: { user_id: string }[];
 }
 type Row = [no: string | null, name: string, group?: string];
@@ -225,6 +225,23 @@ describe('comparing student numbers', () => {
     expect(rows.results.map((r) => `${r.name} ${r.user_id}`).sort()).toEqual([`第 1 組 ${a}`, `第 1 組 ${c}`].sort());
     expect((await s.states())[b]).toBe('claimed');
   });
+
+  it('marks a claimed member with no name in the file as no_name, never as a match an App selects by itself', async () => {
+    const s = await setup();
+    const a = await s.join('王小明', '011200002');
+    const b = await s.join('李小華', 'B11200001');
+    const p = await s.preview([
+      ['011200002', ''],
+      ['B11200001', '   '],
+    ]);
+    expect(p.rows).toMatchObject([
+      { student_no: '011200002', status: 'name_differs', no_name: true, user_id: a, display_name: '王小明' },
+      { student_no: 'B11200001', status: 'name_differs', no_name: true, user_id: b, display_name: '李小華' },
+    ]);
+    expect(p.summary).toMatchObject({ total: 2, confirm: 0, name_differs: 0, no_name: 2 });
+    expect(await (await s.confirm(p, [a])).json()).toEqual({ confirmed: 1, grouped: 0, changed: 0 });
+    expect(await s.states()).toEqual({ [a]: 'confirmed', [b]: 'claimed' });
+  });
 });
 
 describe('when a comparison is made', () => {
@@ -243,6 +260,27 @@ describe('when a comparison is made', () => {
     const csv = '學號,姓名\n10900001,王小明';
     expect(await kind({ csv, match: true })).toBe('match');
     expect(await kind({ csv })).toContain('csvMissingEmailColumn');
+  });
+
+  it('accepts one student number per line via paste or single-column csv (headered or headerless) and keeps leading zeros', async () => {
+    const s = await setup();
+    const a = await s.join('王小明', '011200002');
+    for (const body of [
+      { paste: '011200002\nB11200001', match: true },
+      { paste: '學號\n011200002\nB11200001', match: true },
+      { csv: '學號\n011200002\nB11200001', match: true },
+      { csv: '011200002\nB11200001', match: true },
+    ]) {
+      const res = await call('POST', `/courses/${s.cid}/roster-imports`, { headers: s.h, body });
+      expect(res.status).toBe(201);
+      const p = await res.json<Preview>();
+      expect(p.mode).toBe('match');
+      expect(p.rows).toMatchObject([
+        { student_no: '011200002', status: 'name_differs', no_name: true, user_id: a },
+        { student_no: 'B11200001', status: 'not_joined' },
+      ]);
+      expect(p.summary).toMatchObject({ total: 2, confirm: 0, name_differs: 0, no_name: 1, not_joined: 1 });
+    }
   });
 
   it('takes no files but csv text, which is never compared', async () => {

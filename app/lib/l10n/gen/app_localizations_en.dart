@@ -1090,7 +1090,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose an Excel or CSV file, or a roster exported from your school system. In an ordinary table, the row of column names needs name (or 姓名), and student_no (or 學號) or email.';
+      'Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no (or 學號) or email column, or a single column of student IDs.';
+
+  @override
+  String get importTemplatesTitle => 'Templates';
+
+  @override
+  String get importTemplatesNote =>
+      'Only lists with email addresses add or invite students; without emails nobody is added—student IDs are compared with students who joined by code, and the list can be kept for those who join later.';
+
+  @override
+  String get importTemplateFullTitle => 'Full roster (student ID, name, email, group)';
+
+  @override
+  String get importTemplateNumbersTitle => 'Student IDs only';
+
+  @override
+  String get importTemplateXlsx => 'Download Excel';
+
+  @override
+  String get importTemplateCsv => 'Download CSV';
 
   @override
   String get importPick => 'Choose roster file';
@@ -12633,6 +12652,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String matchTotalNoName(int n) {
+    return 'No name to check $n';
+  }
+
+  @override
   String matchTotalConflicts(int n) {
     return 'Settle on the roster $n';
   }
@@ -12654,6 +12678,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get matchStatusNoName => 'No name on the list; please verify';
+
+  @override
   String get matchStatusConflict => 'More than one student may be using this ID or name. Settle it on the roster';
 
   @override
@@ -12662,6 +12689,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String matchSelectDiffers(int n) {
     return 'Select all $n with a different name';
+  }
+
+  @override
+  String matchSelectNoName(int n) {
+    return 'Select all $n without a name';
   }
 
   @override
@@ -12692,7 +12724,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_roster_validation_fileMissingColumns => 'No student ID or email column was found. Check the row of column names';
 
   @override
-  String get importIntroCsv => 'Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.';
+  String get importIntroCsv =>
+      'Choose a CSV file (UTF-8). The row of column names needs student_no (or 學號) or email, or a single column of student IDs.';
 
   @override
   String get importWebHint => 'To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.';
