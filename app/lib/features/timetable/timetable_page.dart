@@ -296,19 +296,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         children: [
           if (_friend == null) const AiChangesNotice(courseId: null, pages: {AiChangePage.timetable}),
           FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
-          if (_friend == null && live && terms.nextIsNear && terms.nextHasCourse)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: UButton.quiet(
-                  key: const ValueKey('timetable-next-notice'),
-                  icon: AppIcons.calendarDays,
-                  onPressed: () => setState(() => _term = terms.next!.key),
-                  label: Text(l10n.timetableNextNotice(terms.next!.name.text(l10n) ?? '')),
-                ),
-              ),
-            ),
           Expanded(
             child: _friend != null
                 ? _FriendWeek(
@@ -411,6 +398,9 @@ class _TermTitle extends StatelessWidget {
 
   static const _currentValue = 'current';
 
+  /// On the current term, the next one is near and has a class already: a dot says there is something in the list.
+  bool get _tellsNext => (selected?.isCurrent ?? false) && terms.nextIsNear && terms.nextHasCourse;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -429,6 +419,7 @@ class _TermTitle extends StatelessWidget {
       if (earlier) (_TimetablePageState._earlier, l10n.timetableEarlierTerms),
     ];
     final label = selected?.label(l10n) ?? l10n.timetableEarlierTerms;
+    final news = _tellsNext ? l10n.timetableNextNotice(next!.name.text(l10n) ?? '') : null;
     return Align(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: 1,
@@ -437,7 +428,7 @@ class _TermTitle extends StatelessWidget {
       child: Builder(
         builder: (context) => UTappable(
           key: const ValueKey('timetable-term'),
-          semanticLabel: '${l10n.timetableTerm}, $label',
+          semanticLabel: [l10n.timetableTerm, label, ?news].join(', '),
           excludeChildSemantics: true,
           onTap: () async {
             final box = context.findRenderObject()! as RenderBox;
@@ -462,7 +453,12 @@ class _TermTitle extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+                UBadge(
+                  key: news == null ? null : const ValueKey('timetable-next-dot'),
+                  dot: news != null,
+                  color: c.accent,
+                  child: Icon(AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+                ),
               ],
             ),
           ),

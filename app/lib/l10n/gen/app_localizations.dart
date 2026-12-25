@@ -9227,7 +9227,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeSummaryClasses.
   ///
   /// In zh, this message translates to:
-  /// **'今天 {n} 堂課'**
+  /// **'{n} 堂課'**
   String homeSummaryClasses(int n);
 
   /// No description provided for @homeSummaryTodo.

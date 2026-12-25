@@ -5111,7 +5111,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String homeSummaryClasses(int n) {
-    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classes today', one: '1 class today');
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classes', one: '1 class');
     return '$_temp0';
   }
 

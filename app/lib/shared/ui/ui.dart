@@ -16,6 +16,7 @@ export 'document_title.dart';
 export 'field.dart';
 export 'inset_ground.dart';
 export 'menu.dart';
+export 'notice.dart';
 export 'page.dart';
 export 'pickers.dart';
 export 'progress.dart';
