@@ -141,8 +141,8 @@ it('a class of 60 stays within its rows', { timeout: 300_000 }, async () => {
     const left = await runInDurableObject(lc.stub, (_i, s) => s.storage.sql.exec(`SELECT 1 FROM live_units`).toArray().length);
     expect(left).toBe(0);
     console.log(`class of ${STUDENTS}: ${written} written, ${read} read, ${purgeAlarms} purge alarms`);
-    expect(written).toBeLessThanOrEqual(3_000);
-    expect(read).toBeLessThanOrEqual(28_000);
+    expect(written).toBeLessThanOrEqual(2_500);
+    expect(read).toBeLessThanOrEqual(27_000);
   } finally {
     release();
     await rows.restore();
