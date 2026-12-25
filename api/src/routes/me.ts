@@ -1,5 +1,6 @@
 /** /api/v1/me (C-AUTH-03, S-AUTH-02, C-AUTH-05), the home summary and personal period table (SDD §22.10). Push tokens arrive with M5-B10. */
 import { Hono, type Context } from 'hono';
+import { readTogether } from '../db/read';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, requireRecentSignIn, signedInWith } from '../middleware/auth';
@@ -20,6 +21,7 @@ import { accountRead, meRead, readMe, userRead } from '../services/accounts/user
 import { timetablePageRead } from '../services/friends/friends';
 import { homeRead, homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
+import { noticeRead } from '../services/system/notice';
 import { putPersonalEntries } from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
 import { requestMeta } from './helpers';
@@ -33,7 +35,7 @@ const withExam = <T extends object>(c: Context<AppEnv>, me: T) => {
 };
 
 // Reads that ride the sign-in check's statement (SDD §22.77).
-const signedInMe = signedInWith(meRead, { pendingTerms: true });
+const signedInMe = signedInWith((db, userId) => readTogether({ me: meRead(db, userId), notice: noticeRead(db) }), { pendingTerms: true });
 const signedInAccount = signedInWith(accountRead, { pendingTerms: true });
 const signedInUser = signedInWith(userRead);
 const signedInApplication = signedInWith(teacherApplicationRead);
@@ -41,12 +43,13 @@ const signedInHome = signedInWith(homeRead);
 const signedInTimetable = signedInWith(timetablePageRead);
 
 export const meRoutes = new Hono<AppEnv>()
-  // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask.
+  // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask. `site_notice` is GET /status's
+  // `notice`, so a signed-in App need not ask for both when it starts.
   .get('/', signedInMe.guard, (c) => {
-    const me = signedInMe.of(c);
+    const { me, notice } = signedInMe.of(c);
     if (me === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
-    return c.json(withExam(c, me));
+    return c.json(withExam(c, { ...me, site_notice: notice }));
   })
 
   // Opening the account page: pull the name, address, language and username as the account center holds them now (they
@@ -85,8 +88,14 @@ export const meRoutes = new Hono<AppEnv>()
     const userId = getAuth(c).userId;
     const own = signedInHome.of(c);
     const { locale } = getAuth(c);
-    const [summary, live_ticket, exam] = await Promise.all([homeSummary(c.env, userId, locale, own), homeTicket(c), own.exam(locale)]);
-    return c.json({ ...summary, live_ticket, study: { review: own.review, exam } });
+    const [{ courses, ...summary }, live_ticket, exam] = await Promise.all([
+      homeSummary(c.env, userId, locale, own),
+      homeTicket(c),
+      own.exam(locale),
+    ]);
+    const page = { ...summary, live_ticket, study: { review: own.review, exam } };
+    // `?courses=1`: GET /courses' answer too, which the summary is made from; the App's course list then needs no request.
+    return c.json(c.req.query('courses') === '1' ? { ...page, courses: { results: courses } } : page);
   })
 
   // Personal class-period table (SDD §22.10): returns the effective table {periods, source}.

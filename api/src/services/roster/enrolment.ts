@@ -18,7 +18,6 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
-import { courseNs } from '../courses/courses';
 import { oneWrite } from '../courses/oneWrite';
 import { bumpStatsRev, membershipStmt, openFreezeStmt } from './members';
 
@@ -153,7 +152,7 @@ export async function setAuditing(env: Env, cid: string, actorId: string, userId
       ...meta,
     }),
   ];
-  await oneWrite(db, writes, { bump: [courseNs(cid)] });
+  await oneWrite(db, writes);
   await notifyRosterChanged(env, cid, { users: [userId] });
   return { user_id: userId, auditing };
 }

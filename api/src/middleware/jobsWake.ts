@@ -25,13 +25,15 @@ export const JOB_WAKE_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DE
   ['POST', '/courses/:cid/archive'],
 ];
 
-/** Writes that can make work for the hourly jobs (jobs/hourly.ts): deadlines and who is in class, study reminders, roster syncs. */
+/**
+ * Writes that can make work for the hourly jobs (jobs/hourly.ts): deadlines and who is in class, study reminders, roster syncs.
+ * PATCH /me is not here: only its notification switches can, so updateProfile (services/accounts/profile.ts) wakes for those.
+ */
 export const HOURLY_WORK_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DELETE', string])[] = [
   ['POST', '/courses/:cid/assignments'],
   ['PATCH', '/assignments/:hid'],
   ['POST', '/courses/join'],
   ['PUT', '/me/study-reminder'],
-  ['PATCH', '/me'],
   ['PUT', '/admin/schools/:schoolId/roster-source'],
 ];
 

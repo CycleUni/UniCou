@@ -103,6 +103,8 @@ export interface Home {
   has_unread: boolean;
   /** Friend requests waiting for this user's answer (the App's badge, SDD §22.13). */
   friend_requests: number;
+  /** The course list the rest is made from; the route sends it only when asked (`?courses=1`). */
+  courses: MyCourse[];
 }
 
 const isStaff = (r: CourseRole) => r !== 'student';
@@ -180,6 +182,7 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
       course_unread: {},
       has_unread: own.unreadDot,
       friend_requests: own.friends,
+      courses,
     };
   }
 
@@ -293,5 +296,6 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
     course_unread: Object.fromEntries(unreadBy.map((r) => [r.course_id, r.n])),
     has_unread: own.unreadDot,
     friend_requests: own.friends,
+    courses,
   };
 }

@@ -5,6 +5,7 @@ import { courses, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { bumpVersions } from '../../lib/cache';
+import { wakeHourlyLater } from '../../lib/jobAlarm';
 import { now } from '../../lib/time';
 import { isReservedUsername } from '../../lib/username';
 import { isUniqueViolation } from '../roster/members';
@@ -98,6 +99,8 @@ export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch
     if (patch.username != null && isUniqueViolation(e, 'users.username')) throw new AppError('users.errUsernameTaken');
     throw e;
   }
+  // The study reminder's switch is one of them (jobs/hourly.ts); nothing else in a profile makes work for the hourly jobs.
+  if (prefs !== null) wakeHourlyLater(env);
   // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
   if (displayName !== undefined && displayName !== user.display_name) await refreshOwnedCourseCaches(env, userId);
   const me = await readMe(env, userId);

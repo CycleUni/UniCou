@@ -16,7 +16,7 @@ import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { localeHere, type UniAuthResult, type UniAuthUser } from '../../lib/uniauth';
+import { localeHere, type UniAuthResult, type UniAuthRpc, type UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { currentTermsVersion } from './termsVersion';
@@ -164,6 +164,59 @@ export async function inviteId(env: Env, email: string, displayName?: string, ac
   );
   if (r.activated) activated?.add(r.userId);
   return r.userId;
+}
+
+/** createInvites takes this many at most. */
+const INVITE_CHUNK = 200;
+/** Without it: this many createInvite calls at a time. */
+const INVITES_AT_ONCE = 10;
+
+/**
+ * `inviteId` for many people, in their order. One refused or failed call fails them all, as with one call each: what UniAuth
+ * made by then is a pending account, which the next try gets back.
+ */
+export async function inviteIdsFor(
+  env: Env,
+  people: readonly { email: string; displayName: string }[],
+  activated: Set<string>,
+): Promise<string[]> {
+  if (!uniauthEnabled(env)) return people.map(() => uuidv7());
+  const ids: string[] = [];
+  for (let k = 0; k < people.length; k += INVITE_CHUNK) {
+    const invites = people.slice(k, k + INVITE_CHUNK);
+    const r = await callAuth(() => createInvites(env, { invites, expiresAt: now() + POLICY.INVITE_TTL }), {
+      name: 'createInvites',
+      // Up to 200 accounts in one call, where the usual limit was for one.
+      timeoutMs: 4 * POLICY.UNIAUTH_TIMEOUT,
+    });
+    // This UniAuth has no batch: the first chunk finds out.
+    if (r === null) break;
+    const found = unwrapAuth(r);
+    if (found.length !== invites.length) throw new AppError('common.errUnavailable', { extra: { reason: 'uniauth_invites' } });
+    for (const one of found) {
+      if (one.activated) activated.add(one.userId);
+      ids.push(one.userId);
+    }
+  }
+  for (let k = ids.length; k < people.length; k += INVITES_AT_ONCE) {
+    const some = people.slice(k, k + INVITES_AT_ONCE);
+    ids.push(...(await Promise.all(some.map((p) => inviteId(env, p.email, p.displayName, activated)))));
+  }
+  return ids;
+}
+
+/**
+ * Null when the bound UniAuth is older than the method (the two Workers deploy at different times). Caught inside callAuth's call,
+ * so it is an answer there, not a failure that counts towards the breaker. Only this method's own message: a TypeError out of
+ * UniAuth's code also arrives as a TypeError.
+ */
+async function createInvites(env: Env, input: Parameters<UniAuthRpc['createInvites']>[0]) {
+  try {
+    return await env.UNICOU_AUTH.createInvites(input);
+  } catch (e) {
+    if (e instanceof TypeError && e.message.includes('does not implement the method "createInvites"')) return null;
+    throw e;
+  }
 }
 
 /** Mark rows made for people UniAuth already knows as active: activated now, no invitation expiry. */

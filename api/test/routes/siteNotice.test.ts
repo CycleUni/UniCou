@@ -5,6 +5,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { _resetCacheMemo, bumpVersion } from '../../src/lib/cache';
 import { nowSeconds } from '../../src/lib/time';
+import { issueSession } from '../../src/services/accounts/sessions';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
 
@@ -57,6 +58,36 @@ describe('site notice', () => {
     expect((await status()).notice).toBeNull();
     // The admin still sees what is stored.
     expect((await (await call('GET', '/admin/site-notice', { headers })).json<{ notice: unknown }>()).notice).not.toBeNull();
+  });
+
+  it('rides on GET /me and the refresh answer exactly as /status shows it, and damage there never fails them', async () => {
+    const admin = await platformAdmin();
+    const headers = await bearer(admin);
+    const u = await createUser();
+    let token = (await issueSession(env, u.id, 0, 'native')).refreshToken;
+    const seen = async () => {
+      const me = await call('GET', '/me', { headers: await bearer(u) });
+      expect(me.status).toBe(200);
+      const refreshed = await call('POST', '/auth/refresh', { body: { refresh_token: token }, browser: false });
+      expect(refreshed.status).toBe(200);
+      const body = await refreshed.json<{ refresh_token: string; user: Record<string, unknown> }>();
+      token = body.refresh_token;
+      const mine = await me.json<Record<string, unknown>>();
+      expect(body.user).toEqual(mine);
+      expect(mine).toHaveProperty('site_notice');
+      return mine.site_notice;
+    };
+    expect(await seen()).toBeNull();
+    await call('PUT', '/admin/site-notice', { headers, body: { level: 'warning', message_zh: '維護', message_en: 'Maintenance' } });
+    const { notice } = await status();
+    expect(notice).not.toBeNull();
+    expect(await seen()).toEqual(notice);
+
+    const store = (json: string) => d1.prepare(`UPDATE platform_settings SET value_json = ? WHERE key = 'site.notice'`).bind(json).run();
+    for (const damaged of [JSON.stringify({ ...notice, ends_at: 1 }), 'not json', 'null']) {
+      await store(damaged);
+      expect(await seen(), damaged).toBeNull();
+    }
   });
 
   it('says degraded, and nothing else, when the database cannot be read', async () => {
