@@ -411,8 +411,13 @@ async function orphanUnreferenced(env: Env): Promise<void> {
         eq(files.status, 'committed'),
         inArray(files.purpose, [...REFERENCED_PURPOSES]),
         lt(files.committedAt, cutoff),
-        sql`NOT EXISTS (SELECT 1 FROM ${attachments} a WHERE a.file_id = ${files.id})`,
-        sql`NOT EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.file_id = ${files.id} OR position(${files.id} IN s.file_ids_json) > 0)`,
+        // One set of every id in use, joined once: searching each submission's list for each file took minutes on a large school.
+        // The list is cut into words, not parsed as JSON, so ids in a damaged list still count and it cannot fail the run.
+        sql`NOT EXISTS (SELECT 1 FROM (
+          SELECT a.file_id FROM ${attachments} a
+          UNION ALL SELECT s.file_id FROM ${assignmentSubmissions} s
+          UNION ALL SELECT w.id FROM ${assignmentSubmissions} s, regexp_split_to_table(s.file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
+        ) used WHERE used.file_id = ${files.id})`,
       ),
     );
 }

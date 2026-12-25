@@ -86,6 +86,58 @@ describe('cleanup cron: unreferenced homework files', () => {
     ).results.map((r) => r.id);
     expect(left.sort()).toEqual([recent.id, attached.id].sort());
   });
+
+  it('a file is kept while any submission names it, also in a damaged list; a damaged list never stops the run', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const old = Date.now() - POLICY.UNREFERENCED_FILE_TTL - 1000;
+    const mk = async () => {
+      const f = await file(u.id, cid, 'committed', old);
+      await d1.prepare(`UPDATE files SET purpose = 'assignment_submission' WHERE id = ?`).bind(f.id).run();
+      return f.id;
+    };
+    const hw = crypto.randomUUID();
+    await d1
+      .prepare(
+        `INSERT INTO assignments (id, course_id, title, status, due_at, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', 1, ?, 1, 1)`,
+      )
+      .bind(hw, cid, u.id)
+      .run();
+    /** Hands in with [list] as the stored file list; returns the file in `file_id`. */
+    const handIn = async (list: string) => {
+      const first = await mk();
+      await d1
+        .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at) VALUES (?, ?, ?, ?, 1)`)
+        .bind(hw, (await createUser()).id, first, list)
+        .run();
+      return first;
+    };
+    const [second, third, truncated, unquoted, loose] = [await mk(), await mk(), await mk(), await mk(), await mk()];
+    const kept = [
+      await handIn('[]'),
+      await handIn(JSON.stringify([second, third])),
+      await handIn(`["${truncated}`),
+      await handIn(`${unquoted}, x`),
+      await handIn(''),
+      await handIn('null'),
+      await handIn('{"a":'),
+      second,
+      third,
+      truncated,
+      unquoted,
+    ];
+    const { failedSteps } = await cleanup(env);
+    // Homework retention (its own step) parses the lists as JSON: leave no damaged one to the tests below.
+    await d1.prepare(`UPDATE assignment_submissions SET file_ids_json = '[]' WHERE assignment_id = ?`).bind(hw).run();
+    expect(failedSteps).not.toContain('files');
+    const { results } = await d1
+      .prepare(`SELECT id, status FROM files WHERE course_id = ?`)
+      .bind(cid)
+      .all<{ id: string; status: string }>();
+    expect(results.map((r) => r.id).sort()).toEqual([...kept].sort());
+    expect(results.map((r) => r.id)).not.toContain(loose);
+    expect(new Set(results.map((r) => r.status))).toEqual(new Set(['committed']));
+  });
 });
 
 describe('cleanup cron: expired rows', () => {
@@ -259,6 +311,22 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     // Idempotent: a second run has nothing to do for this course.
     await cleanup(env);
     expect(await rev(cid)).toBe(before + 1);
+  });
+
+  it('asks once whether any rule has a row: a day with nothing to clear sends one statement for it', async () => {
+    await cleanup(env);
+    const sent: string[] = [];
+    await withDb(undefined, async () => {
+      setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+      try {
+        await cleanup(env);
+      } finally {
+        setQueryProbe(undefined);
+      }
+    });
+    console.log(`statements idle cleanup: ${sent.length}`);
+    expect(sent.filter((q) => q.includes('"student_no"'))).toHaveLength(1);
+    expect(sent.filter((q) => /^(begin|commit)/i.test(q))).toEqual([]);
   });
 
   it('clears every member of a deleted course and of one archived > 365 days ago; a younger archive keeps its numbers', async () => {
