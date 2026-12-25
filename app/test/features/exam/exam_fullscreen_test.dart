@@ -125,7 +125,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.light(),
           locale: const Locale('zh', 'TW'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: ListenableBuilder(

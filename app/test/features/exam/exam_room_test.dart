@@ -481,7 +481,7 @@ void main() {
     Widget time(int offsetMs) => MaterialApp(
       theme: AppTheme.light(),
       locale: const Locale('zh'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: ExamTime(endsAt: endsAt, offsetMs: offsetMs, onDone: () => done++),

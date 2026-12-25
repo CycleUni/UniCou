@@ -555,7 +555,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.projector(),
           locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
           supportedLocales: AppLocalizations.supportedLocales,
           home: MediaQuery(
             data: const MediaQueryData(size: Size(320, 1600), textScaler: TextScaler.linear(2)),
