@@ -1953,7 +1953,7 @@ stateDiagram-v2
 
 | namespace | 內容 | 失效時機 |
 |---|---|---|
-| `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`bumpVersion(env, courseNs(cid))`） |
+| `course:<cid>` | 課程詳情中所有人都看得到的欄位（含節次表、上課時段與老師姓名）；不含加入碼、學生人數等只給教師看的欄位，那些每次直接讀資料庫 | 上述欄位變更時：課程設定、上課時段或節次表、封存／取消封存、刪除、擁有者或其姓名變更。學生加入、旁聽標記、加入碼重設或停用都不影響內容，不需要失效 |
 | `user-courses:<uid>` | 我的課程清單（含節次表與上課時段） | 加入／退選／課程可見性變更／上課時段或課程節次表變更（22.10） |
 | `announcements:<cid>`（鍵是修訂號，沒有版本號） | 已發布公告的內文與附件清單，1 小時 | 不需要：鍵含每則公告的 id 與 `rev`，改了就是另一個鍵（22.77） |
 | `school-periods` | 只有版本號，沒有項目 | 學校預設節次表變更（`PUT`／`DELETE /admin/settings/periods`） |
@@ -2797,6 +2797,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 **首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。與課程內容有關的提示（新公告、私訊、作業、討論回覆）走新的 `home.hint`，見 9.4.2。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
 
 **首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
+- `GET /me` 與 `/auth/refresh` 回應的 `user` 帶 `site_notice`（與 `GET /status` 的 `notice` 相同，沒有公告為 null），與帳號同一句查詢讀出。`GET /me/home?courses=1` 另帶 `courses`，內容即 `GET /courses` 的回應。
 
 ```jsonc
 {
@@ -5611,6 +5612,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **每小時排程**（`jobs/hourly.ts`）：每次執行後把「下次可能有事的時間」存進 JobAlarm，時間沒到就不碰資料庫。
 
 - 會產生工作的寫入（作業期限、加入課程、提醒設定、名單來源）會清掉這個時間，清單在 `middleware/jobsWake.ts` 的 `HOURLY_WORK_ROUTES`。
+- `PATCH /me` 不在清單內：只有送出 `notify_prefs` 時才可能產生每小時工作（學習提醒開關），由 `updateProfile` 自行通知；改語言、關閉提示等不會呼叫 JobAlarm。
 - 清除失敗就在 KV 記一筆，下一個整點補跑。無法判斷時照常執行。
 - 沒有任何通知時最多睡 6 小時（`HOURLY_IDLE_MAX`）。例如名單同步剛加入的學生，作業到期提醒最多可能晚 6 小時。JobAlarm 的對帳也在這裡：平台放棄的 alarm、或沒有錯誤就遺失的喚醒，原本 1 小時內補上，現在最多 6 小時，會影響排程點名、排程活動與 live sweeper。
 - **新增每小時工作時**，要同時在 `nextHourlyAt` 加上它的時間，並把會產生工作的路由加進 `HOURLY_WORK_ROUTES`。
