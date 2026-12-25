@@ -38,7 +38,10 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0021_timetable_history.sql',
   '0022_ai_changes.sql',
   '0023_exam_monitor_gaps.sql',
-  '0024_job_indexes.sql',
+  '0024_item_file_indexes.sql',
+  '0025_submission_indexes.sql',
+  '0026_beat_user_index.sql',
+  '0027_scheduled_index.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

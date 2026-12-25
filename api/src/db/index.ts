@@ -361,6 +361,12 @@ export function firstRow<T>(rows: T[]): T | undefined {
   return rows[0];
 }
 
+/** SQLSTATE class 22: a value the column's type does not take. */
+export function isDataError(e: unknown): boolean {
+  const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+  return typeof code === 'string' && code.startsWith('22');
+}
+
 /** A unique index refused the write (Postgres error 23505). */
 export function isUnique(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === '23505';

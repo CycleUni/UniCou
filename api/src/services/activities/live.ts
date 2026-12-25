@@ -932,20 +932,22 @@ async function earlyScore(
   );
 }
 
+const settledRead = (db: Database, id: string, userId: string) =>
+  readTogether({ rows: settledAnswersRead(db, id, userId), paper: settledPaperRead(db, id, userId) });
+
+/** What `myResponse` answers from; rides the sign-in check (middleware/sebGate.ts). */
+export const myResponseRead = (db: Database, id: string, userId: string) =>
+  readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), settled: settledRead(db, id, userId) });
+type OwnResponse = ReturnType<ReturnType<typeof myResponseRead>['of']>;
+
 export async function myResponse(
   env: Env,
   id: string,
   userId: string,
-  /** The activity when the caller has just read it: one answered alone, so there is no group to read. */
-  known?: FullActivity,
+  /** `myResponseRead`, or the activity alone when it is one answered alone: there is no group to read. */
+  own: Pick<OwnResponse, 'activity'> & Partial<OwnResponse>,
 ) {
-  const db = createDb(env.UNICOU_DB);
-  const settledRead = readTogether({ rows: settledAnswersRead(db, id, userId), paper: settledPaperRead(db, id, userId) });
-  const own =
-    known === undefined
-      ? await runRead(db, readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), settled: settledRead }))
-      : undefined;
-  const a = known ?? found(own?.activity ?? null);
+  const a = found(own.activity);
   const r = a.row;
   let rows: LiveAnswer[] = [];
   let source: Source = 'none';
@@ -959,13 +961,14 @@ export async function myResponse(
   }
   // Group activities: the group's answer, whoever sent it (S-LIVE-08); no group in the snapshot → nothing.
   const group =
-    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? (own?.group(await localeOf(env, userId)) ?? null) : null;
+    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? (own.group?.(await localeOf(env, userId)) ?? null) : null;
   // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
   let submission: MySubmission | null = null;
   let assigned: string[] | null = null;
   let replaceableMs = 0;
   if (source === 'none' && (r.status === 'closed' || (isLive(r.status) && !live_))) {
-    const settled = own?.settled ?? (await runRead(db, settledRead));
+    const db = createDb(env.UNICOU_DB);
+    const settled = own.settled ?? (await runRead(db, settledRead(db, id, userId)));
     rows = settled.rows;
     const paper = r.kind === 'exam' ? settled.paper(r) : null;
     submission = paper?.submission ?? null;

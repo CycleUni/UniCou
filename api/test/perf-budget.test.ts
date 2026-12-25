@@ -76,7 +76,7 @@ describe('statements per request', () => {
     expect.soft(n.status).toBe(200);
     expect.soft(n.statements).toBe(1);
     const read = await counted('GET /activities/{id}', () => call('GET', `/activities/${q.id}`, { headers }));
-    expect.soft(read).toMatchObject({ status: 200, statements: 2 });
+    expect.soft(read).toMatchObject({ status: 200, statements: 1 });
   });
 
   it('announcements: the first reader of a revision pays for the bodies, the rest of the class one statement', async () => {
@@ -121,8 +121,8 @@ describe('statements per request', () => {
       // Everything rides the sign-in check.
       ['GET assignments (staff)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: lc.staffHeaders }), 1],
       ['GET assignments (student)', () => call('GET', `/courses/${lc.cid}/assignments`, { headers: mine }), 1],
-      // The activity and the student's own window come in one read.
-      ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 2],
+      // The activity and the student's own window ride the sign-in check too (middleware/sebGate.ts).
+      ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 1],
       ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 2],
       ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 1],
       ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 1],

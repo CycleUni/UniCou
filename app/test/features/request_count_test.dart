@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,6 +163,42 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('清單的課'), findsOneWidget);
       expect(api.calls('GET', '/courses').length, 1);
+    });
+
+    testWidgets('a course joined while Home is still on its way is in it', (tester) async {
+      final coming = Completer<void>();
+      final api = await signedInApi({
+        ...courseRoutes(list: [courseSummary('c1', '清單的課')]),
+        'GET /me/home': (o) async {
+          await coming.future;
+          return json({
+            ...homeJson(),
+            'courses': {'results': <Object>[]},
+          });
+        },
+      });
+      final c = await bootApp(tester, api, location: '/home');
+      await tester.pump(const Duration(seconds: 1));
+      c.invalidate(coursesProvider);
+      coming.complete();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      c.read(routerProvider).go('/courses');
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('清單的課'), findsOneWidget);
+      expect(api.calls('GET', '/courses').length, 1);
+    });
+
+    testWidgets('Home could not be read: the courses page asks for the list itself', (tester) async {
+      final api = await signedInApi({
+        ...courseRoutes(list: [courseSummary('c1', '清單的課')]),
+        'GET /me/home': (o) async => FakeResponse.error(500, 'common.errInternal'),
+      });
+      final c = await bootApp(tester, api, location: '/home');
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(api.calls('GET', '/courses'), isEmpty);
+      c.read(routerProvider).go('/courses');
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('清單的課'), findsOneWidget);
     });
 
     testWidgets('first looked at much later, the list is read again', (tester) async {

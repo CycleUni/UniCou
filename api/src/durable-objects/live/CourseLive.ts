@@ -701,6 +701,20 @@ const closeGrace = (u: UnitRow) => (isExamUnit(u) ? examCloseGrace(u.close_reaso
 /** Answers may still arrive: open, or in the grace after the end. */
 const takesAnswers = (u: UnitRow) => u.phase === 'open' || u.phase === 'closing';
 
+interface StatsEvent {
+  type: string;
+  data: unknown;
+  audience: Audience;
+}
+
+/** `answer.accepted` (S-LIVE-05, S-LIVE-08). */
+const acceptedFrame = (activityId: string, a: { item_id: string; rev: number; group_id: string | null }) => ({
+  activity_id: activityId,
+  item_id: a.item_id,
+  rev: a.rev,
+  ...(a.group_id !== null ? { group_id: a.group_id } : {}),
+});
+
 /** When everything held can go at once: the last `purge_after`, or never while a unit is not closed. */
 const sharedPurgeAt = (units: readonly UnitRow[]) =>
   Math.max(...units.map((u) => (u.phase === 'closed' && u.purge_after !== null ? u.purge_after : Number.POSITIVE_INFINITY)));
@@ -846,6 +860,8 @@ export class CourseLive extends DurableObject<Env> {
 
   /** Units whose counts this instance has pushed; true = the next push is waiting for its timer (queueStats). */
   private readonly statsQueued = new Map<string, boolean>();
+  /** The counts last worked out per unit, for a class that comes back at once (statsSeen). */
+  private readonly statsLast = new Map<string, { at: number; run: number; config: string; events: StatsEvent[] }>();
 
   /** Home changes waiting to be sent, by unit id (see nudgeHome). */
   private readonly homeChanges = new Map<string, HomeChange>();
@@ -1835,6 +1851,10 @@ export class CourseLive extends DurableObject<Env> {
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
     const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.d1, input.activityId, input.runNo) : [];
+    // A double tap: the other request opened it while this one was reading.
+    const raced = this.store.unit(input.activityId);
+    if (raced !== null)
+      return raced.phase === 'open' && raced.run_no === input.runNo ? ok(this.activityState(raced)) : fail('live.errSettling');
     this.ctx.storage.transactionSync(() => {
       this.store.insertUnit({
         ...this.blankUnit(input.activityId, 'activity', t),
@@ -2099,6 +2119,7 @@ export class CourseLive extends DurableObject<Env> {
 
   /** Records that this run has counts to show, inside the caller's transaction: one row a run, not one per push. */
   private markStats(unitId: string): void {
+    this.statsLast.delete(unitId);
     if (this.store.meta(`stats_due:${unitId}`) === null) this.store.setMeta(`stats_due:${unitId}`, STATS_LIVE);
   }
 
@@ -2212,13 +2233,10 @@ export class CourseLive extends DurableObject<Env> {
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       this.markStats(u.unit_id);
     });
-    // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
+    // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08). Not stored: a device that was away
+    // is told from the answers themselves (sendOwnAnswers).
     for (const uid of membersOf(c, who, input.actor.userId))
-      this.push(
-        'answer.accepted',
-        { activity_id: u.unit_id, item_id: input.itemId, rev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
-        `user:${uid}`,
-      );
+      this.push('answer.accepted', acceptedFrame(u.unit_id, { item_id: input.itemId, rev, group_id: who.groupId }), `user:${uid}`, false);
     this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
     this.queueStats(u.unit_id);
     this.touchActivity(input.activityId);
@@ -3573,6 +3591,25 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
+  /** One student's answers as they are now, to a device that comes back: `closed` = units it is just told have closed. */
+  private sendOwnAnswers(ws: WebSocket, att: Attachment, closed: ReadonlySet<string>): void {
+    if (att.staff) return;
+    const t = clockNow();
+    for (const u of this.store.units()) {
+      if (u.kind !== 'activity' || !(takesAnswers(u) || closed.has(u.unit_id))) continue;
+      const c = actCfg(u);
+      const who = respondentOf(c, att.uid);
+      // Sets, exams and reviews say `submission.accepted` / `peer.reviewed`, which are stored.
+      if (who === null || c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') continue;
+      for (const a of this.store.answersFor(u.unit_id, u.run_no, who.key)) {
+        // A round-1 vote: once the discussion began, an answer means the second vote to the App.
+        if (c.two_round !== undefined && awaitsRevote(a.answer_json)) continue;
+        const data = acceptedFrame(u.unit_id, a);
+        if (this.canSee(att, `user:${att.uid}`, 'answer.accepted', data)) this.send(ws, this.frameFor(att, 'answer.accepted', 0, t, data));
+      }
+    }
+  }
+
   private pushStats(u: UnitRow, stored: boolean): void {
     for (const e of this.statsEvents(u)) this.push(e.type, e.data, e.audience, stored);
   }
@@ -3583,13 +3620,25 @@ export class CourseLive extends DurableObject<Env> {
     for (const u of this.store.units()) {
       if (u.kind !== 'activity' || !takesAnswers(u) || this.store.meta(`stats_due:${u.unit_id}`) === null) continue;
       if (!att.staff && (!actCfg(u).revealed || this.keyLocked(u.unit_id, att.uid))) continue;
-      for (const e of this.statsEvents(u))
+      for (const e of this.statsSeen(u, t))
         if (this.canSee(att, e.audience, e.type, e.data)) this.send(ws, this.frameFor(att, e.type, 0, t, e.data));
     }
   }
 
+  /**
+   * `statsEvents` for a class that comes back at once (a deploy): worked out once, not by reading every answer for each of them.
+   * An answer or a change of the config drops it, and it is never older than a push may be.
+   */
+  private statsSeen(u: UnitRow, t: number): StatsEvent[] {
+    const last = this.statsLast.get(u.unit_id);
+    if (last?.run === u.run_no && last.config === u.config_json && t - last.at < POLICY.LIVE_STATS_THROTTLE_MS) return last.events;
+    const events = this.statsEvents(u);
+    this.statsLast.set(u.unit_id, { at: t, run: u.run_no, config: u.config_json, events });
+    return events;
+  }
+
   /** stats.update (SDD §10.7): staff always; students only after reveal. Peer units: `peer.progress` to staff. */
-  private statsEvents(u: UnitRow): { type: string; data: unknown; audience: Audience }[] {
+  private statsEvents(u: UnitRow): StatsEvent[] {
     if (isPeerUnit(u)) {
       // Counts only (never scores): staff screens re-read the results when this arrives.
       const reviews = this.peer.reviews(u.unit_id, u.run_no);
@@ -5509,10 +5558,13 @@ export class CourseLive extends DurableObject<Env> {
       // The same per-frame lookups as a push, shared across the replayed events.
       this.frameCache = { units: new Map(), locked: new Map(), seb: new Map() };
       try {
+        const closed = new Set<string>();
         for (const e of this.store.eventsAfter(lastSeq)) {
           const data = JSON.parse(e.data_json) as unknown;
+          if (e.type === 'activity.closed') closed.add((data as { activity_id: string }).activity_id);
           if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
         }
+        this.sendOwnAnswers(ws, att, closed);
         this.sendStats(ws, att);
       } finally {
         this.frameCache = null;

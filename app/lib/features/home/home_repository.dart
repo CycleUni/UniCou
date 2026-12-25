@@ -34,40 +34,21 @@ class HomeController extends AsyncNotifier<HomeSummary> {
   @override
   Future<HomeSummary> build() async {
     final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-    return _read(userId, ref.watch(homeRepositoryProvider));
-  }
-
-  /// Reads Home again while it keeps showing what it has (a reconnect of its channel). Throws when it could not be read.
-  Future<void> reread() async {
-    if (state.isLoading) {
-      await future;
-      return;
-    }
-    final auth = ref.read(authStateProvider);
-    final summary = await _read(auth is SignedIn ? auth.userId : null, ref.read(homeRepositoryProvider));
-    if (!ref.mounted) return;
-    // Something asked for Home meanwhile (another account, a change made here): that read is the newer one.
-    if (state.isLoading) {
-      await future;
-      return;
-    }
-    state = AsyncData(summary);
-  }
-
-  Future<HomeSummary> _read(String? userId, HomeRepository repo) async {
     // Captured before the fetch: a live frame landing meanwhile is newer than this answer and
     // must not be undone by its `has_unread` (see HasUnreadNotifications.seedFromHome).
     final dot = ref.read(hasUnreadNotificationsProvider(userId).notifier);
     final dotGeneration = dot.generation;
     // ignore: deprecated_member_use
     final courses = userId != null && !ref.exists(coursesProvider);
-    final answer = repo.get(courses: courses);
-    final brought = ref.read(broughtCoursesProvider);
-    if (courses) brought.expect(userId, answer.then<List<CourseSummary>?>((s) => s.courses, onError: (Object _) => null));
+    final answer = ref.watch(homeRepositoryProvider).get(courses: courses);
+    // In place at once, not when it comes: a course joined meanwhile must be able to drop it.
+    if (courses) {
+      ref.read(broughtCoursesProvider)
+        ..expect(userId, answer.then<List<CourseSummary>?>((s) => s.courses, onError: (Object _) => null))
+        ..place(ref);
+    }
     final summary = await answer;
     if (ref.mounted) {
-      // ignore: deprecated_member_use
-      if (summary.courses != null && !ref.exists(coursesProvider)) brought.place(ref);
       // The one reconcile of the course list's badges: the server's unread announcements per course.
       ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
       // The bell's dot rides on this answer, so Home asks for no unread count of its own.

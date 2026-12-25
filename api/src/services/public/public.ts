@@ -232,8 +232,13 @@ export async function publicView(env: Env, activityId: string, guest: Guest) {
   assertOpenToGuests(now_.seb);
   const a = found(now_.activity);
   // Closed ones stay visible to the guest (their answer and, when revealed, the results).
-  const activity = await getActivityFor(env, activityId, { staff: false, studentHistory: true, userId: guest.id, locale: guest.locale }, a);
-  const mine = await myResponse(env, activityId, guest.id, a);
+  const activity = await getActivityFor(
+    env,
+    activityId,
+    { staff: false, studentHistory: true, userId: guest.id, locale: guest.locale },
+    { activity: a },
+  );
+  const mine = await myResponse(env, activityId, guest.id, { activity: a });
   let stats: unknown = null;
   if ((activity as { revealed?: boolean }).revealed === true) {
     try {

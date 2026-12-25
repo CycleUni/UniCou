@@ -1098,8 +1098,9 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
 }
 
 /** An activity with what a student's view of it may need besides (their group in the run, their exam window), in one statement. */
-const studentRead = (db: Database, id: string, userId: string) =>
+export const viewedRead = (db: Database, id: string, userId: string) =>
   readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), window: myWindowRead(db, id, userId) });
+type Viewed = ReturnType<ReturnType<typeof viewedRead>['of']>;
 
 export async function getActivityFor(
   env: Env,
@@ -1113,16 +1114,13 @@ export async function getActivityFor(
     /** The viewer's language when the caller knows it (a guest's); otherwise it is looked up. */
     locale?: UiLocale;
   },
-  /** The activity when the caller has just read it: one played alone and no exam, so there is no group or window to read. */
-  known?: FullActivity,
+  /** `viewedRead`, or the activity alone when it is one played alone and no exam: there is no group or window to read. */
+  own: Pick<Viewed, 'activity'> & Partial<Viewed>,
 ) {
-  const db = createDb(env.UNICOU_DB);
-  const own =
-    known === undefined && !view.staff && view.userId !== undefined ? await runRead(db, studentRead(db, id, view.userId)) : undefined;
-  let a = known ?? (own === undefined ? await loadActivity(env, id) : found(own.activity));
+  let a = found(own.activity);
   if (!view.staff) {
     // T-EXAM-14: a student with a window on this run still sees a closed exam when history is off (their make-up card).
-    const window = a.row.kind === 'exam' ? (own?.window ?? null) : null;
+    const window = a.row.kind === 'exam' ? (own.window ?? null) : null;
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
     const locale = view.locale ?? (view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId));
@@ -1155,7 +1153,7 @@ export async function getActivityFor(
           userId: view.userId,
           answered,
           locale,
-          myGroup: own?.group(locale) ?? null,
+          myGroup: own.group?.(locale) ?? null,
         });
       return toActivityJson(a, 'student', { userId: view.userId, answered, locale });
     }
@@ -1174,7 +1172,7 @@ export async function getActivityFor(
       return toActivityJson(a, 'student', {
         userId: view.userId,
         locale,
-        myGroup: own?.group(locale) ?? null,
+        myGroup: own.group?.(locale) ?? null,
       });
     // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
     if (a.row.kind === 'peer' && view.userId !== undefined)

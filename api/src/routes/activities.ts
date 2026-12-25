@@ -43,6 +43,7 @@ import {
   found,
   restoreActivity,
   getActivityFor,
+  viewedRead,
   listActivities,
   assertReleasedToAi,
   setMisconceptions,
@@ -55,6 +56,7 @@ import {
   closeActivity,
   endCurrentClassSession,
   myResponse,
+  myResponseRead,
   openActivity,
   patchLive,
   submitAnswer,
@@ -82,6 +84,8 @@ import { examEntry } from '../services/exams/entry';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const signedInHandIn = signedInWith((db, _userId, c) => handInRead(db, c.req.param('aid') ?? ''));
+const signedInViewed = signedInWith((db, userId, c) => viewedRead(db, c.req.param('aid') ?? '', userId));
+const signedInMine = signedInWith((db, userId, c) => myResponseRead(db, c.req.param('aid') ?? '', userId));
 const signedInToOpen = signedInWith((db, _userId, c) => activityToOpenRead(db, c.req.param('aid') ?? ''));
 // The key as `optionalIdempotencyKey` takes it; a malformed one is refused there, before what this read is used.
 const signedInQuick = signedInWith((db, userId, c) =>
@@ -283,9 +287,9 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   );
 
 export const activityRoutes = new Hono<AppEnv>()
-  .get('/:aid', requireAuth(), validate('param', aidParam), byActivity(MEMBER), releasedForAi, async (c) => {
+  .get('/:aid', signedInViewed.guard, validate('param', aidParam), byActivity(MEMBER), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getActivityFor(c.env, c.req.valid('param').aid, viewOf(c)));
+    return c.json(await getActivityFor(c.env, c.req.valid('param').aid, viewOf(c), signedInViewed.of(c)));
   })
   .put(
     '/:aid',
@@ -524,9 +528,9 @@ export const activityRoutes = new Hono<AppEnv>()
     const { courseId, studentHistory } = getCourse(c);
     return c.json(await examEntry(c.env, c.req.valid('param').aid, { courseId, studentHistory, userId: getAuth(c).userId }));
   })
-  .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
+  .get('/:aid/my-response', signedInMine.guard, validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId));
+    return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId, signedInMine.of(c)));
   })
   .get('/:aid/stats', signedInActivity.guard, validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');

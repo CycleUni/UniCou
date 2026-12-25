@@ -1,4 +1,4 @@
-/** The counts while a class answers: pushed from memory, so they cost no row, and still right for whoever comes back or restarts. */
+/** What a class is told while it answers (the counts, "your answer is in"): it costs no stored row, and whoever comes back still learns it. */
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
@@ -109,4 +109,80 @@ describe('counts while people answer', () => {
     expect(final?.seq).toBeGreaterThan(0);
     expect(final?.data).toMatchObject({ answered_count: 3, roster_count: 3 });
   });
+});
+
+describe('a student’s own answers on another device', () => {
+  const rows = (lc: LiveCourse) =>
+    runInDurableObject(
+      lc.stub,
+      (_i, { storage }) => storage.sql.exec(`SELECT 1 FROM events WHERE type = 'answer.accepted'`).toArray().length,
+    );
+  const accepted = (s: TestSocket) => s.messages.filter((m) => m.type === 'answer.accepted');
+
+  it('arrive at once without a stored row, and again when it comes back; nobody else is told', async () => {
+    const lc = await liveCourse(2);
+    const [me = lc.teacher, other = lc.teacher] = lc.students;
+    const q = await createQuestion(lc, { allow_revise: true });
+    await playQuestion(lc, q);
+    const here = await join(lc, me);
+    const { seq } = await stored(lc);
+    await answer(me, q, { options: [opt(q, 'B')] });
+    await answer(me, q, { options: [opt(q, 'A')] });
+    const first = await here.next('answer.accepted');
+    expect(first).toMatchObject({ seq: 0, data: { activity_id: q.id, item_id: q.items[0]?.id, rev: 1 } });
+    expect(await rows(lc)).toBe(0);
+
+    const back = await join(lc, me, seq);
+    expect(await back.next('answer.accepted')).toMatchObject({ seq: 0, data: { activity_id: q.id, item_id: q.items[0]?.id, rev: 2 } });
+    const [stranger, staff] = [await join(lc, other, seq), await join(lc, lc.teacher, seq)];
+    await staff.next('stats.update');
+
+    // Away while it closed: told of the close, then of the answer that was in.
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    await drainAlarms(lc.stub);
+    await stranger.next('activity.closed');
+    const late = await join(lc, me, seq);
+    await late.next('activity.closed');
+    expect((await late.next('answer.accepted')).data).toMatchObject({ rev: 2 });
+    expect([accepted(stranger), accepted(staff)]).toEqual([[], []]);
+    // One that knew of the close already is told nothing again.
+    const known = await join(lc, me, (await stored(lc)).seq);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(accepted(known)).toEqual([]);
+  });
+
+  it('a vote the discussion made a first vote is not told as the second', async () => {
+    const lc = await liveCourse(2);
+    const [me = lc.teacher] = lc.students;
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    await answer(me, q, { options: [opt(q, 'B')] });
+    const started = await lc.stub.startDiscussion({ courseId: lc.cid, activityId: q.id, discussionSec: 30 });
+    expect(started.ok).toBe(true);
+    const back = await join(lc, me, (await stored(lc)).seq);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(accepted(back)).toEqual([]);
+  });
+});
+
+it('a class that comes back at once: every answer is read once for all of them, and a new answer is in the next', async () => {
+  const lc = await liveCourse(8);
+  const q = await createQuestion(lc);
+  await playQuestion(lc, q);
+  for (const s of lc.students.slice(1)) await answer(s, q, { options: [opt(q, 'B')] });
+  const { seq } = await stored(lc);
+  let reads = 0;
+  await runInDurableObject(lc.stub, (i) => {
+    const { store } = i as unknown as { store: { answers: (...a: unknown[]) => unknown } };
+    const real = store.answers.bind(store);
+    store.answers = (...a) => {
+      reads++;
+      return real(...a);
+    };
+  });
+  for (let i = 0; i < 5; i++)
+    expect((await (await join(lc, lc.teacher, seq)).next('stats.update')).data).toMatchObject({ answered_count: 7 });
+  expect(reads).toBe(1);
+  await answer(lc.students[0] ?? lc.teacher, q, { options: [opt(q, 'A')] });
+  expect((await (await join(lc, lc.teacher, seq)).next('stats.update')).data).toMatchObject({ answered_count: 8 });
 });

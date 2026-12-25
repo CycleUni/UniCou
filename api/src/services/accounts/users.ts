@@ -1,7 +1,7 @@
 /** User lookups shared by auth middleware and account services. */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
-import { createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
+import { isDataError, createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { AppEnv, Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -84,7 +84,22 @@ export async function loadAuthSession(
   path: FirstRead | null = null,
   own?: OwnRead,
 ): Promise<AuthSession | null> {
-  return readAuthUser(env, id, familyId, path, own);
+  try {
+    return await readAuthUser(env, id, familyId, path, own);
+  } catch (e) {
+    // A value in the request that no column takes (a letter where a number goes in a cursor, a NUL in an id) fails the whole
+    // statement: sign in without the route's read, whose error then comes where the route reads it, after its checks.
+    if (own === undefined || !isDataError((e as AppError).cause)) throw e;
+    const session = await readAuthUser(env, id, familyId, path);
+    return (
+      session && {
+        ...session,
+        own: () => {
+          throw e;
+        },
+      }
+    );
+  }
 }
 
 function firstRowsRead(db: Database, path: FirstRead, userId: string): Read<FirstRows> {

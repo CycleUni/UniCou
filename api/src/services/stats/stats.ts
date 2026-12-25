@@ -60,7 +60,7 @@ const closedActivity = (courseId: string) =>
   and(eq(activities.courseId, courseId), eq(activities.status, 'closed'), isNull(activities.deletedAt));
 
 /**
- * About how many responses are in scope (guests' too), as each closed activity counted them when it settled: above STATS_SYNC_MAX_ROWS
+ * About how many responses are in scope (guests' too; peer reviews are none), as each closed activity counted them when it settled: above STATS_SYNC_MAX_ROWS
  * the caller answers 202 and computes in the background. Rides the sign-in check (routes/stats.ts).
  */
 export const statsRowsRead = (db: Database, courseId: string) =>
@@ -69,7 +69,7 @@ export const statsRowsRead = (db: Database, courseId: string) =>
       db
         .select({ n: sql<number>`COALESCE(SUM(${activities.responseCount}), 0)` })
         .from(activities)
-        .where(closedActivity(courseId)),
+        .where(and(closedActivity(courseId), ne(activities.kind, 'peer'))),
     ],
     ([[r]]) => r?.n ?? 0,
   );

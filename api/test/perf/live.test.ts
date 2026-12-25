@@ -60,14 +60,14 @@ describe('statements of the live area', () => {
     await budget('open (first of the day)', 5, 200, staff(lc, 'POST', `${a}/open`));
     await budget('open (later)', 4, 200, staff(lc, 'POST', `/activities/${next.id}/open`));
     await budget('answer', 1, 200, () => answer(s1, q, { options: [opt(q, 'B')] }));
-    await budget('my-response (live)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
+    await budget('my-response (live)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
     await budget('stats (live)', 1, 200, staff(lc, 'GET', `${a}/stats`));
     await budget('responses (live)', 2, 200, staff(lc, 'GET', `${a}/responses`));
     await budget('reveal (live)', 2, 200, staff(lc, 'PATCH', `${a}/live`, { revealed: true }));
     await budget('close', 3, 200, staff(lc, 'POST', `${a}/close`));
     const { sent } = await counted('settle', () => drainAlarms(lc.stub));
     expect.soft(sent.length, sent.join('\n')).toBe(6);
-    await budget('my-response (closed)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
+    await budget('my-response (closed)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
     await budget('stats (closed)', 2, 200, staff(lc, 'GET', `${a}/stats`));
     await budget('responses (closed)', 2, 200, staff(lc, 'GET', `${a}/responses`));
     await budget('review', 2, 200, staff(lc, 'GET', `${a}/review`));
@@ -126,14 +126,14 @@ describe('statements of the live area', () => {
     await budget('exam: away', 3, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'a1', kind: 'away', at: clock() }] }));
     await budget('exam: a leave', 3, 200, post(`${a}/monitor-events`, { ...device, events: [leave(1000)] }));
     await budget('exam: monitor (staff)', 2, 200, staff(lc, 'GET', `${a}/monitor`));
-    await budget('exam: my-response (live)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
+    await budget('exam: my-response (live)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
     const answers = [{ item_id: e.items[0]?.id, answer: { options: [opt(e, 'A')] } }];
     // The second: a monitored paper's first hand-in, which nothing else in Postgres keeps (exam_monitor_beats).
     await budget('exam: hand in', 2, 200, post(`${a}/submission`, { answers }));
     await staff(lc, 'POST', `${a}/close`)();
     const { sent } = await counted('exam: settle', () => drainAlarms(lc.stub));
     expect.soft(sent.length, sent.join('\n')).toBe(8);
-    await budget('exam: my-response (closed)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
+    await budget('exam: my-response (closed)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
   });
 
   it('a group question', async () => {
@@ -145,11 +145,11 @@ describe('statements of the live area', () => {
     const q = await createQuestion(lc, { answer_mode: 'group' });
     const a = `/activities/${q.id}`;
     await budget('group: open', 9, 200, staff(lc, 'POST', `${a}/open`));
-    await budget('group: read the question', 2, 200, () => call('GET', a, { headers: mine }));
+    await budget('group: read the question', 1, 200, () => call('GET', a, { headers: mine }));
     await answer(s1, q, { options: [opt(q, 'B')] });
     await staff(lc, 'POST', `${a}/close`)();
     await drainAlarms(lc.stub);
-    await budget('group: my-response (closed)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
+    await budget('group: my-response (closed)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
     await budget('group: responses (closed)', 2, 200, staff(lc, 'GET', `${a}/responses`));
   });
 

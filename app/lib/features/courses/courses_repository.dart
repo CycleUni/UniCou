@@ -291,10 +291,10 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
   final brought = ref.read(broughtCoursesProvider);
   final coming = brought._take(userId);
   if (coming == null) return repo.list();
-  if (brought._placing) {
+  var seen = !brought._placing;
+  if (!seen) {
     final clock = ref.read(clockProvider);
     final at = clock();
-    var seen = false;
     ref.onAddListener(() {
       if (seen || brought._placing) return;
       seen = true;
@@ -304,7 +304,14 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
       });
     });
   }
-  return coming.then((list) => list ?? repo.list());
+  return coming.then((list) {
+    if (list == null && !seen && ref.mounted) {
+      // It did not come and nobody has looked yet: the first page that does asks for it.
+      ref.invalidateSelf();
+      throw StateError('no course list came with Home');
+    }
+    return list ?? repo.list();
+  });
 }, retry: noRetry);
 
 /// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
@@ -323,6 +330,10 @@ int startOfToday() {
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
 final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
+  // Another account's copy (the role, the socket ticket, a student's own exam times) is never reused. Signing out alone asks for nothing.
+  final auth = ref.read(authStateProvider);
+  final me = auth is SignedIn ? auth.userId : null;
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : me));
   final repo = ref.watch(coursesRepositoryProvider);
   // ignore: deprecated_member_use
   final open = !ref.exists(courseBadgesProvider(cid));
