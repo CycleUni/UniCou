@@ -40,7 +40,7 @@
   "err_auth_errPasskeyInvalid": "通行密鑰驗證失敗，請再試一次。",
   "err_auth_errPasskeyLast": "管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。",
   "err_auth_errPasskeyLimit": "已達通行密鑰數量上限。請先刪除未使用的通行密鑰。",
-  "err_auth_errSecondFactorRequired": "需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。",
+  "err_auth_errSecondFactorRequired": "需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「使用 CycleUni 帳號登入」。",
   "err_auth_errSecondFactorEnrolRequired": "需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。",
   "err_auth_errSessionExpired": "登入已逾時，請重新登入",
   "err_auth_errSessionRevoked": "已在其他裝置登出或工作階段失效，請重新登入",
@@ -3209,7 +3209,7 @@
   "schoolSearch": "搜尋學校",
   "schoolsEmpty": "目前沒有可選的學校",
   "orDivider": "或",
-  "appleSignIn": "透過 Apple 登入",
+  "appleSignIn": "使用 Apple 登入",
   "schoolAccountSignIn": "使用{school}帳號登入",
   "@schoolAccountSignIn": {
     "placeholders": {
@@ -3219,7 +3219,7 @@
     }
   },
   "appleContinue": "透過 Apple 繼續",
-  "googleSignIn": "使用 Google 帳號登入",
+  "googleSignIn": "使用 Google 登入",
   "googleUnavailable": "無法載入 Google 登入，請改用其他登入方式。",
   "err_auth_errGoogleNotConfigured": "Google 登入目前無法使用，請改用 CycleUni 帳號",
   "err_auth_errGoogleTokenInvalid": "Google 登入驗證失敗，請再試一次",
@@ -3239,7 +3239,7 @@
   "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
   "registerLink": "建立 CycleUni 帳號",
   "linkOpenFailed": "無法開啟網頁。請檢查網路連線後再試一次。",
-  "accountSignInTitle": "CycleUni 帳號登入",
+  "accountSignInTitle": "使用 CycleUni 帳號登入",
   "accountCenterTitle": "CycleUni 帳號",
   "accountCenterIntro": "密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。",
   "accountCenterManage": "開啟帳號中心",

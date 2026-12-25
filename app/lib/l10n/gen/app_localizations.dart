@@ -299,7 +299,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errSecondFactorRequired.
   ///
   /// In zh, this message translates to:
-  /// **'需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。'**
+  /// **'需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「使用 CycleUni 帳號登入」。'**
   String get err_auth_errSecondFactorRequired;
 
   /// No description provided for @err_auth_errSecondFactorEnrolRequired.
@@ -9581,7 +9581,7 @@ abstract class AppLocalizations {
   /// No description provided for @appleSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'透過 Apple 登入'**
+  /// **'使用 Apple 登入'**
   String get appleSignIn;
 
   /// No description provided for @schoolAccountSignIn.
@@ -9599,7 +9599,7 @@ abstract class AppLocalizations {
   /// No description provided for @googleSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'使用 Google 帳號登入'**
+  /// **'使用 Google 登入'**
   String get googleSignIn;
 
   /// No description provided for @googleUnavailable.
@@ -9719,7 +9719,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountSignInTitle.
   ///
   /// In zh, this message translates to:
-  /// **'CycleUni 帳號登入'**
+  /// **'使用 CycleUni 帳號登入'**
   String get accountSignInTitle;
 
   /// No description provided for @accountCenterTitle.

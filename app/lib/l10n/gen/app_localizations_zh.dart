@@ -112,7 +112,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errPasskeyLimit => '已達通行密鑰數量上限。請先刪除未使用的通行密鑰。';
 
   @override
-  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。';
+  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「使用 CycleUni 帳號登入」。';
 
   @override
   String get err_auth_errSecondFactorEnrolRequired => '需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。';
@@ -5190,7 +5190,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get orDivider => '或';
 
   @override
-  String get appleSignIn => '透過 Apple 登入';
+  String get appleSignIn => '使用 Apple 登入';
 
   @override
   String schoolAccountSignIn(String school) {
@@ -5201,7 +5201,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appleContinue => '透過 Apple 繼續';
 
   @override
-  String get googleSignIn => '使用 Google 帳號登入';
+  String get googleSignIn => '使用 Google 登入';
 
   @override
   String get googleUnavailable => '無法載入 Google 登入，請改用其他登入方式。';
@@ -5261,7 +5261,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkOpenFailed => '無法開啟網頁。請檢查網路連線後再試一次。';
 
   @override
-  String get accountSignInTitle => 'CycleUni 帳號登入';
+  String get accountSignInTitle => '使用 CycleUni 帳號登入';
 
   @override
   String get accountCenterTitle => 'CycleUni 帳號';
