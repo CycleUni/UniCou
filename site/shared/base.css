@@ -1,0 +1,11 @@
+/* What the public pages (/welcome/, /status/) have in common; scripts/build-site.sh copies this folder into each of them.
+   Colours: the App's (app/lib/core/theme/tokens.dart). The MCP sign-in pages (mcp-server/src/pages.ts) carry their own copy of
+   the colours and the logo, because their policy allows no other file; mcp-server/test/pages.test.ts holds them to these. */
+:root { color-scheme: light dark; --paper: #F7F5F0; --ink: #1F2933; --line: #D9D4CB; --accent: #264A7A; }
+@media (prefers-color-scheme: dark) { :root { --paper: #181716; --ink: #EDE8DE; --line: #3B382E; --accent: #8FB0E8; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.75 system-ui, -apple-system, 'Noto Sans TC', sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 20px 64px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.brand { display: block; height: 25px; width: auto; }
+a { color: var(--accent); }
