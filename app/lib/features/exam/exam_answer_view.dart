@@ -1908,12 +1908,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                               ],
                               onQuestion: _busy ? null : _goToQuestion,
                               message: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [notice, ?offline]),
-                              handIn: UButton(
-                                key: const ValueKey('exam-hand-in'),
-                                busy: _busy,
-                                // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
-                                onPressed: _submit,
-                                label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                              handIn: UKeepClear(
+                                child: UButton(
+                                  key: const ValueKey('exam-hand-in'),
+                                  busy: _busy,
+                                  // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
+                                  onPressed: _submit,
+                                  label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                                ),
                               ),
                             )
                           else
