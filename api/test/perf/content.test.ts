@@ -3,15 +3,21 @@
  * perf-budget.test.ts: every statement counts toward the daily allowance, BEGIN and COMMIT included). Pinned: a change that sends
  * more fails here and has to raise the number on purpose.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { setQueryProbe, withDb } from '../../src/db';
+import { POLICY } from '../../src/lib/policy';
 import { d1 } from '../pg';
 import { expireExports, processExport } from '../../src/services/exports/exports';
-import { call, errCode, testEnv } from '../helpers/app';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { advance, clock, liveCourse, uploadFile } from '../helpers/live';
 
 type Send = () => Promise<Response>;
+
+/** A course tells Home of what happened in it a few seconds later: waited for, or the next test on a busy machine counts it. */
+const homeTold = () => new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS + 1000));
+/** The exports a test asks for are not generated behind its back, where their statements would be counted too. */
+const noExports = () => testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue });
 
 async function counted(send: Send): Promise<{ status: number; statements: number; body: unknown }> {
   const sent: string[] = [];
@@ -38,6 +44,8 @@ const DAY = 86_400_000;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 describe('statements per request', () => {
+  afterEach(homeTold);
+
   it('announcements', async () => {
     const lc = await liveCourse(2);
     const headers = lc.staffHeaders;
@@ -148,7 +156,7 @@ describe('statements per request', () => {
     await within('POST question-imports (key)', 2, () => send('question-imports', key), 201);
     await within('POST question-imports (resend)', 1, () => send('question-imports', key));
     const job = { kind: 'attendance', format: 'csv' };
-    await within('POST exports', 2, () => call('POST', `${url}/exports`, { headers, body: job }), 202);
+    await within('POST exports', 2, () => call('POST', `${url}/exports`, { headers, body: job, env: noExports() }), 202);
     await within('GET question-sources', 1, () => call('GET', `${url}/question-sources`, { headers }));
     await within('GET exports', 1, () => call('GET', `${url}/exports`, { headers }));
     const teacher = await bearer(await createUser({ role: 'teacher' }));
@@ -169,7 +177,7 @@ describe('statements per job', () => {
     const headers = lc.staffHeaders;
     const request = async () => {
       const job = { kind: 'attendance', format: 'csv' };
-      return (await (await call('POST', `/courses/${lc.cid}/exports`, { headers, body: job })).json<{ id: string }>()).id;
+      return (await (await call('POST', `/courses/${lc.cid}/exports`, { headers, body: job, env: noExports() })).json<{ id: string }>()).id;
     };
     const ids = [await request(), await request(), await request()];
     const sent = async (run: () => Promise<unknown>) => {
