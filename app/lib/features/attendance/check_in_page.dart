@@ -182,7 +182,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   bool _busy = false;
   bool _locating = false;
 
-  /// The QR's code was already too old when the page opened (a slow load or sign-in): say so, type the new one.
+  /// The link's code was already too old when it arrived (a slow load or sign-in): say so, type the new one.
   bool _linkExpired = false;
 
   /// Why the last in-app scan gave no code for this sheet, or why there is no camera; cleared by the next scan.
@@ -208,17 +208,32 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     super.initState();
     _wantCamera = ref.read(attendanceCameraProvider).autoStart && !ref.read(cameraTroubleProvider);
     _typeFirst = !_wantCamera;
+    _takeLink();
+  }
+
+  @override
+  void didUpdateWidget(_CheckInCard old) {
+    super.didUpdateWidget(old);
+    // A scan with the phone's camera while this page is open changes only the link's query.
+    if (widget.autoSubmit != old.autoSubmit || widget.linkCode != old.linkCode || widget.linkExpiresAt != old.linkExpiresAt) {
+      _takeLink();
+    }
+  }
+
+  /// One tap from Home, or one scan of the projector's QR: nothing to type, so that was the check-in.
+  void _takeLink() {
     final s = widget.sheet;
-    // One tap from Home, or one scan of the projector's QR: nothing to type, so that was the check-in.
-    if (!widget.autoSubmit || !s.isOpen || (s.mine?.checkedIn ?? false)) return;
+    if (!widget.autoSubmit || _busy || !s.isOpen || _result != null || (s.mine?.checkedIn ?? false)) return;
     if (s.codeRequired) {
       final code = widget.linkCode;
       if (code == null || !RegExp('^\\d{$_digits}\$').hasMatch(code)) return;
+      // What the last link or in-app scan said, or left in the field, no longer holds.
+      _scanProblem = null;
+      _error = null;
+      _code.clear();
       // An expired code is not sent: it would only count against the student's failed tries.
-      if (DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= (widget.linkExpiresAt ?? 0)) {
-        _linkExpired = true;
-        return;
-      }
+      _linkExpired = DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= (widget.linkExpiresAt ?? 0);
+      if (_linkExpired) return;
       _code.text = code;
       // That was the scan.
       _wantCamera = false;

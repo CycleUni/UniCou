@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -38,6 +39,19 @@ void main() {
     await pumpFrames(tester);
     expect(bodyOf(api.calls('POST', '/courses/join').single), {'code': 'ABC123'});
     expect(currentPath(c), '/courses/c1/live');
+  });
+
+  testWidgets('a new join link replaces the code on the open page', (tester) async {
+    final api = await signedInApi(courseRoutes(), me: meJson(role: 'student'));
+    final c = await bootApp(tester, api, location: '/courses/join?code=abc123');
+    c.read(routerProvider).go('/courses/join?code=xyz789');
+    await tester.pumpAndSettle();
+    expect(find.text('XYZ789'), findsOneWidget);
+    expect(api.calls('POST', '/courses/join'), isEmpty);
+    // Not a join code: what is on the page stays.
+    c.read(routerProvider).go('/courses/join?code=1');
+    await tester.pumpAndSettle();
+    expect(find.text('XYZ789'), findsOneWidget);
   });
 
   testWidgets('a link from the system on a cold start opens the join page with its code', (tester) async {
