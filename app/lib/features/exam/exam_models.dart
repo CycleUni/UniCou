@@ -366,6 +366,13 @@ String examSubmissionStatusLabel(AppLocalizations l, String? status) => switch (
   _ => l.examStatusNotStarted,
 };
 
+/// A length of time in whole minutes where it is one, else minutes and seconds.
+String examLengthText(AppLocalizations l, int sec) => sec % 60 == 0
+    ? l.examTeachMinutes(sec ~/ 60)
+    : sec < 60
+    ? l.examMonitorSeconds(sec)
+    : l.examMonitorMinutes(sec ~/ 60, sec % 60);
+
 /// Localized "x / y points".
 String examScoreOf(AppLocalizations l, num? score, num? points) => l.examScoreOf(formatScore(score), formatScore(points));
 

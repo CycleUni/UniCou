@@ -77,9 +77,15 @@ void main() {
 
     await typeIn(tester, 'grade-r2', '6');
     expect(find.text('分數不能超過配分'), findsOneWidget);
+    // Save goes to that score instead of sending anything.
+    await tapKey(tester, 'grading-save');
+    expect(bulks, isEmpty);
     expect(
-      tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('grading-save')), matching: find.byType(UButton))).onPressed,
-      isNull,
+      tester
+          .widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('grade-r2')), matching: find.byType(EditableText)))
+          .focusNode
+          .hasFocus,
+      isTrue,
     );
     await typeIn(tester, 'grade-r2', '3.5');
     await tapKey(tester, 'grade-full-r3');

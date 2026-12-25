@@ -61,7 +61,7 @@ void main() {
       'seb-template-upload',
       'seb-template-remove',
       'seb-template-as-is',
-      'tat-enforce',
+      'tat-always-locked',
       'tat-link',
       'seb-save',
       'seb-config-download',
@@ -177,7 +177,7 @@ void main() {
     expect(find.byKey(const ValueKey('sec-method')), findsNothing);
     expect(find.byKey(const ValueKey('seb-monitor-fullscreen')), findsNothing);
     expect(find.byKey(const ValueKey('seb-verify')), findsNothing);
-    expect(find.byKey(const ValueKey('tat-enforce')), findsNothing);
+    expect(find.byKey(const ValueKey('tat-always-locked')), findsNothing);
     expect(find.byKey(const ValueKey('seb-save')), findsOneWidget);
     expect(find.byKey(const ValueKey('seb-config-download')), findsNothing);
     expect(find.byKey(const ValueKey('seb-events-empty')), findsOneWidget);

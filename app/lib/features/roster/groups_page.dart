@@ -20,13 +20,14 @@ String _memberLabel(GroupMember m) => m.seatNo == null ? m.displayName : '${m.se
 
 /// T-ROS-08～09 (staff): groups of the course — add, rename, set members, delete; random balanced groups
 /// and disbanding everything. One group per student: adding someone moves them out of their old group.
-class GroupsPage extends StatelessWidget {
+class GroupsPage extends ConsumerWidget {
   const GroupsPage({super.key, required this.courseId});
   final String courseId;
 
   @override
-  Widget build(BuildContext context) => UPage(
+  Widget build(BuildContext context, WidgetRef ref) => UPage(
     title: Text(AppLocalizations.of(context).groupsTitle),
+    onRefresh: () => ref.refresh(groupsProvider(courseId).future),
     body: GroupsBody(courseId: courseId),
   );
 }

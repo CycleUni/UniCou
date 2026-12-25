@@ -120,6 +120,11 @@ void main() {
       'multi_scoring': 'per_option',
       'monitor': true,
       'monitor_fullscreen': true,
+      'page_size': null,
+      'review': 'full',
+      'timing': 'personal',
+      'latest_end_at': null,
+      'score_on_submit': false,
       'draw_groups': <Object>[],
     });
     expect(sent!['items'], [
@@ -221,6 +226,11 @@ void main() {
       'multi_scoring': 'all_or_nothing',
       'monitor': false,
       'monitor_fullscreen': false,
+      'page_size': null,
+      'review': 'full',
+      'timing': 'class',
+      'latest_end_at': null,
+      'score_on_submit': false,
       'draw_groups': <Object>[],
     });
     expect((sent!['items'] as List<dynamic>).first, containsPair('explanation_file_id', 'e1'));
@@ -241,6 +251,89 @@ void main() {
     expect(sw.value, isTrue);
     expect(sw.onChanged, isNull);
     expect(find.textContaining('作答監控設定不能變更'), findsOneWidget);
+  });
+
+  group('questions per page', () {
+    final select = find.byKey(const ValueKey('exam-page-size'));
+    final own = find.byKey(const ValueKey('exam-page-size-own'));
+
+    Future<List<Object?>> open(WidgetTester tester, {Object? pageSize, String status = 'ready', FakeResponse? answer}) async {
+      final sent = <Object?>[];
+      final api = await staffApi({
+        'GET /activities/q1': (o) async => json(examJson(status: status, exam: {'multi_scoring': 'all_or_nothing', 'page_size': pageSize})),
+        'PUT /activities/q1': (o) async {
+          final exam = bodyOf(o)['exam'] as Map<String, dynamic>;
+          expect(exam.containsKey('page_size'), isTrue);
+          sent.add(exam['page_size']);
+          return answer ?? json(examJson(status: 'ready', exam: exam.cast()));
+        },
+      });
+      await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 1800));
+      return sent;
+    }
+
+    Future<void> choose(WidgetTester tester, String label) async {
+      await tester.ensureVisible(select);
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('each choice is saved; everything on one page is null', (tester) async {
+      final sent = await open(tester);
+      expect(find.descendant(of: select, matching: find.text('全部同一頁')), findsOneWidget);
+      for (final n in ['1', '2', '5', '10', '全部同一頁']) {
+        await choose(tester, n);
+        await tapKey(tester, 'act-save');
+      }
+      expect(sent, [1, 2, 5, 10, null]);
+    });
+
+    testWidgets('a number of their own: 1 to 50, anything else is refused before it is sent', (tester) async {
+      final sent = await open(tester);
+      expect(own, findsNothing);
+      await choose(tester, '自訂題數');
+      for (final bad in ['0', '51', '']) {
+        await tester.enterText(own, bad);
+        await tester.pump();
+        expect(find.text('每頁題數須為 1 至 50 的整數'), findsOneWidget, reason: bad);
+        await tapKey(tester, 'act-save');
+        await tester.pump(const Duration(seconds: 6));
+      }
+      expect(sent, isEmpty);
+      await tester.enterText(own, '50');
+      await tester.pump();
+      expect(find.text('每頁題數須為 1 至 50 的整數'), findsNothing);
+      await tapKey(tester, 'act-save');
+      expect(sent, [50]);
+    });
+
+    testWidgets('a number of their own is shown when the exam is opened again', (tester) async {
+      await open(tester, pageSize: 7);
+      expect(find.descendant(of: own, matching: find.text('7')), findsOneWidget);
+    });
+
+    testWidgets('refused by the server: said at the field', (tester) async {
+      await open(
+        tester,
+        answer: FakeResponse.error(
+          400,
+          'common.errValidation',
+          extra: {
+            'fields': {'exam.page_size': 'exam.validation.pageSize'},
+          },
+        ),
+      );
+      await tapKey(tester, 'act-save');
+      expect(find.text('每頁題數須為 1 至 50 的整數'), findsOneWidget);
+    });
+
+    testWidgets('open or over: it can no longer be changed', (tester) async {
+      await open(tester, pageSize: 7, status: 'closed');
+      expect(tester.widget<USelect<int>>(select).onChanged, isNull);
+      expect(tester.widget<UTextField>(own).enabled, isFalse);
+    });
   });
 
   group('draw groups (T-EXAM-13)', () {

@@ -78,6 +78,8 @@ class OutboxNotice extends ConsumerWidget {
         SendKind.peer => l10n.outboxPeerDelivered,
         _ => l10n.outboxAnswerDelivered,
       },
+      SendState.refused when entry.errorCode == outboxSavedAll => l10n.outboxExamSavedAll,
+      SendState.refused when entry.errorCode == outboxSavedOnly => l10n.outboxExamSavedOnly,
       SendState.refused when !entry.verified => l10n.outboxUnverified(reason),
       SendState.refused => switch (kind) {
         SendKind.exam => l10n.outboxExamRefused(reason),

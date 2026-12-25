@@ -112,6 +112,11 @@ class LiveActivity {
     this.revoted = false,
     this.held = false,
     this.myCorrect,
+    this.timing,
+    this.durationSec,
+    this.latestEndAt,
+    this.review,
+    this.handedIn = false,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -120,7 +125,8 @@ class LiveActivity {
     phase: phase ?? j['phase'] as String? ?? 'open',
     title: j['title'] as String? ?? '',
     anonymous: j['anonymous'] == true,
-    allowRevise: j['allow_revise'] == true,
+    // An exam's hand-in is final, whatever an older server says.
+    allowRevise: j['allow_revise'] == true && j['kind'] != 'exam',
     revealed: j['revealed'] == true,
     showNames: j['show_names'] == true,
     openedAt: liveInt(j['opened_at']),
@@ -146,6 +152,11 @@ class LiveActivity {
     held: j['held'] == true,
     revoted: (j['mine'] as List<dynamic>? ?? const []).any((m) => m is Map && m['revoted'] == true),
     myCorrect: parseMarks(j['my_correct']),
+    timing: j['timing'] as String?,
+    durationSec: liveIntOrNull(j['duration_sec']),
+    latestEndAt: liveIntOrNull(j['latest_end_at']),
+    review: j['review'] as String?,
+    handedIn: j['handed_in'] == true,
   );
 
   /// `my_correct` (item id → mark, null = not markable), or null when the event carried none.
@@ -227,6 +238,21 @@ class LiveActivity {
   /// latest such event carried none (not answered yet, an exam, a replay after the run left the live store).
   final Map<String, bool?>? myCorrect;
 
+  /// Exam whose time counts from each student's own start: `personal`, its length (added time included) and its class
+  /// end (null = none). Null [timing]: the class's time counts. [myEndsAt] is null until the student starts.
+  final String? timing;
+  final int? durationSec;
+  final int? latestEndAt;
+
+  bool get isPersonal => timing == 'personal';
+
+  /// Exam (student copy, snapshot only): what is shown after it, `full` / `paper` / `score`.
+  final String? review;
+
+  /// Exam (student copy): my paper is in, as the server says. An exam that shows no question afterwards has no [mine] to
+  /// tell it by.
+  final bool handedIn;
+
   /// My deadline: `my_ends_at` once the server sent my window, else the class's.
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
@@ -264,6 +290,8 @@ class LiveActivity {
     bool? held,
     bool clearEndsAt = false,
     Map<String, bool?>? myCorrect,
+    ({String? timing, int? durationSec, int? latestEndAt})? time,
+    bool? handedIn,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -295,6 +323,11 @@ class LiveActivity {
     held: held ?? this.held,
     revoted: revoted ?? this.revoted,
     myCorrect: myCorrect ?? this.myCorrect,
+    timing: time == null ? timing : time.timing,
+    durationSec: time == null ? durationSec : time.durationSec,
+    latestEndAt: time == null ? latestEndAt : time.latestEndAt,
+    review: review,
+    handedIn: handedIn ?? this.handedIn,
   );
 }
 

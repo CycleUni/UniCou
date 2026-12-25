@@ -87,7 +87,7 @@ class _ReviewSectionState extends ConsumerState<ReviewSection> {
       child: ListView(
         key: const ValueKey('study-page'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           Center(
             child: ConstrainedBox(

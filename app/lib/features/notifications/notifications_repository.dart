@@ -354,6 +354,13 @@ class NotificationsCache extends Notifier<NotificationsCacheState> {
     await _refreshCanonical();
   }
 
+  /// The refresh command on the page: what [enter] does, without waiting out the throttle.
+  Future<void> refresh(NotificationReadFilter read, String? courseId) async {
+    if (userId == null) return;
+    if (!state.canonical.started || state.query(read, courseId).error != null) return retry(read, courseId);
+    await _refreshCanonical();
+  }
+
   /// The live socket reconnected after a gap: what was missed is only in the first page.
   /// Spread over a few seconds like Home's reconnect re-read — a deploy drops every socket
   /// at once, and every cache asking for its first page in the same moment is a herd.

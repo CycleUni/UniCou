@@ -4,7 +4,7 @@
  * kept for reference; the server stamps its own receive time.
  */
 import { z } from 'zod';
-import { MONITOR_CLIPBOARD_ACTIONS, MONITOR_SIGNAL_KINDS } from '../db/schema';
+import { MONITOR_SIGNAL_ACTIONS, MONITOR_SIGNAL_KINDS } from '../db/schema';
 import { POLICY } from '../lib/policy';
 
 const V = 'monitor.validation.events';
@@ -15,31 +15,54 @@ const ms = z.number(V).int(V).min(0, V).max(8_640_000_000_000, V);
 
 /** The paper is on screen on this device (sent when the paper opens; a second device → multi_device). */
 const openEvent = z.strictObject({ id: clientId, kind: z.literal('open'), at: ms });
-/** The paper has just left the screen: pushed live to staff only (cleared by the matching `leave`), not stored. */
+/** The monitor is running: about once a minute while the paper can be answered. No event; it moves exam_monitor_beats. */
+const beatEvent = z.strictObject({ id: clientId, kind: z.literal('beat'), at: ms });
+/** The paper has just left the screen: kept as an open leave until its `leave` (same device, `at` = `left_at`) closes it. */
 const awayEvent = z.strictObject({ id: clientId, kind: z.literal('away'), at: ms });
+/** Happened after the hand-in, while the paper can still be revised; honoured only if the paper is handed in. */
+const afterSubmit = z.literal(true, V).optional();
 /**
  * Back on the paper: one stored interval. `picker`: it began while UniCou's own camera / photo / file picker was open and
  * lasted longer than the App lets such a leave go unreported.
  */
 const leaveEvent = z
-  .object({ id: clientId, kind: z.literal('leave'), left_at: ms, returned_at: ms, picker: z.literal(true, V).optional() })
+  .object({
+    id: clientId,
+    kind: z.literal('leave'),
+    left_at: ms,
+    returned_at: ms,
+    picker: z.literal(true, V).optional(),
+    after_submit: afterSubmit,
+  })
   .strict()
   .refine((e) => e.returned_at >= e.left_at, V);
 /**
  * Something other than a leave (migration 0001_init.sql): clipboard use on the paper's page (with its action), leaving the full
- * screen the exam asked for, a blurred window, and the native App's split screen / screenshot / recording. `count`: the
- * App folds the repeats of one kind and action within five minutes into one event.
+ * screen the exam asked for, time spent outside it (or `unsupported`: this browser has none), time in UniCou's own picker, a blurred window, and the native App's split screen / screenshot / recording. `count`: the
+ * App folds the repeats of one kind and action within five minutes into one event; `duration_ms` is their total length.
+ * `internal`: what was pasted had been copied on this paper (compared on the device, never sent).
  */
+const unsupportedOnly = (e: { action?: string | undefined; duration_ms?: number | undefined }) =>
+  e.action === 'unsupported' && e.duration_ms === undefined;
 const signalEvent = z
   .object({
     id: clientId,
     kind: z.enum(MONITOR_SIGNAL_KINDS, V),
     at: ms,
-    action: z.enum(MONITOR_CLIPBOARD_ACTIONS, V).optional(),
+    action: z.enum(MONITOR_SIGNAL_ACTIONS, V).optional(),
     count: z.number(V).int(V).min(1, V).max(1000, V).optional(),
+    duration_ms: ms.optional(),
+    internal: z.literal(true, V).optional(),
+    after_submit: afterSubmit,
   })
   .strict()
-  .refine((e) => (e.kind === 'clipboard') === (e.action !== undefined), V);
+  .refine((e) => {
+    if (e.internal === true && e.action !== 'paste') return false;
+    if (e.kind === 'clipboard') return e.action !== undefined && e.action !== 'unsupported' && e.duration_ms === undefined;
+    if (e.kind === 'no_fullscreen') return e.action === undefined ? e.duration_ms !== undefined : unsupportedOnly(e);
+    if (e.kind === 'picker') return e.action === undefined && e.duration_ms !== undefined;
+    return e.action === undefined && (e.kind === 'blur' || e.duration_ms === undefined);
+  }, V);
 
 export const monitorEventsBody = z
   .object({
@@ -48,12 +71,17 @@ export const monitorEventsBody = z
     /** T-EXAM-12 device type, families only (the App parses the browser itself; the user agent is never sent). */
     os: z.enum(MONITOR_OS, V).optional(),
     browser: z.enum(MONITOR_BROWSERS, V).optional(),
+    /** The run the events belong to: another one than the present is refused. */
+    run_no: z.number(V).int(V).min(1, V).optional(),
     events: z
-      .array(z.discriminatedUnion('kind', [openEvent, awayEvent, leaveEvent, signalEvent], V), V)
+      .array(z.discriminatedUnion('kind', [openEvent, beatEvent, awayEvent, leaveEvent, signalEvent], V), V)
       .min(1, V)
       .max(POLICY.EXAM_MONITOR_BATCH_MAX, V),
   })
   .strict();
+
+/** GET …/monitor: `details=1` from a staff App that knows every kind of event. */
+export const monitorQuery = z.object({ details: z.literal('1', V).optional() });
 
 export type MonitorEventsBody = z.infer<typeof monitorEventsBody>;
 export type MonitorEventInput = MonitorEventsBody['events'][number];

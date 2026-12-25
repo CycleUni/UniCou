@@ -128,6 +128,15 @@ describe('the exam-only session', () => {
     expect(await errCode(ev)).not.toBe('auth.errExamSessionScope');
   });
 
+  // The App saves the paper in progress every few seconds (SDD §22.70), in the exam browser too.
+  it('saves and reads back the draft of its own exam', async () => {
+    const x = await setup();
+    const { h, key } = await signIn(x);
+    const headers = await withKey(x, h, key, '/draft');
+    expect((await call('PUT', `/activities/${x.aid}/draft`, { headers, body: { seq: 1, answers: [] } })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}/draft`, { headers })).status).toBe(200);
+  });
+
   it('refuses everything else with auth.errExamSessionScope', async () => {
     const x = await setup();
     const other = await exam(x.lc);
@@ -315,6 +324,19 @@ describe('the short code typed inside the exam browser', () => {
     const x = await setup({ mode: 'off' });
     expect((await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.student })).status).toBe(409);
     expect((await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.lc.staffHeaders })).status).toBe(403);
+  });
+});
+
+describe('the entry page in an exam-only session', () => {
+  it('reads what its own exam is, and no other exam', async () => {
+    const x = await setup();
+    const other = await exam(x.lc);
+    const { h } = await signIn(x);
+    // No SEB key: it says what the exam is, never a question.
+    const res = await call('GET', `/activities/${x.aid}/exam-entry`, { headers: h });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ state: 'ready', title: 'Midterm', question_count: 1 });
+    expect(await errCode(await call('GET', `/activities/${other}/exam-entry`, { headers: h }))).toBe('auth.errExamSessionScope');
   });
 });
 

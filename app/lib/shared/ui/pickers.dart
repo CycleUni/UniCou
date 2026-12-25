@@ -129,7 +129,7 @@ class _DatePickerState extends State<_DatePicker> {
                             child: Text('$d', style: text.bodyMedium!.tinted(on ? c.onAccent : (ok ? c.ink : c.line))),
                           );
                           return Center(
-                            child: s.contains(WidgetState.focused) ? UFocusRing(radius: face / 2, child: cell) : cell,
+                            child: s.contains(WidgetState.focused) ? UFocusRing(radius: face / 2, solid: on, child: cell) : cell,
                           );
                         },
                       );

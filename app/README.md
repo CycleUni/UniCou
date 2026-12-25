@@ -84,16 +84,25 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 
 ### 雲端打包（GitHub Actions）
 
-沒有 Xcode／Android SDK 的電腦改在雲端打：GitHub 的 Actions 頁籤 › `release-native` › Run workflow，選 `android` 或 `ios`。Android 產出 `.aab`、`mapping.txt` 和 Dart 符號（artifact `android-release`）；iOS 用 App Store Connect API 金鑰自動簽章，匯出 `.ipa` 後直接上傳 TestFlight，符號放在 artifact `ios-release`。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
+**發布 GitHub Release 就會打包並上傳兩個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 進 TestFlight。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
+
+1. 要發布的內容先合併到 `main`。**不用改版本號的檔案。**
+2. GitHub › Releases › Draft a new release，標籤填新版本（例如 `v1.0.1`），Target 選 `main`，按 Publish release。App 的版本就是標籤，建置編號是這個 workflow 的執行次數，會自動增加。標籤格式不對，或 commit 不在 `main`，會在打包前就停止。草稿和勾了 pre-release 的不會觸發。
+3. 失敗時在那次執行按 **Re-run failed jobs**，已經上傳成功的平台不會重做。不要按 Re-run all jobs：建置編號不變，商店不收重複的編號。
+
+`pubspec.yaml` 的 `version` 只決定**網頁版**（合併到 `main` 就部署，當時還沒有 Release）和本機建置的版本。平常不用跟著改；只有把 `api/wrangler.jsonc` 的 `MIN_APP_VERSION`、`EXAM_MIN_APP_VERSION` 或 `JOIN_STUDENT_NO_MIN_APP_VERSION` 調高時，要一起改到至少一樣高，否則網頁版會被當成舊版擋下。忘了改時正式網頁建置會失敗並提醒。
+
+也可以手動只跑一個平台：Actions 頁籤 › `release-native` › Run workflow，可以從標籤或分支執行，選 `android`（只產出 `.aab`，不上傳）或 `ios`（會上傳 TestFlight）。產物：`android-release`（`.aab`、`mapping.txt`、Dart 符號）、`ios-release`（`.ipa`、Dart 符號）。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
 
 | Secret | 內容 |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | 上傳金鑰（`base64 -i upload-keystore.jks`）與它的密碼、別名 |
 | `GOOGLE_SERVICES_JSON_BASE64` | `android/app/google-services.json` 的 base64 |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | `ios/Runner/GoogleService-Info.plist` 的 base64 |
-| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色 App Manager 以上），`.p8` 的 base64 |
+| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色要 Admin，App Manager 不能雲端簽章），`.p8` 的 base64 |
+| `PLAY_SERVICE_ACCOUNT_JSON` | 只有發布 Release 時需要：Google Cloud 服務帳戶的 JSON 金鑰全文（不用轉 base64）。該專案要啟用 Google Play Android Developer API，並在 Play Console › 使用者與權限 邀請這個服務帳戶，只給 UniCou 的「將應用程式發布到測試群組」權限 |
 
-每次上傳的版本，記得把 artifact 裡的符號資料夾留存。
+每次上傳的版本，記得把 artifact 裡的符號資料夾下載留存（GitHub 預設 90 天後刪除）。
 
 ### 你要準備的東西（都不進版控）
 
@@ -103,8 +112,6 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 | `android/key.properties` | `app/android/key.properties`（已在 `.gitignore`） | 四行：`storeFile=upload-keystore.jks`（相對於 `android/app/`，也可寫絕對路徑）、`storePassword=…`、`keyAlias=upload`、`keyPassword=…`。缺任何一行建置會報錯並指出缺哪一個 |
 | `google-services.json` | `app/android/app/google-services.json` | Firebase 專案的 Android App（套件名稱 `com.cycleuni.unicou`），見 `docs/runbook-push.md` |
 | `GoogleService-Info.plist` | `app/ios/Runner/GoogleService-Info.plist` | Firebase 專案的 iOS App（Bundle ID 同 Xcode Runner target），見 `docs/runbook-push.md` |
-| `GOOGLE_IOS_CLIENT_ID` | `api/wrangler.jsonc` 的 vars（公開值，可以提交） | Google Cloud 的 OAuth *iOS* client id。建置步驟「Google Sign-In URL Scheme」會自動把反轉後的網址格式加進 App 的 Info.plist，不用手動改；空著＝iOS 不顯示 Google 登入 |
-| Android 的 Google 登入 | Google Cloud Console | 在同一個專案建立 *Android* OAuth client：套件名稱 `com.cycleuni.unicou`，SHA-1 要填 **Play 應用程式簽署金鑰**的（Play Console › 應用程式完整性），本機測試另加上傳金鑰的（`keytool -list -v -keystore <keystore>`） |
 | iOS 簽章 | Xcode › Runner › Signing & Capabilities | 選你的 Team；App ID 要開 Push Notifications 與 Sign in with Apple |
 
 ### Play 正式版前的封閉測試（個人開發者帳號）

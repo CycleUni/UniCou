@@ -5,6 +5,7 @@
  * joins and filters of each statement still decide what counts.
  */
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { activities } from '../../db';
 
 /** `activityId` is a closed, non-deleted activity of the course. */
 export const inClosedActivities = (activityId: SQLWrapper, courseId: string): SQL =>
@@ -24,6 +25,9 @@ export const inAnswersOf = (responseId: SQLWrapper, courseId: string, userId: st
         SELECT gr.id FROM activity_group_snapshots gs
           JOIN responses gr ON gr.activity_id = gs.activity_id AND gr.run_no = gs.run_no AND gr.group_id = gs.group_id
           WHERE gs.user_id = ${userId} AND ${inClosedActivities(sql.raw('gs.activity_id'), courseId)}))`;
+
+/** Whether a student may ever know which answers of the activity were right: an exam's `review` may keep that (SDD §22.94). */
+export const keyShown: SQL = sql`(CASE WHEN ${activities.kind} = 'exam' THEN COALESCE(${activities.settingsJson}::jsonb->>'review', 'full') = 'full' ELSE TRUE END)`;
 
 /** `countedResponse` (roster/counted.ts) with the auditors read once instead of looked up for every answer. */
 export const countedAnswer = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper): SQL =>

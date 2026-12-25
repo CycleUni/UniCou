@@ -346,6 +346,16 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     byKey,
   );
   await twins(
+    'exam_monitor_beats',
+    `SELECT act.course_id, a.activity_id AS ref, a.run_no, '' AS mine_key, '' AS their_key
+       FROM exam_monitor_beats b
+       JOIN exam_monitor_beats a ON a.activity_id = b.activity_id AND a.run_no = b.run_no
+       JOIN activities act ON act.id = a.activity_id
+      WHERE b.user_id = ? AND a.user_id = ?`,
+    '(activity_id, run_no, user_id)',
+    sql`${jsonCol('j', 'ref')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')}`,
+  );
+  await twins(
     'seb_exemptions',
     `SELECT act.course_id, a.activity_id AS ref, NULL AS run_no, '' AS mine_key, '' AS their_key
        FROM seb_exemptions a

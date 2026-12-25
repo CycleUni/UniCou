@@ -2,7 +2,7 @@
  * Scheduled activity play (cron `* * * * *`, T-LIVE-14, SDD §10.3). Due `scheduled` activities are claimed with a
  * conditional `scheduled → ready` UPDATE (so a concurrent cancel or a second cron run cannot double-open) and then
  * played through openActivity() — the manual path. The countdown starts at the real open, and `scheduled_close_at`
- * becomes the remaining duration. A failed open puts the activity back to `scheduled` and is retried next minute until
+ * becomes the remaining duration (a `personal` exam's class end, SDD §22.94). A failed open puts the activity back to `scheduled` and is retried next minute until
  * its window has passed (or, with no close time, POLICY.ACTIVITY_SCHEDULE_GRACE_MS after the open time), then it is `ready` again. A run that dies between the claim and the
  * open leaves `ready` with the schedule still set: the next run puts such a stale claim back to `scheduled` first.
  */
@@ -108,8 +108,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
       .where(and(eq(a.id, r.id), eq(a.status, 'scheduled')));
     if (writtenRows(claim) !== 1) continue;
     try {
-      const remainingSec = r.scheduled_close_at === null ? undefined : Math.max(1, Math.floor((r.scheduled_close_at - now()) / 1000));
-      await openActivity(env, r.id, remainingSec === undefined ? {} : { duration_sec: remainingSec });
+      await openActivity(env, r.id, { close_at: r.scheduled_close_at });
       await db
         .update(a)
         .set({ scheduledOpenAt: null, scheduledCloseAt: null })

@@ -1,6 +1,9 @@
 import '../live_socket.dart';
 import '../live_state.dart';
 
+/// States of a student's exam window in which they may write.
+const _writing = {'class', 'extended', 'makeup'};
+
 /// Activity runs: snapshot, open / update / close / settle / reset, stats, answers, peer review and exam window
 /// signals (they patch the student's own copy of the exam).
 LiveState reduceActivities(LiveState s, LiveEnvelope e) {
@@ -86,16 +89,29 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
       };
       final mine = d['my_window'] is Map ? liveMap(d['my_window']) : null;
       final timeUp = cur.isExam && d['ended_reason'] == 'time_up' && d['phase'] is String;
+      // More time for a student whose own time was over: they write again.
+      final again =
+          cur.isExam &&
+          !timeUp &&
+          phase == 'open' &&
+          cur.phase == 'closed' &&
+          cur.endedReason == 'time_up' &&
+          _writing.contains(mine?['state']);
       return s.copyWith(
         activities: act(
           (m) => m[actId] = cur.copyWith(
-            phase: timeUp ? d['phase'] as String : (settlingPhases.contains(phase) ? phase : null),
+            phase: timeUp ? d['phase'] as String : (settlingPhases.contains(phase) || again ? phase : null),
             endedReason: timeUp ? 'time_up' : null,
+            clearEndedReason: again,
             endsAt: liveIntOrNull(d['ends_at']),
-            allowRevise: d['allow_revise'] as bool?,
+            allowRevise: cur.isExam ? false : d['allow_revise'] as bool?,
             revealed: d['revealed'] as bool?,
             showNames: d['show_names'] as bool?,
-            items: d['items'] is List ? [for (final i in d['items'] as List<dynamic>) liveMap(i)] : null,
+            items: d['items'] is List
+                ? [for (final i in d['items'] as List<dynamic>) liveMap(i)]
+                : timeUp && cur.review == 'score'
+                ? const []
+                : null,
             sebLocked: d['items'] is List ? d['seb_locked'] == true : null,
             myWindowState: mine?['state'] as String?,
             myEndsAt: liveIntOrNull(d['my_ends_at']),
@@ -108,6 +124,14 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
             held: d.containsKey('allow_revise') ? d['held'] == true : null,
             clearEndsAt: (d['two_round'] is Map || d['held'] == true) && d['ends_at'] == null,
             myCorrect: LiveActivity.parseMarks(d['my_correct']),
+            handedIn: d['handed_in'] as bool?,
+            time: d['timing'] is String
+                ? (
+                    timing: d['timing'] as String,
+                    durationSec: liveIntOrNull(d['duration_sec']),
+                    latestEndAt: liveIntOrNull(d['latest_end_at']),
+                  )
+                : null,
           ),
         ),
         settlements: settlements,
@@ -199,7 +223,15 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
       final cur = s.activities[actId];
       return cur == null
           ? s
-          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submissionRev: liveInt(d['rev'], cur.submissionRev + 1))));
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  submissionRev: liveInt(d['rev'], cur.submissionRev + 1),
+                  // Handed in, this exam shows its questions no more.
+                  items: cur.isExam && cur.review == 'score' ? const [] : null,
+                ),
+              ),
+            );
     // M5-F05: groups open for rating (all), and a review sent from my other device (key only).
     case 'peer.targets' when actId != null:
       final cur = s.activities[actId];
@@ -242,7 +274,7 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
       // A student's own copy of the exam (only theirs carries a window): open again, or over for them.
       final cur = s.activities[actId];
       final mineNow = cur != null && cur.myWindowState != null && sig.state != null;
-      final writing = const {'class', 'extended', 'makeup'}.contains(sig.state);
+      final writing = _writing.contains(sig.state);
       return s.copyWith(
         examWindows: {...s.examWindows, actId: sig},
         activities: mineNow

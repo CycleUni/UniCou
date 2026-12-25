@@ -39,6 +39,14 @@ const outboxCodeLifetime = Duration(seconds: 15);
 /// Why a coded check-in was given up on (not a server code).
 const outboxCodeExpired = 'outbox.codeExpired';
 
+/// Exams, SDD §22.70: turned away, but the server's draft or a hand-in of before counts. Nothing is missing in it
+/// ([outboxSavedAll]), or the last changes are ([outboxSavedOnly]).
+const outboxSavedAll = 'outbox.savedAll';
+const outboxSavedOnly = 'outbox.savedOnly';
+
+/// Too late, or handed in already: what a hand-in gets that came after the end or after another device's.
+const _overCodes = {'live.errTimeUp', 'live.errClosed'};
+
 /// The server forgets an Idempotency-Key after this (POLICY.IDEMPOTENCY_TTL): nothing older is sent again.
 const outboxMaxAge = Duration(hours: 24);
 
@@ -99,6 +107,19 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
           await _delivered(s, null);
           return receipt;
         } on AppError catch (e) {
+          // Handing itself in at the end of the time, with nobody left to press again: turned away for the moment only, it
+          // waits here like one that got no answer.
+          if (s.auto && _later(e)) {
+            _asked = e.retryAfter;
+            break;
+          }
+          // Nobody pressed, so an error would say nothing: what counts instead is asked for and said.
+          if (s.kind == SendKind.exam && s.auto && _current(s) && (_overCodes.contains(e.code) || e.code == 'live.errAlreadyAnswered')) {
+            await _put(OutboxEntry(s, SendState.sending));
+            await _refused(s, e);
+            _arm();
+            return null;
+          }
           if (!_unreachable(e)) {
             ref.read(sendReceiptsProvider.notifier).keep(OutboxEntry(s, SendState.refused, errorCode: e.code));
             await _forget(s);
@@ -227,22 +248,23 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       await _delivered(s, null);
       return false;
     }
-    // Answered again since (another device, a group mate): the older answer must not replace it.
-    if (_newer(s, mine)) {
+    final exam = s.kind == SendKind.exam ? await repo.get(s.targetId) : null;
+    // Answered again since (another device, a group mate): the older answer must not replace it. An exam is the server's to
+    // decide: the other hand-in may have been one by itself, which gives way to this one.
+    if (exam == null && _newer(s, mine)) {
       await _forget(s);
       return false;
     }
     if (age >= outboxMaxAge.inMilliseconds) {
-      await _settle(s, SendState.refused, errorCode: 'live.errTimeUp', verified: true);
+      await _settle(s, SendState.refused, errorCode: _verdict(s, mine, 'live.errTimeUp'), verified: true);
       return false;
     }
-    if (s.kind == SendKind.exam) {
-      final a = await repo.get(s.targetId);
-      if (a.runNo != s.runNo) {
+    if (exam != null) {
+      if (exam.runNo != s.runNo) {
         await _settle(s, SendState.reset);
         return false;
       }
-      if (_reopened(s, a)) {
+      if (_reopened(s, exam)) {
         await _settle(s, SendState.reopened);
         return false;
       }
@@ -272,7 +294,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       await _settle(s, SendState.refused, errorCode: e.code, verified: e.code == 'live.errAlreadyAnswered');
       return;
     }
-    var verified = false;
+    var verified = false, unknown = false;
+    var code = e.code;
     try {
       if (s.kind == SendKind.checkIn) {
         final (:listed, :mine) = await _myCheckIn(s);
@@ -282,15 +305,36 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       } else {
         final mine = await ref.read(activitiesRepositoryProvider).myResponse(s.targetId);
         if (mine.runNo == s.runNo && _recorded(s, mine)) return await _delivered(s, null);
-        verified = true;
+        // A paper is in, but this exam does not say what is in it: whether it is this one cannot be told.
+        unknown =
+            s.kind == SendKind.exam &&
+            mine.runNo == s.runNo &&
+            mine.review == 'score' &&
+            (mine.submission?.handedIn ?? false) &&
+            !_nothingUnsent(s);
+        if (mine.runNo == s.runNo && !unknown) code = _verdict(s, mine, code);
+        verified = !unknown;
       }
     } on AppError catch (check) {
       if (_unreachable(check)) return _wait(s);
     } on Object {
       // Cannot tell: say so.
     }
-    await _settle(s, SendState.refused, errorCode: e.code, verified: verified);
+    await _settle(s, SendState.refused, errorCode: code, verified: verified, paperIn: unknown);
   }
+
+  /// What is said of a hand-in turned away with [code], given my answers as the server has them: a paper is there after
+  /// all, handed in by another device or made of its draft; or will be, when only my own time is over and the draft is
+  /// settled with the class.
+  static String _verdict(PendingSend s, MyResponse mine, String code) {
+    final sub = mine.submission;
+    if (s.kind != SendKind.exam || sub == null) return code;
+    if (!sub.handedIn && !_overCodes.contains(code)) return code;
+    return _nothingUnsent(s) ? outboxSavedAll : outboxSavedOnly;
+  }
+
+  /// Handed in by itself with nothing the server's draft lacked: whatever became of that draft is this paper.
+  static bool _nothingUnsent(PendingSend s) => s.fromDraft || (s.auto && s.answers.isEmpty && s.changed == null);
 
   Future<Object> _post(PendingSend s) async {
     if (s.kind == SendKind.checkIn) {
@@ -314,7 +358,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       final a = s.answers.entries.single;
       return repo.answer(s.targetId, itemId: a.key, answer: a.value, confidence: s.confidence, reason: s.reason, idempotencyKey: s.key);
     }
-    return repo.submitSet(s.targetId, answers: s.answers, idempotencyKey: s.key);
+    return repo.submitSet(s.targetId, answers: s.answers, fromDraft: s.fromDraft, changed: s.changed, idempotencyKey: s.key);
   }
 
   /// Whether the live channel still lists the sheet, and my check-in on it as the server has it.
@@ -338,16 +382,18 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     if (s.kind == SendKind.exam) {
       final sub = mine.submission;
       if (sub == null || !sub.handedIn) return false;
-      // A blank paper has nothing to compare but when it was handed in.
-      if (s.answers.isEmpty) return (sub.submittedAt ?? 0) >= s.pressedAt - 60000;
+      if (_nothingUnsent(s)) return true;
+      // Pressed on a blank paper: there is nothing to compare but when it was handed in.
+      if (s.answers.isEmpty && s.changed == null) return (sub.submittedAt ?? 0) >= s.pressedAt - 60000;
     }
-    final theirs = {for (final r in mine.results) r.itemId: jsonEncode(r.answer.toJson())};
-    return s.answers.entries.every((e) => theirs[e.key] == jsonEncode(e.value.toJson()));
+    String? told(Answer? a) => a == null ? null : jsonEncode(a.toJson());
+    final theirs = {for (final r in mine.results) r.itemId: told(r.answer)};
+    if (s.changed case final changed?) return changed.every((id) => theirs[id] == told(s.answers[id]));
+    return s.answers.entries.every((e) => theirs[e.key] == told(e.value));
   }
 
   static bool _newer(PendingSend s, MyResponse mine) {
     final after = s.pressedAt + 2000;
-    if (s.kind == SendKind.exam) return (mine.submission?.handedIn ?? false) && (mine.submission?.submittedAt ?? 0) > after;
     return mine.results.any((r) => s.answers.containsKey(r.itemId) && r.submittedAt > after);
   }
 
@@ -386,7 +432,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     ref.read(sendReceiptsProvider.notifier).keep(OutboxEntry(s, SendState.delivered, receipt: receipt));
     if (_current(s)) {
       if (state[s.targetId]!.queued) {
-        state = {...state, s.targetId: OutboxEntry(s, SendState.delivered, receipt: receipt)};
+        final kept = s.kind == SendKind.exam ? s.scrubbed(keepAnswers: false) : s;
+        state = {...state, s.targetId: OutboxEntry(kept, SendState.delivered, receipt: receipt)};
       } else {
         state = {...state}..remove(s.targetId);
       }
@@ -403,9 +450,17 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     }
   }
 
-  Future<void> _settle(PendingSend s, SendState to, {String? errorCode, bool verified = false}) async {
+  /// [paperIn]: the server has a paper of this student, so what was to be sent is not kept here ([outboxSavedAll] and
+  /// [outboxSavedOnly] say as much).
+  Future<void> _settle(PendingSend s, SendState to, {String? errorCode, bool verified = false, bool paperIn = false}) async {
     if (_current(s)) {
-      final settled = OutboxEntry(s.scrubbed(), to, errorCode: errorCode, verified: verified);
+      final saved = paperIn || errorCode == outboxSavedAll || errorCode == outboxSavedOnly;
+      final settled = OutboxEntry(
+        s.scrubbed(keepAnswers: !saved),
+        to,
+        errorCode: errorCode,
+        verified: verified,
+      );
       await _put(settled);
       ref.read(sendReceiptsProvider.notifier).keep(settled);
     }

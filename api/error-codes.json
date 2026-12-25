@@ -38,6 +38,22 @@
       "status": 422
     },
     {
+      "code": "aiChanges.errAlreadyUndone",
+      "status": 409
+    },
+    {
+      "code": "aiChanges.errCannotUndo",
+      "status": 409
+    },
+    {
+      "code": "aiChanges.errChangedSince",
+      "status": 409
+    },
+    {
+      "code": "aiChanges.errUndoFailed",
+      "status": 409
+    },
+    {
       "code": "alerts.errCareAlreadySent",
       "status": 409
     },

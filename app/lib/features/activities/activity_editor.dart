@@ -27,6 +27,7 @@ import '../peer/peer_editor.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_editor.dart';
 import '../question_types/numeric_editor.dart';
+import '../question_types/ordering.dart';
 import '../question_types/ordering_editor.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_settings_button.dart';
@@ -109,7 +110,7 @@ class _ItemEdit {
   final NumericDraft numeric;
 
   /// P1-31: the steps of an ordering item, in their correct order.
-  final OrderingDraft ordering;
+  OrderingDraft ordering;
 
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
@@ -141,6 +142,28 @@ class _ItemEdit {
           ]
         : const [],
   );
+
+  /// An empty item for the next question of a series: same type, number of options and settings, nothing of the question
+  /// itself (its texts, pictures, answer and marked areas).
+  _ItemEdit next() {
+    final n = _ItemEdit();
+    n.ordering.dispose();
+    n
+      ..type = type
+      ..requireImage = requireImage
+      ..allowOther = allowOther
+      ..showMisconceptions = showMisconceptions
+      ..maxChars = maxChars
+      ..hotspot = HotspotSpec(tolerance: hotspot.tolerance)
+      ..ordering = OrderingDraft(OrderingSpec(steps: [for (final _ in ordering.toSpec().steps) const OrderingStep(text: '')]));
+    n.numeric
+      ..relative = numeric.relative
+      ..tolerance.text = numeric.tolerance.text;
+    while (n.options.length < options.length) {
+      n.options.add(_OptionEdit('', false));
+    }
+    return n;
+  }
 
   void dispose() {
     numeric.dispose();
@@ -177,6 +200,7 @@ class ActivityEditor extends ConsumerStatefulWidget {
     required this.courseId,
     this.activity,
     required this.onSaved,
+    this.onSavedNext,
     this.initialKind = 'question',
     this.onCancel,
     this.onDirtyChanged,
@@ -187,6 +211,9 @@ class ActivityEditor extends ConsumerStatefulWidget {
   /// null = new question.
   final Activity? activity;
   final ValueChanged<Activity> onSaved;
+
+  /// Told instead of [onSaved] by "save and add another": the editor already shows an empty question again.
+  final ValueChanged<Activity>? onSavedNext;
 
   /// Kind of a new one (`question` / `set`).
   final String initialKind;
@@ -212,7 +239,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   bool _allowRevise = false;
   int? _durationSec;
   int _rev = 0;
-  ExamSettings _exam = const ExamSettings();
+  ExamSettings _exam = ExamSettings.forNewExam;
+
+  /// A save was tried with a latest end that is over.
+  bool _latestEndPast = false;
 
   /// T-EXAM-13: title fields of the draw groups, by key.
   final Map<String, TextEditingController> _groupTitles = {};
@@ -222,7 +252,14 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   /// Bumped on every load so form fields that keep their own value (dropdowns) pick up the new one.
   int _formGen = 0;
   bool _busy = false;
+
+  /// From the press to the answer, with the questions asked in between: a second press or Ctrl+S does nothing.
+  bool _saving = false;
   Object? _error;
+
+  /// The first prompt, where the next question of a series starts.
+  final _promptFocus = FocusNode();
+  final _formKey = GlobalKey();
 
   /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
   final _createKey = CreateKey();
@@ -267,7 +304,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _titleMissing = false;
     _title.text = a?.title ?? '';
     _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : 'question')));
-    _exam = a?.exam ?? const ExamSettings();
+    _exam = a == null ? ExamSettings.forNewExam : (a.exam ?? const ExamSettings());
+    _latestEndPast = false;
     for (final c in _groupTitles.values) {
       c.dispose();
     }
@@ -286,6 +324,29 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _durationSec = a?.durationSec ?? (a == null ? (_kind == 'exam' ? 30 * 60 : 60) : null);
     _rev = a?.rev ?? 0;
     _baseline = _snapshot();
+  }
+
+  /// An empty editor for the next question, with what a series shares. Only a single question has one: a set or an exam holds
+  /// its questions together and has "add a question" for them, and a peer review is one piece of work.
+  void _loadNext() {
+    final item = _items.first.next();
+    final (folderId, answerMode, anonymous, allowRevise, durationSec) = (_folderId, _answerMode, _anonymous, _allowRevise, _durationSec);
+    _load(null);
+    _items.removeAt(0).dispose();
+    _items.add(item);
+    _kind = 'question';
+    _folderId = folderId;
+    _answerMode = answerMode;
+    _anonymous = anonymous;
+    _allowRevise = allowRevise;
+    _durationSec = durationSec;
+    _baseline = _snapshot();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final form = _formKey.currentContext;
+      if (!mounted || form == null) return;
+      Scrollable.of(form).position.jumpTo(0);
+      _promptFocus.requestFocus();
+    });
   }
 
   String _snapshot() => jsonEncode(_draft('draft').toJson());
@@ -327,6 +388,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       c.dispose();
     }
     _title.dispose();
+    _promptFocus.dispose();
     for (final i in _items) {
       i.dispose();
     }
@@ -397,7 +459,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     // Sent when it matters: group, or switching an existing group activity back.
     answerMode: _answerMode == 'group' || (_saved?.isGroup ?? false) ? _answerMode : null,
     anonymous: _anonymous && !_isExam,
-    allowRevise: _allowRevise,
+    // An exam's hand-in is final.
+    allowRevise: _allowRevise && !_isExam,
     durationSec: _durationSec,
     items: [for (final i in _multiItem ? _items : _items.take(1)) i.toItem(exam: _isExam)],
     exam: _isExam ? _exam : null,
@@ -431,10 +494,29 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     });
   }
 
-  Future<void> _save(String status) async {
+  /// [next]: an empty editor for another question follows, instead of the saved one.
+  Future<void> _save(String status, {bool next = false}) async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _checkAndSave(status, next: next);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _checkAndSave(String status, {required bool next}) async {
     // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
     if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return _pointToError();
     if (_contentEditable && !_drawGroupsOk) return _pointToError();
+    if (_isExam && !ExamSettings.validPageSize(_exam.pageSize)) return _pointToError();
+    if (_isExam && _contentEditable && _exam.isPersonal) {
+      final end = _exam.latestEndAt;
+      if (end != null && end <= DateTime.now().millisecondsSinceEpoch) {
+        setState(() => _latestEndPast = true);
+        return _pointToError();
+      }
+    }
     // An exam is not named after its first question: students would read it in lists.
     if (_isExam && _title.text.trim().isEmpty) {
       setState(() => _titleMissing = true);
@@ -471,11 +553,17 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         rememberActivityDefaults(
           ref,
           _kind,
-          ActivityDefaults(durationSec: _durationSec, anonymous: _anonymous && !_isExam, allowRevise: _allowRevise),
+          ActivityDefaults(durationSec: _durationSec, anonymous: _anonymous && !_isExam, allowRevise: _allowRevise && !_isExam),
         ),
       );
-      setState(() => _load(result));
-      widget.onSaved(result);
+      if (next) {
+        setState(_loadNext);
+        UToaster.of(context).showSuccess(AppLocalizations.of(context).actSavedNext);
+        widget.onSavedNext?.call(result);
+      } else {
+        setState(() => _load(result));
+        widget.onSaved(result);
+      }
     } on AppError catch (e) {
       if (!mounted) return;
       if (e.code == 'common.errConflict' && _saved != null) {
@@ -606,6 +694,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         UTextField(
           key: ValueKey(_k(index, 'act-prompt')),
           controller: item.prompt,
+          focusNode: index == 0 ? _promptFocus : null,
           enabled: editable,
           minLines: 2,
           maxLines: 8,
@@ -935,9 +1024,35 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     }
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final isSet = _multiItem;
+    // T-EXAM-13: a draw group the server would refuse keeps it from saving (the reason is under the group).
+    final save = _drawGroupsOk || !_contentEditable ? () => _save('ready') : null;
+    final cancel = widget.onCancel == null
+        ? null
+        : UButton.quiet(key: const ValueKey('act-cancel'), onPressed: _busy ? null : _cancel, label: Text(l10n.cancel));
+    final saves = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+          UButton.secondary(
+            key: const ValueKey('act-save-draft'),
+            onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
+            label: Text(l10n.actSaveDraft),
+          ),
+        if (_saved == null && _kind == 'question')
+          UButton.secondary(
+            key: const ValueKey('act-save-next'),
+            onPressed: _busy ? null : () => _save('ready', next: true),
+            label: Text(l10n.actSaveAndNew),
+          ),
+        SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: save),
+      ],
+    );
     final form = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
+        key: _formKey,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Column(
@@ -1034,6 +1149,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                       locked: !_contentEditable,
                       total: shape.totalPoints,
                       itemsPerStudent: _exam.drawGroups.isEmpty ? null : shape.itemsPerStudent,
+                      pageSizeError: ErrorCodeMapper.fieldError(l10n, _error, 'exam.page_size'),
                       onChanged: (v) => setState(() => _exam = v),
                     );
                   },
@@ -1076,14 +1192,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
                 ),
               ],
-              USwitchRow(
-                key: const ValueKey('act-allow-revise'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.actAllowRevise),
-                value: _allowRevise,
-                onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
-              ),
-              const SizedBox(height: 8),
+              if (!_isExam) ...[
+                USwitchRow(
+                  key: const ValueKey('act-allow-revise'),
+                  padding: EdgeInsets.zero,
+                  title: Text(l10n.actAllowRevise),
+                  value: _allowRevise,
+                  onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
+                ),
+                const SizedBox(height: 8),
+              ],
               DurationField(
                 id: 'act-duration',
                 label: l10n.actDuration,
@@ -1091,6 +1209,21 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
                 onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
               ),
+              if (_isExam) ...[
+                const SizedBox(height: 16),
+                ExamTimingFields(
+                  settings: _exam,
+                  durationSec: _durationSec,
+                  enabled: editable,
+                  latestEndError: _latestEndPast || ErrorCodeMapper.fieldError(l10n, _error, 'exam.latest_end_at') != null
+                      ? l10n.examSetLatestEndPast
+                      : null,
+                  onChanged: (v) => setState(() {
+                    _exam = v;
+                    _latestEndPast = false;
+                  }),
+                ),
+              ],
               const SizedBox(height: 16),
               USelect<String?>(
                 key: const ValueKey('act-folder'),
@@ -1103,36 +1236,21 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               const SizedBox(height: 8),
               ErrorBanner(error: _error is AppError && (_error! as AppError).fields.isNotEmpty ? null : _error),
               const SizedBox(height: 16),
-              // Cancel sits on the left of the bar, save on the right.
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.onCancel != null)
-                    UButton.quiet(key: const ValueKey('act-cancel'), onPressed: _busy ? null : _cancel, label: Text(l10n.cancel)),
-                  Expanded(
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-                          UButton.secondary(
-                            key: const ValueKey('act-save-draft'),
-                            onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
-                            label: Text(l10n.actSaveDraft),
-                          ),
-                        SubmitButton(
-                          key: const ValueKey('act-save'),
-                          label: l10n.save,
-                          busy: _busy,
-                          // T-EXAM-13: a draw group the server would refuse keeps it from saving (the reason is under the group).
-                          onPressed: _drawGroupsOk || !_contentEditable ? () => _save('ready') : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              // Cancel sits on the left of the bar, save on the right; with large text each has the whole width.
+              if (cancel == null)
+                saves
+              else if (uStacksActions(context)) ...[
+                Align(alignment: AlignmentDirectional.centerStart, child: cancel),
+                const SizedBox(height: 8),
+                saves,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    cancel,
+                    Expanded(child: saves),
+                  ],
+                ),
               // D36: a disabled save says why, next to the button.
               if (_busy)
                 DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.disabledReasonBusy)
@@ -1164,7 +1282,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               });
             }
           },
-          child: BrowserLeaveGuard(isDirty: () => _dirty, confirm: _confirmDiscard, child: child!),
+          child: BrowserLeaveGuard(
+            isDirty: () => _dirty,
+            confirm: _confirmDiscard,
+            child: SaveShortcut(onSave: _busy ? null : save, child: child!),
+          ),
         );
       },
     );

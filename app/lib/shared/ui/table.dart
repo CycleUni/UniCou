@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -32,7 +35,7 @@ class URowData {
 }
 
 /// A ruled table inside a rounded object-card frame: a bold heading row over hairline-separated
-/// rows; wide tables scroll sideways inside the frame. Tabular data (grades, rosters) keeps its
+/// rows; wide tables scroll sideways inside the frame, on a desktop with a bar for the mouse. Tabular data (grades, rosters) keeps its
 /// grid — only the outer frame joins the object language.
 class UTable extends StatelessWidget {
   const UTable({
@@ -107,8 +110,7 @@ class UTable extends StatelessWidget {
     }
 
     return UObjectCard(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      child: _Sideways(
         child: Table(
           defaultColumnWidth: const IntrinsicColumnWidth(),
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
@@ -145,6 +147,259 @@ class UTable extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls a table sideways. On a computer, while columns are cut off, [_TableScrollbar] shows along its lower edge, or along
+/// the lower edge of the page while the table goes on below it. It has room of its own under the last row.
+class _Sideways extends StatefulWidget {
+  const _Sideways({required this.child});
+  final Widget child;
+
+  @override
+  State<_Sideways> createState() => _SidewaysState();
+}
+
+class _SidewaysState extends State<_Sideways> {
+  final _scroll = ScrollController();
+  bool _cutOff = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool _onMetrics(ScrollMetricsNotification n) {
+    final cutOff = n.depth == 0 && n.metrics.maxScrollExtent > 0;
+    if (n.depth == 0 && cutOff != _cutOff) setState(() => _cutOff = cutOff);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mouse = switch (defaultTargetPlatform) {
+      TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => true,
+      _ => false,
+    };
+    final view = SingleChildScrollView(controller: _scroll, scrollDirection: Axis.horizontal, child: widget.child);
+    if (!mouse) return view;
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsets.only(bottom: _cutOff ? _TableScrollbar.height : 0),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            // The platform's own bar lies over the last row and fades away.
+            child: ScrollConfiguration(behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false), child: view),
+          ),
+        ),
+        if (_cutOff)
+          Positioned.fill(
+            child: Flow(
+              delegate: _StayInView(
+                table: context,
+                page: Scrollable.maybeOf(context, axis: Axis.vertical),
+                window: MediaQuery.sizeOf(context),
+                heading: context.ui.minTarget,
+              ),
+              children: [_TableScrollbar(scroll: _scroll)],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Places the bar while painting, when the page's scroll position is known: at the end of the table, or at the end of
+/// what the page shows of it.
+class _StayInView extends FlowDelegate {
+  _StayInView({required this.table, required this.page, required this.window, required this.heading}) : super(repaint: page?.position);
+
+  final BuildContext table;
+  final ScrollableState? page;
+
+  /// Another window size: place it again.
+  final Size window;
+
+  /// The bar never covers the heading row.
+  final double heading;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      BoxConstraints.tightFor(width: constraints.maxWidth, height: _TableScrollbar.height);
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    var y = context.size.height - _TableScrollbar.height;
+    final box = table.findRenderObject();
+    final view = page?.context.findRenderObject();
+    if (box is RenderBox && view is RenderBox) {
+      final shown = view.size.height - box.localToGlobal(Offset.zero, ancestor: view).dy - _TableScrollbar.height;
+      if (shown < y) y = shown < heading ? heading : shown;
+    }
+    context.paintChild(0, transform: Matrix4.translationValues(0, y, 0));
+  }
+
+  @override
+  bool shouldRepaint(_StayInView old) => old.page != page || old.window != window || old.heading != heading || old.table != table;
+}
+
+/// The sideways scroll bar of a table: drag it, click beside the thumb for a page, or focus it and use Left, Right, Page Up,
+/// Page Down, Home and End. Screen readers scroll the table itself, so it is not theirs.
+class _TableScrollbar extends StatefulWidget {
+  const _TableScrollbar({required this.scroll}) : super(key: const ValueKey('table-scrollbar'));
+  final ScrollController scroll;
+
+  static const height = 16.0;
+
+  @override
+  State<_TableScrollbar> createState() => _TableScrollbarState();
+}
+
+class _TableScrollbarState extends State<_TableScrollbar> {
+  bool _hover = false;
+  bool _focus = false;
+  bool _drag = false;
+
+  ScrollPosition get _at => widget.scroll.position;
+
+  void _to(double pixels) => widget.scroll.jumpTo(pixels.clamp(_at.minScrollExtent, _at.maxScrollExtent));
+
+  double get _page => _at.viewportDimension * 0.8;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    if (keys.isControlPressed || keys.isAltPressed || keys.isMetaPressed || keys.isShiftPressed) return KeyEventResult.ignored;
+    final forward = _at.axisDirection == AxisDirection.right ? 1 : -1;
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+        _to(_at.pixels + 60 * forward);
+      case LogicalKeyboardKey.arrowLeft:
+        _to(_at.pixels - 60 * forward);
+      case LogicalKeyboardKey.pageDown:
+        _to(_at.pixels + _page);
+      case LogicalKeyboardKey.pageUp:
+        _to(_at.pixels - _page);
+      case LogicalKeyboardKey.home:
+        _to(_at.minScrollExtent);
+      case LogicalKeyboardKey.end:
+        _to(_at.maxScrollExtent);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return Focus(
+      includeSemantics: false,
+      onKeyEvent: _onKey,
+      onFocusChange: (v) => setState(() => _focus = v),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: LayoutBuilder(
+          builder: (context, box) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            dragStartBehavior: DragStartBehavior.down,
+            onTapUp: (d) {
+              final thumb = _Thumb.of(_at, box.maxWidth);
+              final beside = d.localPosition.dx < thumb.left ? -1 : (d.localPosition.dx > thumb.right ? 1 : 0);
+              _to(_at.pixels + beside * _page * (_at.axisDirection == AxisDirection.right ? 1 : -1));
+            },
+            onHorizontalDragStart: (_) => setState(() => _drag = true),
+            onHorizontalDragUpdate: (d) => _to(_at.pixels + d.delta.dx * _Thumb.of(_at, box.maxWidth).perPixel),
+            onHorizontalDragEnd: (_) => setState(() => _drag = false),
+            onHorizontalDragCancel: () => setState(() => _drag = false),
+            child: CustomPaint(
+              size: Size(box.maxWidth, _TableScrollbar.height),
+              painter: _ThumbPainter(
+                scroll: widget.scroll,
+                ground: c.raised,
+                rule: c.line,
+                ruleWidth: context.ui.lineWidth,
+                thumb: _drag || _hover || _focus ? c.inkSoft : c.muted,
+                ring: _focus ? c.accent : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the thumb of a bar [width] wide is; [perPixel]: how far the columns move for one pixel of it.
+class _Thumb {
+  const _Thumb(this.left, this.right, this.perPixel);
+
+  factory _Thumb.of(ScrollPosition at, double width) {
+    const inset = 4.0;
+    final track = width - inset * 2;
+    final max = at.maxScrollExtent;
+    final size = (track * at.viewportDimension / (at.viewportDimension + max)).clamp(32.0, track);
+    final room = track - size;
+    final along = max <= 0 ? 0.0 : (at.pixels / max).clamp(0.0, 1.0) * room;
+    final ltr = at.axisDirection == AxisDirection.right;
+    final left = inset + (ltr ? along : room - along);
+    return _Thumb(left, left + size, room <= 0 ? 0 : (ltr ? max / room : -max / room));
+  }
+
+  final double left;
+  final double right;
+  final double perPixel;
+}
+
+class _ThumbPainter extends CustomPainter {
+  _ThumbPainter({
+    required this.scroll,
+    required this.ground,
+    required this.rule,
+    required this.ruleWidth,
+    required this.thumb,
+    required this.ring,
+  }) : super(repaint: scroll);
+
+  final ScrollController scroll;
+  final Color ground;
+  final Color rule;
+  final double ruleWidth;
+  final Color thumb;
+  final Color? ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..drawRect(Offset.zero & size, Paint()..color = ground)
+      ..drawRect(Offset.zero & Size(size.width, ruleWidth), Paint()..color = rule);
+    if (!scroll.hasClients) return;
+    final at = _Thumb.of(scroll.position, size.width);
+    final face = RRect.fromLTRBR(at.left, 5, at.right, size.height - 4, const Radius.circular(4));
+    canvas.drawRRect(face, Paint()..color = thumb);
+    if (ring case final c?) {
+      canvas.drawRRect(
+        face.inflate(2.5),
+        Paint()
+          ..color = c
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ThumbPainter old) =>
+      old.scroll != scroll ||
+      old.ground != ground ||
+      old.rule != rule ||
+      old.ruleWidth != ruleWidth ||
+      old.thumb != thumb ||
+      old.ring != ring;
 }
 
 /// A tappable table cell without ink (each cell of a tappable row forwards to the row's action).

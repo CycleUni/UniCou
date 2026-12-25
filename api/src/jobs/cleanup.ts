@@ -5,6 +5,7 @@
  * student numbers past their retention (SDD §22.69), what a deleted activity leaves behind (jobs/deletedData.ts), and every deleted course whole, rows and stored files (jobs/purgeCourses.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
+import { aiChanges } from '../db/aiChanges';
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import {
@@ -16,6 +17,7 @@ import {
   courses,
   createDb,
   deviceTokens,
+  examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
   exportJobs,
@@ -23,6 +25,7 @@ import {
   learningAlerts,
   mergeRefusals,
   contentReports,
+  personalTimetableHistory,
   oneTimeTokens,
   queueDedupe,
   idempotencyKeys,
@@ -98,6 +101,8 @@ export interface CleanupReport {
   rosterSyncs: number;
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
   reports: number;
+  timetable: number;
+  aiChange: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrollments). */
@@ -114,6 +119,8 @@ export interface CleanupReport {
   monitorEventsDeleted: number;
   /** Exam monitor signals (0154: clipboard, full screen, blur, native) of deleted activities / courses. */
   monitorSignalsDeleted: number;
+  /** Exam monitor data state (exam_monitor_beats) of deleted activities / courses. */
+  monitorBeatsDeleted: number;
   /** SEB page events (blocked attempts, ways in, the retired browser reports) of deleted activities / courses. */
   sebEventsDeleted: number;
   /** Public-play guests of deleted activities / courses, answered or not. */
@@ -377,6 +384,12 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   if (numbers.more) unfinished.add('studentNos');
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   const rosterSyncs = await purge('rosterSyncs', schoolRosterSyncs, lt(schoolRosterSyncs.createdAt, t - POLICY.ROSTER_SYNC_RETENTION));
+  const timetable = await purge(
+    'timetableHistory',
+    personalTimetableHistory,
+    lt(personalTimetableHistory.removedAt, new Date(t - POLICY.TIMETABLE_HISTORY_RETENTION)),
+  );
+  const aiChange = await purge('aiChanges', aiChanges, lt(aiChanges.createdAt, new Date(t - POLICY.AI_CHANGE_RETENTION)));
   const reports = await purge(
     'reports',
     contentReports,
@@ -405,9 +418,10 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   );
   const guestRes = await safe('guests', () => purgeGuests(db, t), { n: 0, more: false });
   if (guestRes.more) unfinished.add('guests');
-  // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
+  // Deleted by the teacher (no grace period: restoring an activity does not bring these back); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
+  const monitorBeats = await purge('monitorBeats', examMonitorBeats, inArray(examMonitorBeats.activityId, deletedActivityIds(db)));
   const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) unfinished.add('deletedGuests');
@@ -446,6 +460,8 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     mergeRefusals: refusals,
     rosterSyncs,
     reports,
+    timetable,
+    aiChange,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,
@@ -454,6 +470,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     guestsDeleted: guestRes.n,
     monitorEventsDeleted: monitorEvents,
     monitorSignalsDeleted: monitorSignals,
+    monitorBeatsDeleted: monitorBeats,
     sebEventsDeleted: sebEventsN,
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,

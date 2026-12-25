@@ -24,6 +24,7 @@ class ImageUploadField extends ConsumerStatefulWidget {
     this.enabled = true,
     this.compact = false,
     this.label,
+    this.onUploading,
   });
 
   final String courseId;
@@ -37,6 +38,9 @@ class ImageUploadField extends ConsumerStatefulWidget {
   final bool compact;
   final String? label;
 
+  /// Whether a picked picture is not up yet (on its way, or failed and still there to be tried again).
+  final ValueChanged<bool>? onUploading;
+
   @override
   ConsumerState<ImageUploadField> createState() => _ImageUploadFieldState();
 }
@@ -49,8 +53,15 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
     courseId: widget.courseId,
   )..addListener(_changed);
 
+  bool _uploading = false;
+
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final uploading = _upload.file != null;
+    if (uploading == _uploading) return;
+    _uploading = uploading;
+    widget.onUploading?.call(uploading);
   }
 
   @override

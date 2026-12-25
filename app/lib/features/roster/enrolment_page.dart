@@ -135,6 +135,7 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
     );
     return UPage(
       title: Text(l10n.enrolTitle),
+      onRefresh: _busy ? null : _load,
       body: d == null
           ? (_loadError == null
                 ? const ULoading()

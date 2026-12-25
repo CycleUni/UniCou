@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/errors/app_error.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/exam/draft_controller.dart';
 import 'package:unicou_app/features/exam/exam_draft_store.dart';
@@ -31,8 +34,19 @@ void main() {
 
   setUp(() => text = 'a');
 
-  DraftController make(_Store store, {Future<void> Function(ExamDraft, int)? upload, int Function()? clock}) =>
-      DraftController(store: store, userId: 's1', activityId: 'q1', snapshot: snap, upload: upload, clock: clock ?? () => 1000);
+  DraftController make(_Store store, {Future<void> Function(ExamDraft, int)? upload, int Function()? clock}) => DraftController(
+    store: store,
+    userId: 's1',
+    activityId: 'q1',
+    snapshot: snap,
+    clock: clock ?? () => 1000,
+    upload: upload == null
+        ? null
+        : (d, seq) async {
+            await upload(d, seq);
+            return (seq: seq, rejected: const <String>{}, newer: null);
+          },
+  );
 
   testWidgets('a burst of keystrokes writes once, after the pause, with the latest text', (tester) async {
     final store = _Store();
@@ -48,6 +62,32 @@ void main() {
     expect(store.saved.single.answers['i1']?.text, 'abc');
     expect(c.status.value.savedAt, 1000);
     expect(c.status.value.failed, isFalse);
+    c.dispose();
+  });
+
+  testWidgets('a place (page, marks) is written here only: never uploaded, and not said to be answers saved', (tester) async {
+    final store = _Store();
+    var uploads = 0;
+    final c = make(store, upload: (_, _) async => uploads++)..startUpload();
+    c.placeChanged();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(store.saved, hasLength(1));
+    expect(c.status.value.savedAt, isNull);
+    c.syncRemote(force: true);
+    await tester.pump(const Duration(seconds: 60));
+    expect(uploads, 0);
+    // With an answer waiting too, it is one write and it counts.
+    c
+      ..changed()
+      ..placeChanged();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(store.saved, hasLength(2));
+    expect(c.status.value.savedAt, 1000);
+    // Could not be written: said, whatever it was.
+    store.ok = false;
+    c.placeChanged();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(c.status.value.failed, isTrue);
     c.dispose();
   });
 
@@ -170,6 +210,110 @@ void main() {
       if (tries > before) at.add(tick);
     }
     expect(at, [1, 2, 4, 7, 11, 16, 21]);
+    c.dispose();
+  });
+
+  testWidgets('stored with a higher seq than the one sent: the next one goes on from that and above it', (tester) async {
+    final sent = <(int?, int)>[];
+    final c = DraftController(
+      store: _Store(),
+      userId: 's1',
+      activityId: 'q1',
+      snapshot: snap,
+      clock: () => 1000,
+      upload: (d, seq) async {
+        sent.add((d.seq, seq));
+        return (seq: seq + 5000, rejected: const <String>{}, newer: null);
+      },
+    )..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    text = 'b';
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    expect(sent, [(null, 1000), (6000, 6001)]);
+    c.dispose();
+  });
+
+  testWidgets('an upload for the paper before a new run says nothing about the new one', (tester) async {
+    final gate = Completer<void>();
+    final sent = <(int?, int)>[];
+    final c = DraftController(
+      store: _Store(),
+      userId: 's1',
+      activityId: 'q1',
+      snapshot: snap,
+      clock: () => 1000,
+      upload: (d, seq) async {
+        sent.add((d.seq, seq));
+        if (sent.length == 1) await gate.future;
+        return (seq: seq + 5000, rejected: const <String>{}, newer: null);
+      },
+    )..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    c
+      ..hold()
+      ..release();
+    gate.complete();
+    await tester.pump();
+    expect(c.known, isNull);
+    text = 'b';
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    await tester.pump(c.uploadEvery);
+    expect(sent.last.$1, isNull);
+    c.dispose();
+  });
+
+  testWidgets('stored, but a later draft was read meanwhile: that one stays what is known', (tester) async {
+    final gate = Completer<void>();
+    final c = make(_Store(), upload: (_, _) => gate.future)..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    c.took(9000, const {'i1': Answer(text: 'their')});
+    gate.complete();
+    await tester.pump();
+    expect(c.known, 9000);
+    expect(c.synced['i1']?.text, 'their');
+    c.dispose();
+  });
+
+  for (final (status, code, kept) in [(422, 'common.errValidation', false), (503, 'common.errUnavailable', true)]) {
+    testWidgets('an upload answered with $status ${kept ? 'may have arrived' : 'is not there'}', (tester) async {
+      final c = make(
+        _Store(),
+        upload: (_, _) async => throw AppError(code: code, status: status),
+      )..startUpload();
+      c.changed();
+      await tester.pump(c.uploadEvery);
+      expect(c.tried.keys, kept ? ['i1'] : isEmpty);
+      c.dispose();
+    });
+  }
+
+  testWidgets('sync now during an upload: once more after it, though the pauses after failures had grown', (tester) async {
+    final gate = Completer<void>();
+    var n = 0;
+    final c = make(
+      _Store(),
+      upload: (_, _) async {
+        n++;
+        if (n == 1) await gate.future;
+      },
+    )..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    text = 'b';
+    c
+      ..changed()
+      ..syncNow();
+    expect(n, 1);
+    gate.complete();
+    await tester.pump();
+    expect(n, 1);
+    await tester.pump(const Duration(seconds: 5));
+    expect(n, 2);
     c.dispose();
   });
 

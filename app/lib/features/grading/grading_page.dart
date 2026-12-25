@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,11 +27,13 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
 import '../activities/media_image.dart';
+import '../ai_changes/ai_mark.dart';
 import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
 import '../question_types/numeric.dart';
 import 'grading_live.dart';
+import 'score_row.dart';
 
 /// T-EXAM-05 grading (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
 /// (one item for the whole class at once, saved with `grades:bulk`) or one student at a time (per student, one PATCH per answer).
@@ -93,6 +97,17 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   StreamSubscription<ContentEvent>? _sub;
   bool _refetchAfterSave = false;
 
+  /// How many scores are unsaved. Typing changes this and the field itself, never the whole page.
+  final _unsaved = ValueNotifier<int>(0);
+
+  /// The score rows built right now: the list builds only those near the screen.
+  final Map<String, ScoreRowState> _built = {};
+  final _list = GlobalKey();
+  final _saveFocus = FocusNode(debugLabel: 'grading save', canRequestFocus: false, skipTraversal: true);
+
+  /// The latest [_goTo]; an earlier one still scrolling gives up.
+  int _going = 0;
+
   String get _aid => widget.activityId;
   ExamRepository get _repo => ref.read(examRepositoryProvider);
 
@@ -117,6 +132,8 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     for (final c in _scores.values) {
       c.dispose();
     }
+    _unsaved.dispose();
+    _saveFocus.dispose();
     super.dispose();
   }
 
@@ -169,6 +186,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     final user = _mode == 'student' ? _userId : null;
     if (item == null && user == null) {
       setState(() => _rows = const []);
+      _recount();
       return;
     }
     setState(() {
@@ -191,6 +209,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           ..clear()
           ..addAll({for (final r in rows) r.responseId: TextEditingController(text: r.score == null ? '' : formatScore(r.score))});
       });
+      _recount();
     } on Object catch (e) {
       if (mounted) setState(() => _rowsError = e);
     } finally {
@@ -214,7 +233,107 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       if (_isDirty(r)) r,
   ];
 
-  bool get _hasErrors => _rows.any((r) => _parsed(r).error != null);
+  void _recount() => _unsaved.value = _dirtyRows.length;
+
+  /// The teacher set the score of [id].
+  void _scoreChanged(String id) {
+    _typed.add(id);
+    if (_serverErrors.containsKey(id)) setState(() => _serverErrors.remove(id));
+    _recount();
+  }
+
+  /// The rows in the order they are listed.
+  List<GradeEntry> get _shown {
+    if (_mode == 'item') return _rows;
+    final items = _activity?.items ?? const <ActivityItem>[];
+    int at(GradeEntry r) => items.indexWhere((i) => i.id == r.itemId);
+    return [..._rows]..sort((x, y) => at(x).compareTo(at(y)));
+  }
+
+  /// The answers are listed in groups instead of one by one.
+  bool get _inGroups {
+    final id = _itemId;
+    return _mode == 'item' && _grouped && id != null && _canGroup(_itemOf(id));
+  }
+
+  /// The scores that can be typed, top to bottom; in groups, those on screen (a closed group shows none).
+  List<String> get _order {
+    if (!_inGroups) {
+      return [
+        for (final r in _shown)
+          if (_itemOf(r.itemId)?.isManual ?? false) r.responseId,
+      ];
+    }
+    final top = {for (final e in _built.entries) e.key: e.value.score.rect.top};
+    return top.keys.toList()..sort((a, b) => top[a]!.compareTo(top[b]!));
+  }
+
+  /// Enter and Tab in a score. After the last one Enter goes to Save.
+  bool _step(String id, {required bool back, required bool enter}) {
+    final order = _order;
+    final to = order.indexOf(id) + (back ? -1 : 1);
+    if (to >= 0 && to < order.length) {
+      unawaited(_goTo(order[to]));
+      return true;
+    }
+    if (enter && !back) {
+      final save = _saveFocus.descendants.where((n) => n.canRequestFocus).firstOrNull;
+      if (save != null) {
+        save.requestFocus();
+      } else if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) {
+        // Nothing to save: "done" puts the phone's keyboard away.
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
+    }
+    return false;
+  }
+
+  /// Puts the cursor in the score of [id], scrolled into view. A row far away is not built yet, and how far is not known (the
+  /// answers differ in height), so the list is walked a screen at a time until it is there.
+  Future<void> _goTo(String id) async {
+    final going = ++_going;
+    if (_inGroups && !_built.containsKey(id)) {
+      // In a closed group: the plain list has every score.
+      setState(() => _grouped = false);
+      await _frame();
+    } else if (SchedulerBinding.instance.hasScheduledFrame && !(_built[id]?.score.canRequestFocus ?? false)) {
+      await _frame();
+    }
+    if (_inGroups) {
+      final at = _built[id];
+      if (at == null || !at.mounted) return;
+      await Scrollable.ensureVisible(at.score.context!, alignment: 0.5);
+      at.take();
+      return;
+    }
+    final index = _shown.indexWhere((r) => r.responseId == id);
+    while (mounted && going == _going && index >= 0) {
+      final list = _list.currentContext;
+      final sliver = list?.findRenderObject();
+      if (list == null || !list.mounted || sliver is! RenderSliverMultiBoxAdaptor) return;
+      final p = Scrollable.of(list).position;
+      final first = sliver.firstChild;
+      final last = sliver.lastChild;
+      final up = first != null && index < sliver.indexOf(first);
+      if (first != null && !up && index <= sliver.indexOf(last!)) {
+        RenderBox? row = first;
+        while (row != null && sliver.indexOf(row) != index) {
+          row = sliver.childAfter(row);
+        }
+        // The whole row where it fits, else the end of it, where the score is.
+        await p.ensureVisible(row!, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        await p.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        _built[id]?.take();
+        return;
+      }
+      final to = (p.pixels + (up ? -1 : 1) * p.viewportDimension).clamp(p.minScrollExtent, p.maxScrollExtent);
+      if (to == p.pixels) return;
+      p.jumpTo(to);
+      await _frame();
+    }
+  }
+
+  static Future<void> _frame() => WidgetsBinding.instance.endOfFrame;
 
   /// Leaving a page of unsaved grades asks first.
   Future<bool> _canLeave() async {
@@ -282,6 +401,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       }
       if (m.applied.isNotEmpty) _liveNote = l10n.gradingSynced(m.applied.length);
     });
+    _recount();
     final note = m.held.isNotEmpty ? l10n.gradingTheirsAnnounce(m.held.length) : _liveNote;
     if (note != null) unawaited(SemanticsService.sendAnnouncement(View.of(context), note, Directionality.of(context)));
   }
@@ -300,6 +420,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       _serverErrors.remove(r.responseId);
       _theirs.remove(r.responseId);
     });
+    _recount();
   }
 
   void _applyResult(GradeResult g) {
@@ -311,10 +432,16 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     _scores[g.responseId]?.text = g.score == null ? '' : formatScore(g.score);
   }
 
-  Future<void> _save() async {
+  /// [fromKeys]: the cursor goes back to the score it was in (the fields are switched off meanwhile).
+  Future<void> _save({bool fromKeys = false}) async {
+    if (_saving) return;
     final l10n = AppLocalizations.of(context);
     final dirty = _dirtyRows;
-    if (dirty.isEmpty || _hasErrors) return;
+    if (dirty.isEmpty) return;
+    // It may be far off screen: go there rather than leave the button dead without a reason in sight.
+    final invalid = _shown.where((r) => dirty.contains(r) && _parsed(r).error != null).firstOrNull;
+    if (invalid != null) return _goTo(invalid.responseId);
+    final typing = !fromKeys ? null : _built.entries.where((e) => e.value.score.hasFocus).firstOrNull?.key;
     setState(() {
       _saving = true;
       _error = null;
@@ -372,7 +499,12 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() => _saving = false);
+        _recount();
+        final refused = _shown.where((r) => _serverErrors.containsKey(r.responseId)).firstOrNull?.responseId;
+        if (refused ?? typing case final id?) unawaited(_goTo(id));
+      }
       if (_refetchAfterSave) {
         _refetchAfterSave = false;
         _reader.hint();
@@ -408,47 +540,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     return Text(answerSummaryOrEmpty(l10n, a, item));
   }
 
-  Widget _scoreField(BuildContext context, GradeEntry r, ActivityItem item) {
-    final l10n = AppLocalizations.of(context);
-    final local = _parsed(r).error;
-    final server = _serverErrors[r.responseId];
-    return Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        SizedBox(
-          width: 120,
-          child: UTextField(
-            key: ValueKey('grade-${r.responseId}'),
-            controller: _scores[r.responseId],
-            enabled: !_saving,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            dense: true,
-            suffixText: '/ ${formatScore(item.points)}',
-            error: local != null ? ErrorCodeMapper.field(l10n, local) : (server == null ? null : ErrorCodeMapper.field(l10n, server)),
-            onChanged: (_) => setState(() {
-              _typed.add(r.responseId);
-              _serverErrors.remove(r.responseId);
-            }),
-          ),
-        ),
-        // Words, not the double check (that icon is "mark all read" elsewhere).
-        UButton.quiet(
-          key: ValueKey('grade-full-${r.responseId}'),
-          compact: true,
-          onPressed: _saving || item.points == null
-              ? null
-              : () => setState(() {
-                  _typed.add(r.responseId);
-                  _scores[r.responseId]!.text = formatScore(item.points);
-                }),
-          label: Text(l10n.gradingFullMarks),
-        ),
-      ],
-    );
-  }
-
-  Widget _row(BuildContext context, GradeEntry r, {required bool byItem}) {
+  Widget _row(BuildContext context, GradeEntry r, {required bool byItem, bool last = false}) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final item = _itemOf(r.itemId);
@@ -457,7 +549,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ? (r.displayName ?? '–')
         : [l10n.actItemNo(index + 1), if (item != null) actTypeLabel(l10n, item.type)].join(' · ');
     final manual = item?.isManual ?? false;
-    return UObjectCard(
+    final card = UObjectCard(
       key: ValueKey('grade-row-${r.responseId}'),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -472,7 +564,14 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                 color: r.graded ? context.appColors.success : theme.colorScheme.outline,
               ),
               const SizedBox(width: 8),
-              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              Expanded(
+                child: AiMarked(
+                  courseId: widget.courseId,
+                  target: 'grade',
+                  id: r.responseId,
+                  child: Text(title, style: theme.textTheme.titleSmall),
+                ),
+              ),
               if (!manual) Text(l10n.gradingAuto(examScoreOf(l10n, r.score, item?.points)), key: ValueKey('grade-auto-${r.responseId}')),
               // T-EXAM-07: on a text / image item, whether the score came from the key or from a teacher.
               if (manual && r.graded)
@@ -491,7 +590,19 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           _answer(context, r, item),
           if (manual && item != null) ...[
             const SizedBox(height: 8),
-            Align(alignment: AlignmentDirectional.centerEnd, child: _scoreField(context, r, item)),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: ScoreField(
+                id: r.responseId,
+                who: title,
+                controller: _scores[r.responseId]!,
+                points: item.points,
+                enabled: !_saving,
+                last: last,
+                serverError: _serverErrors[r.responseId],
+                onChanged: () => _scoreChanged(r.responseId),
+              ),
+            ),
           ],
           if (_theirs[r.responseId] case final theirs?)
             Padding(
@@ -515,6 +626,8 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ],
       ),
     );
+    if (!manual) return card;
+    return ScoreRow(id: r.responseId, controller: _scores[r.responseId]!, rows: _built, tabSteps: !_inGroups, onStep: _step, child: card);
   }
 
   /// T-EXAM-07: set / change / remove a text item's key after the exam; the run's automatic scores are
@@ -696,11 +809,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       );
     } else {
       final byItem = _mode == 'item';
-      final rows = byItem
-          ? _rows
-          : ([..._rows]
-              ..sort((x, y) => a.items.indexWhere((i) => i.id == x.itemId).compareTo(a.items.indexWhere((i) => i.id == y.itemId))));
-      final dirty = _dirtyRows.length;
+      final rows = _shown;
+      final last = _inGroups ? null : _order.lastOrNull;
+      final listed = !_loadingRows && _rowsError == null && rows.isNotEmpty;
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -708,98 +819,134 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 840),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    USegmented<String>(
-                      key: const ValueKey('grading-mode'),
-                      expand: true,
-                      segments: [
-                        USegment(value: 'item', icon: AppIcons.list, label: l10n.gradingByItem),
-                        USegment(value: 'student', icon: AppIcons.user, label: l10n.gradingByStudent),
-                      ],
-                      selected: _mode,
-                      onChanged: _saving ? null : (v) => _switch(() => _mode = v),
+                child: CustomScrollView(
+                  key: const ValueKey('grading-list'),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      sliver: SliverList.list(
+                        children: [
+                          USegmented<String>(
+                            key: const ValueKey('grading-mode'),
+                            expand: true,
+                            segments: [
+                              USegment(value: 'item', icon: AppIcons.list, label: l10n.gradingByItem),
+                              USegment(value: 'student', icon: AppIcons.user, label: l10n.gradingByStudent),
+                            ],
+                            selected: _mode,
+                            onChanged: _saving ? null : (v) => _switch(() => _mode = v),
+                          ),
+                          const SizedBox(height: 16),
+                          if (byItem) _byItem(context) else _byStudent(context),
+                          const SizedBox(height: 16),
+                          if (_loadingRows)
+                            const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Center(child: USpinner()),
+                            )
+                          else if (_rowsError != null)
+                            ErrorView(error: _rowsError!, describe: ErrorCodeMapper.describe, onRetry: _loadRows)
+                          else if (rows.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
+                            )
+                          else if (_inGroups)
+                            ClusterGrading(
+                              key: ValueKey('cluster-grading-$_itemId'),
+                              boardKey: '$_aid/$_itemId/grading',
+                              rows: rows,
+                              points: _itemOf(_itemId!)!.points,
+                              scores: _scores,
+                              typed: _typed,
+                              enabled: !_saving,
+                              row: (r) => _row(context, r, byItem: true),
+                              onDraft: () {
+                                setState(_serverErrors.clear);
+                                _recount();
+                              },
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    if (byItem) _byItem(context) else _byStudent(context),
-                    const SizedBox(height: 16),
-                    if (_loadingRows)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: USpinner()),
-                      )
-                    else if (_rowsError != null)
-                      ErrorView(error: _rowsError!, describe: ErrorCodeMapper.describe, onRetry: _loadRows)
-                    else if (rows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
-                      )
-                    else if (byItem && _grouped && _itemId != null && _canGroup(_itemOf(_itemId!)))
-                      ClusterGrading(
-                        key: ValueKey('cluster-grading-$_itemId'),
-                        boardKey: '$_aid/$_itemId/grading',
-                        rows: rows,
-                        points: _itemOf(_itemId!)!.points,
-                        scores: _scores,
-                        typed: _typed,
-                        enabled: !_saving,
-                        row: (r) => _row(context, r, byItem: true),
-                        onDraft: () => setState(_serverErrors.clear),
-                      )
-                    else
-                      for (final r in rows) _row(context, r, byItem: byItem),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      sliver: SliverList.builder(
+                        key: _list,
+                        itemCount: listed && !_inGroups ? rows.length : 0,
+                        itemBuilder: (context, i) => _row(context, rows[i], byItem: byItem, last: rows[i].responseId == last),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ),
           const RuleDivider(height: 1),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_notice != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(_notice!, key: const ValueKey('grading-notice')),
-                  ),
-                if (_liveNote != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Semantics(liveRegion: true, child: Text(_liveNote!, key: const ValueKey('grading-live-note'))),
-                  ),
-                ErrorBanner(error: _error),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: SubmitButton(
-                    key: const ValueKey('grading-save'),
-                    label: dirty == 0 ? l10n.save : l10n.gradingSaveN(dirty),
-                    busy: _saving,
-                    onPressed: dirty == 0 || _hasErrors ? null : _save,
-                  ),
+          Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_notice != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(_notice!, key: const ValueKey('grading-notice')),
+                      ),
+                    if (_liveNote != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Semantics(liveRegion: true, child: Text(_liveNote!, key: const ValueKey('grading-live-note'))),
+                      ),
+                    ErrorBanner(error: _error),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Focus(
+                        focusNode: _saveFocus,
+                        child: ValueListenableBuilder<int>(
+                          valueListenable: _unsaved,
+                          builder: (context, unsaved, _) => SubmitButton(
+                            key: const ValueKey('grading-save'),
+                            label: unsaved == 0 ? l10n.save : l10n.gradingSaveN(unsaved),
+                            busy: _saving,
+                            onPressed: unsaved == 0 ? null : _save,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
       );
     }
-    return PopScope(
-      canPop: _dirtyRows.isEmpty,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (await _canLeave() && context.mounted) Navigator.of(context).pop();
-      },
-      child: BrowserLeaveGuard(
-        isDirty: () => _dirtyRows.isNotEmpty,
-        confirm: _canLeave,
-        child: UPage(
-          strip: ActivityPageNav(beforeLeave: _canLeave),
-          title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'),
-          body: body,
+    return ValueListenableBuilder<int>(
+      valueListenable: _unsaved,
+      builder: (context, unsaved, child) => PopScope(
+        canPop: unsaved == 0,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          if (await _canLeave() && context.mounted) Navigator.of(context).pop();
+        },
+        child: child!,
+      ),
+      child: SaveShortcut(
+        // Does nothing while saving or without unsaved scores, like the button.
+        onSave: () => unawaited(_save(fromKeys: true)),
+        child: BrowserLeaveGuard(
+          isDirty: () => _dirtyRows.isNotEmpty,
+          confirm: _canLeave,
+          child: UPage(
+            strip: ActivityPageNav(beforeLeave: _canLeave),
+            title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'),
+            body: body,
+          ),
         ),
       ),
     );

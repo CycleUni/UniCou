@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
 import { PURGED_TABLES } from '../../src/jobs/purgeCourses';
 import { call } from '../helpers/app';
+import { createUser } from '../helpers/fixtures';
 import { createQuestion, drainAlarms, liveCourse, openSheet, opt, playQuestion, answer, type LiveCourse } from '../helpers/live';
 
 const db = d1;
@@ -30,6 +31,23 @@ interface Seeded {
   pendingKey: string;
   ids: Record<string, string[]>;
 }
+
+it('the monitoring data state goes with its activity or user, for a release whose purge does not name the table', async () => {
+  const lc = await liveCourse(2);
+  const [a = lc.teacher, b = lc.teacher] = lc.students;
+  const q = await createQuestion(lc);
+  const put = (uid: string) =>
+    db.prepare(`INSERT INTO exam_monitor_beats (activity_id, run_no, user_id) VALUES (?, 1, ?)`).bind(q.id, uid).run();
+  const left = async () =>
+    (await db.prepare(`SELECT user_id FROM exam_monitor_beats WHERE activity_id = ?`).bind(q.id).all<{ user_id: string }>()).results.length;
+  const guest = await createUser();
+  for (const uid of [a.id, b.id, guest.id]) await put(uid);
+  await db.prepare(`DELETE FROM user_consents WHERE user_id = ?`).bind(guest.id).run();
+  await db.prepare(`DELETE FROM users WHERE id = ?`).bind(guest.id).run();
+  expect(await left()).toBe(2);
+  await db.prepare(`DELETE FROM activities WHERE id = ?`).bind(q.id).run();
+  expect(await left()).toBe(0);
+});
 
 /** One of everything a teacher and students can leave in a course. */
 async function seed(lc: LiveCourse): Promise<Seeded> {
