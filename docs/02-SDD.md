@@ -5899,8 +5899,9 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 取代 §22.86 的手機登入頁（系統原生的 Apple、Google 視窗）。Android 原本沒有 Apple 登入，Google 也要靠另外建立的 Android、iOS OAuth 用戶端。
 
-- **登入頁**：共用帳號時，iOS、Android、macOS、Windows 與網頁版顯示同樣的按鈕（Apple、Google、CycleUni 帳號），全部開啟 CycleUni 的頁面，只差哪一種方式排在最前面。App 用系統的登入瀏覽器（`browserSignInProvider`）。通行密鑰仍由系統在開啟登入頁時詢問（§22.86）。
+- **登入頁**：共用帳號時，iOS、Android、macOS、Windows 與網頁版顯示同樣的按鈕（Google、Apple、CycleUni 帳號），全部開啟 CycleUni 的頁面，只差哪一種方式排在最前面。App 用系統的登入瀏覽器（`browserSignInProvider`）。通行密鑰仍由系統在開啟登入頁時詢問（§22.86）。
 - **Google 標誌**：登入按鈕用標準的四色 G（`GoogleMark`，形狀與顏色同 UniAuth 的 `google.svg`），深色模式也不換色；Google 的品牌規範不允許單色或自製的字母。
+- **順序與大小**：Google 在最上面，Apple 緊接在下，兩顆按鈕大小與樣式相同（App Store 審查準則 4.8、Apple HIG）。蘋果標誌（`AppleMark`）用 UniAuth 的 `apple.svg` 圖形，與 G 同高。UniAuth 的登入頁也是這個順序。
 - **確認身分**：App 用同一趟流程（`browserReauthProvider`），但起點多帶 `reauth=1`：CycleUni 拿到的是 App 自己的 PKCE challenge，回呼不兌換代碼，原樣轉給 App（`com.cycleuni.unicou:/sso?code=…` 或 Windows 的 `127.0.0.1`）。App 再以網頁版既有的 `POST /auth/reauth` `{provider: 'account_center', code, code_verifier, redirect_uri}` 兌換，`redirect_uri` 是 `/api/v1/auth/sso/callback` 的完整網址。所以規則和網頁版完全相同：必須是目前這個帳號（否則 `auth.errReauthWrongAccount`、計入失敗次數，而且不會為對方寫入任何資料），而且是 5 分鐘內的登入（`REAUTH_CODE_MAX_AGE`，以 UniAuth 回報的時間為準，網址上的 `prompt=login` 被拿掉也擋得住）。登入用的交接碼不能拿來確認身分。有密碼的帳號仍可直接在對話框輸入。Windows 不知道瀏覽器分頁已關閉，所以等待時「取消」可以按。
 - **`GET /config`**：新增 `google_enabled`，決定要不要顯示 Google 按鈕。正式環境的 `google_client_id` 改為空字串：UniCou 不再自己驗證 Google 登入，1.0.0 版 App 也因此不顯示會失敗的 Google 按鈕（Apple 與 CycleUni 按鈕照常）。
 - **管理後台**：移除 Google 自己的按鈕與 CSP 對 `accounts.google.com` 的放行，只留「用 CycleUni 帳號登入」。

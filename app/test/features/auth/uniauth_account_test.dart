@@ -68,6 +68,11 @@ void main() {
     c.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('session-notice')), findsOneWidget);
+    // Google first, Apple right below it and as large.
+    Rect rect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    expect(rect('google-button').bottom, lessThan(rect('apple-button').top));
+    expect(rect('apple-button').bottom, lessThan(rect('account-center-button').top));
+    expect(rect('apple-button').size, rect('google-button').size);
     for (final (button, method) in [('apple-button', 'apple'), ('google-button', 'google'), ('account-center-button', null)]) {
       await tester.tap(find.byKey(ValueKey(button)));
       await tester.pumpAndSettle();

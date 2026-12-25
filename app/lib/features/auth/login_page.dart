@@ -29,8 +29,8 @@ import '../../shared/widgets/page_return.dart';
 import '../notice/site_notice.dart';
 import 'rebind_dialog.dart';
 
-/// C-AUTH-01: every sign-in is third-party — Apple, Google, the CycleUni account and school SSO (SDD §22.15). Apple sits
-/// above Google at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). The CycleUni
+/// C-AUTH-01: every sign-in is third-party — Google, Apple, the CycleUni account and school SSO (SDD §22.15). Apple's button has the
+/// size and style of Google's above it (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). The CycleUni
 /// account signs in on CycleUni's own page, in the system's browser from the apps; schools with their own sign-in (OAuth 2.0 /
 /// OpenID Connect, SDD §22.20) get a button each. The e-mail / password form is for a local development server only.
 /// Success needs no navigation: the router redirects on the new auth state (to `from`).
