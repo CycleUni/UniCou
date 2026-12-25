@@ -30,7 +30,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `SwitchListTile` / `CheckboxListTile` | `USwitchRow(...)` / `UCheckRow(...)` | |
 | `Switch` / `Checkbox` | `USwitch` / `UCheckbox` | |
 | `ExpansionTile` | `UExpander(title:, children:)` | |
-| a coloured strip or box that tells something | `UNotice(kind:, icon:, message:, detail:, actions:, onTap:, onClose:, atPageTop:)` | rounded card; `atPageTop: true` above the page's own content (it brings its margins). Something that goes away by itself is a toast |
+| a coloured strip or box that tells something | `UNotice(kind:, icon:, message:, detail:, actions:, onTap:, onClose:, atPageTop:)` | rounded card; `atPageTop: true` above the page's own content (it brings its margins). Something that goes away by itself is a toast, which draws the same card |
 | `Card` | `UCard(child:, onTap:, padding:, margin:)` | margin defaults to zero (Card's was 4) |
 | `Chip` / `FilterChip` / `ChoiceChip` / `ActionChip` | `UChip(label: 'text', selected:, onSelected:, icon:)` or `PaperTag` for a static label | `label:` is a `String` |
 | `SegmentedButton` | `USegmented<T>(segments: [USegment(value:, label:, icon:)], selected:, onChanged:)` | single choice |

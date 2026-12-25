@@ -12,7 +12,7 @@ import 'tappable.dart';
 /// What a [UNotice] is about; it picks the colours and, unless one is given, the icon.
 enum UNoticeKind { info, success, warning, caution, danger }
 
-/// Something the page has to say for as long as it holds (a toast goes away by itself): a rounded card on the soft ground of
+/// Something the page has to say for as long as it holds; a toast ([UToast]) is the same card, gone by itself. A rounded card on the soft ground of
 /// its [kind], with the corners and the shadow of the list objects ([UObjectCard]). An icon, the [message] with an optional
 /// [detail] under it, [actions] at the end (below the text where both do not fit) and a close button for [onClose]. With
 /// [onTap] the text opens something.
@@ -34,6 +34,7 @@ class UNotice extends StatelessWidget {
     this.closeKey,
     this.closeTooltip,
     this.atPageTop = false,
+    this.liveRegion = false,
   }) : assert(onClose == null || closeTooltip != null, 'the close button needs its words');
 
   final UNoticeKind kind;
@@ -53,6 +54,9 @@ class UNotice extends StatelessWidget {
   final Key? closeKey;
   final String? closeTooltip;
   final bool atPageTop;
+
+  /// Read out by a screen reader when it appears. Set it here, not with a [Semantics] around the card: the card is its own node.
+  final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +115,7 @@ class UNotice extends StatelessWidget {
     );
     final card = Semantics(
       container: true,
+      liveRegion: liveRegion,
       child: UObjectCard(
         ground: ground,
         frame: ink.withValues(alpha: 0.2),

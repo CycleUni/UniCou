@@ -175,13 +175,11 @@ class _Banner extends ConsumerWidget {
           kind: notice.warning ? UNoticeKind.warning : UNoticeKind.info,
           icon: notice.warning ? null : AppIcons.megaphone,
           atPageTop: true,
-          message: Semantics(
-            liveRegion: true,
-            // A long notice scrolls inside the card instead of pushing the page away.
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 96),
-              child: SingleChildScrollView(child: Text(notice.message(Localizations.localeOf(context)))),
-            ),
+          liveRegion: true,
+          // A long notice scrolls inside the card instead of pushing the page away.
+          message: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 96),
+            child: SingleChildScrollView(child: Text(notice.message(Localizations.localeOf(context)))),
           ),
           actions: [
             UButton.quiet(

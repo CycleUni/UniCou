@@ -142,7 +142,8 @@ class UpdateReadyBar extends ConsumerWidget {
               key: const ValueKey('update-ready'),
               icon: AppIcons.refreshCw,
               atPageTop: true,
-              message: Semantics(liveRegion: true, child: Text(l10n.updateReady)),
+              liveRegion: true,
+              message: Text(l10n.updateReady),
               actions: [
                 UButton.quiet(
                   key: const ValueKey('update-later'),

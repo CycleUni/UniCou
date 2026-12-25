@@ -18,19 +18,16 @@ class SubmittedReceipt extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.appColors.onSuccessContainer;
-    return Semantics(
-      container: true,
+    return UNotice(
       liveRegion: true,
-      child: UNotice(
-        key: const ValueKey('submitted-receipt'),
-        kind: UNoticeKind.success,
-        message: Text(
-          title,
-          key: titleKey,
-          style: theme.textTheme.titleMedium?.copyWith(color: ink),
-        ),
-        detail: note == null ? null : Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
+      key: const ValueKey('submitted-receipt'),
+      kind: UNoticeKind.success,
+      message: Text(
+        title,
+        key: titleKey,
+        style: theme.textTheme.titleMedium?.copyWith(color: ink),
       ),
+      detail: note == null ? null : Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/theme.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/ui_finders.dart';
@@ -56,6 +57,34 @@ void main() {
     await tester.tap(byUTooltip('Close it'));
     expect(done, ['open', 'close']);
     expect(find.bySemanticsLabel('changed, two things, show'), findsOneWidget);
+  });
+
+  testWidgets('a toast is the same card, read out in one piece, with its action', (tester) async {
+    addTearDown(hideToast);
+    var undone = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: AppTheme.light(),
+        home: Builder(
+          builder: (context) => Center(
+            child: UButton(
+              onPressed: () => showSuccessToast(context, 'Restored', actionLabel: 'Undo', onAction: () => undone = true),
+              label: const Text('go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.descendant(of: anyToast, matching: find.byType(UNotice)), findsOneWidget);
+    expect(tester.getSemantics(find.text('Restored')), isSemantics(label: 'Restored', isLiveRegion: true));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(undone, isTrue);
+    expect(anyToast, findsNothing);
   });
 
   for (final dark in [false, true]) {
