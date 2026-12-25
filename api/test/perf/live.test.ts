@@ -112,7 +112,7 @@ describe('statements of the live area', () => {
     await playQuestion(lc, e);
     const post = (path: string, body: unknown) => () =>
       call('POST', path, { headers: { ...mine, 'Idempotency-Key': crypto.randomUUID() }, body });
-    await budget('exam: read the paper', 2, 200, () => call('GET', a, { headers: mine }));
+    await budget('exam: read the paper', 1, 200, () => call('GET', a, { headers: mine }));
     const device = { device_id: 'device-00000001', client: 'web' };
     const leave = (ms: number) => ({ kind: 'leave', id: crypto.randomUUID(), left_at: clock() - ms, returned_at: clock() });
     await budget(
