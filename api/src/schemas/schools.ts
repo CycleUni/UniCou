@@ -101,6 +101,8 @@ export const ssoStartQuery = z.object({
 /** GET /auth/sso/account/start: the apps' sign-in on CycleUni's page. */
 export const ssoAccountStartQuery = ssoStartQuery.pick({ code_challenge: true, port: true }).extend({
   method: z.enum(['apple', 'google', 'passkey']).optional(),
+  /** To confirm an identity: the code that comes back is for POST /auth/reauth. */
+  reauth: z.literal('1').optional(),
 });
 
 /** GET /auth/sso/callback: whatever the school's provider sends back. */

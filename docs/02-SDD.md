@@ -1009,7 +1009,7 @@ erDiagram
 | POST | `/auth/refresh` | refresh token | 簽章正確（含已過期）的 token：30/min per refresh family（binding，查 D1 前判斷）；無法歸屬的 token（偽造、格式錯、舊 `SECRET_KEY`）：binding:6000/min per IP（`AUTH_IP_LIMIT`） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
-| POST | `/auth/reauth` | auth | 10/min per user；DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼；共用帳號時網頁版為 `account_center`＋一次性代碼，見 §22.39；App 為 `handoff`＋交接碼，見 §22.91），換發 auth_time 為現在的新工作階段 |
+| POST | `/auth/reauth` | auth | 10/min per user；DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼；共用帳號為 `account_center`＋一次性代碼，見 §22.39，App 見 §22.91），換發 auth_time 為現在的新工作階段 |
 | POST | `/auth/rebind` | pub | login-ip；DO fail:5/15分（per 帳號） | — | Google／Apple 登入衝突後更換綁定：`{rebind_token, proof, client}`，`proof` 同 `/auth/reauth`（帳號現有的登入方式），成功即換綁並登入 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
@@ -5900,8 +5900,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 取代 §22.86 的手機登入頁（系統原生的 Apple、Google 視窗）。Android 原本沒有 Apple 登入，Google 也要靠另外建立的 Android、iOS OAuth 用戶端。
 
 - **登入頁**：共用帳號時，iOS、Android、macOS、Windows 與網頁版顯示同樣的按鈕（Apple、Google、CycleUni 帳號），全部開啟 CycleUni 的頁面，只差哪一種方式排在最前面。App 用系統的登入瀏覽器（`browserSignInProvider`）。通行密鑰仍由系統在開啟登入頁時詢問（§22.86）。
-- **確認身分**：App 用同一趟流程（`browserReauthProvider`），拿到交接碼後送 `POST /auth/reauth`，body `{provider: 'handoff', code, code_verifier}`。交接碼只能用一次、2 分鐘內有效、綁定 App 的 PKCE；必須是目前這個帳號，否則 `auth.errReauthWrongAccount` 並計入失敗次數。有密碼的帳號仍可直接在對話框輸入。Windows 不知道瀏覽器分頁已關閉，所以等待時「取消」可以按。
-- **一定是剛剛的登入**：網址上的 `prompt=login` 可以被使用者拿掉，所以回呼時檢查 UniAuth 回報的登入時間，超過 `REAUTH_CODE_MAX_AGE`（5 分鐘）或沒有時間就不發交接碼（`auth.errSchoolSsoFailed`）。學校登入的原生流程相同。
+- **確認身分**：App 用同一趟流程（`browserReauthProvider`），但起點多帶 `reauth=1`：CycleUni 拿到的是 App 自己的 PKCE challenge，回呼不兌換代碼，原樣轉給 App（`com.cycleuni.unicou:/sso?code=…` 或 Windows 的 `127.0.0.1`）。App 再以網頁版既有的 `POST /auth/reauth` `{provider: 'account_center', code, code_verifier, redirect_uri}` 兌換，`redirect_uri` 是 `/api/v1/auth/sso/callback` 的完整網址。所以規則和網頁版完全相同：必須是目前這個帳號（否則 `auth.errReauthWrongAccount`、計入失敗次數，而且不會為對方寫入任何資料），而且是 5 分鐘內的登入（`REAUTH_CODE_MAX_AGE`，以 UniAuth 回報的時間為準，網址上的 `prompt=login` 被拿掉也擋得住）。登入用的交接碼不能拿來確認身分。有密碼的帳號仍可直接在對話框輸入。Windows 不知道瀏覽器分頁已關閉，所以等待時「取消」可以按。
 - **`GET /config`**：新增 `google_enabled`，決定要不要顯示 Google 按鈕。正式環境的 `google_client_id` 改為空字串：UniCou 不再自己驗證 Google 登入，1.0.0 版 App 也因此不顯示會失敗的 Google 按鈕（Apple 與 CycleUni 按鈕照常）。
 - **管理後台**：移除 Google 自己的按鈕與 CSP 對 `accounts.google.com` 的放行，只留「用 CycleUni 帳號登入」。
 - **Google Cloud**：UniCou 的 Android 與 iOS 用戶端已刪除；Web 用戶端在這一版部署、UniAuth 的 `CLIENT_GOOGLE_AUDIENCES` 移除 `unicou` 之後才能刪。UniAuth 自己的用戶端不能動。

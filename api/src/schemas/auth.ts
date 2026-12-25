@@ -68,9 +68,8 @@ const accountProof = [
 ] as const;
 
 /**
- * POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password), or on the web a fresh
- * sign-in on CycleUni's page (`account_center`: its one-time code, PKCE); in the apps the same through the system's browser
- * (`handoff`: the code GET /auth/sso/account/start ended with, and the app's verifier).
+ * POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password), or a fresh sign-in
+ * on CycleUni's page (`account_center`: its one-time code, PKCE; the apps get theirs from GET /auth/sso/account/start?reauth=1).
  */
 export const reauthBody = z.discriminatedUnion('provider', [
   ...accountProof,
@@ -80,16 +79,11 @@ export const reauthBody = z.discriminatedUnion('provider', [
     code_verifier: z.string().min(43).max(128),
     redirect_uri: z.url().max(2048),
   }),
-  z.object({
-    provider: z.literal('handoff'),
-    code: z.string().min(20).max(200),
-    code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, 'common.validation.invalid_value'),
-  }),
 ]);
 
 /**
  * POST /auth/rebind: replace the account's Google / Apple identity after a sign-in conflict, proving the account with
- * one of its current sign-in methods (the shapes of /auth/reauth, without `account_center` and `handoff`).
+ * one of its current sign-in methods (the shapes of /auth/reauth, without `account_center`).
  */
 export const rebindBody = z.object({
   rebind_token: z.string().min(20).max(4096),

@@ -164,7 +164,7 @@ void main() {
         browserReauthProvider.overrideWithValue((session, {method}) async {
           methods.add(method);
           if (!await trip.future) return false;
-          await session.reauthenticateWithHandoff(code: 'the-code', verifier: 'the-verifier');
+          await session.reauthenticateAtAccountCenter(code: 'the-code', verifier: 'the-verifier', redirectUri: 'the-callback');
           return true;
         }),
       ];
@@ -181,9 +181,10 @@ void main() {
       trip.complete(true);
       await tester.pumpAndSettle();
       expect(bodyOf(api.calls('POST', '/auth/reauth').single), {
-        'provider': 'handoff',
+        'provider': 'account_center',
         'code': 'the-code',
         'code_verifier': 'the-verifier',
+        'redirect_uri': 'the-callback',
       });
       expect(c.read(authStateProvider), isA<SignedOut>());
     }, variant: apps);

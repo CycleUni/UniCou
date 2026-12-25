@@ -15,12 +15,11 @@
  * one-time code; the App cannot tell the difference. The local settings below are not read.
  */
 import { and, eq, gt, isNull } from 'drizzle-orm';
-import { createDb, schools, ssoFlows } from '../../db';
+import { createDb, schools, ssoFlows, ssoHandoffs } from '../../db';
 import type { Env } from '../../env';
-import { randomToken, sha256B64Url, sha256Hex } from '../../lib/crypto';
+import { randomToken, sha256B64Url, sha256Hex, timingSafeEqual } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { fetchWithTimeout } from '../../lib/http';
-import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import type { RequestMeta } from '../admin/audit';
 import { loadEnabledSso, type SchoolSsoConfig, type SsoClaims } from '../schools/sso';
@@ -36,11 +35,11 @@ import {
 } from './auth';
 import { uniauthEnabled } from './uniauth';
 import { GoogleTokenInvalid, GoogleUnavailable, verifyRs256IdToken } from './google';
-import { consumeHandoff, createHandoff, sameHash } from './handoff';
 import type { ClientKind } from './sessions';
 import { findUserById, normaliseEmail } from './users';
 
 const FLOW_TTL_MS = 10 * 60 * 1000;
+const HANDOFF_TTL_MS = 2 * 60 * 1000;
 const PROVIDER_TIMEOUT_MS = 8000;
 export const CALLBACK_PATH = '/api/v1/auth/sso/callback';
 /** Where native sign-in lands: the app's private-use URI scheme (RFC 8252 §7.1), its bundle id. */
@@ -53,6 +52,9 @@ export const NATIVE_REDIRECT = 'com.cycleuni.unicou:/sso';
 export const loopbackRedirect = (port: number) => `http://127.0.0.1:${port}/sso`;
 
 export type SsoClient = 'web' | 'native';
+
+const enc = new TextEncoder();
+const sameHash = (a: string, b: string) => timingSafeEqual(enc.encode(a), enc.encode(b));
 
 /** A same-origin path to land on after a web sign-in; anything else (absolute, protocol-relative) becomes "/". */
 export function safeReturnTo(raw: string | undefined): string {
@@ -73,6 +75,11 @@ export interface StartInput {
   port?: number | undefined;
   /** Without a school: the method CycleUni's page puts first. */
   method?: string | undefined;
+  /**
+   * Without a school: to confirm an identity, not to sign in. CycleUni's code goes on to the app, which made the PKCE challenge,
+   * and is redeemed by POST /auth/reauth (`account_center`): nothing is written here for whoever signed in there.
+   */
+  reauth?: boolean | undefined;
 }
 
 export async function startSchoolSignIn(
@@ -88,7 +95,8 @@ export async function startSchoolSignIn(
   }
   const state = randomToken();
   const nonce = randomToken(16);
-  const verifier = randomToken(32);
+  // None of its own when the code is the app's to redeem (completeFlow).
+  const verifier = input.reauth === true ? '' : randomToken(32);
   const binding = input.client === 'web' ? randomToken() : null;
   const t = now();
   await createDb(env.UNICOU_DB)
@@ -109,7 +117,7 @@ export async function startSchoolSignIn(
   q.set('response_type', 'code');
   q.set('redirect_uri', origin + CALLBACK_PATH);
   q.set('state', state);
-  q.set('code_challenge', await sha256B64Url(verifier));
+  q.set('code_challenge', verifier === '' ? (input.codeChallenge ?? '') : await sha256B64Url(verifier));
   q.set('code_challenge_method', 'S256');
   for (const [k, v] of Object.entries(provider.params(nonce))) q.set(k, v);
   return { location: url.toString(), binding };
@@ -169,8 +177,7 @@ export interface CallbackInput {
 }
 
 export type CallbackResult =
-  | { client: 'web'; returnTo: string; signIn: SessionResult & { created: boolean } }
-  | { client: 'native'; handoffCode: string; redirect: string };
+  { client: 'web'; returnTo: string; signIn: SessionResult & { created: boolean } } | { client: 'native'; code: string; redirect: string };
 
 /** Consume the flow once (atomic): a replayed or expired state finds nothing. */
 async function consumeFlow(env: Env, state: string) {
@@ -228,6 +235,7 @@ async function completeFlow(
     throw new AppError('auth.errSchoolSsoFailed');
   }
   if (input.error !== undefined || input.code === undefined || input.code === '') throw new AppError('auth.errSchoolSsoFailed');
+  if (flow.codeVerifier === '') return { client: 'native', code: input.code, redirect: nativeRedirect(flow) };
   if (uniauthEnabled(env)) return completeViaUniauth(env, flow, input.code, origin + CALLBACK_PATH, meta);
 
   const { config, clientSecret } = await loadEnabledSso(env, flow.schoolId);
@@ -245,7 +253,33 @@ async function completeFlow(
     const signIn = await startProviderSession(env, user, { provider: 'school', created, client }, meta);
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
-  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created), redirect: nativeRedirect(flow) };
+  return { client: 'native', code: await createHandoff(env, user.id, flow.bindingHash, created), redirect: nativeRedirect(flow) };
+}
+
+/** Native: the one-time code the app trades for its session, bound to the app's PKCE challenge. */
+async function createHandoff(
+  env: Env,
+  userId: string,
+  bindingHash: string,
+  created: boolean,
+  /** Through UniAuth: what the session it is traded for will start with. */
+  uniauth?: { tokenVersion: number; provenAt: number | undefined },
+): Promise<string> {
+  const code = randomToken();
+  const t = now();
+  await createDb(env.UNICOU_DB)
+    .insert(ssoHandoffs)
+    .values({
+      codeHash: await sha256Hex(code),
+      userId,
+      bindingHash,
+      created,
+      authTokenVersion: uniauth?.tokenVersion ?? null,
+      provenAt: uniauth?.provenAt ?? null,
+      expiresAt: t + HANDOFF_TTL_MS,
+      createdAt: t,
+    });
+  return code;
 }
 
 /** The code is CycleUni's: PKCE with the verifier this flow made, then a session as for any sign-in through UniAuth. */
@@ -262,13 +296,10 @@ async function completeViaUniauth(
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
   const { res, user, created } = await redeemUniauthCode(env, proof);
-  // The code may be used to confirm an identity (POST /auth/reauth), so it always stands for a sign-in made just now. The start asks
-  // CycleUni for one, but the person could take that out of the address.
-  if (res.ctx === undefined || now() - res.ctx.authTime > POLICY.REAUTH_CODE_MAX_AGE) throw new AppError('auth.errSchoolSsoFailed');
   const start = { tokenVersion: res.user.tokenVersion, provenAt: provenAt(res.ctx) };
   return {
     client: 'native',
-    handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, start),
+    code: await createHandoff(env, user.id, flow.bindingHash, created, start),
     redirect: nativeRedirect(flow),
   };
 }
@@ -405,7 +436,14 @@ export async function exchangeSchoolHandoff(
   input: { code: string; verifier: string; deviceLabel?: string | undefined },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
-  const row = await consumeHandoff(env, input);
+  const t = now();
+  const [row] = await createDb(env.UNICOU_DB)
+    .update(ssoHandoffs)
+    .set({ consumedAt: t })
+    .where(and(eq(ssoHandoffs.codeHash, await sha256Hex(input.code)), isNull(ssoHandoffs.consumedAt), gt(ssoHandoffs.expiresAt, t)))
+    .returning();
+  if (row === undefined || !sameHash(await sha256B64Url(input.verifier), row.bindingHash))
+    throw new AppError('auth.errSchoolHandoffInvalid');
   const user = await findUserById(env, row.userId);
   if (user === null) throw new AppError('auth.errSchoolHandoffInvalid');
   const how = { client: 'native' as const, deviceLabel: input.deviceLabel };

@@ -152,7 +152,7 @@ class SessionService {
     'password': ?password,
   }, withClient: false);
 
-  /// The same with a new sign-in on CycleUni's page (web, shared accounts): its one-time code (PKCE).
+  /// The same with a new sign-in on CycleUni's page (shared accounts): its one-time code (PKCE), and the redirect URI the trip used.
   Future<void> reauthenticateAtAccountCenter({required String code, required String verifier, required String redirectUri}) =>
       _startSession('/auth/reauth', {
         'provider': 'account_center',
@@ -160,10 +160,6 @@ class SessionService {
         'code_verifier': verifier,
         'redirect_uri': redirectUri,
       }, withClient: false);
-
-  /// The same in the apps, through the system's browser: the one-time code that trip ended with, and its verifier (PKCE).
-  Future<void> reauthenticateWithHandoff({required String code, required String verifier}) =>
-      _startSession('/auth/reauth', {'provider': 'handoff', 'code': code, 'code_verifier': verifier}, withClient: false);
 
   /// `POST /auth/rebind`: after a Google / Apple sign-in hit an account linked to another identity of that provider
   /// (409 with `rebind_token`), prove the account with one of its current methods (`google` / `apple` + [credential],

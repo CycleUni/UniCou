@@ -613,82 +613,77 @@ describe('school sign-in goes through CycleUni', () => {
 
   describe('the apps confirm an identity with the same trip', () => {
     const verifier = 'r'.repeat(43);
+    /** To CycleUni's page and back: what the app's address carries. */
+    const trip = async (e: Env, query = '') => {
+      const start = await call('GET', `/auth/sso/account/start?code_challenge=${await b64(verifier)}${query}`, { env: e, browser: false });
+      const to = new URL(start.headers.get('Location') ?? '').searchParams;
+      const cb = await call('GET', `/auth/sso/callback?code=the-code&state=${to.get('state')}`, { env: e, browser: false });
+      return { to, back: new URL(cb.headers.get('Location') ?? '') };
+    };
     const signIn = async (e: Env): Promise<{ access_token: string }> => {
-      const code = await handoff(e);
+      const code = (await trip(e)).back.searchParams.get('code');
       const res = await call('POST', '/auth/sso/exchange', { body: { code, code_verifier: verifier }, env: e, browser: false });
       expect(res.status, await res.clone().text()).toBeLessThan(300);
       return res.json();
     };
-    const trip = async (e: Env) => {
-      const start = await call('GET', `/auth/sso/account/start?code_challenge=${await b64(verifier)}`, { env: e, browser: false });
-      const state = new URL(start.headers.get('Location') ?? '').searchParams.get('state');
-      const cb = await call('GET', `/auth/sso/callback?code=the-code&state=${state}`, { env: e, browser: false });
-      return new URL(cb.headers.get('Location') ?? '').searchParams;
-    };
-    const handoff = async (e: Env) => (await trip(e)).get('code') ?? '';
-    const reauth = (s: { access_token: string }, e: Env, code: string, own = verifier) =>
+    const reauth = (s: { access_token: string }, e: Env) =>
       call('POST', '/auth/reauth', {
-        body: { provider: 'handoff', code, code_verifier: own },
+        body: {
+          provider: 'account_center',
+          code: 'the-code',
+          code_verifier: verifier,
+          redirect_uri: 'https://app.test/api/v1/auth/sso/callback',
+        },
         headers: { Authorization: `Bearer ${s.access_token}` },
         env: e,
         browser: false,
       });
-    const me = async (s: { access_token: string }, e: Env) =>
-      (await call('GET', '/me', { headers: { Authorization: `Bearer ${s.access_token}` }, env: e, browser: false })).status;
-
-    it('a new session replaces the old one; the code works once, and never without its verifier', async () => {
-      const user = await createUser();
-      const { env: e } = ssoStub(record(), user, 'google');
-      const s = await signIn(e);
-      expect(await errCode(await reauth(s, e, await handoff(e), 'x'.repeat(43)))).toBe('auth.errSchoolHandoffInvalid');
-      const code = await handoff(e);
-      const res = await reauth(s, e, code);
-      expect(res.status, await res.clone().text()).toBe(200);
-      const next = await res.json<{ access_token: string }>();
-      expect([await me(next, e), await me(s, e)]).toEqual([200, 401]);
-      expect(await errCode(await reauth(next, e, code))).toBe('auth.errSchoolHandoffInvalid');
-    });
-
-    it('someone else signing in there proves nothing, and the session goes on', async () => {
-      const user = await createUser();
-      const mine = ssoStub(record(), user);
-      const other = ssoStub(record(), await createUser());
-      const s = await signIn(mine.env);
-      expect(await errCode(await reauth(s, mine.env, await handoff(other.env)))).toBe('auth.errReauthWrongAccount');
-      expect(await me(s, mine.env)).toBe(200);
-    });
 
     it.each([
-      ['an old sign-in', { authTime: Date.now() - 6 * 60_000, amr: ['google'] }],
-      ['a sign-in without its time', undefined],
-    ])('%s gets no code at all', async (_, ctx) => {
+      ['', 'com.cycleuni.unicou:/sso?code=the-code'],
+      ['&port=50123', 'http://127.0.0.1:50123/sso?code=the-code'],
+    ])("CycleUni's code goes on to the app that made the challenge, unredeemed%s", async (port, address) => {
+      const u = ssoStub(record(), await createUser());
+      const { to, back } = await trip(u.env, `&reauth=1&method=google${port}`);
+      expect(Object.fromEntries(to)).toMatchObject({ prompt: 'login', method: 'google', code_challenge: await b64(verifier) });
+      expect(back.toString()).toBe(address);
+      expect(u.rpc.exchangeCode).not.toHaveBeenCalled();
+    });
+
+    it('the app redeems it: a new session replaces the old one', async () => {
       const user = await createUser();
-      const u = uniauth([], { exchangeCode: () => ok({ user: au(user), consentsRequired: [], ...(ctx === undefined ? {} : { ctx }) }) });
-      const back = await trip(u.env);
-      expect(back.get('code')).toBeNull();
-      expect(back.get('sso_error')).toBe('auth.errSchoolSsoFailed');
+      const u = ssoStub(record(), user, 'google');
+      const s = await signIn(u.env);
+      await trip(u.env, '&reauth=1');
+      const res = await reauth(s, u.env);
+      expect(res.status, await res.clone().text()).toBe(200);
+      const next = await res.json<{ access_token: string }>();
+      const me = async (x: { access_token: string }) =>
+        (await call('GET', '/me', { headers: { Authorization: `Bearer ${x.access_token}` }, env: u.env, browser: false })).status;
+      expect([await me(next), await me(s)]).toEqual([200, 401]);
+      expect(u.rpc.exchangeCode).toHaveBeenLastCalledWith({
+        code: 'the-code',
+        codeVerifier: verifier,
+        redirectUri: 'https://app.test/api/v1/auth/sso/callback',
+      });
+    });
+
+    it('someone else signing in there proves nothing, and gets no account here', async () => {
+      const mine = ssoStub(record(), await createUser());
+      const s = await signIn(mine.env);
+      const stranger = { ...(await createUser()), id: crypto.randomUUID(), email: `stranger${++seq}@example.com` };
+      const other = ssoStub(record(), stranger);
+      await trip(other.env, '&reauth=1');
+      expect(await errCode(await reauth(s, other.env))).toBe('auth.errReauthWrongAccount');
+      expect(await userRow(stranger.id)).toBeNull();
     });
 
     it('is nothing to an API with accounts of its own', async () => {
-      const user = await createUser();
-      const { env: e } = ssoStub(record(), user);
-      const s = await signIn(e);
-      const code = await handoff(e);
-      expect(await errCode(await reauth(s, { ...e, AUTH_BACKEND: 'local' }, code))).toBe('auth.errSchoolHandoffInvalid');
-    });
-
-    it('signed in there with a password it is no second step; with Google it is', async () => {
-      for (const [amr, status] of [
-        ['pwd', 403],
-        ['google', 200],
-      ] as const) {
-        const admin = await createUser({ role: 'admin' });
-        const e = { ...ssoStub(record(), admin, amr).env, ADMIN_PASSKEY_REQUIRED: '1' };
-        const res = await reauth(await signIn(e), e, await handoff(e));
-        const next = await res.json<{ access_token: string }>();
-        const overview = await call('GET', '/admin/overview', { headers: { Authorization: `Bearer ${next.access_token}` }, env: e });
-        expect(overview.status, amr).toBe(status);
-      }
+      const res = await call('GET', `/auth/sso/account/start?code_challenge=${await b64(verifier)}&reauth=1`, {
+        env: testEnv({ AUTH_BACKEND: 'local' }),
+        browser: false,
+      });
+      expect(await errCode(res)).toBe('auth.errSchoolSsoUnavailable');
     });
   });
 

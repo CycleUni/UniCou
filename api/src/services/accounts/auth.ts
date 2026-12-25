@@ -22,7 +22,6 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
 import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
-import { consumeHandoff } from './handoff';
 import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
 import { applySchoolIdentity } from './schoolIdentity';
@@ -626,24 +625,6 @@ async function proveWithUniauthCode(env: Env, user: UserRow, input: AccountCente
   return { tokenVersion: au.tokenVersion, proven: provenAt(ctx) };
 }
 
-/** The apps: a new sign-in on CycleUni's page through the system's browser, as its one-time hand-off code (handoff.ts). */
-export interface HandoffProof {
-  provider: 'handoff';
-  code: string;
-  code_verifier: string;
-}
-
-/** Fresh by itself: a hand-off lives two minutes and is only made for a sign-in made just then (schoolSso.ts). */
-async function proveWithHandoff(env: Env, user: UserRow, input: HandoffProof, guard: { fail: () => Promise<unknown> }) {
-  const row = await consumeHandoff(env, { code: input.code, verifier: input.code_verifier });
-  if (row.userId !== user.id) {
-    await guard.fail();
-    throw new AppError('auth.errReauthWrongAccount');
-  }
-  if (row.authTokenVersion === null) throw new AppError('auth.errSchoolHandoffInvalid');
-  return { tokenVersion: row.authTokenVersion, proven: row.provenAt ?? undefined };
-}
-
 /**
  * POST /auth/reauth: prove again, with any of this account's sign-in methods, that it is its owner. The session in
  * use is replaced by a new one whose auth_time is now, so actions behind requireRecentSignIn work for a while.
@@ -652,7 +633,7 @@ async function proveWithHandoff(env: Env, user: UserRow, input: HandoffProof, gu
 export async function reauthenticate(
   env: Env,
   auth: { userId: string; familyId: string },
-  input: ReauthInput | AccountCenterProof | HandoffProof,
+  input: ReauthInput | AccountCenterProof,
   meta: RequestMeta,
 ): Promise<SessionResult> {
   const guard = outcomeGuard(env, 'reauth-fail', POLICY.REAUTH_FAIL_LIMIT, auth.userId);
@@ -674,9 +655,6 @@ export async function reauthenticate(
   if (input.provider === 'account_center') {
     if (!uniauthEnabled(env)) throw new AppError('auth.errSignInCodeInvalid');
     ({ tokenVersion: authTokenVersion, proven } = await proveWithUniauthCode(env, user, input, guard));
-  } else if (input.provider === 'handoff') {
-    if (!uniauthEnabled(env)) throw new AppError('auth.errSchoolHandoffInvalid');
-    ({ tokenVersion: authTokenVersion, proven } = await proveWithHandoff(env, user, input, guard));
   } else if (uniauthEnabled(env)) authTokenVersion = await proveWithUniauth(env, user, input, guard);
   else await proveAccountOwner(env, user, input, guard);
   // Anything but a password proves the session anew. After a password it keeps what it was opened with, at its old time; a local

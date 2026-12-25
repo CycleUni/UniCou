@@ -72,7 +72,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
     deleteCookie(c, COOKIE_BINDING, { secure: true, path: '/' });
     try {
       const res = await finishSchoolSignIn(c.env, origin(c), { ...q, binding }, requestMeta(c));
-      if (res.client === 'native') return c.redirect(`${res.redirect}?code=${encodeURIComponent(res.handoffCode)}`, 302);
+      if (res.client === 'native') return c.redirect(`${res.redirect}?code=${encodeURIComponent(res.code)}`, 302);
       const s = res.signIn.session;
       setWebSession(c, {
         access: s.accessToken,
@@ -111,6 +111,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
       codeChallenge: q.code_challenge,
       port: q.port,
       method: q.method,
+      reauth: q.reauth !== undefined,
     });
     return c.redirect(location, 302);
   })

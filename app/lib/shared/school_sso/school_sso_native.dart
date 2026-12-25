@@ -20,9 +20,17 @@ Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}
 /// (`apple` / `google`) goes first there. False when the person closed or cancelled it.
 Future<bool> signInAtAccountCenter(SessionService session, {String? method}) => _signIn(session, 'account', {'method': ?method});
 
-/// "Confirm your identity" with the same trip: the sign-in made there proves the account of the session in use.
-Future<bool> reauthAtAccountCenter(SessionService session, {String? method}) =>
-    _trip('account', {'method': ?method}, session.reauthenticateWithHandoff);
+/// "Confirm your identity" with the same trip: the sign-in made there proves the account of the session in use. What comes back
+/// is CycleUni's own code, made for the API's callback address, and `POST /auth/reauth` redeems it.
+Future<bool> reauthAtAccountCenter(SessionService session, {String? method}) => _trip(
+  'account',
+  {'method': ?method, 'reauth': '1'},
+  ({required code, required verifier}) => session.reauthenticateAtAccountCenter(
+    code: code,
+    verifier: verifier,
+    redirectUri: '${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/callback',
+  ),
+);
 
 Future<bool> _signIn(SessionService session, String page, Map<String, String> query) => _trip(page, query, session.schoolSignIn);
 
