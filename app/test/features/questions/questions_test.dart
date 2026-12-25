@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/time/clock.dart';
@@ -22,13 +23,14 @@ Map<String, Object?> choice(String id, String prompt, {String type = 'single', b
   'type': type,
   'prompt': prompt,
   'options': [
-    {'id': '$id-a', 'label': '甲', 'is_correct': keyed, 'misconception': null},
-    {'id': '$id-b', 'label': '乙', 'is_correct': false, 'misconception': '以為是乙'},
+    {'id': '$id-a', 'label': '甲', 'is_correct': keyed, 'misconception': null, 'media_file_id': null},
+    {'id': '$id-b', 'label': '乙', 'is_correct': false, 'misconception': '以為是乙', 'media_file_id': null},
   ],
   'allow_other': false,
   'correct_text': null,
   'tags': ['期中'],
   'chapter': '第一章',
+  'media_file_id': null,
 };
 
 Map<String, Object?> written(String id, String prompt, [String? key]) => {
@@ -276,7 +278,7 @@ void main() {
       });
       final c = await bootApp(tester, api, location: '/questions?tab=sets', extra: [file]);
       await tapKey(tester, 'qset-import');
-      expect(find.textContaining('不會保留'), findsOneWidget);
+      expect(find.textContaining('圖片會一起匯入'), findsOneWidget);
       await tapKey(tester, 'qimp-pick');
       expect(find.byKey(const ValueKey('qimp-row-2')), findsOneWidget);
       // Questions of an own set have no draft or ready state.
@@ -539,10 +541,12 @@ void main() {
     });
 
     testWidgets('an existing question, or the last a set can hold, has no next one', (tester) async {
-      final b = SetBackend(items: [for (var i = 0; i < questionSetMaxItems - 2; i++) written('q$i', '第 $i 題')]);
+      const max = 6;
+      const config = AppConfig(passwordSignIn: true, webAuthMode: 'cookie', questionSetItemsMax: max);
+      final b = SetBackend(items: [for (var i = 0; i < max - 2; i++) written('q$i', '第 $i 題')]);
       final api = await signedInApi({...courseRoutes(), ...b.routes()});
       final next = find.byKey(const ValueKey('qedit-save-next'));
-      await bootApp(tester, api, location: '/questions/s1/edit?item=q1');
+      await bootApp(tester, api, location: '/questions/s1/edit?item=q1', config: config);
       expect(find.byKey(const ValueKey('qedit-save')), findsOneWidget);
       expect(next, findsNothing);
       await tester.tap(find.byType(UBackButton));
@@ -550,7 +554,7 @@ void main() {
       await tapKey(tester, 'qset-add-question');
       await fill(tester, '倒數第二題');
       await tapKey(tester, 'qedit-save-next');
-      expect(b.items, hasLength(questionSetMaxItems - 1));
+      expect(b.items, hasLength(max - 1));
       expect(find.byKey(const ValueKey('qedit-save')), findsOneWidget);
       expect(next, findsNothing);
     });

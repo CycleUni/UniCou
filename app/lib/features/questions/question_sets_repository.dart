@@ -171,9 +171,16 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
   QuestionSetsRepository get _repo => ref.read(questionSetsRepositoryProvider);
 
   @override
-  Future<QuestionSet> build() {
+  Future<QuestionSet> build() async {
     _perAccount(ref);
-    return ref.watch(questionSetsRepositoryProvider).get(id);
+    final set = await ref.watch(questionSetsRepositoryProvider).get(id);
+    // Opening a set keeps it: a list that says it is about to be removed is read again.
+    if (ref.mounted && ref.read(questionSetsProvider.exists)) {
+      if (ref.read(questionSetsProvider).value?.any((s) => s.id == id && s.clearAt != null) ?? false) {
+        ref.invalidate(questionSetsProvider);
+      }
+    }
+    return set;
   }
 
   Future<void> rename(String title) => _update(title: title);

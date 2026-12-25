@@ -32,7 +32,7 @@ class UploadController extends ChangeNotifier {
     required UploadRepository repository,
     required this.policy,
     required this.purpose,
-    required this.courseId,
+    this.courseId,
     DateTime Function()? clock,
   }) : _repo = repository,
        _clock = clock ?? DateTime.now;
@@ -40,7 +40,9 @@ class UploadController extends ChangeNotifier {
   final UploadRepository _repo;
   final UploadPolicy policy;
   final UploadPurpose purpose;
-  final String courseId;
+
+  /// Null for a file that belongs to no course.
+  final String? courseId;
   final DateTime Function() _clock;
 
   UploadPhase phase = UploadPhase.idle;

@@ -9870,7 +9870,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_qset_validation_title => '名稱需為 1 到 100 個字';
 
   @override
-  String get v_qset_validation_tooManyItems => '每份題目集最多 200 題';
+  String get v_qset_validation_tooManyItems => '超過每份題目集的題數上限';
 
   @override
   String get v_review_validation_examTitle => '請輸入考試名稱（100 字以內）';
@@ -11432,12 +11432,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetDeleted => '已刪除題目集';
 
   @override
-  String qsetImportLimits(int max) {
-    return '每份題目集最多 $max 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。';
+  String qsetImportLimits(int rows, int max) {
+    return '每個檔案最多 $rows 題、每份題目集最多 $max 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。';
   }
 
   @override
-  String get qsetImportQtiHint => '也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。';
+  String get qsetImportQtiHint => '也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。';
 
   @override
   String get qsetOpen => '開啟題目集';
@@ -11461,6 +11461,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetDeleteQuestionMessage => '將從題目集刪除此題與其練習結果，無法復原。';
+
+  @override
+  String qsetPictureLimit(int max) {
+    return '題目集的圖片數量超過上限（$max 張）';
+  }
+
+  @override
+  String get qsetPicturesFull => '題目集圖片的空間已滿，請先移除不用的圖片';
+
+  @override
+  String get qsetPicturesBusy => '未完成的上傳太多，請稍後再試';
+
+  @override
+  String get qsetPicturePending => '圖片上傳完成後才能儲存；上傳失敗的請重試或移除。';
+
+  @override
+  String get qsetPart => '部分／章節';
+
+  @override
+  String get qsetPartNone => '未分部分';
+
+  @override
+  String qsetPartHeading(String name, int n) {
+    return '$name（$n 題）';
+  }
+
+  @override
+  String get qsetPartJump => '跳到部分';
+
+  @override
+  String get qsetPartRename => '重新命名這個部分';
+
+  @override
+  String get qsetPartsAll => '全部';
+
+  @override
+  String qsetPracticeParts(int n) {
+    return '練習所選部分（$n 題）';
+  }
+
+  @override
+  String qsetClearNotice(String date) {
+    return '超過一年沒有開啟，將於 $date 清除。開啟題庫即可保留。';
+  }
+
+  @override
+  String qsetAddPictures(int n) {
+    return '會一併複製 $n 張圖片';
+  }
+
+  @override
+  String qsetAddMax(int n) {
+    return '一次最多加入 $n 題';
+  }
 
   @override
   String qsetFull(int max) {

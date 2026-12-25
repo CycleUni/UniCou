@@ -3158,7 +3158,7 @@
   "v_qset_validation_optionId": "Invalid option data. Refresh and try again",
   "v_qset_validation_progress": "Invalid practice results",
   "v_qset_validation_title": "The name must be 1 to 100 characters",
-  "v_qset_validation_tooManyItems": "At most 200 questions per set",
+  "v_qset_validation_tooManyItems": "Too many questions for one set",
   "v_review_validation_examTitle": "Enter an exam name (up to 100 characters)",
   "v_review_validation_examAt": "Invalid exam time",
   "reportTitle": "Class report",
@@ -3954,8 +3954,8 @@
   "qsetDeleteTitle": "Delete the set",
   "qsetDeleteMessage": "“{title}” and its practice results will be deleted. This cannot be undone. Questions already added to a course stay there.",
   "qsetDeleted": "Set deleted",
-  "qsetImportLimits": "Up to {max} questions per set and 1 MB per file; save CSV files as UTF-8.",
-  "qsetImportQtiHint": "QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are not kept.",
+  "qsetImportLimits": "Up to {rows} questions a file and {max} a set. Spreadsheets up to 1 MB (save CSV as UTF-8), QTI or .zip up to 20 MB.",
+  "qsetImportQtiHint": "QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are imported too.",
   "qsetOpen": "Open the set",
   "qsetEmptyItems": "This set has no questions",
   "qsetAddQuestion": "Add a question",
@@ -3963,6 +3963,65 @@
   "qsetEditQuestionAt": "Edit question {n}",
   "qsetDeleteQuestion": "Delete the question",
   "qsetDeleteQuestionMessage": "This question and its practice result will be deleted from the set. This cannot be undone.",
+  "qsetPictureLimit": "Too many pictures for question sets (limit: {max})",
+  "@qsetPictureLimit": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPicturesFull": "No room left for question set pictures. Remove some you no longer use first.",
+  "qsetPicturesBusy": "Too many unfinished uploads. Try again later.",
+  "qsetPicturePending": "You can save once the pictures are uploaded. Retry or remove any that failed.",
+  "qsetPart": "Part or chapter",
+  "qsetPartNone": "No part",
+  "qsetPartHeading": "{name} ({n})",
+  "@qsetPartHeading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPartJump": "Jump to a part",
+  "qsetPartRename": "Rename this part",
+  "qsetPartsAll": "All",
+  "qsetPracticeParts": "Practise chosen parts ({n})",
+  "@qsetPracticeParts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetClearNotice": "Not opened for over a year: it will be removed on {date}. Open it to keep it.",
+  "@qsetClearNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetAddPictures": "Pictures copied along: {n}",
+  "@qsetAddPictures": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAddMax": "Add at most {n} questions at a time",
+  "@qsetAddMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qsetFull": "A set holds at most {max} questions",
   "qsetConflict": "This set was changed somewhere else. The latest version is now loaded; check your change and save again.",
   "qsetReload": "Reload",
