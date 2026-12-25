@@ -146,4 +146,30 @@ describe('GET /courses/{cid}?open=true', () => {
     expect(await body(`?exams_since=${since}`, ah)).not.toHaveProperty('exams_today');
     expect((await call('GET', `/courses/${lc.cid}?open=true&exams_since=x`, { headers: ah })).status).toBe(400);
   });
+
+  it('exams_since: an exam whose time counts from the start shows the student’s own deadline, as the list does', async () => {
+    const lc = await liveCourse(2);
+    const items = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'A', is_correct: true }, { label: 'B' }] }];
+    const made = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: { kind: 'exam', title: 'Own time', items, duration_sec: 1800, exam: { timing: 'personal' } },
+      headers: lc.staffHeaders,
+    });
+    const q = await made.json<Question>();
+    await playQuestion(lc, q);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    expect((await call('GET', `/activities/${q.id}`, { headers: await bearer(a) })).status).toBe(200);
+    const mine = clock() + 1_800_000;
+    advance(60_000);
+    for (const [s, my_ends_at] of [
+      [a, mine],
+      [b, null],
+    ] as const) {
+      const headers = await bearer(s);
+      const list = await call('GET', `/courses/${lc.cid}/activities?kind=exam&opened_since=0`, { headers });
+      const opened = await call('GET', `/courses/${lc.cid}?open=true&exams_since=0`, { headers });
+      const { exams_today } = await opened.json<{ exams_today: unknown[] }>();
+      expect(exams_today).toEqual((await list.json<{ results: unknown[] }>()).results);
+      expect(exams_today).toMatchObject([{ id: q.id, status: 'open', my_ends_at }]);
+    }
+  });
 });

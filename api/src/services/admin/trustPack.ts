@@ -81,15 +81,15 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
     {
       name: t('Google Identity Services 腳本', 'Google Identity Services script'),
       hosts: ['accounts.google.com'],
-      enabled: true,
+      enabled: set(env.GOOGLE_CLIENT_ID),
       purpose: t('網頁版 Google 登入按鈕使用的腳本', 'The script behind the Google sign-in button in the web app'),
       data: t(
-        '網頁版 App 載入時瀏覽器就會向 Google 下載此腳本（即使本站沒有開啟 Google 登入），Google 因此會收到使用者的 IP 與瀏覽器資訊。',
-        "The browser downloads this script from Google when the web app loads (even if this site has not enabled Google sign-in), so Google receives the user's IP address and browser information.",
+        '網頁版 App 顯示 Google 登入按鈕時，瀏覽器會向 Google 下載此腳本，Google 因此會收到使用者的 IP 與瀏覽器資訊。',
+        "The browser downloads this script from Google when the web app shows the Google sign-in button, so Google receives the user's IP address and browser information.",
       ),
       source: t(
-        'app/tool/gen_headers.dart（CSP 一律允許並註明原因）',
-        'app/tool/gen_headers.dart (the CSP always allows it and states why)',
+        'app/tool/gen_headers.dart（設定 GOOGLE_CLIENT_ID 時 CSP 才允許）',
+        'app/tool/gen_headers.dart (the CSP allows it only with GOOGLE_CLIENT_ID)',
       ),
     },
     {
@@ -237,6 +237,18 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       source: 'services/accounts/deletion.ts',
     },
     {
+      category: t('可還原的舊內容', 'Earlier versions that can be put back'),
+      items: t(
+        '改過或刪掉的自訂課表；透過 AI 工具（MCP）修改的項目與修改前後的內容，可能包含學生姓名與成績',
+        'Edited or deleted classes of a personal timetable; what was changed through an AI tool (MCP), with the content before and after, which can include students’ names and grades',
+      ),
+      retention: t(
+        `${days(t, POLICY.AI_CHANGE_RETENTION)}後刪除；本人刪除帳號或教師刪除課程時一併刪除。`,
+        `Deleted after ${days(t, POLICY.AI_CHANGE_RETENTION)}, or with the account or the course.`,
+      ),
+      source: 'POLICY.TIMETABLE_HISTORY_RETENTION, POLICY.AI_CHANGE_RETENTION',
+    },
+    {
       category: t('尚未啟用的邀請帳號', 'Invited accounts not yet activated'),
       items: t('名單匯入或邀請助教時預建的帳號', 'Accounts pre-created by roster import or teaching-assistant invites'),
       retention: t(
@@ -308,13 +320,16 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('考試監控事件', 'Exam monitoring events'),
       items: t(
-        '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下、離開全螢幕、視窗失焦的時間與次數（不含瀏覽器字串與剪貼內容）',
-        'Times of leaving the screen, device and browser types, device identifiers; times and counts of paste/copy/cut, leaving full screen, and window focus loss (not including browser strings or clipboard content)',
+        '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下、離開全螢幕、視窗失焦、不在全螢幕與使用檔案或相機選取視窗的時間與次數；監控資料是否中斷（不含瀏覽器字串與剪貼內容）。要求 SEB 或 Take a Test 的考試，另有進入檢查的紀錄，含瀏覽器字串',
+        'Times of leaving the screen, device and browser types, device identifiers; times and counts of paste/copy/cut, leaving full screen, window focus loss, time outside full screen and use of the file or camera picker; whether monitoring data is missing (not including browser strings or clipboard content). Exams that require SEB or Take a Test also keep a record of the entry checks, with the browser string',
       ),
-      retention: t('保留到該考卷或課程被刪除。', 'Kept until the exam paper or course is deleted.'),
+      retention: t(
+        '保留到該考卷或課程被刪除，於下一次每日清理時移除。',
+        'Kept until the exam paper or course is deleted, then removed at the next daily cleanup.',
+      ),
       source: t(
-        'db/schema.ts（exam_monitor_events、exam_monitor_signals）、db/seb.ts（seb_events）、jobs/deletedData.ts',
-        'db/schema.ts (exam_monitor_events, exam_monitor_signals), db/seb.ts (seb_events), jobs/deletedData.ts',
+        'db/schema.ts（exam_monitor_events、exam_monitor_signals、exam_monitor_beats）、db/seb.ts（seb_events）、jobs/deletedData.ts',
+        'db/schema.ts (exam_monitor_events, exam_monitor_signals, exam_monitor_beats), db/seb.ts (seb_events), jobs/deletedData.ts',
       ),
     },
     {

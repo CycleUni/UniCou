@@ -74,7 +74,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   bool? _reload;
   bool? _taskbar;
   bool? _audio;
-  bool? _fullscreen;
   bool? _clearCookies;
   bool _asIs = false;
   TatSettings _tat = const TatSettings();
@@ -179,7 +178,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _reload = s.options.allowReload;
     _taskbar = s.options.showTaskbar;
     _audio = s.options.audioControl;
-    _fullscreen = s.options.fullscreen;
     _clearCookies = s.options.clearCookies;
     _asIs = s.options.useTemplateAsIs;
     _tat = s.tat;
@@ -251,7 +249,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _reload = options.allowReload;
       _taskbar = options.showTaskbar;
       _audio = options.audioControl;
-      _fullscreen = options.fullscreen;
       _clearCookies = options.clearCookies;
       _asIs = options.useTemplateAsIs;
       _openBook = options.openBook;
@@ -279,13 +276,11 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _reload = strict ? false : null;
       _taskbar = null;
       _audio = null;
-      _fullscreen = strict ? true : null;
       _clearCookies = strict ? true : null;
     }
     if (_method.usesTat) {
       final full = _level != _Level.standard;
       _tat = _tat.copyWith(
-        enforceLockdown: true,
         textSuggestions: false,
         printing: full ? _tat.printing : false,
         screenCapture: full ? _tat.screenCapture : false,
@@ -364,7 +359,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     allowReload: _reload,
     showTaskbar: _taskbar,
     audioControl: _audio,
-    fullscreen: _fullscreen,
     clearCookies: _clearCookies,
     useTemplateAsIs: _asIs,
     openBook: _openBook,
@@ -835,6 +829,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ],
       ]),
       _section(context, l10n.sebFeaturesTitle, [
+        Text(l10n.sebAlwaysFullscreen, key: const ValueKey('seb-always-fullscreen'), style: Theme.of(context).textTheme.bodyMedium),
         _feature('allow-quit', l10n.sebOptAllowQuit, _allowQuit, (v) => setState(() => _allowQuit = v)),
         _feature('spellcheck', l10n.sebOptSpellcheck, _spellcheck, (v) => setState(() => _spellcheck = v)),
         _feature('back-forward', l10n.sebOptBackForward, _backForward, (v) => setState(() => _backForward = v)),
@@ -842,7 +837,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         _feature('taskbar', l10n.sebOptTaskbar, _taskbar, (v) => setState(() => _taskbar = v)),
         _feature('audio', l10n.sebOptAudio, _audio, (v) => setState(() => _audio = v)),
         _feature('clear-cookies', l10n.sebOptClearCookies, _clearCookies, (v) => setState(() => _clearCookies = v)),
-        _feature('fullscreen', l10n.sebOptFullscreen, _fullscreen, (v) => setState(() => _fullscreen = v)),
         const SizedBox(height: 12),
         UTextField(
           key: const ValueKey('seb-hosts'),
@@ -946,36 +940,28 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   Widget _tatSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.tatTitle, [
+      Text(l10n.tatAlwaysLocked, key: const ValueKey('tat-always-locked'), style: theme.textTheme.bodyMedium),
       USwitchRow(
-        key: const ValueKey('tat-enforce'),
+        key: const ValueKey('tat-text-suggestions'),
         padding: EdgeInsets.zero,
-        title: Text(l10n.tatEnforce),
-        value: _tat.enforceLockdown,
-        onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+        title: Text(l10n.tatTextSuggestions),
+        value: _tat.textSuggestions,
+        onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
       ),
-      if (_tat.enforceLockdown) ...[
-        USwitchRow(
-          key: const ValueKey('tat-text-suggestions'),
-          padding: EdgeInsets.zero,
-          title: Text(l10n.tatTextSuggestions),
-          value: _tat.textSuggestions,
-          onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
-        ),
-        USwitchRow(
-          key: const ValueKey('tat-printing'),
-          padding: EdgeInsets.zero,
-          title: Text(l10n.tatPrinting),
-          value: _tat.printing,
-          onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
-        ),
-        USwitchRow(
-          key: const ValueKey('tat-screen-capture'),
-          padding: EdgeInsets.zero,
-          title: Text(l10n.tatScreenCapture),
-          value: _tat.screenCapture,
-          onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
-        ),
-      ],
+      USwitchRow(
+        key: const ValueKey('tat-printing'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.tatPrinting),
+        value: _tat.printing,
+        onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
+      ),
+      USwitchRow(
+        key: const ValueKey('tat-screen-capture'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.tatScreenCapture),
+        value: _tat.screenCapture,
+        onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
+      ),
       const SizedBox(height: 8),
       Text(l10n.tatLink, style: theme.textTheme.labelMedium),
       const SizedBox(height: 4),

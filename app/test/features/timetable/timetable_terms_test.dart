@@ -244,7 +244,7 @@ void main() {
   testWidgets('the current term is named; nothing else is asked of the server', (tester) async {
     final (api, _) = await _open(tester, [_now1151], clock: () => _november);
     expect(find.text('115-1（本學期）'), findsOneWidget);
-    expect(_key('timetable-next-notice'), findsNothing);
+    expect(_key('timetable-next-dot'), findsNothing);
     expect(api.calls('GET', '/courses'), hasLength(1));
     expect(api.calls('GET', '/courses/terms'), isEmpty);
     await tester.tap(_key('timetable-term'));
@@ -253,33 +253,37 @@ void main() {
     expect(find.text('以前的學期'), findsOneWidget);
   });
 
-  testWidgets('near the next term with a course in it: a notice opens its week, with no today and nothing to add', (tester) async {
-    final (api, _) = await _open(tester, [_now1151, _next1152, _course('open', mode: 'open')]);
-    expect(find.text('課-now'), findsOneWidget);
-    expect(find.text('課-next'), findsNothing);
-    expect(_key('timetable-now-line'), findsOneWidget);
-    await tester.tap(find.text('下學期 115-2 的課表'));
-    await tester.pumpAndSettle();
-    expect(find.text('115-2（下學期）'), findsOneWidget);
-    expect(find.text('課-now'), findsNothing);
-    expect(find.text('課-next'), findsOneWidget);
-    expect(find.text('課-open'), findsOneWidget);
-    for (final k in ['timetable-now-line', 'timetable-now', 'timetable-today-wash', 'timetable-add-personal', 'timetable-next-notice']) {
-      expect(_key(k), findsNothing, reason: k);
-    }
-    // The day list too: nothing in progress.
-    await tester.tap(_key('timetable-toggle-view'));
-    await tester.pumpAndSettle();
-    expect(find.text('課-next'), findsOneWidget);
-    expect(find.text('進行中'), findsNothing);
-    await _choose(tester, '115-1（本學期）');
-    expect(find.text('課-now'), findsOneWidget);
-    expect(_archivedCalls(api), 0);
-  });
+  testWidgets(
+    'near the next term with a course in it: a dot by the term says so, and its week opens from the list, with no today and nothing to add',
+    (tester) async {
+      final (api, _) = await _open(tester, [_now1151, _next1152, _course('open', mode: 'open')]);
+      expect(find.text('課-now'), findsOneWidget);
+      expect(find.text('課-next'), findsNothing);
+      expect(_key('timetable-now-line'), findsOneWidget);
+      expect(_key('timetable-next-dot'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('下學期 115-2 的課表')), findsOneWidget);
+      await _choose(tester, '115-2（下學期）');
+      expect(find.text('115-2（下學期）'), findsOneWidget);
+      expect(find.text('課-now'), findsNothing);
+      expect(find.text('課-next'), findsOneWidget);
+      expect(find.text('課-open'), findsOneWidget);
+      for (final k in ['timetable-now-line', 'timetable-now', 'timetable-today-wash', 'timetable-add-personal', 'timetable-next-dot']) {
+        expect(_key(k), findsNothing, reason: k);
+      }
+      // The day list too: nothing in progress.
+      await tester.tap(_key('timetable-toggle-view'));
+      await tester.pumpAndSettle();
+      expect(find.text('課-next'), findsOneWidget);
+      expect(find.text('進行中'), findsNothing);
+      await _choose(tester, '115-1（本學期）');
+      expect(find.text('課-now'), findsOneWidget);
+      expect(_archivedCalls(api), 0);
+    },
+  );
 
   testWidgets('near the next term with no course in it: in the switcher only, with its own empty text', (tester) async {
     await _open(tester, [_now1151]);
-    expect(_key('timetable-next-notice'), findsNothing);
+    expect(_key('timetable-next-dot'), findsNothing);
     await _choose(tester, '115-2（下學期）');
     expect(find.text('這個學期的課程沒有上課時間'), findsOneWidget);
     expect(_key('timetable-empty-add'), findsNothing);
@@ -386,8 +390,8 @@ void main() {
         await _open(tester, [_now1151, _next1152], size: size, language: language);
         expect(tester.takeException(), isNull);
         final bar = tester.getRect(_key('timetable-term'));
-        final notice = tester.getRect(_key('timetable-next-notice'));
-        expect(bar.left >= 0 && bar.right <= size.width && notice.right <= size.width, isTrue);
+        final dot = tester.getRect(_key('timetable-next-dot'));
+        expect(bar.left >= 0 && bar.right <= size.width && dot.right <= size.width, isTrue);
         // Phone: the wide layouts' navigation rail has its own contrast.
         if (scale == 1 && size.width < 600) {
           // The week opens scrolled to the coming class: at the top no class is cut off by the head.

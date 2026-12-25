@@ -19,6 +19,9 @@ export const scoreValue = z
   .max(POLICY.EXAM_POINTS_MAX, 'exam.validation.scoreRange')
   .refine(hasScorePrecision, 'exam.validation.scorePrecision');
 
+/** SDD §22.94: a class end; whether it lies ahead is judged when the exam opens or is scheduled. */
+const classEnd = z.number('exam.validation.latestEndAt').int('exam.validation.latestEndAt').positive('exam.validation.latestEndAt');
+
 /** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06; T-EXAM-11 proctoring). */
 export const examSettingsInput = z
   .object({
@@ -29,6 +32,14 @@ export const examSettingsInput = z
     monitor: z.boolean('exam.validation.monitor').default(false),
     /** 0154: the Web asks for full screen when the paper starts and records leaving it (with the monitor on). */
     monitor_fullscreen: z.boolean('exam.validation.monitor').default(false),
+    /** S-EXAM-01 (SDD §22.93): questions on one page of the paper; null = all on one page. */
+    page_size: z
+      .number('exam.validation.pageSize')
+      .int('exam.validation.pageSize')
+      .min(1, 'exam.validation.pageSize')
+      .max(POLICY.EXAM_PAGE_SIZE_MAX, 'exam.validation.pageSize')
+      .nullable()
+      .default(null),
     /**
      * T-EXAM-13 (SDD §22.32.2): draw groups — each student gets `pick` items of the group's items (`items[].draw_group`).
      * Frozen once the exam is played, like the other settings.
@@ -47,6 +58,15 @@ export const examSettingsInput = z
       .max(POLICY.EXAM_DRAW_GROUPS_MAX, 'exam.validation.drawGroups')
       .refine((gs) => new Set(gs.map((g) => g.key)).size === gs.length, 'exam.validation.drawGroups')
       .default([]),
+    // SDD §22.94. No defaults here: an App that does not know these keys leaves them out, and then what is stored stays.
+    /** What a student sees after the exam. */
+    review: z.enum(['full', 'paper', 'score'], 'exam.validation.review').optional(),
+    /** `personal`: `duration_sec` counts from each student's own start. */
+    timing: z.enum(['personal', 'class'], 'exam.validation.timing').optional(),
+    /** The class end of a `personal` exam (epoch ms); null = none. */
+    latest_end_at: classEnd.nullable().optional(),
+    /** The score marked so far with the hand-in. */
+    score_on_submit: z.boolean('exam.validation.scoreOnSubmit').optional(),
   })
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;
@@ -274,6 +294,8 @@ export const listActivitiesQuery = pageQuery.extend({
 export const openActivityBody = z.object({
   duration_sec: definition.duration_sec,
   allow_revise: z.boolean().optional(),
+  /** A `personal` exam (SDD §22.94): the class end to play with instead of the stored one; null = none. */
+  latest_end_at: classEnd.nullable().optional(),
 });
 
 /** T-LIVE-14: epoch milliseconds, like every other timestamp in the API. */
@@ -391,20 +413,33 @@ export const submissionBody = z
       .array(answerBody.pick({ item_id: true, answer: true }))
       // An exam may be handed in blank (S-EXAM-01); a set still needs ≥ 1 answer (checked per kind).
       .max(POLICY.ITEMS_PER_ACTIVITY_MAX),
+    /** SDD §22.70: an exam page with nothing the server lacks hands itself in; the held draft is the paper. */
+    from_draft: z.literal(true).optional(),
+    /** SDD §22.70: an exam page hands itself in, and changed only these items since the draft it knew; the rest is the server's. */
+    changed: z.array(answerBody.shape.item_id).max(POLICY.ITEMS_PER_ACTIVITY_MAX).optional(),
   })
   .superRefine((b, ctx) => {
     if (new Set(b.answers.map((a) => a.item_id)).size !== b.answers.length)
       ctx.addIssue({ code: 'custom', path: ['answers'], message: 'live.validation.duplicateItem' });
+    if (b.changed !== undefined && new Set(b.changed).size !== b.changed.length)
+      ctx.addIssue({ code: 'custom', path: ['changed'], message: 'live.validation.duplicateItem' });
+    if (b.changed !== undefined && b.from_draft === true)
+      ctx.addIssue({ code: 'custom', path: ['changed'], message: 'live.validation.answerShape' });
   });
 export type SubmissionInput = z.output<typeof submissionBody>;
 
+const draftSeq = z
+  .number('live.validation.answerShape')
+  .int('live.validation.answerShape')
+  .min(0, 'live.validation.answerShape')
+  .max(Number.MAX_SAFE_INTEGER - 1, 'live.validation.answerShape');
+
 /** PUT /activities/{aid}/draft (SDD §22.70): the App's server copy of a paper in progress; `seq` orders its requests. */
 export const examDraftBody = z.strictObject({
-  seq: z
-    .number('live.validation.answerShape')
-    .int('live.validation.answerShape')
-    .min(0, 'live.validation.answerShape')
-    .max(Number.MAX_SAFE_INTEGER, 'live.validation.answerShape'),
+  seq: draftSeq,
+  /** The `seq` of the draft this device builds on (null = none): another device's newer one is not overwritten. */
+  base: draftSeq.nullable().optional(),
+  run_no: z.number('live.validation.answerShape').int('live.validation.answerShape').min(1, 'live.validation.answerShape').optional(),
   answers: z.array(answerBody.pick({ item_id: true, answer: true })).max(POLICY.ITEMS_PER_ACTIVITY_MAX),
 });
 export type ExamDraftInput = z.output<typeof examDraftBody>;

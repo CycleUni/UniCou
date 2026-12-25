@@ -66,7 +66,7 @@ void main() {
     await pumpFrames(tester);
     await fold(tester, (at) {
       expect(typed(tester, 'exam-text'), '因為需求', reason: at);
-      expect(find.textContaining('2 / 2'), findsWidgets, reason: at);
+      expect(find.textContaining(RegExp('2 ?/ ?2')), findsWidgets, reason: at);
     });
     // Held like a book, the paper is on one side of the fold.
     await resize(tester, foldOpen, half: true);

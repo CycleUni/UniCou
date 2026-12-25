@@ -229,4 +229,51 @@ void main() {
       c.close();
     });
   });
+
+  test('own classes: one at a time, an edit or deletion can be put back, and two cannot meet at once', () async {
+    final b = DemoBackend();
+    Future<List<Map<String, dynamic>>> entries() async =>
+        (((await ask(b, 'GET', '/me/timetable')).$2 as Map)['entries'] as List).cast<Map<String, dynamic>>();
+    Future<List<Map<String, dynamic>>> versions() async =>
+        (((await ask(b, 'GET', '/me/timetable/history')).$2 as Map)['versions'] as List).cast<Map<String, dynamic>>();
+    const yoga = {'title': 'Yoga', 'weekday': 6, 'period_from': 1, 'period_to': 2, 'location': null, 'teacher': null};
+    final kept = (await versions()).length;
+    final (made, entry) = await ask(b, 'POST', '/me/timetable/entries', '', yoga);
+    final id = (entry as Map)['id'] as String;
+    expect(made, 201);
+    expect((await ask(b, 'POST', '/me/timetable/entries', '', yoga)).$1, 400);
+    expect((await ask(b, 'PUT', '/me/timetable/entries/$id', '', {...yoga, 'title': 'Pilates'})).$1, 200);
+    expect((await ask(b, 'DELETE', '/me/timetable/entries/$id')).$1, 204);
+    expect((await ask(b, 'DELETE', '/me/timetable/entries/$id')).$1, 404);
+    expect([for (final v in (await versions()).take(2)) (v['title'], v['action'])], [('Pilates', 'delete'), ('Yoga', 'edit')]);
+    expect(await versions(), hasLength(kept + 2));
+    expect((await ask(b, 'POST', '/me/timetable/history/${(await versions()).first['id']}/restore')).$1, 200);
+    expect((await entries()).singleWhere((e) => e['id'] == id)['title'], 'Pilates');
+    expect(await versions(), hasLength(kept + 1));
+  });
+
+  test('every change of the AI tool can really be taken back, once, and its notice stays closed', () async {
+    final b = DemoBackend();
+    Future<List<Map<String, dynamic>>> changes(String q) async =>
+        (((await ask(b, 'GET', '/ai-changes', q)).$2 as Map)['results'] as List).cast<Map<String, dynamic>>();
+    final own = await changes(''), course = await changes('course_id=$cid');
+    expect((own.length, course.length), (2, 2));
+    expect(await changes('course_id=other'), isEmpty);
+    for (final c in [...own, ...course]) {
+      expect((await ask(b, 'POST', '/ai-changes/${c['id']}/undo')).$1, 204, reason: '${c['id']}');
+      final (again, body) = await ask(b, 'POST', '/ai-changes/${c['id']}/undo');
+      expect((again, codeOf(body)), (409, 'aiChanges.errAlreadyUndone'));
+    }
+    final entries = ((await ask(b, 'GET', '/me/timetable')).$2 as Map)['entries'] as List;
+    expect([for (final e in entries) (e as Map)['period_from']], containsAll([5, 2]));
+    final notice = course.firstWhere((c) => c['target'] == 'announcement');
+    expect(((await ask(b, 'GET', '/announcements/${notice['target_id']}')).$2 as Map)['title'], '課程公告');
+    expect((await ask(b, 'GET', '/activities/${course.firstWhere((c) => c['target'] == 'activity')['target_id']}')).$1, 404);
+
+    await ask(b, 'PUT', '/ai-changes/dismissals', '', {'course_id': null, 'target': 'timetable', 'until': own.first['created_at']});
+    expect((await changes('')).every((c) => c['dismissed'] == true), isTrue);
+    expect((await changes('course_id=$cid')).any((c) => c['dismissed'] == true), isFalse);
+    // A student's tool changed nothing in the course.
+    expect((await ask(DemoBackend(student: true), 'GET', '/ai-changes', 'course_id=$cid')).$2, {'results': <Object>[]});
+  });
 }

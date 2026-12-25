@@ -17,14 +17,36 @@ import 'question_sets_repository.dart';
 import 'question_sets_section.dart' show isSetConflict;
 
 /// `/questions/{id}/edit`: one question of a set (type, prompt, options, right answers); without [itemId] a new one.
-class QuestionEditorPage extends ConsumerWidget {
+class QuestionEditorPage extends ConsumerStatefulWidget {
   const QuestionEditorPage({super.key, required this.setId, this.itemId});
   final String setId;
   final String? itemId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<QuestionEditorPage> createState() => _QuestionEditorPageState();
+}
+
+/// What the next question of a series takes from the one just saved.
+typedef _Series = ({String type, int options});
+
+class _QuestionEditorPageState extends ConsumerState<QuestionEditorPage> {
+  /// Questions added here with "save and add another"; each has an editor of its own.
+  int _added = 0;
+  _Series? _series;
+
+  void _next(_Series series) {
+    setState(() {
+      _added++;
+      _series = series;
+    });
+    UToaster.of(context).showSuccess(AppLocalizations.of(context).actSavedNext);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final setId = widget.setId;
+    final itemId = widget.itemId;
     final loaded = ref.watch(questionSetProvider(setId));
     void back() => context.canPop() ? context.pop() : context.go(Routes.questionSet(setId));
     final s = loaded.value;
@@ -32,9 +54,12 @@ class QuestionEditorPage extends ConsumerWidget {
       final index = s.items.indexWhere((i) => i.id == itemId);
       return _Editor(
         // The form keeps what was typed when the set is read again underneath.
-        key: ValueKey('$setId/$itemId'),
+        key: ValueKey('$setId/$itemId/$_added'),
         setId: setId,
         initial: index < 0 ? null : s.items[index],
+        series: _series,
+        // Not for the last question the set has room for.
+        onNext: itemId == null && s.items.length + 1 < questionSetMaxItems ? _next : null,
         title: index < 0 ? l10n.qsetAddQuestion : l10n.qsetEditQuestionAt(index + 1),
       );
     }
@@ -55,10 +80,16 @@ class _OptionRow {
 }
 
 class _Editor extends ConsumerStatefulWidget {
-  const _Editor({super.key, required this.setId, required this.initial, required this.title});
+  const _Editor({super.key, required this.setId, required this.initial, required this.title, this.series, this.onNext});
   final String setId;
   final SetItem? initial;
   final String title;
+
+  /// Set for the next question of a series, which starts with the focus on its text.
+  final _Series? series;
+
+  /// Saved with "save and add another"; null = there is no next one to add.
+  final ValueChanged<_Series>? onNext;
 
   @override
   ConsumerState<_Editor> createState() => _EditorState();
@@ -66,12 +97,13 @@ class _Editor extends ConsumerStatefulWidget {
 
 class _EditorState extends ConsumerState<_Editor> {
   late final String _id = widget.initial?.id ?? const Uuid().v4();
-  late String _type = widget.initial?.type ?? 'single';
+  late String _type = widget.initial?.type ?? widget.series?.type ?? 'single';
   late final _prompt = TextEditingController(text: widget.initial?.prompt);
   late final _answers = TextEditingController(text: widget.initial?.correctText);
   late final List<_OptionRow> _options = [
-    for (final o in widget.initial?.options ?? [SetOption.blank(), SetOption.blank()]) _OptionRow(o),
+    for (final o in widget.initial?.options ?? [for (var i = 0; i < (widget.series?.options ?? 2); i++) SetOption.blank()]) _OptionRow(o),
   ];
+  final _promptFocus = FocusNode();
 
   /// Rows taken out: disposed with the page, as their fields may still be on screen for a frame.
   final _removed = <_OptionRow>[];
@@ -86,11 +118,17 @@ class _EditorState extends ConsumerState<_Editor> {
   void initState() {
     super.initState();
     _before; // what the form started with
+    if (widget.series != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _promptFocus.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
     _prompt.dispose();
+    _promptFocus.dispose();
     _answers.dispose();
     for (final o in [..._options, ..._removed]) {
       o.text.dispose();
@@ -146,13 +184,16 @@ class _EditorState extends ConsumerState<_Editor> {
     }
   });
 
-  Future<void> _save() async {
+  /// [next]: an empty editor for another question follows, instead of the set.
+  Future<void> _save({bool next = false}) async {
     setState(() {
       _checked = true;
       _error = null;
     });
     if (!_valid || _busy) return;
     final item = _item();
+    // As it was at the press: the set may be full by the time the answer is here.
+    final onNext = next ? widget.onNext : null;
     final set = ref.read(questionSetProvider(widget.setId).notifier);
     setState(() {
       _busy = true;
@@ -165,6 +206,7 @@ class _EditorState extends ConsumerState<_Editor> {
       });
       if (!mounted) return;
       setState(() => _saved = true);
+      if (onNext != null) return onNext((type: _type, options: _options.length));
       context.canPop() ? context.pop() : context.go(Routes.questionSet(widget.setId));
     } on Object catch (e) {
       Object? error = e;
@@ -204,129 +246,146 @@ class _EditorState extends ConsumerState<_Editor> {
     return UnsavedGuard(
       isDirty: () => _dirty,
       listenable: Listenable.merge([_prompt, _answers, for (final o in _options) o.text]),
-      child: UPage(
-        // Through the navigator, so the unsaved-changes question is asked.
-        leading: const UBackButton(),
-        title: Text(widget.title),
-        body: ListView(
-          key: const ValueKey('qedit'),
-          padding: const EdgeInsets.all(16),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    USelect<String>(
-                      key: const ValueKey('qedit-type'),
-                      label: l10n.qimpFieldType,
-                      value: _type,
-                      options: [
-                        for (final t in const ['single', 'multi', 'text']) USelectOption(t, actTypeLabel(l10n, t)),
-                      ],
-                      onChanged: _busy ? null : _setType,
-                    ),
-                    const SizedBox(height: 16),
-                    UTextField(
-                      key: const ValueKey('qedit-prompt'),
-                      controller: _prompt,
-                      boxed: true,
-                      minLines: 2,
-                      maxLines: 8,
-                      maxLength: questionPromptMax,
-                      showCounter: false,
-                      required: true,
-                      label: l10n.actPrompt,
-                      onChanged: _checked ? (_) => setState(() {}) : null,
-                      error: required(_prompt, l10n.v_activities_validation_promptRequired),
-                    ),
-                    const SizedBox(height: 16),
-                    if (_type == 'text')
+      child: SaveShortcut(
+        onSave: _busy ? null : _save,
+        child: UPage(
+          // Through the navigator, so the unsaved-changes question is asked.
+          leading: const UBackButton(),
+          title: Text(widget.title),
+          body: ListView(
+            key: const ValueKey('qedit'),
+            padding: const EdgeInsets.all(16),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      USelect<String>(
+                        key: const ValueKey('qedit-type'),
+                        label: l10n.qimpFieldType,
+                        value: _type,
+                        options: [
+                          for (final t in const ['single', 'multi', 'text']) USelectOption(t, actTypeLabel(l10n, t)),
+                        ],
+                        onChanged: _busy ? null : _setType,
+                      ),
+                      const SizedBox(height: 16),
                       UTextField(
-                        key: const ValueKey('qedit-answers'),
-                        controller: _answers,
+                        key: const ValueKey('qedit-prompt'),
+                        controller: _prompt,
+                        focusNode: _promptFocus,
+                        readOnly: _busy,
                         boxed: true,
                         minLines: 2,
                         maxLines: 8,
-                        maxLength: questionTextKeyMax,
+                        maxLength: questionPromptMax,
                         showCounter: false,
-                        label: l10n.qsetCorrectAnswers,
-                        helper: l10n.qsetCorrectAnswersHint,
-                        helperMaxLines: 4,
-                        error: _checked && _answerCount > questionTextKeyAnswersMax
-                            ? l10n.qsetTooManyAnswers(questionTextKeyAnswersMax)
-                            : null,
-                      )
-                    else ...[
-                      Text(_type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: text.bodyMedium),
-                      for (final (i, o) in _options.indexed)
-                        Padding(
-                          key: ValueKey(o.option.id),
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Semantics(
-                                label: l10n.qsetCorrectOption(optionLetter(i)),
-                                child: UCheckbox(
+                        required: true,
+                        label: l10n.actPrompt,
+                        onChanged: _checked ? (_) => setState(() {}) : null,
+                        error: required(_prompt, l10n.v_activities_validation_promptRequired),
+                      ),
+                      const SizedBox(height: 16),
+                      if (_type == 'text')
+                        UTextField(
+                          key: const ValueKey('qedit-answers'),
+                          controller: _answers,
+                          readOnly: _busy,
+                          boxed: true,
+                          minLines: 2,
+                          maxLines: 8,
+                          maxLength: questionTextKeyMax,
+                          showCounter: false,
+                          label: l10n.qsetCorrectAnswers,
+                          helper: l10n.qsetCorrectAnswersHint,
+                          helperMaxLines: 4,
+                          error: _checked && _answerCount > questionTextKeyAnswersMax
+                              ? l10n.qsetTooManyAnswers(questionTextKeyAnswersMax)
+                              : null,
+                        )
+                      else ...[
+                        Text(_type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: text.bodyMedium),
+                        for (final (i, o) in _options.indexed)
+                          Padding(
+                            key: ValueKey(o.option.id),
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                UCheckbox(
                                   key: ValueKey('qedit-correct-$i'),
+                                  semanticLabel: l10n.qsetCorrectOption(optionLetter(i)),
                                   value: o.option.correct,
                                   onChanged: _busy ? null : (v) => _mark(i, v),
                                 ),
-                              ),
-                              Expanded(
-                                child: UTextField(
-                                  key: ValueKey('qedit-option-$i'),
-                                  controller: o.text,
-                                  maxLines: null,
-                                  maxLength: questionOptionMax,
-                                  showCounter: false,
-                                  label: l10n.actOption(optionLetter(i)),
-                                  onChanged: _checked ? (_) => setState(() {}) : null,
-                                  error: required(o.text, l10n.v_activities_validation_optionLabelRequired),
+                                Expanded(
+                                  child: UTextField(
+                                    key: ValueKey('qedit-option-$i'),
+                                    controller: o.text,
+                                    readOnly: _busy,
+                                    maxLines: null,
+                                    maxLength: questionOptionMax,
+                                    showCounter: false,
+                                    label: l10n.actOption(optionLetter(i)),
+                                    onChanged: _checked ? (_) => setState(() {}) : null,
+                                    error: required(o.text, l10n.v_activities_validation_optionLabelRequired),
+                                  ),
                                 ),
-                              ),
-                              UIconButton(
-                                key: ValueKey('qedit-remove-$i'),
-                                icon: AppIcons.x,
-                                tooltip: l10n.qsetRemoveOption(optionLetter(i)),
-                                onPressed: _busy || _options.length <= 2 ? null : () => setState(() => _removed.add(_options.removeAt(i))),
-                              ),
-                            ],
+                                UIconButton(
+                                  key: ValueKey('qedit-remove-$i'),
+                                  icon: AppIcons.x,
+                                  tooltip: l10n.qsetRemoveOption(optionLetter(i)),
+                                  onPressed: _busy || _options.length <= 2
+                                      ? null
+                                      : () => setState(() => _removed.add(_options.removeAt(i))),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: UButton.quiet(
+                            key: const ValueKey('qedit-add-option'),
+                            onPressed: _busy || _options.length >= questionOptionsMax
+                                ? null
+                                : () => setState(() => _options.add(_OptionRow(SetOption.blank()))),
+                            icon: AppIcons.plus,
+                            label: Text(l10n.actAddOption),
                           ),
                         ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: UButton.quiet(
-                          key: const ValueKey('qedit-add-option'),
-                          onPressed: _busy || _options.length >= questionOptionsMax
-                              ? null
-                              : () => setState(() => _options.add(_OptionRow(SetOption.blank()))),
-                          icon: AppIcons.plus,
-                          label: Text(l10n.actAddOption),
+                      ],
+                      const SizedBox(height: 16),
+                      if (_conflict)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(l10n.qsetConflict, key: const ValueKey('qedit-conflict'), style: text.bodyMedium),
                         ),
+                      ErrorBanner(error: _error),
+                      for (final e in fieldErrors) Text(e, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (widget.onNext != null)
+                            UButton.secondary(
+                              key: const ValueKey('qedit-save-next'),
+                              onPressed: _busy ? null : () => _save(next: true),
+                              label: Text(l10n.actSaveAndNew),
+                            ),
+                          UButton(key: const ValueKey('qedit-save'), busy: _busy, onPressed: _save, label: Text(l10n.save)),
+                        ],
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    if (_conflict)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(l10n.qsetConflict, key: const ValueKey('qedit-conflict'), style: text.bodyMedium),
-                      ),
-                    ErrorBanner(error: _error),
-                    for (final e in fieldErrors) Text(e, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: UButton(key: const ValueKey('qedit-save'), busy: _busy, onPressed: _save, label: Text(l10n.save)),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

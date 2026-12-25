@@ -12,7 +12,7 @@ const sebNonceParam = 'seb_nonce';
 const sebNonceHeader = 'x-unicou-seb-nonce';
 
 final _activity = RegExp(r'^/activities/([^/]+)');
-final _protected = RegExp(r'^/activities/([^/]+)(/responses|/submission|/my-response)?$');
+final _protected = RegExp(r'^/activities/([^/]+)(/responses|/submission|/my-response|/draft)?$');
 final _picture = RegExp(r'^/uploads/[^/]+/download-url$');
 
 /// The latest nonce of each exam with `strict_nonce` (docs/05-seb-api.md §2.7). The API hands the current one out in

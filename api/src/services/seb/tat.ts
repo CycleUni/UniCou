@@ -9,8 +9,11 @@ const V = 'seb.validation';
 
 export const tatOptions = z.object({
   mode: z.enum(['off', 'record', 'required'], V).default('off'),
-  /** `#enforceLockdown`: without it the app starts in permissive mode. */
-  enforce_lockdown: z.boolean(V).default(true),
+  /** Always on: without `#enforceLockdown` the test is an ordinary window. Older Apps still send it, and stored rows can say false. */
+  enforce_lockdown: z
+    .boolean(V)
+    .default(true)
+    .transform(() => true),
   text_suggestions: z.boolean(V).default(false),
   printing: z.boolean(V).default(false),
   screen_capture: z.boolean(V).default(false),
@@ -24,12 +27,12 @@ export const H_TAT = 'x-unicou-tat';
 /** The link that opens the exam page in Take a Test (`ms-edu-secureassessment:<URL>#enforceLockdown&…`). */
 export function tatLaunchUrl(startUrl: string, o: TatOptions): string {
   const parts = [
-    o.enforce_lockdown ? 'enforceLockdown' : null,
-    o.enforce_lockdown && o.text_suggestions ? 'enableTextSuggestions' : null,
-    o.enforce_lockdown && o.printing ? 'requirePrinting' : null,
-    o.enforce_lockdown && o.screen_capture ? 'enableScreenCapture' : null,
+    'enforceLockdown',
+    o.text_suggestions ? 'enableTextSuggestions' : null,
+    o.printing ? 'requirePrinting' : null,
+    o.screen_capture ? 'enableScreenCapture' : null,
   ].filter((p): p is string => p !== null);
-  return `ms-edu-secureassessment:${startUrl}${parts.length === 0 ? '' : `#${parts.join('&')}`}`;
+  return `ms-edu-secureassessment:${startUrl}#${parts.join('&')}`;
 }
 
 export type TatVerdict = { ok: true } | { ok: false; reason: 'tat.required' | 'tat.insecure' };

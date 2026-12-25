@@ -13,6 +13,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
@@ -309,6 +310,11 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
+        if (ref.watch(projectorWindowAvailableProvider))
+          ProjectorWindowButton(
+            key: const ValueKey('live-projector-window'),
+            location: '/courses/${widget.courseId}/live/$_aid/peer-projector',
+          ),
       ],
     );
 

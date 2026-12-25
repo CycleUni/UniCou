@@ -6,6 +6,8 @@ import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
 import '../activities/activity_models.dart' show Answer;
 import '../exports/export_models.dart';
+import 'exam_draft_store.dart';
+import 'exam_entry.dart' show ExamEntry;
 import 'exam_models.dart';
 import 'exam_monitor.dart';
 import 'score_correction_models.dart';
@@ -15,6 +17,12 @@ import 'score_correction_models.dart';
 class ExamRepository {
   ExamRepository(this._api);
   final ApiClient _api;
+
+  /// What the page before an exam shows; reading it never starts the paper.
+  Future<ExamEntry> entry(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/exam-entry');
+    return ExamEntry.fromJson(res.data!);
+  });
 
   /// Answers of one item (whole class) or one student, every page; settled exams read from D1.
   Future<List<GradeEntry>> responses(String aid, {String? item, String? user}) => apiCall(() async {
@@ -142,17 +150,44 @@ class ExamRepository {
 
   /// SDD §22.70: the server's copy of the paper in progress (best effort; [seq] orders the requests). Never retried
   /// here and never shown: the caller ignores a failure.
-  Future<void> saveDraft(String aid, int seq, Map<String, Answer> answers) => apiCall(() async {
-    await _api.dio.put<Map<String, dynamic>>(
+  /// [base]: the server's draft this one goes on from (null: none known). Is there another one by now, nothing is stored
+  /// and that one comes back.
+  Future<ExamDraftSaved> saveDraft(String aid, int seq, Map<String, Answer> answers, {required int runNo, int? base}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
       '/activities/$aid/draft',
       data: {
         'seq': seq,
+        'base': base,
+        'run_no': runNo,
         'answers': [
           for (final e in answers.entries) {'item_id': e.key, 'answer': e.value.toJson()},
         ],
       },
     );
+    final j = res.data ?? const {};
+    return (
+      seq: (j['seq'] as num?)?.toInt() ?? seq,
+      rejected: {for (final id in j['rejected'] as List<dynamic>? ?? const []) '$id'},
+      newer: j['stale'] == true ? _draftOf(j['draft'], seq: (j['seq'] as num?)?.toInt()) : null,
+    );
   });
+
+  /// SDD §22.70: that copy, for going on with a paper on another device. Null: there is none (also once the exam is no
+  /// longer open).
+  Future<ExamServerDraft?> readDraft(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/draft');
+    return _draftOf(res.data!['draft']);
+  });
+
+  static ExamServerDraft? _draftOf(Object? d, {int? seq}) => d is! Map
+      ? null
+      : ExamServerDraft(
+          seq: (d['seq'] as num?)?.toInt() ?? seq ?? 0,
+          answers: {
+            for (final a in d['answers'] as List<dynamic>? ?? const [])
+              if (a is Map && a['item_id'] is String) a['item_id'] as String: Answer.fromJson(a['answer']),
+          },
+        );
 
   /// T-EXAM-14 individual windows of the current run (staff).
   Future<ExamWindowsView> windows(String aid) => apiCall(() async {
@@ -175,9 +210,10 @@ class ExamRepository {
   /// T-EXAM-14: a running window ends at once.
   Future<void> deleteWindow(String aid, String userId) => apiCall(() => _api.dio.delete<void>('/activities/$aid/windows/$userId'));
 
-  /// T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
+  /// T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed. `details`: this App knows
+  /// every kind of event; without it the server leaves out those that older ones do not.
   Future<MonitorView> monitor(String aid) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/monitor');
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/monitor', queryParameters: {'details': 1});
     return MonitorView.fromJson(res.data!);
   });
 }

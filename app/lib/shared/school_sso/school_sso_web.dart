@@ -13,8 +13,9 @@ Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}
   web.window.location.assign(start.replace(queryParameters: {'return_to': returnTo ?? '/'}).toString());
 }
 
-/// Desktop apps only: the web leaves for CycleUni's page itself (account_center_web.dart).
+/// The apps only: the web opens CycleUni's page itself (account_center_web.dart).
 Future<bool> signInAtAccountCenter(SessionService session, {String? method}) async => false;
+Future<bool> reauthAtAccountCenter(SessionService session, {String? method}) async => false;
 
 /// The web leaves the page: there is no trip to give up.
 void cancelBrowserTrip() {}

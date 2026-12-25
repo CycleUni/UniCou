@@ -26,6 +26,8 @@ export async function saveExamDraft(
       actor: { userId, courseRole: 'student', displayName: '' },
       answers,
       seq: input.seq,
+      ...(input.base !== undefined ? { base: input.base } : {}),
+      ...(input.run_no !== undefined ? { runNo: input.run_no } : {}),
       usableFileIds: await usableAnswerFiles(
         env,
         courseId,

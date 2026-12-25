@@ -18,6 +18,32 @@ Map<String, Object?> summaryRow(String uid, int seat, {int onTime = 0, int late 
 };
 
 void main() {
+  testWidgets('a wide window: the records are a readable column; beside the list and on a phone they fill their place', (tester) async {
+    Future<Rect> record(String location, Size size, {bool open = false}) async {
+      final api = await signedInApi({
+        ...attendanceRoutes(
+          history: [sheetJson(id: 'a1')],
+          records: [recordJson('u1')],
+        ),
+      });
+      await bootApp(tester, api, location: location, size: size);
+      if (open) {
+        await connectLive(tester, api);
+        await tester.tap(find.byKey(const ValueKey('sheet-a1')));
+        await tester.pumpAndSettle();
+      }
+      final row = tester.getRect(find.byKey(const ValueKey('record-u1')));
+      await tester.pumpWidget(const SizedBox.shrink());
+      return row;
+    }
+
+    final wide = await record('/courses/c1/attendance/a1', const Size(1920, 1080));
+    expect(wide.width, 720);
+    expect(wide.center.dx, 960);
+    expect((await record('/courses/c1/attendance/a1', const Size(390, 844))).width, 390 - 32);
+    expect((await record('/courses/c1/attendance', const Size(1920, 1080), open: true)).width, greaterThan(900));
+  });
+
   testWidgets('history → a closed sheet: records list; leave with a leave type', (tester) async {
     Map<String, dynamic>? patch;
     final api = await signedInApi({

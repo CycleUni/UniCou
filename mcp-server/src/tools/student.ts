@@ -5,17 +5,6 @@ import { courseId, defineTool, empty, moment, paging, toMs, uuid, type Tool } fr
 import { omit, pick, rows, type Row } from './shape';
 
 export const studentTools: Tool[] = [
-  defineTool('student:read', 'get_my_timetable', {
-    title: ['我的課表', 'My timetable'],
-    description:
-      'Get the classes the user added to their timetable by hand (courses that are not in UniCou). Meeting times of UniCou courses are in list_my_courses; combine both for a full week.',
-    input: empty,
-    run: async (_args, api) => ({
-      entries: rows((await api.get('/me/timetable')).entries).map((e) =>
-        pick(e, 'title', 'teacher', 'weekday', 'start_time', 'end_time', 'from_label', 'to_label', 'location'),
-      ),
-    }),
-  }),
   defineTool('student:read', 'get_announcement', {
     title: ['公告內容', 'Announcement'],
     description: 'Get one announcement by id.',

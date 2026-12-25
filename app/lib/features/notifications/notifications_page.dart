@@ -160,6 +160,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           onPressed: _markingAll || !(hasUnread || anyUnreadLoaded) ? null : _markAllRead,
         ),
       ],
+      onRefresh: () => _cacheNotifier.refresh(_read, _courseId),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),

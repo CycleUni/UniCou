@@ -24,6 +24,7 @@ import 'core/platform/capabilities.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
+import 'core/theme/system_bars.dart';
 import 'core/theme/theme_mode.dart';
 import 'core/theme/web_fonts.dart';
 import 'core/update/last_route.dart';
@@ -43,6 +44,7 @@ Future<void> main() async {
   usePathUrlStrategy();
   // Web: keep the `?code&state` CycleUni's sign-in page sent the browser back with, before the router moves the address.
   captureAccountCenterReturn();
+  unawaited(drawBehindSystemBars());
   // Web only: the CJK font is an asset there (SDD §7.1), fetched alongside the config and registered before the
   // first frame.
   final cjkFont = kIsWeb ? loadWebCjkFont() : null;

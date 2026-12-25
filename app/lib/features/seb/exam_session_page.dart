@@ -13,6 +13,8 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
+import '../exam/exam_entry.dart';
+import '../exam/exam_head.dart';
 import '../live/student_answer.dart' show StudentActivityView;
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
@@ -55,10 +57,10 @@ class _ExamSessionPageState extends ConsumerState<ExamSessionPage> {
     if (exam == null) return const UPage(body: Center(child: USpinner()));
     _watch(exam.endsAt);
     final l10n = AppLocalizations.of(context);
-    return UPage(
+    return ExamHeadPage(
       key: const ValueKey('exam-session-page'),
       automaticallyImplyLeading: false,
-      title: Text(l10n.examPageTitle),
+      name: l10n.examPageTitle,
       actions: [
         // An open-book exam (its status, SebGate): the course's announcements, the only other pages of this session.
         if (ref.watch(openBookExamsProvider).contains(exam.activityId))
@@ -70,7 +72,13 @@ class _ExamSessionPageState extends ConsumerState<ExamSessionPage> {
       ],
       body: SebGate(
         activityId: exam.activityId,
-        child: StudentActivityView(courseId: exam.courseId, activityId: exam.activityId),
+        child: ExamEntryGate(
+          courseId: exam.courseId,
+          activityId: exam.activityId,
+          // This session has no page to go back to: someone else's sign-in ends here.
+          onLeave: () => unawaited(ref.read(sessionProvider).logout()),
+          child: StudentActivityView(courseId: exam.courseId, activityId: exam.activityId),
+        ),
       ),
     );
   }

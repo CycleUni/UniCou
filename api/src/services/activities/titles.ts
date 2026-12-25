@@ -59,16 +59,9 @@ export function studentTitle(kind: string, title: string, prompts: readonly stri
  * them. A marked default title (0012) renders in the viewer's locale and never quotes a question, so
  * it needs no neutral exam title.
  */
-export async function withStudentTitles<T extends TitledRow>(
-  db: Database,
-  rows: readonly T[],
-  locale: UiLocale = 'zh-TW',
-): Promise<T[]> {
+export async function withStudentTitles<T extends TitledRow>(db: Database, rows: readonly T[], locale: UiLocale = 'zh-TW'): Promise<T[]> {
   const exams = rows.filter((r) => r.kind === 'exam' && !r.title_kind).map((r) => r.id);
-  const items =
-    exams.length === 0
-      ? []
-      : await db.select(promptCols).from(activityItems).where(inList(activityItems.activityId, exams));
+  const items = exams.length === 0 ? [] : await db.select(promptCols).from(activityItems).where(inList(activityItems.activityId, exams));
   return studentTitles(rows, items, locale);
 }
 

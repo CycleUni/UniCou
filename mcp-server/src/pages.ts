@@ -1,6 +1,6 @@
 import { html, raw } from 'hono/html';
 import type { ConsentDescription } from '@cloudflare/workers-oauth-provider';
-import { MCP_SCOPES, type McpKind } from '../../api/src/mcp/contract';
+import { MCP_SCOPES, type McpKind, type McpScope } from '../../api/src/mcp/contract';
 import { CONSENT, errorText, LINKS, ROLES, SCOPES, type Locale, type PageError } from './i18n';
 
 const UNICOU_URL = 'https://unicou.app';
@@ -94,6 +94,9 @@ function destination(about: ConsentDescription): string {
   return protocol === 'https:' ? about.redirectHost : `${protocol}//${about.redirectHost.replace(/^.*:\/*/, '')}`;
 }
 
+/** Ticked beforehand when the tool asks for them: they read what is the person's own, or make drafts nobody else sees. */
+const MAY_BE_TICKED: readonly McpScope[] = ['student:records', 'student:plan', 'teacher:students', 'teacher:draft'];
+
 export function consentPage(p: {
   locale: Locale;
   /** The roles of the person: only their scopes are offered. */
@@ -110,14 +113,15 @@ export function consentPage(p: {
   const app = plainName(about.clientName);
   const fill = (text: string) => text.split('{app}').join(app);
 
+  const onlyAdmin = kinds.every((kind) => kind === 'me' || kind === 'admin');
   const groups = kinds.map((kind) => {
     const scopes = MCP_SCOPES[kind].map((scope, i) => {
       const { label, detail, students } = SCOPES[scope];
       const asked = p.requested.includes(scope);
       // What a role is good for comes with the role. An administrator who is something else too decides about that part.
-      const required = i === 0 && (kind !== 'admin' || kinds.length === 1);
-      // Never ticked for the person, only pointed out: notifying a whole class, and everything of an administrator.
-      const careful = !required && (kind === 'admin' || scope === 'teacher:announce');
+      const required = i === 0 && kind !== 'me' && (kind !== 'admin' || onlyAdmin);
+      // The others are never ticked for the person, only pointed out.
+      const careful = !required && !MAY_BE_TICKED.includes(scope);
       const checked = required || (asked && !careful);
       return html`<label class="scope">
         <input type="checkbox" name="scope" value="${scope}" ${checked ? raw('checked') : ''} ${required ? raw('disabled') : ''} />

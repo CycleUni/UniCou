@@ -13,6 +13,7 @@ import '../ui/ui.dart';
 import '../widgets/projector_chrome.dart';
 import 'projector_keys.dart';
 import 'projector_platform.dart';
+import 'projector_window_scope.dart';
 
 /// The frame every projector page shares: the dark projector theme with text sized from the screen's short side
 /// ([projectorFontSize]), safe margins, the top bar (close, title, connection badge, [trailing], full screen),
@@ -93,17 +94,31 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _hintTimer?.cancel();
     _cursorTimer?.cancel();
+    _windowTimer?.cancel();
     _hint.dispose();
     _cursorHidden.dispose();
     unawaited(_platform.exit());
     super.dispose();
   }
 
-  bool get _canStep => widget.onStep != null || widget.pager != null;
+  bool get _canStep => !_windowStays && (widget.onStep != null || widget.pager != null);
 
   /// Leaving is already under way: a second close tap, Esc or system back in the same moment must
   /// not pop a second route under the projector (the console, then the course list).
   bool _leaving = false;
+
+  /// The browser did not let this page close its window ([_closeWindow]): only the words that say so are shown.
+  bool _windowStays = false;
+  Timer? _windowTimer;
+
+  /// The projector in a window of its own: leaving closes it, and never uncovers the console under the page.
+  void _closeWindow() {
+    ref.read(projectorWindowProvider).close();
+    _windowTimer = Timer(const Duration(milliseconds: 500), () {
+      _leaving = false;
+      setState(() => _windowStays = true);
+    });
+  }
 
   /// The one way out, shared by the close button, Esc and the system back (through the [PopScope]
   /// in [build]): pop when there is a route under this one, else go to [ProjectorShell.fallbackLocation]
@@ -112,6 +127,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
   void _leave() {
     if (_leaving || !mounted) return;
     _leaving = true;
+    if (inProjectorWindow(context, ref)) return _closeWindow();
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.pop();
@@ -216,14 +232,18 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
                 children: [
                   ProjectorTopBar(
                     courseId: widget.courseId,
-                    title: widget.title,
+                    title: _windowStays ? null : widget.title,
                     sync: widget.sync,
-                    trailing: widget.trailing,
+                    trailing: _windowStays ? null : widget.trailing,
                     onClose: _leave,
                     onFullscreen: _platform.canFullscreen ? () => unawaited(_platform.toggleFullscreen()) : null,
                   ),
-                  Expanded(child: widget.empty ?? widget.child),
-                  if (widget.bottom != null) Padding(padding: const EdgeInsets.only(top: 12), child: widget.bottom),
+                  Expanded(
+                    child: _windowStays
+                        ? ProjectorEmpty(icon: AppIcons.check, text: AppLocalizations.of(context).accountWindowDone)
+                        : widget.empty ?? widget.child,
+                  ),
+                  if (widget.bottom != null && !_windowStays) Padding(padding: const EdgeInsets.only(top: 12), child: widget.bottom),
                   if (upright) Padding(padding: const EdgeInsets.only(top: 8), child: hint),
                 ],
               ),

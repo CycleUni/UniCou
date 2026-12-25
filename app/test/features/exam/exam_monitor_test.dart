@@ -188,6 +188,7 @@ void main() {
       deviceId: 'dev-a',
       device: (client: 'web', os: 'windows', browser: 'chrome'),
       clock: () => now,
+      elapsed: () => 0,
       listen: false,
       send: (body) async {
         if (fail != null) throw fail!;
@@ -195,9 +196,11 @@ void main() {
       },
     );
 
+    /// Without the beats (exam_monitor_reporter_test.dart).
     List<Object?> kinds() => [
       for (final b in sent)
-        for (final e in b['events']! as List<Object?>) (e! as Map)['kind'],
+        for (final e in b['events']! as List<Object?>)
+          if ((e! as Map)['kind'] != 'beat') (e as Map)['kind'],
     ];
 
     setUp(() {
@@ -281,6 +284,7 @@ void main() {
           deviceId: 'dev-a',
           device: (client: 'web', os: 'windows', browser: 'chrome'),
           clock: () => now,
+          elapsed: () => 0,
           listen: false,
           send: (body) async {
             calls++;
@@ -302,7 +306,7 @@ void main() {
     List<Map<dynamic, dynamic>> signalEvents() => [
       for (final b in sent)
         for (final e in (b['events']! as List<Object?>).cast<Map<dynamic, dynamic>>())
-          if (e['kind'] != 'open' && e['kind'] != 'leave' && e['kind'] != 'away') e,
+          if (!const {'open', 'leave', 'away', 'beat'}.contains(e['kind'])) e,
     ];
 
     test('signals are folded: one event per kind (and clipboard action) per five minutes, at the first one', () {
@@ -327,7 +331,8 @@ void main() {
           allOf(containsPair('kind', 'clipboard'), containsPair('action', 'copy'), containsPair('count', 1)),
           allOf(containsPair('kind', 'screenshot'), containsPair('count', 1)),
         ]);
-        expect(sent, hasLength(2)); // one request for all of them
+        // One request for all of them.
+        expect(sent.where((b) => (b['events']! as List<Object?>).any((e) => (e! as Map)['count'] != null)), hasLength(1));
         expect(signalEvents()[2].keys, isNot(contains('action')));
         // The next one opens a new five minutes; a hand-in sends it at once.
         now = 400000;
@@ -336,8 +341,9 @@ void main() {
         async.flushMicrotasks();
         expect(signalEvents(), hasLength(4));
         expect(signalEvents().last, allOf(containsPair('action', 'paste'), containsPair('at', 400000), containsPair('count', 1)));
+        final requests = sent.length;
         async.elapse(const Duration(minutes: 10));
-        expect(sent, hasLength(3));
+        expect(sent, hasLength(requests));
       });
     });
 
@@ -414,6 +420,7 @@ void main() {
             deviceId: 'dev-a',
             device: (client: 'other', os: os, browser: null),
             clock: () => now,
+            elapsed: () => 0,
             listen: false,
             send: (body) async => sent.add(body),
           );
@@ -440,6 +447,7 @@ void main() {
           deviceId: 'dev-a',
           device: (client: 'android', os: 'android', browser: null),
           clock: () => now,
+          elapsed: () => 0,
           listen: false,
           send: (body) async => sent.add(body),
         );
@@ -453,7 +461,7 @@ void main() {
       });
     });
 
-    test('UniCou’s own picker: up to two minutes away (or blurred) is not reported, a longer one is a leave marked so (or a blur)', () {
+    test('UniCou’s own picker: up to two minutes away (or blurred) is no leave, a longer one is a leave marked so (or a blur)', () {
       fakeAsync((async) {
         final m = reporter();
         m.start();
@@ -508,7 +516,10 @@ void main() {
         picking.complete();
         m.dispose();
         async.flushMicrotasks();
-        expect(signalEvents(), [allOf(containsPair('kind', 'blur'), containsPair('at', 600000))]);
+        expect(signalEvents(), [
+          allOf(containsPair('kind', 'picker'), containsPair('count', 2), containsPair('duration_ms', ownPickerAllowance.inMilliseconds)),
+          allOf(containsPair('kind', 'blur'), containsPair('at', 600000)),
+        ]);
       });
     });
 
@@ -521,6 +532,7 @@ void main() {
         deviceId: 'dev-a',
         device: (client: 'ios', os: 'ios', browser: null),
         clock: () => now,
+        elapsed: () => 0,
         listen: false,
         signals: signals.stream,
         send: (body) async => sent.add(body),
@@ -543,7 +555,7 @@ void main() {
       final m = reporter();
       await m.start();
       final events = (sent.single['events']! as List<Object?>).cast<Map<dynamic, dynamic>>();
-      expect(events.map((e) => e['kind']), ['leave', 'open']);
+      expect(events.map((e) => e['kind']), ['leave', 'open', 'beat']);
       expect(events.first['left_at'], 500);
       expect(events.first['returned_at'], 7000);
       m.dispose();
@@ -617,17 +629,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-monitor-gate')), findsNothing);
     expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
-    expect(find.text('考試防護：標準'), findsOneWidget); // one short line, the details behind the help button
+    // In the bar beside the title, never in the paper; the details are behind its button.
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('exam-answer-bar')), matching: find.byKey(const ValueKey('exam-protection'))),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('exam-protection-help')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-protection-dialog')), findsOneWidget);
+    expect(find.text('考試防護：標準'), findsOneWidget);
     expect(find.textContaining('裝置類型：只記平台與瀏覽器種類'), findsOneWidget);
     await tester.tap(find.text('關閉'));
     await tester.pumpAndSettle();
     expect(bodies, isNotEmpty);
     expect(bodies.first['device_id'], isA<String>());
     expect(bodies.first.keys, containsAll(['client', 'os']));
-    expect((bodies.first['events'] as List).single, containsPair('kind', 'open'));
+    expect((bodies.first['events'] as List).map((e) => (e as Map)['kind']), ['open', 'beat']);
     // Remembered for this paper and run (a reload does not ask again).
     expect((await SharedPreferences.getInstance()).getString('uc.v1.g.exam_monitor_ack.q1'), 's1:1');
   });
@@ -638,6 +655,50 @@ void main() {
     expect(find.byKey(const ValueKey('exam-protection')), findsNothing);
     expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
     expect(bodies, isEmpty);
+  });
+
+  testWidgets('dashboard: a class leaving and coming back for a minute is a read each 10 s, and one after the last', (tester) async {
+    final api = await signedInApi({...activityRoutes(), 'GET /activities/q1/monitor': (o) async => json(viewJson())});
+    int reads() => api.calls('GET', '/activities/q1/monitor').length;
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/monitor', settle: false, size: const Size(1280, 1600));
+    await connectLive(tester, api);
+    final opened = reads();
+    for (var i = 0; i < 40; i++) {
+      final data = {'activity_id': 'q1', 'user_id': 's2', 'display_name': '學生乙', 'away': i.isEven};
+      api.live.last.push('monitor.away', seq: 2 + i, ts: 0, data: data);
+      await tester.pump(const Duration(milliseconds: 1500));
+    }
+    expect(reads() - opened, inInclusiveRange(5, 7));
+    await tester.pump(const Duration(seconds: 15));
+    final settled = reads();
+    await tester.pump(const Duration(seconds: 30));
+    expect(reads(), settled);
+
+    // The last event of a burst is always followed by a read.
+    api.live.last.push(
+      'monitor.event',
+      seq: 50,
+      ts: 0,
+      data: {
+        'activity_id': 'q1',
+        'event': eventJson('e8', user: 's2'),
+      },
+    );
+    await tester.pump(const Duration(seconds: 2));
+    api.live.last.push(
+      'monitor.event',
+      seq: 51,
+      ts: 0,
+      data: {
+        'activity_id': 'q1',
+        'event': eventJson('e9', user: 's2'),
+      },
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(reads(), settled + 1);
+    await tester.pump(const Duration(seconds: 10));
+    expect(reads(), settled + 2);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('dashboard: counts, class states and device types, away now in red, only suspicious, alerts (T-EXAM-12)', (tester) async {

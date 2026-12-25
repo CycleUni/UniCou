@@ -14,6 +14,7 @@ import '../../shared/uploads/file_download.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -82,10 +83,13 @@ class AnnouncementRoutePage extends ConsumerWidget {
     final value = ref.watch(announcementProvider(announcementId));
     return UPage(
       title: Text(l10n.annTitle),
+      showTitle: false,
+      onRefresh: () => ref.refresh(announcementProvider(announcementId).future),
       body: AsyncView<Announcement>(
         value: value,
         onRetry: () => ref.invalidate(announcementProvider(announcementId)),
         describeError: ErrorCodeMapper.describe,
+        errorSubject: l10n.annTitle,
         data: (a) => SingleChildScrollView(
           child: AnnouncementView(
             courseId: courseId,
@@ -198,7 +202,12 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
+          AiMarked(
+            courseId: widget.courseId,
+            target: 'announcement',
+            id: a.id,
+            child: Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
+          ),
           const SizedBox(height: 4),
           Text(meta, key: const ValueKey('ann-view-meta'), style: theme.textTheme.bodySmall),
           if (staff) ...[

@@ -1,3 +1,4 @@
+import '../exam/early_score.dart';
 import '../peer/peer_models.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/item_types.dart';
@@ -491,6 +492,20 @@ class ActivityDraft {
     this.exam,
   });
 
+  /// A stored activity as it is, with [status] and the exam settings changed where given.
+  factory ActivityDraft.of(Activity a, {String? status, ExamSettings? exam}) => ActivityDraft(
+    kind: a.kind,
+    title: a.title,
+    folderId: a.folderId,
+    status: status ?? a.status,
+    answerMode: a.answerMode,
+    anonymous: a.anonymous,
+    allowRevise: a.allowRevise && !a.isExam,
+    durationSec: a.durationSec,
+    items: a.items,
+    exam: exam ?? a.exam,
+  );
+
   final List<ActivityItem> items;
 
   /// Exam settings (kind `exam` only).
@@ -792,7 +807,16 @@ class MyAnswer {
 
 /// `GET /activities/{aid}/my-response`: my (or my group's) answers.
 class MyResponse {
-  const MyResponse({this.results = const [], this.answerMode = 'individual', this.group, this.runNo = 1, this.submission});
+  const MyResponse({
+    this.results = const [],
+    this.answerMode = 'individual',
+    this.group,
+    this.runNo = 1,
+    this.submission,
+    this.earlyScore,
+    this.earlyScoreWaitMs,
+    this.review,
+  });
 
   factory MyResponse.fromJson(Map<String, dynamic> j) => MyResponse(
     results: [for (final r in _list(j['results'])) MyAnswer.fromJson(r)],
@@ -800,6 +824,9 @@ class MyResponse {
     group: MyGroup.fromJson(j['group']),
     runNo: _int(j['run_no'], 1),
     submission: j['submission'] is Map ? MySubmission.fromJson(_map(j['submission'])) : null,
+    earlyScore: EarlyScore.fromJson(j['early_score']),
+    earlyScoreWaitMs: (j['early_score_wait_ms'] as num?)?.toInt(),
+    review: j['review'] as String?,
   );
 
   final List<MyAnswer> results;
@@ -809,6 +836,16 @@ class MyResponse {
 
   /// Exam: my paper (S-EXAM-01/02).
   final MySubmission? submission;
+
+  /// Exam: my score so far, before the results are published.
+  final EarlyScore? earlyScore;
+
+  /// Set instead of [earlyScore] while answers from the student's other device may still go into the paper: ask again
+  /// after this long.
+  final int? earlyScoreWaitMs;
+
+  /// Exam: `full` / `paper` / `score`. With `score` [results] is empty once handed in, whatever was handed in.
+  final String? review;
 }
 
 /// `POST /activities/{aid}/submission` result (T-QST-11).
@@ -820,6 +857,9 @@ class SubmissionReceipt {
     this.reviseAllowed = false,
     this.answers = const {},
     this.endsAt,
+    this.fromDraft = false,
+    this.merged = false,
+    this.earlyScore,
   });
 
   factory SubmissionReceipt.fromJson(Map<String, dynamic> j) => SubmissionReceipt(
@@ -829,6 +869,9 @@ class SubmissionReceipt {
     reviseAllowed: j['revise_allowed'] == true,
     answers: {for (final a in _list(j['answers'])) '${a['item_id']}': _int(a['rev'], 1)},
     endsAt: _intOrNull(j['ends_at']),
+    fromDraft: j['from_draft'] == true,
+    merged: j['merged'] == true,
+    earlyScore: EarlyScore.fromJson(j['early_score']),
   );
 
   final String submissionId;
@@ -839,6 +882,15 @@ class SubmissionReceipt {
   /// item id → rev.
   final Map<String, int> answers;
   final int? endsAt;
+
+  /// The paper is the server's draft, not what was sent (SDD §22.70).
+  final bool fromDraft;
+
+  /// Only what was changed on this device was taken from what was sent, the rest from what the server held.
+  final bool merged;
+
+  /// Exam: my score so far, before the results are published.
+  final EarlyScore? earlyScore;
 }
 
 /// One student row of the review page (named activities only).
@@ -996,8 +1048,17 @@ class ExamSettings {
     this.multiScoring = 'all_or_nothing',
     this.monitor = false,
     this.monitorFullscreen = false,
+    this.pageSize,
     this.drawGroups = const [],
+    this.review = 'full',
+    this.timing = 'class',
+    this.latestEndAt,
+    this.scoreOnSubmit = false,
   });
+
+  /// What a new exam starts with: the time counts from each student's own start. An exam that says nothing of its
+  /// timing (stored before it existed) runs on the class's.
+  static const forNewExam = ExamSettings(timing: 'personal');
 
   factory ExamSettings.fromJson(Map<String, dynamic> j) => ExamSettings(
     shuffleItems: j['shuffle_items'] == true,
@@ -1005,7 +1066,18 @@ class ExamSettings {
     multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
     monitor: j['monitor'] == true,
     monitorFullscreen: j['monitor_fullscreen'] == true,
+    pageSize: switch (j['page_size']) {
+      final int n when validPageSize(n) => n,
+      _ => null,
+    },
     drawGroups: [for (final g in _list(j['draw_groups'])) DrawGroup.fromJson(g)],
+    review: switch (j['review']) {
+      final String v when v == 'paper' || v == 'score' => v,
+      _ => 'full',
+    },
+    timing: j['timing'] == 'personal' ? 'personal' : 'class',
+    latestEndAt: j['latest_end_at'] is int ? j['latest_end_at'] as int : null,
+    scoreOnSubmit: j['score_on_submit'] == true,
   );
 
   final bool shuffleItems;
@@ -1021,8 +1093,31 @@ class ExamSettings {
   /// default; fixed like [monitor].
   final bool monitorFullscreen;
 
+  /// SDD §22.93: questions on one page of the student's paper; null = all on one page. The editor also keeps a number
+  /// here that is not a [validPageSize] yet, and does not save then.
+  final int? pageSize;
+
+  /// Most questions a page can be set to (POLICY.EXAM_PAGE_SIZE_MAX).
+  static const pageSizeMax = 50;
+
+  static bool validPageSize(int? n) => n == null || (n >= 1 && n <= pageSizeMax);
+
   /// T-EXAM-13 per-student question draw (SDD §22.32.2): staff only; [] = everyone gets every item. Fixed once played.
   final List<DrawGroup> drawGroups;
+
+  /// What a student sees after the exam: `full`, `paper` (no key or explanation) or `score` (no question at all). The
+  /// server withholds the rest. Fixed once played, like [timing], [latestEndAt] and [scoreOnSubmit].
+  final String review;
+
+  /// `personal`: the length counts from each student's own start; `class`: everyone ends together.
+  final String timing;
+  bool get isPersonal => timing == 'personal';
+
+  /// With [isPersonal], when the exam ends for everyone (epoch ms); null = when the teacher ends it.
+  final int? latestEndAt;
+
+  /// A student sees the score marked so far with their hand-in.
+  final bool scoreOnSubmit;
 
   ExamSettings copyWith({
     bool? shuffleItems,
@@ -1030,24 +1125,39 @@ class ExamSettings {
     String? multiScoring,
     bool? monitor,
     bool? monitorFullscreen,
+    int? Function()? pageSize,
     List<DrawGroup>? drawGroups,
+    String? review,
+    String? timing,
+    int? Function()? latestEndAt,
+    bool? scoreOnSubmit,
   }) => ExamSettings(
     shuffleItems: shuffleItems ?? this.shuffleItems,
     shuffleOptions: shuffleOptions ?? this.shuffleOptions,
     multiScoring: multiScoring ?? this.multiScoring,
     monitor: monitor ?? this.monitor,
     monitorFullscreen: monitorFullscreen ?? this.monitorFullscreen,
+    pageSize: pageSize == null ? this.pageSize : pageSize(),
     drawGroups: drawGroups ?? this.drawGroups,
+    review: review ?? this.review,
+    timing: timing ?? this.timing,
+    latestEndAt: latestEndAt == null ? this.latestEndAt : latestEndAt(),
+    scoreOnSubmit: scoreOnSubmit ?? this.scoreOnSubmit,
   );
 
   /// The whole object: the API replaces the stored settings, so a missing key would turn it off (or drop the groups).
-  Map<String, Object> toJson() => {
+  Map<String, Object?> toJson() => {
     'shuffle_items': shuffleItems,
     'shuffle_options': shuffleOptions,
     'multi_scoring': multiScoring,
     'monitor': monitor,
     'monitor_fullscreen': monitor && monitorFullscreen,
+    'page_size': pageSize,
     'draw_groups': [for (final g in drawGroups) g.toJson()],
+    'review': review,
+    'timing': timing,
+    'latest_end_at': isPersonal ? latestEndAt : null,
+    'score_on_submit': scoreOnSubmit,
   };
 }
 

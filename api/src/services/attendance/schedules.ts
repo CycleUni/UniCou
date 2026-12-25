@@ -6,10 +6,10 @@
  * schedule cancels only the sheets that have not started; opened or settled sheets keep their records.
  */
 import { notifyCourseChanged } from '../live/liveClient';
-import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { attendanceSchedules, attendanceSessions, createDb, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
-import { capped } from '../../lib/caps';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -298,6 +298,81 @@ export async function updateSchedule(
   const [[row], [counts]] = await runBatch(db, [db.select().from(t).where(eq(t.id, sid)).limit(1), countsStmt(db, courseId, sid)]);
   if (!row || row.deletedAt !== null) throw new AppError('common.errNotFound');
   return toScheduleJson(toScheduleRow(row), counts ?? NO_COUNTS);
+}
+
+export async function readSchedule(env: Env, courseId: string, sid: string) {
+  const t = attendanceSchedules;
+  const db = createDb(env.UNICOU_DB);
+  const [[row], [counts]] = await runBatch(db, [
+    db
+      .select()
+      .from(t)
+      .where(and(eq(t.id, sid), isNull(t.deletedAt)))
+      .limit(1),
+    countsStmt(db, courseId, sid),
+  ]);
+  if (!row) throw new AppError('common.errNotFound');
+  return toScheduleJson(toScheduleRow(row), counts ?? NO_COUNTS);
+}
+
+/** The course of a deleted schedule, which the role check's own lookup leaves out. */
+export async function deletedScheduleCourse(env: Env, sid: string): Promise<string | null> {
+  const t = attendanceSchedules;
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ course_id: t.courseId })
+    .from(t)
+    .where(and(eq(t.id, sid), isNotNull(t.deletedAt)))
+    .limit(1);
+  return row?.course_id ?? null;
+}
+
+/**
+ * POST /attendance-schedules/{sid}/restore, for POLICY.DELETED_RESTORE_WINDOW: the schedule and those sheets its deletion cancelled
+ * whose opening time is still ahead. Sheets deleted one by one stay deleted.
+ */
+export async function restoreSchedule(env: Env, courseId: string, sid: string, actorId: string, meta: RequestMeta) {
+  const t = now();
+  const db = createDb(env.UNICOU_DB);
+  const s = attendanceSchedules;
+  const ss = attendanceSessions;
+  const [row] = await db.select().from(s).where(eq(s.id, sid)).limit(1);
+  if (!row || row.deletedAt === null || row.deletedAt < t - POLICY.DELETED_RESTORE_WINDOW) throw new AppError('common.errNotFound');
+  const back = and(
+    eq(ss.scheduleId, sid),
+    eq(ss.status, 'cancelled'),
+    eq(ss.deletedAt, row.deletedAt),
+    eq(ss.statusChangedAt, row.deletedAt),
+    gt(ss.scheduledOpenAt, t),
+  );
+  const [[have], [returning]] = await runBatch(db, [
+    db
+      .select({ schedules: capCount('attendance_schedules', courseId), sheets: capCount('attendance_sessions', courseId) })
+      .from(s)
+      .where(eq(s.id, sid)),
+    db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(ss)
+      .where(back),
+  ]);
+  assertCap('attendance_schedules', have?.schedules ?? 0, 1);
+  assertCap('attendance_sessions', have?.sheets ?? 0, returning?.n ?? 0);
+  const [sheets = 0] = await oneWrite(db, [
+    db.update(ss).set({ status: 'scheduled', statusChangedAt: t, deletedAt: null }).where(back),
+    db
+      .update(s)
+      .set({ deletedAt: null })
+      .where(and(eq(s.id, sid), isNotNull(s.deletedAt))),
+    auditInsert(db, {
+      actorId,
+      courseId,
+      action: 'attendance.schedule.restore',
+      targetType: 'attendance_schedule',
+      targetId: sid,
+      ...meta,
+    }),
+  ]);
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both' });
+  return { restored: sheets };
 }
 
 /** Soft-deletes the schedule and cancels its not-yet-started sheets (conditional on `scheduled`, so a sheet the cron opens concurrently stays open). */

@@ -71,6 +71,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// T-QST-13: the "Other" texts of the item on screen ([_otherItem]), every page.
   List<String> _other = const [];
   String? _otherItem;
+  late final _otherGate = ReloadGate(_loadOther);
   bool _loadingOther = false;
   bool _otherDirty = false;
 
@@ -168,6 +169,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     // Back to the console view (no projector-only pushes while nobody projects).
     _live?.leaveProjector();
     _wallGate.dispose();
+    _otherGate.dispose();
     _wallScroll.dispose();
     super.dispose();
   }
@@ -268,8 +270,12 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         }
       }
       // T-QST-13: a student switching to or from "Other" keeps the answer count but moves the "Other" count.
-      if (_currentNeedsOther && (prev?.answeredCount != next.answeredCount || otherCountsKey(prev?.stats) != otherCountsKey(next.stats))) {
-        _loadOther();
+      if (_currentNeedsOther) {
+        if (otherCountsKey(prev?.stats) != otherCountsKey(next.stats) || next.phase != prev?.phase) {
+          _otherGate.now();
+        } else if (prev?.answeredCount != next.answeredCount) {
+          _otherGate.poke();
+        }
       }
       // A quick question's key may be set at reveal time (or changed later): fetch the options again.
       if ((next.revealed && !(prev?.revealed ?? false)) || (prev != null && !identical(next.items, prev.items))) _refresh();
@@ -420,6 +426,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final item = _current;
     final itemStats = stats?.item(item?.id);
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
+    // Time from each student's own start: no countdown is everybody's.
+    final ownTime = phase == 'open' && (liveAct?.isPersonal ?? a?.exam?.isPersonal ?? false)
+        ? examOwnTimeText(l10n, durationSec: liveAct?.durationSec ?? a?.durationSec, latestEndAt: endsAt)
+        : null;
     final examOpen = (a?.isExam ?? false) && phase == 'open';
     // T-EXAM-14: results stay hidden while any student still has extra time or a make-up to come.
     final windowsPending =
@@ -461,7 +471,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
             // The answer wall, and a long list of options, scroll: the keys page them.
             pager: _currentNeedsWall || (_current?.options.length ?? 0) > 6 ? _wallScroll : null,
             // The time left (or the phase) on the right of the top strip.
-            trailing: phase == 'open' && endsAt != null
+            trailing: ownTime != null
+                ? Text(ownTime, key: const ValueKey('projector-own-time'), style: theme.textTheme.titleLarge)
+                : phase == 'open' && endsAt != null
                 ? ProjectorCountdown(
                     key: ValueKey('cd-$endsAt'),
                     endsAt: endsAt,

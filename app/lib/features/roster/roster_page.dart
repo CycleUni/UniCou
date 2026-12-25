@@ -19,11 +19,13 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'add_member_dialog.dart';
 import 'groups_page.dart' show GroupsBody;
+import 'groups_repository.dart' show groupsProvider;
 import 'member_status.dart';
 import 'roster_repository.dart';
 import 'student_no_actions.dart';
@@ -89,6 +91,14 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   Future<void> _reload() async {
     if (_stale) setState(() => _stale = false);
     await _paged.reload();
+    if (mounted && _search.text.trim().isNotEmpty) await _paged.loadAll();
+  }
+
+  /// The refresh command: the place in the list, the filter and the search stay.
+  Future<void> _refresh() async {
+    if (_role == 'groups') return ref.refresh(groupsProvider(widget.courseId).future).then<void>((_) {});
+    if (_stale) setState(() => _stale = false);
+    await _paged.reread();
     if (mounted && _search.text.trim().isNotEmpty) await _paged.loadAll();
   }
 
@@ -602,7 +612,10 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
     listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted, ledger: _ledger);
+    listenAiUndone(ref, widget.courseId, const {'member', 'staff', 'roster', 'group'}, _reload);
     return UPage(
+      // Not while the seats are put in order.
+      onRefresh: _reordering ? null : _refresh,
       body: Column(
         children: [
           Padding(

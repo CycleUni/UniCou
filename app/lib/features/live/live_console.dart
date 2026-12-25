@@ -22,6 +22,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
@@ -39,6 +40,7 @@ import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
+import '../exam/exam_open.dart';
 import '../exam/exam_windows.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
@@ -55,6 +57,7 @@ import 'class_feedback.dart';
 import 'draws.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
+import 'projector_cursor.dart';
 import 'projector_remote_page.dart' show RemoteEntry;
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
@@ -231,8 +234,8 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
       _error = null;
     });
     try {
-      await ref.read(activitiesRepositoryProvider).open(a.id);
-      if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
+      final opened = await openActivityAsking(context, ref, a);
+      if (opened != null && mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -274,24 +277,14 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
           await repo.update(
             full.id,
             rev: full.rev,
-            draft: ActivityDraft(
-              kind: full.kind,
-              title: full.title,
-              folderId: full.folderId,
-              status: 'ready',
-              answerMode: full.answerMode,
-              anonymous: full.anonymous,
-              allowRevise: full.allowRevise,
-              durationSec: full.durationSec,
-              items: full.items,
-              exam: full.exam,
-            ),
+            draft: ActivityDraft.of(full, status: 'ready'),
             items: false,
           );
         }
       }
-      await repo.open(a.id);
-      if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
+      if (!mounted) return;
+      final opened = await openActivityAsking(context, ref, full);
+      if (opened != null && mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -724,7 +717,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       // T-EXAM-14: publishing waits for every extension and make-up; say whose.
       if (_activity?.isExam == true && isWindowsPending(e)) {
         final l10n = AppLocalizations.of(context);
-        await explainExamWindowError(context, ref, _aid, e, title: l10n.examRevealPendingTitle, message: l10n.examRevealPending);
+        await explainExamWindowError(
+          context,
+          ref,
+          _aid,
+          e,
+          title: l10n.examRevealPendingTitle,
+          message: _personal ? l10n.examTeachRevealRunning : l10n.examRevealPending,
+          courseId: widget.courseId,
+        );
       } else {
         setState(() => _error = e);
       }
@@ -769,7 +770,16 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       setState(() => _busy.add('stop'));
       bool? force;
       try {
-        force = await decideExamStop(context, ref, _aid);
+        final live = ref.read(liveProvider(widget.courseId));
+        force = await decideExamStop(
+          context,
+          ref,
+          _aid,
+          personal: _personal,
+          // A percentage is of the length as set, not of what was added since.
+          durationSec: a.durationSec,
+          nowMs: live.serverNow(),
+        );
       } finally {
         if (mounted) setState(() => _busy.remove('stop'));
       }
@@ -852,6 +862,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
   }
 
+  /// An exam whose time counts from each student's own start.
+  bool get _personal => (_activity?.isExam ?? false) && (_activity!.exam?.isPersonal ?? false);
+
   Widget _actions(
     AppLocalizations l10n,
     Activity a, {
@@ -860,6 +873,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     required bool timed,
     required bool settling,
   }) {
+    // Sets and exams: the projector starts on the item shown here.
+    final projector = '/courses/${widget.courseId}/live/$_aid/projector${a.isMultiItem && _itemIndex != null ? '?item=$_itemIndex' : ''}';
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -878,12 +893,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             UButton.secondary(
               key: const ValueKey('live-extend-30'),
               onPressed: _busy.contains('extend') ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30), action: 'extend'),
-              label: Text(l10n.liveExtend(30)),
+              label: Text(_personal ? l10n.examTeachExtend(30) : l10n.liveExtend(30)),
             ),
             UButton.secondary(
               key: const ValueKey('live-extend-60'),
               onPressed: _busy.contains('extend') ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60), action: 'extend'),
-              label: Text(l10n.liveExtend(60)),
+              label: Text(_personal ? l10n.examTeachExtend(60) : l10n.liveExtend(60)),
             ),
           ],
         ],
@@ -895,8 +910,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             onPressed: _busy.contains('reopen')
                 ? null
                 : () => _act(() async {
-                    final r = await _repo.open(_aid);
-                    return {...r, 'status': r['phase']};
+                    final r = await openActivityAsking(context, ref, a);
+                    // Cancelled: nothing changed.
+                    return r == null ? const {} : {...r, 'status': r['phase']};
                   }, action: 'reopen'),
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
@@ -960,15 +976,44 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         UButton(
           key: const ValueKey('live-projector'),
           variant: open ? UButtonVariant.secondary : UButtonVariant.quiet,
-          // Sets and exams: the projector starts on the item shown here.
-          onPressed: () => context.push(
-            '/courses/${widget.courseId}/live/$_aid/projector${a.isMultiItem && _itemIndex != null ? '?item=$_itemIndex' : ''}',
-          ),
+          onPressed: () => context.push(projector),
           icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
+        if (ref.watch(projectorWindowAvailableProvider))
+          ProjectorWindowButton(key: const ValueKey('live-projector-window'), location: projector),
       ],
     );
+  }
+
+  /// The item to look at (null = all of them). The projector in a window of its own goes along.
+  void _pickItem(int? i) {
+    setState(() => _itemIndex = i);
+    if (i != null && ref.read(projectorWindowProvider).isOpen) unawaited(_moveProjector());
+  }
+
+  bool _movingProjector = false;
+
+  /// Only while a projector shows this activity: looking through another one must not change what the class sees.
+  /// One at a time; steps made meanwhile end in one move to the last of them.
+  Future<void> _moveProjector() async {
+    if (_movingProjector) return;
+    _movingProjector = true;
+    try {
+      final repo = ref.read(projectorRepositoryProvider);
+      final aid = _aid;
+      final shown = await repo.get(widget.courseId);
+      if (shown.screens == 0 || shown.activityId != aid) return;
+      var at = shown.item;
+      while (mounted && aid == _aid && _itemIndex != null && _itemIndex != at) {
+        at = _itemIndex!;
+        await repo.move(widget.courseId, aid, at);
+      }
+    } on Object {
+      // The projector keeps its item; its own buttons and keys still change it.
+    } finally {
+      _movingProjector = false;
+    }
   }
 
   /// Names on the projector are seen by the whole class the moment they appear: turning them on
@@ -1023,7 +1068,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           icon: AppIcons.pencil,
           label: Text(l10n.liveChangeKey),
         ),
-      if (open)
+      // An exam's hand-in is final.
+      if (open && !a.isExam)
         UChip(
           key: const ValueKey('live-allow-revise'),
           label: l10n.actAllowRevise,
@@ -1099,12 +1145,16 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final makeup = windows?.makeupOpen ?? false;
     final makeupEnds = [for (final w in windows?.makeupNow ?? const <ExamWindow>[]) ?w.makeupEndsAt];
     final endsAt = makeup ? (makeupEnds.isEmpty ? null : makeupEnds.reduce(math.max)) : (liveAct?.endsAt ?? a.endsAt);
-    final timed = endsAt != null && !makeup;
+    // Time from each student's own start: `endsAt` is only the class end, and added time lengthens everybody's own.
+    final personal = _personal;
+    final durationSec = (liveAct?.isPersonal ?? false) ? liveAct!.durationSec : a.durationSec;
+    final timed = !makeup && (personal ? (durationSec != null || endsAt != null) && windows?.generalEndedAt == null : endsAt != null);
 
     final header = _Header(
       activity: a,
       endsAt: endsAt,
       makeup: makeup,
+      ownTime: personal && !makeup ? examOwnTimeText(l10n, durationSec: durationSec, latestEndAt: endsAt) : null,
       phase: phase,
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
@@ -1118,6 +1168,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         actions,
+        if (open && personal && !makeup && durationSec != null) ...[
+          const SizedBox(height: 8),
+          Text(l10n.examTeachOwnTimeNote, key: const ValueKey('live-own-time-note'), style: Theme.of(context).textTheme.bodyMedium),
+        ],
+        if (open && personal && timed) ...[
+          const SizedBox(height: 4),
+          Text(l10n.examTeachExtendNote, key: const ValueKey('live-extend-note'), style: Theme.of(context).textTheme.bodyMedium),
+        ],
         if (toggles.isNotEmpty) ...[
           const SizedBox(height: 12),
           Wrap(
@@ -1154,13 +1212,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (multi) ...[
-          ItemNavigator(
-            key: const ValueKey('console-item-nav'),
-            count: items.length,
-            index: picked,
-            allowAll: true,
-            onChanged: (i) => setState(() => _itemIndex = i),
-          ),
+          ItemNavigator(key: const ValueKey('console-item-nav'), count: items.length, index: picked, allowAll: true, onChanged: _pickItem),
           const SizedBox(height: 12),
         ],
         // SDD §22.57.2: one suggestion when the teacher stops the question; above everything it is about.
@@ -1227,8 +1279,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             for (final r in _responses)
               if (r.itemId == items[picked].id) r,
           ];
-    Widget withKeys(Widget child) =>
-        ItemKeys(enabled: multi, onStep: (d) => setState(() => _itemIndex = stepItem(picked, d, items.length)), child: child);
+    Widget withKeys(Widget child) => ItemKeys(enabled: multi, onStep: (d) => _pickItem(stepItem(picked, d, items.length)), child: child);
 
     final size = WindowSize.of(context);
     final top = Padding(
@@ -1314,6 +1365,7 @@ class _Header extends StatelessWidget {
     required this.answered,
     required this.endsAt,
     this.makeup = false,
+    this.ownTime,
     this.roster,
     this.group = false,
   });
@@ -1322,6 +1374,9 @@ class _Header extends StatelessWidget {
   /// What the countdown runs to; during a [makeup], the end of its last window.
   final int? endsAt;
   final bool makeup;
+
+  /// Instead of a countdown, which would be nobody's: how long each student has, and the latest end.
+  final String? ownTime;
   final String phase;
   final int offsetMs;
   final int answered;
@@ -1354,7 +1409,9 @@ class _Header extends StatelessWidget {
         if (activity.isSet || activity.isQuick || activity.isGroup || activity.isExam)
           PaperTag(actKindLabel(l10n, activity), key: const ValueKey('live-kind')),
         if (phase == 'open')
-          endsAt == null
+          ownTime != null
+              ? Text(ownTime!, key: const ValueKey('live-own-time'), style: theme.textTheme.titleMedium)
+              : endsAt == null
               ? makeup
                     ? const SizedBox.shrink()
                     : Text(l10n.actNoLimit, key: const ValueKey('no-limit'))

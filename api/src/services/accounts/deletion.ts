@@ -23,6 +23,7 @@ import {
   contentReports,
   oneTimeTokens,
   personalTimetableEntries,
+  personalTimetableHistory,
   refreshTokens,
   rosterDiffs,
   sessionSecondFactors,
@@ -35,6 +36,7 @@ import {
   runBatch,
 } from '../../db';
 import { earlyWarningReviews } from '../../db/earlyWarning';
+import { aiChangeDismissals, aiChanges } from '../../db/aiChanges';
 import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
@@ -79,6 +81,8 @@ async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: stri
  * new table that points at a user has to be put in one of them on purpose.
  */
 export const ERASED_USER_TABLES: readonly string[] = [
+  'ai_change_dismissals',
+  'ai_changes',
   'calendar_feeds',
   'course_members', // student number cleared, memberships ended
   'device_tokens',
@@ -86,6 +90,7 @@ export const ERASED_USER_TABLES: readonly string[] = [
   'notifications',
   'one_time_tokens',
   'personal_timetable_entries',
+  'personal_timetable_history',
   'question_sets',
   'refresh_tokens',
   'review_states',
@@ -115,6 +120,7 @@ export const RETAINED_USER_TABLES: readonly string[] = [
   'discussion_topics',
   'exam_monitor_events',
   'exam_monitor_signals',
+  'exam_monitor_beats',
   'export_jobs',
   'files',
   'group_members',
@@ -180,6 +186,9 @@ export async function deleteAccount(
         ),
       ),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
+    db.delete(personalTimetableHistory).where(eq(personalTimetableHistory.userId, userId)),
+    db.delete(aiChanges).where(eq(aiChanges.actorId, userId)),
+    db.delete(aiChangeDismissals).where(eq(aiChangeDismissals.userId, userId)),
     db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
     db.delete(questionSets).where(eq(questionSets.ownerId, userId)),
     db.delete(studyReminders).where(eq(studyReminders.userId, userId)),

@@ -28,6 +28,9 @@ const homeNudgeDebounce = Duration(milliseconds: 600);
 /// waits a random extra 0..[homeNudgeSpread] so their `GET /me/home` reach the API spread over a few seconds.
 const homeNudgeSpread = Duration(seconds: 3);
 
+/// A reconnect that opens within this of reading Home for its ticket needs no second read.
+const homeRereadFresh = Duration(seconds: 2);
+
 /// Home's live channel (one socket per user, `GET /me/live/ws`): the server nudges `home.changed` when any of
 /// the user's courses opens or closes attendance or an activity. A nudge that carries its row is applied in place;
 /// a bare one makes Home re-read `GET /me/home`. A reconnect also re-reads once, for what was missed meanwhile.
@@ -84,7 +87,7 @@ class HomeLive {
   List<String>? _usedTicket;
 
   Future<List<String>> _fetchProtocols() async {
-    _homeReread = false;
+    _rereadFresh?.cancel();
     final fromHome = await _homeTicket() ?? await _rereadTicket();
     if (fromHome != null) return fromHome;
     return apiCall(() async {
@@ -93,8 +96,9 @@ class HomeLive {
     });
   }
 
-  /// Home was read again for the connect under way: its snapshot need not do it.
-  bool _homeReread = false;
+  /// Runs while Home, read again for the connect under way, is new enough that its snapshot need not do it. What changes between the
+  /// read and the open socket is not told, so a slow connect reads again as before.
+  Timer? _rereadFresh;
 
   /// Tried once per gap: a later attempt asks for a ticket alone, and its snapshot re-reads Home.
   bool _triedReread = false;
@@ -103,10 +107,19 @@ class HomeLive {
   Future<List<String>?> _rereadTicket() async {
     if (!_connectedOnce || _triedReread) return null;
     _triedReread = true;
+    _rereadFresh = Timer(homeRereadFresh, () {});
     try {
       await _ref.read(homeProvider.notifier).reread();
-      _homeReread = true;
+    } on AppError catch (e) {
+      _rereadFresh?.cancel();
+      // No connection (a computer just woken): the next attempt tries this again; no ticket could be had either.
+      if (e.status == null) {
+        _triedReread = false;
+        rethrow;
+      }
+      return null;
     } on Object {
+      _rereadFresh?.cancel();
       return null;
     }
     return _homeTicket();
@@ -143,11 +156,11 @@ class HomeLive {
         // first page the same way, for frames missed while the socket was down.
         if (_connectedOnce) {
           // Unless Home was read to make this very connect.
-          if (!_homeReread) _refresh(spread: true);
+          if (!(_rereadFresh?.isActive ?? false)) _refresh(spread: true);
           unawaited(_ref.read(notificationsCacheProvider(_userId).notifier).refreshAfterReconnect());
         }
         _connectedOnce = true;
-        _homeReread = _triedReread = false;
+        _triedReread = false;
       case 'home.changed':
         if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);
       case 'friends.changed':
@@ -226,6 +239,7 @@ class HomeLive {
 
   void dispose() {
     _debounce?.cancel();
+    _rereadFresh?.cancel();
     _background?.cancel();
     _lifecycle?.dispose();
     _activity.active.removeListener(_onActivity);

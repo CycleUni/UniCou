@@ -19,6 +19,9 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../shared/widgets/user_menu.dart';
+import '../ai_changes/ai_change_pages.dart';
+import '../ai_changes/ai_changes_notice.dart';
+import '../ai_changes/ai_changes_repository.dart';
 import '../announcements/announcements_repository.dart';
 import '../exam/exam_list.dart' show examHandedIn;
 import '../onboarding/sample_course.dart';
@@ -269,11 +272,17 @@ class CourseShell extends ConsumerWidget {
           if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
           // D8: a student whose number is claimed/conflicting sees it on every tab, not only staff on Roster.
           if (isStudent) MyStudentNoBanner(studentNo: course.value?.myStudentNo, state: course.value?.myStudentNoState),
+          // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
+          if (role != null)
+            AiChangesNotice(
+              courseId: courseId,
+              pages: aiPagesOfCourseTab(courseTabs[current].path, staff: role.isStaff),
+            ),
           Expanded(
             // D22: a staff-only page for a student is no-permission, never a create empty state.
             child: blocked
                 ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
-                : shell,
+                : URefreshAlso(onRefresh: () => unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh()), child: shell),
           ),
         ],
       ),

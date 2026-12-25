@@ -14,6 +14,7 @@ import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/sign_in_widgets.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
+import '../../shared/school_sso/school_sso.dart';
 import '../../shared/ui/ui.dart';
 import 'sign_in_methods.dart';
 
@@ -47,22 +48,27 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
   AccountCenterWindow? _window;
   bool _blocked = false;
 
+  /// The apps: CycleUni's page is open in the system's browser.
+  bool _inBrowser = false;
+
   @override
   void dispose() {
+    if (_inBrowser) cancelBrowserTrip();
     _window?.cancel();
     _password.dispose();
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  /// [action] answers false when the person gave it up: the dialog stays.
+  Future<void> _run(Future<bool> Function() action) async {
     setState(() {
       _busy = true;
       _error = null;
       _blocked = false;
     });
     try {
-      await action();
-      if (mounted) Navigator.of(context).pop(true);
+      final done = await action();
+      if (done && mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -71,7 +77,14 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
   }
 
   Future<void> _credential(String provider, IdCredential credential) =>
-      _run(() => ref.read(sessionProvider).reauthenticate(provider: provider, credential: credential));
+      _run(() => ref.read(sessionProvider).reauthenticate(provider: provider, credential: credential).then((_) => true));
+
+  /// The apps with shared accounts: CycleUni's page in the system's browser, over this dialog.
+  Future<void> _browser(AccountCenterSignIn reauth, String? method) async {
+    _inBrowser = true;
+    await _run(() => reauth(ref.read(sessionProvider), method: method));
+    if (mounted) setState(() => _inBrowser = false);
+  }
 
   /// CycleUni's page in its own window (the web with shared accounts), so the action waiting behind this dialog is kept.
   /// The dialog stays usable meanwhile: that the window was simply closed cannot be told.
@@ -85,14 +98,16 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     final back = await opened?.result;
     if (back == null || !mounted || _busy || _window != opened) return;
     await _run(
-      () =>
-          ref.read(sessionProvider).reauthenticateAtAccountCenter(code: back.code, verifier: back.verifier, redirectUri: back.redirectUri),
+      () => ref
+          .read(sessionProvider)
+          .reauthenticateAtAccountCenter(code: back.code, verifier: back.verifier, redirectUri: back.redirectUri)
+          .then((_) => true),
     );
   }
 
   Future<void> _sso() {
     if (_password.text.isEmpty) return Future.value();
-    return _run(() => ref.read(sessionProvider).reauthenticate(provider: 'sso', password: _password.text));
+    return _run(() => ref.read(sessionProvider).reauthenticate(provider: 'sso', password: _password.text).then((_) => true));
   }
 
   Future<void> _signOut() async {
@@ -108,9 +123,10 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     final me = ref.watch(authStateProvider);
     final email = me is SignedIn ? me.email : '';
     final config = ref.watch(appConfigProvider);
-    // Like the login page: with shared accounts the web signs in on CycleUni's page.
-    final center = config.accountCenterUrl.isNotEmpty && ref.watch(accountCenterRedirectProvider);
-    final googleReady = center ? config.googleClientId.isNotEmpty : googleSignInAvailable(config.googleClientId);
+    // Like the login page: with shared accounts it is CycleUni's page, in a window on the web and the system's browser in the apps.
+    final browser = ref.watch(browserReauthProvider);
+    final center = config.accountCenterUrl.isNotEmpty && (browser != null || ref.watch(accountCenterRedirectProvider));
+    final googleReady = center ? config.googleEnabled : googleSignInAvailable(config.googleClientId);
     final appleReady = center ? config.appleEnabled : appleSignInAvailable(config);
     final m = methods.value;
     final google = googleReady && (m?.providers.contains('google') ?? false);
@@ -143,7 +159,9 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                 apple: apple,
                 google: google,
                 account: account,
-                onAccountCenter: center ? (method) => _accountCenter(config.accountCenterUrl, method) : null,
+                onAccountCenter: center
+                    ? (method) => browser != null ? _browser(browser, method) : _accountCenter(config.accountCenterUrl, method)
+                    : null,
                 busy: _busy,
                 onCredential: _credential,
                 onError: (e) => setState(() => _error = e),
@@ -181,7 +199,8 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
           UButton.quiet(key: const ValueKey('reauth-sign-out'), onPressed: _signOut, label: Text(l10n.signInAgain)),
         UButton.quiet(
           key: const ValueKey('reauth-cancel'),
-          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          // Windows cannot tell that the browser's page was closed, so this must work then: closing the dialog gives the trip up.
+          onPressed: _busy && !_inBrowser ? null : () => Navigator.of(context).pop(false),
           label: Text(l10n.cancel),
         ),
         if (sso) UButton(key: const ValueKey('reauth-sso'), busy: _busy, onPressed: _busy ? null : _sso, label: Text(l10n.reauthConfirm)),

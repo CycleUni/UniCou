@@ -75,6 +75,11 @@ export interface StartInput {
   port?: number | undefined;
   /** Without a school: the method CycleUni's page puts first. */
   method?: string | undefined;
+  /**
+   * Without a school: to confirm an identity, not to sign in. CycleUni's code goes on to the app, which made the PKCE challenge,
+   * and is redeemed by POST /auth/reauth (`account_center`): nothing is written here for whoever signed in there.
+   */
+  reauth?: boolean | undefined;
 }
 
 export async function startSchoolSignIn(
@@ -90,7 +95,8 @@ export async function startSchoolSignIn(
   }
   const state = randomToken();
   const nonce = randomToken(16);
-  const verifier = randomToken(32);
+  // None of its own when the code is the app's to redeem (completeFlow).
+  const verifier = input.reauth === true ? '' : randomToken(32);
   const binding = input.client === 'web' ? randomToken() : null;
   const t = now();
   await createDb(env.UNICOU_DB)
@@ -111,7 +117,7 @@ export async function startSchoolSignIn(
   q.set('response_type', 'code');
   q.set('redirect_uri', origin + CALLBACK_PATH);
   q.set('state', state);
-  q.set('code_challenge', await sha256B64Url(verifier));
+  q.set('code_challenge', verifier === '' ? (input.codeChallenge ?? '') : await sha256B64Url(verifier));
   q.set('code_challenge_method', 'S256');
   for (const [k, v] of Object.entries(provider.params(nonce))) q.set(k, v);
   return { location: url.toString(), binding };
@@ -171,8 +177,7 @@ export interface CallbackInput {
 }
 
 export type CallbackResult =
-  | { client: 'web'; returnTo: string; signIn: SessionResult & { created: boolean } }
-  | { client: 'native'; handoffCode: string; redirect: string };
+  { client: 'web'; returnTo: string; signIn: SessionResult & { created: boolean } } | { client: 'native'; code: string; redirect: string };
 
 /** Consume the flow once (atomic): a replayed or expired state finds nothing. */
 async function consumeFlow(env: Env, state: string) {
@@ -230,6 +235,7 @@ async function completeFlow(
     throw new AppError('auth.errSchoolSsoFailed');
   }
   if (input.error !== undefined || input.code === undefined || input.code === '') throw new AppError('auth.errSchoolSsoFailed');
+  if (flow.codeVerifier === '') return { client: 'native', code: input.code, redirect: nativeRedirect(flow) };
   if (uniauthEnabled(env)) return completeViaUniauth(env, flow, input.code, origin + CALLBACK_PATH, meta);
 
   const { config, clientSecret } = await loadEnabledSso(env, flow.schoolId);
@@ -247,7 +253,7 @@ async function completeFlow(
     const signIn = await startProviderSession(env, user, { provider: 'school', created, client }, meta);
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
-  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created), redirect: nativeRedirect(flow) };
+  return { client: 'native', code: await createHandoff(env, user.id, flow.bindingHash, created), redirect: nativeRedirect(flow) };
 }
 
 /** Native: the one-time code the app trades for its session, bound to the app's PKCE challenge. */
@@ -293,7 +299,7 @@ async function completeViaUniauth(
   const start = { tokenVersion: res.user.tokenVersion, provenAt: provenAt(res.ctx) };
   return {
     client: 'native',
-    handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, start),
+    code: await createHandoff(env, user.id, flow.bindingHash, created, start),
     redirect: nativeRedirect(flow),
   };
 }

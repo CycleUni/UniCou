@@ -52,17 +52,17 @@ void main() {
 
   testWidgets('HIG: black on a light page, white on a dark one, 44 tall, Apple logo and title', (tester) async {
     var taps = 0;
-    await pump(tester, AppleSignInButton(label: '透過 Apple 登入', onPressed: () => taps++));
+    await pump(tester, AppleSignInButton(label: '使用 Apple 登入', onPressed: () => taps++));
     expect(background(tester), Colors.black);
     expect(tester.getSize(find.byType(AppleSignInButton)).height, 44);
-    expect(find.text('透過 Apple 登入'), findsOneWidget);
+    expect(find.text('使用 Apple 登入'), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
     await tester.tap(find.byType(AppleSignInButton));
     expect(taps, 1);
 
     await pump(
       tester,
-      AppleSignInButton(label: '透過 Apple 登入', onPressed: () {}),
+      AppleSignInButton(label: '使用 Apple 登入', onPressed: () {}),
       brightness: Brightness.dark,
     );
     expect(background(tester), Colors.white);

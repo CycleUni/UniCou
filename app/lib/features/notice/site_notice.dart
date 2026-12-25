@@ -170,43 +170,30 @@ class _Banner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
-    final background = notice.warning ? c.warningContainer : c.infoContainer;
-    final foreground = notice.warning ? c.onWarningContainer : c.onInfoContainer;
-    // Not inside a page, so no inherited text style: give one, or the text gets Flutter's debug underline.
-    final text = Theme.of(context).textTheme.bodyMedium!.copyWith(color: foreground);
-    return DefaultTextStyle(
-      key: const ValueKey('site-notice'),
-      style: text,
-      child: ColoredBox(
-        color: background,
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-            child: Row(
-              children: [
-                Icon(notice.warning ? AppIcons.circleAlert : AppIcons.megaphone, size: 20, color: foreground),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    // A long notice scrolls inside the banner instead of pushing the page away.
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 96),
-                      child: SingleChildScrollView(child: Text(notice.message(Localizations.localeOf(context)))),
-                    ),
-                  ),
-                ),
-                UButton.quiet(
-                  key: const ValueKey('site-notice-close'),
-                  compact: true,
-                  onPressed: () => ref.read(siteNoticeProvider.notifier).dismiss(notice.id),
-                  label: Text(l10n.close, style: TextStyle(color: foreground)),
-                ),
-              ],
-            ),
+    // Above the pages: their paper behind it, up to the top of the screen.
+    return ColoredBox(
+      color: context.appColors.paper,
+      child: SafeArea(
+        bottom: false,
+        child: UNotice(
+          key: const ValueKey('site-notice'),
+          kind: notice.warning ? UNoticeKind.warning : UNoticeKind.info,
+          icon: notice.warning ? null : AppIcons.megaphone,
+          atPageTop: true,
+          liveRegion: true,
+          // A long notice scrolls inside the card instead of pushing the page away.
+          message: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 96),
+            child: SingleChildScrollView(child: Text(notice.message(Localizations.localeOf(context)))),
           ),
+          actions: [
+            UButton.quiet(
+              key: const ValueKey('site-notice-close'),
+              compact: true,
+              onPressed: () => ref.read(siteNoticeProvider.notifier).dismiss(notice.id),
+              label: Text(l10n.close),
+            ),
+          ],
         ),
       ),
     );

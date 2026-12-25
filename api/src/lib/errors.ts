@@ -239,6 +239,11 @@ export const ERROR_CODES = {
   'learning.errTransferNotReady': 409,
   /** SDD §22.52: the question is not up for review yet (or was just answered). */
   'review.errNotDue': 409,
+  /** What an AI tool changed (docs/11 §8) cannot be taken back: done already, nothing to do it with, changed by somebody since, or refused (`reason`). */
+  'aiChanges.errAlreadyUndone': 409,
+  'aiChanges.errCannotUndo': 409,
+  'aiChanges.errChangedSince': 409,
+  'aiChanges.errUndoFailed': 409,
   'review.errTooManyExams': 409,
   'live.errInvalidAnswer': 400,
   'live.errExtendBeyondCap': 422,

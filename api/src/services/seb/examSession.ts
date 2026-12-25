@@ -4,7 +4,7 @@ import { POLICY } from '../../lib/policy';
 import { createDb } from '../../db';
 import { readTogether, runRead } from '../../db/read';
 import { activityRowRead } from '../activities/activities';
-import { myWindowRead, windowStateOf } from '../exams/windows';
+import { liveExamTimes, myWindowRead, windowStateOf } from '../exams/windows';
 import type { ExamScope } from './examScope';
 
 /**
@@ -27,7 +27,9 @@ export async function examSessionScope(
   const cap = startedAt + POLICY.EXAM_SESSION_MAX;
   let end: number | null = null;
   if (row.status !== 'draft' && row.status !== 'ready' && row.status !== 'scheduled') {
-    const st = windowStateOf(row, row.kind === 'exam' ? window : null, t);
+    // Where the time counts from the student's own start only the DO knows their deadline (SDD §22.94).
+    const own = (await liveExamTimes(env, [row], userId)).get(row.id);
+    const st = windowStateOf(row, row.kind === 'exam' ? window : null, t, own);
     const closedAt = row.status === 'open' ? null : (row.closed_at ?? row.status_changed_at);
     if (st.ends_at !== null) end = st.ends_at;
     else if (st.state === 'pending') end = null;

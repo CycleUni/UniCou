@@ -7,16 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/selection_gate.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/theme/typography.dart';
-import '../../core/theme/ui_metrics.dart';
 import '../../l10n/gen/app_localizations.dart';
-import 'tappable.dart';
+import 'button.dart';
+import 'notice.dart';
 
-/// How a toast is graded (D23). [info] keeps the original ink ground; [success] and [error] carry an icon,
-/// a semantic ground and border, and [error] stays longer and is never replaced by a success or info toast.
+/// How a toast is graded (D23): the colours and icon of its card ([UNotice]). [error] stays longer and is never replaced by a
+/// success or info toast.
 enum UToastKind { info, success, error }
 
 Duration _defaultDuration(UToastKind kind) => kind == UToastKind.error ? const Duration(seconds: 8) : const Duration(seconds: 4);
@@ -374,21 +371,11 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.appColors;
-    final p = c.palette;
-    final text = Theme.of(context).textTheme;
-    final mq = MediaQuery.of(context);
-    final (ground, foreground, border, icon) = switch (widget.kind) {
-      UToastKind.info => (p.inverse, p.onInverse, p.inverse == p.card ? p.lineStrong : null, null),
-      UToastKind.success => (c.successContainer, c.onSuccessContainer, c.success, AppIcons.circleCheck),
-      // Danger border with the brick-red family: an error is told apart by icon and label, not color alone.
-      UToastKind.error => (c.dangerContainer, c.onDangerContainer, c.danger, AppIcons.circleAlert),
-    };
     // Below the status bar / notch, over the page header: away from the thumb and the bottom navigation.
     return Positioned(
       left: 16,
       right: 16,
-      top: mq.padding.top + 8,
+      top: MediaQuery.paddingOf(context).top + 8,
       child: SafeArea(
         top: false,
         bottom: false,
@@ -399,116 +386,33 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
               position: Tween<Offset>(begin: const Offset(0, -0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: Semantics(
+                child: UNotice(
                   liveRegion: true,
-                  container: true,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: ground,
-                      borderRadius: BorderRadius.circular(AppRadius.button),
-                      border: border == null
-                          ? null
-                          : Border.all(color: border, width: context.ui.lineWidth * (widget.kind == UToastKind.error ? 2 : 1.5)),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(16, 4, widget.actionLabel == null ? 16 : 4, 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (icon != null) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(top: 11, right: 10),
-                              child: Icon(icon, size: AppIconSize.md, color: foreground),
-                            ),
-                          ],
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(widget.message, style: text.bodyMedium!.tinted(foreground)),
-                                  if (widget.detail != null) ...[
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      crossAxisAlignment: WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      children: [
-                                        Text(widget.detail!, style: text.bodySmall!.tinted(foreground)),
-                                        if (widget.copyText != null && widget.copyLabel != null)
-                                          UTappable(
-                                            onTap: _copy,
-                                            semanticLabel: widget.copyLabel,
-                                            builder: (_, s) => ConstrainedBox(
-                                              constraints: BoxConstraints(minHeight: context.ui.minTarget, minWidth: context.ui.minTarget),
-                                              child: Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Icon(_copied ? AppIcons.check : AppIcons.copy, size: AppIconSize.xs, color: foreground),
-                                                    const SizedBox(width: 4),
-                                                    Text(
-                                                      _copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!,
-                                                      style: text.labelLarge!
-                                                          .tinted(foreground)
-                                                          .copyWith(
-                                                            decoration:
-                                                                s.contains(WidgetState.hovered) ||
-                                                                    s.contains(WidgetState.pressed) ||
-                                                                    s.contains(WidgetState.focused)
-                                                                ? TextDecoration.underline
-                                                                : null,
-                                                            decorationColor: foreground,
-                                                          ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (widget.actionLabel != null)
-                            UTappable(
-                              onTap: () {
-                                widget.onAction?.call();
-                                _close().ignore();
-                              },
-                              builder: (_, s) => ConstrainedBox(
-                                constraints: BoxConstraints(minHeight: context.ui.minTarget, minWidth: context.ui.minTarget),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                  child: Center(
-                                    widthFactor: 1,
-                                    child: Text(
-                                      widget.actionLabel!,
-                                      style: text.labelLarge!
-                                          .tinted(foreground)
-                                          .copyWith(
-                                            decoration:
-                                                s.contains(WidgetState.hovered) ||
-                                                    s.contains(WidgetState.pressed) ||
-                                                    s.contains(WidgetState.focused)
-                                                ? TextDecoration.underline
-                                                : null,
-                                            decorationColor: foreground,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                  kind: switch (widget.kind) {
+                    UToastKind.info => UNoticeKind.info,
+                    UToastKind.success => UNoticeKind.success,
+                    UToastKind.error => UNoticeKind.danger,
+                  },
+                  message: Text(widget.message),
+                  detail: widget.detail == null ? null : Text(widget.detail!),
+                  actions: [
+                    if (widget.copyText != null && widget.copyLabel != null)
+                      UButton.quiet(
+                        compact: true,
+                        icon: _copied ? AppIcons.check : AppIcons.copy,
+                        onPressed: _copy,
+                        label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
                       ),
-                    ),
-                  ),
+                    if (widget.actionLabel != null)
+                      UButton.quiet(
+                        compact: true,
+                        onPressed: () {
+                          widget.onAction?.call();
+                          _close().ignore();
+                        },
+                        label: Text(widget.actionLabel!),
+                      ),
+                  ],
                 ),
               ),
             ),

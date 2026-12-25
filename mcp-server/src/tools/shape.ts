@@ -24,7 +24,7 @@ export function taipei(ms: number): string {
   return new Date(ms + 8 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, '+08:00');
 }
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
 /** Epoch milliseconds become ISO 8601 and weekday numbers become names, wherever they are. */
 export function readable(value: unknown, key = ''): unknown {

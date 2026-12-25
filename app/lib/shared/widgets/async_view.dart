@@ -17,6 +17,7 @@ class AsyncView<T> extends StatelessWidget {
     this.loading,
     this.onRetry,
     this.describeError,
+    this.errorSubject,
   });
 
   final AsyncValue<T> value;
@@ -29,6 +30,9 @@ class AsyncView<T> extends StatelessWidget {
   final VoidCallback? onRetry;
   final String Function(BuildContext, Object)? describeError;
 
+  /// See [ErrorView.subject].
+  final String? errorSubject;
+
   @override
   Widget build(BuildContext context) {
     // `when` keeps showing the previous data while a refresh is in flight (skipLoadingOnRefresh).
@@ -36,7 +40,7 @@ class AsyncView<T> extends StatelessWidget {
       // Empty and error fill the space scrollably, so a surrounding pull-to-refresh still works.
       data: (v) => (isEmpty?.call(v) ?? false) ? FillScrollable(child: empty ?? const EmptyView(message: '')) : data(v),
       error: (e, _) => FillScrollable(
-        child: ErrorView(error: e, onRetry: onRetry, describe: describeError),
+        child: ErrorView(error: e, onRetry: onRetry, describe: describeError, subject: errorSubject),
       ),
       loading: () => loading ?? const ULoading(),
     );

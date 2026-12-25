@@ -19,13 +19,16 @@ import {
   gradeRead,
   gradeSubmission,
   listAssignments,
+  restoreAssignment,
   MAX_SUBMISSION_FILES,
   mySubmissionRead,
+  readSubmissionGrade,
   submissionsPage,
   submissionsRead,
   submitAssignment,
   updateAssignment,
 } from '../services/assignments/assignments';
+import { courseOfDeleted } from '../services/courses/membership';
 import { requestMeta } from './helpers';
 
 const title = z.string().trim().min(1, 'hw.validation.titleRequired').max(200);
@@ -125,6 +128,15 @@ export const assignmentRoutes = new Hono<AppEnv>()
       return c.body(null, 204);
     },
   )
+  .post(
+    '/:hid/restore',
+    requireAuth(),
+    validate('param', hidParam),
+    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'assignments', c.req.param('hid') ?? '')),
+    platformRateLimit('assignments', '30/min'),
+    noBody(),
+    async (c) => c.json(await restoreAssignment(c.env, c.req.valid('param').hid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
   .put(
     '/:hid/my-submission',
     signedInMine.guard,
@@ -162,6 +174,11 @@ export const assignmentRoutes = new Hono<AppEnv>()
       return c.json(submissionsPage(signedInSubmissions.of(c), c.req.valid('query').limit));
     },
   )
+  .get('/:hid/submissions/:uid/grade', requireAuth(), validate('param', submissionParam), byAssignment(STAFF), async (c) => {
+    const { hid, uid } = c.req.valid('param');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readSubmissionGrade(c.env, hid, uid));
+  })
   .put(
     '/:hid/submissions/:uid/grade',
     signedInGrade.guard,

@@ -17,8 +17,8 @@ import {
 } from '../../db';
 import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
-import { answerTally, attributedActivity, groupExpandOn } from './stats';
-import { inAnswersOf } from './scope';
+import { attributedActivity, groupExpandOn } from './stats';
+import { inAnswersOf, keyShown } from './scope';
 import { itemShare, shareCount } from './applicable';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -75,6 +75,13 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
   };
 }
 
+/** As `answerTally` (stats.ts), but answers whose marks the student may not see count like those without a key (SDD §22.94). */
+const ownTally = {
+  answered: sql<number>`COUNT(*)`.as('answered'),
+  correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 AND ${keyShown} THEN 1 ELSE 0 END)`.as('correct'),
+  keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL OR NOT ${keyShown} THEN 1 ELSE 0 END)`.as('keyless'),
+};
+
 /** S-GRD-01: own answering and attendance rates, overall and per folder. */
 export async function myStats(env: Env, courseId: string, userId: string) {
   const db = createDb(env.UNICOU_DB);
@@ -92,7 +99,7 @@ export function myStatsRead(db: Database, courseId: string, userId: string) {
     .groupBy(activities.folderId)
     .as('items');
   const resp = db
-    .select({ folder_id: activities.folderId, ...answerTally })
+    .select({ folder_id: activities.folderId, ...ownTally })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
     .leftJoin(activityGroupSnapshots, groupExpandOn)

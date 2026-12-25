@@ -39,6 +39,7 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
       strip: const ActivityPageNav(),
       title: Text(l10n.itemAnalysisTitle),
       actions: [UIconButton(key: const ValueKey('analysis-refresh'), tooltip: l10n.reload, onPressed: _reload, icon: AppIcons.refreshCw)],
+      onRefresh: () => ref.refresh(itemAnalysisProvider(widget.activityId).future),
       body: value.isLoading
           ? const ULoading()
           : value.hasError

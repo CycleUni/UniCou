@@ -8,8 +8,15 @@ import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql, type SQLWra
 import { activities, courseMembers, courses, createDb, examWindows, submissions, users, type Database, runBatch } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
-import { examAccess, extraMsOf, type ExamWindowState, type PersonalWindow } from '../../durable-objects/live/policies/exam';
-import type { ExamWindowEvent } from '../../durable-objects/live/CourseLive';
+import {
+  examAccess,
+  examSettingsOf,
+  extraMsOf,
+  ownTimeOf,
+  type ExamWindowState,
+  type PersonalWindow,
+} from '../../durable-objects/live/policies/exam';
+import type { ExamTimeFor, ExamWindowEvent } from '../../durable-objects/live/CourseLive';
 import type { ExamWindowRow } from '../../durable-objects/live/store';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -22,7 +29,7 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { enqueueDeliveries } from '../notify/push';
 import { parseNotifyPrefs } from '../accounts/users';
 import { activeStudentCount } from '../roster/members';
-import { activityRowRead, isLive, loadActivity, type ActivityRow } from '../activities/activities';
+import { activityRowRead, isLive, loadActivity, makeupUsers, type ActivityRow } from '../activities/activities';
 import { configOf } from '../activities/live';
 import { writeCounted, writeTogether } from '../../lib/writeTogether';
 import { withStudentTitles } from '../activities/titles';
@@ -92,11 +99,18 @@ export const toDoRow = (r: WindowRecord): ExamWindowRow => ({
 
 /** The exam's state for `examAccess` as D1 shows it (the DO's own view is authoritative while it is live). */
 /** The activity columns the window judgement reads (lists and home select only these). */
-export type WindowActivity = Pick<ActivityRow, 'status' | 'ends_at' | 'duration_sec' | 'general_ended_at' | 'makeup_base_json'>;
+export type WindowActivity = Pick<
+  ActivityRow,
+  'status' | 'ends_at' | 'duration_sec' | 'general_ended_at' | 'makeup_base_json' | 'settings_json'
+>;
 
-function timingOf(row: WindowActivity, t: number) {
+const isPersonal = (row: Pick<ActivityRow, 'settings_json'>) => examSettingsOf(row.settings_json).timing === 'personal';
+
+/** `startedAt` only matters where the time counts from the start (SDD §22.94). */
+function timingOf(row: WindowActivity, t: number, startedAt: number | null) {
   const live = isLive(row.status);
   return {
+    own: ownTimeOf(row, startedAt),
     phase: live ? (row.status === 'open' ? 'open' : 'closing') : row.status,
     now: t,
     endsAt: row.ends_at,
@@ -120,19 +134,30 @@ export interface MyWindow {
   extra_sec: number | null;
 }
 
-/** A student's window state now, from D1 (SDD §22.32.3, student-side display). */
-export function windowStateOf(row: WindowActivity, r: WindowRecord | null, t: number): MyWindow {
+/**
+ * A student's window state now, from D1 (SDD §22.32.3, student-side display). While an exam whose time counts from the
+ * start is live only the DO knows when the student began: `live` is its answer (liveExamTimes); once settled, `startedAt`.
+ */
+export function windowStateOf(
+  row: WindowActivity,
+  r: WindowRecord | null,
+  t: number,
+  live?: ExamTimeFor,
+  startedAt: number | null = null,
+): MyWindow {
   const personal = personalOf(row, r);
   const extra = personal?.extra_ms == null ? null : Math.round(personal.extra_ms / 1000);
   const starts = r?.makeup_starts_at ?? null;
   if (row.status === 'draft' || row.status === 'ready' || row.status === 'scheduled')
     return { state: starts === null ? 'class' : 'pending', ends_at: null, starts_at: starts, extra_sec: extra };
-  const acc = examAccess(timingOf(row, t), personal);
+  if (live !== undefined) return { state: live.state, ends_at: live.ends_at, starts_at: starts, extra_sec: extra };
+  const acc = examAccess(timingOf(row, t, startedAt), personal);
   // A closed exam whose make-up has begun but not been opened yet (the next request or the cron opens it).
   if (!acc.open && row.status === 'closed' && r?.makeup_starts_at != null && r.makeup_ends_at != null)
     if (t >= r.makeup_starts_at && t < r.makeup_ends_at)
       return { state: 'makeup', ends_at: r.makeup_ends_at, starts_at: starts, extra_sec: extra };
-  return { state: acc.state, ends_at: acc.open ? acc.ends_at : null, starts_at: starts, extra_sec: extra };
+  // Null while the time is over only where the class's time counts; a student's own deadline is always told.
+  return { state: acc.state, ends_at: acc.open || isPersonal(row) ? acc.ends_at : null, starts_at: starts, extra_sec: extra };
 }
 
 /**
@@ -150,23 +175,78 @@ export function isPending(row: WindowActivity, r: WindowRecord, t: number): bool
   return base === null || t <= base + extra + grace;
 }
 
+/** What the DO says about one student's time on the `personal` exams among [rows] that are live. Errors: left out. */
+export async function liveExamTimes(
+  env: Env,
+  rows: readonly Pick<ActivityRow, 'id' | 'course_id' | 'kind' | 'status' | 'settings_json'>[],
+  userId: string,
+): Promise<Map<string, ExamTimeFor>> {
+  const byCourse = new Map<string, string[]>();
+  for (const r of rows)
+    if (r.kind === 'exam' && isLive(r.status) && isPersonal(r)) byCourse.set(r.course_id, [...(byCourse.get(r.course_id) ?? []), r.id]);
+  const out = new Map<string, ExamTimeFor>();
+  await Promise.all(
+    [...byCourse].map(async ([courseId, activityIds]) => {
+      try {
+        const times = unwrap(await liveStub(env, courseId).examTimesFor({ courseId, userId, activityIds }));
+        for (const [id, x] of Object.entries(times)) out.set(id, x);
+      } catch (e) {
+        log('warn', { msg: 'live.exam_times_failed', course_id: courseId, err: String(e) });
+      }
+    }),
+  );
+  return out;
+}
+
+/**
+ * The papers of a live `personal` exam (SDD §22.94; null = not such an exam): `running` are the students whose own deadline
+ * is still ahead, `extensionOver` says whether a student's extension has nothing left to give.
+ */
+async function ownTimes(env: Env, row: ActivityRow, t: number) {
+  if (!isLive(row.status) || !isPersonal(row)) return null;
+  const s = unwrap(await liveStub(env, row.course_id).examMonitorState({ courseId: row.course_id, activityId: row.id }));
+  if (s.gone) return null;
+  const status = new Map(s.papers.map((p) => [p.user_id, p.status]));
+  const ends = new Map(s.deadlines.map((d) => [d.user_id, d.ends_at]));
+  const ahead = (end: number) => t <= end + POLICY.LIVE_SUBMIT_GRACE_MS;
+  return {
+    running: s.deadlines.flatMap((d) =>
+      d.ends_at !== null && status.get(d.user_id) === 'in_progress' && ahead(d.ends_at) ? [{ ...d, ends_at: d.ends_at }] : [],
+    ),
+    extensionOver: (userId: string): boolean => {
+      const paper = status.get(userId);
+      // Not started: with no class end there is nothing to wait for, as for everybody else who has not.
+      if (paper === undefined) return s.unit_ends_at === null && s.general_ended_at === null;
+      if (paper !== 'in_progress') return true;
+      const end = ends.get(userId) ?? null;
+      return end !== null && !ahead(end);
+    },
+  };
+}
+
 /** Pending windows of the run: who, and the latest end known (null when one is open-ended). */
 export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user_ids: string[]; latest_end_at: number | null }> {
   const t = now();
-  const pending = (await activeWindows(createDb(env.UNICOU_DB), row)).filter((r) => isPending(row, r, t));
+  const own = await ownTimes(env, row, t);
+  const makeupAhead = (r: WindowRecord) => r.makeup_ends_at !== null && t <= r.makeup_ends_at + POLICY.LIVE_SUBMIT_GRACE_MS;
+  const pending = (await activeWindows(createDb(env.UNICOU_DB), row)).filter(
+    (r) => isPending(row, r, t) && (makeupAhead(r) || own?.extensionOver(r.user_id) !== true),
+  );
+  const running = own?.running ?? [];
   const ends = pending.map((r) => {
     if (r.makeup_ends_at !== null) return r.makeup_ends_at;
     const extra = extraMsOf(r, row.duration_sec);
     const base = row.general_ended_at ?? row.ends_at;
     return extra === null || base === null ? null : base + extra;
   });
+  ends.push(...running.map((d) => d.ends_at));
   return {
-    user_ids: pending.map((r) => r.user_id),
+    user_ids: [...new Set([...pending, ...running].map((r) => r.user_id))],
     latest_end_at: ends.length === 0 || ends.some((e) => e === null) ? null : Math.max(...(ends as number[])),
   };
 }
 
-/** Reveal (and reset without confirm) waits for every pending window: 409 `exam.errWindowsPending` with who and until when. */
+/** Reveal (and reset without confirm) waits for every pending window and running deadline: 409 `exam.errWindowsPending` with who and until when. */
 export async function assertNoPendingWindows(env: Env, row: ActivityRow): Promise<void> {
   if (row.kind !== 'exam') return;
   const p = await pendingWindows(env, row);
@@ -174,13 +254,17 @@ export async function assertNoPendingWindows(env: Env, row: ActivityRow): Promis
     throw new AppError('exam.errWindowsPending', { extra: { user_ids: p.user_ids, latest_end_at: p.latest_end_at } });
 }
 
+/** What the DO has of the student's paper and time; null = not live there. */
+async function liveWindow(env: Env, row: ActivityRow, userId: string): Promise<ExamTimeFor | null> {
+  if (!isLive(row.status)) return null;
+  const r = unwrap(await liveStub(env, row.course_id).examWindowFor({ courseId: row.course_id, activityId: row.id, userId }));
+  return r.gone ? null : r;
+}
+
 /** The student's paper status now: the DO while live, [settled] (what Postgres has) otherwise (null = never opened). */
 async function paperStatus(env: Env, row: ActivityRow, userId: string, settled: string | null): Promise<string | null> {
-  if (isLive(row.status)) {
-    const r = unwrap(await liveStub(env, row.course_id).examWindowFor({ courseId: row.course_id, activityId: row.id, userId }));
-    if (!r.gone) return r.status;
-  }
-  return settled;
+  const live = await liveWindow(env, row, userId);
+  return live === null ? settled : live.status;
 }
 
 const handedIn = (status: string | null) => status === 'submitted' || status === 'graded';
@@ -289,7 +373,8 @@ async function assertAllowed(
     throw new AppError('exam.errAlreadySubmitted', { extra: { user_id: userId } });
   if (row.status === 'closed' && addsExtension(row, input, existing))
     throw new AppError('exam.errWindowExpired', { extra: { user_id: userId } });
-  if (isLive(row.status) && row.makeup_base_json == null) {
+  // A `personal` exam is never cut short by the idle cap, so its class end may be further away than that (SDD §22.94).
+  if (isLive(row.status) && row.makeup_base_json == null && !isPersonal(row)) {
     const extra = extraMsOf({ extra_sec: input.extra_sec ?? null, multiplier_pct: input.multiplier_pct ?? null }, row.duration_sec);
     const base = row.general_ended_at ?? row.ends_at;
     if (extra !== null && base !== null && base + extra > t + POLICY.LIVE_IDLE_CLOSE) throw new AppError('live.errExtendBeyondCap');
@@ -308,8 +393,8 @@ function windowValues(input: WindowFields) {
 }
 
 /** The window as the API returns it (staff only: the reason and note never reach students). */
-export function windowJson(row: ActivityRow, r: WindowRecord, t: number) {
-  const st = windowStateOf(row, r, t);
+export function windowJson(row: ActivityRow, r: WindowRecord, t: number, own?: ExamTimeFor, startedAt: number | null = null) {
+  const st = windowStateOf(row, r, t, own, startedAt);
   return {
     user_id: r.user_id,
     run_no: r.run_no,
@@ -365,6 +450,7 @@ export async function listWindows(env: Env, row: ActivityRow) {
       member_status: courseMembers.status,
       course_role: courseMembers.courseRole,
       paper: submissions.status,
+      started_at: submissions.startedAt,
     })
     .from(w)
     .innerJoin(users, eq(users.id, w.userId))
@@ -379,10 +465,20 @@ export async function listWindows(env: Env, row: ActivityRow) {
     )
     .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no)))
     .orderBy(asc(courseMembers.seatNo), asc(w.createdAt));
-  const papers = await Promise.all(rows.map((r) => paperStatus(env, row, r.user_id, r.paper).catch(() => null)));
+  const personal = isPersonal(row);
+  const papers = await Promise.all(
+    rows.map(async (r) => {
+      try {
+        const live = await liveWindow(env, row, r.user_id);
+        return live === null ? { status: r.paper } : { status: live.status, own: personal ? live : undefined };
+      } catch {
+        return { status: null };
+      }
+    }),
+  );
   const results = rows.map((r, i) => {
     const active = r.member_status === 'active' && r.course_role === 'student';
-    const base = windowJson(row, r, t);
+    const base = windowJson(row, r, t, papers[i]?.own, r.started_at);
     return {
       ...base,
       display_name: r.display_name,
@@ -390,7 +486,7 @@ export async function listWindows(env: Env, row: ActivityRow) {
       student_no: r.student_no,
       active,
       pending: active && base.pending,
-      submission_status: papers[i] ?? null,
+      submission_status: papers[i]?.status ?? null,
     };
   });
   return {
@@ -464,7 +560,8 @@ export async function putWindow(env: Env, row: ActivityRow, userId: string, inpu
   const fresh = await runRead(db, savedRead(db, row, [userId]));
   const [saved] = fresh.windows;
   if (saved === undefined) throw new AppError('common.errInternal');
-  return windowJson(fresh.row ?? row, saved, now());
+  const at = fresh.row ?? row;
+  return windowJson(at, saved, now(), (await liveExamTimes(env, [at], userId)).get(at.id));
 }
 
 /** DELETE /activities/{aid}/windows/{uid} (staff): a running window ends at once. */
@@ -711,9 +808,18 @@ export async function scheduledMakeups(env: Env): Promise<{ due: number; opened:
 }
 
 /** Whether the student's make-up period runs now. */
-export function makeupDue(r: WindowRecord): boolean {
+function makeupDue(r: WindowRecord): boolean {
   const t = now();
   return r.makeup_starts_at !== null && r.makeup_ends_at !== null && r.makeup_starts_at <= t && t < r.makeup_ends_at;
+}
+
+/**
+ * Whether the student's make-up period runs and still has to be opened for them: the exam is closed, or a make-up runs that
+ * they are not in yet. Their read of the paper then calls startMakeup, which may still refuse.
+ */
+export function makeupToOpen(row: Pick<ActivityRow, 'status' | 'makeup_base_json'>, r: WindowRecord): boolean {
+  const inMakeup = makeupUsers(row);
+  return (row.status === 'closed' || (inMakeup !== null && !inMakeup.includes(r.user_id))) && makeupDue(r);
 }
 
 /** The student's own window of the activity's current run (or null), for the student views. */
@@ -739,12 +845,17 @@ export function studentExamStatus(
   row: WindowActivity & Pick<ActivityRow, 'kind' | 'revealed'>,
   r: WindowRecord | null,
   t: number,
+  /** The DO's answer for a live exam whose time counts from the start (liveExamTimes). */
+  own?: ExamTimeFor,
 ): { status: string; ended_reason?: string; results_pending?: boolean; my_window?: MyWindow; my_ends_at?: number | null } | null {
   if (row.kind !== 'exam') return null;
   const live = isLive(row.status);
   if (!live && row.status !== 'closed') return null;
-  const st = windowStateOf(row, r, t);
-  const mine = r === null ? {} : { my_window: st };
+  const st = windowStateOf(row, r, t, own);
+  const mine = {
+    ...(r === null ? {} : { my_window: st }),
+    ...(own !== undefined ? { my_ends_at: own.ends_at } : {}),
+  };
   if (live && (st.state === 'class' || st.state === 'extended' || st.state === 'makeup'))
     return { status: row.status, ...mine, my_ends_at: st.ends_at };
   return { status: 'closed', ...(live ? { ended_reason: 'time_up' } : {}), results_pending: live || row.revealed !== 1, ...mine };

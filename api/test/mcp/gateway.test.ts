@@ -18,7 +18,7 @@ import {
   type McpScope,
 } from '../../src/mcp/contract';
 import { mcpGateway } from '../../src/mcp/gateway';
-import { MCP_ALLOWED } from '../../src/mcp/scope';
+import { mcpCallsOf, mcpScopeAllows } from '../../src/mcp/scope';
 import { signIdentity, signTicket, type IdentityExtra, type TicketExtra } from '../../src/mcp/ticket';
 import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -134,15 +134,30 @@ async function classroom() {
     expect(res.status, await res.clone().text()).toBe(201);
     return (await res.json<{ id: string }>()).id;
   };
+  // Closed at once: its records are stored, and opening it started a class session.
+  const sheet = await make('attendance', { mode: 'quick' });
+  expect((await call('POST', `/attendance/${sheet}/close`, { headers })).status).toBe(200);
+  const day = (ms: number) => new Date(Date.now() + ms).toISOString().slice(0, 10);
+  const session = await d1.prepare('SELECT id FROM class_sessions WHERE course_id = ?').bind(cid).first<{ id: string }>();
   return {
     cid,
     teacher,
     ta,
     student,
+    sheet,
+    session: session?.id ?? '',
+    schedule: await make('attendance-schedules', {
+      mode: 'quick',
+      start_date: day(86_400_000),
+      end_date: day(14 * 86_400_000),
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      time_of_day: '08:10',
+    }),
     aid: await make('activities', question),
     exam: await make('activities', { items: question.items.map((i) => ({ ...i, points: 10 })), kind: 'exam', title: 'Midterm' }),
     hid: await make('assignments', { title: 'Essay', status: 'published' }),
     nid: await make('announcements', { title: 'Hello', body: 'World' }),
+    did: await make('discussions', { title: 'Topic' }),
   };
 }
 
@@ -177,7 +192,7 @@ describe('signing in', () => {
     const u = await createUser();
     const r = await signIn(u);
     if (!r.ok) throw new Error(r.code);
-    expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en', kinds: ['student'] });
+    expect(r.data).toMatchObject({ userId: u.id, displayName: 'Ua Person', locale: 'en', kinds: ['me', 'student'] });
     const none = "SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'auth.mcp_connect'";
     expect(await d1.prepare(none).bind(u.id).first()).toEqual({ n: 0 });
     // Neither a ticket nor an access token.
@@ -187,22 +202,25 @@ describe('signing in', () => {
   });
 
   it('offers the roles the account has now', async () => {
-    expect(await kindsOf(await createUser())).toEqual(['student']);
-    expect(await kindsOf(await createUser({ role: 'teacher' }))).toEqual(['teacher']);
-    expect(await kindsOf(await createUser({ role: 'admin' }))).toEqual(['admin']);
+    expect(await kindsOf(await createUser())).toEqual(['me', 'student']);
+    expect(await kindsOf(await createUser({ role: 'teacher' }))).toEqual(['me', 'teacher']);
+    expect(await kindsOf(await createUser({ role: 'admin' }))).toEqual(['me', 'admin']);
     // A school admin without a school administers nothing.
-    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school' }))).toEqual(['student']);
-    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() }))).toEqual(['admin']);
+    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school' }))).toEqual(['me', 'student']);
+    expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() }))).toEqual([
+      'me',
+      'admin',
+    ]);
 
     const c = await classroom();
-    expect(await kindsOf(c.student)).toEqual(['student']);
-    expect(await kindsOf(c.ta)).toEqual(['student', 'teacher']);
+    expect(await kindsOf(c.student)).toEqual(['me', 'student']);
+    expect(await kindsOf(c.ta)).toEqual(['me', 'student', 'teacher']);
     const all = await createUser({ role: 'admin' });
     await addMember(c.cid, all, 'student', 7);
     await createCourse(all);
-    expect(await kindsOf(all)).toEqual(['student', 'teacher', 'admin']);
+    expect(await kindsOf(all)).toEqual(['me', 'student', 'teacher', 'admin']);
     await d1.prepare('UPDATE courses SET deleted_at = 1 WHERE id = ?').bind(c.cid).run();
-    expect(await kindsOf(c.ta)).toEqual(['student']);
+    expect(await kindsOf(c.ta)).toEqual(['me', 'student']);
   });
 
   it('refuses banned, deactivated and unconfirmed accounts, and terms not accepted', async () => {
@@ -478,7 +496,10 @@ describe('call', () => {
     expect(await q({ path: course, query: { open: 'true' } })).toBe('forbidden');
     expect(await status(c.student, 'student', { path: '/me/timetable', query: { friends: '1' } })).toBe('forbidden');
     expect(await status(c.student, 'student', { path: '/me/timetable' })).toBe(200);
-    expect(await q({ path: course, method: 'DELETE' as 'GET' })).toBe('forbidden');
+    // Teachers add classes by hand too; the friends list stays out for them as well.
+    expect(await status(c.teacher, 'teacher', { path: '/me/timetable' })).toBe(200);
+    expect(await status(c.teacher, 'teacher', { path: '/me/timetable', query: { friends: '1' } })).toBe('forbidden');
+    expect(await q({ path: course, method: 'DELETE' })).toBe('forbidden');
     expect(await q({ path: course, idempotencyKey: 'not-a-uuid' })).toBe('forbidden');
     expect(await q({ path: course, clientIp: '1.2.3.4, evil' })).toBe('forbidden');
   });
@@ -508,15 +529,22 @@ describe('call', () => {
     });
   });
 
-  it('writes drafts only: questions and assignments, whatever status is asked; no exam, no peer review', async () => {
+  it('writes drafts only: questions and assignments, whatever status is asked; no exam, no peer review without teacher:content', async () => {
     const c = await classroom();
+    const DRAFT = MCP_SCOPES.teacher.filter((scope) => scope !== 'teacher:content');
     const post = (path: string, body: Record<string, unknown>, over: Partial<McpCallInput> = {}) =>
-      via(c.ta, 'teacher', { method: 'POST', path: `/courses/${c.cid}/${path}`, body, ...over });
+      via(c.ta, DRAFT, { method: 'POST', path: `/courses/${c.cid}/${path}`, body, ...over });
     for (const body of [question, { ...question, status: 'ready' }, { ...question, kind: 'set', status: 'ready', open_at: 1 }]) {
       expect(await post('activities', body)).toMatchObject({ ok: true, data: { status: 201, body: { status: 'draft' } } });
     }
     expect(await post('activities', { ...question, kind: 'exam', title: 'Final' })).toEqual({ ok: false, code: 'forbidden' });
     expect(await post('activities', { kind: 'peer', peer: {} })).toEqual({ ok: false, code: 'forbidden' });
+    const exam = {
+      method: 'POST',
+      path: `/courses/${c.cid}/activities`,
+      body: { ...question, kind: 'exam', title: 'Final', status: 'ready' },
+    } as const;
+    expect(await via(c.ta, 'teacher', exam)).toMatchObject({ ok: true, data: { status: 201, body: { kind: 'exam', status: 'draft' } } });
 
     const key = crypto.randomUUID();
     const hw = () => post('assignments', { title: 'HW', status: 'published' }, { idempotencyKey: key });
@@ -545,8 +573,12 @@ describe('the role in each course', () => {
   /** Every allowlisted call about one course, with this classroom's ids. */
   const rows = (kind: 'student' | 'teacher', c: Awaited<ReturnType<typeof classroom>>) =>
     MCP_SCOPES[kind]
-      .flatMap((s) => MCP_ALLOWED[s])
-      .filter(([, path]) => path.includes('{id}'))
+      .flatMap((s) => mcpCallsOf(s))
+      // What changes or deletes something has tests of its own.
+      .filter(
+        ([method, path]) =>
+          path.includes('{id}') && (method === 'GET' || /^\/courses\/\{id\}\/(activities|assignments|announcements)$/.test(path)),
+      )
       .map(([method, path]) => {
         const id = path.startsWith('/courses')
           ? c.cid
@@ -554,10 +586,18 @@ describe('the role in each course', () => {
             ? c.hid
             : path.startsWith('/announcements')
               ? c.nid
-              : path.endsWith('/exam-stats')
-                ? c.exam
-                : c.aid;
-        return { method, path: path.replace('{id}', id), body: { ...question, title: 'T' } };
+              : path.startsWith('/discussions')
+                ? c.did
+                : path.startsWith('/attendance-schedules')
+                  ? c.schedule
+                  : path.startsWith('/attendance')
+                    ? c.sheet
+                    : /\/(exam-stats|windows|monitor)$/.test(path)
+                      ? c.exam
+                      : c.aid;
+        // A second id names a student (a message thread, an attendance record) or a class session.
+        const second = path.includes('/class-sessions/') ? c.session : c.student.id;
+        return { method, path: path.replace('{id}', id).replace('{id}', second), body: { ...question, title: 'T' } };
       });
 
   it('teacher scopes: owner and TA pass every route, a student of the course none (their open questions least of all)', async () => {
@@ -580,8 +620,9 @@ describe('the role in each course', () => {
     for (const r of rows('student', c)) {
       expect.soft([r.path, await status(c.teacher, 'student', r)]).toEqual([r.path, 403]);
       expect.soft([r.path, await status(c.ta, 'student', r)]).toEqual([r.path, 403]);
-      // The grade stays hidden until the course shows it.
-      expect.soft([r.path, await status(c.student, 'student', r)]).toEqual([r.path, r.path.endsWith('/me/grade') ? 403 : 200]);
+      // The grade stays hidden until the course shows it; an activity that is not released is not there.
+      const seen = r.path.endsWith('/me/grade') ? 403 : r.path.startsWith('/activities') ? 404 : 200;
+      expect.soft([r.path, await status(c.student, 'student', r)]).toEqual([r.path, seen]);
     }
   });
 
@@ -604,15 +645,16 @@ describe('the role in each course', () => {
     expect((await call('POST', `/activities/${other.aid}/open`, { headers: await bearer(other.teacher) })).status).toBe(200);
     // The routes both roles have scopes for.
     const shared = (r: { method: string; path: string }) =>
-      r.method === 'GET' && /^\/courses\/[^/]+(\/(assignments|announcements))?$/.test(r.path);
+      r.method === 'GET' && mcpScopeAllows(MCP_SCOPES.student, 'GET', r.path) && mcpScopeAllows(MCP_SCOPES.teacher, 'GET', r.path);
     const reached = (r: { path: string }, s: unknown) => [r.path, s === 403 ? 403 : 'reached'];
     for (const r of rows('teacher', other)) {
       expect.soft(reached(r, await status(mine.ta, CLASSROOM, r))).toEqual([r.path, shared(r) ? 'reached' : 403]);
     }
-    for (const r of rows('student', mine).filter((x) => !shared(x) && !x.path.startsWith('/announcements'))) {
+    for (const r of rows('student', mine).filter((x) => !shared(x))) {
       expect.soft([r.path, await status(mine.ta, CLASSROOM, r)]).toEqual([r.path, 403]);
     }
-    expect(await status(mine.ta, CLASSROOM, { path: `/announcements/${mine.nid}` })).toBe(403);
+    // Staff of the course read one announcement since teacher:messages lists it.
+    expect(await status(mine.ta, CLASSROOM, { path: `/announcements/${mine.nid}` })).toBe(200);
     for (const r of rows('teacher', mine)) expect.soft(reached(r, await status(mine.ta, CLASSROOM, r))).toEqual([r.path, 'reached']);
     // Drafts of the other course stay out of the lists both roles can read.
     const draft = await call('POST', `/courses/${other.cid}/assignments`, {
@@ -658,7 +700,9 @@ describe('administrators', () => {
     const [ownCourse, foreignCourse] = [await createCourse(mine), await createCourse(theirs)];
     const platform = await createUser({ role: 'admin' });
     const school = await createUser({ role: 'admin', adminScope: 'school', schoolId: own });
-    for (const [method, path] of MCP_SCOPES.admin.flatMap((s) => MCP_ALLOWED[s])) {
+    // The reads of admin:manage differ by rank and name other things than courses: manage.test.ts.
+    const scopes = MCP_SCOPES.admin.filter((s) => s !== 'admin:manage');
+    for (const [method, path] of scopes.flatMap((s) => mcpCallsOf(s)).filter(([m]) => m === 'GET')) {
       const p = path.replace('{id}', ownCourse);
       expect.soft([p, await status(platform, 'admin', { method, path: p })]).toEqual([p, 200]);
       expect.soft([p, await status(school, 'admin', { method, path: p })]).toEqual([p, p === '/admin/audit' ? 403 : 200]);

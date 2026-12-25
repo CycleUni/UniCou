@@ -215,6 +215,16 @@ class LiveController extends Notifier<LiveState> {
     );
   }
 
+  /// An exam that shows no question after the hand-in: this device keeps none of them either.
+  void dropExamItems(String activityId) {
+    final live = state.activities[activityId], done = state.settled[activityId];
+    if ((live?.items ?? const []).isEmpty && (done?.items ?? const []).isEmpty) return;
+    state = state.copyWith(
+      activities: live == null ? null : {...state.activities, activityId: live.copyWith(items: const [])},
+      settled: done == null ? null : {...state.settled, activityId: done.copyWith(items: const [])},
+    );
+  }
+
   /// A feedback response (switch, reset or the student's own tap) folded in at once (SDD §22.18); the
   /// pushed events say the same thing a moment later.
   void recordFeedback(LiveFeedback f) {

@@ -39,6 +39,7 @@ import {
   createCourse,
   createFolder,
   deleteFolder,
+  restoreFolder,
   disableJoinCode,
   getCourseDetail,
   joinByCode,
@@ -52,6 +53,7 @@ import {
   updateCourse,
   updateFolder,
 } from '../services/courses/courses';
+import { courseOfDeleted } from '../services/courses/membership';
 import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
@@ -139,7 +141,8 @@ export const courseRoutes = new Hono<AppEnv>()
       c.header('Cache-Control', 'private, no-store');
       const auth = getAuth(c);
       // Only for whom GET /courses/{cid}/activities would answer: not staff's page, and not an exam-only session's to list.
-      const exams = student && auth.exam === null ? live.exams?.(course.studentHistory, auth.locale) : undefined;
+      // (An AI tool, which sees released exams only, may not send `open`: mcp/scope.ts.)
+      const exams = student && auth.exam === null ? await live.exams?.(c.env, course.studentHistory, auth.locale) : undefined;
       return c.json({
         ...body,
         badges: live.badges(student),
@@ -396,4 +399,13 @@ export const folderRoutes = new Hono<AppEnv>()
       await deleteFolder(c.env, c.req.valid('param').fid);
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:fid/restore',
+    requireAuth(),
+    validate('param', params.fid),
+    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'folders', c.req.param('fid') ?? '')),
+    platformRateLimit('folders', '60/min'),
+    noBody(),
+    async (c) => c.json(await restoreFolder(c.env, c.req.valid('param').fid)),
   );

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +10,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/uploads/file_download.dart';
+import '../../shared/uploads/upload_policy.dart' show formatBytes;
 import '../../shared/widgets/confirm_dialog.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import 'assignment_models.dart';
@@ -19,6 +24,9 @@ import 'assignments_repository.dart';
 /// previous / next student switching plus "save and grade next", so a class is graded without
 /// reopening the dialog per student. Each saved row is reported through [onSaved] as it is saved;
 /// the returned row is the last one saved.
+///
+/// What the student handed in is listed on top and opens from here. Enter in the score saves and goes on (saves and closes on
+/// the last student), Ctrl+S / ⌘S saves and closes.
 Future<SubmissionRow?> showHwGradeDialog(
   BuildContext context, {
   required Assignment assignment,
@@ -51,6 +59,8 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
   SubmissionRow? _lastSaved;
   late final _score = TextEditingController(text: _scoreText(_row));
   late final _feedback = TextEditingController(text: _row.feedback);
+  final _scoreFocus = FocusNode();
+  final _feedbackFocus = FocusNode();
   bool _busy = false;
   Object? _error;
 
@@ -92,6 +102,8 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
   void dispose() {
     _score.dispose();
     _feedback.dispose();
+    _scoreFocus.dispose();
+    _feedbackFocus.dispose();
     super.dispose();
   }
 
@@ -107,9 +119,17 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
 
   /// Saves the current student. With [advance] and a next student, the dialog stays open on that
   /// student (D52); otherwise it closes with the saved row.
-  Future<void> _save({bool advance = false}) async {
+  Future<void> _save({bool advance = false, bool fromKeys = false}) async {
+    if (_busy || _scoreError != null) return;
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
+    // The fields are switched off while the request runs, which takes the focus from them.
+    final typing = _scoreFocus.hasFocus
+        ? _scoreFocus
+        : _feedbackFocus.hasFocus
+        ? _feedbackFocus
+        : null;
+    FocusNode? focus;
     setState(() {
       _busy = true;
       _error = null;
@@ -131,14 +151,77 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
       toast.show(l10n.hwGradeSaved);
       if (advance && _hasNext) {
         _show(widget.rows[_index + 1]);
+        focus = _max == null ? typing : _scoreFocus;
       } else {
         Navigator.of(context).pop(saved);
       }
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
+      if (fromKeys) focus = typing;
     } finally {
       if (mounted) setState(() => _busy = false);
+      if (focus != null) _focusWhenEnabled(focus);
     }
+  }
+
+  /// Puts the cursor in [node], whose field is enabled again from the next frame; a score is selected, ready to be typed over.
+  void _focusWhenEnabled(FocusNode node) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _busy) return;
+    if (node == _scoreFocus) _score.selection = TextSelection(baseOffset: 0, extentOffset: _score.text.length);
+    node.requestFocus();
+  });
+
+  /// Enter in the score: what "Save and grade next" does, or "Save" on the last student.
+  void _enter() {
+    // This Enter picks a word of the input method.
+    if (_score.value.composing.isValid && !_score.value.composing.isCollapsed) return;
+    unawaited(_save(advance: true, fromKeys: true));
+  }
+
+  /// Holding Enter is one Enter, not one per student.
+  static KeyEventResult _swallowRepeat(FocusNode _, KeyEvent e) =>
+      e is KeyRepeatEvent && (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
+  /// The files handed in, each with a button that opens it (the App's download, as in the list behind this dialog).
+  Widget _files(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final r = _row;
+    if (r.filesStale) return Text(l10n.hwFilesStale, key: const ValueKey('hw-grade-files-stale'), style: theme.textTheme.bodyMedium);
+    final files = r.allFiles;
+    if (files.isEmpty) {
+      return Text(l10n.hwGradeNothingToOpen, key: const ValueKey('hw-grade-no-files'), style: theme.textTheme.bodyMedium);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final f in files)
+          Row(
+            children: [
+              const Icon(AppIcons.paperclip, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  [f.name ?? f.fileId, if (f.sizeBytes != null) formatBytes(f.sizeBytes!)].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              UButton.quiet(
+                key: ValueKey('hw-grade-open-${f.fileId}'),
+                compact: true,
+                icon: AppIcons.download,
+                semanticLabel: f.name,
+                onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.name ?? '${r.studentNo ?? r.userId}-${f.fileId}'),
+                label: Text(l10n.hwGradeOpenFile),
+              ),
+            ],
+          ),
+      ],
+    );
   }
 
   @override
@@ -152,94 +235,108 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
       isDirty: () => _dirty,
       listenable: Listenable.merge([_score, _feedback]),
       popResult: _lastSaved,
-      child: UDialog(
-        title: Row(
-          children: [
-            if (widget.rows.length > 1)
-              UIconButton(
-                key: const ValueKey('hw-grade-prev'),
-                tooltip: l10n.gradingPrev,
-                onPressed: _busy || !_hasPrev ? null : () => _step(-1),
-                icon: AppIcons.chevronLeft,
-              ),
-            Expanded(child: Text(l10n.hwGradeTitle([if (r.seatNo != null) '${r.seatNo}', ?r.studentNo, r.displayName].join(' ')))),
-            if (widget.rows.length > 1) ...[
-              Text('${_index + 1} / ${widget.rows.length}', key: const ValueKey('hw-grade-position')),
-              UIconButton(
-                key: const ValueKey('hw-grade-next'),
-                tooltip: l10n.gradingNext,
-                onPressed: _busy || !_hasNext ? null : () => _step(1),
-                icon: AppIcons.chevronRight,
-              ),
+      child: SaveShortcut(
+        onSave: _busy || local != null ? null : () => _save(fromKeys: true),
+        child: UDialog(
+          title: Row(
+            children: [
+              if (widget.rows.length > 1)
+                UIconButton(
+                  key: const ValueKey('hw-grade-prev'),
+                  tooltip: l10n.gradingPrev,
+                  onPressed: _busy || !_hasPrev ? null : () => _step(-1),
+                  icon: AppIcons.chevronLeft,
+                ),
+              Expanded(child: Text(l10n.hwGradeTitle([if (r.seatNo != null) '${r.seatNo}', ?r.studentNo, r.displayName].join(' ')))),
+              if (widget.rows.length > 1) ...[
+                Text('${_index + 1} / ${widget.rows.length}', key: const ValueKey('hw-grade-position')),
+                UIconButton(
+                  key: const ValueKey('hw-grade-next'),
+                  tooltip: l10n.gradingNext,
+                  onPressed: _busy || !_hasNext ? null : () => _step(1),
+                  icon: AppIcons.chevronRight,
+                ),
+              ],
             ],
-          ],
-        ),
-        scrollable: true,
-        maxWidth: 480,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_error != null) ErrorBanner(error: _error),
-            if (r.resubmittedAfterGrade) ...[
-              Text(
-                l10n.hwResubmitted,
-                key: const ValueKey('hw-grade-resubmitted'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (max != null)
-              Row(
-                children: [
-                  SizedBox(
-                    width: 160,
-                    child: UTextField(
-                      key: const ValueKey('hw-grade-score'),
-                      controller: _score,
-                      enabled: !_busy,
-                      autofocus: true,
-                      boxed: true,
-                      label: l10n.hwScore,
-                      suffixText: '/ ${formatScore(max)}',
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      error: local != null ? ErrorCodeMapper.field(l10n, local) : ErrorCodeMapper.fieldError(l10n, _error, 'score'),
-                      onChanged: (_) => setState(() {}),
+          ),
+          scrollable: true,
+          maxWidth: 480,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ErrorBanner(error: _error),
+              if (r.resubmittedAfterGrade) ...[
+                Text(
+                  l10n.hwResubmitted,
+                  key: const ValueKey('hw-grade-resubmitted'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 8),
+              ],
+              _files(context),
+              const SizedBox(height: 12),
+              if (max != null)
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 160,
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: _swallowRepeat,
+                        child: UTextField(
+                          key: const ValueKey('hw-grade-score'),
+                          controller: _score,
+                          focusNode: _scoreFocus,
+                          textInputAction: _hasNext ? TextInputAction.next : TextInputAction.done,
+                          onEditingComplete: _enter,
+                          enabled: !_busy,
+                          autofocus: true,
+                          boxed: true,
+                          label: l10n.hwScore,
+                          suffixText: '/ ${formatScore(max)}',
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          error: local != null ? ErrorCodeMapper.field(l10n, local) : ErrorCodeMapper.fieldError(l10n, _error, 'score'),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
                     ),
-                  ),
-                  UIconButton(
-                    key: const ValueKey('hw-grade-full'),
-                    tooltip: l10n.hwGiveFullMarks,
-                    onPressed: _busy ? null : () => setState(() => _score.text = formatScore(max)),
-                    icon: AppIcons.checkCheck,
-                  ),
-                ],
+                    UIconButton(
+                      key: const ValueKey('hw-grade-full'),
+                      tooltip: l10n.hwGiveFullMarks,
+                      onPressed: _busy ? null : () => setState(() => _score.text = formatScore(max)),
+                      icon: AppIcons.checkCheck,
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 8),
+              UTextField(
+                key: const ValueKey('hw-grade-feedback'),
+                controller: _feedback,
+                focusNode: _feedbackFocus,
+                enabled: !_busy,
+                boxed: true,
+                minLines: 3,
+                maxLines: 8,
+                maxLength: 2000,
+                label: l10n.hwFeedback,
+                hint: l10n.hwFeedbackHint,
+                error: ErrorCodeMapper.fieldError(l10n, _error, 'feedback'),
               ),
-            const SizedBox(height: 8),
-            UTextField(
-              key: const ValueKey('hw-grade-feedback'),
-              controller: _feedback,
-              enabled: !_busy,
-              boxed: true,
-              minLines: 3,
-              maxLines: 8,
-              maxLength: 2000,
-              label: l10n.hwFeedback,
-              hint: l10n.hwFeedbackHint,
-              error: ErrorCodeMapper.fieldError(l10n, _error, 'feedback'),
-            ),
+            ],
+          ),
+          actions: [
+            UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).maybePop(_lastSaved), label: Text(l10n.cancel)),
+            if (_hasNext)
+              UButton.secondary(
+                key: const ValueKey('hw-grade-save-next'),
+                onPressed: local == null && !_busy ? () => _save(advance: true) : null,
+                label: Text(l10n.hwGradeSaveNext),
+              ),
+            SubmitButton(key: const ValueKey('hw-grade-save'), label: l10n.save, busy: _busy, onPressed: local == null ? _save : null),
           ],
         ),
-        actions: [
-          UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).maybePop(_lastSaved), label: Text(l10n.cancel)),
-          if (_hasNext)
-            UButton.secondary(
-              key: const ValueKey('hw-grade-save-next'),
-              onPressed: local == null && !_busy ? () => _save(advance: true) : null,
-              label: Text(l10n.hwGradeSaveNext),
-            ),
-          SubmitButton(key: const ValueKey('hw-grade-save'), label: l10n.save, busy: _busy, onPressed: local == null ? _save : null),
-        ],
       ),
     );
   }

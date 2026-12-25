@@ -8,8 +8,9 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-export const MIGRATIONS_DIR = new URL('../src/db/migrations/', import.meta.url).pathname;
+export const MIGRATIONS_DIR = fileURLToPath(new URL('../src/db/migrations/', import.meta.url));
 
 /** Any constant; the same one for every runner. */
 const LOCK = 7_340_201_001;

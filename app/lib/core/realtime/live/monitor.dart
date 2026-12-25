@@ -21,6 +21,9 @@ class MonitorEvent {
     this.action,
     this.count,
     this.picker = false,
+    this.noReturn = false,
+    this.afterSubmit = false,
+    this.internal = false,
   });
 
   factory MonitorEvent.fromJson(Map<String, dynamic> j) => MonitorEvent(
@@ -39,12 +42,15 @@ class MonitorEvent {
     action: j['action'] as String?,
     count: liveIntOrNull(j['count']),
     picker: j['picker'] == true,
+    noReturn: j['no_return'] == true,
+    afterSubmit: j['after_submit'] == true,
+    internal: j['internal'] == true,
   );
 
   final String id;
 
   /// `leave`, `multi_device`, or a signal (migration 0154): `clipboard`, `fullscreen_exit`, `blur`, `multi_window`,
-  /// `screenshot`, `recording`.
+  /// `screenshot`, `recording`, `no_fullscreen`.
   final String kind;
   final String userId;
   final String displayName;
@@ -53,11 +59,13 @@ class MonitorEvent {
   final int receivedAt;
   final int? leftAt;
   final int? returnedAt;
+
+  /// Null: how long is not known.
   final int? durationMs;
   final bool suspicious;
   final int? deviceCount;
 
-  /// clipboard: `paste` / `copy` / `cut`.
+  /// clipboard: `paste` / `copy` / `cut`. no_fullscreen: `unsupported` when the browser has none.
   final String? action;
 
   /// A signal: how many the device folded into it.
@@ -65,6 +73,15 @@ class MonitorEvent {
 
   /// A leave that began in UniCou's own camera / file picker and outlasted its allowance.
   final bool picker;
+
+  /// A leave the device never came back from.
+  final bool noReturn;
+
+  /// Happened after the hand-in, while the paper could still be changed.
+  final bool afterSubmit;
+
+  /// A paste of text copied on this paper.
+  final bool internal;
 
   bool get isMultiDevice => kind == 'multi_device';
 

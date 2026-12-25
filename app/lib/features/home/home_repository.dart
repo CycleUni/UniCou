@@ -39,12 +39,18 @@ class HomeController extends AsyncNotifier<HomeSummary> {
 
   /// Reads Home again while it keeps showing what it has (a reconnect of its channel). Throws when it could not be read.
   Future<void> reread() async {
-    if (state.isLoading) return void await future;
+    if (state.isLoading) {
+      await future;
+      return;
+    }
     final auth = ref.read(authStateProvider);
     final summary = await _read(auth is SignedIn ? auth.userId : null, ref.read(homeRepositoryProvider));
     if (!ref.mounted) return;
     // Something asked for Home meanwhile (another account, a change made here): that read is the newer one.
-    if (state.isLoading) return void await future;
+    if (state.isLoading) {
+      await future;
+      return;
+    }
     state = AsyncData(summary);
   }
 

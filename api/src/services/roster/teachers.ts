@@ -68,7 +68,7 @@ export async function addTeacher(
   actorId: string,
   rawEmail: string,
   meta: RequestMeta,
-): Promise<{ teacher: StaffJson; already_member: boolean }> {
+): Promise<{ teacher: StaffJson; already_member: boolean; promoted: boolean }> {
   const db = createDb(env.UNICOU_DB);
   const [[user], [course]] = await runBatch(db, [accountInCourse(db, cid, normaliseEmail(rawEmail)), ownerStmt(db, cid)]);
   if (user === undefined || user.is_banned) throw new AppError('teachers.errNoAccount');
@@ -104,6 +104,8 @@ export async function addTeacher(
       added_at: user.member_since ?? t,
     },
     already_member: already,
+    /** They were a TA of the course until now. */
+    promoted: !already && user.status === 'active',
   };
 }
 
