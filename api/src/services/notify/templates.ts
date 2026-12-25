@@ -30,6 +30,7 @@ export type NotifyText =
   | { template: 'student_no_conflict_join' }
   | { template: 'join_pending' }
   | { template: 'student_no_conflict_roster'; count: number }
+  | { template: 'question_set_expiring'; count: number; title: string; days: number }
   | { template: 'site_notice'; zh: string; en: string };
 
 const EXPORT_LABELS: Record<
@@ -99,6 +100,22 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
           : `學號衝突待裁決（${text.count} 人）`,
         body: null,
       };
+    case 'question_set_expiring': {
+      const one = text.count === 1;
+      if (en)
+        return {
+          title: one
+            ? `Question set to be deleted in ${text.days} days: ${text.title}`
+            : `${text.count} question sets to be deleted in ${text.days} days`,
+          body: one
+            ? 'Nobody has used it for a year. Open it once to keep it.'
+            : 'Nobody has used them for a year. Open the ones you want to keep.',
+        };
+      return {
+        title: one ? `題目集將在 ${text.days} 天後清除：${text.title}` : `${text.count} 份題目集將在 ${text.days} 天後清除`,
+        body: one ? '已經一年沒有人使用。想保留的話，打開一次就可以。' : '已經一年沒有人使用。想保留的題目集，打開一次就可以。',
+      };
+    }
     case 'site_notice':
       return { title: en && text.en !== '' ? text.en : text.zh, body: null };
   }

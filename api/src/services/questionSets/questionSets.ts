@@ -32,6 +32,7 @@ import {
 } from '../activities/questionImport';
 import type { QtiImage } from '../activities/qti/read';
 import { allSetMediaValid, distinctFileIds, lockSets, mediaRefsOf, mediaValidationError, normalizeSetItems, touchSetMedia } from './media';
+import { recordView, viewedNow } from './views';
 import { insertWithPictures, picturesReady, setMediaKey, withPictures, type NewPicture } from './pictures';
 
 const metaCols = {
@@ -42,6 +43,7 @@ const metaCols = {
   rev: questionSets.rev,
   created_at: questionSets.createdAt,
   updated_at: questionSets.updatedAt,
+  clear_notified_at: questionSets.clearNotifiedAt,
 };
 interface MetaRow {
   id: string;
@@ -51,8 +53,15 @@ interface MetaRow {
   rev: number;
   created_at: Date;
   updated_at: Date;
+  clear_notified_at: Date | null;
 }
-const metaJson = (r: MetaRow) => ({ ...r, created_at: r.created_at.getTime(), updated_at: r.updated_at.getTime() });
+const metaJson = ({ clear_notified_at, ...r }: MetaRow) => ({
+  ...r,
+  created_at: r.created_at.getTime(),
+  updated_at: r.updated_at.getTime(),
+  /** From when on the set may be deleted because nobody uses it (SDD §22.97); null while no notice is pending. */
+  clear_at: clear_notified_at === null ? null : clear_notified_at.getTime() + POLICY.QUESTION_SET_CLEAR_GRACE,
+});
 export type QuestionSetMeta = ReturnType<typeof metaJson>;
 
 export const owned = (userId: string, id: string) => and(eq(questionSets.id, id), eq(questionSets.ownerId, userId));
@@ -75,7 +84,7 @@ export function questionSetsRead(db: Database, userId: string): Read<{ sets: Que
   return read([sets], ([rows]) => ({ sets: rows.map(metaJson) }));
 }
 
-/** One set with its answers and results; undefined when it is not theirs. */
+/** One set with its answers and results, and what `recordView` needs; undefined when it is not theirs. */
 export function questionSetRead(db: Database, userId: string, id: string) {
   const set = db
     .select({
@@ -84,11 +93,16 @@ export function questionSetRead(db: Database, userId: string, id: string) {
       progress: questionSets.progressJson,
       token: questionSets.shareToken,
       shared_at: questionSets.sharedAt,
+      last_viewed_at: questionSets.lastViewedAt,
     })
     .from(questionSets)
     .where(owned(userId, id))
     .limit(1);
-  return read([set], ([[row]]) => row && setJson(row));
+  return read([set], ([[row]]) => {
+    if (row === undefined) return undefined;
+    const { last_viewed_at, ...rest } = row;
+    return { set: setJson(rest), seen: { id: row.id, last_viewed_at, clear_notified_at: row.clear_notified_at } };
+  });
 }
 
 type SetRow = MetaRow & {
@@ -192,8 +206,10 @@ export async function createQuestionSet(
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const mediaGuard = uniqueIds.length === 0 ? sql`TRUE` : allSetMediaValid(userId, uniqueIds);
-  const insert = raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
-    SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
+  const insert =
+    raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at, last_viewed_at)
+    SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int,
+           ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
      WHERE ${hasRoom(userId, sql`${bytes}::int`)} AND ${mediaGuard}
     ON CONFLICT (id) DO NOTHING`);
   let res: unknown;
@@ -209,7 +225,7 @@ export async function createQuestionSet(
     if (usable.length < uniqueIds.length) throw mediaValidationError(refs, usable);
     throw await noRoom(db, userId);
   }
-  return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t };
+  return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t, clear_at: null };
 }
 
 /** The set as given under this id: replaced, or made again within the time a deletion can be taken back. Else not found. */
@@ -267,6 +283,7 @@ export async function updateQuestionSet(
       ...(stored === undefined ? {} : { itemsJson: sql`${stored.json}::jsonb`, bytes: stored.bytes, itemCount: items?.length ?? 0 }),
       rev: sql`${questionSets.rev} + 1`,
       updatedAt: new Date(now()),
+      ...viewedNow(),
     })
     .where(
       and(
@@ -340,6 +357,7 @@ export async function appendQuestionSetItems(
           bytes: nextBytes,
           rev: sql`${questionSets.rev} + 1`,
           updatedAt: new Date(t),
+          ...viewedNow(),
         })
         .where(
           and(
@@ -397,6 +415,7 @@ export async function deleteQuestionSetItems(env: Env, userId: string, id: strin
         bytes,
         rev: sql`${questionSets.rev} + 1`,
         updatedAt: new Date(now()),
+        ...viewedNow(),
       })
       .where(and(owned(userId, id), eq(questionSets.rev, cur.rev)))
       .returning(metaCols);
@@ -414,7 +433,7 @@ export async function deleteQuestionSet(env: Env, userId: string, id: string): P
 export async function saveProgress(env: Env, userId: string, id: string, items: ProgressMap): Promise<void> {
   const res = await createDb(env.UNICOU_DB)
     .update(questionSets)
-    .set({ progressJson: sql`${JSON.stringify(items)}::jsonb` })
+    .set({ progressJson: sql`${JSON.stringify(items)}::jsonb`, ...viewedNow() })
     .where(owned(userId, id));
   if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
 }
@@ -507,11 +526,13 @@ export async function createQuestionSetFromFile(
   return withPictures(env, userId, [...pictures.values()], async (arrived) => {
     const t = now();
     const at = toIso(t);
-    const insert = raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
-      SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${at}::timestamptz, ${at}::timestamptz
+    const insert =
+      raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at, last_viewed_at)
+      SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int,
+             ${at}::timestamptz, ${at}::timestamptz, ${at}::timestamptz
        WHERE ${hasRoom(userId, sql`${bytes}::int`)} AND ${picturesReady(arrived)}`);
     if (writtenRows(await insertWithPictures(db, userId, id, insert, arrived)) === 0) throw await noRoom(db, userId);
-    return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t, skipped };
+    return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t, clear_at: null, skipped };
   });
 }
 
@@ -537,7 +558,15 @@ export async function addSetToCourse(
   const db = createDb(env.UNICOU_DB);
   const folderId = input.folder_id ?? null;
   const [[set], folder] = await runBatch(db, [
-    db.select({ items: questionSets.itemsJson }).from(questionSets).where(owned(userId, id)),
+    db
+      .select({
+        items: questionSets.itemsJson,
+        id: questionSets.id,
+        last_viewed_at: questionSets.lastViewedAt,
+        clear_notified_at: questionSets.clearNotifiedAt,
+      })
+      .from(questionSets)
+      .where(owned(userId, id)),
     db
       .select({ id: folders.id })
       .from(folders)
@@ -614,6 +643,7 @@ export async function addSetToCourse(
     await media.rollback();
     throw err;
   }
+  await recordView(env, set);
   return {
     created: items.length,
     activity_ids: written.ids,

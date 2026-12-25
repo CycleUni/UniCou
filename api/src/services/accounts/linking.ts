@@ -250,8 +250,9 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(aiChanges).set({ actorId: me }).where(eq(aiChanges.actorId, other)),
     db.delete(aiChangeDismissals).where(eq(aiChangeDismissals.userId, other)),
     // Own question sets with their results (§22.72); together they may pass the caps, which only stops additions.
-    // Their share links keep working, and reports of them follow the owner (§22.82).
-    db.update(questionSets).set({ ownerId: me }).where(eq(questionSets.ownerId, other)),
+    // Their share links keep working, and reports of them follow the owner (§22.82). A notice that a set will be cleared went to the
+    // other account's inbox, which goes: it starts over (§22.97).
+    db.update(questionSets).set({ ownerId: me, clearNotifiedAt: null }).where(eq(questionSets.ownerId, other)),
     db.update(contentReports).set({ ownerId: me }).where(eq(contentReports.ownerId, other)),
     // Review dates are derived from the answers, which move; the other account's progress and reminder hour go.
     db.delete(reviewStates).where(eq(reviewStates.userId, other)),

@@ -23,8 +23,9 @@ export const questionSets = pgTable(
     sharedAt: timestamp('shared_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
-    /** Reserved by migration 0024 for a later task; unused here. */
+    /** When somebody last looked at it or worked with it (SDD §22.97), to the day; listing the sets does not count. */
     lastViewedAt: timestamp('last_viewed_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    /** When the owner was told that it will be cleared; null = no notice pending. Any view clears it. */
     clearNotifiedAt: timestamp('clear_notified_at', { withTimezone: true, mode: 'date' }),
   },
   (t) => [

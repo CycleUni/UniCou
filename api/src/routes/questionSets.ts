@@ -61,6 +61,7 @@ import {
   updateQuestionSet,
 } from '../services/questionSets/questionSets';
 import { openSharedSet, saveSharedSet, sharedSetPicture, shareQuestionSet, unshareQuestionSet } from '../services/questionSets/sharing';
+import { recordView } from '../services/questionSets/views';
 import { requestMeta } from './helpers';
 import { rawFile, readQuestionFile, readUpload, sendTemplate, type QuestionFile } from './questionFile';
 
@@ -134,16 +135,18 @@ export const questionSetRoutes = new Hono<SetsEnv>()
       );
     return c.json({ ...(await createQuestionSet(c.env, getAuth(c).userId, input.title, input.items)), skipped: 0 }, 201);
   })
-  .get('/:iid', signedInSet.guard, validate('param', params.iid), (c) => {
-    const set = signedInSet.of(c);
-    if (set === undefined) throw new AppError('common.errNotFound');
+  .get('/:iid', signedInSet.guard, validate('param', params.iid), async (c) => {
+    const found = signedInSet.of(c);
+    // Opening it is a view, which ends a pending notice (SDD §22.97).
+    if (found === undefined || !(await recordView(c.env, found.seen))) throw new AppError('common.errNotFound');
+    const set = { ...found.set, clear_at: null };
     // The link's token is a secret an AI tool never gets (docs/11 §3).
     if (getAuth(c).mcp !== null) return c.json({ ...set, share: null, shared: set.share !== null });
     return c.json(set);
   })
   // Whether it is shared, without the link: what the record of turning sharing off reads (docs/11 §8).
   .get('/:iid/share', signedInSet.guard, validate('param', params.iid), (c) => {
-    const set = signedInSet.of(c);
+    const set = signedInSet.of(c)?.set;
     if (set === undefined) throw new AppError('common.errNotFound');
     c.header('Cache-Control', 'private, no-store');
     return c.json({ title: set.title, shared: set.share !== null });
