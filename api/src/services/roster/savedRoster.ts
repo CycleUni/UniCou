@@ -4,13 +4,15 @@
  * tells a student whether a number is on it.
  */
 import { and, eq, type SQL, sql } from 'drizzle-orm';
-import { courseRosters, courses, createDb, type Database, runBatch } from '../../db';
+import { courseRosters, courses, createDb, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import type { SavedRosterRow } from '../../schemas/roster';
-import { audit, auditInsert, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
+import { auditWhen, oneWrite, wrote } from '../courses/oneWrite';
 import type { FileRow } from './convert/table';
 import { activeStudentsStmt, compareRows } from './matchImport';
 import { parseImportSource } from './importParse';
@@ -44,24 +46,23 @@ export async function savedRows(env: Env, cid: string): Promise<FileRow[]> {
   return fileRows(list.rows);
 }
 
-export async function savedRosterInfo(env: Env, cid: string) {
-  const db = createDb(env.UNICOU_DB);
-  const [[list], students] = await runBatch(db, [liveStmt(db, cid), activeStudentsStmt(db, cid)]);
-  if (!list) return { saved: false as const };
-  const { rows } = compareRows(parseImportSource({ rows: fileRows(list.rows), match: true }).rows, students);
-  return {
-    saved: true as const,
-    rows: rows.length,
-    saved_at: list.saved_at.getTime(),
-    /** Members whose number is on the list and not confirmed yet. */
-    to_confirm: rows.filter((r) => r.status === 'confirm' || r.status === 'name_differs').length,
-  };
-}
+export const savedRosterRead = (db: Database, cid: string) =>
+  read([liveStmt(db, cid), activeStudentsStmt(db, cid)], ([[list], students]) => {
+    if (!list) return { saved: false as const };
+    const { rows } = compareRows(parseImportSource({ rows: fileRows(list.rows), match: true }).rows, students);
+    return {
+      saved: true as const,
+      rows: rows.length,
+      saved_at: list.saved_at.getTime(),
+      /** Members whose number is on the list and not confirmed yet. */
+      to_confirm: rows.filter((r) => r.status === 'confirm' || r.status === 'name_differs').length,
+    };
+  });
 
 export async function saveRoster(env: Env, cid: string, actorId: string, rows: SavedRosterRow[], meta: RequestMeta) {
   const db = createDb(env.UNICOU_DB);
   const savedAt = new Date(now());
-  await runBatch(db, [
+  await oneWrite(db, [
     db
       .insert(courseRosters)
       .values({ courseId: cid, rows, savedAt })
@@ -80,10 +81,9 @@ export async function saveRoster(env: Env, cid: string, actorId: string, rows: S
 }
 
 export async function deleteSavedRoster(env: Env, cid: string, actorId: string, meta: RequestMeta) {
-  const gone = await createDb(env.UNICOU_DB)
-    .delete(courseRosters)
-    .where(eq(courseRosters.courseId, cid))
-    .returning({ id: courseRosters.courseId });
-  if (gone.length > 0)
-    await audit(env, { actorId, courseId: cid, action: 'roster.list_delete', targetType: 'course', targetId: cid, ...meta });
+  const db = createDb(env.UNICOU_DB);
+  await oneWrite(db, [
+    db.delete(courseRosters).where(eq(courseRosters.courseId, cid)),
+    auditWhen({ actorId, courseId: cid, action: 'roster.list_delete', targetType: 'course', targetId: cid, ...meta }, wrote(0)),
+  ]);
 }

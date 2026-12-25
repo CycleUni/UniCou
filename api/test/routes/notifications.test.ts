@@ -1,9 +1,19 @@
 /** Notification center (migration 0011): inbox write, list/read filters, the unread dot, preferences, push gating. */
 import { describe, expect, it } from 'vitest';
-import { linkFor, NOTIFICATION_KINDS, notify, notifyMany, purgeOldNotifications, shouldPush } from '../../src/services/notify/inbox';
+import {
+  linkFor,
+  NOTIFICATION_KINDS,
+  notify,
+  notifyCourseStaff,
+  notifyCourseStudents,
+  notifyMany,
+  purgeOldNotifications,
+  shouldPush,
+} from '../../src/services/notify/inbox';
 import { call, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 import { openSocket } from '../helpers/live';
+import { now } from '../../src/lib/time';
 import { d1 } from '../pg';
 
 interface Item {
@@ -224,6 +234,79 @@ describe('notifications push gating', () => {
     });
     expect(fake.sent.length).toBe(before); // inbox row written, push held
     expect((await list(s.sh)).items).toHaveLength(2);
+  });
+});
+
+describe('the members of a course as recipients', () => {
+  const input = { kind: 'grade_published' as const, text: { template: 'grade_published' as const, name: 'Midterm' } };
+  const set = (q: string, ...v: unknown[]) =>
+    d1
+      .prepare(q)
+      .bind(...v)
+      .run();
+
+  it('active members of the role only: not the removed, the banned, or the actor; nobody of a hidden, archived or deleted course', async () => {
+    const s = await setup();
+    const [ta, gone, banned] = [await createUser({ role: 'ta' }), await createUser(), await createUser()];
+    await addMember(s.cid, ta, 'ta');
+    await addMember(s.cid, gone, 'student', 2);
+    await addMember(s.cid, banned, 'student', 3);
+    await set(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`, s.cid, gone.id);
+    await set('UPDATE users SET is_banned = 1 WHERE id = ?', banned.id);
+    const env = testEnv();
+    const told = async (rows: Promise<{ user_id: string }[]>) => (await rows).map((r) => r.user_id).sort();
+    const staff = [s.teacher.id, ta.id].sort();
+    expect(await told(notifyCourseStudents(env, s.cid, input))).toEqual([s.student.id]);
+    expect(await told(notifyCourseStudents(env, s.cid, { ...input, actorId: s.student.id }))).toEqual([]);
+    expect(await told(notifyCourseStaff(env, s.cid, input))).toEqual(staff);
+    expect(await told(notifyCourseStaff(env, s.cid, { ...input, actorId: ta.id }))).toEqual([s.teacher.id]);
+    await set('UPDATE courses SET visible_to_students = 0 WHERE id = ?', s.cid);
+    expect(await told(notifyCourseStudents(env, s.cid, input))).toEqual([]);
+    expect(await told(notifyCourseStaff(env, s.cid, input))).toEqual(staff);
+    for (const column of ['archived_at', 'deleted_at']) {
+      await set(`UPDATE courses SET visible_to_students = 1, archived_at = NULL, deleted_at = NULL WHERE id = ?`, s.cid);
+      await set(`UPDATE courses SET ${column} = 1 WHERE id = ?`, s.cid);
+      expect(await told(notifyCourseStudents(env, s.cid, input))).toEqual([]);
+      expect(await told(notifyCourseStaff(env, s.cid, input))).toEqual([]);
+    }
+  });
+
+  it('a student who is sitting an exam (their paper, or an exam-only session) or turned push off gets the row, not the push', async () => {
+    const s = await setup();
+    const [writing, inSeb, off] = [await createUser(), await createUser(), await createUser()];
+    for (const [i, u] of [writing, inSeb, off].entries()) await addMember(s.cid, u, 'student', i + 2);
+    const exam = crypto.randomUUID();
+    await set(
+      `INSERT INTO activities (id, course_id, kind, title, status, opened_at, hard_close_at, status_changed_at, created_by, created_at, updated_at)
+       VALUES (?, ?, 'exam', 'E', 'open', 1, ?, 1, ?, 1, 1)`,
+      exam,
+      s.cid,
+      now() + 3_600_000,
+      s.teacher.id,
+    );
+    await set(
+      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status) VALUES (?, ?, 1, ?, ?, 'in_progress')`,
+      crypto.randomUUID(),
+      exam,
+      `u:${writing.id}`,
+      writing.id,
+    );
+    await set(
+      `INSERT INTO refresh_tokens (jti, user_id, family_id, client_kind, issued_at, expires_at, exam_activity_id) VALUES (?, ?, ?, 'web', 1, ?, ?)`,
+      crypto.randomUUID(),
+      inSeb.id,
+      crypto.randomUUID(),
+      now() + 3_600_000,
+      exam,
+    );
+    const prefs = await call('PUT', '/notifications/preferences', { headers: await bearer(off), body: { push_enabled: false } });
+    expect(prefs.status).toBe(200);
+    const fake = fakeQueue();
+    const env = testEnv({ UNICOU_PUSH_QUEUE: fake.queue, FCM_SERVICE_ACCOUNT: 'test' });
+    expect(await notifyCourseStudents(env, s.cid, input)).toHaveLength(4);
+    const pushed = pushItems(fake.sent).filter((i) => i.event === 'inbox');
+    const names = new Map([s.student, writing, inSeb, off].map((u, i) => [u.id, ['plain', 'writing', 'in SEB', 'push off'][i]]));
+    expect(pushed.map((i) => [names.get(i.user_id), i.course_title])).toEqual([['plain', 'Physics']]);
   });
 });
 

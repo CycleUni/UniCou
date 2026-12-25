@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { readCappedText } from '../lib/body';
 import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { issuesToFields, noBody, validate, validationError } from '../middleware/validate';
@@ -33,6 +33,7 @@ import {
   deleteGroup,
   disbandAll,
   groupLayout,
+  groupsRead,
   listGroups,
   setGroupLayout,
   setGroupMembers,
@@ -46,15 +47,15 @@ import {
   addMember,
   commitImport,
   leaveCourse,
-  listMembers,
+  membersRead,
   previewRoster,
   removeMember,
   reorderMembers,
   setMemberStudentNo,
 } from '../services/roster/roster';
-import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
+import { freezeRoster, freezeStateRead, listRosterDiffs, rosterDiffsRead, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
 import { memberOf, restoreMember, seatOrder } from '../services/roster/restore';
-import { deleteSavedRoster, savedRosterInfo, saveRoster } from '../services/roster/savedRoster';
+import { deleteSavedRoster, savedRosterRead, saveRoster } from '../services/roster/savedRoster';
 import { requestMeta } from './helpers';
 
 /**
@@ -87,16 +88,26 @@ const csvBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<vo
   [Symbol.for('unicou.validates')]: 'json',
 });
 
+// A query that does not parse is refused by the route's own validation.
+const signedInMembers = signedInWith((db, _userId, c) => {
+  const q = listMembersQuery.safeParse(c.req.query());
+  return q.success ? membersRead(db, c.req.param('cid') ?? '', q.data) : undefined;
+});
+const signedInDiffs = signedInWith((db, _userId, c) => rosterDiffsRead(db, c.req.param('cid') ?? ''));
+const signedInFreeze = signedInWith((db, _userId, c) => freezeStateRead(db, c.req.param('cid') ?? ''));
+const signedInSaved = signedInWith((db, _userId, c) => savedRosterRead(db, c.req.param('cid') ?? ''));
+const signedInGroups = signedInWith((db, userId, c) => groupsRead(db, c.req.param('cid') ?? '', userId));
+
 export const memberRoutes = new Hono<AppEnv>()
   .get(
     '/:cid/members',
-    requireAuth(),
+    signedInMembers.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     validate('query', listMembersQuery),
-    async (c) => {
+    (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await listMembers(c.env, getCourse(c).courseId, c.req.valid('query'), getAuth(c).userId));
+      return c.json(signedInMembers.of(c)(getAuth(c).locale));
     },
   )
 
@@ -193,13 +204,13 @@ export const memberRoutes = new Hono<AppEnv>()
         ),
       ),
   )
-  .get('/:cid/roster-diffs', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/roster-diffs', signedInDiffs.guard, validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listRosterDiffs(c.env, getCourse(c).courseId));
+    return c.json(await listRosterDiffs(c.env, getCourse(c).courseId, signedInDiffs.of(c)));
   })
-  .get('/:cid/roster-freeze', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/roster-freeze', signedInFreeze.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await freezeState(c.env, getCourse(c).courseId));
+    return c.json(signedInFreeze.of(c));
   })
   // Teachers of the course only: it fixes the grade denominator.
   .post(
@@ -271,9 +282,9 @@ export const memberRoutes = new Hono<AppEnv>()
   )
 
   // The class list staff kept (22.89): only how many are on it, never who.
-  .get('/:cid/roster-list', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/roster-list', signedInSaved.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await savedRosterInfo(c.env, getCourse(c).courseId));
+    return c.json(signedInSaved.of(c));
   })
   .put(
     '/:cid/roster-list',
@@ -312,10 +323,9 @@ export const memberRoutes = new Hono<AppEnv>()
   )
 
   // ── groups (T-ROS-08～09, S-ROS-01) ───────────────────
-  .get('/:cid/groups', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+  .get('/:cid/groups', signedInGroups.guard, validate('param', params.cid), requireCourseRole(MEMBER), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const course = getCourse(c);
-    return c.json(await listGroups(c.env, course.courseId, { userId: getAuth(c).userId, staff: isStaff(course.role) }));
+    return c.json(listGroups(signedInGroups.of(c), { staff: isStaff(getCourse(c).role), locale: getAuth(c).locale }));
   })
   .post(
     '/:cid/groups',

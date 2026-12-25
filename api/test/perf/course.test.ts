@@ -67,7 +67,7 @@ describe('statements per request', () => {
     const joinerHeaders = await bearer(joiner);
     const code = (await (await call('POST', `${url}/join-code`, { headers })).json<{ join_code: string }>()).join_code;
     await settled();
-    await within('GET members', 2, () => call('GET', `${url}/members`, { headers }));
+    await within('GET members', 1, () => call('GET', `${url}/members`, { headers }));
     await within('POST members', 6, () => call('POST', `${url}/members`, { headers, body: { email: newcomer.email } }), 201);
     await within('DELETE members/{uid}', 3, () => call('DELETE', `${url}/members/${newcomer.id}`, { headers }), 204);
     await call('GET', `${url}?open=true`, { headers });
@@ -83,9 +83,18 @@ describe('statements per request', () => {
       () => call('POST', `${url}/groups`, { headers, body: { name: 'G', user_ids: [a.id] } }),
       201,
     );
-    await within('PUT groups/{gid}/members', 5, () => call('PUT', `/groups/${g.id}/members`, { headers, body: { user_ids: [b.id] } }));
-    await within('DELETE groups/{gid}', 3, () => call('DELETE', `/groups/${g.id}`, { headers }), 204);
+    await within('GET groups', 1, () => call('GET', `${url}/groups`, { headers }));
+    await within('PATCH groups/{gid}', 3, () => call('PATCH', `/groups/${g.id}`, { headers, body: { name: 'H' } }));
+    await within('PUT groups/{gid}/members', 4, () => call('PUT', `/groups/${g.id}/members`, { headers, body: { user_ids: [b.id] } }));
+    await within('DELETE groups/{gid}', 2, () => call('DELETE', `/groups/${g.id}`, { headers }), 204);
     await within('POST groups/auto', 8, () => call('POST', `${url}/groups/auto`, { headers, body: { group_count: 2 } }));
+    const list = `${url}/roster-list`;
+    const rows = [{ student_no: 'S1', name: 'A', group: '' }];
+    await within('PUT roster-list', 2, () => call('PUT', list, { headers, body: { rows } }), 204);
+    await within('GET roster-list', 1, () => call('GET', list, { headers }));
+    await within('DELETE roster-list', 2, () => call('DELETE', list, { headers }), 204);
+    await within('GET roster-freeze', 1, () => call('GET', `${url}/roster-freeze`, { headers }));
+    await within('GET roster-diffs (none)', 1, () => call('GET', `${url}/roster-diffs`, { headers }));
   });
 
   it('attendance', async () => {
@@ -97,17 +106,36 @@ describe('statements per request', () => {
     await settled();
     const sheet = await within<{ id: string }>(
       'POST attendance',
-      3,
+      2,
       () => call('POST', `${url}/attendance`, { headers, body: manual }),
       201,
     );
     const at = `/attendance/${sheet.id}`;
-    await within('GET records', 2, () => call('GET', `${at}/records`, { headers }));
-    await within('GET locations', 2, () => call('GET', `${at}/locations`, { headers }));
-    await within('PATCH record (closed sheet)', 3, () =>
+    await within('GET attendance (list)', 1, () => call('GET', `${url}/attendance`, { headers }));
+    await within('GET attendance', 1, () => call('GET', at, { headers }));
+    await within('GET records', 1, () => call('GET', `${at}/records`, { headers }));
+    await within('GET record', 1, () => call('GET', `${at}/records/${a.id}`, { headers }));
+    await within('GET locations', 1, () => call('GET', `${at}/locations`, { headers }));
+    await within('PATCH record (closed sheet)', 2, () =>
       call('PATCH', `${at}/records/${a.id}`, { headers, body: { rev: 0, status: 'late' } }),
     );
-    await within('DELETE attendance', 3, () => call('DELETE', at, { headers }), 204);
+    await within('DELETE attendance', 2, () => call('DELETE', at, { headers }), 204);
+    // The settings given are remembered the first time; the second sheet with the same ones changes nothing.
+    const quick = { ...manual, mode: 'quick', code_required: true };
+    const live = await within<{ id: string }>(
+      'POST attendance (quick, new settings)',
+      4,
+      () => call('POST', `${url}/attendance`, { headers, body: quick }),
+      201,
+    );
+    await within('GET code', 1, () => call('GET', `/attendance/${live.id}/code`, { headers }));
+    await within('PATCH record (open sheet)', 1, () =>
+      call('PATCH', `/attendance/${live.id}/records/${a.id}`, { headers, body: { rev: 0, status: 'late' } }),
+    );
+    await within('POST close', 2, () => call('POST', `/attendance/${live.id}/close`, { headers }));
+    const other = await (await call('POST', '/courses', { headers, body: { title: 'Other' } })).json<{ id: string }>();
+    await settled();
+    await within('POST attendance (quick)', 3, () => call('POST', `/courses/${other.id}/attendance`, { headers, body: quick }), 201);
     const day = (n: number) => new Date(now() + n * 86_400_000).toISOString().slice(0, 10);
     const body = {
       mode: 'quick',
@@ -123,13 +151,13 @@ describe('statements per request', () => {
     };
     const made = await within<{ id: string }>(
       'POST attendance-schedules (60 sheets)',
-      4,
+      3,
       () => call('POST', `${url}/attendance-schedules`, { headers, body }),
       201,
     );
     const sid = `/attendance-schedules/${made.id}`;
-    await within('GET attendance-schedules', 2, () => call('GET', `${url}/attendance-schedules`, { headers }));
-    await within('PATCH schedule', 4, () => call('PATCH', sid, { headers, body: { auto_open: true } }));
-    await within('DELETE schedule', 3, () => call('DELETE', sid, { headers }));
+    await within('GET attendance-schedules', 1, () => call('GET', `${url}/attendance-schedules`, { headers }));
+    await within('PATCH schedule', 3, () => call('PATCH', sid, { headers, body: { auto_open: true } }));
+    await within('DELETE schedule', 2, () => call('DELETE', sid, { headers }));
   });
 });

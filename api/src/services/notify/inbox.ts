@@ -19,7 +19,7 @@
  *    those events simply have no producer here (D-18 stands).
  *  - `dedupeKey` makes a producer idempotent per recipient (cron retries, queue redeliveries).
  */
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type Column, type SQL } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
 import {
   activities,
@@ -35,7 +35,7 @@ import {
   type Database,
 } from '../../db';
 import { userLiveName, type NotificationLiveItem } from '../../durable-objects/live/UserLive';
-import { read, readTogether, runRead, type Read } from '../../db/read';
+import { nothing, read, readTogether, runRead, type Read } from '../../db/read';
 import type { AppEnv, Env } from '../../env';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -109,6 +109,8 @@ export interface NotifyInput {
   push?: boolean;
   /** Never notify the actor about their own event. */
   actorId?: string;
+  /** The recipients' rows when the caller already read them (`recipientsStmt`). */
+  people?: readonly RecipientInfo[];
 }
 
 /** Default deep link per kind, following the routes push.ts already uses. */
@@ -150,7 +152,7 @@ const INSERT_CHUNK = 500;
  * A student answering in the ordinary app whose paper has not reached the database yet is not
  * covered by either; the push then still arrives, which is the pre-inbox behavior.
  */
-function examSuppressedRead(db: Database, ids: readonly string[], at: number): Read<Set<string>> {
+function examSuppressedRead(db: Database, who: Who, at: number): Read<Set<string>> {
   return read(
     [
       db
@@ -159,7 +161,7 @@ function examSuppressedRead(db: Database, ids: readonly string[], at: number): R
         .innerJoin(activities, eq(activities.id, submissions.activityId))
         .where(
           and(
-            inList(submissions.userId, ids),
+            who(submissions.userId),
             eq(submissions.status, 'in_progress'),
             eq(activities.kind, 'exam'),
             inArray(activities.status, ['open', 'closing']),
@@ -172,7 +174,7 @@ function examSuppressedRead(db: Database, ids: readonly string[], at: number): R
         .innerJoin(activities, eq(activities.id, refreshTokens.examActivityId))
         .where(
           and(
-            inList(refreshTokens.userId, ids),
+            who(refreshTokens.userId),
             isNotNull(refreshTokens.examActivityId),
             isNull(refreshTokens.revokedAt),
             sql`${refreshTokens.expiresAt} > ${at}`,
@@ -201,40 +203,57 @@ interface RecipientInfo {
   pushEnabled: boolean | null;
 }
 
+/** Which users: the condition on a user id column. */
+type Who = (userId: Column) => SQL;
+
+/** Everything about the recipients: rendering needs each locale; the live gate and push eligibility read the same rows. */
+export const recipientsStmt = (db: Database, who: Who) =>
+  db
+    .select({
+      id: users.id,
+      locale: users.locale,
+      homeLiveUntil: users.homeLiveUntil,
+      deletedAt: users.deletedAt,
+      isActive: users.isActive,
+      isBanned: users.isBanned,
+      pushEnabled: userNotificationPrefs.pushEnabled,
+    })
+    .from(users)
+    .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, users.id))
+    .where(who(users.id));
+
+/** The active members of a course holding one of `roles`. */
+interface CourseRecipients {
+  courseId: string;
+  roles: readonly ('student' | 'owner' | 'ta')[];
+}
+
 /** A recipient's rendered title/body snapshot, already sliced to the stored limits. */
 type RenderedText = ReturnType<typeof renderNotifyText>;
 
 /**
- * Write `input` into every recipient's inbox (batch insert, dedupe-safe), then push the
- * must-deliver ones. Returns the rows actually inserted (a deduped recipient gets no second row
+ * Write `input` into the inbox of every recipient (user ids, or the members of a course: they are then found by the same
+ * statement that reads everything about them; batch insert, dedupe-safe), then push the must-deliver ones. Returns the rows actually inserted (a deduped recipient gets no second row
  * and no second push). Never throws.
  */
-export async function notifyMany(env: Env, userIds: readonly string[], input: NotifyInput): Promise<{ id: string; user_id: string }[]> {
+export async function notifyMany(
+  env: Env,
+  to: readonly string[] | CourseRecipients,
+  input: NotifyInput,
+): Promise<{ id: string; user_id: string }[]> {
   try {
-    const recipients = [...new Set(userIds)].filter((id) => id !== '' && id !== input.actorId);
-    if (recipients.length === 0) return [];
+    const wanted = (ids: readonly string[]) => [...new Set(ids)].filter((id) => id !== '' && id !== input.actorId);
+    const listed = 'courseId' in to ? null : wanted(to);
+    if (listed?.length === 0) return [];
     const t = now();
     const courseId = input.courseId ?? null;
     const refId = input.refId ?? null;
     const link = input.link ?? linkFor(input.kind, courseId, refId);
     const db = createDb(env.UNICOU_DB);
     const pushes = shouldPush(input.kind, input.push);
-    // One lookup for everything about the recipients, before the insert: rendering needs each locale, and the
-    // same map then serves the live gate and push eligibility below. A recipient with no user row
+    // One lookup for everything about the recipients, before the insert. A listed recipient with no user row
     // renders in the zh-TW default and is inserted all the same (but never goes live or pushes).
-    const peopleStmt = db
-      .select({
-        id: users.id,
-        locale: users.locale,
-        homeLiveUntil: users.homeLiveUntil,
-        deletedAt: users.deletedAt,
-        isActive: users.isActive,
-        isBanned: users.isBanned,
-        pushEnabled: userNotificationPrefs.pushEnabled,
-      })
-      .from(users)
-      .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, users.id))
-      .where(inList(users.id, recipients));
+    const who: Who = (userId) => ('courseId' in to ? inArray(userId, courseRecipients(db, to)) : inList(userId, listed ?? []));
     const titleStmt = db
       .select({ title: courses.title })
       .from(courses)
@@ -247,14 +266,16 @@ export async function notifyMany(env: Env, userIds: readonly string[], input: No
     } = await runRead(
       db,
       readTogether({
-        people: read([peopleStmt], ([rows]) => rows),
-        suppressed: pushes ? examSuppressedRead(db, recipients, t) : read([], () => new Set<string>()),
+        people: input.people === undefined ? read([recipientsStmt(db, who)], ([rows]) => rows) : nothing(input.people),
+        suppressed: pushes ? examSuppressedRead(db, who, t) : read([], () => new Set<string>()),
         title:
           input.courseTitle === undefined && courseId !== null
             ? read([titleStmt], ([[row]]) => row?.title ?? null)
             : read([], () => input.courseTitle ?? null),
       }),
     );
+    const recipients = listed ?? wanted(people.map((p) => p.id));
+    if (recipients.length === 0) return [];
     const person = new Map<string, RecipientInfo>(people.map((p) => [p.id, p]));
     const prepared = recipients.map((userId) => {
       const locale: NotifyLocale = person.get(userId)?.locale === 'en' ? 'en' : 'zh-TW';
@@ -411,43 +432,34 @@ async function pushInserted(
 
 /** Active students of a course (the actor is excluded by notifyMany). */
 export async function notifyCourseStudents(env: Env, courseId: string, input: Omit<NotifyInput, 'courseId'>) {
-  const rows = await courseRecipientIds(env, courseId, ['student']);
-  return notifyMany(env, rows, { ...input, courseId });
+  return notifyMany(env, { courseId, roles: ['student'] }, { ...input, courseId });
 }
 
 /** The course's staff (owner + TAs). */
 export async function notifyCourseStaff(env: Env, courseId: string, input: Omit<NotifyInput, 'courseId'>) {
-  const rows = await courseRecipientIds(env, courseId, ['owner', 'ta']);
-  return notifyMany(env, rows, { ...input, courseId });
+  return notifyMany(env, { courseId, roles: ['owner', 'ta'] }, { ...input, courseId });
 }
 
-/** Recipient lookup for the two helpers above; best-effort like notifyMany (never throws). */
-async function courseRecipientIds(env: Env, courseId: string, roles: readonly ('student' | 'owner' | 'ta')[]): Promise<string[]> {
-  try {
-    const rows = await createDb(env.UNICOU_DB)
-      .select({ user_id: courseMembers.userId })
-      .from(courseMembers)
-      .innerJoin(users, eq(users.id, courseMembers.userId))
-      .innerJoin(courses, eq(courses.id, courseMembers.courseId))
-      .where(
-        and(
-          eq(courseMembers.courseId, courseId),
-          inArray(courseMembers.courseRole, [...roles]),
-          eq(courseMembers.status, 'active'),
-          isNull(courses.deletedAt),
-          isNull(courses.archivedAt),
-          isNull(users.deletedAt),
-          eq(users.isActive, true),
-          eq(users.isBanned, false),
-          or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
-        ),
-      );
-    return rows.map((r) => r.user_id);
-  } catch (e) {
-    log('warn', { msg: 'notify.recipients_failed', course_id: courseId, err: e instanceof Error ? e.name : 'unknown' });
-    return [];
-  }
-}
+/** The user ids of the two helpers above: nobody of a deleted or archived course, no student of one hidden from students. */
+const courseRecipients = (db: Database, { courseId, roles }: CourseRecipients) =>
+  db
+    .select({ user_id: courseMembers.userId })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .innerJoin(courses, eq(courses.id, courseMembers.courseId))
+    .where(
+      and(
+        eq(courseMembers.courseId, courseId),
+        inArray(courseMembers.courseRole, [...roles]),
+        eq(courseMembers.status, 'active'),
+        isNull(courses.deletedAt),
+        isNull(courses.archivedAt),
+        isNull(users.deletedAt),
+        eq(users.isActive, true),
+        eq(users.isBanned, false),
+        or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
+      ),
+    );
 
 // ── reading (GET /notifications …) ──────────────────────
 

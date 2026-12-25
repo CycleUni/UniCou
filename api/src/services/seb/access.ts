@@ -5,7 +5,7 @@
  * Course staff never get here: callers ask for students only.
  */
 import { and, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, itemOptions } from '../../db';
+import { activities, activityItems, files, itemOptions, type Database } from '../../db';
 import { sebDb, sebExemptions, sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -154,22 +154,17 @@ export async function studentStatus(
 /** Statuses in which a paper is being played. */
 const RUNNING = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 
-/**
- * A student asking for a download URL of a question, option or explanation picture. It is asked for the running
- * activities that use the file and have SEB or Take a Test on. A request that is good for any one of them passes
- * (two exams may share a picture, and SEB only holds the keys of the one it was started with).
- */
-export async function assertSebFileAccess(env: Env, fileId: string, userId: string, courseId: string, req: SebRequest): Promise<void> {
-  const db = createDb(env.UNICOU_DB);
+/** The running activities of the file's course that use the file and have SEB or Take a Test on. */
+export const sebFileActivitiesStmt = (db: Database, fileId: string) => {
   const i = activityItems;
-  const rows = await db
+  return db
     .selectDistinct({ id: activities.id })
     .from(i)
     .innerJoin(activities, eq(activities.id, i.activityId))
     .innerJoin(sebSettings, eq(sebSettings.activityId, activities.id))
     .where(
       and(
-        eq(activities.courseId, courseId),
+        eq(activities.courseId, db.select({ id: files.courseId }).from(files).where(eq(files.id, fileId))),
         isNull(activities.deletedAt),
         inArray(activities.status, [...RUNNING]),
         or(ne(sebSettings.mode, 'off'), ne(sebSettings.tatMode, 'off')),
@@ -185,6 +180,20 @@ export async function assertSebFileAccess(env: Env, fileId: string, userId: stri
         ),
       ),
     );
+};
+
+/**
+ * A student asking for a download URL of a question, option or explanation picture. `rows`: what `sebFileActivitiesStmt`
+ * found for the file. A request that is good for any one of them passes
+ * (two exams may share a picture, and SEB only holds the keys of the one it was started with).
+ */
+export async function assertSebFileAccess(
+  env: Env,
+  rows: readonly { id: string }[],
+  userId: string,
+  courseId: string,
+  req: SebRequest,
+): Promise<void> {
   const failed: { s: SebSettings; v: Verdict & { pass: false } }[] = [];
   for (const { id } of rows) {
     const s = await loadSettings(env, id);

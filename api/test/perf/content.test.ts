@@ -35,6 +35,7 @@ async function within<T>(name: string, budget: number, send: Send, status = 200)
 }
 
 const DAY = 86_400_000;
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 describe('statements per request', () => {
   it('announcements', async () => {
@@ -45,7 +46,7 @@ describe('statements per request', () => {
     const file = await uploadFile(lc, lc.teacher, 'announcement', new TextEncoder().encode('%PDF-1.4'), 'application/pdf', 'a.pdf');
     const a = await within<{ id: string }>(
       'POST announcements',
-      5,
+      4,
       () => call('POST', url, { headers, body: { title: 'Hello', body: 'B' } }),
       201,
     );
@@ -59,6 +60,11 @@ describe('statements per request', () => {
     await within('PUT announcements read (nothing unread)', 1, () => call('PUT', `${url}/read`, { headers: sh }), 204);
     await call('POST', url, { headers, body: { title: 'Second' } });
     await within('PUT announcements read', 2, () => call('PUT', `${url}/read`, { headers: sh }), 204);
+    await within('POST download-url', 1, () => call('POST', `/uploads/${file}/download-url`, { headers: sh }));
+    const pic = await uploadFile(lc, lc.teacher, 'item_media', PNG, 'image/png', 'a.png');
+    const question = { kind: 'question', title: 'Q', items: [{ type: 'text', prompt: 'p', media_file_id: pic }] };
+    expect((await call('POST', `/courses/${lc.cid}/activities`, { headers, body: question })).status).toBe(201);
+    await within('POST download-url (question picture)', 1, () => call('POST', `/uploads/${pic}/download-url`, { headers: sh }));
     await within('DELETE announcement', 5, () => call('DELETE', at, { headers }), 204);
   });
 
@@ -71,7 +77,7 @@ describe('statements per request', () => {
     const [one, two] = [await uploadFile(lc, student, 'assignment_submission'), await uploadFile(lc, student, 'assignment_submission')];
     await within('POST assignments (draft)', 2, () => call('POST', url, { headers, body: { title: 'Draft' } }), 201);
     const body = { title: 'HW', status: 'published', max_score: 10, due_at: clock() + 60_000 };
-    const a = await within<{ id: string }>('POST assignments (published)', 5, () => call('POST', url, { headers, body }), 201);
+    const a = await within<{ id: string }>('POST assignments (published)', 4, () => call('POST', url, { headers, body }), 201);
     const at = `/assignments/${a.id}`;
     await within('PATCH assignment', 2, () => call('PATCH', at, { headers, body: { rev: 0, title: 'HW 2', max_score: 10 } }));
     await within('GET assignments (student)', 1, () => call('GET', url, { headers: sh }));
@@ -113,7 +119,7 @@ describe('statements per request', () => {
     await within('PATCH discussion', 2, () => call('PATCH', at, { headers, body: { title: 'T2' } }));
     const reply = await within<{ id: string }>(
       'POST replies',
-      4,
+      3,
       () => call('POST', `${at}/replies`, { headers: sh, body: { body: 'Hi' } }),
       201,
     );

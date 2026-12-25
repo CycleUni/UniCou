@@ -3,7 +3,7 @@
  * that the paper was opened (in_progress, started_at, order_seed) and returns items and options in the
  * student's own stable order. Answers carry option ids, so scoring never depends on that order.
  */
-import { and, eq, exists, or, sql } from 'drizzle-orm';
+import { and, eq, exists, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, itemOptions, submissions, type Database } from '../../db';
 import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
@@ -198,22 +198,22 @@ export async function examStudentView<J extends { status: string; revealed: bool
   };
 }
 
-/**
- * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
- * when one of those items was drawn for them. SDD §22.94: a file of an exam with `review = 'score'` only while the student
- * writes, and an explanation of one that keeps its key never. Files used by any other item (or none) follow the usual
- * course rule.
- */
-export async function fileDrawnFor(env: Env, fileId: string, userId: string): Promise<boolean> {
-  const db = createDb(env.UNICOU_DB);
+/** The items that show the file (as their picture, their explanation or an option's picture): three index lookups, not one scan. */
+export const fileItemsStmt = (db: Database, fileId: string) => {
   const i = activityItems;
+  const using = db
+    .select({ id: i.id })
+    .from(i)
+    .where(eq(i.mediaFileId, fileId))
+    .unionAll(db.select({ id: i.id }).from(i).where(eq(i.explanationFileId, fileId)))
+    .unionAll(db.select({ id: itemOptions.itemId }).from(itemOptions).where(eq(itemOptions.mediaFileId, fileId)));
   const asOption = exists(
     db
       .select({ x: sql`1` })
       .from(itemOptions)
       .where(and(eq(itemOptions.itemId, i.id), eq(itemOptions.mediaFileId, fileId))),
   );
-  const refs = await db
+  return db
     .select({
       item_id: i.id,
       activity_id: i.activityId,
@@ -226,7 +226,16 @@ export async function fileDrawnFor(env: Env, fileId: string, userId: string): Pr
     })
     .from(i)
     .innerJoin(activities, eq(activities.id, i.activityId))
-    .where(or(eq(i.mediaFileId, fileId), eq(i.explanationFileId, fileId), asOption));
+    .where(sql`${i.id} = ANY(ARRAY(${using}))`);
+};
+
+/**
+ * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
+ * when one of those items was drawn for them. SDD §22.94: a file of an exam with `review = 'score'` only while the student
+ * writes, and an explanation of one that keeps its key never. Files used by any other item (or none) follow the usual
+ * course rule. `refs`: the file's items (`fileItemsStmt`).
+ */
+export async function fileDrawnFor(env: Env, refs: Awaited<ReturnType<typeof fileItemsStmt>>, userId: string): Promise<boolean> {
   const reviewOf = (r: (typeof refs)[number]) => (r.kind === 'exam' ? examSettingsOf(r.settings_json).review : 'full');
   const withheld = (r: (typeof refs)[number]) => reviewOf(r) === 'score' || (reviewOf(r) === 'paper' && !r.picture);
   const anyWithheld = refs.some(withheld);
