@@ -14,7 +14,7 @@ const DOC: Record<McpScope, string> = {
   'me:timetable':
     'GET /me/timetable, GET /me/timetable/history, POST /me/timetable/entries, PUT /me/timetable/entries/{id}, DELETE /me/timetable/entries/{id}, POST /me/timetable/history/{id}/restore',
   'me:library':
-    'GET /me/question-sets, GET /me/question-sets/{id}, GET /me/review/queue, GET /me/review/book, GET /me/study-plan, GET /me/study-reminder, POST /me/question-sets, PATCH /me/question-sets/{id}, DELETE /me/question-sets/{id}, PUT /me/question-sets/{id}/progress, DELETE /me/question-sets/{id}/share, POST /me/review/items/{id}, DELETE /me/study-exams/{id}, PUT /me/study-reminder',
+    'GET /me/question-sets, GET /me/question-sets/{id}, GET /me/review/queue, GET /me/review/book, GET /me/study-plan, GET /me/study-reminder, POST /me/question-sets, PATCH /me/question-sets/{id}, POST /me/question-sets/{id}/items, POST /uploads, DELETE /me/question-sets/{id}, PUT /me/question-sets/{id}/progress, DELETE /me/question-sets/{id}/share, POST /me/review/items/{id}, DELETE /me/study-exams/{id}, PUT /me/study-reminder',
   'me:settings':
     'GET /me, GET /schools, GET /notifications, GET /notifications/preferences, GET /me/teacher-application, PATCH /me, PUT /me/periods, DELETE /me/periods, PUT /notifications/preferences, POST /notifications/{id}/read, POST /notifications/read-all',
   'me:social':
@@ -31,9 +31,10 @@ const DOC: Record<McpScope, string> = {
     'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/folders, GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/stats, GET /activities/{id}/exam-stats, GET /activities/{id}/item-analysis, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /courses/{id}/stats/folders, GET /courses/{id}/review-hotspots',
   'teacher:students':
     'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
-  'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments, POST /me/question-sets/{id}/add-to-course',
+  'teacher:draft':
+    'POST /courses/{id}/activities, POST /courses/{id}/assignments, POST /me/question-sets/{id}/add-to-course, POST /uploads',
   'teacher:content':
-    'GET /courses/terms, GET /courses/{id}/question-sources, GET /courses/{id}/slides, GET /courses/{id}/calibration, GET /activities/{id}/learning, GET /activities/{id}/reasons, GET /activities/{id}/transfer/suggestions, GET /assignments/{id}/feedback-first, POST /courses/{id}/activities, PUT /activities/{id}, POST /activities/{id}/duplicate, DELETE /activities/{id}, POST /activities/{id}/restore, PUT /activities/{id}/schedule, DELETE /activities/{id}/schedule, PUT /activities/{id}/misconceptions, PUT /activities/{id}/learning, PUT /activities/{id}/reasons, POST /courses/{id}/copy-activities, POST /courses/{id}/question-picks, PATCH /assignments/{id}, DELETE /assignments/{id}, POST /assignments/{id}/restore, PUT /assignments/{id}/feedback-first, DELETE /assignments/{id}/feedback-first, POST /courses/{id}/folders, PATCH /folders/{id}, DELETE /folders/{id}, POST /folders/{id}/restore, POST /courses, POST /courses/{id}/copy, PATCH /courses/{id}, PUT /courses/{id}/meetings, PUT /courses/{id}/periods, DELETE /courses/{id}/periods, POST /courses/{id}/archive, POST /courses/{id}/unarchive',
+    'GET /courses/terms, GET /courses/{id}/question-sources, GET /courses/{id}/slides, GET /courses/{id}/calibration, GET /activities/{id}/learning, GET /activities/{id}/reasons, GET /activities/{id}/transfer/suggestions, GET /assignments/{id}/feedback-first, POST /uploads, POST /courses/{id}/activities, PUT /activities/{id}, POST /activities/{id}/duplicate, DELETE /activities/{id}, POST /activities/{id}/restore, PUT /activities/{id}/schedule, DELETE /activities/{id}/schedule, PUT /activities/{id}/misconceptions, PUT /activities/{id}/learning, PUT /activities/{id}/reasons, POST /courses/{id}/copy-activities, POST /courses/{id}/question-picks, PATCH /assignments/{id}, DELETE /assignments/{id}, POST /assignments/{id}/restore, PUT /assignments/{id}/feedback-first, DELETE /assignments/{id}/feedback-first, POST /courses/{id}/folders, PATCH /folders/{id}, DELETE /folders/{id}, POST /folders/{id}/restore, POST /courses, POST /courses/{id}/copy, PATCH /courses/{id}, PUT /courses/{id}/meetings, PUT /courses/{id}/periods, DELETE /courses/{id}/periods, POST /courses/{id}/archive, POST /courses/{id}/unarchive',
   'teacher:live':
     'GET /courses/{id}, GET /courses/{id}/live, GET /activities/{id}, GET /activities/{id}/windows, GET /activities/{id}/monitor, GET /courses/{id}/attendance, GET /attendance/{id}, GET /attendance/{id}/records, GET /attendance/{id}/records/{id}, GET /courses/{id}/attendance-schedules, GET /attendance-schedules/{id}, GET /courses/{id}/class-sessions, GET /courses/{id}/class-sessions/{id}/report, POST /activities/{id}/open, POST /activities/{id}/close, POST /activities/{id}/reset, PATCH /activities/{id}/live, POST /activities/{id}/rounds, POST /activities/{id}/transfer/push, POST /courses/{id}/quick, POST /activities/{id}/keep-images, PUT /activities/{id}/windows/{id}, DELETE /activities/{id}/windows/{id}, POST /activities/{id}/windows:bulk, POST /courses/{id}/attendance, PATCH /attendance/{id}, DELETE /attendance/{id}, POST /attendance/{id}/open, POST /attendance/{id}/close, PATCH /attendance/{id}/records/{id}, POST /courses/{id}/attendance-schedules, PATCH /attendance-schedules/{id}, DELETE /attendance-schedules/{id}, POST /courses/{id}/class-sessions/current/end, POST /courses/{id}/draws, PUT /courses/{id}/live-feedback, POST /courses/{id}/live-feedback/reset, POST /courses/{id}/live-feedback/pulse, POST /courses/{id}/live-feedback/pulse/end, PUT /courses/{id}/live-qa, POST /courses/{id}/live-qa/clear, PATCH /courses/{id}/live-qa/questions/{id}',
   'teacher:grades':
@@ -120,8 +121,11 @@ describe('the allowlist', () => {
      POST /auth/reauth
      POST /auth/login
      POST /auth/uniauth/exchange
-     POST /uploads
+     PUT /uploads/{id}
      POST /uploads/{id}/download-url
+     GET /files/{id}
+     DELETE /me/question-sets/{id}/items
+     POST /shared-question-sets/picture
      GET /admin/schools/{id}/sso
      PUT /admin/schools/{id}/sso
      GET /admin/schools/{id}/roster-source
@@ -218,6 +222,35 @@ describe('what may be written', () => {
     expect(body?.({ kind: 'exam', status: 'ready' }, ['teacher:content'])).toEqual({ kind: 'exam', status: 'draft' });
     expect(body?.({ kind: 'peer', peer: {} }, ['teacher:content'])).toEqual({ kind: 'peer', peer: {}, status: 'draft' });
     for (const b of wrong) expect(body?.(b, ['teacher:content'])).toBeNull();
+  });
+  it('a ticket to upload is for a picture of a question, with a scope that writes such questions', () => {
+    const ticket = (body: Record<string, unknown>, granted: McpScope[]) =>
+      mcpCallFor(granted, 'POST', '/uploads')?.call.body?.({ content_type: 'image/png', size: 1, ...body }, granted) ?? null;
+    const writers: Record<string, McpScope[]> = {
+      set_media: ['me:library'],
+      item_media: ['teacher:draft', 'teacher:content'],
+      option_media: ['teacher:draft', 'teacher:content'],
+    };
+    for (const [purpose, may] of Object.entries(writers)) {
+      const body = purpose === 'set_media' ? { purpose } : { purpose, course_id: ID };
+      for (const scope of ALL) expect(ticket(body, [scope]) !== null, `${purpose} ${scope}`).toBe(may.includes(scope));
+      expect(ticket(body, ALL)).toEqual({ content_type: 'image/png', size: 1, ...body });
+      // Neither the other kind's course, nor anything the tool does not send.
+      expect(ticket(purpose === 'set_media' ? { purpose, course_id: ID } : { purpose }, ALL)).toBeNull();
+      expect(ticket({ ...body, exam: true }, ALL)).toBeNull();
+    }
+    const others = [
+      'answer_image',
+      'announcement',
+      'assignment_submission',
+      'assignment_brief',
+      'explanation',
+      'constructor',
+      null,
+      ['set_media'],
+    ];
+    for (const purpose of others) for (const more of [{}, { course_id: ID }]) expect(ticket({ purpose, ...more }, ALL)).toBeNull();
+    expect(ticket({}, ALL)).toBeNull();
   });
   it('an edit of an assignment touches neither its files nor who sees the scores', () => {
     const body = mcpCallFor(['teacher:content'], 'PATCH', `/assignments/${ID}`)?.call.body;

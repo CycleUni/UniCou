@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localPage, ToolError, type ToolApi } from './api';
 import { courseId, defineTool, empty, paging, uuid, type Tool } from './define';
+import { importing, pictureId, pictures } from './questions';
 import { pick, row, rows, type Row } from './shape';
 
 const setId = uuid('Question set id, from list_question_sets.');
@@ -15,19 +16,27 @@ const option = z.object({
   label: z.string().trim().min(1).max(500),
   is_correct: z.boolean().default(false),
   misconception: z.string().max(60).nullable().optional().describe('What a wrong choice says about the reader.'),
+  media_file_id: pictureId.optional(),
 });
 const fields = {
   type: z.enum(['single', 'multi', 'text']).describe('single or multiple choice (two options or more), or free text (no options).'),
   prompt: z.string().trim().min(1).max(5000),
+  media_file_id: pictureId,
   options: z.array(option).max(20),
   correct_text: z.string().max(2000).nullable().describe('Accepted answers of a text question, one per line.'),
   tags: z.array(z.string().trim().min(1).max(30)).max(10),
-  chapter: z.string().trim().max(50).nullable(),
+  chapter: z
+    .string()
+    .trim()
+    .max(50)
+    .nullable()
+    .describe('The part of the set this question belongs to: its heading, such as 第一部分. Give it on every question of the part.'),
   allow_other: z.boolean().describe('single choice only: an "other" option.'),
 };
 const question = z.object({
   ...fields,
   options: fields.options.default([]),
+  media_file_id: fields.media_file_id.optional(),
   correct_text: fields.correct_text.optional(),
   tags: fields.tags.optional(),
   chapter: fields.chapter.optional(),
@@ -35,7 +44,7 @@ const question = z.object({
 });
 const questions = z.array(question).min(1).max(200);
 /** An option of a changed question says whether it is right: left out, it would quietly stop being the answer. */
-const change = z.object({
+const questionChange = z.object({
   id: itemId,
   ...z.object(fields).partial().shape,
   options: z
@@ -46,6 +55,8 @@ const change = z.object({
 
 const size = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
 const meta = (s: unknown): Row => pick(s, 'id', 'title', 'item_count', 'updated_at');
+
+const picture = ({ media_file_id }: Row): Row => (media_file_id ? { media_file_id } : {});
 
 const getSet = (api: ToolApi, id: string) => api.get(`/me/question-sets/${id}`);
 
@@ -61,8 +72,19 @@ interface Edit {
   set_id: string;
   title?: string | undefined;
   add_questions?: z.output<typeof questions> | undefined;
-  change_questions?: z.output<typeof change>[] | undefined;
+  change_questions?: z.output<typeof questionChange>[] | undefined;
   remove_question_ids?: string[] | undefined;
+}
+
+/** A changed question. An option that stays keeps its picture unless the change says otherwise: the API takes a missing one for none. */
+function changed(item: Row, change: z.output<typeof questionChange> | undefined): Row {
+  if (change?.options === undefined) return { ...item, ...change };
+  const now = rows(item.options);
+  const options = change.options.map((o) => {
+    const media_file_id = now.find((n) => (o.id === undefined ? n.label === o.label : n.id === o.id))?.media_file_id;
+    return { ...(media_file_id ? { media_file_id } : {}), ...o };
+  });
+  return { ...item, ...change, options };
 }
 
 /** The whole list as it would be: what stays keeps its id, and with it its practice results. */
@@ -70,7 +92,7 @@ function edited(set: Row, { add_questions = [], change_questions = [], remove_qu
   const items = itemsOf(set, [...change_questions.map((c) => c.id), ...remove_question_ids]);
   const changes = new Map(change_questions.map((c) => [c.id, c]));
   return [
-    ...items.filter((i) => !remove_question_ids.includes(String(i.id))).map((i) => ({ ...i, ...changes.get(String(i.id)) })),
+    ...items.filter((i) => !remove_question_ids.includes(String(i.id))).map((i) => changed(i, changes.get(String(i.id)))),
     ...add_questions,
   ];
 }
@@ -93,14 +115,17 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'get_question_set', {
     title: ['題庫內容', 'A question set'],
     description:
-      'Get one of the question sets with its questions, answers and practice results. A long set comes in pages (next_cursor). shared says whether it has a share link; the link itself is only in UniCou.',
+      'Get one of the question sets with its questions, answers and practice results. chapter is the part a question belongs to; media_file_id, on a question or an option, is there when it has a picture. A long set comes in pages (next_cursor). shared says whether it has a share link; the link itself is only in UniCou.',
     input: z.object({ set_id: setId, ...paging }),
     untrusted: true,
     async run({ set_id, ...page }, api) {
       const set = await getSet(api, set_id);
       const progress = row(set.progress);
       const item = (i: Row) => ({
-        ...pick(i, 'id', 'type', 'prompt', 'options', 'correct_text', 'tags', 'chapter', 'allow_other'),
+        ...pick(i, 'id', 'type', 'prompt'),
+        ...picture(i),
+        options: rows(i.options).map((o) => ({ ...pick(o, 'id', 'label', 'is_correct', 'misconception'), ...picture(o) })),
+        ...pick(i, 'correct_text', 'tags', 'chapter', 'allow_other'),
         ...(progress[String(i.id)] === undefined ? {} : { practice: progress[String(i.id)] }),
       });
       return localPage(set.items, page, item, pick(set, 'id', 'title', 'item_count', 'shared', 'updated_at'));
@@ -108,27 +133,37 @@ export const libraryTools: Tool[] = [
   }),
   defineTool('me:library', 'create_question_set', {
     title: ['建立題庫', 'Create a question set'],
-    description:
-      "Create a question set of the user's own, outside any course; only they see it. Add more later with update_question_set. It can be taken back in UniCou.",
+    description: `Create a question set of the user's own, outside any course; only they see it. Add more questions with add_questions_to_set. It can be taken back in UniCou until something is added. ${importing('chapter')}`,
     input: z.object({ title: z.string().trim().min(1).max(100), questions: questions.optional() }),
     effect: 'create',
     run: async ({ title, questions: items = [] }, api) => meta(await api.post('/me/question-sets', { title, items })),
   }),
+  defineTool('me:library', 'add_questions_to_set', {
+    title: ['新增題目到題庫', 'Add questions to a question set'],
+    description: `Add questions to the end of one of the question sets. Nothing that is there changes, and each call can be taken back on its own in UniCou for 30 days. A set holds at most 500 questions. If a call ends without an answer, check item_count with list_question_sets before sending the same questions again. ${importing('chapter')}`,
+    input: z.object({ set_id: setId, questions }),
+    effect: 'create',
+    run: async ({ set_id, questions: items }, api) => ({
+      ...meta(await api.post(`/me/question-sets/${set_id}/items`, { items })),
+      added: items.length,
+    }),
+  }),
   defineTool('me:library', 'update_question_set', {
     title: ['修改題庫', 'Change a question set'],
     description:
-      'Change one of the question sets: its title, and questions added, changed (only the given fields) or removed by id. It asks the user to confirm first.',
+      'Change one of the question sets: its title, and questions added, changed (only the given fields) or removed by id. Only to add questions, use add_questions_to_set. An option that keeps its id keeps its picture. It asks the user to confirm first.',
     input: z.object({
       set_id: setId,
       title: z.string().trim().min(1).max(100).optional(),
       add_questions: questions.optional(),
-      change_questions: z.array(change).max(200).optional(),
+      change_questions: z.array(questionChange).max(200).optional(),
       remove_question_ids: z.array(itemId).max(200).optional(),
     }),
     effect: 'change',
     async confirm(args, api) {
       const set = await getSet(api, args.set_id);
       const items = edited(set, args);
+      const lost = pictures(rows(set.items)) - pictures(items);
       const prompts = (ids: string[]) =>
         itemsOf(set, ids)
           .filter((i) => ids.includes(String(i.id)))
@@ -143,6 +178,7 @@ export const libraryTools: Tool[] = [
           return { question: now?.prompt, now: pick(now, ...Object.keys(next)), new: next };
         }),
         removed: prompts(args.remove_question_ids ?? []),
+        ...(lost > 0 ? { pictures_removed: lost } : {}),
         can_be_taken_back:
           size(set.items) * 2 + size(items) < KEPT_BYTES - SLACK
             ? 'Yes, for 30 days in UniCou.'

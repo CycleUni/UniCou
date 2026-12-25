@@ -10,8 +10,14 @@ const sentOf =
     fields.filter((f) => f in sent);
 
 const activityRead: ChangeCheck = { path: '/activities/{1}', ignore: ['id', 'cards', 'shown'] };
-/** A question as it is read, in the form it is written: what it does not have is left out (`max_chars: null` is not accepted). */
-const asInput = (item: Row): Row => Object.fromEntries(Object.entries(item).filter(([, v]) => v !== null));
+/**
+ * A question as it is read, in the form it is written: what it does not have is left out (`max_chars: null` is not accepted). Only
+ * `section` is always said: left out of every question, it would keep the headings that are there now (SDD §22.96).
+ */
+const asInput = (item: Row): Row => ({
+  ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== null)),
+  section: item.section ?? null,
+});
 const activityFields = sentOf(
   ...['title', 'folder_id', 'status', 'answer_mode', 'anonymous', 'allow_revise', 'show_names', 'duration_sec', 'tags'],
   ...['items', 'peer', 'exam'],

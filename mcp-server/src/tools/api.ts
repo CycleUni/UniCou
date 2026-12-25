@@ -25,6 +25,8 @@ export interface PageArgs {
 
 /** What a tool may do: read and create through the API. Permission is the API's to decide. */
 export interface ToolApi {
+  /** The site's address: what an upload address of the API is relative to. */
+  origin: string;
   /** The scopes of the token, for answers that hold more than the tool's own scope covers. */
   scopes: readonly string[];
   get(path: string, query?: Query): Promise<Row>;
@@ -57,6 +59,7 @@ const REASONS: Record<string, string> = {
     'UniCou asks for a recent sign-in for this. The user can reconnect UniCou in the AI app and try again within 15 minutes, or do it in UniCou.',
   'grades.errHidden': 'The teacher has not made grades visible to students in this course.',
   'courses.errHistoryDisabled': 'The teacher has not made past records visible to students in this course.',
+  'qset.errStorageFull': 'The question sets of this account are full. The user can delete some in UniCou.',
   'review.errTooManyExams': 'The study plan already holds the maximum number of exams. The user can remove old ones in UniCou.',
 };
 
@@ -81,13 +84,30 @@ export function failure(status: number, body: unknown): ToolError {
   if (status === 401) return new ToolError(CONNECTION.revoked, status);
   if (status === 403) return new ToolError(`This account is not allowed to do that here${because}. Do not retry.`, status);
   if (status === 404) return new ToolError('Not found, or this account cannot see it. Check the id with one of the list tools.', status);
+  if (code === 'common.errLimitReached')
+    return new ToolError(`A limit of UniCou is reached: ${codeOf(error.what)} (at most ${Number(error.max)}). Tell the user.`, status);
   if (status === 409) return new ToolError(`Not possible in the current state${because}.`, status);
+  if (status === 413) {
+    const max = Number(error.max_bytes);
+    return new ToolError(
+      max === 0
+        ? 'No room: too many uploads are still open, or the storage for files is full. Send the files you already have tickets for; tickets never used stop counting after a day.'
+        : `Too large${max > 0 ? `: at most ${max} bytes fit here` : ''}. Send fewer questions, or a smaller file.`,
+      status,
+    );
+  }
   if (status === 429) return new ToolError('Too many requests. Wait a minute before trying again.', status);
   if (status >= 500) return new ToolError('UniCou had a problem. Try again in a minute.', status);
   return new ToolError(`UniCou refused the request${because}.`, status);
 }
 
-export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly string[], clientIp: string | undefined): ToolApi {
+export function apiFor(
+  gateway: McpGatewayRpc,
+  ticket: string,
+  scopes: readonly string[],
+  clientIp: string | undefined,
+  origin: string,
+): ToolApi {
   const call = async (method: McpMethod, path: string, extra: { query?: Record<string, string>; body?: Row; idempotencyKey?: string }) => {
     const answer = await ask(gateway.call(ticket, { scopes: [...scopes], method, path, clientIp, ...extra }));
     if (!answer.ok) throw new ToolError(CONNECTION[answer.code], answer.code);
@@ -97,6 +117,7 @@ export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly 
     return row(body);
   };
   return {
+    origin,
     scopes,
     get(path, query = {}) {
       const set = Object.entries(query).filter(([, v]) => v !== undefined);

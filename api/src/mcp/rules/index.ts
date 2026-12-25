@@ -10,10 +10,12 @@ import { STUDENT_CALLS } from './student';
 import { TEACHER_CALLS } from './teacher';
 import { TIMETABLE_CALLS } from './timetable';
 import type { McpCall } from './types';
+import { UPLOAD_CALLS } from './uploads';
 
 export const MCP_CALLS: readonly McpCall[] = [
   ...TIMETABLE_CALLS,
   ...ME_CALLS,
+  ...UPLOAD_CALLS,
   ...STUDENT_CALLS,
   ...TEACHER_CALLS,
   ...CONTENT_CALLS,

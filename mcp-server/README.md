@@ -14,14 +14,14 @@
 
 ## 目錄
 
-| 檔案                      | 內容                                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/index.ts`            | 路由、安全標頭                                                                                        |
-| `src/oauth.ts`            | 授權伺服器、resource server、token 期限與換發                                                         |
-| `src/authorize.ts`        | CycleUni 登入 → 同意頁 →（管理權限再登入一次）→ `open()` → 回到 AI 工具                               |
-| `src/pages.ts`、`i18n.ts` | 同意頁與錯誤頁（zh-TW、en）                                                                           |
-| `src/mcp.ts`              | Origin 檢查、scope 不足的 403、每個請求一個 `McpServer`                                               |
-| `src/tools/`              | 工具表。`courses.ts`（兩種身分共用）、`student.ts`、`teacher.ts`、`admin.ts`，`shape.ts` 管輸出與分頁 |
+| 檔案                      | 內容                                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`            | 路由、安全標頭                                                                                                                               |
+| `src/oauth.ts`            | 授權伺服器、resource server、token 期限與換發                                                                                                |
+| `src/authorize.ts`        | CycleUni 登入 → 同意頁 →（管理權限再登入一次）→ `open()` → 回到 AI 工具                                                                      |
+| `src/pages.ts`、`i18n.ts` | 同意頁與錯誤頁（zh-TW、en）                                                                                                                  |
+| `src/mcp.ts`              | Origin 檢查、scope 不足的 403、每個請求一個 `McpServer`                                                                                      |
+| `src/tools/`              | 工具表。`courses.ts`（兩種身分共用）、`student.ts`、`teacher.ts`、`admin.ts` 等，`pictures.ts` 發題目圖片的上傳憑證，`shape.ts` 管輸出與分頁 |
 
 與 API 的介面只有 [`api/src/mcp/contract.ts`](../api/src/mcp/contract.ts)。權限由 API 判斷，這裡不重寫。哪些請求會到這裡、拿得到哪些東西，在 [`api/src/mcp/site.ts`](../api/src/mcp/site.ts)：沒有資料庫，也沒有金鑰（docs/11 §2.3）。
 

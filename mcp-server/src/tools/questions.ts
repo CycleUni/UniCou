@@ -4,6 +4,22 @@ import { ToolError } from './api';
 import { uuid } from './define';
 import { bytes, pick, row, rows, type Row } from './shape';
 
+export const pictureId = z
+  .uuid()
+  .nullable()
+  .describe('A picture to show with it: the file_id of request_picture_upload, once the file was sent. null: none.');
+export const section = z
+  .string()
+  .trim()
+  .max(100)
+  .nullable()
+  .describe(
+    'Exams and question sets only: heading of the part this question belongs to, such as 第一部分. Give it on every question of the part.',
+  );
+/** Said by every tool that takes many questions; `part` is the field that holds the part. */
+export const importing = (part: 'section' | 'chapter') =>
+  `When taking questions over from a document, send them in batches of at most 50, in the original order and wording, with the name of each part in ${part}. Choose multi when several answers are right. Never make up an answer the document does not show: leave is_correct false on all options and tell the user which questions those are. Also tell them which questions lack a picture the document refers to.`;
+
 const option = z.object({
   label: z.string().trim().min(1).max(500),
   is_correct: z.boolean().default(false).describe('Leave false everywhere for a poll without a right answer.'),
@@ -13,6 +29,7 @@ const option = z.object({
     .max(60)
     .optional()
     .describe('For a wrong option: the misunderstanding it reveals. Only teachers see it.'),
+  media_file_id: pictureId.optional(),
 });
 
 const fields = {
@@ -22,6 +39,8 @@ const fields = {
     .min(1)
     .max(5000)
     .describe('The question, in plain text. In a numeric question {{x}} shows the value of variable x.'),
+  media_file_id: pictureId,
+  section,
   options: z.array(option).min(2).max(20).describe('For single and multi. In a change it replaces all options.'),
   max_chars: z.number().int().min(1).max(1000).describe('For text: the longest answer allowed.'),
   points: z.number().min(0).max(1000).multipleOf(0.01).describe('Exams only, and required there: points of this question.'),
@@ -91,28 +110,50 @@ const ITEM = [
   ...['type', 'prompt', 'max_chars', 'require_image', 'allow_other', 'media_file_id', 'points', 'explanation_file_id', 'draw_group'],
   ...['correct_text', 'ordering', 'numeric', 'hotspot'],
 ];
-/** A question of an answer, to be sent back: with its pictures, which no tool shows. Null means it has none and may not be sent. */
-export const asInput = (item: Row): Row => ({
+/** Only these have parts. */
+const parted = (activity: Row) => activity.kind === 'exam' || activity.kind === 'set';
+/**
+ * A question of an answer, to be sent back: with its pictures. Null means it has none and may not be sent, except for the part: left
+ * out of every question it would mean "as it was", so it is always said where there can be one (SDD §22.96).
+ */
+const asInput = (item: Row, activity: Row): Row => ({
   ...Object.fromEntries(Object.entries(pick(item, ...ITEM)).filter(([, v]) => v !== null)),
+  ...(parted(activity) ? { section: item.section ?? null } : {}),
   options: rows(item.options).map((o) => pick(o, 'label', 'is_correct', 'media_file_id', 'misconception')),
 });
 
-const parts = ({ prompt, max_chars, points, draw_group, numeric, accepted_answers, steps }: Partial<NewQuestion>): Row => ({
-  ...Object.fromEntries(Object.entries({ prompt, max_chars, points, draw_group, numeric }).filter(([, v]) => v !== undefined)),
+const written = ({ accepted_answers, steps, ...q }: Partial<NewQuestion>): Row => ({
+  ...Object.fromEntries(
+    Object.entries(pick(q, 'prompt', 'media_file_id', 'section', 'max_chars', 'points', 'draw_group', 'numeric')).filter(
+      ([, v]) => v !== undefined,
+    ),
+  ),
   ...(accepted_answers === undefined ? {} : { correct_text: accepted_answers.join('\n') }),
   ...(steps === undefined ? {} : { ordering: { steps: steps.map((text) => ({ text })), interchangeable: [] } }),
 });
-export const newItem = (q: NewQuestion): Row => ({ type: q.type, ...parts(q), ...(q.options === undefined ? {} : { options: q.options }) });
+/** `part`: the heading when the question names none. */
+export const newItem = (q: NewQuestion, part: unknown = null): Row => ({
+  type: q.type,
+  section: part,
+  ...written(q),
+  ...(q.options === undefined ? {} : { options: q.options }),
+});
+/** Questions from elsewhere, put at the end: like in the app, they join the last part. */
+export function joining(activity: Row, items: Row[], section?: string | null): Row[] {
+  const now = rows(activity.items).map((i) => asInput(i, activity));
+  const part = section === undefined ? (now.at(-1)?.section ?? null) : section;
+  return [...now, ...items.map((i) => ({ ...asInput(i, activity), ...(parted(activity) ? { section: part } : {}) }))];
+}
 
-function changedItem(item: Row, change: QuestionChange): Row {
-  const now = asInput(item);
+function changedItem(item: Row, change: QuestionChange, activity: Row): Row {
+  const now = asInput(item, activity);
   // An option that is still there under the same text keeps its picture and its note.
   const kept = new Map(rows(now.options).map((o) => [o.label, o]));
   const options = change.options?.map((o) => {
     const { media_file_id, misconception } = kept.get(o.label) ?? {};
     return { media_file_id: media_file_id ?? null, misconception: o.is_correct ? null : (misconception ?? null), ...o };
   });
-  return { ...now, ...parts(change), ...(options === undefined ? {} : { options }) };
+  return { ...now, ...written(change), ...(options === undefined ? {} : { options }) };
 }
 
 export interface QuestionEdits {
@@ -136,29 +177,42 @@ export function editedItems(activity: Row, { change, remove, add, order }: Quest
     throw new ToolError('order must hold the id of every question that stays, each once.', 400);
   const sorted = order === undefined ? left : order.map((id) => left.find((i) => i.id === id) ?? {});
   const edits = new Map(change.map((c) => [c.question_id, c]));
-  return [
-    ...sorted.map((i) => {
-      const edit = edits.get(String(i.id));
-      return edit === undefined ? asInput(i) : changedItem(i, edit);
-    }),
-    ...add.map(newItem),
-  ];
+  const kept = sorted.map((i) => {
+    const edit = edits.get(String(i.id));
+    return edit === undefined ? asInput(i, activity) : changedItem(i, edit, activity);
+  });
+  // Like in the app, a new question without a heading of its own joins the part of the one before it.
+  let part = kept.at(-1)?.section ?? null;
+  const added = add.map((q) => {
+    if (q.section !== undefined) part = q.section;
+    return newItem(q, part);
+  });
+  return [...kept, ...added];
 }
 
-const pictures = (items: Row[]) =>
+/** How many pictures these questions and their options show. */
+export const pictures = (items: Row[]) =>
   items.reduce((n, i) => n + (i.media_file_id ? 1 : 0) + rows(i.options).filter((o) => o.media_file_id).length, 0);
 
 /** A question as shown to the user before it is saved. */
 export const shownItem = (i: Row): Row => ({
+  ...(i.section ? { section: i.section } : {}),
   ...pick(i, 'type', 'prompt', 'points', 'max_chars', 'draw_group', 'correct_text', 'numeric'),
   ...(i.ordering ? { steps: rows(row(i.ordering).steps).map((s) => s.text) } : {}),
-  ...(rows(i.options).length ? { options: rows(i.options).map((o) => pick(o, 'label', 'is_correct', 'misconception')) } : {}),
+  ...(rows(i.options).length
+    ? {
+        options: rows(i.options).map((o) => ({
+          ...pick(o, 'label', 'is_correct', 'misconception'),
+          ...(o.media_file_id ? { has_image: true } : {}),
+        })),
+      }
+    : {}),
   ...(i.media_file_id ? { has_image: true } : {}),
 });
 
 /** What is said before the questions of `activity` are replaced by `items`. */
 export function replacing(activity: Row, items: Row[]): Row {
-  const before = rows(activity.items).map(asInput);
+  const before = rows(activity.items).map((i) => asInput(i, activity));
   const lost = pictures(before) - pictures(items);
   const same = new Set(before.map((i) => JSON.stringify(i)));
   // UniCou keeps both versions and the request that goes back, up to 64 KB for one change.

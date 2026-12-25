@@ -44,6 +44,21 @@ const LIBRARY: McpCall[] = [
   },
   {
     scopes: ['me:library'],
+    method: 'POST',
+    path: `${SET}/items`,
+    write: {
+      ...questionSet,
+      action: 'edit',
+      // Neither the questions, so that a large set can be taken back, nor a `read`: a later batch must not stand in the way of this one.
+      fields: [],
+      was: ({ sent, answer }) => ({ item_count: Number(answer.item_count) - (sent.items as unknown[]).length }),
+      told: ({ answer }) => ({ item_count: answer.item_count }),
+      title: (_f, { answer }) => text(answer.title),
+      undo: ({ ids, answer }) => ({ method: 'DELETE', path: `/me/question-sets/${ids[0]}/items`, body: { item_ids: answer.item_ids } }),
+    },
+  },
+  {
+    scopes: ['me:library'],
     method: 'DELETE',
     path: SET,
     write: {

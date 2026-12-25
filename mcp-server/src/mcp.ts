@@ -10,7 +10,7 @@ import type { Tool } from './tools/define';
 import { AskPerson, type Person } from './tools/person';
 import { render } from './tools/shape';
 
-/** The API takes 64 KB; JSON-RPC around it and escapes need a little more. */
+/** 100 ordinary questions are about 60 KB, and twice that from a client that escapes every Chinese character. */
 const MAX_BODY = 256 * 1024;
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -148,7 +148,7 @@ export async function serveMcp(request: Request, env: Env, ctx: McpContext): Pro
   let parsedBody: unknown;
   if (request.method === 'POST') {
     const body = await readRequestBody(request, MAX_BODY);
-    if (body.tooLarge) return jsonRpcError(413, -32_000, 'Request too large');
+    if (body.tooLarge) return jsonRpcError(413, -32_000, 'Request too large. Send less at a time, such as fewer questions.');
     try {
       parsedBody = JSON.parse(body.text);
     } catch {
@@ -167,7 +167,7 @@ export async function serveMcp(request: Request, env: Env, ctx: McpContext): Pro
 
   const tools = TOOLS.filter(granted);
   const kinds = [...new Set(scopes.map(kindOfScope))];
-  const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined);
+  const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined, env.PUBLIC_ORIGIN);
   const handler = createMcpHandler(() => serverFor(props, kinds, tools, api), {
     // Nothing here ever changes on its own, so nobody needs to keep a stream open.
     maxSubscriptions: 0,
