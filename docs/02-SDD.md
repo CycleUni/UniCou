@@ -813,7 +813,7 @@ erDiagram
 
 **公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
 
-**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
+**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）、`section NULL`（1～100 字，所屬部分的標題，migration 0026，22.96）。索引：`ix_items_activity (activity_id, sort)`。
 
 **item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
 
@@ -6061,3 +6061,17 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **給教職員的欄位**：考卷的 `exam.timing`、`exam.latest_end_at`；即時狀態的 `timing`、`duration_sec`（含加時）、`latest_end_at`；監控頁最上層的同名欄位與每位學生的 `ends_at`（自己的截止時間）。
 
 **限制**：DO 的資料若遺失而由 Postgres 重建，進行中考卷的開始時間與草稿不在 Postgres，無法還原（22.70 的既有限制）。
+
+### 22.96 考卷與題組分部分（2026-12-25；migration 0026）
+
+考卷（`exam`）與課程題組（`set`）的題目可以像紙本考卷一樣分成幾個部分，各有標題（「第一部分 基礎網路」）。單題、快問快答、互評與個人題目集沒有。
+
+- **資料**：`activity_items.section TEXT NULL`（1～100 字）。連續且標題相同的題目就是一個部分，沒有另外的資料表；`NULL` 是不屬於任何部分。不連續而標題相同的是兩個部分。
+- **寫入**：`items[].section`，選填、可為 `null`；去除前後空白，全空白視為 `null`。錯誤：`activities.validation.sectionTooLong`、`sectionInvalid`（換行或控制字元）、`sectionKind`（其他類型的活動）。
+- **舊版 App 與不認得這個欄位的用戶端**：更新時**所有**題目都沒有 `section` 這個鍵，就沿用已存的標題，不會清掉。題目送來時沒有 id，所以依序對應：類型與題目文字相同的那一題（同位置優先）、題數沒變時同位置的那一題、都沒有就跟前一題同一部分。只要有一題帶了這個鍵，其他沒帶的就是 `null`。因此新版 App 對考卷與題組一律送出，沒有也送 `null`。
+- **讀取**：跟著題目一起給，有標題的題目才有 `section`：活動內容、學生的考卷、即時快照與推播、檢討。看不到題目的時候也看不到標題（`review = 'score'` 交卷後、還沒有自己的考卷、SEB 未通過、沒抽到的題目）。
+- **題目隨機**（`shuffle_items`）：題目只在自己的部分內移動，部分的順序不變；不屬於任何部分的連續題目也自成一段。每段用不同的種子（`order_seed` 與段落序號）。整份考卷都沒有標題時，順序與以前完全相同（同一個種子、同一個結果），進行中的考試不受部署影響；測試寫死了幾組種子的結果。抽題（22.32.2）不變，抽完後照原順序分段。
+- **複製**：複製活動、複製到其他課程、整門課複製與還原都保留。從其他考卷挑題（`question-picks`）不帶標題。匯出不含標題。
+- **編輯**：題目列的按鈕「從這題開始新的部分」在該題上方加一個標題欄，之後的題目都屬於它，直到下一個標題。新增與挑進來的題目接在最後一個部分；刪掉一個部分的第一題，標題留給其餘題目；移除標題，題目併入前一個部分。標題空白，或與前一個部分相同（會合成一個部分）時不能儲存，欄位下方說明原因。後者只有 App 檢查：伺服器收到的兩段本來就分不開。
+- **顯示**：標題在該部分第一題上方，對螢幕閱讀器是標題：作答中與交卷後的考卷、題組作答、老師的即時頁（只看一題時也顯示它屬於哪個部分）、投影、檢討頁。考卷分頁時，從部分中間開始的頁再顯示一次並加上「（續）」。題號在整份考卷連續。考卷的題目一覽與交卷前檢查依部分分組；沒有分部分的考卷與以前相同。
+- **段落**：題目文字的換行與空行原樣保存與顯示。

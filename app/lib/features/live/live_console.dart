@@ -32,6 +32,7 @@ import '../../shared/widgets/skeleton.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
@@ -1219,6 +1220,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Looking at one question only: which part it is in.
+                if (a.isMultiItem) ?PartHeading.above(items, i, pageStart: picked != null),
                 _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isMultiItem ? i : null, showKey: true),
                 const SizedBox(height: 12),
                 _ChartPanel(

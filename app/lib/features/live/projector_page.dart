@@ -504,6 +504,21 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                     large: true,
                   ),
                 ],
+                if (!held && (a?.isMultiItem ?? false))
+                  if (item?.section case final part?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          part,
+                          key: const ValueKey('projector-section'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(color: c.inkSoft),
+                        ),
+                      ),
+                    ),
                 Expanded(
                   child: item == null
                       ? const ULoading()

@@ -3322,6 +3322,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actRemoveItem => '刪除小題';
 
   @override
+  String get sectionStart => '從這題開始新的部分';
+
+  @override
+  String get sectionTitleLabel => '部分標題';
+
+  @override
+  String get sectionTitleHint => '例如「第一部分　基礎網路」。以下的題目都屬於這個部分，直到下一個標題';
+
+  @override
+  String get sectionRemove => '移除這個部分標題';
+
+  @override
+  String get sectionTitleRequired => '請輸入部分標題，不需要時請移除';
+
+  @override
+  String get sectionTitleSame => '和前一個部分的標題相同，兩個部分會合在一起。請改用不同的標題';
+
+  @override
+  String sectionContinued(String title) {
+    return '$title（續）';
+  }
+
+  @override
   String get actQuickShort => '快問快答';
 
   @override
@@ -8673,6 +8696,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_activities_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_activities_validation_sectionTooLong => '部分標題最多 100 個字';
+
+  @override
+  String get v_activities_validation_sectionInvalid => '部分標題只能有一行，不能包含換行或控制字元';
+
+  @override
+  String get v_activities_validation_sectionKind => '只有考卷和題組可以分部分';
 
   @override
   String get v_activities_validation_misconceptionInvalid => '迷思概念不能包含換行或控制字元';

@@ -163,6 +163,8 @@ export interface ItemRow {
   correct_text: string | null;
   /** SDD §22.58: the run in which this item is given full credit (null = none). */
   full_credit_run: number | null;
+  /** SDD §22.96: heading of the item's part (null = outside any part). */
+  section: string | null;
   /** T-EXAM-13: the item's draw group key (null = every student gets it). */
   draw_group: string | null;
 }
@@ -247,6 +249,7 @@ const itemRowCols = {
   correct_text: activityItems.correctText,
   draw_group: activityItems.drawGroup,
   full_credit_run: activityItems.fullCreditRun,
+  section: activityItems.section,
 };
 
 const optionRowCols = {
@@ -326,6 +329,7 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     explanation_file_id: i.explanation_file_id,
     correct_text: i.correct_text,
     draw_group: i.draw_group,
+    section: i.section,
     ...specFields(i.type, i.spec_json),
     options: i.options.map((o) => ({
       label: o.label,
@@ -463,6 +467,8 @@ export function toActivityJson(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
+      // SDD §22.96: with the item itself, so whoever may not see the item sees no heading either.
+      ...(i.section !== null ? { section: i.section } : {}),
       // P1-5 / P1-6: the definition holds the answer key.
       ...specView(i, view, showCorrect, seed),
       ...(exam !== null
@@ -718,6 +724,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
       explanation: it.explanation_file_id ?? null,
       other: it.type === 'single' && it.allow_other === true,
       draw: it.draw_group ?? null,
+      section: it.section ?? null,
     };
   });
   const options = items.flatMap((it, i) =>
@@ -735,8 +742,8 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
   const stmts: Statement[] = [
     db.insert(activityItems).select(
       sql`SELECT ${c('id')}, ${activityId}, ${c('sort')}, ${c('type')}, ${c('prompt')}, ${c('media')}, ${c('points')}, ${c('correct')},
-                 ${c('image')}, ${c('max')}, ${c('explanation')}, ${c('other')}, ${c('draw')}, ${c('ext')}, ${c('spec')}, NULL, ${c('kind')}
-            FROM ${jsonRows(JSON.stringify(rows), 'j', ['media:text', 'points:double precision', 'correct:text', 'explanation:text', 'draw:text', 'ext:text', 'spec:text', 'kind:text'])}
+                 ${c('image')}, ${c('max')}, ${c('explanation')}, ${c('other')}, ${c('draw')}, ${c('ext')}, ${c('spec')}, NULL, ${c('kind')}, ${c('section')}
+            FROM ${jsonRows(JSON.stringify(rows), 'j', ['media:text', 'points:double precision', 'correct:text', 'explanation:text', 'draw:text', 'ext:text', 'spec:text', 'kind:text', 'section:text'])}
            WHERE ${when}`,
     ),
   ];
@@ -780,6 +787,49 @@ export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemIn
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
+/** SDD §22.96: only exams and question sets have parts. */
+export function assertSections(kind: ActivityRow['kind'], items: readonly Pick<ItemInput, 'section'>[] | undefined): void {
+  if (kind === 'exam' || kind === 'set' || items === undefined) return;
+  const fields: Record<string, string> = {};
+  items.forEach((it, i) => {
+    if (it.section != null) fields[`items.${i}.section`] = 'activities.validation.sectionKind';
+  });
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
+}
+
+/**
+ * The items to store over `stored`. A client that knows parts sends `section` on its items (null = none). One that does not
+ * leaves it out of all of them, and must not wipe the parts (SDD §22.96): items carry no id, so each takes the heading of the
+ * stored item with the same type and prompt, else of the one in its place when the number is the same, else of the item before.
+ */
+export function keptSections(items: ItemInput[], stored: readonly Pick<ItemRow, 'type' | 'prompt' | 'section'>[]): ItemInput[] {
+  if (items.some((it) => it.section !== undefined) || stored.every((s) => s.section === null)) return items;
+  const left = new Set(stored.keys());
+  const same = (it: ItemInput, k: number) => {
+    const s = left.has(k) ? stored[k] : undefined;
+    return s !== undefined && s.type === it.type && s.prompt === it.prompt;
+  };
+  const from = new Map<number, number>();
+  const pair = (find: (it: ItemInput, i: number) => number | undefined) => {
+    items.forEach((it, i) => {
+      const k = from.has(i) ? undefined : find(it, i);
+      if (k === undefined) return;
+      from.set(i, k);
+      left.delete(k);
+    });
+  };
+  // Its own place first: two items may ask the same.
+  pair((it, i) => (same(it, i) ? i : undefined));
+  pair((it) => [...left].find((k) => same(it, k)));
+  if (items.length === stored.length) pair((_it, i) => (left.has(i) ? i : undefined));
+  let before: string | null = null;
+  return items.map((it, i) => {
+    const k = from.get(i);
+    if (k !== undefined) before = stored[k]?.section ?? null;
+    return { ...it, section: before };
+  });
+}
+
 /** The title an activity saved without one gets, and its default marker (0012) when it is the system's. */
 function defaultTitle(kind: string, items: readonly ItemInput[]): { title: string; titleKind: DefaultTitleKind | null } {
   if (kind === 'peer') return { title: defaultTitleText('untitled_peer', null, 'zh-TW'), titleKind: 'untitled_peer' };
@@ -809,6 +859,7 @@ export async function insertActivity(
   assertNoExamOrdering(input.kind, input.items);
   assertOrderingEnabled(env, input.items);
   assertTextKeys(input.kind, input.items);
+  assertSections(input.kind, input.items);
   assertDrawGroups(input.kind, input.items, input.exam?.draw_groups ?? []);
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
@@ -1158,6 +1209,7 @@ export async function updateActivity(env: Env, a: FullActivity, input: UpdateAct
   assertNoExamOrdering(r.kind, input.items);
   assertOrderingEnabled(env, input.items);
   assertTextKeys(r.kind, input.items);
+  assertSections(r.kind, input.items);
   if (input.items !== undefined || input.exam !== undefined)
     assertDrawGroups(r.kind, input.items ?? itemsAsInput(a), input.exam?.draw_groups ?? examSettingsOf(r.settings_json).draw_groups);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
@@ -1169,7 +1221,7 @@ export async function updateActivity(env: Env, a: FullActivity, input: UpdateAct
   await assertRefs(env, r.course_id, input.folder_id, input.items ?? []);
 
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
-  const items = input.items;
+  const items = input.items === undefined ? undefined : keptSections(input.items, a.items);
   if (editable && status === 'ready') {
     const errs = readinessErrors(items ?? itemsAsInput(a), {
       promptOptional: r.kind === 'quick',

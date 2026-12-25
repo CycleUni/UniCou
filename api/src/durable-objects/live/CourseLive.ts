@@ -679,6 +679,8 @@ interface PublicItem {
   media_file_id: string | null;
   /** Exams only (M5-B06). */
   points?: number | null;
+  /** SDD §22.96: heading of the item's part (absent = outside any part). */
+  section?: string;
   /** P1-5: only with the key. */
   hotspot?: HotspotSpec;
   /** P1-31: an ordering item's cards, shuffled; `ordering` (the correct order) only with the key. */
@@ -741,6 +743,7 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     allow_other: i.allow_other === true,
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
+    ...(i.section != null ? { section: i.section } : {}),
     ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
     ...(i.ordering !== undefined ? { cards: shownCards(i.ordering) } : {}),
     ...(withCorrect && i.ordering !== undefined ? { ordering: i.ordering } : {}),
@@ -3928,6 +3931,7 @@ export class CourseLive extends DurableObject<Env> {
           points: activityItems.points,
           correct_text: activityItems.correctText,
           draw_group: activityItems.drawGroup,
+          section: activityItems.section,
         })
         .from(activityItems)
         .where(eq(activityItems.activityId, unitId))

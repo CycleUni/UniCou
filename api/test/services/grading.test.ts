@@ -92,6 +92,47 @@ describe('order (T-EXAM-02)', () => {
     const onlyOptions = examOrder(items, 7, { shuffle_items: false, shuffle_options: true });
     expect(onlyOptions.map((i) => i.id)).toEqual(items.map((i) => i.id));
   });
+
+  // Written down from the code before parts existed: an exam that is running keeps the order its students know (SDD §22.96).
+  it.each([
+    [6, 1, 'q5bcad q2bcda q6abcd q3cdba q1cbad q4dabc'],
+    [6, 7, 'q5abdc q2cabd q3cdba q4dcba q6dcba q1dbca'],
+    [10, 123456789, 'q6adbc q10acbd q1bacd q5cbda q4cdab q8acdb q2cadb q7badc q9cbad q3bacd'],
+    [10, 2147483647, 'q9dbca q6bdac q8cdba q7bcda q10dacb q1acbd q3cdba q4cdab q2cadb q5dabc'],
+    [13, 987654, 'q5abcd q2bdca q12bdac q11bcda q9bcda q10badc q8cadb q3acdb q4acdb q13dbca q7dabc q6dcab q1dabc'],
+  ])('a paper of %i questions without parts keeps its order for seed %i', (n, seed, expected) => {
+    const paper = Array.from({ length: n }, (_, k) => ({ id: `q${k + 1}`, options: ['a', 'b', 'c', 'd'] }));
+    const ids = expected.split(' ').map((x) => x.slice(0, -4));
+    for (const p of [paper, paper.map((i) => ({ ...i, section: null }))]) {
+      const both = examOrder(p, seed, { shuffle_items: true, shuffle_options: true });
+      expect(both.map((i) => i.id + i.options.join('')).join(' ')).toBe(expected);
+      expect(examOrder(p, seed, { shuffle_items: true, shuffle_options: false }).map((i) => i.id)).toEqual(ids);
+    }
+  });
+
+  it('with parts, questions move only within their own part and the parts keep their order (SDD §22.96)', () => {
+    const heading = (k: number) => (k < 2 ? null : k < 10 ? 'One' : k < 18 ? 'Two' : null);
+    const paper = Array.from({ length: 20 }, (_, k) => ({ id: `q${k}`, section: heading(k), options: ['a', 'b'] }));
+    const place = (from: number, to: number, seed: number) =>
+      examOrder(paper, seed, { shuffle_items: true, shuffle_options: false })
+        .slice(from, to)
+        .map((i) => Number(i.id.slice(1)) - from);
+    const all = Array.from({ length: 8 }, (_, k) => k);
+    let moved = 0;
+    let alike = 0;
+    for (let seed = 1; seed <= 50; seed++) {
+      const seen = examOrder(paper, seed, { shuffle_items: true, shuffle_options: false });
+      expect(seen).toEqual(examOrder(paper, seed, { shuffle_items: true, shuffle_options: false }));
+      expect(seen.map((i) => i.section)).toEqual(paper.map((i) => i.section));
+      const [one, two] = [place(2, 10, seed), place(10, 18, seed)];
+      for (const p of [one, two]) expect([...p].sort((x, y) => x - y)).toEqual(all);
+      if (one.join() !== all.join()) moved++;
+      if (one.join() === two.join()) alike++;
+    }
+    expect(moved).toBeGreaterThan(45);
+    // Parts of the same length are not shuffled alike.
+    expect(alike).toBeLessThan(5);
+  });
 });
 
 describe('settings, precision, window', () => {

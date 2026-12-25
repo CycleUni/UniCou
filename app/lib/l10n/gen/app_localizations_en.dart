@@ -3407,6 +3407,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actRemoveItem => 'Remove item';
 
   @override
+  String get sectionStart => 'Start a new part here';
+
+  @override
+  String get sectionTitleLabel => 'Part heading';
+
+  @override
+  String get sectionTitleHint => 'For example “Part 1: Networking basics”. The questions below belong to it, up to the next heading';
+
+  @override
+  String get sectionRemove => 'Remove this part heading';
+
+  @override
+  String get sectionTitleRequired => 'Enter a heading, or remove it';
+
+  @override
+  String get sectionTitleSame => 'Same heading as the part before, so the two would become one. Use a different heading';
+
+  @override
+  String sectionContinued(String title) {
+    return '$title (continued)';
+  }
+
+  @override
   String get actQuickShort => 'Quick';
 
   @override
@@ -8923,6 +8946,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_activities_validation_sectionTooLong => 'A part heading can be at most 100 characters';
+
+  @override
+  String get v_activities_validation_sectionInvalid => 'A part heading is one line, without line breaks or control characters';
+
+  @override
+  String get v_activities_validation_sectionKind => 'Only exams and question sets can have parts';
 
   @override
   String get v_activities_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';

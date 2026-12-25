@@ -13,6 +13,7 @@ class ExamReview extends StatelessWidget {
     super.key,
     required this.focus,
     required this.questions,
+    this.sections = const [],
     this.uploading = const [],
     required this.onQuestion,
     required this.handIn,
@@ -22,6 +23,9 @@ class ExamReview extends StatelessWidget {
   /// On the heading: opening the review puts the focus here.
   final FocusNode focus;
   final List<ExamRoomQuestion> questions;
+
+  /// As [ExamRoom.sections].
+  final List<String?> sections;
 
   /// Questions (index in the paper) whose picture is not up yet: handing in now goes without it.
   final List<int> uploading;
@@ -60,18 +64,15 @@ class ExamReview extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final i in numbers)
-                ExamQuestionTile(
-                  key: ValueKey('exam-review-$name-$i'),
-                  number: i + 1,
-                  question: questions[i],
-                  onTap: onQuestion == null ? null : () => onQuestion!(i),
-                ),
-            ],
+          ExamQuestionTiles(
+            numbers: numbers,
+            sections: sections,
+            tile: (i) => ExamQuestionTile(
+              key: ValueKey('exam-review-$name-$i'),
+              number: i + 1,
+              question: questions[i],
+              onTap: onQuestion == null ? null : () => onQuestion!(i),
+            ),
           ),
         ],
       ),

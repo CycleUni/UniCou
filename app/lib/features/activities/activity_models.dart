@@ -63,6 +63,7 @@ class ActivityItem {
     this.allowOther = false,
     this.correctText,
     this.drawGroup,
+    this.section,
     this.hotspot,
     this.numeric,
     this.expected,
@@ -84,6 +85,7 @@ class ActivityItem {
     allowOther: j['allow_other'] == true,
     correctText: j['correct_text'] as String?,
     drawGroup: j['draw_group'] as String?,
+    section: j['section'] as String?,
     hotspot: HotspotSpec.fromJson(j['hotspot']),
     numeric: j['numeric'] as Map<String, dynamic>?,
     expected: _doubleOrNull(j['expected']),
@@ -119,6 +121,9 @@ class ActivityItem {
   /// T-EXAM-13: the draw group this exam item belongs to (a key of [ExamSettings.drawGroups]); null = every
   /// student gets it. Staff only.
   final String? drawGroup;
+
+  /// SDD §22.96: heading of the part of an exam or set this item belongs to; null = outside any part.
+  final String? section;
 
   /// P1-5: the correct regions (the key: null for students before reveal).
   final HotspotSpec? hotspot;
@@ -534,7 +539,12 @@ class ActivityDraft {
       'anonymous': anonymous,
       'allow_revise': allowRevise,
       'duration_sec': durationSec,
-      'items': [for (final i in items) i.toInput()],
+      'items': [
+        for (final i in items)
+          // Always said where there can be parts, also none: left out of every item, the server keeps the stored ones for an App
+          // that does not know them (SDD §22.96).
+          {...i.toInput(), if (kind == 'exam' || kind == 'set') 'section': i.section},
+      ],
       'exam': ?exam?.toJson(),
     },
   };
