@@ -6,6 +6,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../apple/apple_sign_in.dart';
 import '../brand/cycleuni_mark.dart';
+import '../brand/google_mark.dart';
 import '../google/google_sign_in_button.dart';
 import '../ui/ui.dart';
 import 'id_credential.dart';
@@ -99,7 +100,7 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
       UButton.secondary(
         key: const ValueKey('google-button'),
         onPressed: widget.busy ? null : () => go('google'),
-        mark: const _GoogleMark(),
+        mark: const GoogleMark(),
         label: Text(l10n.googleSignIn),
         expand: true,
       ),
@@ -133,7 +134,7 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
             child: UButton.secondary(
               key: const ValueKey('google-button'),
               onPressed: widget.busy || _googleBusy ? null : _googleInline,
-              mark: const _GoogleMark(),
+              mark: const GoogleMark(),
               label: Text(l10n.googleSignIn),
               busy: _googleBusy,
               expand: true,
@@ -167,12 +168,4 @@ class SsoFormHeading extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Google's letter fills less than half of its icon: drawn larger, it is as big as the marks of the buttons around it.
-class _GoogleMark extends StatelessWidget {
-  const _GoogleMark();
-
-  @override
-  Widget build(BuildContext context) => Transform.scale(scale: 1.7, child: const Icon(AppIcons.google));
 }

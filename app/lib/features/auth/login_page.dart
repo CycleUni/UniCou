@@ -320,13 +320,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ErrorBanner(error: _error),
       const SizedBox(height: 12),
     ] else if (_cancelled) ...[
-      UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
+      UNotice(key: const ValueKey('sign-in-cancelled'), liveRegion: true, message: Text(l10n.signInCancelled)),
       const SizedBox(height: 12),
     ] else if (notice != null) ...[
-      UCard(
+      UNotice(
         key: const ValueKey('session-notice'),
-        padding: const EdgeInsets.all(12),
-        child: Text(switch (notice) {
+        liveRegion: true,
+        message: Text(switch (notice) {
           SessionNotice.ended || SessionNotice.examEnded => l10n.sessionEnded,
           SessionNotice.signedOut => l10n.signedOutNotice,
         }),

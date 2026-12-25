@@ -145,8 +145,7 @@ abstract final class AppIcons {
   static const IconData share2 = LucideIcons.share2;
   static const IconData shieldCheck = LucideIcons.shieldCheck;
 
-  // Brand marks for the sign-in buttons (Lucide has no brand logos).
-  static const IconData google = Icons.g_mobiledata;
+  // Apple's mark for its sign-in button (Lucide has no brand logos). Google's has four colors: GoogleMark.
   static const IconData apple = Icons.apple;
   // Q&A wall and word cloud (SDD §22.21, §22.22).
   static const IconData thumbsUp = LucideIcons.thumbsUp;
