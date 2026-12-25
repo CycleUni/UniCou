@@ -280,6 +280,21 @@ flutter build windows --release --dart-define-from-file=build/dart-defines.json
 
 第一次在 Windows 實機要確認：登入（瀏覽器完成後回到 App）、關閉再開仍是登入狀態、投影全螢幕與保持螢幕開啟、選檔案與存檔、定位、高 DPI 螢幕的視窗大小。
 
+## 14. 用連結開啟 App
+
+設計見 SDD §22.98。**先部署網站，再發布 App**：Apple 的 CDN 可能保留舊的結果約一天。
+
+1. 部署後執行 `curl -si https://unicou.app/.well-known/apple-app-site-association`，要回 200、`Content-Type: application/json`、內容含 `B77T3HT7Y9.com.cycleuni.unicou`，而且沒有轉址。回 HTML 表示檔案沒有部署到
+2. 發布 App（TestFlight），用實機確認：
+   - [ ] iPhone：App 關閉時、開著時，各用相機掃一次加課 QR，都開 App 並填好代碼
+   - [ ] iPhone：掃簽到 QR，等它過期後在同一頁掃下一個，會完成簽到
+   - [ ] iPhone：登出後掃加課 QR，登入後回到加入頁，代碼還在
+   - [ ] iPhone：掃好友通行碼，開啟對方的個人頁，可以加好友
+   - [ ] iPhone 沒裝 App：開網頁版；Safari 在加入頁顯示 App Store 橫幅，在簽到頁不顯示。一直不顯示的話，表示 Safari 不讀取由程式加上的標籤，改成直接寫在 `app/web/index.html`（每一頁都會有）
+   - [ ] 學校帳號登入與 SEB 考試連結和以前一樣
+
+**Android 尚未啟用**：取得 Play Console 的應用程式簽署金鑰 SHA-256 指紋後，照 `docs/superpowers/plans/2026-12-25-app-links.md` 的 Task 5 加上 `assetlinks.json` 與 `AndroidManifest.xml` 的設定，再用實機確認同樣的項目，並檢查最近使用的 App 清單只有一個 UniCou。
+
 ## 備註
 
 - `*.workers.dev` 主機上 Cache API 不生效（W 階段統計與 `/config` 每次都會重算）；正式網域（D 階段）才有 Edge 快取效果。

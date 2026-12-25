@@ -4560,8 +4560,8 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **簽到**：需要點名碼的簽到單，QR 是 `…/attendance/check-in?sheet=<id>&code=<目前點名碼>&exp=<伺服器毫秒>`，碼一換 QR 就換。掃描後自動簽到。
 - **防代簽規則**：QR 和數字是同一個 6 位碼、同樣的時段與寬限（§10.11：10 秒一換，換碼後 5 秒內舊碼仍收）、同樣的錯碼次數限制、裝置與 GPS 標記。所以一張 QR 截圖和一張數字的照片價值相同，最多約 15 秒後失效。`exp` 是該組碼的 `ends_at + grace_ms`，只讓 App 知道不要送出過期的碼（否則白白算一次錯誤），過期時請學生重掃或手動輸入；改 `exp` 沒有用。
 - **限制**：在那十幾秒內把畫面即時傳給遠方同學，仍然簽得到，和把數字傳出去一樣。要擋這種情況得用 GPS 模式。
-- **App 內掃碼**（2026-12-15；2026-12-23 起相機直接在簽到頁上，手機與平板自動開啟，網頁版也有，§22.78）：用 `mobile_scanner`，只認 QR。掃到的網址必須是這個站台的簽到連結、而且 `sheet` 是同一張點名單，才帶入代碼並送出；其他 QR 顯示「這不是這張點名單的 QR」。用手機內建相機掃，會直接打開網頁簽到頁。
-- 原生 app link 不做（需要正式網域）；用手機相機掃開的是網頁版。
+- **App 內掃碼**（2026-12-15；2026-12-23 起相機直接在簽到頁上，手機與平板自動開啟，網頁版也有，§22.78）：用 `mobile_scanner`，只認 QR。掃到的網址必須是這個站台的簽到連結、而且 `sheet` 是同一張點名單，才帶入代碼並送出；其他 QR 顯示「這不是這張點名單的 QR」。
+- 用手機內建相機掃：裝了 App 就直接開 App，沒裝則開網頁版（§22.98；Android 尚未啟用）。
 
 **測試**：App `test/features/attendance/check_in_test.dart`、`console_test.dart`、`test/features/courses/join_course_test.dart`、`test/shared/projector/projector_qr_test.dart`。
 
@@ -6170,3 +6170,33 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **紀錄**：`question_sets.expiry` 只有數量，沒有名稱。
 
 **測試**：`api/test/jobs/questionSetExpiry.test.ts`。
+
+### 22.98 用連結開啟 App（2026-12-26；不需 migration）
+
+用手機內建相機掃 QR 時，裝了 App 就直接開到那一頁，沒裝則照舊開網頁版。QR 的內容、防代簽規則（22.51.2）與 API 都沒有改。設計見 `docs/superpowers/specs/2026-12-25-app-links-design.md`。
+
+**目前只有 iOS。** Android 還缺 Play 的應用程式簽署金鑰指紋：要先有 `/.well-known/assetlinks.json`，才能在 `AndroidManifest.xml` 加上連結；沒有通過驗證時，Android 11 以下每次掃描都會問要用哪個 App 開啟。
+
+**會開 App 的網址**（只有這四種，都在 `unicou.app`）
+
+| 網址 | 頁面 |
+| --- | --- |
+| `/courses/join` | 加入課程，代碼已填好，學生仍要自己按「加入」 |
+| `/courses/{cid}/attendance/check-in` | 簽到，帶著有效的代碼時自動簽到 |
+| `/shared-questions` | 分享的題目集 |
+| `/@名稱` | 個人頁與好友通行碼（`?pass=`），加好友仍要自己按 |
+
+考試、登入、`/admin`、`/about`、`/api`、`/mcp` 都留在瀏覽器。好友通行碼和一般個人頁連結一起開 App，因為 Android 14 以下不能依 `?pass=` 區分。
+
+**網站**
+
+- `site/well-known/apple-app-site-association` 由 `scripts/build-site.sh` 複製到 `/.well-known/`，是靜態檔，不經過 Worker。檔名沒有副檔名，所以 `app/tool/gen_headers.dart` 指定 `Content-Type: application/json`。通行密鑰的 `webcredentials` 仍由 `cycleuni.com` 提供。
+- **App Store 橫幅**：`app/web/app-banner.js` 加上 `apple-itunes-app` 標籤，由 iPhone 與 iPad 的 Safari 顯示。以載入時的網址判斷，簽到頁與考試頁不加；示範站沒有這個檔案。
+
+**App**
+
+- **網址帶著主機名稱**：系統交給 App 的是完整網址，go_router 會原樣保留。`redirectFor` 的第一條規則先去掉主機名稱，其他規則才處理；否則 App 沒開著時，登入檢查只記得站內路徑，連結會遺失。主機名稱不檢查：換的只是頁面，每一頁的規則照常執行。
+- **頁面已經開著**：只有查詢參數改變時，頁面不會重建。簽到頁與加入頁在連結改變時重新讀取：新的有效代碼會送出，過期的不送，簽到完成後不再送，送出途中收到的新連結略過。
+- 其他頁面在前面時，連結會取代它，和點推播通知相同。
+
+**測試**：App `test/core/routing/app_links_test.dart`、`guards_test.dart`、`test/features/attendance/check_in_test.dart`、`test/features/courses/join_course_test.dart`、`test/features/friends/friends_social_test.dart`、`test/tool/gen_headers_test.dart`；`admin/test/appBanner.test.ts`。系統開啟連結與 Safari 橫幅只能用實機確認（`docs/runbook-launch.md` §14）。
