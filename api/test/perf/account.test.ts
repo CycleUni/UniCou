@@ -171,6 +171,24 @@ describe('the caller’s own pages', () => {
     );
   });
 
+  it('question sets: opening one, and writes without pictures', async () => {
+    const [owner, other] = [await bearer(await createUser()), await bearer(await createUser())];
+    const items = [{ type: 'text', prompt: 'Q' }];
+    const made = await call('POST', '/me/question-sets', { headers: owner, body: { title: 'S', items } });
+    const set = `/me/question-sets/${(await made.json<{ id: string }>()).id}`;
+    const { token } = await (await call('POST', `${set}/share`, { headers: owner, body: {} })).json<{ token: string }>();
+    await within(
+      [
+        ['GET', set, 200, 1],
+        ['PATCH', set, 200, 5, { body: { rev: 0, items } }],
+        ['POST', `${set}/items`, 201, 5, { body: { items } }],
+        ['PUT', `${set}/progress`, 204, 2, { body: { items: {} } }],
+      ],
+      owner,
+    );
+    await within([['POST', '/shared-question-sets/open', 200, 2, { body: { token } }]], other);
+  });
+
   it('a malformed id is refused before it reaches the database', async () => {
     const headers = await bearer(await createUser());
     await within(

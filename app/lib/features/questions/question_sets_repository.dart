@@ -5,6 +5,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
+import '../activities/media_image.dart' show rememberMediaUrls;
 import '../activities/question_import.dart' show PickedSheet;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show coursesProvider;
@@ -174,6 +175,7 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
   Future<QuestionSet> build() async {
     _perAccount(ref);
     final set = await ref.watch(questionSetsRepositoryProvider).get(id);
+    if (ref.mounted) rememberMediaUrls(ref, set.pictures);
     // Opening a set keeps it: a list that says it is about to be removed is read again.
     if (ref.mounted && ref.read(questionSetsProvider.exists)) {
       if (ref.read(questionSetsProvider).value?.any((s) => s.id == id && s.clearAt != null) ?? false) {
@@ -215,6 +217,7 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
   Future<void> reload() async {
     final fresh = await _repo.get(id);
     if (!ref.mounted) return;
+    rememberMediaUrls(ref, fresh.pictures);
     state = AsyncData(fresh);
     _listed((l) => l.put(fresh.meta));
   }
@@ -236,9 +239,11 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
 }
 
 /// What a share link shows. Asked once per visit; not retried by itself.
-final sharedSetProvider = FutureProvider.autoDispose.family<SharedSet, String>((ref, token) {
+final sharedSetProvider = FutureProvider.autoDispose.family<SharedSet, String>((ref, token) async {
   _perAccount(ref);
-  return ref.watch(questionSetsRepositoryProvider).openShared(token);
+  final set = await ref.watch(questionSetsRepositoryProvider).openShared(token);
+  if (ref.mounted) rememberMediaUrls(ref, set.pictures);
+  return set;
 }, retry: noRetry);
 
 /// Active courses the person teaches (owner or assistant), where questions of a set can go. Read from the course list,

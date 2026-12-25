@@ -32,7 +32,12 @@ interface Item {
   media_file_id: string | null;
   options: { id: string; label: string; media_file_id: string | null }[];
 }
+interface Pictures {
+  expires_in: number;
+  urls: Record<string, string>;
+}
 interface Full {
+  pictures: Pictures;
   id: string;
   rev: number;
   bytes: number;
@@ -431,6 +436,42 @@ describe('set pictures: behind a share link', () => {
     await refused(x.token, x.a);
   });
 
+  const open = async (h: H, token: string) =>
+    (await call('POST', '/shared-question-sets/open', { headers: h, body: { token } })).json<{ pictures: Pictures }>();
+
+  it('opening a set gives the addresses of its first pictures, for that person only', async () => {
+    const x = await shared();
+    for (const [who, pictures] of [
+      [x.other, (await open(x.other.h, x.token)).pictures],
+      [x.owner, (await get(x.owner.h, x.id)).pictures],
+    ] as const) {
+      expect(Object.keys(pictures.urls)).toEqual([x.a, x.b]);
+      expect(pictures.expires_in).toBe(POLICY.DOWNLOAD_TOKEN_TTL / 1000);
+      const stranger = who === x.other ? x.owner : x.other;
+      for (const url of Object.values(pictures.urls)) {
+        expect((await app.request(`${API}${url}`, { headers: who.h }, testEnv())).status).toBe(200);
+        expect((await app.request(`${API}${url}`, { headers: stranger.h }, testEnv())).status).toBe(404);
+      }
+    }
+    await withPolicy({ QUESTION_SET_PICTURE_URLS: 1 }, async () => {
+      expect(Object.keys((await get(x.owner.h, x.id)).pictures.urls)).toEqual([x.a]);
+    });
+  });
+
+  it('gives no address for a file that is not the owner’s, not a set’s or not there any more', async () => {
+    const x = await shared();
+    const put = (at: string, id: string) =>
+      d1
+        .prepare(`UPDATE question_sets SET items_json = jsonb_set(items_json, ?::text::text[], to_jsonb(?::text)) WHERE id = ?`)
+        .bind(at, id, x.id)
+        .run();
+    await put('{0,media_file_id}', await picture((await person()).u));
+    await put('{1,media_file_id}', await picture(x.owner.u, { purpose: 'answer_image' }));
+    await d1.prepare(`UPDATE files SET status = 'orphaned' WHERE id = ?`).bind(x.b).run();
+    expect((await open(x.other.h, x.token)).pictures.urls).toEqual({});
+    expect((await get(x.owner.h, x.id)).pictures.urls).toEqual({});
+  });
+
   it('cannot be made to show or copy somebody else’s file by naming it in the questions', async () => {
     const x = await shared();
     const secret = await picture((await person()).u);
@@ -817,6 +858,16 @@ describe('set pictures: cleanup', () => {
       expect((await write(id)).status).toBeLessThan(300);
       expect(await now(id)).toBe(true);
     }
+  });
+
+  it('a write leaves the pictures alone that the cleanup will not look at soon', async () => {
+    const me = await person();
+    const [fresh, old] = [await picture(me.u, { age: 2 * DAY }), await picture(me.u, { age: POLICY.UNREFERENCED_FILE_TTL - DAY / 2 })];
+    const at = async (id: string) => (await row(id))?.committed_at ?? 0;
+    const before = await at(fresh);
+    await create(me.h, [single(fresh, old)]);
+    expect(await at(fresh)).toBe(before);
+    expect(await at(old)).toBeGreaterThan(Date.now() - DAY);
   });
 });
 

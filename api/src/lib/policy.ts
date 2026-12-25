@@ -399,6 +399,8 @@ export const POLICY = {
   /** Pictures in personal question sets (SDD §22.95): total bytes and file count per person. */
   QUESTION_SET_MEDIA_TOTAL_MAX_BYTES: 100 * MB,
   QUESTION_SET_MEDIA_FILES_MAX: 500,
+  /** Pictures whose address comes with an opened set; the App asks for the others when it shows them. Signing each costs CPU time. */
+  QUESTION_SET_PICTURE_URLS: 30,
   /**
    * A student's question set nobody has viewed for QUESTION_SET_UNUSED_AFTER gets a notice, and is deleted when it is still not viewed
    * QUESTION_SET_CLEAR_GRACE after that (SDD §22.97).

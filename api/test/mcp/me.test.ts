@@ -56,6 +56,8 @@ describe('question sets', () => {
     const made = await via(u, LIB, 'POST', '/me/question-sets', { title: 'One', items: [question] });
     expect(made.status).toBe(201);
     const path = `/me/question-sets/${made.body.id}`;
+    // The addresses of its pictures open them without signing in.
+    expect((await via(u, LIB, 'GET', path)).body).not.toHaveProperty('pictures');
     const before = await app(u, path);
     const [first] = before.items;
     const second = { ...first, prompt: 'How?' };
