@@ -288,7 +288,7 @@ flutter build windows --release --dart-define-from-file=build/dart-defines.json
 2. 發布 App（TestFlight），用實機確認：
    - [ ] iPhone：App 關閉時、開著時，各用相機掃一次加課 QR，都開 App 並填好代碼
    - [ ] iPhone：網路很慢時（「設定 › 開發者 › Network Link Conditioner」，或訊號弱的地方），App 關閉後掃加課 QR，仍開到加入頁並填好代碼；未登入時，登入後回到加入頁
-   - [ ] iPhone：App 開著對話框時、開著首頁的掃描頁時，各用相機掃一次加課 QR，關掉對話框或掃描頁後看到加入頁，代碼已填好
+   - [ ] iPhone：在首頁開著對話框時、開著掃描頁時，各用相機掃一次加課 QR，關掉對話框或掃描頁後看到加入頁，代碼已填好
    - [ ] iPhone：掃簽到 QR，等它過期後在同一頁掃下一個，會完成簽到
    - [ ] iPhone：登出後掃加課 QR，登入後回到加入頁，代碼還在
    - [ ] iPhone：掃好友通行碼，開啟對方的個人頁，可以加好友

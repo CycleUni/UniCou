@@ -6199,6 +6199,6 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **剛手動登出也保留連結**：手動登出後不記住前一位使用者的頁面，但之後才收到的連結是新的，照樣帶到登入頁的 `from`。
 - **iOS 的第一個畫面不等太久**：App 沒開著時，iOS 要等第一個畫面出來才交出連結，超過 3 秒就放棄，也不通知 App。所以 iOS 最多等 `/config` 1.5 秒（`iosFirstFrameConfigWait`），還沒有回應就先開始；登入頁這時顯示沒有連線與「重試」，設定到了自動換成登入方式。網頁版與 Android 不變。
 - **頁面已經開著**：只有查詢參數改變時，頁面不會重建。簽到頁與加入頁在連結改變時重新讀取，送出途中收到的新連結略過。簽到頁會送出新的有效代碼，過期的不送，簽到完成後不再送；加入頁只填入新的代碼，仍要學生自己按「加入」。
-- 其他頁面在前面時，連結會取代它。表單有未儲存的修改時先詢問（`BrowserLeaveGuard`），點推播通知則不會問。對話框或首頁的掃描頁開著時，加課連結的頁面在它下面，關掉才看得到。
+- 其他頁面在前面時，連結會取代它。表單有未儲存的修改時先詢問（`BrowserLeaveGuard`），點推播通知則不會問。首頁這類最上層頁面的對話框或掃描頁開著時，加課連結的頁面在它下面，關掉才看得到。
 
 **測試**：App `test/core/routing/app_links_test.dart`、`guards_test.dart`、`test/core/config/app_config_start_test.dart`、`test/features/auth/login_test.dart`、`test/features/attendance/check_in_test.dart`、`test/features/courses/join_course_test.dart`、`test/features/friends/friends_social_test.dart`、`test/tool/gen_headers_test.dart`；`admin/test/appBanner.test.ts`。系統開啟連結與 Safari 橫幅只能用實機確認（`docs/runbook-launch.md` §14）。
