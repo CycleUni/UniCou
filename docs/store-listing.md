@@ -1,13 +1,13 @@
 # Store listing
 
-What the App Store and Google Play pages of UniCou say, and how their pictures are made. Change the text here first,
-then in the console. Building and uploading the app itself is in `app/README.md` (上架打包).
+What the App Store and Google Play pages of UniCou say, and how their pictures are made. For the App Store, change the text here first,
+then in the console; Google Play's descriptions are kept in Play Console. Building and uploading the app itself is in `app/README.md` (上架打包).
 
 | | App Store Connect | Play Console |
 |---|---|---|
 | App | Apple ID 6848711651, SKU `unicou-ios` | `com.cycleuni.unicou` |
-| Name | UniCou - 課程即時互動系統 | UniCou - 課程即時互動系統 |
-| Subtitle / short description | 點名、即時作答、課表 | 大學課堂點名、即時作答與課表，一個 App 搞定。 |
+| Name | UniCou - 課程即時互動系統 | zh-TW, zh-HK: the same; en-US: UniCou - Live Class Platform |
+| Subtitle / short description | 點名、即時作答、課表 | zh-TW, zh-HK: 大學課堂點名、即時作答與課表，一個 App 搞定。 en-US: Attendance, live quizzes and timetables for college classes. |
 | Category | Education | Education |
 | Primary language | Chinese (Traditional) | English (en-US), with zh-TW and zh-HK translations |
 | Support / website | https://unicou.app/about/ | https://unicou.app, support@unicou.app |
