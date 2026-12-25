@@ -45,6 +45,7 @@ StatefulShellBranch questionsBranch(GlobalKey<NavigatorState> rootNavigatorKey) 
                 setId: state.pathParameters['id']!,
                 onlyWrong: state.uri.queryParameters['only'] == 'wrong',
                 shuffle: state.uri.queryParameters['shuffle'] == '1',
+                parts: {for (final p in (state.uri.queryParameters['parts'] ?? '').split(',')) ?int.tryParse(p)},
               ),
             ),
             KeyedRoute(

@@ -10147,7 +10147,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_qset_validation_title => 'The name must be 1 to 100 characters';
 
   @override
-  String get v_qset_validation_tooManyItems => 'At most 200 questions per set';
+  String get v_qset_validation_tooManyItems => 'Too many questions for one set';
 
   @override
   String get v_review_validation_examTitle => 'Enter an exam name (up to 100 characters)';
@@ -11747,13 +11747,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetDeleted => 'Set deleted';
 
   @override
-  String qsetImportLimits(int max) {
-    return 'Up to $max questions per set and 1 MB per file; save CSV files as UTF-8.';
+  String qsetImportLimits(int rows, int max) {
+    return 'Up to $rows questions a file and $max a set. Spreadsheets up to 1 MB (save CSV as UTF-8), QTI or .zip up to 20 MB.';
   }
 
   @override
   String get qsetImportQtiHint =>
-      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are not kept.';
+      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are imported too.';
 
   @override
   String get qsetOpen => 'Open the set';
@@ -11777,6 +11777,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetDeleteQuestionMessage => 'This question and its practice result will be deleted from the set. This cannot be undone.';
+
+  @override
+  String qsetPictureLimit(int max) {
+    return 'Too many pictures for question sets (limit: $max)';
+  }
+
+  @override
+  String get qsetPicturesFull => 'No room left for question set pictures. Remove some you no longer use first.';
+
+  @override
+  String get qsetPicturesBusy => 'Too many unfinished uploads. Try again later.';
+
+  @override
+  String get qsetPicturePending => 'You can save once the pictures are uploaded. Retry or remove any that failed.';
+
+  @override
+  String get qsetPart => 'Part or chapter';
+
+  @override
+  String get qsetPartNone => 'No part';
+
+  @override
+  String qsetPartHeading(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get qsetPartJump => 'Jump to a part';
+
+  @override
+  String get qsetPartRename => 'Rename this part';
+
+  @override
+  String get qsetPartsAll => 'All';
+
+  @override
+  String qsetPracticeParts(int n) {
+    return 'Practise chosen parts ($n)';
+  }
+
+  @override
+  String qsetClearNotice(String date) {
+    return 'Not opened for over a year: it will be removed on $date. Open it to keep it.';
+  }
+
+  @override
+  String qsetAddPictures(int n) {
+    return 'Pictures copied along: $n';
+  }
+
+  @override
+  String qsetAddMax(int n) {
+    return 'Add at most $n questions at a time';
+  }
 
   @override
   String qsetFull(int max) {

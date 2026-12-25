@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/routing/routes.dart';
@@ -212,7 +213,12 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       children: [
         Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
         const SizedBox(height: 8),
-        Text(_own ? l10n.qsetImportLimits(questionSetMaxItems) : l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodyMedium),
+        Text(
+          _own
+              ? l10n.qsetImportLimits(questionImportMaxRows, ref.watch(appConfigProvider.select((c) => c.questionSetItemsMax)))
+              : l10n.qimpLimits(questionImportMaxRows),
+          style: theme.textTheme.bodyMedium,
+        ),
         const SizedBox(height: 4),
         Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),

@@ -130,7 +130,7 @@ class UToaster {
     Key? key,
   }) {
     final code = error is AppError ? error.code : error.runtimeType.toString();
-    final known = error is AppError ? ErrorCodeMapper.knownMessage(l10n, code) : null;
+    final known = error is AppError ? ErrorCodeMapper.detailed(l10n, error) : null;
     // D53: the request id joins the unknown-code detail (D23); either one is copyable for support.
     final detail = ErrorCodeMapper.supportDetail(l10n, error) ?? (known == null ? l10n.toastErrorCode(code) : null);
     final copyText = error is AppError && error.requestId != null ? error.requestId : (known == null ? code : null);

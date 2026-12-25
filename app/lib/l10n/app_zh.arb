@@ -6292,7 +6292,7 @@
   "v_qset_validation_optionId": "選項資料不正確，請重新整理後再試",
   "v_qset_validation_progress": "練習結果格式不正確",
   "v_qset_validation_title": "名稱需為 1 到 100 個字",
-  "v_qset_validation_tooManyItems": "每份題目集最多 200 題",
+  "v_qset_validation_tooManyItems": "超過每份題目集的題數上限",
   "v_review_validation_examTitle": "請輸入考試名稱（100 字以內）",
   "v_review_validation_examAt": "考試時間不正確",
   "reportTitle": "課後報告",
@@ -7541,15 +7541,18 @@
     }
   },
   "qsetDeleted": "已刪除題目集",
-  "qsetImportLimits": "每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。",
+  "qsetImportLimits": "每個檔案最多 {rows} 題、每份題目集最多 {max} 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。",
   "@qsetImportLimits": {
     "placeholders": {
+      "rows": {
+        "type": "int"
+      },
       "max": {
         "type": "int"
       }
     }
   },
-  "qsetImportQtiHint": "也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。",
+  "qsetImportQtiHint": "也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。",
   "qsetOpen": "開啟題目集",
   "qsetEmptyItems": "此題目集沒有題目",
   "qsetAddQuestion": "新增題目",
@@ -7564,6 +7567,65 @@
   },
   "qsetDeleteQuestion": "刪除題目",
   "qsetDeleteQuestionMessage": "將從題目集刪除此題與其練習結果，無法復原。",
+  "qsetPictureLimit": "題目集的圖片數量超過上限（{max} 張）",
+  "@qsetPictureLimit": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPicturesFull": "題目集圖片的空間已滿，請先移除不用的圖片",
+  "qsetPicturesBusy": "未完成的上傳太多，請稍後再試",
+  "qsetPicturePending": "圖片上傳完成後才能儲存；上傳失敗的請重試或移除。",
+  "qsetPart": "部分／章節",
+  "qsetPartNone": "未分部分",
+  "qsetPartHeading": "{name}（{n} 題）",
+  "@qsetPartHeading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPartJump": "跳到部分",
+  "qsetPartRename": "重新命名這個部分",
+  "qsetPartsAll": "全部",
+  "qsetPracticeParts": "練習所選部分（{n} 題）",
+  "@qsetPracticeParts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetClearNotice": "超過一年沒有開啟，將於 {date} 清除。開啟題庫即可保留。",
+  "@qsetClearNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetAddPictures": "會一併複製 {n} 張圖片",
+  "@qsetAddPictures": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAddMax": "一次最多加入 {n} 題",
+  "@qsetAddMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qsetFull": "每份題目集最多 {max} 題",
   "@qsetFull": {
     "placeholders": {

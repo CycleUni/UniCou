@@ -1114,8 +1114,10 @@ class DemoWorld {
       'type': options.isEmpty ? 'text' : (options.where((o) => o.$2).length > 1 ? 'multi' : 'single'),
       'prompt': prompt,
       'options': [
-        for (final (i, o) in options.indexed) {'id': '$id-$i', 'label': o.$1, 'is_correct': o.$2, 'misconception': null},
+        for (final (i, o) in options.indexed)
+          {'id': '$id-$i', 'label': o.$1, 'is_correct': o.$2, 'misconception': null, 'media_file_id': null},
       ],
+      'media_file_id': null,
       'allow_other': false,
       'correct_text': text,
       'tags': [t('期中', 'midterm')],
@@ -1192,6 +1194,7 @@ class DemoWorld {
     'item_count': (s['items'] as List).length,
     'rev': s['rev'],
     'updated_at': s['updated_at'],
+    'clear_at': null,
   };
 
   /// The questions behind [sharedToken].
@@ -1296,6 +1299,9 @@ class DemoWorld {
             'QUESTION_SET_MAX_BYTES': 524288,
             'QUESTION_SETS_TOTAL_MAX_BYTES': 5242880,
             'QUESTION_SET_TITLE_MAX_CHARS': 100,
+            'QUESTION_SET_ITEMS_MAX': 500,
+            'QUESTION_SET_MEDIA_FILES_MAX': 500,
+            'QUESTION_SET_MEDIA_TOTAL_MAX_BYTES': 104857600,
             'COURSE_STAFF_MAX': 20,
             'COURSE_RANGE_MAX_DAYS': 1096,
             'COURSE_IDLE_DAYS': 365,
@@ -1602,6 +1608,8 @@ class DemoWorld {
         },
       );
     },
+    // The demo's sets have no pictures.
+    'POST /shared-question-sets/picture': (_) => _shareGone,
     'POST /shared-question-sets/save': (r) {
       if (r.body['token'] != sharedToken) return _shareGone;
       final copy = _newSet(t('消費者行為重點', 'Consumer behavior essentials'), imported: false)..['items'] = _friendsQuestions();

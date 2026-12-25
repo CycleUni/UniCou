@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -13,13 +14,17 @@ Future<T?> showSetNameDialog<T>(
   required String title,
   required Future<T> Function(String name) onSave,
   String initial = '',
+  String? label,
+  int maxLength = questionSetTitleMax,
 }) => showUDialog<T>(
   context: context,
-  builder: (_) => _SetNameDialog<T>(title: title, initial: initial, onSave: onSave),
+  builder: (_) => _SetNameDialog<T>(title: title, initial: initial, onSave: onSave, label: label, maxLength: maxLength),
 );
 
 class _SetNameDialog<T> extends StatefulWidget {
-  const _SetNameDialog({required this.title, required this.initial, required this.onSave});
+  const _SetNameDialog({required this.title, required this.initial, required this.onSave, required this.label, required this.maxLength});
+  final String? label;
+  final int maxLength;
   final String title;
   final String initial;
   final Future<T> Function(String name) onSave;
@@ -62,6 +67,15 @@ class _SetNameDialogState<T> extends State<_SetNameDialog<T>> {
     }
   }
 
+  /// A refused field, whichever it is: renaming a part sends every question, so it may be one of theirs.
+  String? _fieldError(AppLocalizations l10n) {
+    final key = switch (_error) {
+      AppError(:final fields) => fields['title'] ?? fields.entries.where((f) => f.key != '_').firstOrNull?.value,
+      _ => null,
+    };
+    return key == null ? null : ErrorCodeMapper.field(l10n, key);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -76,9 +90,9 @@ class _SetNameDialogState<T> extends State<_SetNameDialog<T>> {
             key: const ValueKey('qset-name'),
             controller: _name,
             autofocus: true,
-            maxLength: questionSetTitleMax,
-            label: l10n.qsetName,
-            error: _missing ? l10n.qsetNameRequired : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+            maxLength: widget.maxLength,
+            label: widget.label ?? l10n.qsetName,
+            error: _missing ? l10n.qsetNameRequired : _fieldError(l10n),
             onSubmitted: (_) => _save(),
           ),
           ErrorBanner(error: _error),

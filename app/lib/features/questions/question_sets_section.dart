@@ -18,6 +18,7 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import 'question_set_models.dart';
 import 'question_sets_repository.dart';
+import 'set_clear_notice.dart';
 import 'set_name_dialog.dart';
 
 /// Another copy of the set was saved first (the server's rev moved on).
@@ -152,7 +153,15 @@ class QuestionSetsSection extends ConsumerWidget {
   Widget _row(BuildContext context, WidgetRef ref, AppLocalizations l10n, QuestionSetSummary s) => UObjectRow(
     key: ValueKey('qset-${s.id}'),
     title: Text(s.title),
-    subtitle: Text('${l10n.qsetCount(s.itemCount)} · ${l10n.qsetUpdated(dateText(l10n, taipeiTime(s.updatedAt)))}'),
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${l10n.qsetCount(s.itemCount)} · ${l10n.qsetUpdated(dateText(l10n, taipeiTime(s.updatedAt)))}'),
+        if (s.clearAt != null) SetClearNotice(clearAt: s.clearAt),
+      ],
+    ),
+    // The notice is shown whole.
+    threeLine: s.clearAt != null,
     onTap: () => context.go(Routes.questionSet(s.id)),
     trailing: UMenuButton<VoidCallback>(
       key: ValueKey('qset-menu-${s.id}'),

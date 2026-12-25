@@ -18080,7 +18080,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_qset_validation_tooManyItems.
   ///
   /// In zh, this message translates to:
-  /// **'每份題目集最多 200 題'**
+  /// **'超過每份題目集的題數上限'**
   String get v_qset_validation_tooManyItems;
 
   /// No description provided for @v_review_validation_examTitle.
@@ -20810,13 +20810,13 @@ abstract class AppLocalizations {
   /// No description provided for @qsetImportLimits.
   ///
   /// In zh, this message translates to:
-  /// **'每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。'**
-  String qsetImportLimits(int max);
+  /// **'每個檔案最多 {rows} 題、每份題目集最多 {max} 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。'**
+  String qsetImportLimits(int rows, int max);
 
   /// No description provided for @qsetImportQtiHint.
   ///
   /// In zh, this message translates to:
-  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。'**
+  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。'**
   String get qsetImportQtiHint;
 
   /// No description provided for @qsetOpen.
@@ -20860,6 +20860,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'將從題目集刪除此題與其練習結果，無法復原。'**
   String get qsetDeleteQuestionMessage;
+
+  /// No description provided for @qsetPictureLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集的圖片數量超過上限（{max} 張）'**
+  String qsetPictureLimit(int max);
+
+  /// No description provided for @qsetPicturesFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集圖片的空間已滿，請先移除不用的圖片'**
+  String get qsetPicturesFull;
+
+  /// No description provided for @qsetPicturesBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'未完成的上傳太多，請稍後再試'**
+  String get qsetPicturesBusy;
+
+  /// No description provided for @qsetPicturePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片上傳完成後才能儲存；上傳失敗的請重試或移除。'**
+  String get qsetPicturePending;
+
+  /// No description provided for @qsetPart.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分／章節'**
+  String get qsetPart;
+
+  /// No description provided for @qsetPartNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分部分'**
+  String get qsetPartNone;
+
+  /// No description provided for @qsetPartHeading.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}（{n} 題）'**
+  String qsetPartHeading(String name, int n);
+
+  /// No description provided for @qsetPartJump.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳到部分'**
+  String get qsetPartJump;
+
+  /// No description provided for @qsetPartRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新命名這個部分'**
+  String get qsetPartRename;
+
+  /// No description provided for @qsetPartsAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get qsetPartsAll;
+
+  /// No description provided for @qsetPracticeParts.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習所選部分（{n} 題）'**
+  String qsetPracticeParts(int n);
+
+  /// No description provided for @qsetClearNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'超過一年沒有開啟，將於 {date} 清除。開啟題庫即可保留。'**
+  String qsetClearNotice(String date);
+
+  /// No description provided for @qsetAddPictures.
+  ///
+  /// In zh, this message translates to:
+  /// **'會一併複製 {n} 張圖片'**
+  String qsetAddPictures(int n);
+
+  /// No description provided for @qsetAddMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多加入 {n} 題'**
+  String qsetAddMax(int n);
 
   /// No description provided for @qsetFull.
   ///

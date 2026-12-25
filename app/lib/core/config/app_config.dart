@@ -36,6 +36,7 @@ class AppConfig {
     this.courseMeetingsMax = 14,
     this.periodsMax = 20,
     this.periodLabelMax = 8,
+    this.questionSetItemsMax = 500,
     this.privacyUrl = '',
     this.termsUrl = '',
     this.termsVersion = '',
@@ -83,6 +84,7 @@ class AppConfig {
       courseMeetingsMax: policyInt('COURSE_MEETINGS_MAX', 14),
       periodsMax: policyInt('PERIODS_MAX', 20),
       periodLabelMax: policyInt('PERIOD_LABEL_MAX', 8),
+      questionSetItemsMax: policyInt('QUESTION_SET_ITEMS_MAX', 500),
       privacyUrl: j['privacy_url'] is String ? j['privacy_url'] as String : '',
       termsUrl: j['terms_url'] is String ? j['terms_url'] as String : '',
       termsVersion: j['terms_version'] is String ? j['terms_version'] as String : '',
@@ -161,6 +163,9 @@ class AppConfig {
   /// Class-period tables (SDD §22.10): periods per table and label length.
   final int periodsMax;
   final int periodLabelMax;
+
+  /// Questions one personal set may hold (SDD §22.95).
+  final int questionSetItemsMax;
 
   /// Privacy Policy and Terms of Service, published separately (`PRIVACY_URL` / `TERMS_URL` vars); empty = no link.
   final String privacyUrl;

@@ -11,12 +11,12 @@ import '../../shared/uploads/upload_tile.dart';
 import 'media_image.dart';
 
 /// One image through the two-step upload (SDD §13.1): question / option media in the editor (T-QST-10)
-/// or a student's image answer (S-LIVE-07). [fileId] is the committed file; [onChanged] reports a new
+/// or a student's image answer (S-LIVE-07), and the pictures of a personal question set. [fileId] is the committed file; [onChanged] reports a new
 /// one (or null when removed). Keys: `$keyPrefix-pick`, `$keyPrefix-remove`.
 class ImageUploadField extends ConsumerStatefulWidget {
   const ImageUploadField({
     super.key,
-    required this.courseId,
+    this.courseId,
     required this.purpose,
     required this.fileId,
     required this.onChanged,
@@ -27,7 +27,8 @@ class ImageUploadField extends ConsumerStatefulWidget {
     this.onUploading,
   });
 
-  final String courseId;
+  /// Null for a picture that belongs to no course (a personal question set).
+  final String? courseId;
   final UploadPurpose purpose;
   final String? fileId;
   final ValueChanged<String?> onChanged;
