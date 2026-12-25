@@ -2,7 +2,6 @@
 // the web or the system's browser in the apps (stand-ins here), so that the action behind the dialog goes on afterwards.
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
