@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/auth/account_pages.dart';
+import 'package:unicou_app/shared/brand/apple_mark.dart';
+import 'package:unicou_app/shared/brand/cycleuni_mark.dart';
+import 'package:unicou_app/shared/brand/google_mark.dart';
 import 'package:unicou_app/shared/school_sso/school_sso.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -68,6 +71,19 @@ void main() {
     c.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('session-notice')), findsOneWidget);
+    // Google first, Apple right below it and as large.
+    Rect rect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    expect(rect('google-button').bottom, lessThan(rect('apple-button').top));
+    expect(rect('apple-button').bottom, lessThan(rect('account-center-button').top));
+    expect(rect('apple-button').size, rect('google-button').size);
+    // The marks stand under one another; the words are in the middle of the buttons.
+    Rect inside(String key, Finder what) => tester.getRect(find.descendant(of: find.byKey(ValueKey(key)), matching: what));
+    final left = inside('google-button', find.byType(GoogleMark)).left;
+    expect(inside('apple-button', find.byType(AppleMark)).left, left);
+    expect(inside('account-center-button', find.byType(CycleUniMark)).left, left);
+    for (final key in ['google-button', 'apple-button', 'account-center-button']) {
+      expect(inside(key, find.byType(Text)).center.dx, moreOrLessEquals(rect(key).center.dx, epsilon: 0.5));
+    }
     for (final (button, method) in [('apple-button', 'apple'), ('google-button', 'google'), ('account-center-button', null)]) {
       await tester.tap(find.byKey(ValueKey(button)));
       await tester.pumpAndSettle();

@@ -59,7 +59,7 @@ class UniCouApp extends ConsumerWidget {
       // through an InheritedWidget instead of closing over `initialEntries` on first mount.
       // SDD §22.84: where an iPhone or iPad folds, which Flutter's iOS engine does not say.
       builder: (context, child) => IosFold(
-        child: ClearSystemNavigation(
+        child: SystemBars(
           child: PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
         ),
       ),

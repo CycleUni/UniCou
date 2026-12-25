@@ -2,17 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
-import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../apple/apple_sign_in.dart';
+import '../brand/apple_mark.dart';
 import '../brand/cycleuni_mark.dart';
+import '../brand/google_mark.dart';
 import '../google/google_sign_in_button.dart';
 import '../ui/ui.dart';
 import 'id_credential.dart';
 
-/// The Apple + Google buttons and what they do, written once for the login page and the dialogs that make the user
-/// sign in again (ReauthDialog, RebindDialog), so they look and behave the same everywhere. Apple sits above Google
-/// at the same size (HIG).
+/// The Google + Apple buttons and what they do, written once for the login page and the dialogs that make the user
+/// sign in again (ReauthDialog, RebindDialog), so they look and behave the same everywhere. Google comes first;
+/// Apple's button is right below it at the same size and in the same style (App Store Review Guideline 4.8, HIG).
 ///
 /// With [onAccountCenter] (shared accounts) they lead to CycleUni's page: it gets `'apple'` / `'google'`, or null from the
 /// third button, the CycleUni account itself ([account]).
@@ -87,20 +88,22 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
   }
 
   List<Widget> _atAccountCenter(AppLocalizations l10n, ValueChanged<String?> go) => [
-    if (widget.apple)
-      UButton.secondary(
-        key: const ValueKey('apple-button'),
-        onPressed: widget.busy ? null : () => go('apple'),
-        icon: AppIcons.apple,
-        label: Text(l10n.appleSignIn),
-        expand: true,
-      ),
     if (widget.google)
       UButton.secondary(
         key: const ValueKey('google-button'),
         onPressed: widget.busy ? null : () => go('google'),
-        mark: const _GoogleMark(),
+        mark: const GoogleMark(),
+        iconAtStart: true,
         label: Text(l10n.googleSignIn),
+        expand: true,
+      ),
+    if (widget.apple)
+      UButton.secondary(
+        key: const ValueKey('apple-button'),
+        onPressed: widget.busy ? null : () => go('apple'),
+        mark: const AppleMark(),
+        iconAtStart: true,
+        label: Text(l10n.appleSignIn),
         expand: true,
       ),
     if (widget.account) _accountButton(l10n, () => go(null)),
@@ -110,21 +113,13 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
     key: const ValueKey('account-center-button'),
     onPressed: widget.busy ? null : go,
     mark: const CycleUniMark.icon(),
+    iconAtStart: true,
     label: Text(l10n.accountSignInTitle),
     busy: widget.busy,
     expand: true,
   );
 
   List<Widget> _here(AppLocalizations l10n) => [
-    if (widget.apple)
-      Center(
-        child: AppleSignInButton(
-          key: const ValueKey('apple-button'),
-          label: l10n.appleSignIn,
-          busy: _appleBusy,
-          onPressed: widget.busy || _appleBusy ? null : _apple,
-        ),
-      ),
     if (widget.google)
       if (googleCredentialInline)
         Center(
@@ -133,7 +128,7 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
             child: UButton.secondary(
               key: const ValueKey('google-button'),
               onPressed: widget.busy || _googleBusy ? null : _googleInline,
-              mark: const _GoogleMark(),
+              mark: const GoogleMark(),
               label: Text(l10n.googleSignIn),
               busy: _googleBusy,
               expand: true,
@@ -147,6 +142,15 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
           onError: widget.onError,
           divider: false,
         ),
+    if (widget.apple)
+      Center(
+        child: AppleSignInButton(
+          key: const ValueKey('apple-button'),
+          label: l10n.appleSignIn,
+          busy: _appleBusy,
+          onPressed: widget.busy || _appleBusy ? null : _apple,
+        ),
+      ),
   ];
 }
 
@@ -167,12 +171,4 @@ class SsoFormHeading extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Google's letter fills less than half of its icon: drawn larger, it is as big as the marks of the buttons around it.
-class _GoogleMark extends StatelessWidget {
-  const _GoogleMark();
-
-  @override
-  Widget build(BuildContext context) => Transform.scale(scale: 1.7, child: const Icon(AppIcons.google));
 }
