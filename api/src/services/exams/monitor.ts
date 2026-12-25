@@ -21,8 +21,9 @@
  *   the native kinds are suspicious; copy, cut and a blurred window are recorded only. None is pushed: a push is a Durable
  *   Object write, and staff re-read the whole log on the next push of any student (or their refresh), which shows them.
  */
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import {
+  activities,
   courseMembers,
   createDb,
   examMonitorEvents,
@@ -34,6 +35,7 @@ import {
   type Database,
   type Statement,
 } from '../../db';
+import { read, readTogether } from '../../db/read';
 import type { Env } from '../../env';
 import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
@@ -43,7 +45,7 @@ import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { MonitorEventsBody, MonitorSignalInput } from '../../schemas/monitor';
-import { isLive, makeupUsers, type ActivityRow } from '../activities/activities';
+import { activityRowRead, isLive, makeupUsers, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
 import { assertExamApp } from './appVersion';
 import { activeWindows, isPending, windowStateOf } from './windows';
@@ -148,7 +150,7 @@ async function assertMonitorWindow(env: Env, r: ActivityRow, userId: string): Pr
   throw new AppError('exam.errMonitorSubmitted');
 }
 
-const studentRefStmt = (db: Database, courseId: string, userId: string) =>
+const studentRefStmt = (db: Database, courseId: SQL, userId: string) =>
   db
     .select({ display_name: users.displayName, seat_no: courseMembers.seatNo, student_no: courseMembers.studentNo })
     .from(users)
@@ -189,6 +191,49 @@ const signalJson = (r: typeof examMonitorSignals.$inferSelect, who: MonitorStude
   client: r.client,
 });
 
+interface MonitorLog {
+  /** Events and signals stored for the student in this run: the per-student cap counts them together. */
+  stored: number;
+  /** `client_id` of the devices that opened the paper. */
+  devices: (string | null)[];
+  me: MonitorStudentRefRow | undefined;
+}
+type MonitorStudentRefRow = Awaited<ReturnType<typeof studentRefStmt>>[number];
+
+/** The exam a report is about and what is stored of the student in its current run; rides the sign-in check (routes/exams.ts). */
+export function monitorReportRead(db: Database, activityId: string, userId: string) {
+  const of = (column: SQL) => sql`(SELECT ${column} FROM ${activities} WHERE ${activities.id} = ${activityId})`;
+  const runNo = of(sql`${activities.runNo}`);
+  const e = examMonitorEvents;
+  const s = examMonitorSignals;
+  const events = and(eq(e.activityId, activityId), eq(e.runNo, runNo), eq(e.userId, userId));
+  return readTogether({
+    activity: activityRowRead(db, activityId),
+    log: read(
+      [
+        db
+          .select({ n: sql<number>`count(*)` })
+          .from(e)
+          .where(events),
+        db
+          .select({ n: sql<number>`count(*)` })
+          .from(s)
+          .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo), eq(s.userId, userId))),
+        db
+          .select({ id: e.clientId })
+          .from(e)
+          .where(and(events, eq(e.kind, 'device'))),
+        studentRefStmt(db, of(sql`${activities.courseId}`), userId),
+      ],
+      ([[n], [signals], devices, [me]]): MonitorLog => ({
+        stored: (n?.n ?? 0) + (signals?.n ?? 0),
+        devices: devices.map((d) => d.id),
+        me,
+      }),
+    ),
+  });
+}
+
 /**
  * POST /activities/{aid}/monitor-events (a student of the course). Stores new `leave` / `multi_device` /
  * `device` rows (duplicates ignored), then pushes them — and `away` signals, which are never stored — to
@@ -197,6 +242,7 @@ const signalJson = (r: typeof examMonitorSignals.$inferSelect, who: MonitorStude
 export async function recordMonitorEvents(
   env: Env,
   r: ActivityRow,
+  log: MonitorLog,
   userId: string,
   body: MonitorEventsBody,
   app: string | null = null,
@@ -206,30 +252,9 @@ export async function recordMonitorEvents(
   await assertMonitorWindow(env, r, userId);
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  const scope = and(eq(examMonitorEvents.activityId, r.id), eq(examMonitorEvents.runNo, r.run_no), eq(examMonitorEvents.userId, userId));
-  const signalScope = and(
-    eq(examMonitorSignals.activityId, r.id),
-    eq(examMonitorSignals.runNo, r.run_no),
-    eq(examMonitorSignals.userId, userId),
-  );
-  // The per-student cap counts events and signals together.
-  const [counted, countedSignals, known, [me]] = await runBatch(db, [
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(examMonitorEvents)
-      .where(scope),
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(examMonitorSignals)
-      .where(signalScope),
-    db
-      .select({ id: examMonitorEvents.id })
-      .from(examMonitorEvents)
-      .where(and(scope, eq(examMonitorEvents.clientId, `device:${body.device_id}`)))
-      .limit(1),
-    studentRefStmt(db, r.course_id, userId),
-  ]);
-  const room = POLICY.EXAM_MONITOR_MAX_PER_USER - (counted[0]?.n ?? 0) - (countedSignals[0]?.n ?? 0);
+  const { me } = log;
+  const known = log.devices.includes(`device:${body.device_id}`);
+  const room = POLICY.EXAM_MONITOR_MAX_PER_USER - log.stored;
   const openFor = r.opened_at === null ? MAX_LEAVE_MS : Math.max(0, t - r.opened_at);
   const base = {
     activityId: r.id,
@@ -287,7 +312,7 @@ export async function recordMonitorEvents(
       continue;
     }
     // open: a device seen for the first time on this paper (once per request).
-    if (known.length > 0 || deviceRowId !== null) continue;
+    if (known || deviceRowId !== null) continue;
     deviceRowId = uuidv7(t);
     rows.push({ ...base, id: deviceRowId, kind: 'device', clientId: `device:${body.device_id}`, deviceId: body.device_id });
   }

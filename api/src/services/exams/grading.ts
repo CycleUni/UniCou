@@ -3,11 +3,11 @@
  * Only on a settled (`closed`) exam, only text / image items, score ≤ the item's points. Each grade is
  * guarded by `responses.grade_rev` (optimistic lock) and never touches `responses.rev`, which belongs to
  * the DO flush/verify. The submission's scores and status are recomputed and `stats_rev` bumped in the
- * same batch (SDD §12.2); every change is audited (§11.1 graded → graded: regrade (audit)).
+ * same batch (SDD §12.2), as is the audit row; every change is audited (§11.1 graded → graded: regrade (audit)).
  */
 import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
-import { activities, activityItems, courses, createDb, responses, submissions, type Database, runBatch } from '../../db';
+import { activities, activityItems, courses, createDb, raw, responses, submissions, type Database, runBatch } from '../../db';
 import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
@@ -15,8 +15,10 @@ import { examScoresForSubmissions } from '../../durable-objects/live/units/examS
 import { AppError } from '../../lib/errors';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditInsert, type RequestMeta } from '../admin/audit';
+import type { RequestMeta } from '../admin/audit';
 import { isSettling } from '../activities/activities';
+import { accessStmt, visibleAccess, type CourseAccess } from '../courses/membership';
+import { auditWhen } from '../courses/oneWrite';
 import { bumpStatsRev } from '../roster/members';
 import { notifyContent } from '../live/liveClient';
 import { gradeRowTargets, staffGradingTarget, studentScoreTargets } from './liveExams';
@@ -88,9 +90,19 @@ async function targetOf(db: Database, rid: string): Promise<GradeTarget | undefi
   return row;
 }
 
-/** The response to grade, whose course is the one the caller must be staff of; rides the sign-in check (routes/exams.ts). */
-export const gradeTargetRead = (db: Database, rid: string): Read<GradeTarget | undefined> =>
-  read([targets(db, eq(responses.id, rid))], ([[row]]) => row);
+/** The response to grade and the caller's place in its course, which `requireCourseRole` asks for next; rides the sign-in check (routes/exams.ts). */
+export function gradeTargetRead(
+  db: Database,
+  rid: string,
+  userId: string,
+): Read<{ target: GradeTarget | undefined; access: CourseAccess | null }> {
+  const course = sql`(SELECT a.course_id FROM responses r JOIN activities a ON a.id = r.activity_id WHERE r.id = ${rid})`;
+  return read(
+    // `accessStmt` only compares the id with a column, so a subquery does as well as a text.
+    [targets(db, eq(responses.id, rid)), accessStmt(db, 'courses', course as unknown as string, userId)],
+    ([[target], [member]]) => ({ target, access: visibleAccess(member, userId) }),
+  );
+}
 
 /** `activities.id = aid AND status = 'closed' AND deleted_at IS NULL` as an EXISTS guard. */
 const closedActivity = (db: Database, activityId: string) =>
@@ -165,8 +177,21 @@ function gradeUpdate(
     })
     .from(jsonRows(JSON.stringify(rows), 'g', ['id:text', 'rev:bigint', 'score:double precision', 'by:text', 'at:bigint', 'ok:bigint']))
     .where(and(eq(responses.id, c('id')), eq(responses.gradeRev, c('rev')), closedActivity(db, activityId)))
-    .returning({ id: responses.id });
+    .returning({
+      id: responses.id,
+      score: responses.score,
+      graded_by: responses.gradedBy,
+      graded_at: responses.gradedAt,
+      grade_rev: responses.gradeRev,
+    });
 }
+
+/**
+ * Of these responses, the ones this very transaction graded, for its audit row. `grade_rev` cannot tell: after a lost race it is
+ * just as high, written by the other grader.
+ */
+const gradedHere = (ids: readonly string[]) =>
+  sql`FROM ${responses} WHERE ${inList(responses.id, ids)} AND ${responses}.xmin = pg_current_xact_id()::xid`;
 
 const gradeJson = (
   r: Pick<GradeTarget, 'id' | 'item_id' | 'user_id' | 'score' | 'graded_by' | 'graded_at' | 'grade_rev' | 'submission_id'>,
@@ -181,18 +206,13 @@ const gradeJson = (
   grade_rev: r.grade_rev,
 });
 
-const submissionStmt = (db: Database, sid: string) =>
-  db
-    .select({
-      submission_id: submissions.id,
-      status: submissions.status,
-      auto_score: submissions.autoScore,
-      manual_score: submissions.manualScore,
-      total_score: submissions.totalScore,
-    })
-    .from(submissions)
-    .where(eq(submissions.id, sid))
-    .limit(1);
+const paperCols = {
+  submission_id: submissions.id,
+  status: submissions.status,
+  auto_score: submissions.autoScore,
+  manual_score: submissions.manualScore,
+  total_score: submissions.totalScore,
+};
 
 /** PATCH /responses/{rid}/grade. */
 export async function gradeResponse(
@@ -207,10 +227,10 @@ export async function gradeResponse(
   assertGradable(target);
   assertScore(target, input.score, 'score');
   const t = now();
-  const res = await runBatch(db, [
+  const [[written], [scored]] = await runBatch(db, [
     gradeUpdate(db, [{ id: rid, rev: input.rev, v: gradeValues(target, input.score) }], actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
-    examScoresForSubmissions(db, target.activity_id, [target.submission_id]),
+    examScoresForSubmissions(db, target.activity_id, [target.submission_id]).returning(paperCols),
     db
       .update(courses)
       .set({ statsRev: sql`${courses.statsRev} + 1` })
@@ -225,25 +245,37 @@ export async function gradeResponse(
           ),
         ),
       ),
+    raw(
+      auditWhen(
+        {
+          actorId,
+          courseId: target.course_id,
+          action: 'exam.grade',
+          targetType: 'response',
+          targetId: rid,
+          details: {
+            activity_id: target.activity_id,
+            item_id: target.item_id,
+            user_id: target.user_id,
+            from: target.score,
+            to: input.score,
+          },
+          ...meta,
+        },
+        sql`EXISTS (SELECT 1 ${gradedHere([rid])})`,
+      ),
+    ),
   ]);
-  if (res[0].length !== 1) {
+  if (written === undefined) {
     const cur = await targetOf(db, rid);
     if (!cur) throw new AppError('common.errNotFound');
     assertGradable(cur);
     throw new AppError('common.errConflict', { extra: { current_rev: cur.grade_rev } });
   }
-  await auditInsert(db, {
-    actorId,
-    courseId: target.course_id,
-    action: 'exam.grade',
-    targetType: 'response',
-    targetId: rid,
-    details: { activity_id: target.activity_id, item_id: target.item_id, user_id: target.user_id, from: target.score, to: input.score },
-    ...meta,
-  });
-  const [[fresh], [paper]] = await runBatch(db, [targets(db, eq(responses.id, rid)), submissionStmt(db, target.submission_id)]);
-  if (!fresh) throw new AppError('common.errNotFound');
-  const submission = paper ?? null;
+  const fresh = { ...target, ...written };
+  // Only a paper still in progress is left as it was.
+  const submission =
+    scored ?? (await db.select(paperCols).from(submissions).where(eq(submissions.id, target.submission_id)).limit(1))[0] ?? null;
   // Co-graders see the grade at once (staff only); the student only when the exam shows them scores, and then as a hint.
   await notifyContent(env, fresh.course_id, 'grade.changed', [
     ...gradeRowTargets(fresh.course_id, fresh.activity_id, [{ ...fresh, total_score: submission?.total_score ?? null }], actorId),
@@ -265,7 +297,8 @@ export async function bulkGrade(
   meta: RequestMeta,
 ) {
   const db = createDb(env.UNICOU_DB);
-  const [a] = await db
+  const ids = input.grades.map((g) => g.response_id);
+  const item = db
     .select({
       course_id: activities.courseId,
       kind: activities.kind,
@@ -282,6 +315,18 @@ export async function bulkGrade(
     .innerJoin(activityItems, and(eq(activityItems.activityId, activities.id), eq(activityItems.id, input.item_id)))
     .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))
     .limit(1);
+  const [[a], before] = await runBatch(db, [
+    item,
+    targets(
+      db,
+      and(
+        inList(responses.id, ids),
+        eq(responses.activityId, activityId),
+        eq(responses.itemId, input.item_id),
+        eq(responses.runNo, activities.runNo),
+      ),
+    ),
+  ]);
   if (!a) throw new AppError('common.errValidation', { extra: { fields: { item_id: 'exam.validation.itemNotInExam' } } });
   assertGradable(a);
   if (!isManualType(a.item_type)) throw new AppError('exam.errAutoScored');
@@ -291,16 +336,6 @@ export async function bulkGrade(
   });
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields, points: a.points } });
 
-  const ids = input.grades.map((g) => g.response_id);
-  const before = await targets(
-    db,
-    and(
-      inList(responses.id, ids),
-      eq(responses.activityId, activityId),
-      eq(responses.itemId, input.item_id),
-      eq(responses.runNo, a.run_no),
-    ),
-  );
   const byId = new Map(before.map((r) => [r.id, r]));
   input.grades.forEach((g, i) => {
     if (!byId.has(g.response_id)) fields[`grades.${i}.response_id`] = 'exam.validation.responseNotInItem';
@@ -317,19 +352,22 @@ export async function bulkGrade(
     gradeUpdate(db, grades, actorId, t, activityId),
     examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
     bumpStatsRev(db, a.course_id),
+    raw(
+      auditWhen(
+        { actorId, courseId: a.course_id, action: 'exam.grade_bulk', targetType: 'activity', targetId: activityId, ...meta },
+        sql`EXISTS (SELECT 1 ${gradedHere(ids)})`,
+        sql`json_build_object('item_id', ${input.item_id}::text, 'count', (SELECT COUNT(*) ${gradedHere(ids)}))::text`,
+      ),
+    ),
   ]);
-  const applied = new Set(written.map((r) => r.id));
-  if (applied.size > 0)
-    await auditInsert(db, {
-      actorId,
-      courseId: a.course_id,
-      action: 'exam.grade_bulk',
-      targetType: 'activity',
-      targetId: activityId,
-      details: { item_id: input.item_id, count: applied.size },
-      ...meta,
-    });
-  const after = await targets(db, inList(responses.id, ids));
+  const applied = new Map(written.map((r) => [r.id, r]));
+  const graded = before.flatMap((r) => {
+    const grade = applied.get(r.id);
+    return grade === undefined ? [] : [{ ...r, ...grade }];
+  });
+  // Someone else's grades: read as they are now, for their `current_rev`.
+  const lost = before.filter((r) => !applied.has(r.id)).map((r) => r.id);
+  const conflicts = lost.length === 0 ? [] : await targets(db, inList(responses.id, lost));
   // One hint however many rows: staff read once (the App spreads and throttles it); students only if they see scores.
   if (applied.size > 0)
     await notifyContent(env, a.course_id, 'course.changed', [
@@ -338,14 +376,14 @@ export async function bulkGrade(
         a.course_id,
         activityId,
         a.revealed,
-        after.filter((r) => applied.has(r.id)).map((r) => r.user_id),
+        graded.map((r) => r.user_id),
       ),
     ]);
   return {
     item_id: input.item_id,
     points: a.points,
     updated: applied.size,
-    results: after.filter((r) => applied.has(r.id)).map(gradeJson),
-    conflicts: after.filter((r) => !applied.has(r.id)).map((r) => ({ response_id: r.id, current_rev: r.grade_rev })),
+    results: graded.map(gradeJson),
+    conflicts: conflicts.map((r) => ({ response_id: r.id, current_rev: r.grade_rev })),
   };
 }

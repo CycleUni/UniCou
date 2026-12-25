@@ -121,9 +121,9 @@ describe('statements per request', () => {
 
   it('statistics', async () => {
     const { url, headers, mine } = await seeded();
-    await within('GET stats/students', 3, () => call('GET', `${url}/stats/students`, { headers }));
-    await within('GET stats/folders', 3, () => call('GET', `${url}/stats/folders`, { headers }));
-    await within('GET stats/summary', 3, () => call('GET', `${url}/stats/summary`, { headers }));
+    await within('GET stats/students', 2, () => call('GET', `${url}/stats/students`, { headers }));
+    await within('GET stats/folders', 2, () => call('GET', `${url}/stats/folders`, { headers }));
+    await within('GET stats/summary', 2, () => call('GET', `${url}/stats/summary`, { headers }));
     await within('GET me/stats', 2, () => call('GET', `${url}/me/stats`, { headers: mine }));
     await within('GET review-hotspots (none; one more for the misconceptions of those found)', 2, () =>
       call('GET', `${url}/review-hotspots`, { headers }),

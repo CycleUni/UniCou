@@ -40,6 +40,7 @@ import {
   createActivity,
   deleteActivity,
   duplicateActivity,
+  found,
   getActivityFor,
   listActivities,
   setMisconceptions,
@@ -48,6 +49,7 @@ import {
 import {
   activityResponses,
   activityStats,
+  activityToOpenRead,
   closeActivity,
   endCurrentClassSession,
   myResponse,
@@ -56,7 +58,7 @@ import {
   submitAnswer,
 } from '../services/activities/live';
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
-import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
+import { createQuick, quickRead, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { commitQuestionImport, importRead, previewQuestionImport } from '../services/activities/questionImport';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
@@ -66,6 +68,12 @@ import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
+
+const signedInToOpen = signedInWith((db, _userId, c) => activityToOpenRead(db, c.req.param('aid') ?? ''));
+// The key as `optionalIdempotencyKey` takes it; a malformed one is refused there, before what this read is used.
+const signedInQuick = signedInWith((db, userId, c) =>
+  quickRead(db, c.req.param('cid') ?? '', userId, c.req.header(IDEMPOTENCY_HEADER)?.toLowerCase() || undefined),
+);
 
 const aidParam = z.object({ aid: uuid });
 const lockScreenParam = z.object({
@@ -223,7 +231,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   // T-QST-07: create + open in one tap (Idempotency-Key optional).
   .post(
     '/:cid/quick',
-    requireAuth(),
+    signedInQuick.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -238,6 +246,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
         c.req.valid('json'),
         c.get('idemKey'),
         requestMeta(c),
+        signedInQuick.of(c),
       );
       if (replayed) c.header(REPLAYED_HEADER, 'true');
       return c.json(activity, replayed ? 200 : 201);
@@ -311,13 +320,16 @@ export const activityRoutes = new Hono<AppEnv>()
   )
   .post(
     '/:aid/open',
-    signedInActivity.guard,
+    signedInToOpen.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', openActivityBody, { optional: true }),
-    async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c))),
+    async (c) => {
+      const { activity, opening } = signedInToOpen.of(c);
+      return c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), found(activity), opening));
+    },
   )
   // T-LIVE-14: scheduled play (ready ⇄ scheduled).
   .put(

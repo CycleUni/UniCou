@@ -1,7 +1,7 @@
 import { d1 } from '../pg';
 /** SDD §10.3.4–§10.3.6: chunked idempotent flush, verification, backoff, flush_failed, mismatch re-run. */
 import { runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { chunkRows } from '../../src/durable-objects/live/policies/chunk';
 import { backoffDelay, flushJitter } from '../../src/durable-objects/live/policies/backoff';
 import { POLICY } from '../../src/lib/policy';
@@ -99,6 +99,11 @@ describe('flush', () => {
       students.map((u) => u.id),
     );
     const batches = countFlushBatches();
+    // No class is larger than the real cap: a smaller one stands in for it.
+    const policy = POLICY as { LIVE_FLUSH_COMBINED_MAX_ROWS: number };
+    const cap = policy.LIVE_FLUSH_COMBINED_MAX_ROWS;
+    policy.LIVE_FLUSH_COMBINED_MAX_ROWS = 800;
+    onTestFinished(() => void (policy.LIVE_FLUSH_COMBINED_MAX_ROWS = cap));
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
     // Manual close: no jitter, so the grace alarm seals and flushes in the same evaluate — one alarm total.
     expect(await drainAlarms(lc.stub, { max: 1 })).toBe(1);
@@ -130,6 +135,64 @@ describe('flush', () => {
       .first<{ status: string; response_count: number; submission_count: number; close_reason: string }>();
     expect(row).toMatchObject({ status: 'closed', response_count: 2, submission_count: 2, close_reason: 'manual' });
   });
+
+  it.each([
+    { students: 60, items: 20, transactions: 1 },
+    { students: 300, items: 50, transactions: 'several' },
+  ])(
+    'an exam of $students papers with $items answers each settles in $transactions transaction(s)',
+    async ({ students, items, transactions }) => {
+      const lc = await liveCourse(0);
+      const people = await bulkStudents(lc.cid, students);
+      const q = await createQuestion(lc, {
+        kind: 'exam',
+        duration_sec: 3600,
+        items: Array.from({ length: items }, () => ({
+          type: 'single',
+          prompt: 'q',
+          points: 1,
+          options: [{ label: 'A', is_correct: true }, { label: 'B' }],
+        })),
+      });
+      await playQuestion(lc, q);
+      await runInDurableObject(lc.stub, (_i, state) => {
+        const { sql } = state.storage;
+        let lseq = Number(sql.exec<{ v: string }>(`SELECT v FROM meta WHERE k = 'lseq'`).toArray()[0]?.v ?? '0');
+        for (const { id } of people) {
+          const sub = crypto.randomUUID();
+          sql.exec(
+            `INSERT INTO live_submissions (activity_id, run_no, respondent_key, id, lseq, user_id, status, started_at, submitted_at, rev) VALUES (?, 1, ?, ?, ?, ?, 'submitted', 1, 1, 1)`,
+            ...[q.id, `u:${id}`, sub, ++lseq, id],
+          );
+          for (const item of q.items)
+            sql.exec(
+              `INSERT INTO live_answers (item_id, run_no, respondent_key, activity_id, id, submission_id, lseq, user_id, answer_json, is_correct, submitted_at, rev, score) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1)`,
+              ...[item.id, `u:${id}`, q.id, crypto.randomUUID(), sub, ++lseq, id, JSON.stringify({ options: [item.options[0]?.id] })],
+            );
+        }
+        sql.exec(`INSERT INTO meta (k, v) VALUES ('lseq', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, String(lseq));
+      });
+      await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+      let writing = 0;
+      failD1((op, sql) => {
+        if (op === 'batch' && /insert into "(submissions|responses)"/i.test(sql)) writing++;
+        return false;
+      });
+      await drainAlarms(lc.stub);
+      healD1();
+      if (transactions === 1) expect(writing).toBe(1);
+      else expect(writing).toBeGreaterThan(5);
+      const rows = students * items;
+      const row = await d1.prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`).bind(q.id).first();
+      expect(row).toEqual({ status: 'closed', response_count: rows, submission_count: students });
+      const totals = await d1
+        .prepare(`SELECT COUNT(*) AS papers, SUM(total_score) AS total FROM submissions WHERE activity_id = ? AND status = 'graded'`)
+        .bind(q.id)
+        .first();
+      expect(totals).toEqual({ papers: students, total: rows });
+    },
+    120_000,
+  );
 
   it('D1 outage: backs off, becomes flush_failed after 5 min (D1 status too), recovers to closed', async () => {
     const lc = await liveCourse(1);

@@ -3,7 +3,7 @@
  * Creation, play and whole-paper hand-in reuse /courses/{cid}/activities, /activities/{aid}/open and
  * /activities/{aid}/submission. Mounted at /activities and /responses.
  */
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
@@ -25,9 +25,10 @@ import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
 import { bulkGrade, gradeResponse, gradeTargetRead } from '../services/exams/grading';
-import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
+import { monitorReportRead, monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
+import { found } from '../services/activities/activities';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 
@@ -39,6 +40,8 @@ const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCach
 const byActivity = requireCourseRole(STAFF, BY_ACTIVITY);
 const asStudent = requireCourseRole(['student'], BY_ACTIVITY);
 const asMember = requireCourseRole(MEMBER, BY_ACTIVITY);
+
+const signedInReport = signedInWith((db, userId, c) => monitorReportRead(db, c.req.param('aid') ?? '', userId));
 
 export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-05: grade one item for the whole class at once.
@@ -109,12 +112,12 @@ export const examActivityRoutes = new Hono<AppEnv>()
     return c.json(getCourse(c).role === 'student' ? await myCorrections(c.env, aid, getAuth(c).userId) : await listCorrections(c.env, aid));
   })
   // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
-  .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
-    c.json(await examStats(c.env, c.req.valid('param').aid)),
+  .get('/:aid/exam-stats', signedInActivity.guard, validate('param', aidParam), byActivity, examStatsCache, async (c) =>
+    c.json(await examStats(c.env, activityOf(c))),
   )
   // Item health check (SDD §22.35): per-question quality of the settled run; aggregates only, any activity kind.
-  .get('/:aid/item-analysis', requireAuth(), validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
-    c.json(await itemAnalysis(c.env, c.req.valid('param').aid)),
+  .get('/:aid/item-analysis', signedInActivity.guard, validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
+    c.json(await itemAnalysis(c.env, activityOf(c))),
   )
   // Answers worth a look (SDD §22.55): names students, so never cached. Computed on request; changes nothing.
   .get('/:aid/answer-patterns', signedInActivity.guard, validate('param', aidParam), byActivity, async (c) => {
@@ -125,13 +128,16 @@ export const examActivityRoutes = new Hono<AppEnv>()
   // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
   .post(
     '/:aid/monitor-events',
-    signedInActivityRow.guard,
+    signedInReport.guard,
     validate('param', aidParam),
     asStudent,
     platformRateLimit('exam-monitor', '60/min'),
     validate('json', monitorEventsBody),
-    async (c) =>
-      c.json(await recordMonitorEvents(c.env, activityRowOf(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null)),
+    async (c) => {
+      const { activity, log } = signedInReport.of(c);
+      const app = c.req.header(APP_HEADER) ?? null;
+      return c.json(await recordMonitorEvents(c.env, found(activity), log, getAuth(c).userId, c.req.valid('json'), app));
+    },
   )
   // SDD §22.70: the App's best-effort server copy of a paper in progress (students; the exam open for them). Not a
   // response: it only becomes a submission if the exam settles without the student's own hand-in. The SEB gate
@@ -202,20 +208,34 @@ export const examActivityRoutes = new Hono<AppEnv>()
   });
 
 // A bad id reads nothing here and is refused by `validate` right after.
-const signedInTarget = signedInWith((db, _userId, c) => {
+const signedInTarget = signedInWith((db, userId, c) => {
   const id = ridParam.safeParse(c.req.param()).data;
-  return id && gradeTargetRead(db, id.rid);
+  return id && gradeTargetRead(db, id.rid, userId);
 });
+const targetOf = (c: Context<AppEnv>) => signedInTarget.of(c).target;
+/** The path names no course: hands `requireCourseRole` the membership that came with the response, as firstRead.ts does for the others. */
+const accessOfTarget: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { target, access } = signedInTarget.of(c);
+  if (target)
+    c.set('first', {
+      path: { resource: 'courses', id: target.course_id, seb: false },
+      access,
+      attendance: null,
+      seb: undefined,
+    });
+  await next();
+};
 
 export const responseRoutes = new Hono<AppEnv>().patch(
   '/:rid/grade',
   signedInTarget.guard,
   validate('param', ridParam),
-  requireCourseRole(STAFF, (c) => signedInTarget.of(c)?.course_id ?? null),
+  accessOfTarget,
+  requireCourseRole(STAFF, (c) => targetOf(c)?.course_id ?? null),
   platformRateLimit('grade', '120/min'),
   validate('json', gradeBody),
   async (c) => {
-    const target = signedInTarget.of(c);
+    const target = targetOf(c);
     if (!target) throw new AppError('common.errNotFound');
     return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
   },

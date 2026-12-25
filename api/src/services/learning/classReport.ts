@@ -5,7 +5,8 @@
  * anonymous activity with a handful of answers gives no breakdown.
  */
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { activities, classSessions, courseMembers, createDb, peerReviews, responses } from '../../db';
+import { activities, classSessions, courseMembers, createDb, peerReviews, responses, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -34,14 +35,6 @@ export async function classSessionList(env: Env, courseId: string) {
     .orderBy(desc(classSessions.startedAt))
     .limit(POLICY.CLASS_REPORT_SESSIONS_MAX);
   return { items: rows };
-}
-
-async function countedCount(env: Env, courseId: string): Promise<number> {
-  const [r] = await createDb(env.UNICOU_DB)
-    .select({ n: sql<number>`COUNT(*)` })
-    .from(courseMembers)
-    .where(countedStudents(courseId));
-  return r?.n ?? 0;
 }
 
 /** The counted answers of these activities' current runs. */
@@ -75,29 +68,43 @@ function reviewersOf(env: Env, courseId: string, activityIds: readonly string[])
     .where(and(settled(courseId), inList(activities.id, activityIds), notAuditor(courseId, peerReviews.reviewerId)));
 }
 
-export async function classReport(env: Env, courseId: string, sessionId: string) {
-  const db = createDb(env.UNICOU_DB);
-  const [session] = await db
-    .select({ id: classSessions.id, date: classSessions.date, started_at: classSessions.startedAt, ended_at: classSessions.endedAt })
-    .from(classSessions)
-    .where(and(eq(classSessions.id, sessionId), eq(classSessions.courseId, courseId)));
+/** The session (undefined: not this course's), what was played in it and how many students count; rides the sign-in check. */
+export const classReportRead = (db: Database, courseId: string, sessionId: string) =>
+  read(
+    [
+      db
+        .select({ id: classSessions.id, date: classSessions.date, started_at: classSessions.startedAt, ended_at: classSessions.endedAt })
+        .from(classSessions)
+        .where(and(eq(classSessions.id, sessionId), eq(classSessions.courseId, courseId))),
+      db
+        .select({
+          id: activities.id,
+          title: activities.title,
+          kind: activities.kind,
+          anonymous: activities.anonymous,
+          answer_mode: activities.answerMode,
+          opened_at: activities.openedAt,
+          closed_at: activities.closedAt,
+        })
+        .from(activities)
+        .where(and(settled(courseId), eq(activities.classSessionId, sessionId), isNotNull(activities.openedAt)))
+        .orderBy(asc(activities.openedAt), asc(activities.id)),
+      db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(courseMembers)
+        .where(countedStudents(courseId)),
+    ],
+    ([[session], acts, [counted]]) => ({ session, acts, students: counted?.n ?? 0 }),
+  );
+
+export async function classReport(
+  env: Env,
+  courseId: string,
+  { session, acts, students }: ReturnType<ReturnType<typeof classReportRead>['of']>,
+) {
   if (session === undefined) throw new AppError('common.errNotFound');
-  const acts = await db
-    .select({
-      id: activities.id,
-      title: activities.title,
-      kind: activities.kind,
-      anonymous: activities.anonymous,
-      answer_mode: activities.answerMode,
-      opened_at: activities.openedAt,
-      closed_at: activities.closedAt,
-    })
-    .from(activities)
-    .where(and(settled(courseId), eq(activities.classSessionId, sessionId), isNotNull(activities.openedAt)))
-    .orderBy(asc(activities.openedAt), asc(activities.id));
   const peerIds = acts.filter((a) => a.kind === 'peer').map((a) => a.id);
-  const [students, answers, reviewers] = await Promise.all([
-    countedCount(env, courseId),
+  const [answers, reviewers] = await Promise.all([
     answersOf(
       env,
       courseId,
@@ -107,7 +114,11 @@ export async function classReport(env: Env, courseId: string, sessionId: string)
   ]);
 
   const byActivity = new Map<string, typeof answers>();
-  for (const r of [...answers, ...reviewers]) byActivity.set(r.activity_id, [...(byActivity.get(r.activity_id) ?? []), r]);
+  for (const r of [...answers, ...reviewers]) {
+    const rows = byActivity.get(r.activity_id);
+    if (rows === undefined) byActivity.set(r.activity_id, [r]);
+    else rows.push(r);
+  }
   const participants = new Set<string>();
   let keyed = 0;
   let correct = 0;

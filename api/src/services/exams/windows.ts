@@ -150,10 +150,10 @@ export function isPending(row: WindowActivity, r: WindowRecord, t: number): bool
   return base === null || t <= base + extra + grace;
 }
 
-/** Pending windows of the run: who, and the latest end known (null when one is open-ended). */
-export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user_ids: string[]; latest_end_at: number | null }> {
+/** Of the run's `activeWindows`, the pending ones: who, and the latest end known (null when one is open-ended). */
+export function pendingOf(row: ActivityRow, windows: readonly WindowRecord[]): { user_ids: string[]; latest_end_at: number | null } {
   const t = now();
-  const pending = (await activeWindows(createDb(env.UNICOU_DB), row)).filter((r) => isPending(row, r, t));
+  const pending = windows.filter((r) => isPending(row, r, t));
   const ends = pending.map((r) => {
     if (r.makeup_ends_at !== null) return r.makeup_ends_at;
     const extra = extraMsOf(r, row.duration_sec);
@@ -169,7 +169,7 @@ export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user
 /** Reveal (and reset without confirm) waits for every pending window: 409 `exam.errWindowsPending` with who and until when. */
 export async function assertNoPendingWindows(env: Env, row: ActivityRow): Promise<void> {
   if (row.kind !== 'exam') return;
-  const p = await pendingWindows(env, row);
+  const p = pendingOf(row, await activeWindows(createDb(env.UNICOU_DB), row));
   if (p.user_ids.length > 0)
     throw new AppError('exam.errWindowsPending', { extra: { user_ids: p.user_ids, latest_end_at: p.latest_end_at } });
 }
