@@ -206,6 +206,32 @@ describe('CourseLive storage cost paths', () => {
     });
   });
 
+  it('a peer score, a vote, a question, a draft and a window cost one row each, written, changed or deleted', async () => {
+    const lc = await liveCourse(0);
+    await runInDurableObject(lc.stub, (_i, state) => {
+      const rows: Record<string, [insert: string, change: string]> = {
+        live_peer_reviews: [
+          `(activity_id, run_no, reviewer_id, target_key, criterion_id, id, lseq, score, submitted_at, rev) VALUES ('a', 1, 'u', 'g:g', 'c', 'r', 1, 4, 1, 1)`,
+          `lseq = 2, score = 5, rev = 2`,
+        ],
+        live_peer_targets: [`(activity_id, run_no, group_id, opened_at, lseq) VALUES ('a', 1, 'g', 1, 1)`, `closed_at = 2, lseq = 2`],
+        live_qa_question: [`(id, user_id, text, created_at) VALUES ('q', 'u', 'Why?', 1)`, `votes = 1, dirty = 1`],
+        live_qa_vote: [`(question_id, user_id) VALUES ('q', 'u')`, ``],
+        live_exam_drafts: [
+          `(activity_id, run_no, user_id, answers_json, seq, saved_at) VALUES ('a', 1, 'u', '[]', 1, 1)`,
+          `answers_json = '[1]', seq = 2, saved_at = 2`,
+        ],
+        live_exam_windows: [`(activity_id, run_no, user_id, extra_sec) VALUES ('a', 1, 'u', 60)`, `extra_sec = 120`],
+        live_monitor_away: [`(activity_id, user_id, run_no, at) VALUES ('a', 'u', 1, 1)`, `at = 2`],
+      };
+      const written = (sql: string) => state.storage.sql.exec(sql).rowsWritten;
+      for (const [table, [insert, change]] of Object.entries(rows)) {
+        const cost = [written(`INSERT INTO ${table} ${insert}`), change && written(`UPDATE ${table} SET ${change}`)];
+        expect([table, ...cost, written(`DELETE FROM ${table}`)]).toEqual([table, 1, change && 1, 1]);
+      }
+    });
+  });
+
   it('converts the rowid tables of an object older code made, rows and added columns included', async () => {
     const lc = await liveCourse(0);
     await runInDurableObject(lc.stub, (_i, state) => {

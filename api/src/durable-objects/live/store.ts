@@ -1,5 +1,7 @@
 import { deleteDrafts, EXAM_DRAFT_SCHEMA } from './units/examDraft';
+import { FEEDBACK_SCHEMA } from './units/feedback';
 import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
+import { QA_SCHEMA } from './units/qa';
 
 /**
  * CourseLive DO storage (SQLite storage API, SDD §8.4). Created idempotently on construction.
@@ -109,7 +111,7 @@ CREATE TABLE IF NOT EXISTS live_monitor_away (
   run_no INTEGER NOT NULL,
   at INTEGER NOT NULL,
   PRIMARY KEY (activity_id, user_id)
-);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_exam_windows (
   activity_id TEXT NOT NULL,
   run_no INTEGER NOT NULL,
@@ -119,15 +121,24 @@ CREATE TABLE IF NOT EXISTS live_exam_windows (
   makeup_starts_at INTEGER,
   makeup_ends_at INTEGER,
   PRIMARY KEY (activity_id, user_id)
-);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS events (
-  seq INTEGER PRIMARY KEY,
+  ring INTEGER NOT NULL DEFAULT 0,
+  seq INTEGER NOT NULL,
   type TEXT NOT NULL,
   audience TEXT NOT NULL,
   data_json TEXT NOT NULL,
-  ts INTEGER NOT NULL
-);
+  ts INTEGER NOT NULL,
+  evicted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (ring, seq)
+) WITHOUT ROWID;
 `;
+
+/** The two event rings (`events.ring`): what a group hears, and what only one person does (`user:<id>`). */
+const BROADCAST_RING = 0;
+const PERSONAL_RING = 1;
+/** meta key: the newest seq dropped other than by a full ring (init; older code kept its personal evictions here too). */
+const EVICTED_SEQ = 'user_evicted_seq';
 
 export type UnitKind = 'attendance' | 'activity';
 export type LivePhase = 'open' | 'closing' | 'flushing' | 'flush_failed' | 'closed';
@@ -237,25 +248,61 @@ export type OutboxRow = {
 };
 
 /** The tables that became WITHOUT ROWID (init converts the ones older code made). */
-const COMPACT_TABLES = ['meta', 'live_checkins', 'live_submissions', 'live_answers', 'idem'] as const;
+const COMPACT_TABLES = [
+  'meta',
+  'live_checkins',
+  'live_submissions',
+  'live_answers',
+  'idem',
+  'live_monitor_away',
+  'live_exam_windows',
+  'live_exam_drafts',
+  'live_peer_reviews',
+  'live_peer_targets',
+  'live_feedback',
+  'live_qa_question',
+  'live_qa_vote',
+] as const;
+/** What a class fills, a row or more per person: dropped whole when every unit goes at once (dropUnits). */
+const CLASS_TABLES = ['live_answers', 'live_submissions', 'live_peer_reviews', 'idem'] as const;
 /** An open activity's idle deadline moves in steps of at least this, not by one write per answer. */
 const IDLE_STEP_MS = 60_000;
 
 export class Store {
   /** Counter blocks reserved by next(), per key: next value to hand out and the reserved ceiling. */
   private readonly counters = new Map<'lseq' | 'seq', { next: number; ceiling: number }>();
+  /** Rows each event ring holds, counted once a wake; Infinity = it has dropped events before, so it is full. */
+  private readonly ringRows = new Map<number, number>();
 
   constructor(readonly sql: SqlStorage) {}
 
   init(): void {
     const old = this.setRowidTablesAside();
+    const replayedTo = this.dropEvents();
+    // Every table exists before any row goes back into it.
     this.sql.exec(SCHEMA);
+    this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
+    this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
+    this.sql.exec(FEEDBACK_SCHEMA); // SDD §22.18
+    this.sql.exec(QA_SCHEMA); // SDD §22.21
     this.copyBack(old);
+    if (replayedTo > this.userEvictedSeq()) this.setMeta(EVICTED_SEQ, String(replayedTo));
     // DOs created before mock_location existed: CREATE IF NOT EXISTS leaves their table as it was.
     const cols = this.sql.exec<{ name: string }>(`PRAGMA table_info(live_checkins)`).toArray();
     if (!cols.some((c) => c.name === 'mock_location')) this.sql.exec(`ALTER TABLE live_checkins ADD COLUMN mock_location INTEGER`);
-    this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
-    this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
+  }
+
+  /**
+   * The events are only a replay buffer, so a schema change starts it empty instead of copying some 1,200 rows per course
+   * (older code also kept both rings under one key). Returns the newest seq dropped: init keeps it as the lowest seq a
+   * client may have seen last and still be replayed, so one that missed something gets a snapshot.
+   */
+  private dropEvents(): number {
+    if (this.sql.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'events'`).toArray().length === 0) return 0;
+    const last = this.sql.exec<{ s: number | null }>(`SELECT MAX(seq) AS s FROM events`).one().s ?? 0;
+    this.sql.exec(`DROP TABLE events`);
+    this.ringRows.clear();
+    return last;
   }
 
   /** Renames the tables older code made with a rowid out of the way; an index would keep its name, so it is dropped first. */
@@ -368,6 +415,23 @@ export class Store {
     this.sql.exec(`DELETE FROM status_outbox WHERE unit_id = ?`, id);
     this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `stats_due:${id}`, `exam_due:${id}`);
     this.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, id);
+  }
+
+  /**
+   * Deletes every unit held, inside the caller's transaction. A deleted row counts as a row written; a dropped table counts
+   * none, only the two rows that make it again, so the class's tables are dropped and made again as they were, columns
+   * added since included. Only when all units go: the tables are shared.
+   */
+  dropUnits(): void {
+    for (const t of CLASS_TABLES) {
+      if (this.sql.exec(`SELECT 1 FROM ${t} LIMIT 1 OFFSET 2`).toArray().length === 0) continue;
+      const made = this.sql
+        .exec<{ sql: string }>(`SELECT sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type DESC`, t)
+        .toArray();
+      this.sql.exec(`DROP TABLE ${t}`);
+      for (const { sql } of made) this.sql.exec(sql);
+    }
+    for (const u of this.units()) this.deleteUnit(u.unit_id);
   }
 
   /** Drop accepted writes of a unit (purge, or discarding a stale copy before a re-open). */
@@ -730,56 +794,77 @@ export class Store {
 
   // events ring buffer
   /**
-   * Two rings in one table: broadcast events (the newest `keep`) and personal `user:*` events (the newest `keepUser`,
-   * trimmed in batches). They never evict each other. The highest personal seq ever dropped is kept in meta
-   * (`user_evicted_seq`): a student that last saw something older can no longer be replayed their own events.
+   * Two rings: broadcast events (the newest `keep`) and personal `user:*` events (the newest `keepUser`); they never evict
+   * each other. A full ring moves its oldest row to the new event: one row written and two read, where an insert and a
+   * trim wrote two and read the whole ring. The row remembers the seq it dropped (`evicted`, see userEvictedSeq). A ring
+   * that has dropped something stays at the size it has; a larger buffer applies from the next schema change.
    */
   appendEvent(seq: number, type: string, audience: string, data: unknown, ts: number, keep: number, keepUser = keep): void {
-    this.sql.exec(
-      `INSERT INTO events (seq, type, audience, data_json, ts) VALUES (?, ?, ?, ?, ?)`,
-      seq,
-      type,
-      audience,
-      JSON.stringify(data),
-      ts,
-    );
-    if (audience.startsWith('user:')) {
-      // About one insert in 64 trims; the ring may overshoot a little, never grows without bound.
-      if ((seq & 63) !== 0) return;
-      const cut = this.sql
-        .exec<{ seq: number }>(`SELECT seq FROM events WHERE audience LIKE 'user:%' ORDER BY seq DESC LIMIT 1 OFFSET ?`, keepUser)
-        .toArray()[0]?.seq;
-      if (cut === undefined) return;
-      this.setMeta('user_evicted_seq', String(Math.max(cut, Number(this.meta('user_evicted_seq') ?? '0'))));
-      this.sql.exec(`DELETE FROM events WHERE audience LIKE 'user:%' AND seq <= ?`, cut);
-      return;
+    const ring = audience.startsWith('user:') ? PERSONAL_RING : BROADCAST_RING;
+    const row = [seq, type, audience, JSON.stringify(data), ts];
+    const held = this.ringRows.get(ring) ?? this.countRing(ring);
+    if (held >= (ring === PERSONAL_RING ? keepUser : keep)) {
+      const moved = this.sql.exec(
+        `UPDATE events SET seq = ?, type = ?, audience = ?, data_json = ?, ts = ?, evicted = seq
+          WHERE ring = ? AND seq = (SELECT MIN(seq) FROM events WHERE ring = ?)`,
+        ...row,
+        ring,
+        ring,
+      );
+      if (moved.rowsWritten > 0) return;
     }
-    const cut = this.sql
-      .exec<{ seq: number }>(`SELECT seq FROM events WHERE audience NOT LIKE 'user:%' ORDER BY seq DESC LIMIT 1 OFFSET ?`, keep)
-      .toArray()[0]?.seq;
-    if (cut !== undefined) this.sql.exec(`DELETE FROM events WHERE audience NOT LIKE 'user:%' AND seq <= ?`, cut);
+    this.sql.exec(`INSERT INTO events (seq, type, audience, data_json, ts, ring) VALUES (?, ?, ?, ?, ?, ?)`, ...row, ring);
+    this.ringRows.set(ring, held + 1);
   }
 
-  /** Highest seq of a personal event that has been dropped from its ring (0 = none). */
+  private countRing(ring: number): number {
+    const held =
+      this.ringEvicted(ring) > 0
+        ? Number.POSITIVE_INFINITY
+        : this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE ring = ?`, ring).one().n;
+    this.ringRows.set(ring, held);
+    return held;
+  }
+
+  /** Highest seq a ring has dropped (0 = none): the newest row took the place of the last one to go. */
+  private ringEvicted(ring: number): number {
+    return (
+      this.sql.exec<{ evicted: number }>(`SELECT evicted FROM events WHERE ring = ? ORDER BY seq DESC LIMIT 1`, ring).toArray()[0]
+        ?.evicted ?? 0
+    );
+  }
+
+  /** Highest seq of a personal event that can no longer be replayed (0 = none). */
   userEvictedSeq(): number {
-    return Number(this.meta('user_evicted_seq') ?? '0');
+    return Math.max(this.ringEvicted(PERSONAL_RING), Number(this.meta(EVICTED_SEQ) ?? '0'));
   }
 
+  /** Both rings in seq order (a client drops what is not newer than the last one it saw). */
   eventsAfter(seq: number): { seq: number; type: string; audience: string; data_json: string; ts: number }[] {
     return this.sql
       .exec<{ seq: number; type: string; audience: string; data_json: string; ts: number }>(
-        `SELECT * FROM events WHERE seq > ? ORDER BY seq`,
+        `SELECT * FROM events WHERE ring IN (${BROADCAST_RING}, ${PERSONAL_RING}) AND seq > ?`,
         seq,
       )
-      .toArray();
+      .toArray()
+      .sort((a, b) => a.seq - b.seq);
   }
 
-  /** Newest event seq actually stored (meta holds the reserved ceiling, which runs ahead of it). */
+  /**
+   * Newest event seq ever stored (meta holds the reserved ceiling, which runs ahead of it): after a schema change emptied
+   * the rings, the newest one dropped, so a client that has it is up to date and an older one is not.
+   */
   lastEventSeq(): number {
-    return this.sql.exec<{ s: number | null }>(`SELECT MAX(seq) AS s FROM events`).one().s ?? 0;
+    const { s } = this.sql
+      .exec<{ s: number | null }>(
+        `SELECT MAX(s) AS s FROM (SELECT MAX(seq) AS s FROM events WHERE ring = ${BROADCAST_RING}
+          UNION ALL SELECT MAX(seq) FROM events WHERE ring = ${PERSONAL_RING})`,
+      )
+      .one();
+    return Math.max(s ?? 0, Number(this.meta(EVICTED_SEQ) ?? '0'));
   }
 
   oldestEventSeq(): number | null {
-    return this.sql.exec<{ s: number | null }>(`SELECT MIN(seq) AS s FROM events WHERE audience NOT LIKE 'user:%'`).one().s;
+    return this.sql.exec<{ s: number | null }>(`SELECT MIN(seq) AS s FROM events WHERE ring = ${BROADCAST_RING}`).one().s;
   }
 }
