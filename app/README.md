@@ -84,16 +84,23 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 
 ### 雲端打包（GitHub Actions）
 
-沒有 Xcode／Android SDK 的電腦改在雲端打：GitHub 的 Actions 頁籤 › `release-native` › Run workflow，選 `android` 或 `ios`。Android 產出 `.aab`、`mapping.txt` 和 Dart 符號（artifact `android-release`）；iOS 用 App Store Connect API 金鑰自動簽章，匯出 `.ipa` 後直接上傳 TestFlight，符號放在 artifact `ios-release`。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
+**發布 GitHub Release 就會打包並上傳兩個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 進 TestFlight。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
+
+1. 改 `app/pubspec.yaml` 的 `version` 與 `lib/core/config/app_version.dart` 的 `appVersionFallback`，合併到 `main`。`+` 後面的建置編號每次都要加大，兩個商店都不收重複的編號。
+2. GitHub › Releases › Draft a new release，標籤填 `v` 加上完整版本（例如 `v1.0.1+3`），Target 選 `main`，按 Publish release。標籤和 `pubspec.yaml` 不同，或 commit 不在 `main`，會在打包前就停止。草稿和勾了 pre-release 的不會觸發。
+3. 失敗時在那次執行按 Re-run failed jobs；已經上傳成功的平台不會重做。
+
+也可以手動只跑一個平台：Actions 頁籤 › `release-native` › Run workflow，選 `android`（只產出 `.aab`，不上傳）或 `ios`（會上傳 TestFlight）。產物：`android-release`（`.aab`、`mapping.txt`、Dart 符號）、`ios-release`（`.ipa`、Dart 符號）。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
 
 | Secret | 內容 |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | 上傳金鑰（`base64 -i upload-keystore.jks`）與它的密碼、別名 |
 | `GOOGLE_SERVICES_JSON_BASE64` | `android/app/google-services.json` 的 base64 |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | `ios/Runner/GoogleService-Info.plist` 的 base64 |
-| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色 App Manager 以上），`.p8` 的 base64 |
+| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色要 Admin，App Manager 不能雲端簽章），`.p8` 的 base64 |
+| `PLAY_SERVICE_ACCOUNT_JSON` | 只有發布 Release 時需要：Google Cloud 服務帳戶的 JSON 金鑰全文（不用轉 base64）。該專案要啟用 Google Play Android Developer API，並在 Play Console › 使用者與權限 邀請這個服務帳戶，只給 UniCou 的「將應用程式發布到測試群組」權限 |
 
-每次上傳的版本，記得把 artifact 裡的符號資料夾留存。
+每次上傳的版本，記得把 artifact 裡的符號資料夾下載留存（GitHub 預設 90 天後刪除）。
 
 ### 你要準備的東西（都不進版控）
 
