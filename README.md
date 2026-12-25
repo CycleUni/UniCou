@@ -121,7 +121,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 
 ## 開發
 
-需要 Node 22.18 以上；App 需要 Flutter 3.50.0（與 CI 相同）。
+需要 Node 22.18 以上；App 需要 Flutter 3.50.4（與 CI 相同）。
 
 ```bash
 cd api && npm ci && npm run check        # lint、typecheck、format、測試

@@ -37,6 +37,8 @@ rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
 node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
 cp -R "$ROOT/site/status" "$OUT/status"
+# Their common styles and logo, in each folder: no address of its own for the service worker and the headers to know.
+for page in welcome status; do cp "$ROOT"/site/shared/* "$OUT/$page/"; done
 [[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"

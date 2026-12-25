@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.50.0'
+  FLUTTER_VERSION: '3.50.4'
   APPLE_TEAM_ID: B77T3HT7Y9
 
 jobs:
