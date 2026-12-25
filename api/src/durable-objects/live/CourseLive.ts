@@ -2325,9 +2325,10 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
+  /** A key range, not LIKE: LIKE reads every meta row (two are left per activity ever run). */
   private pendingIntents(): { unitId: string; intent: PendingIntent }[] {
     return this.ctx.storage.sql
-      .exec<{ k: string; v: string }>(`SELECT k, v FROM meta WHERE k LIKE 'intent:%'`)
+      .exec<{ k: string; v: string }>(`SELECT k, v FROM meta WHERE k >= 'intent:' AND k < 'intent;'`)
       .toArray()
       .flatMap((r) => {
         try {
@@ -4855,7 +4856,8 @@ export class CourseLive extends DurableObject<Env> {
       locale: uiLocale(actor.locale),
       device: null,
       connectedAt: t,
-      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
+      // Rounded down to the minute: sockets that expire together cost one alarm, not one each.
+      expiresAt: Math.floor((t + POLICY.LIVE_CONN_MAX_AGE - Math.random() * POLICY.LIVE_CONN_AGE_JITTER) / 60_000) * 60_000,
       view: staff ? 'console' : 'student',
       rate: { start: t, count: 0 },
       ...(guestOf !== undefined ? { guestOf } : {}),
