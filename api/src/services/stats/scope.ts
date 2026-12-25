@@ -26,7 +26,7 @@ export const inAnswersOf = (responseId: SQLWrapper, courseId: string, userId: st
           JOIN responses gr ON gr.activity_id = gs.activity_id AND gr.run_no = gs.run_no AND gr.group_id = gs.group_id
           WHERE gs.user_id = ${userId} AND ${inClosedActivities(sql.raw('gs.activity_id'), courseId)}))`;
 
-/** Whether a student may ever know which answers of the activity were right: an exam's `review` may keep that (SDD §22.89). */
+/** Whether a student may ever know which answers of the activity were right: an exam's `review` may keep that (SDD §22.94). */
 export const keyShown: SQL = sql`(CASE WHEN ${activities.kind} = 'exam' THEN COALESCE(${activities.settingsJson}::jsonb->>'review', 'full') = 'full' ELSE TRUE END)`;
 
 /** `countedResponse` (roster/counted.ts) with the auditors read once instead of looked up for every answer. */

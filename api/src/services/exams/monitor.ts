@@ -1222,7 +1222,7 @@ export async function monitorView(env: Env, r: ActivityRow, details = false) {
     run_no: r.run_no,
     status: r.status,
     enabled,
-    // SDD §22.89: how the time runs; the length has what was added in this run, not a student's extension.
+    // SDD §22.94: how the time runs; the length has what was added in this run, not a student's extension.
     timing: settings.timing,
     duration_sec: r.duration_sec === null ? null : r.duration_sec + (personal ? addedSecOf(r.settings_json) : 0),
     latest_end_at: personal ? (r.ends_at ?? (r.opened_at === null ? settings.latest_end_at : null)) : null,

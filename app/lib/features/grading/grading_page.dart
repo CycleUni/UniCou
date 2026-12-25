@@ -27,6 +27,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
 import '../activities/media_image.dart';
+import '../ai_changes/ai_mark.dart';
 import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
@@ -563,7 +564,14 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                 color: r.graded ? context.appColors.success : theme.colorScheme.outline,
               ),
               const SizedBox(width: 8),
-              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              Expanded(
+                child: AiMarked(
+                  courseId: widget.courseId,
+                  target: 'grade',
+                  id: r.responseId,
+                  child: Text(title, style: theme.textTheme.titleSmall),
+                ),
+              ),
               if (!manual) Text(l10n.gradingAuto(examScoreOf(l10n, r.score, item?.points)), key: ValueKey('grade-auto-${r.responseId}')),
               // T-EXAM-07: on a text / image item, whether the score came from the key or from a teacher.
               if (manual && r.graded)

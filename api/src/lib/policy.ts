@@ -250,6 +250,15 @@ export const POLICY = {
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
   PERSONAL_ENTRIES_MAX: 40,
+  /** How long, and how many, edited and deleted ones can be put back. */
+  TIMETABLE_HISTORY_RETENTION: 30 * DAY,
+  TIMETABLE_HISTORY_MAX: 200,
+  /** How long a deleted activity, assignment, folder, attendance sheet or schedule can be put back. */
+  DELETED_RESTORE_WINDOW: 30 * DAY,
+  /** What was changed through an AI tool (docs/11 §8): how long it is shown and can be taken back, and how much one change may hold. */
+  AI_CHANGE_RETENTION: 30 * DAY,
+  AI_CHANGE_MAX_BYTES: 64 * 1024,
+  AI_CHANGE_LIST_MAX: 100,
   /** Friends plus pending requests of one user (SDD §22.13). */
   FRIENDS_MAX: 200,
   /** Usernames (SDD §22.13): length in characters; a–z, 0–9, `_` and `.` (no leading, trailing or double dot). */
@@ -375,6 +384,8 @@ export const POLICY = {
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
+  /** Multi-file zip bundle (SDD §22.27): total inflated XML size across all xlsx files in the bundle. */
+  QUESTION_BUNDLE_UNZIPPED_MAX_BYTES: 64 * MB,
   /**
    * Personal question sets (SDD §22.72): sets per person, stored size of one set's questions (UTF-8 JSON), and its title.
    * Questions per set and the request size are QUESTION_IMPORT_MAX_ROWS and QUESTION_IMPORT_BODY_MAX.
@@ -527,7 +538,7 @@ export const POLICY = {
   EXAM_MONITOR_NO_DATA_MS: 2 * MINUTE,
   /** Per-person item draw (T-EXAM-13, SDD §22.32): max draw groups per exam paper. */
   EXAM_DRAW_GROUPS_MAX: 20,
-  /** Exam room (SDD §22.88): the most questions one page of a paper may be set to show. */
+  /** Exam room (SDD §22.93): the most questions one page of a paper may be set to show. */
   EXAM_PAGE_SIZE_MAX: 50,
   /** Individual time extension (T-EXAM-14): max extension seconds and multiplier range (percent, in steps of 5). */
   EXAM_WINDOW_EXTRA_MAX_SEC: 3 * 3600,
@@ -685,6 +696,8 @@ export const POLICY = {
   REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
+  /** A class list staff kept (SDD §22.89) lasts at most this long; it goes earlier when the term ends or the course is archived. */
+  SAVED_ROSTER_RETENTION: 210 * DAY,
   /**
    * Student numbers (course_members.student_no, SDD §22.69; jobs/cleanup.ts) are cleared this long after a student was removed
    * or left, and this long after a course was archived. A deleted course's go at the next cleanup (deletion has no undo).

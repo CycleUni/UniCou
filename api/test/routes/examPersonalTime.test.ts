@@ -1,6 +1,6 @@
 import { d1 } from '../pg';
 /**
- * Exam time from each student's own start (`exam.timing = 'personal'`, SDD §22.89): the server end to end. The numbers in the
+ * Exam time from each student's own start (`exam.timing = 'personal'`, SDD §22.94): the server end to end. The numbers in the
  * names are the rules of the design (docs/superpowers/specs/2026-12-25-exam-rules-design.md, "Rules added after the design review").
  */
 import { env } from 'cloudflare:workers';

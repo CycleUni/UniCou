@@ -1,4 +1,4 @@
-/** Personal timetable (SDD §22.10): the user's own classes, replaced as a whole like course meetings. */
+/** Personal timetable (SDD §22.10): the user's own classes. */
 import { z } from 'zod';
 import { POLICY } from '../lib/policy';
 

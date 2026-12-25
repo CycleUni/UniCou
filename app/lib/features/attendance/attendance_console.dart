@@ -24,6 +24,7 @@ import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -178,6 +179,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
       active: () => mounted,
       ledger: _ledger,
     );
+    listenAiUndone(ref, widget.courseId, const {'attendance', 'schedule'}, _history.reload);
     final current = live.openAttendance;
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
@@ -235,8 +237,12 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                           label: Text(l10n.attStart),
                         ),
                 ),
-                itemBuilder: (context, s) =>
-                    AttendanceSheetRow(sheet: s, selected: twoPanes && s.id == _selectedId, onTap: () => _openSheet(s)),
+                itemBuilder: (context, s) => AttendanceSheetRow(
+                  courseId: widget.courseId,
+                  sheet: s,
+                  selected: twoPanes && s.id == _selectedId,
+                  onTap: () => _openSheet(s),
+                ),
               ),
               detail: _selectedId != null
                   ? AttendanceRecordsPage(

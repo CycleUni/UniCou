@@ -296,7 +296,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errSecondFactorRequired.
   ///
   /// In zh, this message translates to:
-  /// **'需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。'**
+  /// **'需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「使用 CycleUni 帳號登入」。'**
   String get err_auth_errSecondFactorRequired;
 
   /// No description provided for @err_auth_errSecondFactorEnrolRequired.
@@ -2180,13 +2180,13 @@ abstract class AppLocalizations {
   /// No description provided for @importIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。'**
+  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
   String get importIntro;
 
   /// No description provided for @importPick.
   ///
   /// In zh, this message translates to:
-  /// **'選擇 CSV 檔'**
+  /// **'選擇名單檔案'**
   String get importPick;
 
   /// No description provided for @importParsing.
@@ -5738,7 +5738,7 @@ abstract class AppLocalizations {
   /// No description provided for @importModeFile.
   ///
   /// In zh, this message translates to:
-  /// **'CSV 檔案'**
+  /// **'檔案'**
   String get importModeFile;
 
   /// No description provided for @importModePaste.
@@ -5764,18 +5764,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'預覽'**
   String get importPastePreview;
-
-  /// No description provided for @importEmailDomain.
-  ///
-  /// In zh, this message translates to:
-  /// **'Email 網域'**
-  String get importEmailDomain;
-
-  /// No description provided for @importEmailDomainHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw'**
-  String get importEmailDomainHint;
 
   /// No description provided for @importGroupNote.
   ///
@@ -8648,7 +8636,7 @@ abstract class AppLocalizations {
   /// No description provided for @ttPersonalDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'從課表移除「{title}」？'**
+  /// **'從課表刪除「{title}」？30 天內可以從「已刪除與改過的課」還原。'**
   String ttPersonalDeleteConfirm(String title);
 
   /// No description provided for @v_timetable_validation_titleRequired.
@@ -9230,7 +9218,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeSummaryClasses.
   ///
   /// In zh, this message translates to:
-  /// **'今天 {n} 堂課'**
+  /// **'{n} 堂課'**
   String homeSummaryClasses(int n);
 
   /// No description provided for @homeSummaryTodo.
@@ -9584,7 +9572,7 @@ abstract class AppLocalizations {
   /// No description provided for @appleSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'透過 Apple 登入'**
+  /// **'使用 Apple 登入'**
   String get appleSignIn;
 
   /// No description provided for @schoolAccountSignIn.
@@ -9602,7 +9590,7 @@ abstract class AppLocalizations {
   /// No description provided for @googleSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'使用 Google 帳號登入'**
+  /// **'使用 Google 登入'**
   String get googleSignIn;
 
   /// No description provided for @googleUnavailable.
@@ -9722,7 +9710,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountSignInTitle.
   ///
   /// In zh, this message translates to:
-  /// **'CycleUni 帳號登入'**
+  /// **'使用 CycleUni 帳號登入'**
   String get accountSignInTitle;
 
   /// No description provided for @accountCenterTitle.
@@ -11603,6 +11591,54 @@ abstract class AppLocalizations {
   /// **'標籤'**
   String get qimpFieldTags;
 
+  /// No description provided for @qimpFieldFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案'**
+  String get qimpFieldFile;
+
+  /// No description provided for @qimpZuvioHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。'**
+  String get qimpZuvioHint;
+
+  /// No description provided for @qimpFilesPicked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選擇 {n} 個檔案'**
+  String qimpFilesPicked(int n);
+
+  /// No description provided for @qimpBundleSetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入的題目'**
+  String get qimpBundleSetTitle;
+
+  /// No description provided for @qimpSourceRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'{file}，第 {row} 列'**
+  String qimpSourceRow(String file, int row);
+
+  /// No description provided for @qimpMixedFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。'**
+  String get qimpMixedFiles;
+
+  /// No description provided for @qimpFilesTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'這些檔案合計超過 20 MB，請分批匯入。'**
+  String get qimpFilesTooLarge;
+
+  /// No description provided for @qimpTooManyFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多選 {max} 個檔案，請分批匯入。'**
+  String qimpTooManyFiles(int max);
+
   /// No description provided for @err_qimport_errUnreadable.
   ///
   /// In zh, this message translates to:
@@ -11788,6 +11824,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'匯入狀態需為草稿或可開放作答'**
   String get v_qimport_validation_status;
+
+  /// No description provided for @v_qimport_validation_fileUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv'**
+  String get v_qimport_validation_fileUnreadable;
+
+  /// No description provided for @v_qimport_validation_fileNotRecognized.
+  ///
+  /// In zh, this message translates to:
+  /// **'看不出這是題目檔'**
+  String get v_qimport_validation_fileNotRecognized;
+
+  /// No description provided for @v_qimport_validation_fileNoQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案中沒有題目'**
+  String get v_qimport_validation_fileNoQuestions;
+
+  /// No description provided for @v_qimport_validation_fileTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案超過 1 MB'**
+  String get v_qimport_validation_fileTooLarge;
 
   /// No description provided for @liveItemOf.
   ///
@@ -12034,252 +12094,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'進入全螢幕'**
   String get examFullscreenEnter;
-
-  /// No description provided for @examMonitorGateNoFullscreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援'**
-  String get examMonitorGateNoFullscreen;
-
-  /// No description provided for @examMonitorGateAndroid.
-  ///
-  /// In zh, this message translates to:
-  /// **'Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）'**
-  String get examMonitorGateAndroid;
-
-  /// No description provided for @examMonitorGateIos.
-  ///
-  /// In zh, this message translates to:
-  /// **'iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放'**
-  String get examMonitorGateIos;
-
-  /// No description provided for @examMonitorGateBeat.
-  ///
-  /// In zh, this message translates to:
-  /// **'監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑'**
-  String get examMonitorGateBeat;
-
-  /// No description provided for @examMonitorNotRecordedWeb.
-  ///
-  /// In zh, this message translates to:
-  /// **'不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。'**
-  String get examMonitorNotRecordedWeb;
-
-  /// No description provided for @examMonitorNotRecordedApp.
-  ///
-  /// In zh, this message translates to:
-  /// **'不會記錄：複製貼上，以及你在其他 App 做的事。'**
-  String get examMonitorNotRecordedApp;
-
-  /// No description provided for @examMonitorNotRecordedDesktop.
-  ///
-  /// In zh, this message translates to:
-  /// **'不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。'**
-  String get examMonitorNotRecordedDesktop;
-
-  /// No description provided for @examMonitorCaptureAndroid.
-  ///
-  /// In zh, this message translates to:
-  /// **'作答期間系統會擋住這個畫面的截圖與錄影。'**
-  String get examMonitorCaptureAndroid;
-
-  /// No description provided for @examMonitorCaptureWindows.
-  ///
-  /// In zh, this message translates to:
-  /// **'作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。'**
-  String get examMonitorCaptureWindows;
-
-  /// No description provided for @examFullscreenCovered.
-  ///
-  /// In zh, this message translates to:
-  /// **'這份考試在全螢幕作答，進入全螢幕後才會顯示題目'**
-  String get examFullscreenCovered;
-
-  /// No description provided for @examFullscreenRefused.
-  ///
-  /// In zh, this message translates to:
-  /// **'瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄'**
-  String get examFullscreenRefused;
-
-  /// No description provided for @examMonitorSignalPasteInternal.
-  ///
-  /// In zh, this message translates to:
-  /// **'貼上在本考卷複製的文字'**
-  String get examMonitorSignalPasteInternal;
-
-  /// No description provided for @examMonitorSignalNoFullscreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'不在全螢幕'**
-  String get examMonitorSignalNoFullscreen;
-
-  /// No description provided for @examMonitorSignalOther.
-  ///
-  /// In zh, this message translates to:
-  /// **'其他紀錄'**
-  String get examMonitorSignalOther;
-
-  /// No description provided for @examMonitorSignalTotal.
-  ///
-  /// In zh, this message translates to:
-  /// **'共 {duration}'**
-  String examMonitorSignalTotal(String duration);
-
-  /// No description provided for @examMonitorLeftNoReturn.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開作答畫面 {duration}，沒有收到返回紀錄'**
-  String examMonitorLeftNoReturn(String duration);
-
-  /// No description provided for @examMonitorLeftUnknown.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開作答畫面，時間長度不明'**
-  String get examMonitorLeftUnknown;
-
-  /// No description provided for @examMonitorAfterSubmit.
-  ///
-  /// In zh, this message translates to:
-  /// **'交卷後'**
-  String get examMonitorAfterSubmit;
-
-  /// No description provided for @examMonitorColData.
-  ///
-  /// In zh, this message translates to:
-  /// **'監控資料'**
-  String get examMonitorColData;
-
-  /// No description provided for @examMonitorDataNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有監控資料（{duration}）'**
-  String examMonitorDataNone(String duration);
-
-  /// No description provided for @examMonitorDataGaps.
-  ///
-  /// In zh, this message translates to:
-  /// **'缺少 {duration} 的資料'**
-  String examMonitorDataGaps(String duration);
-
-  /// No description provided for @examMonitorDataOk.
-  ///
-  /// In zh, this message translates to:
-  /// **'完整'**
-  String get examMonitorDataOk;
-
-  /// No description provided for @examMonitorDataUnknown.
-  ///
-  /// In zh, this message translates to:
-  /// **'App 未回報，無法判斷'**
-  String get examMonitorDataUnknown;
-
-  /// No description provided for @examMonitorDataHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。'**
-  String get examMonitorDataHelp;
-
-  /// No description provided for @examMonitorLastSeen.
-  ///
-  /// In zh, this message translates to:
-  /// **'最後回報 {time}'**
-  String examMonitorLastSeen(String time);
-
-  /// No description provided for @examMonitorBlurTotal.
-  ///
-  /// In zh, this message translates to:
-  /// **'視窗失焦共 {duration}'**
-  String examMonitorBlurTotal(String duration);
-
-  /// No description provided for @examMonitorNoFullscreenTotal.
-  ///
-  /// In zh, this message translates to:
-  /// **'不在全螢幕共 {duration}'**
-  String examMonitorNoFullscreenTotal(String duration);
-
-  /// No description provided for @examMonitorFullscreenUnsupported.
-  ///
-  /// In zh, this message translates to:
-  /// **'瀏覽器不支援全螢幕'**
-  String get examMonitorFullscreenUnsupported;
-
-  /// No description provided for @examMonitorWhyLeave.
-  ///
-  /// In zh, this message translates to:
-  /// **'作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。'**
-  String get examMonitorWhyLeave;
-
-  /// No description provided for @examMonitorWhyNoReturn.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。'**
-  String get examMonitorWhyNoReturn;
-
-  /// No description provided for @examMonitorWhyMultiDevice.
-  ///
-  /// In zh, this message translates to:
-  /// **'同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。'**
-  String get examMonitorWhyMultiDevice;
-
-  /// No description provided for @examMonitorWhyPaste.
-  ///
-  /// In zh, this message translates to:
-  /// **'貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。'**
-  String get examMonitorWhyPaste;
-
-  /// No description provided for @examMonitorWhyFullscreenExit.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。'**
-  String get examMonitorWhyFullscreenExit;
-
-  /// No description provided for @examMonitorWhyMultiWindow.
-  ///
-  /// In zh, this message translates to:
-  /// **'考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。'**
-  String get examMonitorWhyMultiWindow;
-
-  /// No description provided for @examMonitorWhyScreenshot.
-  ///
-  /// In zh, this message translates to:
-  /// **'系統通知有截圖。也可能是不小心同時按到按鍵。'**
-  String get examMonitorWhyScreenshot;
-
-  /// No description provided for @examMonitorWhyRecording.
-  ///
-  /// In zh, this message translates to:
-  /// **'系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。'**
-  String get examMonitorWhyRecording;
-
-  /// No description provided for @examMonitorSignalPicker.
-  ///
-  /// In zh, this message translates to:
-  /// **'開啟相機、相簿或檔案視窗上傳作答'**
-  String get examMonitorSignalPicker;
-
-  /// No description provided for @examMonitorPickerTotal.
-  ///
-  /// In zh, this message translates to:
-  /// **'上傳用的相機或檔案視窗共 {duration}'**
-  String examMonitorPickerTotal(String duration);
-
-  /// No description provided for @examMonitorAfterSubmitTotals.
-  ///
-  /// In zh, this message translates to:
-  /// **'交卷後（仍可修改時）：{facts}'**
-  String examMonitorAfterSubmitTotals(String facts);
-
-  /// No description provided for @examMonitorAfterLeaves.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開作答畫面 {count} 次，共 {duration}'**
-  String examMonitorAfterLeaves(int count, String duration);
-
-  /// No description provided for @examMonitorAfterSignals.
-  ///
-  /// In zh, this message translates to:
-  /// **'其他紀錄 {count} 筆'**
-  String examMonitorAfterSignals(int count);
 
   /// No description provided for @examMonitorSignalPaste.
   ///
@@ -14261,12 +14075,6 @@ abstract class AppLocalizations {
   /// **'每次啟動清除 Cookie'**
   String get sebOptClearCookies;
 
-  /// No description provided for @sebAlwaysFullscreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'考試固定以全螢幕顯示，學生不能縮小或切換成視窗。'**
-  String get sebAlwaysFullscreen;
-
   /// No description provided for @sebHostsLabel.
   ///
   /// In zh, this message translates to:
@@ -14734,12 +14542,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Take a Test 選項'**
   String get tatTitle;
-
-  /// No description provided for @tatAlwaysLocked.
-  ///
-  /// In zh, this message translates to:
-  /// **'Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。'**
-  String get tatAlwaysLocked;
 
   /// No description provided for @tatTextSuggestions.
   ///
@@ -16802,7 +16604,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepRosterHint.
   ///
   /// In zh, this message translates to:
-  /// **'在課程的「名單」匯入 CSV，或把名單貼上。'**
+  /// **'在課程的「名單」匯入名單檔案，或把名單貼上。'**
   String get onboardingStepRosterHint;
 
   /// No description provided for @onboardingStepClass.
@@ -16916,7 +16718,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17006,13 +16808,13 @@ abstract class AppLocalizations {
   /// No description provided for @dataDialogNoAi.
   ///
   /// In zh, this message translates to:
-  /// **'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。'**
+  /// **'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。只有使用者自己連接 AI 工具時，資料才會送到該工具；教師連接並勾選後，可能包含學生的姓名、學號、作答與成績。'**
   String get dataDialogNoAi;
 
   /// No description provided for @dataDialogHosting.
   ///
   /// In zh, this message translates to:
-  /// **'資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。'**
+  /// **'帳號、名單、作答與成績等文字資料存放在 Neon 代管的資料庫，資料中心在台灣境外。上傳的檔案與進行中的課堂資料存放在 Cloudflare，可能在台灣境內或境外。登入由 CycleUni 帳號處理；登入、推播與錯誤回報等功能可能用到 Google、Apple、Sentry 等第三方服務。'**
   String get dataDialogHosting;
 
   /// No description provided for @dataDialogAnalytics.
@@ -17128,18 +16930,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'無法確認是否已送達：{reason}。請向教師確認。'**
   String outboxUnverified(String reason);
-
-  /// No description provided for @outboxExamSavedAll.
-  ///
-  /// In zh, this message translates to:
-  /// **'考試時間已到。伺服器已儲存您的答案，並以此計分。'**
-  String get outboxExamSavedAll;
-
-  /// No description provided for @outboxExamSavedOnly.
-  ///
-  /// In zh, this message translates to:
-  /// **'這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。'**
-  String get outboxExamSavedOnly;
 
   /// No description provided for @outboxExamReopened.
   ///
@@ -20687,18 +20477,6 @@ abstract class AppLocalizations {
   /// **'深色'**
   String get appearanceDark;
 
-  /// No description provided for @appearanceToLight.
-  ///
-  /// In zh, this message translates to:
-  /// **'切換為淺色'**
-  String get appearanceToLight;
-
-  /// No description provided for @appearanceToDark.
-  ///
-  /// In zh, this message translates to:
-  /// **'切換為深色'**
-  String get appearanceToDark;
-
   /// No description provided for @appearanceHint.
   ///
   /// In zh, this message translates to:
@@ -21400,6 +21178,1662 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'沒有答錯的題目'**
   String get qsetNoneMissed;
+
+  /// No description provided for @err_aiChanges_errAlreadyUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'這項修改已經還原過了'**
+  String get err_aiChanges_errAlreadyUndone;
+
+  /// No description provided for @err_aiChanges_errCannotUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'這項修改無法還原'**
+  String get err_aiChanges_errCannotUndo;
+
+  /// No description provided for @err_aiChanges_errChangedSince.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個項目之後又被修改過，還原會蓋掉後來的內容，因此未還原。若後來的修改也是透過 AI 工具，請先還原較新的那一項。'**
+  String get err_aiChanges_errChangedSince;
+
+  /// No description provided for @err_aiChanges_errUndoFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法還原這項修改，內容維持不變'**
+  String get err_aiChanges_errUndoFailed;
+
+  /// No description provided for @aiNoticeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 AI 工具（MCP）修改'**
+  String get aiNoticeTitle;
+
+  /// No description provided for @aiNoticeMeta.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項 · 最後修改 {time}'**
+  String aiNoticeMeta(int count, String time);
+
+  /// No description provided for @aiNoticeMetaBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項 · {name}最後修改於 {time}'**
+  String aiNoticeMetaBy(int count, String name, String time);
+
+  /// No description provided for @aiNoticeShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看修改'**
+  String get aiNoticeShow;
+
+  /// No description provided for @aiNoticeClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉提示'**
+  String get aiNoticeClose;
+
+  /// No description provided for @aiActionCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已新增'**
+  String get aiActionCreate;
+
+  /// No description provided for @aiActionEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'已編輯'**
+  String get aiActionEdit;
+
+  /// No description provided for @aiActionDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除'**
+  String get aiActionDelete;
+
+  /// No description provided for @aiUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原'**
+  String get aiUndo;
+
+  /// No description provided for @aiUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已還原'**
+  String get aiUndone;
+
+  /// No description provided for @aiCannotUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法還原'**
+  String get aiCannotUndo;
+
+  /// No description provided for @aiUndoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原這項修改？'**
+  String get aiUndoTitle;
+
+  /// No description provided for @aiUndoCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」是透過 AI 工具新增的，還原後會移除。'**
+  String aiUndoCreate(String title);
+
+  /// No description provided for @aiUndoEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」會改回修改前的內容：'**
+  String aiUndoEdit(String title);
+
+  /// No description provided for @aiUndoDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」會恢復為刪除前的內容：'**
+  String aiUndoDelete(String title);
+
+  /// No description provided for @aiDismissTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉提示？'**
+  String get aiDismissTitle;
+
+  /// No description provided for @aiDismissMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項修改會維持現狀，不會還原。關閉後，這則提示在你的任何裝置上都不再顯示，直到 AI 工具有新的修改。'**
+  String aiDismissMessage(int count);
+
+  /// No description provided for @aiMark.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 AI 工具（MCP）修改 · {time}'**
+  String aiMark(String time);
+
+  /// No description provided for @aiValueEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'（空白）'**
+  String get aiValueEmpty;
+
+  /// No description provided for @aiValueMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項'**
+  String aiValueMany(int count);
+
+  /// No description provided for @aiValueMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {count} 位'**
+  String aiValueMore(int count);
+
+  /// No description provided for @aiValueYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'是'**
+  String get aiValueYes;
+
+  /// No description provided for @aiValueNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'否'**
+  String get aiValueNo;
+
+  /// No description provided for @aiFieldChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{field}：{before} → {after}'**
+  String aiFieldChange(String field, String before, String after);
+
+  /// No description provided for @aiFieldOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'{field}：{value}'**
+  String aiFieldOnly(String field, String value);
+
+  /// No description provided for @ttHistoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除與改過的課'**
+  String get ttHistoryTitle;
+
+  /// No description provided for @ttHistoryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自行新增的課在刪除或修改後保留 30 天，期間內可以還原。'**
+  String get ttHistoryHint;
+
+  /// No description provided for @ttHistoryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近 30 天沒有刪除或修改過的課'**
+  String get ttHistoryEmpty;
+
+  /// No description provided for @ttHistoryDeletedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 刪除'**
+  String ttHistoryDeletedAt(String time);
+
+  /// No description provided for @ttHistoryEditedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 修改前的內容'**
+  String ttHistoryEditedAt(String time);
+
+  /// No description provided for @ttHistoryUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'可還原至 {date}'**
+  String ttHistoryUntil(String date);
+
+  /// No description provided for @ttHistoryRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原'**
+  String get ttHistoryRestore;
+
+  /// No description provided for @ttHistoryRestoreDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」（{when}）會加回課表。'**
+  String ttHistoryRestoreDeleted(String title, String when);
+
+  /// No description provided for @ttHistoryRestoreEdited.
+  ///
+  /// In zh, this message translates to:
+  /// **'這堂課會改回「{title}」（{when}）。目前的內容會保留在這份清單中。'**
+  String ttHistoryRestoreEdited(String title, String when);
+
+  /// No description provided for @ttHistoryRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已還原「{title}」'**
+  String ttHistoryRestored(String title);
+
+  /// No description provided for @ttHistoryGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個版本已無法還原，清單已更新'**
+  String get ttHistoryGone;
+
+  /// No description provided for @ttPersonalGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'這堂課已不在課表上，課表已更新'**
+  String get ttPersonalGone;
+
+  /// No description provided for @aiFieldTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱'**
+  String get aiFieldTitle;
+
+  /// No description provided for @aiFieldBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'內文'**
+  String get aiFieldBody;
+
+  /// No description provided for @aiFieldDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明'**
+  String get aiFieldDescription;
+
+  /// No description provided for @aiFieldWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'星期'**
+  String get aiFieldWeekday;
+
+  /// No description provided for @aiFieldPeriodFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始節次'**
+  String get aiFieldPeriodFrom;
+
+  /// No description provided for @aiFieldPeriodTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束節次'**
+  String get aiFieldPeriodTo;
+
+  /// No description provided for @aiFieldLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'教室'**
+  String get aiFieldLocation;
+
+  /// No description provided for @aiFieldTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'授課教師'**
+  String get aiFieldTeacher;
+
+  /// No description provided for @aiFieldKind.
+  ///
+  /// In zh, this message translates to:
+  /// **'類型'**
+  String get aiFieldKind;
+
+  /// No description provided for @aiFieldStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'狀態'**
+  String get aiFieldStatus;
+
+  /// No description provided for @aiFieldDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止時間'**
+  String get aiFieldDue;
+
+  /// No description provided for @aiFieldOpens.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放時間'**
+  String get aiFieldOpens;
+
+  /// No description provided for @aiFieldCloses.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束時間'**
+  String get aiFieldCloses;
+
+  /// No description provided for @aiFieldExamAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間'**
+  String get aiFieldExamAt;
+
+  /// No description provided for @aiFieldScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數'**
+  String get aiFieldScore;
+
+  /// No description provided for @aiFieldMaxScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分'**
+  String get aiFieldMaxScore;
+
+  /// No description provided for @aiFieldWeight.
+  ///
+  /// In zh, this message translates to:
+  /// **'比重'**
+  String get aiFieldWeight;
+
+  /// No description provided for @aiFieldComment.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語'**
+  String get aiFieldComment;
+
+  /// No description provided for @aiFieldLeaveType.
+  ///
+  /// In zh, this message translates to:
+  /// **'假別'**
+  String get aiFieldLeaveType;
+
+  /// No description provided for @aiFieldFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get aiFieldFolder;
+
+  /// No description provided for @aiFieldGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別'**
+  String get aiFieldGroup;
+
+  /// No description provided for @aiFieldMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'成員'**
+  String get aiFieldMembers;
+
+  /// No description provided for @aiFieldStudentNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號'**
+  String get aiFieldStudentNo;
+
+  /// No description provided for @aiFieldRole.
+  ///
+  /// In zh, this message translates to:
+  /// **'身分'**
+  String get aiFieldRole;
+
+  /// No description provided for @aiFieldSemester.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期'**
+  String get aiFieldSemester;
+
+  /// No description provided for @aiFieldPeriods.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次表'**
+  String get aiFieldPeriods;
+
+  /// No description provided for @aiFieldMeetings.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時間'**
+  String get aiFieldMeetings;
+
+  /// No description provided for @aiFieldItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get aiFieldItems;
+
+  /// No description provided for @aiFieldTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'標籤'**
+  String get aiFieldTags;
+
+  /// No description provided for @aiFieldVisible.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可見'**
+  String get aiFieldVisible;
+
+  /// No description provided for @aiFieldPinned.
+  ///
+  /// In zh, this message translates to:
+  /// **'置頂'**
+  String get aiFieldPinned;
+
+  /// No description provided for @aiFieldReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布成績'**
+  String get aiFieldReleased;
+
+  /// No description provided for @aiFieldDuration.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間長度'**
+  String get aiFieldDuration;
+
+  /// No description provided for @aiFieldEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'啟用'**
+  String get aiFieldEnabled;
+
+  /// No description provided for @aiFieldLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'語言'**
+  String get aiFieldLanguage;
+
+  /// No description provided for @aiFieldStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期'**
+  String get aiFieldStart;
+
+  /// No description provided for @aiFieldEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期'**
+  String get aiFieldEnd;
+
+  /// No description provided for @aiFieldOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序'**
+  String get aiFieldOrder;
+
+  /// No description provided for @aiFieldInvites.
+  ///
+  /// In zh, this message translates to:
+  /// **'待加入的名單'**
+  String get aiFieldInvites;
+
+  /// No description provided for @aiFieldJoinCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'加課碼'**
+  String get aiFieldJoinCode;
+
+  /// No description provided for @aiFieldJoinCodeOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'加課碼啟用'**
+  String get aiFieldJoinCodeOn;
+
+  /// No description provided for @aiFieldFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單凍結'**
+  String get aiFieldFrozen;
+
+  /// No description provided for @aiFieldItemNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'題號'**
+  String get aiFieldItemNo;
+
+  /// No description provided for @aiFieldReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'原因'**
+  String get aiFieldReason;
+
+  /// No description provided for @aiFieldNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註'**
+  String get aiFieldNote;
+
+  /// No description provided for @aiFieldWeights.
+  ///
+  /// In zh, this message translates to:
+  /// **'配分比重'**
+  String get aiFieldWeights;
+
+  /// No description provided for @aiFieldRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警規則'**
+  String get aiFieldRule;
+
+  /// No description provided for @aiFieldShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享'**
+  String get aiFieldShared;
+
+  /// No description provided for @aiFieldProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習進度'**
+  String get aiFieldProgress;
+
+  /// No description provided for @aiFieldSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校'**
+  String get aiFieldSchool;
+
+  /// No description provided for @aiFieldItemCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'題數'**
+  String get aiFieldItemCount;
+
+  /// No description provided for @aiFieldPush.
+  ///
+  /// In zh, this message translates to:
+  /// **'推播通知'**
+  String get aiFieldPush;
+
+  /// No description provided for @aiFieldNotifyPrefs.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知項目'**
+  String get aiFieldNotifyPrefs;
+
+  /// No description provided for @aiFieldTimetableVisible.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表公開範圍'**
+  String get aiFieldTimetableVisible;
+
+  /// No description provided for @aiFieldFriendRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受好友邀請'**
+  String get aiFieldFriendRequests;
+
+  /// No description provided for @aiFieldOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放'**
+  String get aiFieldOpen;
+
+  /// No description provided for @aiFieldReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放留言'**
+  String get aiFieldReplies;
+
+  /// No description provided for @aiFieldHour.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒時刻（時）'**
+  String get aiFieldHour;
+
+  /// No description provided for @aiFieldBanned.
+  ///
+  /// In zh, this message translates to:
+  /// **'停權'**
+  String get aiFieldBanned;
+
+  /// No description provided for @aiFieldArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存'**
+  String get aiFieldArchived;
+
+  /// No description provided for @aiFieldNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get aiFieldNotice;
+
+  /// No description provided for @aiFieldOnTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時時限（分鐘）'**
+  String get aiFieldOnTime;
+
+  /// No description provided for @aiFieldLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'遲到時限（分鐘）'**
+  String get aiFieldLate;
+
+  /// No description provided for @aiFieldWeekdays.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課日'**
+  String get aiFieldWeekdays;
+
+  /// No description provided for @aiFieldTimeOfDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名時間'**
+  String get aiFieldTimeOfDay;
+
+  /// No description provided for @aiFieldSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定'**
+  String get aiFieldSettings;
+
+  /// No description provided for @aiFieldAuditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'試聽生'**
+  String get aiFieldAuditing;
+
+  /// No description provided for @aiFieldRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許修改'**
+  String get aiFieldRevision;
+
+  /// No description provided for @aiFieldUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'期限'**
+  String get aiFieldUntil;
+
+  /// No description provided for @aiFieldAutoOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動開放'**
+  String get aiFieldAutoOpen;
+
+  /// No description provided for @aiFieldRecordLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'記錄遲到'**
+  String get aiFieldRecordLate;
+
+  /// No description provided for @aiFieldOnHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示在學生首頁'**
+  String get aiFieldOnHome;
+
+  /// No description provided for @aiFieldRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期地區'**
+  String get aiFieldRegion;
+
+  /// No description provided for @aiFieldExtraTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長時間（秒）'**
+  String get aiFieldExtraTime;
+
+  /// No description provided for @aiFieldTimePercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間（%）'**
+  String get aiFieldTimePercent;
+
+  /// No description provided for @aiFieldMakeupStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考開始'**
+  String get aiFieldMakeupStart;
+
+  /// No description provided for @aiFieldMakeupEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考結束'**
+  String get aiFieldMakeupEnd;
+
+  /// No description provided for @aiFieldDecision.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警決定'**
+  String get aiFieldDecision;
+
+  /// No description provided for @aiFieldCareSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'傳送關懷訊息'**
+  String get aiFieldCareSent;
+
+  /// No description provided for @aiFieldByHand.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工評分'**
+  String get aiFieldByHand;
+
+  /// No description provided for @aiFieldKeyBefore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正前的答案'**
+  String get aiFieldKeyBefore;
+
+  /// No description provided for @aiFieldKeyAfter.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正後的答案'**
+  String get aiFieldKeyAfter;
+
+  /// No description provided for @aiFieldCorrection.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正方式'**
+  String get aiFieldCorrection;
+
+  /// No description provided for @aiFieldPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評設定'**
+  String get aiFieldPeer;
+
+  /// No description provided for @aiFieldExamSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試設定'**
+  String get aiFieldExamSettings;
+
+  /// No description provided for @aiFieldRadius.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名範圍（公尺）'**
+  String get aiFieldRadius;
+
+  /// No description provided for @aiFieldDrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽出人數'**
+  String get aiFieldDrawn;
+
+  /// No description provided for @aiFieldDrawScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤範圍'**
+  String get aiFieldDrawScope;
+
+  /// No description provided for @aiFieldRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布答案'**
+  String get aiFieldRevealed;
+
+  /// No description provided for @aiFieldShowNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示姓名'**
+  String get aiFieldShowNames;
+
+  /// No description provided for @aiFieldAnswerMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答方式'**
+  String get aiFieldAnswerMode;
+
+  /// No description provided for @aiFieldRun.
+  ///
+  /// In zh, this message translates to:
+  /// **'第幾輪'**
+  String get aiFieldRun;
+
+  /// No description provided for @aiFieldImagesUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片保留至'**
+  String get aiFieldImagesUntil;
+
+  /// No description provided for @aiFieldAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'標為已回答'**
+  String get aiFieldAnswered;
+
+  /// No description provided for @aiFieldHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'對學生隱藏'**
+  String get aiFieldHidden;
+
+  /// No description provided for @aiFieldReviewStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'複習階段'**
+  String get aiFieldReviewStep;
+
+  /// No description provided for @aiFieldUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱'**
+  String get aiFieldUsername;
+
+  /// No description provided for @aiFieldUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者'**
+  String get aiFieldUser;
+
+  /// No description provided for @aiFieldNumberState.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號狀態'**
+  String get aiFieldNumberState;
+
+  /// No description provided for @aiFieldStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get aiFieldStudents;
+
+  /// No description provided for @aiFieldIndividual.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人作答'**
+  String get aiFieldIndividual;
+
+  /// No description provided for @aiFieldDid.
+  ///
+  /// In zh, this message translates to:
+  /// **'動作'**
+  String get aiFieldDid;
+
+  /// No description provided for @aiDidClassEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束這堂課'**
+  String get aiDidClassEnd;
+
+  /// No description provided for @aiDidFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂回饋'**
+  String get aiDidFeedback;
+
+  /// No description provided for @aiDidFeedbackReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除課堂回饋'**
+  String get aiDidFeedbackReset;
+
+  /// No description provided for @aiDidPulse.
+  ///
+  /// In zh, this message translates to:
+  /// **'發起 30 秒回饋'**
+  String get aiDidPulse;
+
+  /// No description provided for @aiDidPulseEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'提早結束回饋'**
+  String get aiDidPulseEnd;
+
+  /// No description provided for @aiDidQa.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問牆'**
+  String get aiDidQa;
+
+  /// No description provided for @aiDidQaClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空提問牆'**
+  String get aiDidQaClear;
+
+  /// No description provided for @aiDidQaQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問牆上的提問'**
+  String get aiDidQaQuestion;
+
+  /// No description provided for @aiDidDraw.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤'**
+  String get aiDidDraw;
+
+  /// No description provided for @aiDidDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始同儕討論'**
+  String get aiDidDiscuss;
+
+  /// No description provided for @aiDidRevote.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始第二輪作答'**
+  String get aiDidRevote;
+
+  /// No description provided for @aiDidFollowUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'推送延伸題'**
+  String get aiDidFollowUp;
+
+  /// No description provided for @aiFieldOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'內容'**
+  String get aiFieldOther;
+
+  /// No description provided for @aiTargetTimetable.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表'**
+  String get aiTargetTimetable;
+
+  /// No description provided for @aiTargetProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人設定'**
+  String get aiTargetProfile;
+
+  /// No description provided for @aiTargetNotifications.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知設定'**
+  String get aiTargetNotifications;
+
+  /// No description provided for @aiTargetPeriods.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次表'**
+  String get aiTargetPeriods;
+
+  /// No description provided for @aiTargetFriend.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get aiTargetFriend;
+
+  /// No description provided for @aiTargetBlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖名單'**
+  String get aiTargetBlock;
+
+  /// No description provided for @aiTargetCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'行事曆訂閱'**
+  String get aiTargetCalendar;
+
+  /// No description provided for @aiTargetQuestionSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫'**
+  String get aiTargetQuestionSet;
+
+  /// No description provided for @aiTargetReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'複習'**
+  String get aiTargetReview;
+
+  /// No description provided for @aiTargetStudyPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'讀書計畫'**
+  String get aiTargetStudyPlan;
+
+  /// No description provided for @aiTargetSubmission.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交內容'**
+  String get aiTargetSubmission;
+
+  /// No description provided for @aiTargetMembership.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程成員身分'**
+  String get aiTargetMembership;
+
+  /// No description provided for @aiTargetAnnouncement.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get aiTargetAnnouncement;
+
+  /// No description provided for @aiTargetDiscussion.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論'**
+  String get aiTargetDiscussion;
+
+  /// No description provided for @aiTargetMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'私訊'**
+  String get aiTargetMessage;
+
+  /// No description provided for @aiTargetCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程設定'**
+  String get aiTargetCourse;
+
+  /// No description provided for @aiTargetFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get aiTargetFolder;
+
+  /// No description provided for @aiTargetActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目或測驗'**
+  String get aiTargetActivity;
+
+  /// No description provided for @aiTargetAssignment.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get aiTargetAssignment;
+
+  /// No description provided for @aiTargetGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組'**
+  String get aiTargetGroup;
+
+  /// No description provided for @aiTargetMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get aiTargetMember;
+
+  /// No description provided for @aiTargetStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'教學團隊'**
+  String get aiTargetStaff;
+
+  /// No description provided for @aiTargetRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單'**
+  String get aiTargetRoster;
+
+  /// No description provided for @aiTargetLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂活動'**
+  String get aiTargetLive;
+
+  /// No description provided for @aiTargetAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名'**
+  String get aiTargetAttendance;
+
+  /// No description provided for @aiTargetSchedule.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名排程'**
+  String get aiTargetSchedule;
+
+  /// No description provided for @aiTargetGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績'**
+  String get aiTargetGrade;
+
+  /// No description provided for @aiTargetGradeScheme.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績計算方式'**
+  String get aiTargetGradeScheme;
+
+  /// No description provided for @aiTargetAlert.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警'**
+  String get aiTargetAlert;
+
+  /// No description provided for @aiTargetAdmin.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理後台'**
+  String get aiTargetAdmin;
+
+  /// No description provided for @aiTargetOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get aiTargetOther;
+
+  /// No description provided for @aiFieldChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'{field}：已變更'**
+  String aiFieldChanged(String field);
+
+  /// No description provided for @aiFieldPeriodsValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 個節次'**
+  String aiFieldPeriodsValue(int n);
+
+  /// No description provided for @importReportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。'**
+  String get importReportHint;
+
+  /// No description provided for @importFromChihlee.
+  ///
+  /// In zh, this message translates to:
+  /// **'已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。'**
+  String get importFromChihlee;
+
+  /// No description provided for @importFromZuvio.
+  ///
+  /// In zh, this message translates to:
+  /// **'已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。'**
+  String get importFromZuvio;
+
+  /// No description provided for @importUnclearNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。'**
+  String importUnclearNames(int n);
+
+  /// No description provided for @importNameUnclear.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名含有無法辨識的字'**
+  String get importNameUnclear;
+
+  /// No description provided for @v_roster_validation_fileUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個檔案，請重新下載後再試'**
+  String get v_roster_validation_fileUnreadable;
+
+  /// No description provided for @v_roster_validation_fileUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式'**
+  String get v_roster_validation_fileUnsupported;
+
+  /// No description provided for @v_roster_validation_fileNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個檔案沒有學生資料，請改匯出點名表'**
+  String get v_roster_validation_fileNoStudents;
+
+  /// No description provided for @importMatchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。'**
+  String get importMatchHint;
+
+  /// No description provided for @matchBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。'**
+  String get matchBanner;
+
+  /// No description provided for @matchTotalMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n}'**
+  String matchTotalMatched(int n);
+
+  /// No description provided for @matchTotalConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號姓名相符 {n}'**
+  String matchTotalConfirm(int n);
+
+  /// No description provided for @matchTotalNameDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名不同 {n}'**
+  String matchTotalNameDiffers(int n);
+
+  /// No description provided for @matchTotalConflicts.
+  ///
+  /// In zh, this message translates to:
+  /// **'需到名單處理 {n}'**
+  String matchTotalConflicts(int n);
+
+  /// No description provided for @matchTotalNotJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未加入 {n}'**
+  String matchTotalNotJoined(int n);
+
+  /// No description provided for @matchStatusMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號已確認過'**
+  String get matchStatusMatched;
+
+  /// No description provided for @matchStatusConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號與姓名相符'**
+  String get matchStatusConfirm;
+
+  /// No description provided for @matchStatusNameDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。'**
+  String matchStatusNameDiffers(String name);
+
+  /// No description provided for @matchStatusConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能有不只一位學生使用這個學號或姓名，請到名單處理'**
+  String get matchStatusConflict;
+
+  /// No description provided for @matchStatusNotJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未加入課程，或還沒填寫學號'**
+  String get matchStatusNotJoined;
+
+  /// No description provided for @matchSelectDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選姓名不同的 {n} 位'**
+  String matchSelectDiffers(int n);
+
+  /// No description provided for @matchConfirmButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認 {n} 位的學號'**
+  String matchConfirmButton(int n);
+
+  /// No description provided for @matchGroupsButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用組別'**
+  String get matchGroupsButton;
+
+  /// No description provided for @matchMissingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。'**
+  String get matchMissingNote;
+
+  /// No description provided for @matchDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n} 位學生的學號'**
+  String matchDone(int n);
+
+  /// No description provided for @matchChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。'**
+  String matchChanged(int n);
+
+  /// No description provided for @v_roster_validation_fileMissingColumns.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到學號或 Email 欄位，請檢查欄位名稱列'**
+  String get v_roster_validation_fileMissingColumns;
+
+  /// No description provided for @importIntroCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
+  String get importIntroCsv;
+
+  /// No description provided for @importWebHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。'**
+  String get importWebHint;
+
+  /// No description provided for @v_roster_validation_fileNeedsWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入'**
+  String get v_roster_validation_fileNeedsWeb;
+
+  /// No description provided for @savedRosterTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保留的名單'**
+  String get savedRosterTitle;
+
+  /// No description provided for @savedRosterInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位學生，{date} 保留'**
+  String savedRosterInfo(int n, String date);
+
+  /// No description provided for @savedRosterToConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位已加入的學生在保留的名單上，可以確認學號'**
+  String savedRosterToConfirm(int n);
+
+  /// No description provided for @savedRosterNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有新的學號需要確認。'**
+  String get savedRosterNone;
+
+  /// No description provided for @savedRosterCompare.
+  ///
+  /// In zh, this message translates to:
+  /// **'與名單比對'**
+  String get savedRosterCompare;
+
+  /// No description provided for @savedRosterDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除保留的名單'**
+  String get savedRosterDelete;
+
+  /// No description provided for @savedRosterDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。'**
+  String get savedRosterDeleteConfirm;
+
+  /// No description provided for @savedRosterKeepNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留這份名單後，學生加入時不用再選檔案就能比對，仍由您確認。只保存學號、姓名與組別；學期結束、課程封存或保留滿 210 天後刪除。先前保留的名單會被取代。'**
+  String get savedRosterKeepNote;
+
+  /// No description provided for @savedRosterKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留名單'**
+  String get savedRosterKeep;
+
+  /// No description provided for @savedRosterKept.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保留這份名單。學生加入後，可以在匯入名單頁再次比對。'**
+  String get savedRosterKept;
+
+  /// No description provided for @examMonitorGateNoFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援'**
+  String get examMonitorGateNoFullscreen;
+
+  /// No description provided for @examMonitorGateAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）'**
+  String get examMonitorGateAndroid;
+
+  /// No description provided for @examMonitorGateIos.
+  ///
+  /// In zh, this message translates to:
+  /// **'iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放'**
+  String get examMonitorGateIos;
+
+  /// No description provided for @examMonitorGateBeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑'**
+  String get examMonitorGateBeat;
+
+  /// No description provided for @examMonitorNotRecordedWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。'**
+  String get examMonitorNotRecordedWeb;
+
+  /// No description provided for @examMonitorNotRecordedApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會記錄：複製貼上，以及你在其他 App 做的事。'**
+  String get examMonitorNotRecordedApp;
+
+  /// No description provided for @examMonitorNotRecordedDesktop.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。'**
+  String get examMonitorNotRecordedDesktop;
+
+  /// No description provided for @examMonitorCaptureAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答期間系統會擋住這個畫面的截圖與錄影。'**
+  String get examMonitorCaptureAndroid;
+
+  /// No description provided for @examMonitorCaptureWindows.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。'**
+  String get examMonitorCaptureWindows;
+
+  /// No description provided for @examFullscreenCovered.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試在全螢幕作答，進入全螢幕後才會顯示題目'**
+  String get examFullscreenCovered;
+
+  /// No description provided for @examFullscreenRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄'**
+  String get examFullscreenRefused;
+
+  /// No description provided for @examMonitorSignalPasteInternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上在本考卷複製的文字'**
+  String get examMonitorSignalPasteInternal;
+
+  /// No description provided for @examMonitorSignalNoFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在全螢幕'**
+  String get examMonitorSignalNoFullscreen;
+
+  /// No description provided for @examMonitorSignalOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他紀錄'**
+  String get examMonitorSignalOther;
+
+  /// No description provided for @examMonitorSignalTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {duration}'**
+  String examMonitorSignalTotal(String duration);
+
+  /// No description provided for @examMonitorLeftNoReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面 {duration}，沒有收到返回紀錄'**
+  String examMonitorLeftNoReturn(String duration);
+
+  /// No description provided for @examMonitorLeftUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面，時間長度不明'**
+  String get examMonitorLeftUnknown;
+
+  /// No description provided for @examMonitorAfterSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後'**
+  String get examMonitorAfterSubmit;
+
+  /// No description provided for @examMonitorColData.
+  ///
+  /// In zh, this message translates to:
+  /// **'監控資料'**
+  String get examMonitorColData;
+
+  /// No description provided for @examMonitorDataNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有監控資料（{duration}）'**
+  String examMonitorDataNone(String duration);
+
+  /// No description provided for @examMonitorDataGaps.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少 {duration} 的資料'**
+  String examMonitorDataGaps(String duration);
+
+  /// No description provided for @examMonitorDataOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整'**
+  String get examMonitorDataOk;
+
+  /// No description provided for @examMonitorDataUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'App 未回報，無法判斷'**
+  String get examMonitorDataUnknown;
+
+  /// No description provided for @examMonitorDataHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。'**
+  String get examMonitorDataHelp;
+
+  /// No description provided for @examMonitorLastSeen.
+  ///
+  /// In zh, this message translates to:
+  /// **'最後回報 {time}'**
+  String examMonitorLastSeen(String time);
+
+  /// No description provided for @examMonitorBlurTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'視窗失焦共 {duration}'**
+  String examMonitorBlurTotal(String duration);
+
+  /// No description provided for @examMonitorNoFullscreenTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在全螢幕共 {duration}'**
+  String examMonitorNoFullscreenTotal(String duration);
+
+  /// No description provided for @examMonitorFullscreenUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器不支援全螢幕'**
+  String get examMonitorFullscreenUnsupported;
+
+  /// No description provided for @examMonitorWhyLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。'**
+  String get examMonitorWhyLeave;
+
+  /// No description provided for @examMonitorWhyNoReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。'**
+  String get examMonitorWhyNoReturn;
+
+  /// No description provided for @examMonitorWhyMultiDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。'**
+  String get examMonitorWhyMultiDevice;
+
+  /// No description provided for @examMonitorWhyPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。'**
+  String get examMonitorWhyPaste;
+
+  /// No description provided for @examMonitorWhyFullscreenExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。'**
+  String get examMonitorWhyFullscreenExit;
+
+  /// No description provided for @examMonitorWhyMultiWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。'**
+  String get examMonitorWhyMultiWindow;
+
+  /// No description provided for @examMonitorWhyScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統通知有截圖。也可能是不小心同時按到按鍵。'**
+  String get examMonitorWhyScreenshot;
+
+  /// No description provided for @examMonitorWhyRecording.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。'**
+  String get examMonitorWhyRecording;
+
+  /// No description provided for @examMonitorSignalPicker.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟相機、相簿或檔案視窗上傳作答'**
+  String get examMonitorSignalPicker;
+
+  /// No description provided for @examMonitorPickerTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳用的相機或檔案視窗共 {duration}'**
+  String examMonitorPickerTotal(String duration);
+
+  /// No description provided for @examMonitorAfterSubmitTotals.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後（仍可修改時）：{facts}'**
+  String examMonitorAfterSubmitTotals(String facts);
+
+  /// No description provided for @examMonitorAfterLeaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面 {count} 次，共 {duration}'**
+  String examMonitorAfterLeaves(int count, String duration);
+
+  /// No description provided for @examMonitorAfterSignals.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他紀錄 {count} 筆'**
+  String examMonitorAfterSignals(int count);
+
+  /// No description provided for @sebAlwaysFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試固定以全螢幕顯示，學生不能縮小或切換成視窗。'**
+  String get sebAlwaysFullscreen;
+
+  /// No description provided for @tatAlwaysLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。'**
+  String get tatAlwaysLocked;
+
+  /// No description provided for @outboxExamSavedAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間已到。伺服器已儲存您的答案，並以此計分。'**
+  String get outboxExamSavedAll;
+
+  /// No description provided for @outboxExamSavedOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。'**
+  String get outboxExamSavedOnly;
+
+  /// No description provided for @appearanceToLight.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換為淺色'**
+  String get appearanceToLight;
+
+  /// No description provided for @appearanceToDark.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換為深色'**
+  String get appearanceToDark;
 
   /// No description provided for @examEntryIntro.
   ///

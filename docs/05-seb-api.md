@@ -153,7 +153,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `POST /activities/{aid}/responses`、`/submission` | 403 | 任何狀態 |
 | `GET /activities/{aid}/my-response` | 403 | 任何狀態 |
 | `GET`／`PUT /activities/{aid}/draft` | 403 | 任何狀態（儲存草稿也會開卷） |
-| `GET /activities/{aid}/exam-entry`（考前確認頁，SDD §22.87） | 可讀：只有考試名稱、題數與學生自己的資料，不含題目 | — |
+| `GET /activities/{aid}/exam-entry`（考前確認頁，SDD §22.92） | 可讀：只有考試名稱、題數與學生自己的資料，不含題目 | — |
 | `GET /courses/{cid}/live`（即時快照） | 該活動 `items: []`、`seb_locked: true` | 進行中 |
 | WebSocket：`activity.opened`、`activity.updated`、`snapshot`、補送的舊事件 | 同上，不含題目、選項、圖片 id 與答案 | 進行中 |
 | `POST /uploads/{fid}/download-url`（題目、選項、詳解圖片） | 403 | 使用該檔案的活動進行中 |
@@ -206,7 +206,7 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 用一次性代碼或短碼換到的 session 不是一般登入（原本是 14 天、略過密碼與第二道驗證的一般 session）：
 
 - **範圍**：refresh token 家族記下活動（`refresh_tokens.exam_activity_id`，migration `0001_init.sql`），access token 帶 `exam: { a: 活動, c: 課程, u: 結束時間 }`。驗證時（`middleware/auth.ts`）只放行下列呼叫，其餘一律 403 `auth.errExamSessionScope`：`GET /me`、`POST /me/terms`、`POST /auth/logout`、`GET /courses/{該課程}`、`GET /courses/{該課程}/live`、`POST /courses/{該課程}/live/ticket`、`GET /activities/{該考試}`、`GET …/exam-entry`、`GET`／`PUT …/draft`、`GET …/my-response`、`POST …/responses`、`POST …/submission`、`POST …/monitor-events`、`GET …/seb/status`、`GET /courses/{該課程}/announcements` 與開書考的 `GET /announcements/{id}`（只限該課程的公告；開書考的教材，閉書考由 App 鎖定擋住）、`POST /uploads`、`POST /uploads/{fid}/download-url`（只限該課程的檔案；清單在 `services/seb/examScope.ts`，課程比對在各路由用它們本來就讀的資料做，不多查）。`HEAD` 視同 `GET`。不能再產生 SEB 啟動連結或短碼、不能重新驗證、不能登出所有裝置、不能看其他課程或活動。`GET /me` 與登入回應的 `user` 多一個 `exam_session: { activity_id, course_id, ends_at }`。
-- **期限**：學生在這份考試的作答時間結束（含個別延時與補考，用 `windowStateOf` 判斷；個人計時的考卷進行中向 DO 詢問該生自己的截止時間，SDD §22.89；教師提早結束則以結束時間為準）再加 `POLICY.EXAM_SESSION_GRACE`（2 分鐘）交卷緩衝；考試尚未開始、沒有倒數，或個人計時的學生還沒按開始時只受上限限制；上限是代碼換取後 `POLICY.EXAM_SESSION_MAX`（6 小時）。access token 的到期時間不超過考試結束時間；refresh token 只以上限（第一次換取後 6 小時）為期，所以老師在學生最後一次 refresh 之後才延長考試，學生仍能 refresh、拿到依新結束時間計算的 access token。
+- **期限**：學生在這份考試的作答時間結束（含個別延時與補考，用 `windowStateOf` 判斷；個人計時的考卷進行中向 DO 詢問該生自己的截止時間，SDD §22.94；教師提早結束則以結束時間為準）再加 `POLICY.EXAM_SESSION_GRACE`（2 分鐘）交卷緩衝；考試尚未開始、沒有倒數，或個人計時的學生還沒按開始時只受上限限制；上限是代碼換取後 `POLICY.EXAM_SESSION_MAX`（6 小時）。access token 的到期時間不超過考試結束時間；refresh token 只以上限（第一次換取後 6 小時）為期，所以老師在學生最後一次 refresh 之後才延長考試，學生仍能 refresh、拿到依新結束時間計算的 access token。
 - **refresh**：`POST /auth/refresh` 換到的仍是同一場考試的專用 session（複製 `exam_activity_id`，重新判斷結束時間）。考試已結束時撤銷整個家族並回 401 `auth.errExamSessionEnded`；refresh token 本身過期時也回這個代碼（refresh token 帶 `ex: 1`）。沒有任何途徑能把它換成一般 session。
 - **仍視為很久以前登入**：`auth_time = 1`。
 

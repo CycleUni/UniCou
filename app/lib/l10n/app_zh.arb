@@ -40,7 +40,7 @@
   "err_auth_errPasskeyInvalid": "通行密鑰驗證失敗，請再試一次。",
   "err_auth_errPasskeyLast": "管理員至少要保留一種密碼以外的登入方式。請先連結 Google 或 Apple，再移除最後一把通行密鑰。",
   "err_auth_errPasskeyLimit": "已達通行密鑰數量上限。請先刪除未使用的通行密鑰。",
-  "err_auth_errSecondFactorRequired": "需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。",
+  "err_auth_errSecondFactorRequired": "需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「使用 CycleUni 帳號登入」。",
   "err_auth_errSecondFactorEnrolRequired": "需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。",
   "err_auth_errSessionExpired": "登入已逾時，請重新登入",
   "err_auth_errSessionRevoked": "已在其他裝置登出或工作階段失效，請重新登入",
@@ -422,8 +422,8 @@
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
   "memberNotActivated": "邀請中",
-  "importIntro": "請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。",
-  "importPick": "選擇 CSV 檔",
+  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importPick": "選擇名單檔案",
   "importParsing": "解析中…",
   "importTotal": "共 {n} 列",
   "importNew": "新帳號 {n}",
@@ -1685,13 +1685,11 @@
   "seatMoveUp": "上移",
   "seatMoveDown": "下移",
   "rosterGroups": "分組",
-  "importModeFile": "CSV 檔案",
+  "importModeFile": "檔案",
   "importModePaste": "貼上名單",
   "importPasteIntro": "從試算表複製「學號或 Email、姓名、組別（選填）」欄位後貼上，每列一位學生。",
   "importPasteLabel": "名單內容",
   "importPastePreview": "預覽",
-  "importEmailDomain": "Email 網域",
-  "importEmailDomainHint": "只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw",
   "importGroupNote": "可新增 group（或組別）欄，匯入時一併分組。",
   "importGroupsTitle": "組別",
   "importGroupChip": "{name}（{n} 人）",
@@ -2810,7 +2808,7 @@
   "ttPersonalLocation": "教室（選填）",
   "ttPersonalTeacher": "授課教師（選填）",
   "ttPersonalDelete": "刪除",
-  "ttPersonalDeleteConfirm": "從課表移除「{title}」？",
+  "ttPersonalDeleteConfirm": "從課表刪除「{title}」？30 天內可以從「已刪除與改過的課」還原。",
   "@ttPersonalDeleteConfirm": {
     "placeholders": {
       "title": {
@@ -3046,7 +3044,7 @@
       }
     }
   },
-  "homeSummaryClasses": "今天 {n} 堂課",
+  "homeSummaryClasses": "{n} 堂課",
   "@homeSummaryClasses": {
     "placeholders": {
       "n": {
@@ -3210,7 +3208,7 @@
   "schoolSearch": "搜尋學校",
   "schoolsEmpty": "目前沒有可選的學校",
   "orDivider": "或",
-  "appleSignIn": "透過 Apple 登入",
+  "appleSignIn": "使用 Apple 登入",
   "schoolAccountSignIn": "使用{school}帳號登入",
   "@schoolAccountSignIn": {
     "placeholders": {
@@ -3220,7 +3218,7 @@
     }
   },
   "appleContinue": "透過 Apple 繼續",
-  "googleSignIn": "使用 Google 帳號登入",
+  "googleSignIn": "使用 Google 登入",
   "googleUnavailable": "無法載入 Google 登入，請改用其他登入方式。",
   "err_auth_errGoogleNotConfigured": "Google 登入目前無法使用，請改用 CycleUni 帳號",
   "err_auth_errGoogleTokenInvalid": "Google 登入驗證失敗，請再試一次",
@@ -3240,7 +3238,7 @@
   "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
   "registerLink": "建立 CycleUni 帳號",
   "linkOpenFailed": "無法開啟網頁。請檢查網路連線後再試一次。",
-  "accountSignInTitle": "CycleUni 帳號登入",
+  "accountSignInTitle": "使用 CycleUni 帳號登入",
   "accountCenterTitle": "CycleUni 帳號",
   "accountCenterIntro": "密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。",
   "accountCenterManage": "開啟帳號中心",
@@ -3941,6 +3939,38 @@
   "qimpFieldOther": "開放其他",
   "qimpFieldFolder": "章節",
   "qimpFieldTags": "標籤",
+  "qimpFieldFile": "檔案",
+  "qimpZuvioHint": "從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。",
+  "qimpFilesPicked": "已選擇 {n} 個檔案",
+  "@qimpFilesPicked": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpBundleSetTitle": "匯入的題目",
+  "qimpSourceRow": "{file}，第 {row} 列",
+  "@qimpSourceRow": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      },
+      "row": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpMixedFiles": "一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。",
+  "qimpFilesTooLarge": "這些檔案合計超過 20 MB，請分批匯入。",
+  "qimpTooManyFiles": "一次最多選 {max} 個檔案，請分批匯入。",
+  "@qimpTooManyFiles": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "err_qimport_errUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
   "err_qimport_errNoHeader": "第一列需要「題型」與「題目」欄位，請參考範本",
   "err_qimport_errEmpty": "檔案中沒有題目，請確認檔案內容後再試。",
@@ -3972,6 +4002,10 @@
   "v_qimport_validation_tagTooLong": "每個標籤最多 30 個字",
   "v_qimport_validation_fileEmpty": "請選擇檔案",
   "v_qimport_validation_status": "匯入狀態需為草稿或可開放作答",
+  "v_qimport_validation_fileUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
+  "v_qimport_validation_fileNotRecognized": "看不出這是題目檔",
+  "v_qimport_validation_fileNoQuestions": "檔案中沒有題目",
+  "v_qimport_validation_fileTooLarge": "檔案超過 1 MB",
   "liveItemOf": "第 {n} / {total} 題",
   "@liveItemOf": {
     "placeholders": {
@@ -4079,127 +4113,6 @@
   "sebMonitorHelp": "標準等級就是 UniCou 的作答監控，網頁與各平台的 App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟與監控資料是否中斷；網頁另記複製貼上與視窗失焦，Android 與 iOS App 另記分割畫面、截圖與錄影（依系統是否提供），電腦版 App 另記視窗失焦，不偵測截圖。只記錄、不自動處置。",
   "sebMonitorLocked": "考卷已開放，作答監控與全螢幕設定不能變更；其他設定仍可儲存。",
   "examFullscreenEnter": "進入全螢幕",
-  "examMonitorGateNoFullscreen": "網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援",
-  "examMonitorGateAndroid": "Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）",
-  "examMonitorGateIos": "iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放",
-  "examMonitorGateBeat": "監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑",
-  "examMonitorNotRecordedWeb": "不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。",
-  "examMonitorNotRecordedApp": "不會記錄：複製貼上，以及你在其他 App 做的事。",
-  "examMonitorNotRecordedDesktop": "不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。",
-  "examMonitorCaptureAndroid": "作答期間系統會擋住這個畫面的截圖與錄影。",
-  "examMonitorCaptureWindows": "作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。",
-  "examFullscreenCovered": "這份考試在全螢幕作答，進入全螢幕後才會顯示題目",
-  "examFullscreenRefused": "瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄",
-  "examMonitorSignalPasteInternal": "貼上在本考卷複製的文字",
-  "examMonitorSignalNoFullscreen": "不在全螢幕",
-  "examMonitorSignalOther": "其他紀錄",
-  "examMonitorSignalTotal": "共 {duration}",
-  "@examMonitorSignalTotal": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorLeftNoReturn": "離開作答畫面 {duration}，沒有收到返回紀錄",
-  "@examMonitorLeftNoReturn": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorLeftUnknown": "離開作答畫面，時間長度不明",
-  "examMonitorAfterSubmit": "交卷後",
-  "examMonitorColData": "監控資料",
-  "examMonitorDataNone": "沒有監控資料（{duration}）",
-  "@examMonitorDataNone": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorDataGaps": "缺少 {duration} 的資料",
-  "@examMonitorDataGaps": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorDataOk": "完整",
-  "examMonitorDataUnknown": "App 未回報，無法判斷",
-  "examMonitorDataHelp": "沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。",
-  "examMonitorLastSeen": "最後回報 {time}",
-  "@examMonitorLastSeen": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorBlurTotal": "視窗失焦共 {duration}",
-  "@examMonitorBlurTotal": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorNoFullscreenTotal": "不在全螢幕共 {duration}",
-  "@examMonitorNoFullscreenTotal": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorFullscreenUnsupported": "瀏覽器不支援全螢幕",
-  "examMonitorWhyLeave": "作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。",
-  "examMonitorWhyNoReturn": "離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。",
-  "examMonitorWhyMultiDevice": "同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。",
-  "examMonitorWhyPaste": "貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。",
-  "examMonitorWhyFullscreenExit": "離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。",
-  "examMonitorWhyMultiWindow": "考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。",
-  "examMonitorWhyScreenshot": "系統通知有截圖。也可能是不小心同時按到按鍵。",
-  "examMonitorWhyRecording": "系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。",
-  "examMonitorSignalPicker": "開啟相機、相簿或檔案視窗上傳作答",
-  "examMonitorPickerTotal": "上傳用的相機或檔案視窗共 {duration}",
-  "@examMonitorPickerTotal": {
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorAfterSubmitTotals": "交卷後（仍可修改時）：{facts}",
-  "@examMonitorAfterSubmitTotals": {
-    "placeholders": {
-      "facts": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorAfterLeaves": "離開作答畫面 {count} 次，共 {duration}",
-  "@examMonitorAfterLeaves": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "examMonitorAfterSignals": "其他紀錄 {count} 筆",
-  "@examMonitorAfterSignals": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "examMonitorSignalPaste": "貼上",
   "examMonitorSignalCopy": "複製",
   "examMonitorSignalCut": "剪下",
@@ -4822,7 +4735,6 @@
   "sebOptTaskbar": "顯示工作列",
   "sebOptAudio": "音量控制",
   "sebOptClearCookies": "每次啟動清除 Cookie",
-  "sebAlwaysFullscreen": "考試固定以全螢幕顯示，學生不能縮小或切換成視窗。",
   "sebHostsLabel": "允許連線的其他網站",
   "sebHostsHelp": "一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。",
   "sebProgramsTitle": "應用程式限制",
@@ -4915,7 +4827,6 @@
   },
   "examShortCodeDone": "完成",
   "tatTitle": "Take a Test 選項",
-  "tatAlwaysLocked": "Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。",
   "tatTextSuggestions": "文字建議",
   "tatPrinting": "允許列印",
   "tatScreenCapture": "允許螢幕擷取",
@@ -5863,7 +5774,7 @@
   "v_gradebook_validation_sourceGone": "選擇的成績項目已不存在",
   "onboardingTitle": "開課設定：三個步驟",
   "onboardingStepRoster": "匯入名單",
-  "onboardingStepRosterHint": "在課程的「名單」匯入 CSV，或把名單貼上。",
+  "onboardingStepRosterHint": "在課程的「名單」匯入名單檔案，或把名單貼上。",
   "onboardingStepClass": "開第一堂課",
   "onboardingStepClassHint": "在「點名」開一次快速點名，或在「題目」出一題給學生作答。",
   "onboardingStepExport": "匯出成績",
@@ -5882,7 +5793,7 @@
   "faqJoinQ": "學生如何加入課程？",
   "faqJoinA": "可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
-  "faqZuvioA": "目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。",
+  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
   "faqProxyQ": "如何降低代為簽到的情形？",
@@ -5897,8 +5808,8 @@
   "faqContactNone": "本服務尚未提供客服聯絡信箱，請聯絡學校或單位管理者。",
   "dataBadge": "不使用第三方 AI 模型",
   "dataDialogTitle": "學生資料處理方式",
-  "dataDialogNoAi": "UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。",
-  "dataDialogHosting": "資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。",
+  "dataDialogNoAi": "UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。只有使用者自己連接 AI 工具時，資料才會送到該工具；教師連接並勾選後，可能包含學生的姓名、學號、作答與成績。",
+  "dataDialogHosting": "帳號、名單、作答與成績等文字資料存放在 Neon 代管的資料庫，資料中心在台灣境外。上傳的檔案與進行中的課堂資料存放在 Cloudflare，可能在台灣境內或境外。登入由 CycleUni 帳號處理；登入、推播與錯誤回報等功能可能用到 Google、Apple、Sentry 等第三方服務。",
   "dataDialogAnalytics": "本站另外使用網站分析服務（{names}），它會收到使用紀錄，處理方式依該服務的條款。",
   "@dataDialogAnalytics": {
     "placeholders": {
@@ -5960,8 +5871,6 @@
       }
     }
   },
-  "outboxExamSavedAll": "考試時間已到。伺服器已儲存您的答案，並以此計分。",
-  "outboxExamSavedOnly": "這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。",
   "outboxExamReopened": "考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。",
   "outboxReset": "教師已重設這個題目，先前待送出的作答不會再送出。",
   "outboxCodeExpiredReason": "點名碼在送達前就過期了",
@@ -7542,8 +7451,6 @@
   "appearanceTitle": "外觀",
   "appearanceLight": "淺色",
   "appearanceDark": "深色",
-  "appearanceToLight": "切換為淺色",
-  "appearanceToDark": "切換為深色",
   "appearanceHint": "此設定僅保存在本裝置。",
   "annDraftSaved": "草稿已保存在本裝置。",
   "annDraftRestored": "已載入本裝置保存的草稿。",
@@ -7817,6 +7724,592 @@
   },
   "qsetOpenBank": "前往課程題庫",
   "qsetNoneMissed": "沒有答錯的題目",
+  "err_aiChanges_errAlreadyUndone": "這項修改已經還原過了",
+  "err_aiChanges_errCannotUndo": "這項修改無法還原",
+  "err_aiChanges_errChangedSince": "這個項目之後又被修改過，還原會蓋掉後來的內容，因此未還原。若後來的修改也是透過 AI 工具，請先還原較新的那一項。",
+  "err_aiChanges_errUndoFailed": "無法還原這項修改，內容維持不變",
+  "aiNoticeTitle": "透過 AI 工具（MCP）修改",
+  "aiNoticeMeta": "{count} 項 · 最後修改 {time}",
+  "@aiNoticeMeta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeMetaBy": "{count} 項 · {name}最後修改於 {time}",
+  "@aiNoticeMetaBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeShow": "查看修改",
+  "aiNoticeClose": "關閉提示",
+  "aiActionCreate": "已新增",
+  "aiActionEdit": "已編輯",
+  "aiActionDelete": "已刪除",
+  "aiUndo": "還原",
+  "aiUndone": "已還原",
+  "aiCannotUndo": "無法還原",
+  "aiUndoTitle": "還原這項修改？",
+  "aiUndoCreate": "「{title}」是透過 AI 工具新增的，還原後會移除。",
+  "@aiUndoCreate": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoEdit": "「{title}」會改回修改前的內容：",
+  "@aiUndoEdit": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoDelete": "「{title}」會恢復為刪除前的內容：",
+  "@aiUndoDelete": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDismissTitle": "關閉提示？",
+  "aiDismissMessage": "{count} 項修改會維持現狀，不會還原。關閉後，這則提示在你的任何裝置上都不再顯示，直到 AI 工具有新的修改。",
+  "@aiDismissMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiMark": "透過 AI 工具（MCP）修改 · {time}",
+  "@aiMark": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiValueEmpty": "（空白）",
+  "aiValueMany": "{count} 項",
+  "@aiValueMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiValueMore": "還有 {count} 位",
+  "@aiValueMore": {"placeholders": {"count": {"type": "int"}}},
+  "aiValueYes": "是",
+  "aiValueNo": "否",
+  "aiFieldChange": "{field}：{before} → {after}",
+  "@aiFieldChange": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldOnly": "{field}：{value}",
+  "@aiFieldOnly": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryTitle": "已刪除與改過的課",
+  "ttHistoryHint": "自行新增的課在刪除或修改後保留 30 天，期間內可以還原。",
+  "ttHistoryEmpty": "最近 30 天沒有刪除或修改過的課",
+  "ttHistoryDeletedAt": "{time} 刪除",
+  "@ttHistoryDeletedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryEditedAt": "{time} 修改前的內容",
+  "@ttHistoryEditedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryUntil": "可還原至 {date}",
+  "@ttHistoryUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestore": "還原",
+  "ttHistoryRestoreDeleted": "「{title}」（{when}）會加回課表。",
+  "@ttHistoryRestoreDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestoreEdited": "這堂課會改回「{title}」（{when}）。目前的內容會保留在這份清單中。",
+  "@ttHistoryRestoreEdited": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestored": "已還原「{title}」",
+  "@ttHistoryRestored": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryGone": "這個版本已無法還原，清單已更新",
+  "ttPersonalGone": "這堂課已不在課表上，課表已更新",
+  "aiFieldTitle": "名稱",
+  "aiFieldBody": "內文",
+  "aiFieldDescription": "說明",
+  "aiFieldWeekday": "星期",
+  "aiFieldPeriodFrom": "開始節次",
+  "aiFieldPeriodTo": "結束節次",
+  "aiFieldLocation": "教室",
+  "aiFieldTeacher": "授課教師",
+  "aiFieldKind": "類型",
+  "aiFieldStatus": "狀態",
+  "aiFieldDue": "截止時間",
+  "aiFieldOpens": "開放時間",
+  "aiFieldCloses": "結束時間",
+  "aiFieldExamAt": "考試時間",
+  "aiFieldScore": "分數",
+  "aiFieldMaxScore": "滿分",
+  "aiFieldWeight": "比重",
+  "aiFieldComment": "評語",
+  "aiFieldLeaveType": "假別",
+  "aiFieldFolder": "章節",
+  "aiFieldGroup": "組別",
+  "aiFieldMembers": "成員",
+  "aiFieldStudentNo": "學號",
+  "aiFieldRole": "身分",
+  "aiFieldSemester": "學期",
+  "aiFieldPeriods": "節次表",
+  "aiFieldMeetings": "上課時間",
+  "aiFieldItems": "題目",
+  "aiFieldTags": "標籤",
+  "aiFieldVisible": "學生可見",
+  "aiFieldPinned": "置頂",
+  "aiFieldReleased": "公布成績",
+  "aiFieldDuration": "時間長度",
+  "aiFieldEnabled": "啟用",
+  "aiFieldLanguage": "語言",
+  "aiFieldStart": "開始日期",
+  "aiFieldEnd": "結束日期",
+  "aiFieldOrder": "排序",
+  "aiFieldInvites": "待加入的名單",
+  "aiFieldJoinCode": "加課碼",
+  "aiFieldJoinCodeOn": "加課碼啟用",
+  "aiFieldFrozen": "名單凍結",
+  "aiFieldItemNo": "題號",
+  "aiFieldReason": "原因",
+  "aiFieldNote": "備註",
+  "aiFieldWeights": "配分比重",
+  "aiFieldRule": "預警規則",
+  "aiFieldShared": "分享",
+  "aiFieldProgress": "練習進度",
+  "aiFieldSchool": "學校",
+  "aiFieldItemCount": "題數",
+  "aiFieldPush": "推播通知",
+  "aiFieldNotifyPrefs": "通知項目",
+  "aiFieldTimetableVisible": "課表公開範圍",
+  "aiFieldFriendRequests": "接受好友邀請",
+  "aiFieldOpen": "開放",
+  "aiFieldReplies": "開放留言",
+  "aiFieldHour": "提醒時刻（時）",
+  "aiFieldBanned": "停權",
+  "aiFieldArchived": "封存",
+  "aiFieldNotice": "公告",
+  "aiFieldOnTime": "準時時限（分鐘）",
+  "aiFieldLate": "遲到時限（分鐘）",
+  "aiFieldWeekdays": "上課日",
+  "aiFieldTimeOfDay": "點名時間",
+  "aiFieldSettings": "設定",
+  "aiFieldAuditing": "試聽生",
+  "aiFieldRevision": "允許修改",
+  "aiFieldUntil": "期限",
+  "aiFieldAutoOpen": "自動開放",
+  "aiFieldRecordLate": "記錄遲到",
+  "aiFieldOnHome": "顯示在學生首頁",
+  "aiFieldRegion": "學期地區",
+  "aiFieldExtraTime": "延長時間（秒）",
+  "aiFieldTimePercent": "作答時間（%）",
+  "aiFieldMakeupStart": "補考開始",
+  "aiFieldMakeupEnd": "補考結束",
+  "aiFieldDecision": "預警決定",
+  "aiFieldCareSent": "傳送關懷訊息",
+  "aiFieldByHand": "人工評分",
+  "aiFieldKeyBefore": "更正前的答案",
+  "aiFieldKeyAfter": "更正後的答案",
+  "aiFieldCorrection": "更正方式",
+  "aiFieldPeer": "互評設定",
+  "aiFieldExamSettings": "考試設定",
+  "aiFieldRadius": "點名範圍（公尺）",
+  "aiFieldDrawn": "抽出人數",
+  "aiFieldDrawScope": "抽籤範圍",
+  "aiFieldRevealed": "公布答案",
+  "aiFieldShowNames": "顯示姓名",
+  "aiFieldAnswerMode": "作答方式",
+  "aiFieldRun": "第幾輪",
+  "aiFieldImagesUntil": "照片保留至",
+  "aiFieldAnswered": "標為已回答",
+  "aiFieldHidden": "對學生隱藏",
+  "aiFieldReviewStep": "複習階段",
+  "aiFieldUsername": "使用者名稱",
+  "aiFieldUser": "使用者",
+  "aiFieldNumberState": "學號狀態",
+  "aiFieldStudents": "學生",
+  "aiFieldIndividual": "個人作答",
+  "aiFieldDid": "動作",
+  "aiDidClassEnd": "結束這堂課",
+  "aiDidFeedback": "課堂回饋",
+  "aiDidFeedbackReset": "清除課堂回饋",
+  "aiDidPulse": "發起 30 秒回饋",
+  "aiDidPulseEnd": "提早結束回饋",
+  "aiDidQa": "提問牆",
+  "aiDidQaClear": "清空提問牆",
+  "aiDidQaQuestion": "提問牆上的提問",
+  "aiDidDraw": "抽籤",
+  "aiDidDiscuss": "開始同儕討論",
+  "aiDidRevote": "開始第二輪作答",
+  "aiDidFollowUp": "推送延伸題",
+  "aiFieldOther": "內容",
+  "aiTargetTimetable": "課表",
+  "aiTargetProfile": "個人設定",
+  "aiTargetNotifications": "通知設定",
+  "aiTargetPeriods": "節次表",
+  "aiTargetFriend": "好友",
+  "aiTargetBlock": "封鎖名單",
+  "aiTargetCalendar": "行事曆訂閱",
+  "aiTargetQuestionSet": "題庫",
+  "aiTargetReview": "複習",
+  "aiTargetStudyPlan": "讀書計畫",
+  "aiTargetSubmission": "繳交內容",
+  "aiTargetMembership": "課程成員身分",
+  "aiTargetAnnouncement": "公告",
+  "aiTargetDiscussion": "討論",
+  "aiTargetMessage": "私訊",
+  "aiTargetCourse": "課程設定",
+  "aiTargetFolder": "章節",
+  "aiTargetActivity": "題目或測驗",
+  "aiTargetAssignment": "作業",
+  "aiTargetGroup": "分組",
+  "aiTargetMember": "學生",
+  "aiTargetStaff": "教學團隊",
+  "aiTargetRoster": "名單",
+  "aiTargetLive": "課堂活動",
+  "aiTargetAttendance": "點名",
+  "aiTargetSchedule": "點名排程",
+  "aiTargetGrade": "成績",
+  "aiTargetGradeScheme": "成績計算方式",
+  "aiTargetAlert": "預警",
+  "aiTargetAdmin": "管理後台",
+  "aiTargetOther": "其他",
+  "aiFieldChanged": "{field}：已變更",
+  "@aiFieldChanged": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldPeriodsValue": "第 {n} 個節次",
+  "@aiFieldPeriodsValue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。",
+  "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。",
+  "importFromZuvio": "已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。",
+  "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
+  "@importUnclearNames": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importNameUnclear": "姓名含有無法辨識的字",
+  "v_roster_validation_fileUnreadable": "無法讀取這個檔案，請重新下載後再試",
+  "v_roster_validation_fileUnsupported": "不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式",
+  "v_roster_validation_fileNoStudents": "這個檔案沒有學生資料，請改匯出點名表",
+  "importMatchHint": "只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。",
+  "matchBanner": "這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。",
+  "matchTotalMatched": "已確認 {n}",
+  "@matchTotalMatched": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalConfirm": "學號姓名相符 {n}",
+  "@matchTotalConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalNameDiffers": "姓名不同 {n}",
+  "@matchTotalNameDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalConflicts": "需到名單處理 {n}",
+  "@matchTotalConflicts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchTotalNotJoined": "尚未加入 {n}",
+  "@matchTotalNotJoined": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchStatusMatched": "學號已確認過",
+  "matchStatusConfirm": "學號與姓名相符",
+  "matchStatusNameDiffers": "姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。",
+  "@matchStatusNameDiffers": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "matchStatusConflict": "可能有不只一位學生使用這個學號或姓名，請到名單處理",
+  "matchStatusNotJoined": "尚未加入課程，或還沒填寫學號",
+  "matchSelectDiffers": "全選姓名不同的 {n} 位",
+  "@matchSelectDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchConfirmButton": "確認 {n} 位的學號",
+  "@matchConfirmButton": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchGroupsButton": "套用組別",
+  "matchMissingNote": "可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。",
+  "matchDone": "已確認 {n} 位學生的學號",
+  "@matchDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchChanged": "{n} 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。",
+  "@matchChanged": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "v_roster_validation_fileMissingColumns": "找不到學號或 Email 欄位，請檢查欄位名稱列",
+  "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importWebHint": "Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。",
+  "v_roster_validation_fileNeedsWeb": "這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入",
+  "savedRosterTitle": "已保留的名單",
+  "savedRosterInfo": "{n} 位學生，{date} 保留",
+  "@savedRosterInfo": {"placeholders": {"n": {"type": "int"}, "date": {"type": "String"}}},
+  "savedRosterToConfirm": "{n} 位已加入的學生在保留的名單上，可以確認學號",
+  "@savedRosterToConfirm": {"placeholders": {"n": {"type": "int"}}},
+  "savedRosterNone": "目前沒有新的學號需要確認。",
+  "savedRosterCompare": "與名單比對",
+  "savedRosterDelete": "刪除保留的名單",
+  "savedRosterDeleteConfirm": "刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。",
+  "savedRosterKeepNote": "保留這份名單後，學生加入時不用再選檔案就能比對，仍由您確認。只保存學號、姓名與組別；學期結束、課程封存或保留滿 210 天後刪除。先前保留的名單會被取代。",
+  "savedRosterKeep": "保留名單",
+  "savedRosterKept": "已保留這份名單。學生加入後，可以在匯入名單頁再次比對。",
+  "examMonitorGateNoFullscreen": "網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援",
+  "examMonitorGateAndroid": "Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）",
+  "examMonitorGateIos": "iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放",
+  "examMonitorGateBeat": "監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑",
+  "examMonitorNotRecordedWeb": "不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。",
+  "examMonitorNotRecordedApp": "不會記錄：複製貼上，以及你在其他 App 做的事。",
+  "examMonitorNotRecordedDesktop": "不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。",
+  "examMonitorCaptureAndroid": "作答期間系統會擋住這個畫面的截圖與錄影。",
+  "examMonitorCaptureWindows": "作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。",
+  "examFullscreenCovered": "這份考試在全螢幕作答，進入全螢幕後才會顯示題目",
+  "examFullscreenRefused": "瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄",
+  "examMonitorSignalPasteInternal": "貼上在本考卷複製的文字",
+  "examMonitorSignalNoFullscreen": "不在全螢幕",
+  "examMonitorSignalOther": "其他紀錄",
+  "examMonitorSignalTotal": "共 {duration}",
+  "@examMonitorSignalTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorLeftNoReturn": "離開作答畫面 {duration}，沒有收到返回紀錄",
+  "@examMonitorLeftNoReturn": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorLeftUnknown": "離開作答畫面，時間長度不明",
+  "examMonitorAfterSubmit": "交卷後",
+  "examMonitorColData": "監控資料",
+  "examMonitorDataNone": "沒有監控資料（{duration}）",
+  "@examMonitorDataNone": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorDataGaps": "缺少 {duration} 的資料",
+  "@examMonitorDataGaps": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorDataOk": "完整",
+  "examMonitorDataUnknown": "App 未回報，無法判斷",
+  "examMonitorDataHelp": "沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。",
+  "examMonitorLastSeen": "最後回報 {time}",
+  "@examMonitorLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorBlurTotal": "視窗失焦共 {duration}",
+  "@examMonitorBlurTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorNoFullscreenTotal": "不在全螢幕共 {duration}",
+  "@examMonitorNoFullscreenTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorFullscreenUnsupported": "瀏覽器不支援全螢幕",
+  "examMonitorWhyLeave": "作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。",
+  "examMonitorWhyNoReturn": "離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。",
+  "examMonitorWhyMultiDevice": "同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。",
+  "examMonitorWhyPaste": "貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。",
+  "examMonitorWhyFullscreenExit": "離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。",
+  "examMonitorWhyMultiWindow": "考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。",
+  "examMonitorWhyScreenshot": "系統通知有截圖。也可能是不小心同時按到按鍵。",
+  "examMonitorWhyRecording": "系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。",
+  "examMonitorSignalPicker": "開啟相機、相簿或檔案視窗上傳作答",
+  "examMonitorPickerTotal": "上傳用的相機或檔案視窗共 {duration}",
+  "@examMonitorPickerTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorAfterSubmitTotals": "交卷後（仍可修改時）：{facts}",
+  "@examMonitorAfterSubmitTotals": {
+    "placeholders": {
+      "facts": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorAfterLeaves": "離開作答畫面 {count} 次，共 {duration}",
+  "@examMonitorAfterLeaves": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorAfterSignals": "其他紀錄 {count} 筆",
+  "@examMonitorAfterSignals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sebAlwaysFullscreen": "考試固定以全螢幕顯示，學生不能縮小或切換成視窗。",
+  "tatAlwaysLocked": "Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。",
+  "outboxExamSavedAll": "考試時間已到。伺服器已儲存您的答案，並以此計分。",
+  "outboxExamSavedOnly": "這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。",
+  "appearanceToLight": "切換為淺色",
+  "appearanceToDark": "切換為深色",
   "examEntryIntro": "開始作答前，請確認以下是您本人的資料，以及您要參加的考試。",
   "examEntryName": "姓名",
   "examEntryStudentNo": "學號",

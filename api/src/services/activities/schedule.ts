@@ -35,7 +35,7 @@ export async function scheduleActivity(
   if (input.open_at <= t) throw new AppError('common.errValidation', { extra: { fields: { open_at: 'live.validation.openAtPast' } } });
   if (closeAt !== null && (closeAt <= input.open_at || closeAt - input.open_at > POLICY.LIVE_DURATION_MAX))
     throw new AppError('common.errValidation', { extra: { fields: { close_at: 'live.validation.closeAtRange' } } });
-  // SDD §22.89: a class end that is over when the exam opens could never be played.
+  // SDD §22.94: a class end that is over when the exam opens could never be played.
   const exam = examSettingsOfRow(r);
   if (exam?.latest_end_at != null && exam.latest_end_at <= input.open_at)
     throw new AppError('common.errValidation', { extra: { fields: { latest_end_at: 'exam.validation.latestEndAt' } } });

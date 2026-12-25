@@ -163,7 +163,7 @@ function groupsForPlay(db: Database, a: FullActivity): Read<LiveGroup[]> {
 }
 
 /**
- * The class end a `personal` exam opens with (SDD §22.89): the caller's, or the stored one (a reopen keeps it only while it
+ * The class end a `personal` exam opens with (SDD §22.94): the caller's, or the stored one (a reopen keeps it only while it
  * lies ahead), and no later than a scheduled close. It must lie in the future.
  */
 function classEndOf(
@@ -647,7 +647,7 @@ function respondentPoolStmt(db: Database, a: FullActivity) {
         .where(and(eq(s.activityId, a.row.id), eq(s.runNo, a.row.run_no)));
 }
 
-/** What a student gets of an exam's statistics where the key stays hidden (SDD §22.89): how many answered, not what or how well. */
+/** What a student gets of an exam's statistics where the key stays hidden (SDD §22.94): how many answered, not what or how well. */
 const statsWithoutKey = (stats: ActivityStats): ActivityStats => ({
   ...stats,
   items: stats.items.map(({ item_id, type, answered_count }) => ({
@@ -846,7 +846,7 @@ export async function activityResponses(
   };
 }
 
-/** `exam.score_on_submit`: the total of what is marked so far; no question by itself (SDD §22.89). */
+/** `exam.score_on_submit`: the total of what is marked so far; no question by itself (SDD §22.94). */
 async function earlyScore(
   env: Env,
   a: FullActivity,
@@ -926,7 +926,7 @@ export async function myResponse(
   const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
   const exam = r.kind === 'exam';
   const settings = examSettingsOfRow(r);
-  // SDD §22.89: until the results are out, what is marked so far; then the published score takes its place.
+  // SDD §22.94: until the results are out, what is marked so far; then the published score takes its place.
   const showsEarly =
     settings?.score_on_submit === true &&
     submission !== null &&

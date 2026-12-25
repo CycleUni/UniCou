@@ -152,7 +152,7 @@ class SessionService {
     'password': ?password,
   }, withClient: false);
 
-  /// The same with a new sign-in on CycleUni's page (web, shared accounts): its one-time code (PKCE).
+  /// The same with a new sign-in on CycleUni's page (shared accounts): its one-time code (PKCE), and the redirect URI the trip used.
   Future<void> reauthenticateAtAccountCenter({required String code, required String verifier, required String redirectUri}) =>
       _startSession('/auth/reauth', {
         'provider': 'account_center',

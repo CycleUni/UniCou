@@ -1,7 +1,7 @@
 import '../../core/realtime/live_state.dart';
 import '../activities/activity_models.dart';
 
-/// Until when the student may write (T-EXAM-14, SDD §22.89): their own deadline, else the class's. Null: no limit.
+/// Until when the student may write (T-EXAM-14, SDD §22.94): their own deadline, else the class's. Null: no limit.
 ///
 /// The live channel hears of a change first, with one exception. Where the time counts from the student's own start,
 /// what it said before that start is null, and the paper, which started it, already knows better.

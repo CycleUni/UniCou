@@ -40,7 +40,7 @@ export interface ActivityConfig {
   revealed: boolean;
   show_names: boolean;
   duration_sec: number | null;
-  /** SDD §22.89: time the teacher added in this run of a `personal` exam (seconds); never part of the exam's own length. */
+  /** SDD §22.94: time the teacher added in this run of a `personal` exam (seconds); never part of the exam's own length. */
   added_sec?: number;
   class_session_id: string | null;
   roster_count: number;

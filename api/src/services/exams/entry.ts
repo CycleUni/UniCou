@@ -35,7 +35,7 @@ export interface ExamEntry {
   question_count: number;
   /** The student's own deadline (null = none, not their time, or `ready` on a `personal` exam: it is set by the start). */
   ends_at: number | null;
-  /** SDD §22.89: whether the time counts from the student's own start. */
+  /** SDD §22.94: whether the time counts from the student's own start. */
   timing: ExamTimingRule;
   /** The length for this student, their extension and added time included (null = no limit). */
   duration_sec: number | null;

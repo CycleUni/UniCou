@@ -12,6 +12,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../exam/exam_models.dart' as exam show formatScore;
 import '../stats/stats_controller.dart';
 import '../stats/stats_models.dart';
@@ -113,6 +114,7 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
       listenChangedScope(ref, widget.courseId, scope, _reader);
     }
     listenReconnect(ref, widget.courseId, _reader);
+    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _refresh);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

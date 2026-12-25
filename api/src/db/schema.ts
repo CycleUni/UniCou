@@ -219,6 +219,15 @@ export const rosterImports = pgTable('roster_imports', {
   createdAt: integer('created_at').notNull(),
 });
 
+/** The class list staff chose to keep (SDD §22.89, migration 0020). */
+export const courseRosters = pgTable('course_rosters', {
+  courseId: text('course_id')
+    .primaryKey()
+    .references(() => courses.id),
+  rows: jsonb('rows').$type<{ student_no: string; name: string; group: string | null }[]>().notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true, mode: 'date' }).notNull(),
+});
+
 // ── Roster freezes and add/drop reconciliation (SDD §22.43)──────────────
 export const rosterFreezes = pgTable('roster_freezes', {
   id: text('id').primaryKey(),
@@ -326,6 +335,29 @@ export const personalTimetableEntries = pgTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('ix_pte_user').on(t.userId, t.weekday, t.periodFrom)],
+);
+
+/** Earlier versions of those entries (migration 0021), for undoing an edit or a deletion. */
+export const personalTimetableHistory = pgTable(
+  'personal_timetable_history',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    entryId: text('entry_id').notNull(),
+    action: text('action', { enum: ['edit', 'delete'] }).notNull(),
+    title: text('title').notNull(),
+    weekday: integer('weekday').notNull(),
+    periodFrom: integer('period_from').notNull(),
+    periodTo: integer('period_to').notNull(),
+    location: text('location'),
+    teacher: text('teacher'),
+    sort: integer('sort').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (t) => [index('ix_pth_user').on(t.userId, t.removedAt.desc(), t.id), index('ix_pth_removed').on(t.removedAt)],
 );
 
 /** Friend pairs (migration 0001): one row per pair, lower user id first. */

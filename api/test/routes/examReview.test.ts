@@ -1,7 +1,7 @@
 import { d1 } from '../pg';
 /**
  * What a student sees of an exam after it (`exam.review`) and the score right after handing in (`exam.score_on_submit`),
- * SDD §22.89: every path to a student, before and after publishing.
+ * SDD §22.94: every path to a student, before and after publishing.
  */
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';

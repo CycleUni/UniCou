@@ -110,6 +110,7 @@ function rowStatements(cid: string) {
     byCourse('slide_decks'),
     // Roster.
     byCourse('roster_imports'),
+    byCourse('course_rosters'),
     byCourse('roster_freezes'),
     byCourse('roster_diffs'),
     byCourse('folders'),
@@ -119,6 +120,8 @@ function rowStatements(cid: string) {
     byCourse('course_members'),
     byCourse('export_jobs'),
     del('course_copies', sql`source_course_id = ${cid} OR new_course_id = ${cid}`),
+    byCourse('ai_changes'),
+    byCourse('ai_change_dismissals'),
     del('cache_versions', sql`ns = ${`course:${cid}`}`),
   ];
   return steps;

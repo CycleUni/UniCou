@@ -241,7 +241,7 @@ describe('beats: whether the monitoring data is complete', () => {
     healD1();
     await beat(s, q);
     advance(10 * MIN);
-    // SDD §22.89: an exam is not revised, so nothing more is taken.
+    // SDD §22.94: an exam is not revised, so nothing more is taken.
     expect(await errCode(await report(s, q, [{ id: 'late', kind: 'beat', at: 1 }]))).toBe('exam.errMonitorSubmitted');
     expect(await rowOf(lc, q, s)).toMatchObject({ state: 'submitted', data: 'ok', gap_ms: 0 });
   });

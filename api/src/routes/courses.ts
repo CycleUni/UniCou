@@ -39,6 +39,7 @@ import {
   createCourse,
   createFolder,
   deleteFolder,
+  restoreFolder,
   disableJoinCode,
   getCourseDetail,
   joinByCode,
@@ -52,6 +53,7 @@ import {
   updateCourse,
   updateFolder,
 } from '../services/courses/courses';
+import { courseOfDeleted } from '../services/courses/membership';
 import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
@@ -380,4 +382,13 @@ export const folderRoutes = new Hono<AppEnv>()
       await deleteFolder(c.env, c.req.valid('param').fid);
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:fid/restore',
+    requireAuth(),
+    validate('param', params.fid),
+    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'folders', c.req.param('fid') ?? '')),
+    platformRateLimit('folders', '60/min'),
+    noBody(),
+    async (c) => c.json(await restoreFolder(c.env, c.req.valid('param').fid)),
   );

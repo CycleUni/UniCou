@@ -1093,7 +1093,7 @@ class ExamSettings {
   /// default; fixed like [monitor].
   final bool monitorFullscreen;
 
-  /// SDD §22.88: questions on one page of the student's paper; null = all on one page. The editor also keeps a number
+  /// SDD §22.93: questions on one page of the student's paper; null = all on one page. The editor also keeps a number
   /// here that is not a [validPageSize] yet, and does not save then.
   final int? pageSize;
 

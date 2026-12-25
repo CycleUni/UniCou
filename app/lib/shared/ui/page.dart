@@ -411,6 +411,17 @@ class URefresh extends StatefulWidget {
   State<URefresh> createState() => _URefreshState();
 }
 
+/// Something that every [URefresh] below reads again along with its own page, without waiting for it: what the frame around the pages
+/// shows (the notice of a course).
+class URefreshAlso extends InheritedWidget {
+  const URefreshAlso({super.key, required this.onRefresh, required super.child});
+
+  final VoidCallback onRefresh;
+
+  @override
+  bool updateShouldNotify(URefreshAlso old) => false;
+}
+
 class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin {
   final _pull = ValueNotifier<double>(0);
   late final _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
@@ -448,6 +459,7 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
     setState(() => _busy = true);
     _pull.value = 1;
     if (!MediaQuery.disableAnimationsOf(context)) _run.repeat();
+    context.getInheritedWidgetOfExactType<URefreshAlso>()?.onRefresh();
     try {
       await widget.onRefresh();
     } finally {

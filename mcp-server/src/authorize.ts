@@ -33,13 +33,15 @@ type ConsentRequest = AuthRequest & { signedIn?: SignedIn };
 
 /**
  * What the person may approve of `wanted`. The basic scope of a role comes with the role; the admin one only when some admin scope
- * was ticked, or when the person is nothing but an administrator.
+ * was ticked, or when the person is nothing but an administrator. What is the person's own comes only as ticked.
  */
 export function approvable(kinds: readonly McpKind[], wanted: readonly string[]): McpScope[] {
+  const onlyAdmin = kinds.every((kind) => kind === 'me' || kind === 'admin');
   return kinds.flatMap((kind) => {
+    if (kind === 'me') return MCP_SCOPES.me.filter((scope) => wanted.includes(scope));
     const ticked = MCP_SCOPES[kind].filter((scope, i) => i > 0 && wanted.includes(scope));
     const base = MCP_SCOPES[kind][0];
-    return kind !== 'admin' || ticked.length > 0 || wanted.includes(base) || kinds.length === 1 ? [base, ...ticked] : [];
+    return kind !== 'admin' || ticked.length > 0 || wanted.includes(base) || onlyAdmin ? [base, ...ticked] : [];
   });
 }
 

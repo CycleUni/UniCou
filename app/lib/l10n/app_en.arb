@@ -34,7 +34,7 @@
   "err_auth_errPasskeyInvalid": "Passkey verification failed. Please try again.",
   "err_auth_errPasskeyLast": "Admins must keep one way to sign in besides a password. Link Google or Apple before removing your last passkey.",
   "err_auth_errPasskeyLimit": "You have reached the passkey limit. Delete an unused passkey first.",
-  "err_auth_errSecondFactorRequired": "Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with your CycleUni account” on the web.",
+  "err_auth_errSecondFactorRequired": "Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with CycleUni” on the web.",
   "err_auth_errSecondFactorEnrolRequired": "Two-step verification is required; a password alone is not enough. Add a passkey, or sign in with Google, Apple or your school account.",
   "err_auth_errSessionExpired": "Your session has expired. Please sign in again.",
   "err_auth_errSessionRevoked": "You were signed out on another device or your session ended. Please sign in again.",
@@ -363,8 +363,8 @@
   "memberRemove": "Remove",
   "memberRemoveConfirm": "Remove \"{name}\" from the course? Their answers and attendance are kept.",
   "memberNotActivated": "Invited",
-  "importIntro": "Choose a UTF-8 CSV file whose first row names the columns: name (or 姓名), email, student_no (or 學號). Email is required.",
-  "importPick": "Choose CSV file",
+  "importIntro": "Choose an Excel or CSV file, or a roster exported from your school system. In an ordinary table, the row of column names needs name (or 姓名), and student_no (or 學號) or email.",
+  "importPick": "Choose roster file",
   "importParsing": "Reading…",
   "importTotal": "{n, plural, =1{1 row} other{{n} rows}}",
   "importNew": "New accounts {n}",
@@ -991,13 +991,11 @@
   "seatMoveUp": "Move up",
   "seatMoveDown": "Move down",
   "rosterGroups": "Groups",
-  "importModeFile": "CSV file",
+  "importModeFile": "File",
   "importModePaste": "Paste",
   "importPasteIntro": "Copy the columns \"student ID or email, name, group (optional)\" from a spreadsheet and paste them, one student per line.",
   "importPasteLabel": "Roster",
   "importPastePreview": "Preview",
-  "importEmailDomain": "Email domain",
-  "importEmailDomainHint": "With student IDs only, emails become ID@domain, e.g. school.edu.tw",
   "importGroupNote": "Add a group (組別) column to put students into groups as they are imported.",
   "importGroupsTitle": "Groups",
   "importGroupChip": "{name} ({n})",
@@ -1537,7 +1535,7 @@
   "ttPersonalLocation": "Room (optional)",
   "ttPersonalTeacher": "Teacher (optional)",
   "ttPersonalDelete": "Delete",
-  "ttPersonalDeleteConfirm": "Remove \"{title}\" from your timetable?",
+  "ttPersonalDeleteConfirm": "Delete \"{title}\" from your timetable? You can restore it for 30 days under \"Deleted and edited classes\".",
   "@ttPersonalDeleteConfirm": {
     "placeholders": {
       "title": {
@@ -1641,7 +1639,7 @@
   "homeGreetingNamed": "{greeting}, {name}",
   "homeDate": "{weekday} {month}/{day}",
   "homeSummaryLive": "{n} happening now",
-  "homeSummaryClasses": "{n, plural, =1{1 class today} other{{n} classes today}}",
+  "homeSummaryClasses": "{n, plural, =1{1 class} other{{n} classes}}",
   "homeSummaryTodo": "{n, plural, =1{1 to-do} other{{n} to-dos}}",
   "homeSummaryUnread": "{n} unread",
   "homeActionCheckIn": "Check in",
@@ -1730,7 +1728,7 @@
   "err_auth_errReauthWrongAccount": "That is not the account you are signed in with; use a sign-in method linked to this account",
   "registerLink": "Create a CycleUni account",
   "linkOpenFailed": "Could not open the page. Check your connection and try again.",
-  "accountSignInTitle": "Sign in with your CycleUni account",
+  "accountSignInTitle": "Sign in with CycleUni",
   "accountCenterTitle": "CycleUni account",
   "accountCenterIntro": "Your password, email, sign-in methods and devices are managed in the CycleUni account center.",
   "accountCenterManage": "Open the account center",
@@ -2051,6 +2049,14 @@
   "qimpFieldOther": "Allow other",
   "qimpFieldFolder": "Chapter",
   "qimpFieldTags": "Tags",
+  "qimpFieldFile": "File",
+  "qimpZuvioHint": "Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students' answers. Only single choice, multiple choice and open-answer questions can be imported.",
+  "qimpFilesPicked": "{n, plural, =1{1 file} other{{n} files}} selected",
+  "qimpBundleSetTitle": "Imported questions",
+  "qimpSourceRow": "{file}, row {row}",
+  "qimpMixedFiles": "When selecting several files, use only .xlsx or .csv. Import a QTI question bank on its own.",
+  "qimpFilesTooLarge": "These files are over 20 MB together. Import them in smaller groups.",
+  "qimpTooManyFiles": "Select up to {max} files at a time and import the rest afterwards.",
   "err_qimport_errUnreadable": "This file cannot be read; use .xlsx or a UTF-8 .csv",
   "err_qimport_errNoHeader": "The first row needs the \"type\" and \"prompt\" columns; see the template",
   "err_qimport_errEmpty": "No questions were found in the file. Check the file and try again.",
@@ -2082,6 +2088,10 @@
   "v_qimport_validation_tagTooLong": "At most 30 characters per tag",
   "v_qimport_validation_fileEmpty": "Choose a file",
   "v_qimport_validation_status": "Import as a draft or ready to open",
+  "v_qimport_validation_fileUnreadable": "This file cannot be read. Use .xlsx or a UTF-8 .csv.",
+  "v_qimport_validation_fileNotRecognized": "This does not look like a question file.",
+  "v_qimport_validation_fileNoQuestions": "There are no questions in this file.",
+  "v_qimport_validation_fileTooLarge": "The file is larger than 1 MB.",
   "liveItemOf": "Item {n} of {total}",
   "liveItemPrev": "Previous item",
   "liveItemNext": "Next item",
@@ -2123,47 +2133,6 @@
   "sebMonitorHelp": "The standard level is UniCou's own proctoring, on the Web and in the apps, and the same switch as the exam's Proctoring setting. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus but no screenshots. Recorded only: nothing happens automatically.",
   "sebMonitorLocked": "The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.",
   "examFullscreenEnter": "Enter full screen",
-  "examMonitorGateNoFullscreen": "Web: this exam asks for full screen, but this browser has none. The questions show as usual, and it is recorded that this browser does not support it",
-  "examMonitorGateAndroid": "Android app: split screen, screenshots (Android 14 and later) and screen recording (Android 15 and later)",
-  "examMonitorGateIos": "iOS app: side by side with another app (iPad), screenshots, screen recording or mirroring",
-  "examMonitorGateBeat": "Whether monitoring keeps running: it reports about once a minute; missing time only shows as missing data, not as suspicious",
-  "examMonitorNotRecordedWeb": "Not recorded: what you paste or copy, screenshots, screen recording, and what you do in other tabs or programs.",
-  "examMonitorNotRecordedApp": "Not recorded: copying and pasting, and what you do in other apps.",
-  "examMonitorNotRecordedDesktop": "Not recorded: copying and pasting, screenshots, screen recording, and what you do in other programs.",
-  "examMonitorCaptureAndroid": "While you answer, the system keeps this page out of screenshots and recordings.",
-  "examMonitorCaptureWindows": "While you answer, UniCou asks Windows to leave this window out of screenshots, recordings, screen sharing and remote help; whether that works depends on the system.",
-  "examFullscreenCovered": "This exam is answered in full screen; the questions show once you enter it",
-  "examFullscreenRefused": "The browser did not enter full screen, so the questions show as usual; the time outside it is recorded",
-  "examMonitorSignalPasteInternal": "Paste of text copied on this paper",
-  "examMonitorSignalNoFullscreen": "Not in full screen",
-  "examMonitorSignalOther": "Other record",
-  "examMonitorSignalTotal": "{duration} in all",
-  "examMonitorLeftNoReturn": "Left the paper for {duration}; no return was reported",
-  "examMonitorLeftUnknown": "Left the paper, for an unknown time",
-  "examMonitorAfterSubmit": "after the hand-in",
-  "examMonitorColData": "Monitoring data",
-  "examMonitorDataNone": "No monitoring data ({duration})",
-  "examMonitorDataGaps": "{duration} of data missing",
-  "examMonitorDataOk": "Complete",
-  "examMonitorDataUnknown": "Not reported by the App",
-  "examMonitorDataHelp": "No data or missing data does not mean cheating: the network may have been unstable, the device asleep, the browser paused by the system, or the App an older version.",
-  "examMonitorLastSeen": "Last report {time}",
-  "examMonitorBlurTotal": "Window out of focus for {duration}",
-  "examMonitorNoFullscreenTotal": "Not in full screen for {duration}",
-  "examMonitorFullscreenUnsupported": "Browser has no full screen",
-  "examMonitorWhyLeave": "The paper was not in front for a while. It can also be a call, a system notice or switching by accident.",
-  "examMonitorWhyNoReturn": "After leaving, this device never reported a return. It can also be an empty battery, a lost connection, a closed tab or a change of device.",
-  "examMonitorWhyMultiDevice": "The same paper was opened on another device or in another browser. It can also be a change of device or cleared browser data.",
-  "examMonitorWhyPaste": "Text that was not copied on this paper was pasted. It can also be the student's own draft from elsewhere, or text copied here before the page was reloaded.",
-  "examMonitorWhyFullscreenExit": "The full screen the exam asks for was left. It can also be the Esc key, a system notice or the browser ending it by itself.",
-  "examMonitorWhyMultiWindow": "The paper was shown beside another app. It can also be a system gesture by accident, or a device already in split screen.",
-  "examMonitorWhyScreenshot": "The system reported a screenshot. It can also be keys pressed together by accident.",
-  "examMonitorWhyRecording": "The system reported that the screen was being recorded or mirrored. It can also be a device that was already connected to another screen.",
-  "examMonitorSignalPicker": "Camera, photo or file picker for an answer",
-  "examMonitorPickerTotal": "Camera or file picker open for {duration}",
-  "examMonitorAfterSubmitTotals": "After the hand-in (while still open to changes): {facts}",
-  "examMonitorAfterLeaves": "left the paper {count} times, {duration} in all",
-  "examMonitorAfterSignals": "{count} other records",
   "examMonitorSignalPaste": "Paste",
   "examMonitorSignalCopy": "Copy",
   "examMonitorSignalCut": "Cut",
@@ -2494,7 +2463,6 @@
   "sebOptTaskbar": "Show the task bar",
   "sebOptAudio": "Volume control",
   "sebOptClearCookies": "Clear cookies on every start",
-  "sebAlwaysFullscreen": "The exam is always in full screen; students cannot minimize it or turn it into a window.",
   "sebHostsLabel": "Other sites students may open",
   "sebHostsHelp": "One domain per line, for example accounts.google.com for single sign-on. This site is allowed already.",
   "sebProgramsTitle": "Application restrictions",
@@ -2580,7 +2548,6 @@
   },
   "examShortCodeDone": "Done",
   "tatTitle": "Take a Test options",
-  "tatAlwaysLocked": "Take a Test always locks down the PC in full screen; students cannot minimize it or switch to other programs.",
   "tatTextSuggestions": "Text suggestions",
   "tatPrinting": "Allow printing",
   "tatScreenCapture": "Allow screen capture",
@@ -2931,7 +2898,7 @@
   "v_gradebook_validation_sourceGone": "That score no longer exists",
   "onboardingTitle": "Your first course in three steps",
   "onboardingStepRoster": "Import your roster",
-  "onboardingStepRosterHint": "In the course's Roster, import a CSV file or paste the list.",
+  "onboardingStepRosterHint": "In the course's Roster, import a roster file or paste the list.",
   "onboardingStepClass": "Run your first class",
   "onboardingStepClassHint": "Take a quick roll call in Attendance, or ask a question from Questions.",
   "onboardingStepExport": "Export grades",
@@ -2950,7 +2917,7 @@
   "faqJoinQ": "How do students join my course?",
   "faqJoinA": "Select \"Invite students\" in the course and provide the join code, or import the roster under \"Roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.",
   "faqZuvioQ": "Can I import my Zuvio data?",
-  "faqZuvioA": "There is no Zuvio importer yet. Rosters can be imported as CSV or pasted; questions can be put into the import template (CSV or Excel, up to 200 at a time) and imported in Questions. Past answers and attendance cannot be imported.",
+  "faqZuvioA": "Questions, yes. Download each question's data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio's attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.",
   "faqAppQ": "Do students have to install an app?",
   "faqAppA": "No. They can check in and answer in their phone's browser.",
   "faqProxyQ": "How do I make it harder to check in for a friend?",
@@ -2965,8 +2932,8 @@
   "faqContactNone": "No support email has been provided for this service. Contact your school or organization administrator.",
   "dataBadge": "No third-party AI models",
   "dataDialogTitle": "How student data is handled",
-  "dataDialogNoAi": "UniCou's software does not send answers, rosters or grades to any AI model service.",
-  "dataDialogHosting": "Data is stored on Cloudflare. Sign-in, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.",
+  "dataDialogNoAi": "UniCou's software does not send answers, rosters or grades to any AI model service. Data goes to an AI app only when a user connects that app themselves; if a teacher connects one and ticks it, that can include students' names, student numbers, answers and grades.",
+  "dataDialogHosting": "Text data such as accounts, rosters, answers and grades is stored in a database hosted by Neon, in a data center outside Taiwan. Uploaded files and classes in progress are stored on Cloudflare, which may be inside or outside Taiwan. The CycleUni Account handles sign-in; sign-in, push notifications and error reporting may use third-party services such as Google, Apple and Sentry.",
   "dataDialogAnalytics": "This site also uses web analytics ({names}). It receives usage records, handled under that service's own terms.",
   "dataDialogPack": "For the full list of services and retention periods, ask your school's administrator for the review pack.",
   "dataDialogClose": "Close",
@@ -2993,8 +2960,6 @@
   "outboxAnswerRefused": "Answer submission failed: {reason}. Contact your teacher to confirm.",
   "outboxCheckInRefused": "Check-in failed: {reason}. Contact your teacher if needed.",
   "outboxUnverified": "Could not confirm it arrived: {reason}. Check with your teacher.",
-  "outboxExamSavedAll": "Your time is over. The server has your answers saved, and they will be graded.",
-  "outboxExamSavedOnly": "This submission did not go through. The answers already saved or submitted on the server will be graded; changes on this device that did not arrive are not included. If in doubt, contact your teacher.",
   "outboxExamReopened": "Your exam time was reopened, so the submission that was waiting was not sent. Check your answers and submit again.",
   "outboxReset": "The teacher reset this question; the answer that was waiting will not be sent.",
   "outboxCodeExpiredReason": "the code expired before it could be sent",
@@ -3927,8 +3892,6 @@
   "appearanceTitle": "Appearance",
   "appearanceLight": "Light",
   "appearanceDark": "Dark",
-  "appearanceToLight": "Switch to light",
-  "appearanceToDark": "Switch to dark",
   "appearanceHint": "This setting is saved on this device only.",
   "annDraftSaved": "The draft has been saved on this device.",
   "annDraftRestored": "The draft saved on this device has been loaded.",
@@ -4053,6 +4016,433 @@
   "qsetKeysDropped": "The accepted answers of {n, plural, =1{1 open question} other{{n} open questions}} were not carried over: only exams keep answers for open questions.",
   "qsetOpenBank": "Open the question bank",
   "qsetNoneMissed": "No missed questions",
+  "err_aiChanges_errAlreadyUndone": "This change was already undone",
+  "err_aiChanges_errCannotUndo": "This change can't be undone",
+  "err_aiChanges_errChangedSince": "This was changed again afterwards, and undoing would overwrite that, so nothing was undone. If the later change was also made through an AI tool, undo the newer one first.",
+  "err_aiChanges_errUndoFailed": "The change couldn't be undone. Nothing was altered.",
+  "aiNoticeTitle": "Changed through an AI tool (MCP)",
+  "aiNoticeMeta": "{count, plural, =1{1 change} other{{count} changes}} · last {time}",
+  "@aiNoticeMeta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeMetaBy": "{count, plural, =1{1 change} other{{count} changes}} · last by {name}, {time}",
+  "@aiNoticeMetaBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiNoticeShow": "View changes",
+  "aiNoticeClose": "Close notice",
+  "aiActionCreate": "Added",
+  "aiActionEdit": "Edited",
+  "aiActionDelete": "Deleted",
+  "aiUndo": "Undo",
+  "aiUndone": "Undone",
+  "aiCannotUndo": "Can't be undone",
+  "aiUndoTitle": "Undo this change?",
+  "aiUndoCreate": "\"{title}\" was added through an AI tool. Undoing removes it.",
+  "@aiUndoCreate": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoEdit": "\"{title}\" goes back to what it was before:",
+  "@aiUndoEdit": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoDelete": "\"{title}\" comes back as it was before it was deleted:",
+  "@aiUndoDelete": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDismissTitle": "Close this notice?",
+  "aiDismissMessage": "{count, plural, =1{The change stays as it is} other{The {count} changes stay as they are}}; nothing is undone. This notice won't show again on any of your devices until an AI tool makes new changes.",
+  "@aiDismissMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiMark": "Changed through an AI tool (MCP) · {time}",
+  "@aiMark": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aiValueEmpty": "(empty)",
+  "aiValueMany": "{count, plural, =1{1 item} other{{count} items}}",
+  "@aiValueMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiValueMore": "{count, plural, one{and 1 more} other{and {count} more}}",
+  "@aiValueMore": {"placeholders": {"count": {"type": "int"}}},
+  "aiValueYes": "Yes",
+  "aiValueNo": "No",
+  "aiFieldChange": "{field}: {before} → {after}",
+  "@aiFieldChange": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldOnly": "{field}: {value}",
+  "@aiFieldOnly": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryTitle": "Deleted and edited classes",
+  "ttHistoryHint": "Classes you added yourself are kept for 30 days after being deleted or edited, and can be restored until then.",
+  "ttHistoryEmpty": "No classes were deleted or edited in the last 30 days",
+  "ttHistoryDeletedAt": "Deleted {time}",
+  "@ttHistoryDeletedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryEditedAt": "As it was before the edit of {time}",
+  "@ttHistoryEditedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryUntil": "Can be restored until {date}",
+  "@ttHistoryUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestore": "Restore",
+  "ttHistoryRestoreDeleted": "\"{title}\" ({when}) goes back on your timetable.",
+  "@ttHistoryRestoreDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestoreEdited": "This class goes back to \"{title}\" ({when}). Its present version is kept in this list.",
+  "@ttHistoryRestoreEdited": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryRestored": "\"{title}\" was restored",
+  "@ttHistoryRestored": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "ttHistoryGone": "That version can no longer be restored. The list was refreshed.",
+  "ttPersonalGone": "That class is no longer on your timetable, which was refreshed.",
+  "aiFieldTitle": "Name",
+  "aiFieldBody": "Text",
+  "aiFieldDescription": "Description",
+  "aiFieldWeekday": "Day",
+  "aiFieldPeriodFrom": "First period",
+  "aiFieldPeriodTo": "Last period",
+  "aiFieldLocation": "Room",
+  "aiFieldTeacher": "Teacher",
+  "aiFieldKind": "Type",
+  "aiFieldStatus": "Status",
+  "aiFieldDue": "Due",
+  "aiFieldOpens": "Opens",
+  "aiFieldCloses": "Closes",
+  "aiFieldExamAt": "Exam time",
+  "aiFieldScore": "Score",
+  "aiFieldMaxScore": "Full marks",
+  "aiFieldWeight": "Weight",
+  "aiFieldComment": "Comment",
+  "aiFieldLeaveType": "Leave type",
+  "aiFieldFolder": "Chapter",
+  "aiFieldGroup": "Group",
+  "aiFieldMembers": "Members",
+  "aiFieldStudentNo": "Student number",
+  "aiFieldRole": "Role",
+  "aiFieldSemester": "Term",
+  "aiFieldPeriods": "Class periods",
+  "aiFieldMeetings": "Meeting times",
+  "aiFieldItems": "Questions",
+  "aiFieldTags": "Tags",
+  "aiFieldVisible": "Visible to students",
+  "aiFieldPinned": "Pinned",
+  "aiFieldReleased": "Grades released",
+  "aiFieldDuration": "Duration",
+  "aiFieldEnabled": "Enabled",
+  "aiFieldLanguage": "Language",
+  "aiFieldStart": "Start date",
+  "aiFieldEnd": "End date",
+  "aiFieldOrder": "Order",
+  "aiFieldInvites": "People still to join",
+  "aiFieldJoinCode": "Join code",
+  "aiFieldJoinCodeOn": "Join code on",
+  "aiFieldFrozen": "List frozen",
+  "aiFieldItemNo": "Question no.",
+  "aiFieldReason": "Reason",
+  "aiFieldNote": "Note",
+  "aiFieldWeights": "Weights",
+  "aiFieldRule": "Alert rule",
+  "aiFieldShared": "Shared",
+  "aiFieldProgress": "Practice progress",
+  "aiFieldSchool": "School",
+  "aiFieldItemCount": "Questions",
+  "aiFieldPush": "Push notifications",
+  "aiFieldNotifyPrefs": "What to notify about",
+  "aiFieldTimetableVisible": "Who sees the timetable",
+  "aiFieldFriendRequests": "Friend requests",
+  "aiFieldOpen": "Open",
+  "aiFieldReplies": "Comments open",
+  "aiFieldHour": "Reminder hour",
+  "aiFieldBanned": "Banned",
+  "aiFieldArchived": "Archived",
+  "aiFieldNotice": "Notice",
+  "aiFieldOnTime": "On time (minutes)",
+  "aiFieldLate": "Late (minutes)",
+  "aiFieldWeekdays": "Days",
+  "aiFieldTimeOfDay": "Time of day",
+  "aiFieldSettings": "Settings",
+  "aiFieldAuditing": "Auditing",
+  "aiFieldRevision": "Revision allowed",
+  "aiFieldUntil": "Until",
+  "aiFieldAutoOpen": "Opens by itself",
+  "aiFieldRecordLate": "Record lateness",
+  "aiFieldOnHome": "Shown on students’ home",
+  "aiFieldRegion": "Term region",
+  "aiFieldExtraTime": "Extra time (seconds)",
+  "aiFieldTimePercent": "Time allowed (%)",
+  "aiFieldMakeupStart": "Make-up starts",
+  "aiFieldMakeupEnd": "Make-up ends",
+  "aiFieldDecision": "Early-warning decision",
+  "aiFieldCareSent": "Care message sent",
+  "aiFieldByHand": "Graded by hand",
+  "aiFieldKeyBefore": "Key before",
+  "aiFieldKeyAfter": "Key after",
+  "aiFieldCorrection": "Correction",
+  "aiFieldPeer": "Peer review settings",
+  "aiFieldExamSettings": "Exam settings",
+  "aiFieldRadius": "Check-in radius (m)",
+  "aiFieldDrawn": "Number drawn",
+  "aiFieldDrawScope": "Drawn from",
+  "aiFieldRevealed": "Answers shown",
+  "aiFieldShowNames": "Show names",
+  "aiFieldAnswerMode": "Answered by",
+  "aiFieldRun": "Run",
+  "aiFieldImagesUntil": "Photos kept until",
+  "aiFieldAnswered": "Marked answered",
+  "aiFieldHidden": "Hidden from students",
+  "aiFieldReviewStep": "Review step",
+  "aiFieldUsername": "Username",
+  "aiFieldUser": "Person",
+  "aiFieldNumberState": "Student number state",
+  "aiFieldStudents": "Students",
+  "aiFieldIndividual": "Individually",
+  "aiFieldDid": "Action",
+  "aiDidClassEnd": "Class ended",
+  "aiDidFeedback": "Class feedback",
+  "aiDidFeedbackReset": "Class feedback cleared",
+  "aiDidPulse": "30-second pulse started",
+  "aiDidPulseEnd": "Pulse ended early",
+  "aiDidQa": "Q&A wall",
+  "aiDidQaClear": "Q&A wall cleared",
+  "aiDidQaQuestion": "A question on the Q&A wall",
+  "aiDidDraw": "Random draw",
+  "aiDidDiscuss": "Peer discussion started",
+  "aiDidRevote": "Second vote started",
+  "aiDidFollowUp": "Follow-up question opened",
+  "aiFieldOther": "Content",
+  "aiTargetTimetable": "Timetable",
+  "aiTargetProfile": "Settings",
+  "aiTargetNotifications": "Notifications",
+  "aiTargetPeriods": "Class periods",
+  "aiTargetFriend": "Friend",
+  "aiTargetBlock": "Blocked person",
+  "aiTargetCalendar": "Calendar subscription",
+  "aiTargetQuestionSet": "Question set",
+  "aiTargetReview": "Review",
+  "aiTargetStudyPlan": "Study plan",
+  "aiTargetSubmission": "Submission",
+  "aiTargetMembership": "Course membership",
+  "aiTargetAnnouncement": "Announcement",
+  "aiTargetDiscussion": "Discussion",
+  "aiTargetMessage": "Message",
+  "aiTargetCourse": "Course settings",
+  "aiTargetFolder": "Chapter",
+  "aiTargetActivity": "Question or exam",
+  "aiTargetAssignment": "Assignment",
+  "aiTargetGroup": "Group",
+  "aiTargetMember": "Student",
+  "aiTargetStaff": "Teaching staff",
+  "aiTargetRoster": "Roster",
+  "aiTargetLive": "In class",
+  "aiTargetAttendance": "Attendance",
+  "aiTargetSchedule": "Attendance schedule",
+  "aiTargetGrade": "Grade",
+  "aiTargetGradeScheme": "Grade scheme",
+  "aiTargetAlert": "Alert",
+  "aiTargetAdmin": "Admin console",
+  "aiTargetOther": "Other",
+  "aiFieldChanged": "{field}: changed",
+  "@aiFieldChanged": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFieldPeriodsValue": "Period no. {n}",
+  "@aiFieldPeriodsValue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importReportHint": "Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio's attendance file works too. Classes and absences are not imported.",
+  "importFromChihlee": "Student IDs and names were read from the school report; classes and absences are not imported.",
+  "importFromZuvio": "Student IDs and names were read from Zuvio's attendance file; school email addresses and attendance records are not imported.",
+  "importUnclearNames": "{n, plural, =1{1 name has} other{{n} names have}} a character that could not be read, shown as 〓. Correct the name in the file and import it again.",
+  "importNameUnclear": "The name has a character that could not be read",
+  "v_roster_validation_fileUnreadable": "This file could not be read. Download it again and retry",
+  "v_roster_validation_fileUnsupported": "This kind of file is not supported. Use Excel, CSV, Word or RTF",
+  "v_roster_validation_fileNoStudents": "This file has no student data. Export a roll-call sheet instead",
+  "importMatchHint": "A list with only student IDs is compared with the IDs students entered after joining; no accounts are created. Have students join with the join code and their own account.",
+  "matchBanner": "This list has only student IDs, so it is compared with students who already joined; no accounts or invitations are created.",
+  "matchTotalMatched": "Confirmed {n}",
+  "matchTotalConfirm": "ID and name match {n}",
+  "matchTotalNameDiffers": "Different name {n}",
+  "matchTotalConflicts": "Settle on the roster {n}",
+  "matchTotalNotJoined": "Not joined {n}",
+  "matchStatusMatched": "ID already confirmed",
+  "matchStatusConfirm": "ID and name match",
+  "matchStatusNameDiffers": "Different name: the account shows \"{name}\". Select it only if this is the same person.",
+  "matchStatusConflict": "More than one student may be using this ID or name. Settle it on the roster",
+  "matchStatusNotJoined": "Has not joined the course, or has not entered a student ID",
+  "matchSelectDiffers": "Select all {n} with a different name",
+  "matchConfirmButton": "{n, plural, =1{Confirm 1 ID} other{Confirm {n} IDs}}",
+  "matchGroupsButton": "Apply groups",
+  "matchMissingNote": "They may have entered no ID or a wrong one, or may not be on this list. Nobody is removed.",
+  "matchDone": "{n, plural, =1{Confirmed 1 student's ID} other{Confirmed {n} students' IDs}}",
+  "matchChanged": "{n, plural, =1{1 student} other{{n} students}} changed after the preview and were not confirmed. Import the file again to see the latest state.",
+  "v_roster_validation_fileMissingColumns": "No student ID or email column was found. Check the row of column names",
+  "importIntroCsv": "Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.",
+  "importWebHint": "To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.",
+  "v_roster_validation_fileNeedsWeb": "This file is not UTF-8 text. Open UniCou in a web browser to import it",
+  "savedRosterTitle": "Saved class list",
+  "savedRosterInfo": "{n, plural, =1{1 student} other{{n} students}}, saved {date}",
+  "savedRosterToConfirm": "{n, plural, =1{1 student who joined is} other{{n} students who joined are}} on the saved list and can be confirmed",
+  "savedRosterNone": "No new student IDs to confirm.",
+  "savedRosterCompare": "Compare with the list",
+  "savedRosterDelete": "Delete saved list",
+  "savedRosterDeleteConfirm": "This cannot be undone, but you can import the file again. Confirmed student IDs are not affected.",
+  "savedRosterKeepNote": "Keep this list to compare students who join later without choosing the file again; you still confirm them. Only student IDs, names and groups are saved, and they are deleted when the term ends, the course is archived, or after 210 days. It replaces a list you saved before.",
+  "savedRosterKeep": "Keep list",
+  "savedRosterKept": "List saved. After more students join, compare again from the import page.",
+  "examMonitorGateNoFullscreen": "Web: this exam asks for full screen, but this browser has none. The questions show as usual, and it is recorded that this browser does not support it",
+  "examMonitorGateAndroid": "Android app: split screen, screenshots (Android 14 and later) and screen recording (Android 15 and later)",
+  "examMonitorGateIos": "iOS app: side by side with another app (iPad), screenshots, screen recording or mirroring",
+  "examMonitorGateBeat": "Whether monitoring keeps running: it reports about once a minute; missing time only shows as missing data, not as suspicious",
+  "examMonitorNotRecordedWeb": "Not recorded: what you paste or copy, screenshots, screen recording, and what you do in other tabs or programs.",
+  "examMonitorNotRecordedApp": "Not recorded: copying and pasting, and what you do in other apps.",
+  "examMonitorNotRecordedDesktop": "Not recorded: copying and pasting, screenshots, screen recording, and what you do in other programs.",
+  "examMonitorCaptureAndroid": "While you answer, the system keeps this page out of screenshots and recordings.",
+  "examMonitorCaptureWindows": "While you answer, UniCou asks Windows to leave this window out of screenshots, recordings, screen sharing and remote help; whether that works depends on the system.",
+  "examFullscreenCovered": "This exam is answered in full screen; the questions show once you enter it",
+  "examFullscreenRefused": "The browser did not enter full screen, so the questions show as usual; the time outside it is recorded",
+  "examMonitorSignalPasteInternal": "Paste of text copied on this paper",
+  "examMonitorSignalNoFullscreen": "Not in full screen",
+  "examMonitorSignalOther": "Other record",
+  "examMonitorSignalTotal": "{duration} in all",
+  "examMonitorLeftNoReturn": "Left the paper for {duration}; no return was reported",
+  "examMonitorLeftUnknown": "Left the paper, for an unknown time",
+  "examMonitorAfterSubmit": "after the hand-in",
+  "examMonitorColData": "Monitoring data",
+  "examMonitorDataNone": "No monitoring data ({duration})",
+  "examMonitorDataGaps": "{duration} of data missing",
+  "examMonitorDataOk": "Complete",
+  "examMonitorDataUnknown": "Not reported by the App",
+  "examMonitorDataHelp": "No data or missing data does not mean cheating: the network may have been unstable, the device asleep, the browser paused by the system, or the App an older version.",
+  "examMonitorLastSeen": "Last report {time}",
+  "examMonitorBlurTotal": "Window out of focus for {duration}",
+  "examMonitorNoFullscreenTotal": "Not in full screen for {duration}",
+  "examMonitorFullscreenUnsupported": "Browser has no full screen",
+  "examMonitorWhyLeave": "The paper was not in front for a while. It can also be a call, a system notice or switching by accident.",
+  "examMonitorWhyNoReturn": "After leaving, this device never reported a return. It can also be an empty battery, a lost connection, a closed tab or a change of device.",
+  "examMonitorWhyMultiDevice": "The same paper was opened on another device or in another browser. It can also be a change of device or cleared browser data.",
+  "examMonitorWhyPaste": "Text that was not copied on this paper was pasted. It can also be the student's own draft from elsewhere, or text copied here before the page was reloaded.",
+  "examMonitorWhyFullscreenExit": "The full screen the exam asks for was left. It can also be the Esc key, a system notice or the browser ending it by itself.",
+  "examMonitorWhyMultiWindow": "The paper was shown beside another app. It can also be a system gesture by accident, or a device already in split screen.",
+  "examMonitorWhyScreenshot": "The system reported a screenshot. It can also be keys pressed together by accident.",
+  "examMonitorWhyRecording": "The system reported that the screen was being recorded or mirrored. It can also be a device that was already connected to another screen.",
+  "examMonitorSignalPicker": "Camera, photo or file picker for an answer",
+  "examMonitorPickerTotal": "Camera or file picker open for {duration}",
+  "examMonitorAfterSubmitTotals": "After the hand-in (while still open to changes): {facts}",
+  "examMonitorAfterLeaves": "left the paper {count} times, {duration} in all",
+  "examMonitorAfterSignals": "{count} other records",
+  "sebAlwaysFullscreen": "The exam is always in full screen; students cannot minimize it or turn it into a window.",
+  "tatAlwaysLocked": "Take a Test always locks down the PC in full screen; students cannot minimize it or switch to other programs.",
+  "outboxExamSavedAll": "Your time is over. The server has your answers saved, and they will be graded.",
+  "outboxExamSavedOnly": "This submission did not go through. The answers already saved or submitted on the server will be graded; changes on this device that did not arrive are not included. If in doubt, contact your teacher.",
+  "appearanceToLight": "Switch to light",
+  "appearanceToDark": "Switch to dark",
   "examEntryIntro": "Before you start, check that this is you and the exam you came for.",
   "examEntryName": "Name",
   "examEntryStudentNo": "Student number",

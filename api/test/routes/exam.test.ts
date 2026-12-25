@@ -229,7 +229,7 @@ describe('taking an exam (S-EXAM-01, T-EXAM-02)', () => {
     const replay = await handIn(s1, q, answers, key);
     expect(replay.headers.get('Idempotent-Replayed')).toBe('true');
     expect(await errCode(await handIn(s1, q, answers))).toBe('live.errAlreadyAnswered');
-    // SDD §22.89: an exam has no revising; the switch of an older App is taken and does nothing.
+    // SDD §22.94: an exam has no revising; the switch of an older App is taken and does nothing.
     const live = await call('PATCH', `/activities/${q.id}/live`, { body: { allow_revise: true }, headers: lc.staffHeaders });
     expect(live.status).toBe(200);
     expect(await live.json()).toMatchObject({ allow_revise: false });
@@ -418,7 +418,7 @@ describe('grading (T-EXAM-05)', () => {
       { item_id: itemId(q, 2), answer: { text: 'v2' } },
       { item_id: itemId(q, 0), answer: { options: [optId(q, 0, 'Taipei')] } },
     ];
-    // SDD §22.89: a hand-in is final, also after a re-open.
+    // SDD §22.94: a hand-in is final, also after a re-open.
     expect(await errCode(await handIn(s2, q, second))).toBe('live.errAlreadyAnswered');
     expect((await handIn(s3, q, second)).status).toBe(200);
     await settle(lc, q);

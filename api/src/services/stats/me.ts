@@ -75,7 +75,7 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
   };
 }
 
-/** As `answerTally` (stats.ts), but answers whose marks the student may not see count like those without a key (SDD §22.89). */
+/** As `answerTally` (stats.ts), but answers whose marks the student may not see count like those without a key (SDD §22.94). */
 const ownTally = {
   answered: sql<number>`COUNT(*)`.as('answered'),
   correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 AND ${keyShown} THEN 1 ELSE 0 END)`.as('correct'),

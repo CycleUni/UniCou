@@ -2,7 +2,7 @@
  * Exam drafts in CourseLive DO storage (SDD §22.70): the latest answers a student's App saved while the paper
  * was open, one row per (exam, run, student). A draft is private working state, never a response: no reader
  * (staff views, stats, projector, flush) looks at this table. It becomes a submission only when the exam seals, or the
- * student's own time ends (SDD §22.89), and the student never handed in (CourseLive.settleExamDrafts, collectDue), and is
+ * student's own time ends (SDD §22.94), and the student never handed in (CourseLive.settleExamDrafts, collectDue), and is
  * dropped with the unit's data.
  */
 export const EXAM_DRAFT_SCHEMA = `
@@ -73,7 +73,7 @@ export function deleteDrafts(sql: SqlStorage, activityId: string): void {
   sql.exec(`DELETE FROM live_exam_drafts WHERE activity_id = ?`, activityId);
 }
 
-/** One student's draft only: their paper was collected at their own deadline (SDD §22.89). */
+/** One student's draft only: their paper was collected at their own deadline (SDD §22.94). */
 export function deleteDraft(sql: SqlStorage, activityId: string, runNo: number, userId: string): void {
   sql.exec(`DELETE FROM live_exam_drafts WHERE activity_id = ? AND run_no = ? AND user_id = ?`, activityId, runNo, userId);
 }

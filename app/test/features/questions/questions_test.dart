@@ -262,7 +262,7 @@ void main() {
       'POST /me/question-sets': create,
     });
     final file = questionFilePickerProvider.overrideWithValue(
-      () async => PickedSheet('第三章.csv', Uint8List.fromList(utf8.encode('type,prompt\ntext,首都？'))),
+      () async => [PickedSheet('第三章.csv', Uint8List.fromList(utf8.encode('type,prompt\ntext,首都？')))],
     );
 
     testWidgets('preview, name from the file, a resend keeps its key, then the course dialog', (tester) async {
@@ -298,6 +298,40 @@ void main() {
       await tapKey(tester, 'qimp-commit');
       expect(find.text(l10nZh.err_qset_errStorageFull), findsOneWidget);
       expect(find.byKey(const ValueKey('qimp-row-2')), findsOneWidget);
+    });
+
+    testWidgets('a bundle into a personal set proposes the bundle default title', (tester) async {
+      final bundlePicker = questionFilePickerProvider.overrideWithValue(
+        () async => [
+          PickedSheet('q1.xlsx', Uint8List.fromList([0x50, 0x4b, 1])),
+          PickedSheet('q2.xlsx', Uint8List.fromList([0x50, 0x4b, 2])),
+        ],
+      );
+      final api = await signedInApi({
+        ...courseRoutes(list: [courseSummary('c1', '微積分')]),
+        ...SetBackend().routes(),
+        'POST /me/question-sets/preview': (o) async => json({
+          'format': 'bundle',
+          'total': 2,
+          'valid_count': 2,
+          'error_count': 0,
+          'new_folders': <Object>[],
+          'rows': [
+            {'row': 1, 'type': 'text', 'prompt': 'Q1', 'options': <Object>[], 'errors': <Object>[], 'source': 'q1.xlsx'},
+            {'row': 2, 'type': 'text', 'prompt': 'Q2', 'options': <Object>[], 'errors': <Object>[], 'source': 'q2.xlsx'},
+          ],
+        }),
+        'POST /me/question-sets': (o) async {
+          expect(o.queryParameters, {'title': '匯入的題目'});
+          return FakeResponse(201, {...meta('s1', '匯入的題目', count: 2), 'skipped': 0});
+        },
+      });
+      await bootApp(tester, api, location: '/questions/import', extra: [bundlePicker]);
+      await tapKey(tester, 'qimp-pick');
+      final titleField = tester.widget<UTextField>(find.byKey(const ValueKey('qimp-set-title')));
+      expect(titleField.controller?.text, '匯入的題目');
+      await tapKey(tester, 'qimp-commit');
+      expect(find.byKey(const ValueKey('qimp-open-set')), findsOneWidget);
     });
   });
 

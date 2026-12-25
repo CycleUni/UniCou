@@ -19,7 +19,7 @@ export const scoreValue = z
   .max(POLICY.EXAM_POINTS_MAX, 'exam.validation.scoreRange')
   .refine(hasScorePrecision, 'exam.validation.scorePrecision');
 
-/** SDD §22.89: a class end; whether it lies ahead is judged when the exam opens or is scheduled. */
+/** SDD §22.94: a class end; whether it lies ahead is judged when the exam opens or is scheduled. */
 const classEnd = z.number('exam.validation.latestEndAt').int('exam.validation.latestEndAt').positive('exam.validation.latestEndAt');
 
 /** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06; T-EXAM-11 proctoring). */
@@ -32,7 +32,7 @@ export const examSettingsInput = z
     monitor: z.boolean('exam.validation.monitor').default(false),
     /** 0154: the Web asks for full screen when the paper starts and records leaving it (with the monitor on). */
     monitor_fullscreen: z.boolean('exam.validation.monitor').default(false),
-    /** S-EXAM-01 (SDD §22.88): questions on one page of the paper; null = all on one page. */
+    /** S-EXAM-01 (SDD §22.93): questions on one page of the paper; null = all on one page. */
     page_size: z
       .number('exam.validation.pageSize')
       .int('exam.validation.pageSize')
@@ -58,7 +58,7 @@ export const examSettingsInput = z
       .max(POLICY.EXAM_DRAW_GROUPS_MAX, 'exam.validation.drawGroups')
       .refine((gs) => new Set(gs.map((g) => g.key)).size === gs.length, 'exam.validation.drawGroups')
       .default([]),
-    // SDD §22.89. No defaults here: an App that does not know these keys leaves them out, and then what is stored stays.
+    // SDD §22.94. No defaults here: an App that does not know these keys leaves them out, and then what is stored stays.
     /** What a student sees after the exam. */
     review: z.enum(['full', 'paper', 'score'], 'exam.validation.review').optional(),
     /** `personal`: `duration_sec` counts from each student's own start. */
@@ -294,7 +294,7 @@ export const listActivitiesQuery = pageQuery.extend({
 export const openActivityBody = z.object({
   duration_sec: definition.duration_sec,
   allow_revise: z.boolean().optional(),
-  /** A `personal` exam (SDD §22.89): the class end to play with instead of the stored one; null = none. */
+  /** A `personal` exam (SDD §22.94): the class end to play with instead of the stored one; null = none. */
   latest_end_at: classEnd.nullable().optional(),
 });
 

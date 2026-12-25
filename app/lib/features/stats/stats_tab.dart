@@ -9,6 +9,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import '../grades/grades_view.dart';
@@ -221,6 +222,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAl
   Widget build(BuildContext context) {
     super.build(context);
     listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
+    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _c.reload);
     final l10n = AppLocalizations.of(context);
     return StatsStateView<SummaryStat>(
       controller: _c,
@@ -302,6 +304,7 @@ class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeep
   Widget build(BuildContext context) {
     super.build(context);
     listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
+    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _c.reload);
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const <Folder>[];
     return Column(
@@ -392,6 +395,7 @@ class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAl
   Widget build(BuildContext context) {
     super.build(context);
     listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
+    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _c.reload);
     final l10n = AppLocalizations.of(context);
     String name(FolderStat r) => r.folderName ?? l10n.statsUnfiled;
     return StatsStateView<FolderStat>(

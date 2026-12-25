@@ -341,7 +341,7 @@ export type ExamMonitorState =
       duration_sec: number | null;
     };
 
-/** One student's time on an exam as lists, home and the entry page need it (SDD §22.89). */
+/** One student's time on an exam as lists, home and the entry page need it (SDD §22.94). */
 export interface ExamTimeFor {
   /** Null = never opened. */
   status: string | null;
@@ -366,7 +366,7 @@ export interface ActivityLiveState {
   /** SDD §22.57.2 (present only when on): answering stopped for the teacher's decision. */
   held?: true;
   two_round?: TwoRound;
-  /** SDD §22.89, an exam whose time counts from the start: its length in this run (added time included) and the class end. */
+  /** SDD §22.94, an exam whose time counts from the start: its length in this run (added time included) and the class end. */
   timing?: 'personal';
   duration_sec?: number | null;
   latest_end_at?: number | null;
@@ -571,7 +571,7 @@ export interface SnapshotActivity {
   /** T-EXAM-14 (students of an exam): their window and deadline (SDD §22.32.3). */
   my_window?: { state: ExamWindowState; ends_at: number | null };
   my_ends_at?: number | null;
-  /** SDD §22.89: the student's time is over while the exam may go on for others (`phase` says `closed`). */
+  /** SDD §22.94: the student's time is over while the exam may go on for others (`phase` says `closed`). */
   ended_reason?: 'time_up';
   results_pending?: true;
   /** What the student sees after the exam: `score` = no questions once they handed in or their time is over. */
@@ -698,12 +698,12 @@ const closeGrace = (u: UnitRow) => (isExamUnit(u) ? examCloseGrace(u.close_reaso
 const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
 function actCfg(u: UnitRow): ActivityConfig {
   const c = JSON.parse(u.config_json) as ActivityConfig;
-  // An exam's hand-in is final (SDD §22.89), also one opened by an older version with revising on.
+  // An exam's hand-in is final (SDD §22.94), also one opened by an older version with revising on.
   if (c.kind === 'exam') c.allow_revise = false;
   return c;
 }
 
-/** The time of this exam counts from each student's own start (SDD §22.89). */
+/** The time of this exam counts from each student's own start (SDD §22.94). */
 const isPersonal = (c: ActivityConfig) => c.exam?.timing === 'personal';
 /** The exam's length in this run, added time included; null = no limit. */
 const lengthSec = (c: ActivityConfig) => (c.duration_sec === null ? null : c.duration_sec + (c.added_sec ?? 0));
@@ -1352,7 +1352,7 @@ export class CourseLive extends DurableObject<Env> {
     return sub !== null && sub.status !== 'in_progress';
   }
 
-  /** `personal` (SDD §22.89): the length and the latest end for this student, their extension and added time included. */
+  /** `personal` (SDD §22.94): the length and the latest end for this student, their extension and added time included. */
   private studentTime(u: UnitRow, c: ActivityConfig, uid: string, state: ExamWindowState) {
     if (!isPersonal(c)) return {};
     const personal = this.personal(u, c, uid);
@@ -1368,7 +1368,7 @@ export class CourseLive extends DurableObject<Env> {
     };
   }
 
-  /** `exam.review = 'score'`: no question for a student who handed in or whose time is over (SDD §22.89). */
+  /** `exam.review = 'score'`: no question for a student who handed in or whose time is over (SDD §22.94). */
   private paperWithheld(u: UnitRow, c: ActivityConfig, uid: string, open: boolean): boolean {
     if (reviewOf(c) !== 'score') return false;
     return !open || this.handedIn(u, uid);
@@ -1800,7 +1800,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     const t = clockNow();
     const personal = isPersonal(input.config);
-    // SDD §22.89: a countdown from each start has no end for the class but the one the teacher set.
+    // SDD §22.94: a countdown from each start has no end for the class but the one the teacher set.
     const endsAt = personal
       ? (input.config.exam?.latest_end_at ?? null)
       : input.config.duration_sec === null
@@ -2023,7 +2023,7 @@ export class CourseLive extends DurableObject<Env> {
     if (input.extendSec !== undefined && (c.general_ended_at != null || c.makeup !== undefined)) return fail('live.errClosed');
     let endsAt = u.ends_at;
     if (input.extendSec !== undefined && isPersonal(c)) {
-      // SDD §22.89: everybody's length, and the class end if there is one. Kept for this run only.
+      // SDD §22.94: everybody's length, and the class end if there is one. Kept for this run only.
       if (c.duration_sec === null && endsAt === null)
         return fail('common.errValidation', { fields: { extend_sec: 'exam.validation.extendNoLimit' } });
       const added = (c.added_sec ?? 0) + input.extendSec;
@@ -2036,7 +2036,7 @@ export class CourseLive extends DurableObject<Env> {
       if (endsAt > Math.max(u.hard_close_at, clockNow() + POLICY.LIVE_IDLE_CLOSE)) return fail('live.errExtendBeyondCap');
     }
     const wasRevealed = c.revealed;
-    // SDD §22.89: a paper started since the Worker looked still holds the publishing back.
+    // SDD §22.94: a paper started since the Worker looked still holds the publishing back.
     if (input.revealed === true && !wasRevealed && isPersonal(c) && u.phase === 'open') {
       const running = this.latestRunning(u, c, clockNow());
       if (running !== null) return fail('exam.errWindowsPending', { user_ids: [], latest_end_at: running });
@@ -2660,7 +2660,7 @@ export class CourseLive extends DurableObject<Env> {
             generalEndedAt: null,
             firstRevealedAt: null,
             makeupBaseJson: null,
-            // SDD §22.89: so do the class end and the time added.
+            // SDD §22.94: so do the class end and the time added.
             settingsJson: sql`CASE WHEN ${activities.kind} = 'exam' THEN (${activities.settingsJson}::jsonb - 'latest_end_at' - 'added_sec')::text ELSE ${activities.settingsJson} END`,
             statusChangedAt: t,
             rev: sql`${activities.rev} + 1`,
@@ -2750,7 +2750,7 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * SDD §22.70: the other device's answers replace, whole and once, a paper just taken from the server's draft. Only for a
    * moment, which for a paper collected at the student's own deadline runs from that deadline: a paper handed in is no
-   * longer monitored. How much of that moment is left (0 = the paper is final); until then no score of it is told (§22.89).
+   * longer monitored. How much of that moment is left (0 = the paper is final); until then no score of it is told (§22.94).
    */
   private replaceableMs(u: UnitRow, c: ActivityConfig, sub: SubmissionRow | null, t: number): number {
     if (u.phase !== 'open' && u.phase !== 'closing') return 0;
@@ -3145,7 +3145,7 @@ export class CourseLive extends DurableObject<Env> {
     return done;
   }
 
-  // ── time from the start: collecting one paper at its student's own deadline (SDD §22.89) ──
+  // ── time from the start: collecting one paper at its student's own deadline (SDD §22.94) ──
   /**
    * When a held draft is handed in for its student: the first moment after their deadline plus the grace their page has for
    * its own hand-in, so what they are told with it already says that their time is over.
@@ -4223,7 +4223,7 @@ export class CourseLive extends DurableObject<Env> {
   /** When an open exam must act next: the class deadline, or (class over / make-up) the last individual deadline. */
   private examDeadline(u: UnitRow, c: ActivityConfig, t: number): { kind: 'class' | 'personal'; at: number } {
     if (c.makeup !== undefined) return { kind: 'personal', at: this.latestPersonalEnd(u, c, 0, t) ?? t };
-    // SDD §22.89: a class end is never cut short by the idle cap.
+    // SDD §22.94: a class end is never cut short by the idle cap.
     if (c.general_ended_at == null && isPersonal(c)) return { kind: 'class', at: u.ends_at ?? u.hard_close_at };
     if (c.general_ended_at == null) return { kind: 'class', at: Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at) };
     return { kind: 'personal', at: this.latestPersonalEnd(u, c, c.general_ended_at, t) ?? t };
@@ -4387,7 +4387,7 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * One student's time on several exams (lists, home; SDD §22.89): with the time counting from the start only this object
+   * One student's time on several exams (lists, home; SDD §22.94): with the time counting from the start only this object
    * knows their deadline while the exam runs. Read-only; exams not live here are left out.
    */
   examTimesFor(input: { courseId: string; userId: string; activityIds: string[] }): RpcResult<Record<string, ExamTimeFor>> {

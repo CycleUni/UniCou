@@ -57,7 +57,7 @@ const answerCols = {
  * The student's own choice answers that may be shown back with the key:
  *  - the activity's current run, closed and with the answer revealed (so never an exam or question being played, nor
  *    a make-up, which reopens the activity);
- *  - never of an exam that keeps its key or its questions after it (`exam.review`, SDD §22.89);
+ *  - never of an exam that keeps its key or its questions after it (`exam.review`, SDD §22.94);
  *  - answered individually and not anonymously (an anonymous answer is never turned into a per-person list, D-05);
  *  - never from an activity that requires Safe Exam Browser or Take a Test: its page refuses a normal browser even
  *    after it closed (§22.45), and the review must not be a way around that;

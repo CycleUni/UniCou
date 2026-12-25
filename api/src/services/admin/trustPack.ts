@@ -81,15 +81,15 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
     {
       name: t('Google Identity Services 腳本', 'Google Identity Services script'),
       hosts: ['accounts.google.com'],
-      enabled: true,
+      enabled: set(env.GOOGLE_CLIENT_ID),
       purpose: t('網頁版 Google 登入按鈕使用的腳本', 'The script behind the Google sign-in button in the web app'),
       data: t(
-        '網頁版 App 載入時瀏覽器就會向 Google 下載此腳本（即使本站沒有開啟 Google 登入），Google 因此會收到使用者的 IP 與瀏覽器資訊。',
-        "The browser downloads this script from Google when the web app loads (even if this site has not enabled Google sign-in), so Google receives the user's IP address and browser information.",
+        '網頁版 App 顯示 Google 登入按鈕時，瀏覽器會向 Google 下載此腳本，Google 因此會收到使用者的 IP 與瀏覽器資訊。',
+        "The browser downloads this script from Google when the web app shows the Google sign-in button, so Google receives the user's IP address and browser information.",
       ),
       source: t(
-        'app/tool/gen_headers.dart（CSP 一律允許並註明原因）',
-        'app/tool/gen_headers.dart (the CSP always allows it and states why)',
+        'app/tool/gen_headers.dart（設定 GOOGLE_CLIENT_ID 時 CSP 才允許）',
+        'app/tool/gen_headers.dart (the CSP allows it only with GOOGLE_CLIENT_ID)',
       ),
     },
     {
@@ -237,6 +237,18 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       source: 'services/accounts/deletion.ts',
     },
     {
+      category: t('可還原的舊內容', 'Earlier versions that can be put back'),
+      items: t(
+        '改過或刪掉的自訂課表；透過 AI 工具（MCP）修改的項目與修改前後的內容，可能包含學生姓名與成績',
+        'Edited or deleted classes of a personal timetable; what was changed through an AI tool (MCP), with the content before and after, which can include students’ names and grades',
+      ),
+      retention: t(
+        `${days(t, POLICY.AI_CHANGE_RETENTION)}後刪除；本人刪除帳號或教師刪除課程時一併刪除。`,
+        `Deleted after ${days(t, POLICY.AI_CHANGE_RETENTION)}, or with the account or the course.`,
+      ),
+      source: 'POLICY.TIMETABLE_HISTORY_RETENTION, POLICY.AI_CHANGE_RETENTION',
+    },
+    {
       category: t('尚未啟用的邀請帳號', 'Invited accounts not yet activated'),
       items: t('名單匯入或邀請助教時預建的帳號', 'Accounts pre-created by roster import or teaching-assistant invites'),
       retention: t(
@@ -357,6 +369,21 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       source: t(
         'jobs/cleanup.ts；POLICY.ROSTER_IMPORT_PREVIEW_TTL、ROSTER_IMPORT_RETENTION',
         'jobs/cleanup.ts; POLICY.ROSTER_IMPORT_PREVIEW_TTL, ROSTER_IMPORT_RETENTION',
+      ),
+    },
+    {
+      category: t('老師保留的課程名單', 'Class lists kept by a teacher'),
+      items: t(
+        '名單上的學號、姓名與組別，包括尚未加入課程的學生',
+        'Student numbers, names, and groups on the list, including students who have not joined',
+      ),
+      retention: t(
+        `學期結束、課程封存或刪除，或保留滿 ${days(t, POLICY.SAVED_ROSTER_RETENTION)}時失效並由每日清理刪除；老師可隨時刪除。學生刪除帳號不會移除名單上的那一列。`,
+        `It stops being usable when the term ends, the course is archived or deleted, or ${days(t, POLICY.SAVED_ROSTER_RETENTION)} after it was saved, and the daily cleanup deletes it. Teachers can delete it at any time. A student deleting their account does not remove their line.`,
+      ),
+      source: t(
+        'services/roster/savedRoster.ts；POLICY.SAVED_ROSTER_RETENTION',
+        'services/roster/savedRoster.ts; POLICY.SAVED_ROSTER_RETENTION',
       ),
     },
     {

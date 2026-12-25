@@ -59,6 +59,13 @@ cp "$ZXING/dist/reader/zxing_reader.wasm" "$ZXING/LICENSE" "$OUT/zxing/"
   echo 'ZXingWASM.prepareZXingModule({ overrides: { locateFile: (path) => `/zxing/${path}` } });'
 } > "$OUT/zxing/reader.js"
 
+# Roster file converter (SDD §22.87): the API's own source, run in the teacher's browser so that a school report never
+# leaves the computer whole. The App loads it when a roster file is picked.
+mkdir -p "$OUT/roster"
+"$ROOT/api/node_modules/.bin/esbuild" "$ROOT/api/src/services/roster/convert/browser.ts" \
+  --bundle --minify --format=iife --target=es2022 --outfile="$OUT/roster/convert.js"
+[ -s "$OUT/roster/convert.js" ] || { echo "roster converter was not built" >&2; exit 1; }
+
 {
   cat "$ROOT/app/build/site/_headers"
   echo

@@ -1,19 +1,28 @@
 /**
- * Roster import sources (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10): a CSV file with a header row, or text pasted
- * from the school system (student number, name, optional group per line, no header needed). Both produce the
- * same raw rows; previewImport() validates them.
+ * Roster import sources (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10) as raw rows; previewImport() validates them. A file
+ * is converted in the browser before the upload (convert/); csv text needs a header row; pasted text is one student
+ * per line (number or e-mail, name, optional group) with no header needed.
  *
- * Email domain (T-ROS-06): when `email_domain` is given, a row whose account cell has no `@` (or that has only a
- * student number) becomes `<student_no>@<domain>`, and the cell value is kept as the student number.
+ * Rows with an e-mail become accounts. Rows that only have a student number are compared with the numbers the course's
+ * students typed in themselves (`numbersOnly`, SDD §22.88), or with `email_domain` become `<student_no>@<domain>`.
  */
 import { parseCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { normaliseEmail } from '../accounts/users';
+import { type FileRow, headerColumn, readableName, type RosterKind, tableRows } from './convert/table';
+import { UNREADABLE_CHAR } from './convert/unreadable';
+
+export type { RosterKind };
 
 export interface ImportSource {
+  /** What the web App read from a file. */
+  rows?: FileRow[] | undefined;
+  source?: RosterKind | undefined;
   csv?: string | undefined;
   paste?: string | undefined;
   email_domain?: string | undefined;
+  /** The App can show a comparison by student number; older ones get an error for rows without an e-mail. */
+  match?: boolean | undefined;
 }
 
 export interface RawRow {
@@ -22,32 +31,18 @@ export interface RawRow {
   name: string;
   student_no: string | null;
   group: string | null;
+  /** The name has a character that could not be read (shown as 〓). */
+  name_unclear?: true;
 }
 
-type Col = 'name' | 'email' | 'student_no' | 'group';
+export interface ParsedImport {
+  kind: RosterKind;
+  /** No row has an e-mail: compare student numbers, create nothing. */
+  numbersOnly: boolean;
+  rows: RawRow[];
+}
 
-const HEADER_ALIASES: Record<string, Col> = {
-  name: 'name',
-  姓名: 'name',
-  display_name: 'name',
-  email: 'email',
-  'e-mail': 'email',
-  電子郵件: 'email',
-  信箱: 'email',
-  帳號: 'email',
-  student_no: 'student_no',
-  學號: 'student_no',
-  group: 'group',
-  group_name: 'group',
-  組別: 'group',
-  組名: 'group',
-  分組: 'group',
-};
-
-const alias = (h: string): Col | undefined => HEADER_ALIASES[h.trim().toLowerCase()] ?? HEADER_ALIASES[h.trim()];
-
-const invalid = (field: string, key: string, extra: Record<string, unknown> = {}) =>
-  new AppError('common.errValidation', { extra: { fields: { [field]: key }, ...extra } });
+const invalid = (field: string, key: string) => new AppError('common.errValidation', { extra: { fields: { [field]: key } } });
 
 /** Account cell + student number → (email, student_no), applying the domain when the cell is not an e-mail. */
 function account(cell: string, studentNo: string | null, domain: string | undefined): { email: string; student_no: string | null } {
@@ -58,26 +53,6 @@ function account(cell: string, studentNo: string | null, domain: string | undefi
   return { email: normaliseEmail(c), student_no: studentNo };
 }
 
-function fromCsv(text: string, domain: string | undefined): RawRow[] {
-  const rows = parseCsv(text);
-  const header = (rows[0] ?? []).map(alias);
-  const cols = (k: Col) => header.flatMap((h, i) => (h === k ? [i] : []));
-  const emailCol = cols('email')[0];
-  const noCol = cols('student_no')[0];
-  if (emailCol === undefined && !(domain !== undefined && noCol !== undefined))
-    throw invalid('csv', 'roster.validation.csvMissingEmailColumn');
-  return rows.slice(1).map((cells, i) => {
-    const get = (c: number | undefined) => (c === undefined ? '' : (cells[c] ?? '').trim());
-    // Several group columns are allowed (feature list: columns C and D); the first non-empty one wins.
-    const group =
-      cols('group')
-        .map(get)
-        .find((g) => g !== '') ?? null;
-    const acc = account(get(emailCol), get(noCol) || null, domain);
-    return { line: i + 2, name: get(cols('name')[0]), group, ...acc };
-  });
-}
-
 /** One pasted line: tab-separated (spreadsheet copy), else comma-separated, else "<id> <name…>". */
 function splitPasted(line: string): string[] {
   if (line.includes('\t')) return line.split('\t');
@@ -86,23 +61,39 @@ function splitPasted(line: string): string[] {
   return m ? [m[1] ?? '', m[2] ?? ''] : [line];
 }
 
-function fromPaste(text: string, domain: string | undefined): RawRow[] {
+function pastedRows(text: string): FileRow[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const out: RawRow[] = [];
+  const out: FileRow[] = [];
   src.split(/\r\n|\r|\n/).forEach((line, i) => {
     if (line.trim() === '') return;
     const cells = splitPasted(line).map((c) => c.trim());
     const first = cells[0] ?? '';
-    if (out.length === 0 && alias(first) !== undefined) return; // optional header line
-    const acc = account(first, null, domain);
-    out.push({ line: i + 1, name: cells[1] ?? '', group: cells[2] || null, ...acc });
+    if (out.length === 0 && headerColumn(first) !== undefined) return; // optional header line
+    out.push({ line: i + 1, name: cells[1] ?? '', student_no: null, account: first, group: cells[2] || null });
   });
-  if (domain === undefined && out.some((r) => !r.email.includes('@')))
-    throw invalid('email_domain', 'roster.validation.emailDomainRequired');
   return out;
 }
 
-export function parseImportSource(src: ImportSource): RawRow[] {
-  if (src.paste !== undefined) return fromPaste(src.paste, src.email_domain);
-  return fromCsv(src.csv ?? '', src.email_domain);
+function readSource(src: ImportSource): { kind: RosterKind; rows: FileRow[]; hasEmail: boolean; hasStudentNo: boolean } {
+  if (src.rows !== undefined) return { kind: src.source ?? 'table', rows: src.rows, hasEmail: true, hasStudentNo: true };
+  if (src.paste !== undefined) return { kind: 'table', rows: pastedRows(src.paste), hasEmail: true, hasStudentNo: true };
+  return { kind: 'table', ...tableRows(parseCsv(src.csv ?? '')) };
+}
+
+export function parseImportSource(src: ImportSource): ParsedImport {
+  const domain = src.email_domain;
+  const { kind, rows, hasEmail, hasStudentNo } = readSource(src);
+  const numbersOnly = src.match === true && domain === undefined && hasStudentNo && !rows.some((r) => r.account.includes('@'));
+  if (!numbersOnly && !hasEmail && !(domain !== undefined && hasStudentNo)) throw invalid('csv', 'roster.validation.csvMissingEmailColumn');
+  if (src.paste !== undefined && src.match !== true && domain === undefined && rows.some((r) => !r.account.includes('@')))
+    throw invalid('email_domain', 'roster.validation.emailDomainRequired');
+  return {
+    kind,
+    numbersOnly,
+    rows: rows.map((r) => {
+      const name = readableName(r.name);
+      const who = numbersOnly ? { email: '', student_no: (r.student_no ?? r.account) || null } : account(r.account, r.student_no, domain);
+      return { line: r.line, name, group: r.group, ...who, ...(name.includes(UNREADABLE_CHAR) ? { name_unclear: true as const } : {}) };
+    }),
+  };
 }

@@ -4,8 +4,9 @@
  * scoped by owner_id, so somebody else's set is simply not found. No Durable Object and no R2 is involved: pictures belong
  * to a course and are not stored here.
  */
-import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
 import { createDb, folders, raw, runBatch, writtenRows, type Database } from '../../db';
+import { aiChanges } from '../../db/aiChanges';
 import { read, type Read } from '../../db/read';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
@@ -18,7 +19,14 @@ import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../
 import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { checkImport } from '../activities/importChecks';
-import { parseUpload, questionInserts, type ImportedQuestion, type ImportFormat, type ImportPreview } from '../activities/questionImport';
+import {
+  parseUpload,
+  questionInserts,
+  skipsInvalid,
+  type ImportedQuestion,
+  type ImportFormat,
+  type ImportPreview,
+} from '../activities/questionImport';
 
 const metaCols = {
   id: questionSets.id,
@@ -157,20 +165,62 @@ export async function noRoom(db: Database, userId: string): Promise<AppError> {
     : storageFull(cur?.used ?? 0);
 }
 
-export async function createQuestionSet(env: Env, userId: string, title: string, input: readonly SetItemInput[]): Promise<QuestionSetMeta> {
+export async function createQuestionSet(
+  env: Env,
+  userId: string,
+  title: string,
+  input: readonly SetItemInput[],
+  id: string = uuidv7(),
+): Promise<QuestionSetMeta> {
   const items = withIds(input);
   const { json, bytes } = encode(items);
-  const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const [, res] = await runBatch(db, [
     lockSets(userId),
     raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
       SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
-       WHERE ${hasRoom(userId, sql`${bytes}::int`)}`),
+       WHERE ${hasRoom(userId, sql`${bytes}::int`)}
+      ON CONFLICT (id) DO NOTHING`),
   ]);
   if (writtenRows(res) === 0) throw await noRoom(db, userId);
   return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t };
+}
+
+/** The set as given under this id: replaced, or made again within the time a deletion can be taken back. Else not found. */
+export async function putQuestionSet(
+  env: Env,
+  userId: string,
+  id: string,
+  title: string,
+  items: readonly SetItemInput[],
+): Promise<QuestionSetMeta> {
+  const [cur] = await createDb(env.UNICOU_DB)
+    .select({ owner: questionSets.ownerId, rev: questionSets.rev })
+    .from(questionSets)
+    .where(eq(questionSets.id, id))
+    .limit(1);
+  if (cur === undefined) {
+    // Only a set an AI tool deleted for this person comes back: its id has been seen behind a share link.
+    const [deleted] = await createDb(env.UNICOU_DB)
+      .select({ id: aiChanges.id })
+      .from(aiChanges)
+      .where(
+        and(
+          eq(aiChanges.actorId, userId),
+          eq(aiChanges.target, 'question_set'),
+          eq(aiChanges.targetId, id),
+          eq(aiChanges.action, 'delete'),
+          gt(aiChanges.createdAt, new Date(now() - POLICY.AI_CHANGE_RETENTION)),
+        ),
+      )
+      .limit(1);
+    if (deleted === undefined) throw new AppError('common.errNotFound');
+    return createQuestionSet(env, userId, title, items, id);
+  }
+  if (cur.owner !== userId) throw new AppError('common.errNotFound');
+  const { items: _, ...meta } = await updateQuestionSet(env, userId, id, { rev: cur.rev, title, items });
+  return meta;
 }
 
 /** `items` replaces the whole list. Answers the questions back (new ones have their ids now) only when they were sent. */
@@ -282,7 +332,7 @@ export function previewSetFile(bytes: Uint8Array, format: ImportFormat, locale: 
   return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
 
-/** The questions of a file, or 422 with every bad row as in the course import (only a QTI package may skip them). */
+/** The questions of a file, or 422 with every bad row as in the course import (only a QTI package or bundle may skip them). */
 export function itemsOfFile(
   bytes: Uint8Array,
   format: ImportFormat,
@@ -290,7 +340,7 @@ export function itemsOfFile(
   skipInvalid: boolean,
 ): { items: SetItemInput[]; skipped: number } {
   const preview = parseSetFile(bytes, format, locale);
-  const skip = format === 'qti' && skipInvalid && preview.valid_count > 0;
+  const skip = skipsInvalid(format) && skipInvalid && preview.valid_count > 0;
   if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },

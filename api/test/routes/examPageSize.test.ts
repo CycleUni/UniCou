@@ -1,5 +1,5 @@
 /**
- * The exam setting `page_size` (SDD §22.88): how many questions a page of the paper shows; null = all on one page.
+ * The exam setting `page_size` (SDD §22.93): how many questions a page of the paper shows; null = all on one page.
  * The server only stores and sends it; the App cuts the pages from the student's own paper.
  */
 import { describe, expect, it } from 'vitest';

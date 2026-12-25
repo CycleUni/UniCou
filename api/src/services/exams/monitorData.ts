@@ -36,7 +36,7 @@ export type MonitoredRun = Pick<
 >;
 
 /** When a student may write in this run: the class period with their extension, and their make-up. Without the hand-in grace.
- * `own`: the time counts from their own start (SDD §22.89), so each ends at their own deadline if that comes first. */
+ * `own`: the time counts from their own start (SDD §22.94), so each ends at their own deadline if that comes first. */
 export function writableSpans(
   r: Pick<MonitoredRun, 'status' | 'opened_at' | 'ends_at' | 'closed_at' | 'status_changed_at' | 'general_ended_at'>,
   personal: PersonalWindow | null,

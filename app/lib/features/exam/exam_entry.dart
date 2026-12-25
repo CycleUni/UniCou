@@ -89,7 +89,7 @@ class ExamEntry {
   /// The student's own deadline (ms); null = none, or ([personal]) not set before they start.
   final int? endsAt;
 
-  /// The time counts from this student's own start (SDD §22.89); a server that does not say so has the class's.
+  /// The time counts from this student's own start (SDD §22.94); a server that does not say so has the class's.
   final bool personal;
 
   /// This student's length, their extension included; null = no limit.

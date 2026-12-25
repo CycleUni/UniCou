@@ -112,7 +112,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errPasskeyLimit => '已達通行密鑰數量上限。請先刪除未使用的通行密鑰。';
 
   @override
-  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「CycleUni 帳號登入」。';
+  String get err_auth_errSecondFactorRequired => '需要兩步驟驗證，不能只用密碼。請改用 Google、Apple 或學校帳號登入；要用通行密鑰，請在網頁版選「使用 CycleUni 帳號登入」。';
 
   @override
   String get err_auth_errSecondFactorEnrolRequired => '需要兩步驟驗證，不能只用密碼。請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。';
@@ -1076,10 +1076,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberNotActivated => '邀請中';
 
   @override
-  String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。';
+  String get importIntro => '請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
 
   @override
-  String get importPick => '選擇 CSV 檔';
+  String get importPick => '選擇名單檔案';
 
   @override
   String get importParsing => '解析中…';
@@ -3029,7 +3029,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rosterGroups => '分組';
 
   @override
-  String get importModeFile => 'CSV 檔案';
+  String get importModeFile => '檔案';
 
   @override
   String get importModePaste => '貼上名單';
@@ -3042,12 +3042,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importPastePreview => '預覽';
-
-  @override
-  String get importEmailDomain => 'Email 網域';
-
-  @override
-  String get importEmailDomainHint => '只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw';
 
   @override
   String get importGroupNote => '可新增 group（或組別）欄，匯入時一併分組。';
@@ -4664,7 +4658,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String ttPersonalDeleteConfirm(String title) {
-    return '從課表移除「$title」？';
+    return '從課表刪除「$title」？30 天內可以從「已刪除與改過的課」還原。';
   }
 
   @override
@@ -4987,7 +4981,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String homeSummaryClasses(int n) {
-    return '今天 $n 堂課';
+    return '$n 堂課';
   }
 
   @override
@@ -5193,7 +5187,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get orDivider => '或';
 
   @override
-  String get appleSignIn => '透過 Apple 登入';
+  String get appleSignIn => '使用 Apple 登入';
 
   @override
   String schoolAccountSignIn(String school) {
@@ -5204,7 +5198,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appleContinue => '透過 Apple 繼續';
 
   @override
-  String get googleSignIn => '使用 Google 帳號登入';
+  String get googleSignIn => '使用 Google 登入';
 
   @override
   String get googleUnavailable => '無法載入 Google 登入，請改用其他登入方式。';
@@ -5264,7 +5258,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkOpenFailed => '無法開啟網頁。請檢查網路連線後再試一次。';
 
   @override
-  String get accountSignInTitle => 'CycleUni 帳號登入';
+  String get accountSignInTitle => '使用 CycleUni 帳號登入';
 
   @override
   String get accountCenterTitle => 'CycleUni 帳號';
@@ -6309,6 +6303,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpFieldTags => '標籤';
 
   @override
+  String get qimpFieldFile => '檔案';
+
+  @override
+  String get qimpZuvioHint => '從 Zuvio 搬題目：在每一題按「更多」→「下載數據」，再到這裡一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。只會匯入題目，不會匯入學生的作答。單選、多選、問答以外的題型無法匯入。';
+
+  @override
+  String qimpFilesPicked(int n) {
+    return '已選擇 $n 個檔案';
+  }
+
+  @override
+  String get qimpBundleSetTitle => '匯入的題目';
+
+  @override
+  String qimpSourceRow(String file, int row) {
+    return '$file，第 $row 列';
+  }
+
+  @override
+  String get qimpMixedFiles => '一次選多個檔案時，只能選 .xlsx 或 .csv。QTI 題庫請單獨匯入。';
+
+  @override
+  String get qimpFilesTooLarge => '這些檔案合計超過 20 MB，請分批匯入。';
+
+  @override
+  String qimpTooManyFiles(int max) {
+    return '一次最多選 $max 個檔案，請分批匯入。';
+  }
+
+  @override
   String get err_qimport_errUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
 
   @override
@@ -6400,6 +6424,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => '匯入狀態需為草稿或可開放作答';
+
+  @override
+  String get v_qimport_validation_fileUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
+
+  @override
+  String get v_qimport_validation_fileNotRecognized => '看不出這是題目檔';
+
+  @override
+  String get v_qimport_validation_fileNoQuestions => '檔案中沒有題目';
+
+  @override
+  String get v_qimport_validation_fileTooLarge => '檔案超過 1 MB';
 
   @override
   String liveItemOf(int n, int total) {
@@ -6544,151 +6580,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examFullscreenEnter => '進入全螢幕';
-
-  @override
-  String get examMonitorGateNoFullscreen => '網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援';
-
-  @override
-  String get examMonitorGateAndroid => 'Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）';
-
-  @override
-  String get examMonitorGateIos => 'iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放';
-
-  @override
-  String get examMonitorGateBeat => '監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑';
-
-  @override
-  String get examMonitorNotRecordedWeb => '不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。';
-
-  @override
-  String get examMonitorNotRecordedApp => '不會記錄：複製貼上，以及你在其他 App 做的事。';
-
-  @override
-  String get examMonitorNotRecordedDesktop => '不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。';
-
-  @override
-  String get examMonitorCaptureAndroid => '作答期間系統會擋住這個畫面的截圖與錄影。';
-
-  @override
-  String get examMonitorCaptureWindows => '作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。';
-
-  @override
-  String get examFullscreenCovered => '這份考試在全螢幕作答，進入全螢幕後才會顯示題目';
-
-  @override
-  String get examFullscreenRefused => '瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄';
-
-  @override
-  String get examMonitorSignalPasteInternal => '貼上在本考卷複製的文字';
-
-  @override
-  String get examMonitorSignalNoFullscreen => '不在全螢幕';
-
-  @override
-  String get examMonitorSignalOther => '其他紀錄';
-
-  @override
-  String examMonitorSignalTotal(String duration) {
-    return '共 $duration';
-  }
-
-  @override
-  String examMonitorLeftNoReturn(String duration) {
-    return '離開作答畫面 $duration，沒有收到返回紀錄';
-  }
-
-  @override
-  String get examMonitorLeftUnknown => '離開作答畫面，時間長度不明';
-
-  @override
-  String get examMonitorAfterSubmit => '交卷後';
-
-  @override
-  String get examMonitorColData => '監控資料';
-
-  @override
-  String examMonitorDataNone(String duration) {
-    return '沒有監控資料（$duration）';
-  }
-
-  @override
-  String examMonitorDataGaps(String duration) {
-    return '缺少 $duration 的資料';
-  }
-
-  @override
-  String get examMonitorDataOk => '完整';
-
-  @override
-  String get examMonitorDataUnknown => 'App 未回報，無法判斷';
-
-  @override
-  String get examMonitorDataHelp => '沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。';
-
-  @override
-  String examMonitorLastSeen(String time) {
-    return '最後回報 $time';
-  }
-
-  @override
-  String examMonitorBlurTotal(String duration) {
-    return '視窗失焦共 $duration';
-  }
-
-  @override
-  String examMonitorNoFullscreenTotal(String duration) {
-    return '不在全螢幕共 $duration';
-  }
-
-  @override
-  String get examMonitorFullscreenUnsupported => '瀏覽器不支援全螢幕';
-
-  @override
-  String get examMonitorWhyLeave => '作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。';
-
-  @override
-  String get examMonitorWhyNoReturn => '離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。';
-
-  @override
-  String get examMonitorWhyMultiDevice => '同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。';
-
-  @override
-  String get examMonitorWhyPaste => '貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。';
-
-  @override
-  String get examMonitorWhyFullscreenExit => '離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。';
-
-  @override
-  String get examMonitorWhyMultiWindow => '考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。';
-
-  @override
-  String get examMonitorWhyScreenshot => '系統通知有截圖。也可能是不小心同時按到按鍵。';
-
-  @override
-  String get examMonitorWhyRecording => '系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。';
-
-  @override
-  String get examMonitorSignalPicker => '開啟相機、相簿或檔案視窗上傳作答';
-
-  @override
-  String examMonitorPickerTotal(String duration) {
-    return '上傳用的相機或檔案視窗共 $duration';
-  }
-
-  @override
-  String examMonitorAfterSubmitTotals(String facts) {
-    return '交卷後（仍可修改時）：$facts';
-  }
-
-  @override
-  String examMonitorAfterLeaves(int count, String duration) {
-    return '離開作答畫面 $count 次，共 $duration';
-  }
-
-  @override
-  String examMonitorAfterSignals(int count) {
-    return '其他紀錄 $count 筆';
-  }
 
   @override
   String get examMonitorSignalPaste => '貼上';
@@ -7759,9 +7650,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebOptClearCookies => '每次啟動清除 Cookie';
 
   @override
-  String get sebAlwaysFullscreen => '考試固定以全螢幕顯示，學生不能縮小或切換成視窗。';
-
-  @override
   String get sebHostsLabel => '允許連線的其他網站';
 
   @override
@@ -7998,9 +7886,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tatTitle => 'Take a Test 選項';
-
-  @override
-  String get tatAlwaysLocked => 'Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。';
 
   @override
   String get tatTextSuggestions => '文字建議';
@@ -9181,7 +9066,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepRoster => '匯入名單';
 
   @override
-  String get onboardingStepRosterHint => '在課程的「名單」匯入 CSV，或把名單貼上。';
+  String get onboardingStepRosterHint => '在課程的「名單」匯入名單檔案，或把名單貼上。';
 
   @override
   String get onboardingStepClass => '開第一堂課';
@@ -9238,7 +9123,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
 
   @override
-  String get faqZuvioA => '目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。';
+  String get faqZuvioA =>
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -9283,10 +9169,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataDialogTitle => '學生資料處理方式';
 
   @override
-  String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。';
+  String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。只有使用者自己連接 AI 工具時，資料才會送到該工具；教師連接並勾選後，可能包含學生的姓名、學號、作答與成績。';
 
   @override
-  String get dataDialogHosting => '資料存放在 Cloudflare。登入、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
+  String get dataDialogHosting =>
+      '帳號、名單、作答與成績等文字資料存放在 Neon 代管的資料庫，資料中心在台灣境外。上傳的檔案與進行中的課堂資料存放在 Cloudflare，可能在台灣境內或境外。登入由 CycleUni 帳號處理；登入、推播與錯誤回報等功能可能用到 Google、Apple、Sentry 等第三方服務。';
 
   @override
   String dataDialogAnalytics(String names) {
@@ -9356,12 +9243,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String outboxUnverified(String reason) {
     return '無法確認是否已送達：$reason。請向教師確認。';
   }
-
-  @override
-  String get outboxExamSavedAll => '考試時間已到。伺服器已儲存您的答案，並以此計分。';
-
-  @override
-  String get outboxExamSavedOnly => '這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。';
 
   @override
   String get outboxExamReopened => '考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。';
@@ -11376,12 +11257,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appearanceDark => '深色';
 
   @override
-  String get appearanceToLight => '切換為淺色';
-
-  @override
-  String get appearanceToDark => '切換為深色';
-
-  @override
   String get appearanceHint => '此設定僅保存在本裝置。';
 
   @override
@@ -11773,6 +11648,920 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => '沒有答錯的題目';
+
+  @override
+  String get err_aiChanges_errAlreadyUndone => '這項修改已經還原過了';
+
+  @override
+  String get err_aiChanges_errCannotUndo => '這項修改無法還原';
+
+  @override
+  String get err_aiChanges_errChangedSince => '這個項目之後又被修改過，還原會蓋掉後來的內容，因此未還原。若後來的修改也是透過 AI 工具，請先還原較新的那一項。';
+
+  @override
+  String get err_aiChanges_errUndoFailed => '無法還原這項修改，內容維持不變';
+
+  @override
+  String get aiNoticeTitle => '透過 AI 工具（MCP）修改';
+
+  @override
+  String aiNoticeMeta(int count, String time) {
+    return '$count 項 · 最後修改 $time';
+  }
+
+  @override
+  String aiNoticeMetaBy(int count, String name, String time) {
+    return '$count 項 · $name最後修改於 $time';
+  }
+
+  @override
+  String get aiNoticeShow => '查看修改';
+
+  @override
+  String get aiNoticeClose => '關閉提示';
+
+  @override
+  String get aiActionCreate => '已新增';
+
+  @override
+  String get aiActionEdit => '已編輯';
+
+  @override
+  String get aiActionDelete => '已刪除';
+
+  @override
+  String get aiUndo => '還原';
+
+  @override
+  String get aiUndone => '已還原';
+
+  @override
+  String get aiCannotUndo => '無法還原';
+
+  @override
+  String get aiUndoTitle => '還原這項修改？';
+
+  @override
+  String aiUndoCreate(String title) {
+    return '「$title」是透過 AI 工具新增的，還原後會移除。';
+  }
+
+  @override
+  String aiUndoEdit(String title) {
+    return '「$title」會改回修改前的內容：';
+  }
+
+  @override
+  String aiUndoDelete(String title) {
+    return '「$title」會恢復為刪除前的內容：';
+  }
+
+  @override
+  String get aiDismissTitle => '關閉提示？';
+
+  @override
+  String aiDismissMessage(int count) {
+    return '$count 項修改會維持現狀，不會還原。關閉後，這則提示在你的任何裝置上都不再顯示，直到 AI 工具有新的修改。';
+  }
+
+  @override
+  String aiMark(String time) {
+    return '透過 AI 工具（MCP）修改 · $time';
+  }
+
+  @override
+  String get aiValueEmpty => '（空白）';
+
+  @override
+  String aiValueMany(int count) {
+    return '$count 項';
+  }
+
+  @override
+  String aiValueMore(int count) {
+    return '還有 $count 位';
+  }
+
+  @override
+  String get aiValueYes => '是';
+
+  @override
+  String get aiValueNo => '否';
+
+  @override
+  String aiFieldChange(String field, String before, String after) {
+    return '$field：$before → $after';
+  }
+
+  @override
+  String aiFieldOnly(String field, String value) {
+    return '$field：$value';
+  }
+
+  @override
+  String get ttHistoryTitle => '已刪除與改過的課';
+
+  @override
+  String get ttHistoryHint => '自行新增的課在刪除或修改後保留 30 天，期間內可以還原。';
+
+  @override
+  String get ttHistoryEmpty => '最近 30 天沒有刪除或修改過的課';
+
+  @override
+  String ttHistoryDeletedAt(String time) {
+    return '$time 刪除';
+  }
+
+  @override
+  String ttHistoryEditedAt(String time) {
+    return '$time 修改前的內容';
+  }
+
+  @override
+  String ttHistoryUntil(String date) {
+    return '可還原至 $date';
+  }
+
+  @override
+  String get ttHistoryRestore => '還原';
+
+  @override
+  String ttHistoryRestoreDeleted(String title, String when) {
+    return '「$title」（$when）會加回課表。';
+  }
+
+  @override
+  String ttHistoryRestoreEdited(String title, String when) {
+    return '這堂課會改回「$title」（$when）。目前的內容會保留在這份清單中。';
+  }
+
+  @override
+  String ttHistoryRestored(String title) {
+    return '已還原「$title」';
+  }
+
+  @override
+  String get ttHistoryGone => '這個版本已無法還原，清單已更新';
+
+  @override
+  String get ttPersonalGone => '這堂課已不在課表上，課表已更新';
+
+  @override
+  String get aiFieldTitle => '名稱';
+
+  @override
+  String get aiFieldBody => '內文';
+
+  @override
+  String get aiFieldDescription => '說明';
+
+  @override
+  String get aiFieldWeekday => '星期';
+
+  @override
+  String get aiFieldPeriodFrom => '開始節次';
+
+  @override
+  String get aiFieldPeriodTo => '結束節次';
+
+  @override
+  String get aiFieldLocation => '教室';
+
+  @override
+  String get aiFieldTeacher => '授課教師';
+
+  @override
+  String get aiFieldKind => '類型';
+
+  @override
+  String get aiFieldStatus => '狀態';
+
+  @override
+  String get aiFieldDue => '截止時間';
+
+  @override
+  String get aiFieldOpens => '開放時間';
+
+  @override
+  String get aiFieldCloses => '結束時間';
+
+  @override
+  String get aiFieldExamAt => '考試時間';
+
+  @override
+  String get aiFieldScore => '分數';
+
+  @override
+  String get aiFieldMaxScore => '滿分';
+
+  @override
+  String get aiFieldWeight => '比重';
+
+  @override
+  String get aiFieldComment => '評語';
+
+  @override
+  String get aiFieldLeaveType => '假別';
+
+  @override
+  String get aiFieldFolder => '章節';
+
+  @override
+  String get aiFieldGroup => '組別';
+
+  @override
+  String get aiFieldMembers => '成員';
+
+  @override
+  String get aiFieldStudentNo => '學號';
+
+  @override
+  String get aiFieldRole => '身分';
+
+  @override
+  String get aiFieldSemester => '學期';
+
+  @override
+  String get aiFieldPeriods => '節次表';
+
+  @override
+  String get aiFieldMeetings => '上課時間';
+
+  @override
+  String get aiFieldItems => '題目';
+
+  @override
+  String get aiFieldTags => '標籤';
+
+  @override
+  String get aiFieldVisible => '學生可見';
+
+  @override
+  String get aiFieldPinned => '置頂';
+
+  @override
+  String get aiFieldReleased => '公布成績';
+
+  @override
+  String get aiFieldDuration => '時間長度';
+
+  @override
+  String get aiFieldEnabled => '啟用';
+
+  @override
+  String get aiFieldLanguage => '語言';
+
+  @override
+  String get aiFieldStart => '開始日期';
+
+  @override
+  String get aiFieldEnd => '結束日期';
+
+  @override
+  String get aiFieldOrder => '排序';
+
+  @override
+  String get aiFieldInvites => '待加入的名單';
+
+  @override
+  String get aiFieldJoinCode => '加課碼';
+
+  @override
+  String get aiFieldJoinCodeOn => '加課碼啟用';
+
+  @override
+  String get aiFieldFrozen => '名單凍結';
+
+  @override
+  String get aiFieldItemNo => '題號';
+
+  @override
+  String get aiFieldReason => '原因';
+
+  @override
+  String get aiFieldNote => '備註';
+
+  @override
+  String get aiFieldWeights => '配分比重';
+
+  @override
+  String get aiFieldRule => '預警規則';
+
+  @override
+  String get aiFieldShared => '分享';
+
+  @override
+  String get aiFieldProgress => '練習進度';
+
+  @override
+  String get aiFieldSchool => '學校';
+
+  @override
+  String get aiFieldItemCount => '題數';
+
+  @override
+  String get aiFieldPush => '推播通知';
+
+  @override
+  String get aiFieldNotifyPrefs => '通知項目';
+
+  @override
+  String get aiFieldTimetableVisible => '課表公開範圍';
+
+  @override
+  String get aiFieldFriendRequests => '接受好友邀請';
+
+  @override
+  String get aiFieldOpen => '開放';
+
+  @override
+  String get aiFieldReplies => '開放留言';
+
+  @override
+  String get aiFieldHour => '提醒時刻（時）';
+
+  @override
+  String get aiFieldBanned => '停權';
+
+  @override
+  String get aiFieldArchived => '封存';
+
+  @override
+  String get aiFieldNotice => '公告';
+
+  @override
+  String get aiFieldOnTime => '準時時限（分鐘）';
+
+  @override
+  String get aiFieldLate => '遲到時限（分鐘）';
+
+  @override
+  String get aiFieldWeekdays => '上課日';
+
+  @override
+  String get aiFieldTimeOfDay => '點名時間';
+
+  @override
+  String get aiFieldSettings => '設定';
+
+  @override
+  String get aiFieldAuditing => '試聽生';
+
+  @override
+  String get aiFieldRevision => '允許修改';
+
+  @override
+  String get aiFieldUntil => '期限';
+
+  @override
+  String get aiFieldAutoOpen => '自動開放';
+
+  @override
+  String get aiFieldRecordLate => '記錄遲到';
+
+  @override
+  String get aiFieldOnHome => '顯示在學生首頁';
+
+  @override
+  String get aiFieldRegion => '學期地區';
+
+  @override
+  String get aiFieldExtraTime => '延長時間（秒）';
+
+  @override
+  String get aiFieldTimePercent => '作答時間（%）';
+
+  @override
+  String get aiFieldMakeupStart => '補考開始';
+
+  @override
+  String get aiFieldMakeupEnd => '補考結束';
+
+  @override
+  String get aiFieldDecision => '預警決定';
+
+  @override
+  String get aiFieldCareSent => '傳送關懷訊息';
+
+  @override
+  String get aiFieldByHand => '人工評分';
+
+  @override
+  String get aiFieldKeyBefore => '更正前的答案';
+
+  @override
+  String get aiFieldKeyAfter => '更正後的答案';
+
+  @override
+  String get aiFieldCorrection => '更正方式';
+
+  @override
+  String get aiFieldPeer => '互評設定';
+
+  @override
+  String get aiFieldExamSettings => '考試設定';
+
+  @override
+  String get aiFieldRadius => '點名範圍（公尺）';
+
+  @override
+  String get aiFieldDrawn => '抽出人數';
+
+  @override
+  String get aiFieldDrawScope => '抽籤範圍';
+
+  @override
+  String get aiFieldRevealed => '公布答案';
+
+  @override
+  String get aiFieldShowNames => '顯示姓名';
+
+  @override
+  String get aiFieldAnswerMode => '作答方式';
+
+  @override
+  String get aiFieldRun => '第幾輪';
+
+  @override
+  String get aiFieldImagesUntil => '照片保留至';
+
+  @override
+  String get aiFieldAnswered => '標為已回答';
+
+  @override
+  String get aiFieldHidden => '對學生隱藏';
+
+  @override
+  String get aiFieldReviewStep => '複習階段';
+
+  @override
+  String get aiFieldUsername => '使用者名稱';
+
+  @override
+  String get aiFieldUser => '使用者';
+
+  @override
+  String get aiFieldNumberState => '學號狀態';
+
+  @override
+  String get aiFieldStudents => '學生';
+
+  @override
+  String get aiFieldIndividual => '個人作答';
+
+  @override
+  String get aiFieldDid => '動作';
+
+  @override
+  String get aiDidClassEnd => '結束這堂課';
+
+  @override
+  String get aiDidFeedback => '課堂回饋';
+
+  @override
+  String get aiDidFeedbackReset => '清除課堂回饋';
+
+  @override
+  String get aiDidPulse => '發起 30 秒回饋';
+
+  @override
+  String get aiDidPulseEnd => '提早結束回饋';
+
+  @override
+  String get aiDidQa => '提問牆';
+
+  @override
+  String get aiDidQaClear => '清空提問牆';
+
+  @override
+  String get aiDidQaQuestion => '提問牆上的提問';
+
+  @override
+  String get aiDidDraw => '抽籤';
+
+  @override
+  String get aiDidDiscuss => '開始同儕討論';
+
+  @override
+  String get aiDidRevote => '開始第二輪作答';
+
+  @override
+  String get aiDidFollowUp => '推送延伸題';
+
+  @override
+  String get aiFieldOther => '內容';
+
+  @override
+  String get aiTargetTimetable => '課表';
+
+  @override
+  String get aiTargetProfile => '個人設定';
+
+  @override
+  String get aiTargetNotifications => '通知設定';
+
+  @override
+  String get aiTargetPeriods => '節次表';
+
+  @override
+  String get aiTargetFriend => '好友';
+
+  @override
+  String get aiTargetBlock => '封鎖名單';
+
+  @override
+  String get aiTargetCalendar => '行事曆訂閱';
+
+  @override
+  String get aiTargetQuestionSet => '題庫';
+
+  @override
+  String get aiTargetReview => '複習';
+
+  @override
+  String get aiTargetStudyPlan => '讀書計畫';
+
+  @override
+  String get aiTargetSubmission => '繳交內容';
+
+  @override
+  String get aiTargetMembership => '課程成員身分';
+
+  @override
+  String get aiTargetAnnouncement => '公告';
+
+  @override
+  String get aiTargetDiscussion => '討論';
+
+  @override
+  String get aiTargetMessage => '私訊';
+
+  @override
+  String get aiTargetCourse => '課程設定';
+
+  @override
+  String get aiTargetFolder => '章節';
+
+  @override
+  String get aiTargetActivity => '題目或測驗';
+
+  @override
+  String get aiTargetAssignment => '作業';
+
+  @override
+  String get aiTargetGroup => '分組';
+
+  @override
+  String get aiTargetMember => '學生';
+
+  @override
+  String get aiTargetStaff => '教學團隊';
+
+  @override
+  String get aiTargetRoster => '名單';
+
+  @override
+  String get aiTargetLive => '課堂活動';
+
+  @override
+  String get aiTargetAttendance => '點名';
+
+  @override
+  String get aiTargetSchedule => '點名排程';
+
+  @override
+  String get aiTargetGrade => '成績';
+
+  @override
+  String get aiTargetGradeScheme => '成績計算方式';
+
+  @override
+  String get aiTargetAlert => '預警';
+
+  @override
+  String get aiTargetAdmin => '管理後台';
+
+  @override
+  String get aiTargetOther => '其他';
+
+  @override
+  String aiFieldChanged(String field) {
+    return '$field：已變更';
+  }
+
+  @override
+  String aiFieldPeriodsValue(int n) {
+    return '第 $n 個節次';
+  }
+
+  @override
+  String get importReportHint => '致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。';
+
+  @override
+  String get importFromChihlee => '已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。';
+
+  @override
+  String get importFromZuvio => '已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。';
+
+  @override
+  String importUnclearNames(int n) {
+    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。';
+  }
+
+  @override
+  String get importNameUnclear => '姓名含有無法辨識的字';
+
+  @override
+  String get v_roster_validation_fileUnreadable => '無法讀取這個檔案，請重新下載後再試';
+
+  @override
+  String get v_roster_validation_fileUnsupported => '不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式';
+
+  @override
+  String get v_roster_validation_fileNoStudents => '這個檔案沒有學生資料，請改匯出點名表';
+
+  @override
+  String get importMatchHint => '只有學號的名單會與學生加入課程後自填的學號比對，不會建立帳號。請讓學生用自己的帳號與加課碼加入。';
+
+  @override
+  String get matchBanner => '這份名單只有學號，因此只與已加入課程的學生比對，不會建立帳號或邀請。';
+
+  @override
+  String matchTotalMatched(int n) {
+    return '已確認 $n';
+  }
+
+  @override
+  String matchTotalConfirm(int n) {
+    return '學號姓名相符 $n';
+  }
+
+  @override
+  String matchTotalNameDiffers(int n) {
+    return '姓名不同 $n';
+  }
+
+  @override
+  String matchTotalConflicts(int n) {
+    return '需到名單處理 $n';
+  }
+
+  @override
+  String matchTotalNotJoined(int n) {
+    return '尚未加入 $n';
+  }
+
+  @override
+  String get matchStatusMatched => '學號已確認過';
+
+  @override
+  String get matchStatusConfirm => '學號與姓名相符';
+
+  @override
+  String matchStatusNameDiffers(String name) {
+    return '姓名不同，帳號顯示為「$name」。請確認是同一人再勾選。';
+  }
+
+  @override
+  String get matchStatusConflict => '可能有不只一位學生使用這個學號或姓名，請到名單處理';
+
+  @override
+  String get matchStatusNotJoined => '尚未加入課程，或還沒填寫學號';
+
+  @override
+  String matchSelectDiffers(int n) {
+    return '全選姓名不同的 $n 位';
+  }
+
+  @override
+  String matchConfirmButton(int n) {
+    return '確認 $n 位的學號';
+  }
+
+  @override
+  String get matchGroupsButton => '套用組別';
+
+  @override
+  String get matchMissingNote => '可能尚未填寫學號、填錯，或不在這份名單中。這裡不會移除任何人。';
+
+  @override
+  String matchDone(int n) {
+    return '已確認 $n 位學生的學號';
+  }
+
+  @override
+  String matchChanged(int n) {
+    return '$n 位在預覽後有變動，因此沒有確認。請再匯入一次以查看最新狀態。';
+  }
+
+  @override
+  String get v_roster_validation_fileMissingColumns => '找不到學號或 Email 欄位，請檢查欄位名稱列';
+
+  @override
+  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+
+  @override
+  String get importWebHint => 'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。';
+
+  @override
+  String get v_roster_validation_fileNeedsWeb => '這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入';
+
+  @override
+  String get savedRosterTitle => '已保留的名單';
+
+  @override
+  String savedRosterInfo(int n, String date) {
+    return '$n 位學生，$date 保留';
+  }
+
+  @override
+  String savedRosterToConfirm(int n) {
+    return '$n 位已加入的學生在保留的名單上，可以確認學號';
+  }
+
+  @override
+  String get savedRosterNone => '目前沒有新的學號需要確認。';
+
+  @override
+  String get savedRosterCompare => '與名單比對';
+
+  @override
+  String get savedRosterDelete => '刪除保留的名單';
+
+  @override
+  String get savedRosterDeleteConfirm => '刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。';
+
+  @override
+  String get savedRosterKeepNote => '保留這份名單後，學生加入時不用再選檔案就能比對，仍由您確認。只保存學號、姓名與組別；學期結束、課程封存或保留滿 210 天後刪除。先前保留的名單會被取代。';
+
+  @override
+  String get savedRosterKeep => '保留名單';
+
+  @override
+  String get savedRosterKept => '已保留這份名單。學生加入後，可以在匯入名單頁再次比對。';
+
+  @override
+  String get examMonitorGateNoFullscreen => '網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援';
+
+  @override
+  String get examMonitorGateAndroid => 'Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）';
+
+  @override
+  String get examMonitorGateIos => 'iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放';
+
+  @override
+  String get examMonitorGateBeat => '監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑';
+
+  @override
+  String get examMonitorNotRecordedWeb => '不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。';
+
+  @override
+  String get examMonitorNotRecordedApp => '不會記錄：複製貼上，以及你在其他 App 做的事。';
+
+  @override
+  String get examMonitorNotRecordedDesktop => '不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。';
+
+  @override
+  String get examMonitorCaptureAndroid => '作答期間系統會擋住這個畫面的截圖與錄影。';
+
+  @override
+  String get examMonitorCaptureWindows => '作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。';
+
+  @override
+  String get examFullscreenCovered => '這份考試在全螢幕作答，進入全螢幕後才會顯示題目';
+
+  @override
+  String get examFullscreenRefused => '瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄';
+
+  @override
+  String get examMonitorSignalPasteInternal => '貼上在本考卷複製的文字';
+
+  @override
+  String get examMonitorSignalNoFullscreen => '不在全螢幕';
+
+  @override
+  String get examMonitorSignalOther => '其他紀錄';
+
+  @override
+  String examMonitorSignalTotal(String duration) {
+    return '共 $duration';
+  }
+
+  @override
+  String examMonitorLeftNoReturn(String duration) {
+    return '離開作答畫面 $duration，沒有收到返回紀錄';
+  }
+
+  @override
+  String get examMonitorLeftUnknown => '離開作答畫面，時間長度不明';
+
+  @override
+  String get examMonitorAfterSubmit => '交卷後';
+
+  @override
+  String get examMonitorColData => '監控資料';
+
+  @override
+  String examMonitorDataNone(String duration) {
+    return '沒有監控資料（$duration）';
+  }
+
+  @override
+  String examMonitorDataGaps(String duration) {
+    return '缺少 $duration 的資料';
+  }
+
+  @override
+  String get examMonitorDataOk => '完整';
+
+  @override
+  String get examMonitorDataUnknown => 'App 未回報，無法判斷';
+
+  @override
+  String get examMonitorDataHelp => '沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。';
+
+  @override
+  String examMonitorLastSeen(String time) {
+    return '最後回報 $time';
+  }
+
+  @override
+  String examMonitorBlurTotal(String duration) {
+    return '視窗失焦共 $duration';
+  }
+
+  @override
+  String examMonitorNoFullscreenTotal(String duration) {
+    return '不在全螢幕共 $duration';
+  }
+
+  @override
+  String get examMonitorFullscreenUnsupported => '瀏覽器不支援全螢幕';
+
+  @override
+  String get examMonitorWhyLeave => '作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。';
+
+  @override
+  String get examMonitorWhyNoReturn => '離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。';
+
+  @override
+  String get examMonitorWhyMultiDevice => '同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。';
+
+  @override
+  String get examMonitorWhyPaste => '貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。';
+
+  @override
+  String get examMonitorWhyFullscreenExit => '離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。';
+
+  @override
+  String get examMonitorWhyMultiWindow => '考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。';
+
+  @override
+  String get examMonitorWhyScreenshot => '系統通知有截圖。也可能是不小心同時按到按鍵。';
+
+  @override
+  String get examMonitorWhyRecording => '系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。';
+
+  @override
+  String get examMonitorSignalPicker => '開啟相機、相簿或檔案視窗上傳作答';
+
+  @override
+  String examMonitorPickerTotal(String duration) {
+    return '上傳用的相機或檔案視窗共 $duration';
+  }
+
+  @override
+  String examMonitorAfterSubmitTotals(String facts) {
+    return '交卷後（仍可修改時）：$facts';
+  }
+
+  @override
+  String examMonitorAfterLeaves(int count, String duration) {
+    return '離開作答畫面 $count 次，共 $duration';
+  }
+
+  @override
+  String examMonitorAfterSignals(int count) {
+    return '其他紀錄 $count 筆';
+  }
+
+  @override
+  String get sebAlwaysFullscreen => '考試固定以全螢幕顯示，學生不能縮小或切換成視窗。';
+
+  @override
+  String get tatAlwaysLocked => 'Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。';
+
+  @override
+  String get outboxExamSavedAll => '考試時間已到。伺服器已儲存您的答案，並以此計分。';
+
+  @override
+  String get outboxExamSavedOnly => '這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。';
+
+  @override
+  String get appearanceToLight => '切換為淺色';
+
+  @override
+  String get appearanceToDark => '切換為深色';
 
   @override
   String get examEntryIntro => '開始作答前，請確認以下是您本人的資料，以及您要參加的考試。';

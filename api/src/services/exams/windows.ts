@@ -106,7 +106,7 @@ export type WindowActivity = Pick<
 
 const isPersonal = (row: Pick<ActivityRow, 'settings_json'>) => examSettingsOf(row.settings_json).timing === 'personal';
 
-/** `startedAt` only matters where the time counts from the start (SDD §22.89). */
+/** `startedAt` only matters where the time counts from the start (SDD §22.94). */
 function timingOf(row: WindowActivity, t: number, startedAt: number | null) {
   const live = isLive(row.status);
   return {
@@ -199,7 +199,7 @@ export async function liveExamTimes(
 }
 
 /**
- * The papers of a live `personal` exam (SDD §22.89; null = not such an exam): `running` are the students whose own deadline
+ * The papers of a live `personal` exam (SDD §22.94; null = not such an exam): `running` are the students whose own deadline
  * is still ahead, `extensionOver` says whether a student's extension has nothing left to give.
  */
 async function ownTimes(env: Env, row: ActivityRow, t: number) {
@@ -373,7 +373,7 @@ async function assertAllowed(
     throw new AppError('exam.errAlreadySubmitted', { extra: { user_id: userId } });
   if (row.status === 'closed' && addsExtension(row, input, existing))
     throw new AppError('exam.errWindowExpired', { extra: { user_id: userId } });
-  // A `personal` exam is never cut short by the idle cap, so its class end may be further away than that (SDD §22.89).
+  // A `personal` exam is never cut short by the idle cap, so its class end may be further away than that (SDD §22.94).
   if (isLive(row.status) && row.makeup_base_json == null && !isPersonal(row)) {
     const extra = extraMsOf({ extra_sec: input.extra_sec ?? null, multiplier_pct: input.multiplier_pct ?? null }, row.duration_sec);
     const base = row.general_ended_at ?? row.ends_at;

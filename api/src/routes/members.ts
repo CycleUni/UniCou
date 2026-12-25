@@ -14,17 +14,32 @@ import {
   addMemberBody,
   autoGroupBody,
   createGroupBody,
+  groupLayoutBody,
   groupMembersBody,
   listMembersQuery,
   reorderBody,
+  confirmNumbersBody,
+  restoreMemberBody,
   rosterImportBody,
   rosterImportQuery,
+  saveRosterBody,
   settleStudentNoBody,
   updateGroupBody,
   updateMemberBody,
 } from '../schemas/roster';
-import { autoGroups, createGroup, deleteGroup, disbandAll, listGroups, setGroupMembers, updateGroup } from '../services/roster/groups';
+import {
+  autoGroups,
+  createGroup,
+  deleteGroup,
+  disbandAll,
+  groupLayout,
+  listGroups,
+  setGroupLayout,
+  setGroupMembers,
+  updateGroup,
+} from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
+import { commitMatch } from '../services/roster/matchImport';
 import { rosterImportCourseId } from '../services/courses/membership';
 import { renewCourseInvites } from '../services/roster/invites';
 import {
@@ -32,19 +47,21 @@ import {
   commitImport,
   leaveCourse,
   listMembers,
-  previewImport,
+  previewRoster,
   removeMember,
   reorderMembers,
   setMemberStudentNo,
 } from '../services/roster/roster';
 import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
+import { memberOf, restoreMember, seatOrder } from '../services/roster/restore';
+import { deleteSavedRoster, savedRosterInfo, saveRoster } from '../services/roster/savedRoster';
 import { requestMeta } from './helpers';
 
 /**
- * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{csv | paste, email_domain?}`;
- * both capped at ROSTER_IMPORT_BODY_MAX.
+ * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{rows | csv | paste | saved, match?, email_domain?}`; both capped
+ * at ROSTER_IMPORT_BODY_MAX. Other files are converted in the browser and arrive as `rows` (SDD §22.87).
  */
-async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
+async function readImportBody(c: Context<AppEnv>): Promise<ImportSource & { saved?: true | undefined }> {
   const ct = c.req.header('content-type') ?? '';
   const text = await readCappedText(c.req.raw, BODY_LIMITS.rosterImport);
   if (/^text\/(csv|plain)\b/i.test(ct)) {
@@ -83,6 +100,15 @@ export const memberRoutes = new Hono<AppEnv>()
     },
   )
 
+  .get('/:cid/members/order', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await seatOrder(c.env, getCourse(c).courseId));
+  })
+  .get('/:cid/members/:uid', requireAuth(), validate('param', params.cidUid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await memberOf(c.env, getCourse(c).courseId, c.req.valid('param').uid));
+  })
+
   .post(
     '/:cid/members',
     requireAuth(),
@@ -106,6 +132,22 @@ export const memberRoutes = new Hono<AppEnv>()
     async (c) => {
       await removeMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').uid, requestMeta(c));
       return c.body(null, 204);
+    },
+  )
+
+  // Back as they were, within 30 days (SDD §22.12). A TA or co-teacher: teachers of the course only, like adding them.
+  .post(
+    '/:cid/members/:uid/restore',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    platformRateLimit('members', '60/min'),
+    validate('json', restoreMemberBody, { optional: true }),
+    async (c) => {
+      const course = getCourse(c);
+      const actor = { id: getAuth(c).userId, role: course.role };
+      const { uid } = c.req.valid('param');
+      return c.json(await restoreMember(c.env, course.courseId, actor, uid, c.req.valid('json').group_id ?? null, requestMeta(c)));
     },
   )
 
@@ -225,7 +267,38 @@ export const memberRoutes = new Hono<AppEnv>()
     requireCourseRole(STAFF),
     platformRateLimit('roster-import', '10/min'),
     csvBody,
-    async (c) => c.json(await previewImport(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
+    async (c) => c.json(await previewRoster(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
+  )
+
+  // The class list staff kept (22.89): only how many are on it, never who.
+  .get('/:cid/roster-list', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await savedRosterInfo(c.env, getCourse(c).courseId));
+  })
+  .put(
+    '/:cid/roster-list',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('roster-import', '10/min'),
+    validate('json', saveRosterBody, { limit: 'rosterImport' }),
+    async (c) => {
+      await saveRoster(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').rows, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  .delete(
+    '/:cid/roster-list',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('roster-import', '10/min'),
+    noBody(),
+    async (c) => {
+      await deleteSavedRoster(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
   )
 
   .post(
@@ -252,6 +325,19 @@ export const memberRoutes = new Hono<AppEnv>()
     platformRateLimit('groups', '60/min'),
     validate('json', createGroupBody, { optional: true }),
     async (c) => c.json(await createGroup(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  .get('/:cid/groups/layout', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await groupLayout(c.env, getCourse(c).courseId));
+  })
+  .put(
+    '/:cid/groups/layout',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('groups-bulk', '10/min'),
+    validate('json', groupLayoutBody),
+    async (c) => c.json(await setGroupLayout(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').groups, requestMeta(c))),
   )
   .post(
     '/:cid/groups/auto',
@@ -315,12 +401,24 @@ export const groupRoutes = new Hono<AppEnv>()
       ),
   );
 
-export const rosterImportRoutes = new Hono<AppEnv>().post(
-  '/:iid/commit',
-  requireAuth(),
-  validate('param', params.iid),
-  requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
-  platformRateLimit('roster-import', '10/min'),
-  noBody(),
-  async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
-);
+export const rosterImportRoutes = new Hono<AppEnv>()
+  .post(
+    '/:iid/commit',
+    requireAuth(),
+    validate('param', params.iid),
+    requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+    platformRateLimit('roster-import', '10/min'),
+    noBody(),
+    async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
+  )
+  .post(
+    '/:iid/confirm-numbers',
+    requireAuth(),
+    validate('param', params.iid),
+    requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+    requireActiveCourse(),
+    platformRateLimit('roster-import', '10/min'),
+    validate('json', confirmNumbersBody),
+    async (c) =>
+      c.json(await commitMatch(c.env, c.req.valid('param').iid, getAuth(c).userId, c.req.valid('json').user_ids, requestMeta(c))),
+  );

@@ -62,7 +62,7 @@ export function settledPaperRead(db: Database, r: ActivityRow, userId: string): 
               status: s.status,
               started_at: s.started_at,
               submitted_at: s.submitted_at,
-              // `exam.review = 'score'`: the total only (SDD §22.89).
+              // `exam.review = 'score'`: the total only (SDD §22.94).
               ...(r.revealed === 1
                 ? review === 'score'
                   ? { total_score: s.total_score }
@@ -141,7 +141,7 @@ async function myPaper(env: Env, a: FullActivity, userId: string, create: boolea
 export const myPaperUnopened = (env: Env, a: FullActivity, userId: string, window: WindowRecord | null) =>
   myPaper(env, a, userId, false, window);
 
-/** `exam.review = 'score'`: nothing of the questions once the student handed in or their time is over (SDD §22.89). */
+/** `exam.review = 'score'`: nothing of the questions once the student handed in or their time is over (SDD §22.94). */
 export const questionsWithheld = (settings: ExamSettings, paper: Pick<MyPaper, 'submission' | 'open'>): boolean =>
   settings.review === 'score' && !(paper.open && (paper.submission === null || paper.submission.status === 'in_progress'));
 
@@ -182,7 +182,7 @@ export async function examStudentView<J extends { status: string; revealed: bool
     items = items.filter((i) => mine.has(i.id));
   } else if ((draws && r.status !== 'draft' && r.status !== 'ready') || pending) items = [];
   // Students never see the pool behind a drawn paper, nor a paper whose time has not come. One whose time is over stays, as
-  // a drawn one does: what is left of it then is for `exam.review` to say (SDD §22.89).
+  // a drawn one does: what is left of it then is for `exam.review` to say (SDD §22.94).
   // Nor any question of an exam they have no paper of in this run, also once it is closed or revealed (SDD §22.28).
   if (paper.submission === null) items = [];
   if (questionsWithheld(settings, paper)) items = [];
@@ -200,7 +200,7 @@ export async function examStudentView<J extends { status: string; revealed: bool
 
 /**
  * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
- * when one of those items was drawn for them. SDD §22.89: a file of an exam with `review = 'score'` only while the student
+ * when one of those items was drawn for them. SDD §22.94: a file of an exam with `review = 'score'` only while the student
  * writes, and an explanation of one that keeps its key never. Files used by any other item (or none) follow the usual
  * course rule.
  */

@@ -8,9 +8,9 @@ import { POLICY } from '../../../lib/policy';
 
 export type MultiScoring = 'all_or_nothing' | 'per_option';
 
-/** What a student sees of an exam once it is over for them (SDD §22.89): everything, no key, or the total score only. */
+/** What a student sees of an exam once it is over for them (SDD §22.94): everything, no key, or the total score only. */
 export type ExamReview = 'full' | 'paper' | 'score';
-/** `class`: one end for everybody; `personal`: the length counts from each student's own start (SDD §22.89). */
+/** `class`: one end for everybody; `personal`: the length counts from each student's own start (SDD §22.94). */
 export type ExamTimingRule = 'personal' | 'class';
 
 export interface ExamSettings {
@@ -24,9 +24,9 @@ export interface ExamSettings {
   monitor_fullscreen: boolean;
   /** T-EXAM-13 per-student item draw (SDD §22.32.2): each student draws `pick` items of every group; [] = everyone gets every item. */
   draw_groups: DrawGroup[];
-  /** S-EXAM-01 (SDD §22.88): questions on one page of the paper; null = all on one page. */
+  /** S-EXAM-01 (SDD §22.93): questions on one page of the paper; null = all on one page. */
   page_size: number | null;
-  /** SDD §22.89: what a student sees after the exam. */
+  /** SDD §22.94: what a student sees after the exam. */
   review: ExamReview;
   timing: ExamTimingRule;
   /** The class end of a `personal` exam (epoch ms; null = none). */
@@ -108,7 +108,7 @@ export function addedSecOf(settingsJson: string | null | undefined): number {
   }
 }
 
-/** settings_json of a `personal` exam being played: with the run's class end and added time (SDD §22.89). */
+/** settings_json of a `personal` exam being played: with the run's class end and added time (SDD §22.94). */
 export const playedSettingsJson = (s: ExamSettings, classEnd: number | null, addedSec: number): string =>
   JSON.stringify({ ...s, latest_end_at: classEnd, ...(addedSec > 0 ? { added_sec: addedSec } : {}) });
 
@@ -343,7 +343,7 @@ export function scoreAnswerJson(
   return Array.isArray(a.options) ? scoreChoice(item, a.options, rule) : null;
 }
 
-/** What a student who handed in may know before the results are published (`exam.score_on_submit`, SDD §22.89). */
+/** What a student who handed in may know before the results are published (`exam.score_on_submit`, SDD §22.94). */
 export interface EarlyScore {
   /** The total of what is marked so far. */
   score: number;
@@ -486,7 +486,7 @@ export function lastMoment(t: AccessTiming, personal: PersonalWindow | null): nu
 }
 
 /**
- * `personal`: the latest end for this student whenever they start (SDD §22.89): the class end plus their extra, in a make-up
+ * `personal`: the latest end for this student whenever they start (SDD §22.94): the class end plus their extra, in a make-up
  * the end of its period. null = none.
  */
 export function latestEndFor(
@@ -508,7 +508,7 @@ export function studentDeadline(t: AccessTiming, personal: PersonalWindow | null
  *  1. class period running: no general end, not a make-up, and (untimed or t ≤ ends_at + grace);
  *  2. an extension: t ≤ (general end ?? ends_at) + extra + grace (no deadline yet while an untimed class runs);
  *  3. a make-up window: starts ≤ t ≤ ends + grace.
- * With `own` (time from the student's start, SDD §22.89) the same three periods end at the student's own deadline:
+ * With `own` (time from the student's start, SDD §22.94) the same three periods end at the student's own deadline:
  * the earlier of start + length + extra and class end + extra, or of start + length + extra and the end of the make-up.
  * `ends_at` is the student's deadline (null = none, or not started yet). `phase` is the unit's (DO) or D1 status.
  */

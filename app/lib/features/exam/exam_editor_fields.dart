@@ -335,7 +335,7 @@ class ExamLatestEndField extends StatelessWidget {
   }
 }
 
-/// Questions per page (SDD §22.88): all on one page, a usual number, or one of the teacher's own. [value] that is no
+/// Questions per page (SDD §22.93): all on one page, a usual number, or one of the teacher's own. [value] that is no
 /// `ExamSettings.validPageSize` is what they typed so far; it shows its error.
 class ExamPageSizeField extends StatefulWidget {
   const ExamPageSizeField({super.key, required this.value, required this.onChanged, this.error});

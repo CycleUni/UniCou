@@ -212,7 +212,7 @@ class CourseRuledList extends StatelessWidget {
         final side = compact ? AppSpacing.lg : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
         return ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, 96),
+          padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, AppSpacing.md + MediaQuery.paddingOf(context).bottom),
           itemCount: courses.length,
           itemBuilder: (context, i) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

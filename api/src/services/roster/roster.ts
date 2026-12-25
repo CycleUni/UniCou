@@ -35,7 +35,9 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { normaliseEmail, localeOf } from '../accounts/users';
 import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
-import { type ImportSource, parseImportSource } from './importParse';
+import { type ImportSource, type ParsedImport, parseImportSource } from './importParse';
+import { MATCH_MODE, previewMatch } from './matchImport';
+import { savedRows } from './savedRoster';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
@@ -440,6 +442,8 @@ export interface PreviewRow {
   group: string | null;
   status: RowStatus;
   error?: string;
+  /** The name has a character that could not be read (SDD §22.87): staff should check it. */
+  name_unclear?: true;
   /** An `already_member` who is an auditing student now: importing makes them a counted student. */
   auditing?: boolean;
   /**
@@ -469,15 +473,35 @@ export interface ImportSummary {
 const emailCheck = z.email();
 const isClaim = (state: string | null) => state === 'claimed' || state === 'conflict';
 
-export async function previewImport(env: Env, cid: string, actorId: string, source: string | ImportSource) {
-  const src: ImportSource = typeof source === 'string' ? { csv: source } : source;
-  const field = src.paste !== undefined ? 'paste' : 'csv';
+const fieldOf = (src: ImportSource) => (src.paste !== undefined ? 'paste' : 'csv');
+
+function parseChecked(src: ImportSource): ParsedImport {
   const parsed = parseImportSource(src);
-  if (parsed.length === 0) throw new AppError('common.errValidation', { extra: { fields: { [field]: 'roster.validation.csvEmpty' } } });
-  if (parsed.length > POLICY.ROSTER_MAX)
+  const field = fieldOf(src);
+  if (parsed.rows.length === 0)
+    throw new AppError('common.errValidation', { extra: { fields: { [field]: 'roster.validation.csvEmpty' } } });
+  if (parsed.rows.length > POLICY.ROSTER_MAX)
     throw new AppError('common.errValidation', {
       extra: { fields: { [field]: 'roster.validation.csvTooManyRows' }, max_rows: POLICY.ROSTER_MAX },
     });
+  return parsed;
+}
+
+/** What the App uploads: a comparison by student number when no row has an e-mail (SDD §22.88), else the accounts to add. */
+export async function previewRoster(env: Env, cid: string, actorId: string, input: ImportSource & { saved?: true | undefined }) {
+  const src: ImportSource = input.saved ? { rows: await savedRows(env, cid), match: true } : input;
+  const parsed = parseChecked(src);
+  return parsed.numbersOnly
+    ? previewMatch(env, cid, actorId, parsed, fieldOf(src))
+    : previewAccounts(env, cid, actorId, parsed, fieldOf(src));
+}
+
+/** The accounts a csv with e-mails would add (school sync). */
+export const previewImport = (env: Env, cid: string, actorId: string, csv: string) =>
+  previewAccounts(env, cid, actorId, parseChecked({ csv }), 'csv');
+
+async function previewAccounts(env: Env, cid: string, actorId: string, input: ParsedImport, field: string) {
+  const { kind, rows: parsed } = input;
 
   // Current course state, fetched once.
   const db = createDb(env.UNICOU_DB);
@@ -575,6 +599,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
   return {
     import_id: id,
     expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
+    source: kind,
     summary,
     groups,
     rows: out,
@@ -609,6 +634,7 @@ export async function commitImport(
     .select({
       course_id: rosterImports.courseId,
       rows_json: rosterImports.rowsJson,
+      summary_json: rosterImports.summaryJson,
       status: rosterImports.status,
       expires_at: rosterImports.expiresAt,
     })
@@ -617,6 +643,8 @@ export async function commitImport(
     .limit(1);
   if (!imp) throw new AppError('common.errNotFound');
   const cid = imp.course_id;
+  // A comparison by student number has its own commit (matchImport.ts); its rows have no accounts to add.
+  if ((JSON.parse(imp.summary_json) as { mode?: string }).mode === MATCH_MODE) throw new AppError('roster.errImportNotPending');
 
   const res = await runAlone(env, `roster-import:${cid}`, async (lease) => {
     const t = now();

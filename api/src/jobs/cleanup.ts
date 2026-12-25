@@ -5,6 +5,7 @@
  * student numbers past their retention (SDD §22.69), what a deleted activity leaves behind (jobs/deletedData.ts), and every deleted course whole, rows and stored files (jobs/purgeCourses.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
+import { aiChanges } from '../db/aiChanges';
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import {
@@ -12,6 +13,7 @@ import {
   courseCopies,
   courseMembers,
   courseMessages,
+  courseRosters,
   courses,
   createDb,
   deviceTokens,
@@ -23,6 +25,7 @@ import {
   learningAlerts,
   mergeRefusals,
   contentReports,
+  personalTimetableHistory,
   oneTimeTokens,
   queueDedupe,
   idempotencyKeys,
@@ -45,6 +48,7 @@ import {
 import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
 import { log } from '../lib/log';
+import { savedRosterLive } from '../services/roster/savedRoster';
 import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
@@ -78,6 +82,8 @@ export interface CleanupReport {
   ssoFlows: number;
   /** Roster-import previews past expiry + ROSTER_IMPORT_RETENTION (student numbers and names). */
   rosterImports: number;
+  /** Class lists staff kept that may no longer be used (SDD §22.89). */
+  savedRosters: number;
   /** Audit events older than AUDIT_RETENTION_DAYS. */
   auditEvents: number;
   /** Question import Idempotency-Keys past IDEMPOTENCY_TTL (SDD §22.27). */
@@ -95,6 +101,8 @@ export interface CleanupReport {
   rosterSyncs: number;
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
   reports: number;
+  timetable: number;
+  aiChange: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrollments). */
@@ -345,6 +353,11 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   const flows = await purge('ssoFlows', ssoFlows, lt(ssoFlows.expiresAt, t));
   const handoffs = await purge('ssoHandoffs', ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purge('rosterImports', rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
+  const savedRosters = await purge(
+    'savedRosters',
+    courseRosters,
+    sql`NOT EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${courseRosters.courseId} AND ${savedRosterLive(t)})`,
+  );
   const importKeys = await purge('questionImportKeys', questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
   const restKeys = await purge('idempotencyKeys', idempotencyKeys, lt(idempotencyKeys.expiresAt, new Date(t)));
   // Their uncommitted files are pending uploads, removed by the files step above.
@@ -363,6 +376,12 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   if (numbers.more) unfinished.add('studentNos');
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   const rosterSyncs = await purge('rosterSyncs', schoolRosterSyncs, lt(schoolRosterSyncs.createdAt, t - POLICY.ROSTER_SYNC_RETENTION));
+  const timetable = await purge(
+    'timetableHistory',
+    personalTimetableHistory,
+    lt(personalTimetableHistory.removedAt, new Date(t - POLICY.TIMETABLE_HISTORY_RETENTION)),
+  );
+  const aiChange = await purge('aiChanges', aiChanges, lt(aiChanges.createdAt, new Date(t - POLICY.AI_CHANGE_RETENTION)));
   const reports = await purge(
     'reports',
     contentReports,
@@ -391,7 +410,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   );
   const guestRes = await safe('guests', () => purgeGuests(db, t), { n: 0, more: false });
   if (guestRes.more) unfinished.add('guests');
-  // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
+  // Deleted by the teacher (no grace period: restoring an activity does not bring these back); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
   const monitorBeats = await purge('monitorBeats', examMonitorBeats, inArray(examMonitorBeats.activityId, deletedActivityIds(db)));
@@ -423,6 +442,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     oneTimeTokens: ott,
     ssoFlows: flows + handoffs,
     rosterImports: imports,
+    savedRosters,
     auditEvents: audit,
     questionImportKeys: importKeys,
     idempotencyKeys: restKeys,
@@ -432,6 +452,8 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     mergeRefusals: refusals,
     rosterSyncs,
     reports,
+    timetable,
+    aiChange,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

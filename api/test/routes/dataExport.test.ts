@@ -362,6 +362,37 @@ describe('POST /me/data-export: study data, school identity and saved layouts', 
     expect(text).not.toContain('not-mine');
   });
 
+  it('lists changes made through an AI tool: own things with content, a course only as the kind of change', async () => {
+    const teacher = await createUser();
+    const other = await createUser();
+    const cid = await createCourse(teacher);
+    const at = new Date().toISOString();
+    for (const [actor, course, target, title] of [
+      [teacher.id, null, 'timetable', 'Piano'],
+      [teacher.id, cid, 'grade', 'SECRET-STUDENT'],
+      [other.id, null, 'timetable', 'SECRET-OTHER'],
+    ])
+      await run(
+        `INSERT INTO ai_changes (id, actor_id, course_id, target, action, title, before_json, after_json, created_at)
+         VALUES (?, ?, ?, ?, 'edit', ?, ?::jsonb, ?::jsonb, ?)`,
+        uuidv7(),
+        actor,
+        course,
+        target,
+        title,
+        JSON.stringify({ title }),
+        JSON.stringify({ title }),
+        at,
+      );
+    const res = await download(teacher);
+    const text = await res.text();
+    expect(text).not.toContain('SECRET');
+    const list = (JSON.parse(text) as { ai_tool_changes: unknown[] }).ai_tool_changes;
+    expect(list).toHaveLength(2);
+    expect(list).toContainEqual(expect.objectContaining({ course_id: null, title: 'Piano', after: { title: 'Piano' } }));
+    expect(list).toContainEqual(expect.objectContaining({ course_id: cid, target: 'grade', title: null, before: null }));
+  });
+
   it("keeps the confidence level in the person's own answer", async () => {
     const { me, teacher, cid } = await seed();
     const a = await activity(cid, teacher, 'sure');

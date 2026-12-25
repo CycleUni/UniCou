@@ -1,7 +1,7 @@
 name: unicou_app
 description: "UniCou — course live interaction (Flutter app for iOS, Android and Web)."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.14.0

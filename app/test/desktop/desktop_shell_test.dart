@@ -180,7 +180,7 @@ void main() {
     final api = await signedInApi({
       ...courseRoutes(),
       'POST /courses/c1/roster-imports': (o) async {
-        sent = o.data as String;
+        sent = (o.data as Map)['csv'] as String;
         return FakeResponse.error(400, 'common.errValidation');
       },
     });
@@ -191,7 +191,7 @@ void main() {
     await send(tester, 'drop', [file.path]);
     expect(sent, isNull);
 
-    await tester.tap(find.text('CSV 檔案'));
+    await tester.tap(find.text('檔案'));
     await tester.pumpAndSettle();
     expect(native.last.arguments, isTrue);
     await tester.runAsync(() async {

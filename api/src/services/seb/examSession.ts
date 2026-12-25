@@ -27,7 +27,7 @@ export async function examSessionScope(
   const cap = startedAt + POLICY.EXAM_SESSION_MAX;
   let end: number | null = null;
   if (row.status !== 'draft' && row.status !== 'ready' && row.status !== 'scheduled') {
-    // Where the time counts from the student's own start only the DO knows their deadline (SDD §22.89).
+    // Where the time counts from the student's own start only the DO knows their deadline (SDD §22.94).
     const own = (await liveExamTimes(env, [row], userId)).get(row.id);
     const st = windowStateOf(row, row.kind === 'exam' ? window : null, t, own);
     const closedAt = row.status === 'open' ? null : (row.closed_at ?? row.status_changed_at);

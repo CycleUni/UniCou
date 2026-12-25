@@ -12,6 +12,7 @@ class AppConfig {
     this.passwordSignIn = false,
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
+    this.googleEnabled = false,
     this.appleEnabled = false,
     this.appleServicesId = Env.appleServicesId,
     this.minAppVersion,
@@ -53,6 +54,7 @@ class AppConfig {
       passwordSignIn: j['password_sign_in'] == true,
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
+      googleEnabled: j['google_enabled'] == true,
       appleEnabled: j['apple_enabled'] == true,
       appleServicesId: j['apple_services_id'] is String ? j['apple_services_id'] as String : Env.appleServicesId,
       minAppVersion: j['min_app_version'] as String?,
@@ -105,8 +107,11 @@ class AppConfig {
   /// The e-mail / password form: a local development server only (`password_sign_in` of /config).
   final bool passwordSignIn;
 
-  /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
+  /// Web client id for a Google sign-in made here (`google_client_id` of /config, local accounts only); empty = none.
   final String googleClientId;
+
+  /// With shared accounts: CycleUni's page offers Google (`google_enabled`), so a Google button leads there.
+  final bool googleEnabled;
 
   /// Sign in with Apple is configured on the server (`apple_enabled` of /config).
   final bool appleEnabled;
