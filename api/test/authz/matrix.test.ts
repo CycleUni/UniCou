@@ -231,6 +231,25 @@ export const ROUTES: Row[] = [
   // :rid is no report of this course: staff get past the role check and find nothing.
   { method: 'POST', path: '/api/v1/courses/:cid/reports/:rid/resolve', expect: { ...staff, ta: 404, owner: 404 } },
   { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
+  {
+    method: 'POST',
+    path: '/api/v1/me/timetable/entries',
+    expect: authed,
+    body: () => ({ title: 'Piano', weekday: 1, period_from: 0, period_to: 0 }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/me/timetable/entries/:iid',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ title: 'Piano', weekday: 1, period_from: 0, period_to: 0 }),
+  },
+  { method: 'DELETE', path: '/api/v1/me/timetable/entries/:iid', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/me/timetable/history', expect: authed },
+  // What an AI tool changed: behaviour in test/mcp/changes.test.ts.
+  { method: 'GET', path: '/api/v1/ai-changes', expect: authed },
+  { method: 'PUT', path: '/api/v1/ai-changes/dismissals', expect: authed, body: () => ({ target: 'timetable', until: 1 }) },
+  { method: 'POST', path: '/api/v1/ai-changes/:iid/undo', expect: { ...all(404), anon: 401 } },
+  { method: 'POST', path: '/api/v1/me/timetable/history/:iid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
   { method: 'GET', path: '/api/v1/users/:handle{(?:@|%40)[^/]+}', expect: 'pub' },
@@ -259,6 +278,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
   { method: 'PATCH', path: '/api/v1/folders/:fid', expect: staff, body: () => ({ name: 'Ch2' }) },
   { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
+  // Only what is deleted (mcp/content.test.ts).
+  { method: 'POST', path: '/api/v1/folders/:fid/restore', expect: { ...all(404), anon: 401 } },
   // courses v1.1 (M5-B02)
   { method: 'DELETE', path: '/api/v1/courses/:cid', expect: ownerOnly },
   // course archive (SDD §22.11)
@@ -305,7 +326,11 @@ export const ROUTES: Row[] = [
   // roster
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/members/order', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  // The student is a member: they stay one (putting someone back: test/mcp/roster.test.ts).
+  { method: 'POST', path: '/api/v1/courses/:cid/members/:uid/restore', expect: staff, uid: 'targetStudent' },
   { method: 'POST', path: '/api/v1/courses/:cid/invites/renew', expect: staff },
   // The fixture student has signed in, so staff get 409 (renewal itself: test/routes/invites.test.ts).
   {
@@ -348,6 +373,13 @@ export const ROUTES: Row[] = [
   },
   { method: 'GET', path: '/api/v1/courses/:cid/groups', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/groups', expect: staff, body: () => ({ name: `g-${uuidv7().slice(-8)}` }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/groups/layout', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/groups/layout',
+    expect: staff,
+    body: (f) => ({ groups: [{ id: f.ids.gid, user_ids: [f.users.cstudent.id] }] }),
+  },
   { method: 'POST', path: '/api/v1/courses/:cid/groups/auto', expect: staff, body: () => ({ group_count: 1 }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/groups', expect: staff },
   { method: 'PATCH', path: '/api/v1/groups/:gid', expect: staff, body: () => ({ name: `r-${uuidv7().slice(-8)}` }) },
@@ -363,8 +395,11 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled' },
   // The fixture's other sheet is already live (A-10), so `open` targets it and is the idempotent 200 path.
   { method: 'POST', path: '/api/v1/attendance/:atid/open', expect: staff },
+  // Only a deleted sheet is restored: of one that is there, staff get 404 like everyone.
+  { method: 'POST', path: '/api/v1/attendance/:atid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/attendance/:atid/close', expect: staff },
   { method: 'GET', path: '/api/v1/attendance/:atid/records', expect: staff },
+  { method: 'GET', path: '/api/v1/attendance/:atid/records/:uid', expect: staff, uid: 'cstudent' },
   {
     method: 'PATCH',
     path: '/api/v1/attendance/:atid/records/:uid',
@@ -392,6 +427,8 @@ export const ROUTES: Row[] = [
       return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
     },
   },
+  { method: 'GET', path: '/api/v1/attendance-schedules/:sid', expect: staff },
+  { method: 'POST', path: '/api/v1/attendance-schedules/:sid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'PATCH', path: '/api/v1/attendance-schedules/:sid', expect: staff, body: () => ({ auto_open: true }) },
   { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
   // live (M2)
@@ -467,6 +504,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
+  // Only what is deleted (mcp/content.test.ts).
+  { method: 'POST', path: '/api/v1/activities/:aid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/activities/:aid/duplicate', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/open', expect: staff, activity: 'ready' },
   {
@@ -506,6 +545,7 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/my-response', expect: courseStudentOnly },
+  { method: 'GET', path: '/api/v1/activities/:aid/exam-entry', expect: courseStudentOnly },
   // students only after `revealed` → 403 live.errNotRevealed in this fixture
   { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },
   { method: 'GET', path: '/api/v1/activities/:aid/responses', expect: staff },
@@ -596,6 +636,10 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
   { method: 'PATCH', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 }, body: () => ({ rev: 0, title: 'x' }) },
   { method: 'DELETE', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
+  // Makes the set under this id when there is none, so an empty body: signed out is 401, everyone else is stopped by validation.
+  // Another person's id (404) is in test/mcp/me.test.ts.
+  { method: 'PUT', path: '/api/v1/me/question-sets/:iid', expect: { ...all(400), anon: 401 }, body: () => ({}) },
+  { method: 'GET', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 } },
   { method: 'PUT', path: '/api/v1/me/question-sets/:iid/progress', expect: { ...all(404), anon: 401 }, body: () => ({ items: {} }) },
   { method: 'POST', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 }, body: () => ({}) },
   { method: 'DELETE', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 } },
@@ -681,6 +725,7 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 409, owner: 409 },
     body: (f) => ({ user_ids: [f.ids.targetStudent], extra_sec: 60, reason: 'accommodation' }),
   },
+  { method: 'GET', path: '/api/v1/responses/:rid/grade', expect: staff },
   {
     method: 'PATCH',
     path: '/api/v1/responses/:rid/grade',
@@ -792,6 +837,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/assignments', expect: staff, body: () => ({ title: 'HW' }) },
   { method: 'PATCH', path: '/api/v1/assignments/:hid', expect: staff, body: () => ({ rev: 0, title: 'HW2' }) },
   { method: 'DELETE', path: '/api/v1/assignments/:hid', expect: staff },
+  // Only what is deleted (mcp/content.test.ts).
+  { method: 'POST', path: '/api/v1/assignments/:hid/restore', expect: { ...all(404), anon: 401 } },
   {
     method: 'PUT',
     path: '/api/v1/assignments/:hid/my-submission',
@@ -801,6 +848,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/assignments/:hid/keep-files', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/keep-images', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
+  { method: 'GET', path: '/api/v1/assignments/:hid/submissions/:uid/grade', expect: staff, uid: 'cstudent' },
   {
     method: 'PUT',
     path: '/api/v1/assignments/:hid/submissions/:uid/grade',
@@ -847,8 +895,15 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/discussions', expect: staff, body: () => ({ title: 'Topic' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/messages', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/messages/open', expect: staff, body: () => ({ open: true }) },
+  // The student's own thread without their id.
+  { method: 'GET', path: '/api/v1/courses/:cid/messages/me', expect: courseStudentOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/messages/me', expect: courseStudentOnly, body: () => ({ body: 'Hi' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent' },
   { method: 'POST', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent', body: () => ({ body: 'Hi' }) },
+  // Nothing in the fixture is deleted, so there is nothing to put back (behaviour: test/mcp/messages.test.ts).
+  { method: 'POST', path: '/api/v1/discussions/:did/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'POST', path: '/api/v1/discussions/:did/replies/:replyId/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'POST', path: '/api/v1/announcements/:nid/restore', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/discussions/:did', expect: member },
   { method: 'PATCH', path: '/api/v1/discussions/:did', expect: staff, body: () => ({ replies_open: false }) },
   { method: 'DELETE', path: '/api/v1/discussions/:did', expect: staff },
@@ -863,6 +918,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/stats/retention', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/alerts', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/alerts/export', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/users/:uid', expect: adminOnly, uid: 'adminTarget' },
   {
     method: 'PATCH',
     path: '/api/v1/admin/users/:uid',
@@ -881,6 +937,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/admin/site-notice', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/trust-pack', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/teacher-applications/:appId', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
   {
     method: 'POST',
@@ -1406,6 +1463,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/stats/alerts': filtered,
   'GET /api/v1/admin/stats/alerts/export': filtered,
   'GET /api/v1/admin/users': filtered,
+  'GET /api/v1/admin/users/:uid': ownSchoolOnly,
   'PATCH /api/v1/admin/users/:uid': ownSchoolOnly,
   'GET /api/v1/admin/courses': filtered,
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
@@ -1421,6 +1479,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'DELETE /api/v1/admin/site-notice': platformOnly,
   'GET /api/v1/admin/trust-pack': filtered,
   'GET /api/v1/admin/teacher-applications': filtered,
+  'GET /api/v1/admin/teacher-applications/:appId': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/reject': ownSchoolOnly,
   'GET /api/v1/admin/schools': filtered,

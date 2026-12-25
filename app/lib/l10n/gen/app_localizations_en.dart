@@ -114,7 +114,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errSecondFactorRequired =>
-      'Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with your CycleUni account” on the web.';
+      'Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with CycleUni” on the web.';
 
   @override
   String get err_auth_errSecondFactorEnrolRequired =>
@@ -3979,9 +3979,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examSubmit => 'Submit';
 
   @override
-  String get examSubmitTitle => 'Submit exam?';
-
-  @override
   String examSubmitAnswered(int answered, int total) {
     String _temp0 = intl.Intl.pluralLogic(total, locale: localeName, other: '$total items', one: '1 item');
     return '$answered of $_temp0 answered';
@@ -4781,7 +4778,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ttPersonalDeleteConfirm(String title) {
-    return 'Remove \"$title\" from your timetable?';
+    return 'Delete \"$title\" from your timetable? You can restore it for 30 days under \"Deleted and edited classes\".';
   }
 
   @override
@@ -5111,7 +5108,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String homeSummaryClasses(int n) {
-    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classes today', one: '1 class today');
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classes', one: '1 class');
     return '$_temp0';
   }
 
@@ -5400,7 +5397,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get linkOpenFailed => 'Could not open the page. Check your connection and try again.';
 
   @override
-  String get accountSignInTitle => 'Sign in with your CycleUni account';
+  String get accountSignInTitle => 'Sign in with CycleUni';
 
   @override
   String get accountCenterTitle => 'CycleUni account';
@@ -6684,7 +6681,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device, the device type (platform and browser family only), clipboard use on the Web and split screen, screenshots and recording in the App are recorded for reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -6713,45 +6710,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorGateAccept => 'I understand, start';
 
   @override
-  String get examMonitorGateClipboard => 'Web: how often you paste, copy or cut on the paper (never what)';
+  String get examMonitorGateClipboard =>
+      'Web: how often you paste, copy or cut on the paper (never what); pasting text you copied on this paper is marked as such and not suspicious';
 
   @override
-  String get examMonitorGateBlur => 'Web: how often the browser window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateBlur => 'Web: how often and how long the browser window loses focus (recorded only, not suspicious)';
 
   @override
-  String get examMonitorGateFullscreen => 'Web: leaving the full screen this exam asks for';
+  String get examMonitorGateFullscreen =>
+      'Web: this exam asks for full screen. While you are not in it the questions are covered and the time runs; leaving it and the time outside it are recorded';
 
   @override
-  String get examMonitorGateApp =>
-      'App: split screen or side by side with another app, screenshots, screen recording or mirroring (where the system tells the App)';
-
-  @override
-  String get examMonitorGateDesktop => 'Desktop app: how often the window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateDesktop => 'Desktop app: how often and how long the window loses focus (recorded only, not suspicious)';
 
   @override
   String get examMonitorGatePicker =>
-      'Using UniCou\'s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
+      'How often and how long you use UniCou\'s own camera, photo or file picker for an answer: not leaving and not suspicious; over 2 minutes at a time it is recorded as leaving or as the window losing focus';
 
   @override
   String get examMonitorFullscreenSetting => 'Full screen on the Web';
 
   @override
   String get examMonitorFullscreenSettingHint =>
-      'Off by default. The paper goes full screen when the student starts and leaving full screen is recorded; Safari on iPhone has no full screen.';
+      'Off by default; Web only. While a student is not in full screen the questions are covered; the time runs and answers are kept. Leaving full screen and the time outside it are recorded. If the browser has no full screen (such as Safari on iPhone) or does not enter it twice, the questions show as usual and this is recorded. Does not apply to the apps, Safe Exam Browser or Take a Test.';
 
   @override
   String get sebMonitorTitle => 'Proctoring';
 
   @override
   String get sebMonitorHelp =>
-      'The standard level is UniCou\'s own proctoring on the Web, Android and iOS, the same switch as the exam\'s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
+      'The standard level is UniCou\'s own proctoring, on the Web and in the apps, and the same switch as the exam\'s Proctoring setting. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus but no screenshots. Recorded only: nothing happens automatically.';
 
   @override
   String get sebMonitorLocked =>
       'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
-
-  @override
-  String get examFullscreenNeeded => 'This exam is answered in full screen';
 
   @override
   String get examFullscreenEnter => 'Enter full screen';
@@ -7753,7 +7745,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'UniCou\'s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
+      'UniCou\'s own proctoring on the Web and in the apps; nothing to install. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus. For the teacher to review; nothing happens automatically. It cannot stop a second device or a photo of the screen.';
 
   @override
   String get secLevelFullHelp =>
@@ -7858,9 +7850,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebOptClearCookies => 'Clear cookies on every start';
-
-  @override
-  String get sebOptFullscreen => 'Full screen';
 
   @override
   String get sebHostsLabel => 'Other sites students may open';
@@ -8112,9 +8101,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tatTitle => 'Take a Test options';
-
-  @override
-  String get tatEnforce => 'Lock down the PC';
 
   @override
   String get tatTextSuggestions => 'Text suggestions';
@@ -9440,11 +9426,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataDialogTitle => 'How student data is handled';
 
   @override
-  String get dataDialogNoAi => 'UniCou\'s software does not send answers, rosters or grades to any AI model service.';
+  String get dataDialogNoAi =>
+      'UniCou\'s software does not send answers, rosters or grades to any AI model service. Data goes to an AI app only when a user connects that app themselves; if a teacher connects one and ticks it, that can include students\' names, student numbers, answers and grades.';
 
   @override
   String get dataDialogHosting =>
-      'Data is stored on Cloudflare. Sign-in, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.';
+      'Text data such as accounts, rosters, answers and grades is stored in a database hosted by Neon, in a data center outside Taiwan. Uploaded files and classes in progress are stored on Cloudflare, which may be inside or outside Taiwan. The CycleUni Account handles sign-in; sign-in, push notifications and error reporting may use third-party services such as Google, Apple and Sentry.';
 
   @override
   String dataDialogAnalytics(String names) {
@@ -11985,6 +11972,623 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetNoneMissed => 'No missed questions';
 
   @override
+  String get err_aiChanges_errAlreadyUndone => 'This change was already undone';
+
+  @override
+  String get err_aiChanges_errCannotUndo => 'This change can\'t be undone';
+
+  @override
+  String get err_aiChanges_errChangedSince =>
+      'This was changed again afterwards, and undoing would overwrite that, so nothing was undone. If the later change was also made through an AI tool, undo the newer one first.';
+
+  @override
+  String get err_aiChanges_errUndoFailed => 'The change couldn\'t be undone. Nothing was altered.';
+
+  @override
+  String get aiNoticeTitle => 'Changed through an AI tool (MCP)';
+
+  @override
+  String aiNoticeMeta(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return '$_temp0 · last $time';
+  }
+
+  @override
+  String aiNoticeMetaBy(int count, String name, String time) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return '$_temp0 · last by $name, $time';
+  }
+
+  @override
+  String get aiNoticeShow => 'View changes';
+
+  @override
+  String get aiNoticeClose => 'Close notice';
+
+  @override
+  String get aiActionCreate => 'Added';
+
+  @override
+  String get aiActionEdit => 'Edited';
+
+  @override
+  String get aiActionDelete => 'Deleted';
+
+  @override
+  String get aiUndo => 'Undo';
+
+  @override
+  String get aiUndone => 'Undone';
+
+  @override
+  String get aiCannotUndo => 'Can\'t be undone';
+
+  @override
+  String get aiUndoTitle => 'Undo this change?';
+
+  @override
+  String aiUndoCreate(String title) {
+    return '\"$title\" was added through an AI tool. Undoing removes it.';
+  }
+
+  @override
+  String aiUndoEdit(String title) {
+    return '\"$title\" goes back to what it was before:';
+  }
+
+  @override
+  String aiUndoDelete(String title) {
+    return '\"$title\" comes back as it was before it was deleted:';
+  }
+
+  @override
+  String get aiDismissTitle => 'Close this notice?';
+
+  @override
+  String aiDismissMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The $count changes stay as they are',
+      one: 'The change stays as it is',
+    );
+    return '$_temp0; nothing is undone. This notice won\'t show again on any of your devices until an AI tool makes new changes.';
+  }
+
+  @override
+  String aiMark(String time) {
+    return 'Changed through an AI tool (MCP) · $time';
+  }
+
+  @override
+  String get aiValueEmpty => '(empty)';
+
+  @override
+  String aiValueMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String aiValueMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: 'and $count more', one: 'and 1 more');
+    return '$_temp0';
+  }
+
+  @override
+  String get aiValueYes => 'Yes';
+
+  @override
+  String get aiValueNo => 'No';
+
+  @override
+  String aiFieldChange(String field, String before, String after) {
+    return '$field: $before → $after';
+  }
+
+  @override
+  String aiFieldOnly(String field, String value) {
+    return '$field: $value';
+  }
+
+  @override
+  String get ttHistoryTitle => 'Deleted and edited classes';
+
+  @override
+  String get ttHistoryHint =>
+      'Classes you added yourself are kept for 30 days after being deleted or edited, and can be restored until then.';
+
+  @override
+  String get ttHistoryEmpty => 'No classes were deleted or edited in the last 30 days';
+
+  @override
+  String ttHistoryDeletedAt(String time) {
+    return 'Deleted $time';
+  }
+
+  @override
+  String ttHistoryEditedAt(String time) {
+    return 'As it was before the edit of $time';
+  }
+
+  @override
+  String ttHistoryUntil(String date) {
+    return 'Can be restored until $date';
+  }
+
+  @override
+  String get ttHistoryRestore => 'Restore';
+
+  @override
+  String ttHistoryRestoreDeleted(String title, String when) {
+    return '\"$title\" ($when) goes back on your timetable.';
+  }
+
+  @override
+  String ttHistoryRestoreEdited(String title, String when) {
+    return 'This class goes back to \"$title\" ($when). Its present version is kept in this list.';
+  }
+
+  @override
+  String ttHistoryRestored(String title) {
+    return '\"$title\" was restored';
+  }
+
+  @override
+  String get ttHistoryGone => 'That version can no longer be restored. The list was refreshed.';
+
+  @override
+  String get ttPersonalGone => 'That class is no longer on your timetable, which was refreshed.';
+
+  @override
+  String get aiFieldTitle => 'Name';
+
+  @override
+  String get aiFieldBody => 'Text';
+
+  @override
+  String get aiFieldDescription => 'Description';
+
+  @override
+  String get aiFieldWeekday => 'Day';
+
+  @override
+  String get aiFieldPeriodFrom => 'First period';
+
+  @override
+  String get aiFieldPeriodTo => 'Last period';
+
+  @override
+  String get aiFieldLocation => 'Room';
+
+  @override
+  String get aiFieldTeacher => 'Teacher';
+
+  @override
+  String get aiFieldKind => 'Type';
+
+  @override
+  String get aiFieldStatus => 'Status';
+
+  @override
+  String get aiFieldDue => 'Due';
+
+  @override
+  String get aiFieldOpens => 'Opens';
+
+  @override
+  String get aiFieldCloses => 'Closes';
+
+  @override
+  String get aiFieldExamAt => 'Exam time';
+
+  @override
+  String get aiFieldScore => 'Score';
+
+  @override
+  String get aiFieldMaxScore => 'Full marks';
+
+  @override
+  String get aiFieldWeight => 'Weight';
+
+  @override
+  String get aiFieldComment => 'Comment';
+
+  @override
+  String get aiFieldLeaveType => 'Leave type';
+
+  @override
+  String get aiFieldFolder => 'Chapter';
+
+  @override
+  String get aiFieldGroup => 'Group';
+
+  @override
+  String get aiFieldMembers => 'Members';
+
+  @override
+  String get aiFieldStudentNo => 'Student number';
+
+  @override
+  String get aiFieldRole => 'Role';
+
+  @override
+  String get aiFieldSemester => 'Term';
+
+  @override
+  String get aiFieldPeriods => 'Class periods';
+
+  @override
+  String get aiFieldMeetings => 'Meeting times';
+
+  @override
+  String get aiFieldItems => 'Questions';
+
+  @override
+  String get aiFieldTags => 'Tags';
+
+  @override
+  String get aiFieldVisible => 'Visible to students';
+
+  @override
+  String get aiFieldPinned => 'Pinned';
+
+  @override
+  String get aiFieldReleased => 'Grades released';
+
+  @override
+  String get aiFieldDuration => 'Duration';
+
+  @override
+  String get aiFieldEnabled => 'Enabled';
+
+  @override
+  String get aiFieldLanguage => 'Language';
+
+  @override
+  String get aiFieldStart => 'Start date';
+
+  @override
+  String get aiFieldEnd => 'End date';
+
+  @override
+  String get aiFieldOrder => 'Order';
+
+  @override
+  String get aiFieldInvites => 'People still to join';
+
+  @override
+  String get aiFieldJoinCode => 'Join code';
+
+  @override
+  String get aiFieldJoinCodeOn => 'Join code on';
+
+  @override
+  String get aiFieldFrozen => 'List frozen';
+
+  @override
+  String get aiFieldItemNo => 'Question no.';
+
+  @override
+  String get aiFieldReason => 'Reason';
+
+  @override
+  String get aiFieldNote => 'Note';
+
+  @override
+  String get aiFieldWeights => 'Weights';
+
+  @override
+  String get aiFieldRule => 'Alert rule';
+
+  @override
+  String get aiFieldShared => 'Shared';
+
+  @override
+  String get aiFieldProgress => 'Practice progress';
+
+  @override
+  String get aiFieldSchool => 'School';
+
+  @override
+  String get aiFieldItemCount => 'Questions';
+
+  @override
+  String get aiFieldPush => 'Push notifications';
+
+  @override
+  String get aiFieldNotifyPrefs => 'What to notify about';
+
+  @override
+  String get aiFieldTimetableVisible => 'Who sees the timetable';
+
+  @override
+  String get aiFieldFriendRequests => 'Friend requests';
+
+  @override
+  String get aiFieldOpen => 'Open';
+
+  @override
+  String get aiFieldReplies => 'Comments open';
+
+  @override
+  String get aiFieldHour => 'Reminder hour';
+
+  @override
+  String get aiFieldBanned => 'Banned';
+
+  @override
+  String get aiFieldArchived => 'Archived';
+
+  @override
+  String get aiFieldNotice => 'Notice';
+
+  @override
+  String get aiFieldOnTime => 'On time (minutes)';
+
+  @override
+  String get aiFieldLate => 'Late (minutes)';
+
+  @override
+  String get aiFieldWeekdays => 'Days';
+
+  @override
+  String get aiFieldTimeOfDay => 'Time of day';
+
+  @override
+  String get aiFieldSettings => 'Settings';
+
+  @override
+  String get aiFieldAuditing => 'Auditing';
+
+  @override
+  String get aiFieldRevision => 'Revision allowed';
+
+  @override
+  String get aiFieldUntil => 'Until';
+
+  @override
+  String get aiFieldAutoOpen => 'Opens by itself';
+
+  @override
+  String get aiFieldRecordLate => 'Record lateness';
+
+  @override
+  String get aiFieldOnHome => 'Shown on students’ home';
+
+  @override
+  String get aiFieldRegion => 'Term region';
+
+  @override
+  String get aiFieldExtraTime => 'Extra time (seconds)';
+
+  @override
+  String get aiFieldTimePercent => 'Time allowed (%)';
+
+  @override
+  String get aiFieldMakeupStart => 'Make-up starts';
+
+  @override
+  String get aiFieldMakeupEnd => 'Make-up ends';
+
+  @override
+  String get aiFieldDecision => 'Early-warning decision';
+
+  @override
+  String get aiFieldCareSent => 'Care message sent';
+
+  @override
+  String get aiFieldByHand => 'Graded by hand';
+
+  @override
+  String get aiFieldKeyBefore => 'Key before';
+
+  @override
+  String get aiFieldKeyAfter => 'Key after';
+
+  @override
+  String get aiFieldCorrection => 'Correction';
+
+  @override
+  String get aiFieldPeer => 'Peer review settings';
+
+  @override
+  String get aiFieldExamSettings => 'Exam settings';
+
+  @override
+  String get aiFieldRadius => 'Check-in radius (m)';
+
+  @override
+  String get aiFieldDrawn => 'Number drawn';
+
+  @override
+  String get aiFieldDrawScope => 'Drawn from';
+
+  @override
+  String get aiFieldRevealed => 'Answers shown';
+
+  @override
+  String get aiFieldShowNames => 'Show names';
+
+  @override
+  String get aiFieldAnswerMode => 'Answered by';
+
+  @override
+  String get aiFieldRun => 'Run';
+
+  @override
+  String get aiFieldImagesUntil => 'Photos kept until';
+
+  @override
+  String get aiFieldAnswered => 'Marked answered';
+
+  @override
+  String get aiFieldHidden => 'Hidden from students';
+
+  @override
+  String get aiFieldReviewStep => 'Review step';
+
+  @override
+  String get aiFieldUsername => 'Username';
+
+  @override
+  String get aiFieldUser => 'Person';
+
+  @override
+  String get aiFieldNumberState => 'Student number state';
+
+  @override
+  String get aiFieldStudents => 'Students';
+
+  @override
+  String get aiFieldIndividual => 'Individually';
+
+  @override
+  String get aiFieldDid => 'Action';
+
+  @override
+  String get aiDidClassEnd => 'Class ended';
+
+  @override
+  String get aiDidFeedback => 'Class feedback';
+
+  @override
+  String get aiDidFeedbackReset => 'Class feedback cleared';
+
+  @override
+  String get aiDidPulse => '30-second pulse started';
+
+  @override
+  String get aiDidPulseEnd => 'Pulse ended early';
+
+  @override
+  String get aiDidQa => 'Q&A wall';
+
+  @override
+  String get aiDidQaClear => 'Q&A wall cleared';
+
+  @override
+  String get aiDidQaQuestion => 'A question on the Q&A wall';
+
+  @override
+  String get aiDidDraw => 'Random draw';
+
+  @override
+  String get aiDidDiscuss => 'Peer discussion started';
+
+  @override
+  String get aiDidRevote => 'Second vote started';
+
+  @override
+  String get aiDidFollowUp => 'Follow-up question opened';
+
+  @override
+  String get aiFieldOther => 'Content';
+
+  @override
+  String get aiTargetTimetable => 'Timetable';
+
+  @override
+  String get aiTargetProfile => 'Settings';
+
+  @override
+  String get aiTargetNotifications => 'Notifications';
+
+  @override
+  String get aiTargetPeriods => 'Class periods';
+
+  @override
+  String get aiTargetFriend => 'Friend';
+
+  @override
+  String get aiTargetBlock => 'Blocked person';
+
+  @override
+  String get aiTargetCalendar => 'Calendar subscription';
+
+  @override
+  String get aiTargetQuestionSet => 'Question set';
+
+  @override
+  String get aiTargetReview => 'Review';
+
+  @override
+  String get aiTargetStudyPlan => 'Study plan';
+
+  @override
+  String get aiTargetSubmission => 'Submission';
+
+  @override
+  String get aiTargetMembership => 'Course membership';
+
+  @override
+  String get aiTargetAnnouncement => 'Announcement';
+
+  @override
+  String get aiTargetDiscussion => 'Discussion';
+
+  @override
+  String get aiTargetMessage => 'Message';
+
+  @override
+  String get aiTargetCourse => 'Course settings';
+
+  @override
+  String get aiTargetFolder => 'Chapter';
+
+  @override
+  String get aiTargetActivity => 'Question or exam';
+
+  @override
+  String get aiTargetAssignment => 'Assignment';
+
+  @override
+  String get aiTargetGroup => 'Group';
+
+  @override
+  String get aiTargetMember => 'Student';
+
+  @override
+  String get aiTargetStaff => 'Teaching staff';
+
+  @override
+  String get aiTargetRoster => 'Roster';
+
+  @override
+  String get aiTargetLive => 'In class';
+
+  @override
+  String get aiTargetAttendance => 'Attendance';
+
+  @override
+  String get aiTargetSchedule => 'Attendance schedule';
+
+  @override
+  String get aiTargetGrade => 'Grade';
+
+  @override
+  String get aiTargetGradeScheme => 'Grade scheme';
+
+  @override
+  String get aiTargetAlert => 'Alert';
+
+  @override
+  String get aiTargetAdmin => 'Admin console';
+
+  @override
+  String get aiTargetOther => 'Other';
+
+  @override
+  String aiFieldChanged(String field) {
+    return '$field: changed';
+  }
+
+  @override
+  String aiFieldPeriodsValue(int n) {
+    return 'Period no. $n';
+  }
+
+  @override
   String get importReportHint =>
       'Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
 
@@ -12141,4 +12745,553 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedRosterKept => 'List saved. After more students join, compare again from the import page.';
+
+  @override
+  String get examMonitorGateNoFullscreen =>
+      'Web: this exam asks for full screen, but this browser has none. The questions show as usual, and it is recorded that this browser does not support it';
+
+  @override
+  String get examMonitorGateAndroid =>
+      'Android app: split screen, screenshots (Android 14 and later) and screen recording (Android 15 and later)';
+
+  @override
+  String get examMonitorGateIos => 'iOS app: side by side with another app (iPad), screenshots, screen recording or mirroring';
+
+  @override
+  String get examMonitorGateBeat =>
+      'Whether monitoring keeps running: it reports about once a minute; missing time only shows as missing data, not as suspicious';
+
+  @override
+  String get examMonitorNotRecordedWeb =>
+      'Not recorded: what you paste or copy, screenshots, screen recording, and what you do in other tabs or programs.';
+
+  @override
+  String get examMonitorNotRecordedApp => 'Not recorded: copying and pasting, and what you do in other apps.';
+
+  @override
+  String get examMonitorNotRecordedDesktop =>
+      'Not recorded: copying and pasting, screenshots, screen recording, and what you do in other programs.';
+
+  @override
+  String get examMonitorCaptureAndroid => 'While you answer, the system keeps this page out of screenshots and recordings.';
+
+  @override
+  String get examMonitorCaptureWindows =>
+      'While you answer, UniCou asks Windows to leave this window out of screenshots, recordings, screen sharing and remote help; whether that works depends on the system.';
+
+  @override
+  String get examFullscreenCovered => 'This exam is answered in full screen; the questions show once you enter it';
+
+  @override
+  String get examFullscreenRefused =>
+      'The browser did not enter full screen, so the questions show as usual; the time outside it is recorded';
+
+  @override
+  String get examMonitorSignalPasteInternal => 'Paste of text copied on this paper';
+
+  @override
+  String get examMonitorSignalNoFullscreen => 'Not in full screen';
+
+  @override
+  String get examMonitorSignalOther => 'Other record';
+
+  @override
+  String examMonitorSignalTotal(String duration) {
+    return '$duration in all';
+  }
+
+  @override
+  String examMonitorLeftNoReturn(String duration) {
+    return 'Left the paper for $duration; no return was reported';
+  }
+
+  @override
+  String get examMonitorLeftUnknown => 'Left the paper, for an unknown time';
+
+  @override
+  String get examMonitorAfterSubmit => 'after the hand-in';
+
+  @override
+  String get examMonitorColData => 'Monitoring data';
+
+  @override
+  String examMonitorDataNone(String duration) {
+    return 'No monitoring data ($duration)';
+  }
+
+  @override
+  String examMonitorDataGaps(String duration) {
+    return '$duration of data missing';
+  }
+
+  @override
+  String get examMonitorDataOk => 'Complete';
+
+  @override
+  String get examMonitorDataUnknown => 'Not reported by the App';
+
+  @override
+  String get examMonitorDataHelp =>
+      'No data or missing data does not mean cheating: the network may have been unstable, the device asleep, the browser paused by the system, or the App an older version.';
+
+  @override
+  String examMonitorLastSeen(String time) {
+    return 'Last report $time';
+  }
+
+  @override
+  String examMonitorBlurTotal(String duration) {
+    return 'Window out of focus for $duration';
+  }
+
+  @override
+  String examMonitorNoFullscreenTotal(String duration) {
+    return 'Not in full screen for $duration';
+  }
+
+  @override
+  String get examMonitorFullscreenUnsupported => 'Browser has no full screen';
+
+  @override
+  String get examMonitorWhyLeave =>
+      'The paper was not in front for a while. It can also be a call, a system notice or switching by accident.';
+
+  @override
+  String get examMonitorWhyNoReturn =>
+      'After leaving, this device never reported a return. It can also be an empty battery, a lost connection, a closed tab or a change of device.';
+
+  @override
+  String get examMonitorWhyMultiDevice =>
+      'The same paper was opened on another device or in another browser. It can also be a change of device or cleared browser data.';
+
+  @override
+  String get examMonitorWhyPaste =>
+      'Text that was not copied on this paper was pasted. It can also be the student\'s own draft from elsewhere, or text copied here before the page was reloaded.';
+
+  @override
+  String get examMonitorWhyFullscreenExit =>
+      'The full screen the exam asks for was left. It can also be the Esc key, a system notice or the browser ending it by itself.';
+
+  @override
+  String get examMonitorWhyMultiWindow =>
+      'The paper was shown beside another app. It can also be a system gesture by accident, or a device already in split screen.';
+
+  @override
+  String get examMonitorWhyScreenshot => 'The system reported a screenshot. It can also be keys pressed together by accident.';
+
+  @override
+  String get examMonitorWhyRecording =>
+      'The system reported that the screen was being recorded or mirrored. It can also be a device that was already connected to another screen.';
+
+  @override
+  String get examMonitorSignalPicker => 'Camera, photo or file picker for an answer';
+
+  @override
+  String examMonitorPickerTotal(String duration) {
+    return 'Camera or file picker open for $duration';
+  }
+
+  @override
+  String examMonitorAfterSubmitTotals(String facts) {
+    return 'After the hand-in (while still open to changes): $facts';
+  }
+
+  @override
+  String examMonitorAfterLeaves(int count, String duration) {
+    return 'left the paper $count times, $duration in all';
+  }
+
+  @override
+  String examMonitorAfterSignals(int count) {
+    return '$count other records';
+  }
+
+  @override
+  String get sebAlwaysFullscreen => 'The exam is always in full screen; students cannot minimize it or turn it into a window.';
+
+  @override
+  String get tatAlwaysLocked =>
+      'Take a Test always locks down the PC in full screen; students cannot minimize it or switch to other programs.';
+
+  @override
+  String get outboxExamSavedAll => 'Your time is over. The server has your answers saved, and they will be graded.';
+
+  @override
+  String get outboxExamSavedOnly =>
+      'This submission did not go through. The answers already saved or submitted on the server will be graded; changes on this device that did not arrive are not included. If in doubt, contact your teacher.';
+
+  @override
+  String get appearanceToLight => 'Switch to light';
+
+  @override
+  String get appearanceToDark => 'Switch to dark';
+
+  @override
+  String get examEntryIntro => 'Before you start, check that this is you and the exam you came for.';
+
+  @override
+  String get examEntryName => 'Name';
+
+  @override
+  String get examEntryStudentNo => 'Student number';
+
+  @override
+  String get examEntryStudentNoNone => 'Not set';
+
+  @override
+  String get examEntryAccount => 'Account';
+
+  @override
+  String get examEntryQuestions => 'Questions';
+
+  @override
+  String get examEntryEnds => 'Ends at';
+
+  @override
+  String get examEntryNoLimit => 'No time limit';
+
+  @override
+  String get examEntryClock => 'The time keeps running while you are on this page.';
+
+  @override
+  String get examEntryStart => 'Start';
+
+  @override
+  String get examEntryLeave => 'Not you? Leave the exam';
+
+  @override
+  String get examPageSize => 'Questions per page';
+
+  @override
+  String get examPageSizeAll => 'All on one page';
+
+  @override
+  String get examPageSizeOwn => 'Another number';
+
+  @override
+  String get examPageSizeOwnLabel => 'Questions per page (1 to 50)';
+
+  @override
+  String get examSetTiming => 'How time is counted';
+
+  @override
+  String get examSetTimingPersonal => 'Each student\'s own';
+
+  @override
+  String get examSetTimingClass => 'Class ends together';
+
+  @override
+  String get examSetTimingPersonalHint => 'Time starts when each student presses Start, so a late starter still gets the full length.';
+
+  @override
+  String get examSetTimingClassHint => 'Time starts when the exam opens and everyone ends together, so a late starter gets less.';
+
+  @override
+  String get examSetTimingPersonalNoLimit =>
+      'No time limit: there is no countdown. Students can write until the latest end, or until you end the exam.';
+
+  @override
+  String get examSetTimingClassNoLimit => 'No time limit: there is no countdown. Students can write until you end the exam.';
+
+  @override
+  String get examSetLatestEnd => 'Latest end (optional)';
+
+  @override
+  String get examSetLatestEndNone => 'Not set';
+
+  @override
+  String get examSetLatestEndHint =>
+      'The exam ends at this time, so a late starter gets only the time left. Without it, the exam runs until you end it. Taipei time (UTC+8).';
+
+  @override
+  String get examSetLatestEndPast => 'The latest end must be in the future';
+
+  @override
+  String get examSetReview => 'What students see after the exam';
+
+  @override
+  String get examSetReviewFull => 'Everything, with the key and explanations';
+
+  @override
+  String get examSetReviewPaper => 'The questions and their own answers';
+
+  @override
+  String get examSetReviewScore => 'The total score only';
+
+  @override
+  String get examSetReviewFullHint =>
+      'After handing in: the questions and their own answers. Once results are published: also scores, the key and explanations.';
+
+  @override
+  String get examSetReviewPaperHint =>
+      'After handing in: the questions and their own answers. Once results are published: also the total and each question\'s score. The key and explanations are never shown.';
+
+  @override
+  String get examSetReviewScoreHint =>
+      'After handing in, the questions and answers are no longer shown. Once results are published: the total score only.';
+
+  @override
+  String get examSetScoreOnSubmit => 'Show the score right after handing in';
+
+  @override
+  String get examSetScoreOnSubmitHint =>
+      'Counts only what is marked automatically and says how many questions wait for you. The key stays hidden until results are published.';
+
+  @override
+  String get examTeachClassEndTitle => 'The latest end has passed';
+
+  @override
+  String get examTeachClassEndBody => 'Set a new latest end, or leave it empty to let the exam run until you end it.';
+
+  @override
+  String get examTeachReopenNote => 'Students who already started keep their original start time; their time does not start again.';
+
+  @override
+  String get examTeachScheduleWhole => 'Open for (then the exam ends for everyone)';
+
+  @override
+  String examTeachScheduleEach(String length) {
+    return 'Each student still has $length from their own start.';
+  }
+
+  @override
+  String get examTeachScheduleEarlier => 'If this differs from the latest end, the earlier one counts.';
+
+  @override
+  String get examTeachScheduleEndPast => 'The latest end must be after the opening time';
+
+  @override
+  String examTeachMinutes(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n minutes', one: '1 minute');
+    return '$_temp0';
+  }
+
+  @override
+  String examTeachEach(String length) {
+    return '$length each';
+  }
+
+  @override
+  String examTeachLatestEnd(String time) {
+    return 'Ends $time at the latest';
+  }
+
+  @override
+  String get examTeachOwnTimeNote => 'Counted from each student\'s own start, so students end at different times.';
+
+  @override
+  String examTeachExtend(int n) {
+    return '+$n s for everyone';
+  }
+
+  @override
+  String get examTeachExtendNote =>
+      'Added time lengthens every student\'s time, and the latest end if there is one. Papers already handed in or collected stay closed.';
+
+  @override
+  String get examTeachStopConfirm =>
+      'Students still writing stop at once, even with time of their own left; the answers on screen are handed in. Students who have not started can no longer start.';
+
+  @override
+  String get examTeachStopExtended =>
+      'Everyone else stops at once, even with time of their own left. These students have extra time and can go on until:';
+
+  @override
+  String get examTeachStopKeepExtra => 'End, keep extra time';
+
+  @override
+  String get examTeachRevealRunning =>
+      'Some students still have time left, extra time or a make-up. Results can be published once it is over.';
+
+  @override
+  String get examTeachTimeUp => 'Time up, not handed in';
+
+  @override
+  String get examTeachExtraHint => 'Added to the student\'s own time; the latest end, if there is one, moves by the same amount for them.';
+
+  @override
+  String get examTeachMakeupHint =>
+      'Students get the full length from their own start, but no later than the end of the make-up. To allow a later start, make the period longer than the exam.';
+
+  @override
+  String get examTeachMakeupHintNoLimit => 'Students can write until the make-up period ends.';
+
+  @override
+  String get examTeachMakeupLength => 'Make-up period in minutes (up to 180)';
+
+  @override
+  String get examTeachMakeupOpenHint =>
+      'A make-up is running: extra time lengthens the student\'s time, but not past the end of the make-up.';
+
+  @override
+  String get examPagePrev => 'Previous';
+
+  @override
+  String get examPageNext => 'Next';
+
+  @override
+  String examPageOf(int n, int total) {
+    return 'Page $n of $total';
+  }
+
+  @override
+  String get examQuestionList => 'Questions';
+
+  @override
+  String get examQuestionListHide => 'Hide the question list';
+
+  @override
+  String examQuestionListCount(int answered, int total) {
+    return 'Questions $answered/$total';
+  }
+
+  @override
+  String get examMark => 'Mark';
+
+  @override
+  String get examMarked => 'Marked';
+
+  @override
+  String get examListAnswered => 'Answered';
+
+  @override
+  String get examListUnanswered => 'Not answered';
+
+  @override
+  String get examReview => 'Review and submit';
+
+  @override
+  String get examReviewTitle => 'Review your answers';
+
+  @override
+  String examReviewMarked(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items marked', one: '1 item marked');
+    return '$_temp0';
+  }
+
+  @override
+  String get examReviewClear => 'Every question is answered and none is marked.';
+
+  @override
+  String get examReviewHint => 'Choose a number to go to its question.';
+
+  @override
+  String get examReviewBack => 'Back to questions';
+
+  @override
+  String get examReceiptResults => 'Your score and explanations appear once the teacher reveals them.';
+
+  @override
+  String get examMyDuration => 'Length';
+
+  @override
+  String examMyDurationMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String examMyDurationSeconds(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String get examMyLatestEnd => 'Ends at the latest';
+
+  @override
+  String get examMyClock => 'Your time starts when you start the exam. Staying on this page does not use any of it.';
+
+  @override
+  String examMyShort(int minutes) {
+    return 'About $minutes min are left before the exam ends for everyone, so starting now gives you less than the full time.';
+  }
+
+  @override
+  String get examMyShortLast => 'Less than a minute is left before the exam ends for everyone.';
+
+  @override
+  String get examMyResultsScore => 'Your score appears once the teacher reveals it.';
+
+  @override
+  String get examMyResultsTotal => 'Your total score appears once the teacher reveals it.';
+
+  @override
+  String get examMyNoQuestions => 'This exam does not show its questions or your answers afterwards.';
+
+  @override
+  String examMyEarlyScore(String score, String max) {
+    return 'Score so far: $score / $max';
+  }
+
+  @override
+  String examMyEarlyPending(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers are', one: '1 answer is');
+    return '$_temp0 still to be graded, so your score may change.';
+  }
+
+  @override
+  String examReviewUploading(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n pictures are still uploading and will not be included if you submit now',
+      one: '1 picture is still uploading and will not be included if you submit now',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get examPictureLate =>
+      'This picture finished uploading after you submitted, so it was not included. If the submission does not go through, it is added to your answer automatically.';
+
+  @override
+  String get examPictureLateAdd => 'Add the picture (you must submit again)';
+
+  @override
+  String get examReceiptPictureLeftOut => 'A picture that had not finished uploading when you submitted was not included.';
+
+  @override
+  String get examListOnPage => 'On this page';
+
+  @override
+  String get examTimeHide => 'Hide time';
+
+  @override
+  String get examTimeShow => 'Show time';
+
+  @override
+  String get v_exam_validation_pageSize => 'Questions per page must be a whole number from 1 to 50';
+
+  @override
+  String get v_exam_validation_review => 'Choose what students see after the exam';
+
+  @override
+  String get v_exam_validation_timing => 'Choose how the time is counted';
+
+  @override
+  String get v_exam_validation_latestEndAt =>
+      'The latest end must be after now and after the opening time, and only applies to exams timed from each student’s start';
+
+  @override
+  String get v_exam_validation_scoreOnSubmit => 'The setting for showing the score after hand-in is not valid';
+
+  @override
+  String get v_exam_validation_extendNoLimit => 'This exam has no time limit and no latest end, so there is nothing to extend';
+
+  @override
+  String get actSaveAndNew => 'Save and add another';
+
+  @override
+  String get actSavedNext => 'Saved. You can add the next question';
+
+  @override
+  String get hwGradeOpenFile => 'Open file';
+
+  @override
+  String get hwGradeNothingToOpen => 'No file or link was handed in';
+
+  @override
+  String get liveProjectorNewWindow => 'Project in a new window';
+
+  @override
+  String get liveProjectorNewWindowBlocked => 'The browser blocked the new window. Allow pop-ups for this site and try again';
 }

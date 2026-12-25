@@ -16,7 +16,7 @@ import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schema
 import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
-import { monitorEventsBody } from '../schemas/monitor';
+import { monitorEventsBody, monitorQuery } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
@@ -24,7 +24,7 @@ import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
-import { bulkGrade, gradeResponse, gradeTargetRead } from '../services/exams/grading';
+import { bulkGrade, gradeResponse, gradeTargetRead, readGrade } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
@@ -196,9 +196,9 @@ export const examActivityRoutes = new Hono<AppEnv>()
     },
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
-  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, validate('query', monitorQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await monitorView(c.env, activityRowOf(c)));
+    return c.json(await monitorView(c.env, activityRowOf(c), c.req.valid('query').details === '1'));
   });
 
 // A bad id reads nothing here and is refused by `validate` right after.
@@ -207,16 +207,25 @@ const signedInTarget = signedInWith((db, _userId, c) => {
   return id && gradeTargetRead(db, id.rid);
 });
 
-export const responseRoutes = new Hono<AppEnv>().patch(
-  '/:rid/grade',
-  signedInTarget.guard,
-  validate('param', ridParam),
-  requireCourseRole(STAFF, (c) => signedInTarget.of(c)?.course_id ?? null),
-  platformRateLimit('grade', '120/min'),
-  validate('json', gradeBody),
-  async (c) => {
+const byTarget = requireCourseRole(STAFF, (c) => signedInTarget.of(c)?.course_id ?? null);
+
+export const responseRoutes = new Hono<AppEnv>()
+  .get('/:rid/grade', signedInTarget.guard, validate('param', ridParam), byTarget, async (c) => {
     const target = signedInTarget.of(c);
     if (!target) throw new AppError('common.errNotFound');
-    return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
-  },
-);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readGrade(c.env, target));
+  })
+  .patch(
+    '/:rid/grade',
+    signedInTarget.guard,
+    validate('param', ridParam),
+    byTarget,
+    platformRateLimit('grade', '120/min'),
+    validate('json', gradeBody),
+    async (c) => {
+      const target = signedInTarget.of(c);
+      if (!target) throw new AppError('common.errNotFound');
+      return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
+  );

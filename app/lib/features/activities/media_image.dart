@@ -33,6 +33,11 @@ class _MediaMemoryCache {
 
   void dropUrlHint(String fileId) => _urlHints.remove(fileId);
 
+  void drop(String fileId) {
+    _urlHints.remove(fileId);
+    _totalBytes -= _bytes.remove(fileId)?.length ?? 0;
+  }
+
   Uint8List? getBytes(String fileId) {
     final hit = _bytes.remove(fileId);
     if (hit == null) return null;
@@ -57,6 +62,15 @@ final _mediaMemoryCacheProvider = Provider<_MediaMemoryCache>((ref) {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   return _MediaMemoryCache();
 });
+
+/// These pictures are not to be seen again (an exam that keeps its questions): nothing of them stays in memory.
+void forgetMedia(WidgetRef ref, Iterable<String> fileIds) {
+  if (fileIds.isEmpty) return;
+  final cache = ref.read(_mediaMemoryCacheProvider);
+  fileIds.forEach(cache.drop);
+  // Decoded pictures are known there by their bytes, not by file.
+  PaintingBinding.instance.imageCache.clear();
+}
 
 /// Bytes of an uploaded image keyed by [fileId] so different widgets for the same file share one request.
 /// No automatic retry: a missing / expired file stays a placeholder instead of hammering the server.

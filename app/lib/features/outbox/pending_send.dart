@@ -36,6 +36,8 @@ class PendingSend {
     this.savedAt = 0,
     this.endsAt,
     this.auto = false,
+    this.fromDraft = false,
+    this.changed,
     this.peerActivityId,
     this.peerTargetGroupId,
     this.peerTargetUserId,
@@ -64,6 +66,8 @@ class PendingSend {
       savedAt: (j['saved_at'] as num?)?.toInt() ?? 0,
       endsAt: (j['ends_at'] as num?)?.toInt(),
       auto: j['auto'] == true,
+      fromDraft: j['from_draft'] == true,
+      changed: j['changed'] is List ? [for (final id in j['changed'] as List) '$id'] : null,
       peerActivityId: j['peer_activity'] as String?,
       peerTargetGroupId: j['peer_group'] as String?,
       peerTargetUserId: j['peer_user'] as String?,
@@ -116,6 +120,14 @@ class PendingSend {
   /// Handed in by the countdown, not by the student.
   final bool auto;
 
+  /// [SendKind.exam], SDD §22.70: nothing here is missing in the server's draft, so the server takes the draft it holds
+  /// (another device may have gone on) and [answers] only without one.
+  final bool fromDraft;
+
+  /// [SendKind.exam] handing itself in with something the server's draft has not: the questions (item ids) changed here,
+  /// also emptied. The server takes the others from what it holds. Null: [answers] are the whole paper.
+  final List<String>? changed;
+
   /// [SendKind.peer]: the activity, while [targetId] is `activityId:targetKey` so each rated target queues
   /// separately; who is rated and the scores as they are sent.
   final String? peerActivityId;
@@ -123,15 +135,16 @@ class PendingSend {
   final String? peerTargetUserId;
   final List<PeerScore> peerScores;
 
-  /// Without the position and the attendance code: nothing is sent again once an entry is settled.
-  PendingSend scrubbed() => PendingSend(
+  /// Without the position and the attendance code: nothing is sent again once an entry is settled. Nor with the [answers]
+  /// when the paper is in ([keepAnswers] false): an exam may not show them again.
+  PendingSend scrubbed({bool keepAnswers = true}) => PendingSend(
     kind: kind,
     targetId: targetId,
     courseId: courseId,
     userId: userId,
     key: key,
     runNo: runNo,
-    answers: answers,
+    answers: keepAnswers ? answers : const {},
     confidence: confidence,
     reason: reason,
     secondVote: secondVote,
@@ -139,6 +152,8 @@ class PendingSend {
     savedAt: savedAt,
     endsAt: endsAt,
     auto: auto,
+    fromDraft: fromDraft,
+    changed: changed,
     peerActivityId: peerActivityId,
   );
 
@@ -160,6 +175,8 @@ class PendingSend {
     'saved_at': savedAt,
     'ends_at': endsAt,
     'auto': auto,
+    if (fromDraft) 'from_draft': true,
+    'changed': ?changed,
     'peer_activity': peerActivityId,
     'peer_group': peerTargetGroupId,
     'peer_user': peerTargetUserId,

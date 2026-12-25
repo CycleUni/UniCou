@@ -20,9 +20,12 @@ function isEmptyDict(v: PValue): boolean {
   return typeof v === 'object' && !(v instanceof PDate) && !(v instanceof PData) && !Array.isArray(v) && dictEntries(v).length === 0;
 }
 
+/** SEB for Windows sorts keys with `StringComparer.InvariantCulture`: letters first, case only breaks a tie. */
+const keyOrder = new Intl.Collator('en');
+
 function dictEntries(d: PDict): [string, PValue][] {
   return Object.keys(d)
-    .sort()
+    .sort(keyOrder.compare)
     .map((k): [string, PValue] => [k, d[k] as PValue])
     .filter(([, v]) => !isEmptyDict(v));
 }

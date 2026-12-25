@@ -5,11 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/account_center/account_center.dart';
+import 'package:unicou_app/shared/school_sso/school_sso.dart';
 
 import '../../helpers/fake_api.dart';
 
 const _config = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
-const _withGoogle = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleClientId: 'gid');
+const _withGoogle = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true);
 const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/auth/callback');
 
 void main() {
@@ -31,7 +32,6 @@ void main() {
       expect(bodyOf(o), containsPair('redirect_uri', 'https://unicou.app/auth/callback'));
       return exchange();
     },
-    'POST /auth/google': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),
     'GET /courses': (o) async => json({'results': <Object>[]}),
   });
   FakeResponse signedIn() => json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
@@ -61,7 +61,13 @@ void main() {
   });
 
   testWidgets('another way in closes it, and an answer that still arrives is dropped', (tester) async {
-    await bootApp(tester, apiAnswering(signedIn), location: '/login', config: _withGoogle, extra: [override]);
+    await bootApp(
+      tester,
+      apiAnswering(signedIn),
+      location: '/login',
+      config: _withGoogle,
+      extra: [override, browserSignInProvider.overrideWithValue((session, {method}) async => false)],
+    );
     await tester.tap(find.byKey(const ValueKey('google-button')));
     await tester.pumpAndSettle();
     expect(cancelled, 1);

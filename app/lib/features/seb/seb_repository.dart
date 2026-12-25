@@ -43,7 +43,6 @@ class SebOptions {
     this.allowReload,
     this.showTaskbar,
     this.audioControl,
-    this.fullscreen,
     this.clearCookies,
     this.useTemplateAsIs = false,
     this.openBook = false,
@@ -60,7 +59,6 @@ class SebOptions {
     allowReload: j['allow_reload'] as bool?,
     showTaskbar: j['show_taskbar'] as bool?,
     audioControl: j['audio_control'] as bool?,
-    fullscreen: j['view_mode'] == null ? null : j['view_mode'] == 'fullscreen',
     clearCookies: j['clear_cookies'] as bool?,
     useTemplateAsIs: j['use_template_as_is'] as bool? ?? false,
     openBook: j['open_book'] as bool? ?? false,
@@ -78,7 +76,6 @@ class SebOptions {
   final bool? allowReload;
   final bool? showTaskbar;
   final bool? audioControl;
-  final bool? fullscreen;
   final bool? clearCookies;
   final bool useTemplateAsIs;
 
@@ -98,7 +95,6 @@ class SebOptions {
     'allow_reload': ?allowReload,
     'show_taskbar': ?showTaskbar,
     'audio_control': ?audioControl,
-    if (fullscreen != null) 'view_mode': fullscreen! ? 'fullscreen' : 'window',
     'clear_cookies': ?clearCookies,
     if (useTemplateAsIs) 'use_template_as_is': true,
     if (openBook) 'open_book': true,
@@ -108,31 +104,22 @@ class SebOptions {
 
 /// Windows "Take a Test" for the activity. It cannot be checked by the server: the page reports it, so it is a deterrent.
 class TatSettings {
-  const TatSettings({
-    this.mode = SebMode.off,
-    this.enforceLockdown = true,
-    this.textSuggestions = false,
-    this.printing = false,
-    this.screenCapture = false,
-  });
+  const TatSettings({this.mode = SebMode.off, this.textSuggestions = false, this.printing = false, this.screenCapture = false});
 
   factory TatSettings.fromJson(Map<String, dynamic> j) => TatSettings(
     mode: SebMode.of(j['mode'] as String?),
-    enforceLockdown: j['enforce_lockdown'] as bool? ?? true,
     textSuggestions: j['text_suggestions'] as bool? ?? false,
     printing: j['printing'] as bool? ?? false,
     screenCapture: j['screen_capture'] as bool? ?? false,
   );
 
   final SebMode mode;
-  final bool enforceLockdown;
   final bool textSuggestions;
   final bool printing;
   final bool screenCapture;
 
-  TatSettings copyWith({SebMode? mode, bool? enforceLockdown, bool? textSuggestions, bool? printing, bool? screenCapture}) => TatSettings(
+  TatSettings copyWith({SebMode? mode, bool? textSuggestions, bool? printing, bool? screenCapture}) => TatSettings(
     mode: mode ?? this.mode,
-    enforceLockdown: enforceLockdown ?? this.enforceLockdown,
     textSuggestions: textSuggestions ?? this.textSuggestions,
     printing: printing ?? this.printing,
     screenCapture: screenCapture ?? this.screenCapture,
@@ -140,7 +127,6 @@ class TatSettings {
 
   Map<String, dynamic> toJson() => {
     'mode': mode.name,
-    'enforce_lockdown': enforceLockdown,
     'text_suggestions': textSuggestions,
     'printing': printing,
     'screen_capture': screenCapture,

@@ -80,6 +80,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final other = profile.value;
     return UPage(
       title: Text('@$_name'),
+      showTitle: false,
       actions: [
         // Report and block (SDD §22.63; App Store Guideline 1.2): anyone signed in, on someone else's page.
         if (other != null && other.relationship != null && other.relationship != Relationship.self)
@@ -125,9 +126,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 icon: AppIcons.userRoundX,
                 kind: EmptyKind.notFound,
                 message: l10n.profileNotFound,
-                hint: l10n.emptyNotFoundHint,
+                // The name that was looked for: a mistyped one shows.
+                hint: '@$_name\n${l10n.emptyNotFoundHint}',
               )
-            : ErrorView(error: e, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(publicProfileProvider(_name))),
+            : ErrorView(
+                error: e,
+                subject: '@$_name',
+                describe: ErrorCodeMapper.describe,
+                onRetry: () => ref.invalidate(publicProfileProvider(_name)),
+              ),
         data: (p) => _body(context, p),
       ),
     );

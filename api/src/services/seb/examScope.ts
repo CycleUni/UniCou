@@ -41,7 +41,7 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 /**
  * The calls the exam page makes, and nothing else: the app's bootstrap (`/me`, accepting new terms), sign-out, the
- * course header and live channel of the exam's course, the exam's own paper, answers, hand-in, proctoring and SEB
+ * course header and live channel of the exam's course, the exam's entry page, paper, answers, hand-in, proctoring and SEB
  * status, and pictures (question images, image answers) of the exam's course: the download URL's route checks the file's
  * course (examCourseOnly), with the read it makes anyway. `{a}` / `{c}` stand for the exam and its course, `{id}` for any
  * id.
@@ -54,9 +54,12 @@ const ALLOWED: readonly (readonly [string, string])[] = [
   ['GET', '/courses/{c}/live'],
   ['POST', '/courses/{c}/live/ticket'],
   ['GET', '/activities/{a}'],
+  ['GET', '/activities/{a}/exam-entry'],
   ['GET', '/activities/{a}/my-response'],
   ['POST', '/activities/{a}/responses'],
   ['POST', '/activities/{a}/submission'],
+  ['GET', '/activities/{a}/draft'],
+  ['PUT', '/activities/{a}/draft'],
   ['POST', '/activities/{a}/monitor-events'],
   ['GET', '/activities/{a}/seb/status'],
   ['POST', '/uploads'],

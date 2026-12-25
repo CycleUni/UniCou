@@ -14,6 +14,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/projector/projector_shell.dart';
+import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
@@ -524,6 +525,12 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                     icon: AppIcons.presentation,
                     onPressed: () => context.push('/courses/$cid/live/feedback'),
                   ),
+                  if (ref.watch(projectorWindowAvailableProvider))
+                    ProjectorWindowButton(
+                      key: const ValueKey('feedback-projector-window'),
+                      location: '/courses/$cid/live/feedback',
+                      iconOnly: true,
+                    ),
                   UMenuButton<String>(
                     key: const ValueKey('feedback-menu'),
                     items: [

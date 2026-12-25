@@ -92,6 +92,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
           label: Text(l10n.exportCsv),
         ),
       ],
+      onRefresh: () => ref.refresh(attendanceSummaryProvider(widget.courseId).future),
       body: AsyncView(
         value: summary,
         loading: const SkeletonList(count: 6, itemHeight: 48),

@@ -112,6 +112,8 @@ export const sharedSetBody = z.strictObject({
   token: z.string('common.validation.invalidValue').max(200, 'common.validation.invalidValue'),
 });
 
+/** The whole set, for PUT. */
+export const questionSetPutBody = z.strictObject({ title: setTitle, items: setItems });
 export const questionSetPatchBody = z
   .strictObject({ rev: z.number().int().min(0), title: setTitle.optional(), items: setItems.optional() })
   .refine((b) => b.title !== undefined || b.items !== undefined, { error: 'common.validation.nothingToUpdate' });

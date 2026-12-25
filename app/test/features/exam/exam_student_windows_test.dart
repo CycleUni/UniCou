@@ -190,6 +190,11 @@ void main() {
   group('proctoring on phones (SDD §22.32.5)', () {
     test('a phone going inactive (notification shade, call banner) is nothing; on the Web it is a blur, not a leave', () async {
       final sent = <Object?>[];
+      // Without the signs of life (`beat`): one goes with `open`.
+      List<Object?> kinds() => [
+        for (final e in sent.cast<Map<Object?, Object?>>())
+          if (e['kind'] != 'beat') e['kind'],
+      ];
       var now = 1000;
       ExamMonitorReporter make({required bool web}) => ExamMonitorReporter(
         activityId: web ? 'q2' : 'q1',
@@ -208,10 +213,10 @@ void main() {
       now = 3000;
       phone.onLifecycle(AppLifecycleState.resumed);
       await Future<void>.delayed(Duration.zero);
-      expect([for (final e in sent) (e! as Map)['kind']], ['open']);
+      expect(kinds(), ['open']);
       phone.onLifecycle(AppLifecycleState.paused);
       await Future<void>.delayed(Duration.zero);
-      expect([for (final e in sent) (e! as Map)['kind']], ['open', 'away']);
+      expect(kinds(), ['open', 'away']);
       phone.dispose();
 
       sent.clear();
@@ -219,11 +224,11 @@ void main() {
       await web.start();
       web.onLifecycle(AppLifecycleState.inactive);
       await Future<void>.delayed(Duration.zero);
-      expect([for (final e in sent) (e! as Map)['kind']], ['open']);
+      expect(kinds(), ['open']);
       web.onLifecycle(AppLifecycleState.resumed);
       web.dispose();
       await Future<void>.delayed(Duration.zero);
-      expect([for (final e in sent) (e! as Map)['kind']], ['open', 'blur']);
+      expect(kinds(), ['open', 'blur']);
     });
   });
 

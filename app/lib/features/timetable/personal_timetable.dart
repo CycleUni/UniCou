@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -13,7 +14,7 @@ import '../courses/course_models.dart';
 import '../friends/friends_repository.dart' show FriendsState, friendsSeedProvider;
 import '../periods/period_models.dart';
 
-/// A class the user added to their own timetable (SDD §22.10, `GET|PUT /me/timetable`): anything their joined
+/// A class the user added to their own timetable (SDD §22.10, `GET /me/timetable`, written one at a time): anything their joined
 /// courses do not cover. A period range of the user's own table, like a course meeting.
 class PersonalEntry {
   const PersonalEntry({required this.title, required this.meeting, this.teacher});
@@ -37,6 +38,26 @@ class PersonalEntry {
   };
 }
 
+/// A hand-added class as it was before an edit or its deletion (`GET /me/timetable/history`), kept for 30 days.
+class TimetableVersion {
+  const TimetableVersion({required this.entry, required this.deleted, required this.removedAt, required this.restorableUntil});
+
+  factory TimetableVersion.fromJson(Map<String, dynamic> j) => TimetableVersion(
+    entry: PersonalEntry.fromJson(j),
+    deleted: j['action'] == 'delete',
+    removedAt: (j['removed_at'] as num).toInt(),
+    restorableUntil: (j['restorable_until'] as num).toInt(),
+  );
+
+  /// Its id is the version's.
+  final PersonalEntry entry;
+  final bool deleted;
+  final int removedAt;
+  final int restorableUntil;
+
+  String get id => entry.id;
+}
+
 class PersonalTimetableRepository {
   PersonalTimetableRepository(this._api);
   final ApiClient _api;
@@ -53,16 +74,22 @@ class PersonalTimetableRepository {
     return _entries(res.data);
   });
 
-  /// Replaces the whole list; answers with the saved one (ids and derived times).
-  Future<List<PersonalEntry>> replace(List<PersonalEntry> entries) => apiCall(() async {
-    final res = await _api.dio.put<Map<String, dynamic>>(
-      '/me/timetable',
-      data: {
-        'entries': [for (final e in entries) e.toJson()],
-      },
-    );
-    return _entries(res.data);
+  // One class at a time: the whole list would undo what an AI tool, or another device, wrote meanwhile.
+  Future<void> add(PersonalEntry e) => apiCall(() => _api.dio.post<void>('/me/timetable/entries', data: e.toJson()));
+
+  Future<void> edit(String id, PersonalEntry e) => apiCall(() => _api.dio.put<void>('/me/timetable/entries/$id', data: e.toJson()));
+
+  Future<void> delete(String id) => apiCall(() => _api.dio.delete<void>('/me/timetable/entries/$id'));
+
+  /// What was edited or deleted in the last 30 days, newest first.
+  Future<List<TimetableVersion>> history() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/me/timetable/history');
+    return [
+      for (final v in (res.data?['versions'] as List<dynamic>? ?? const [])) TimetableVersion.fromJson(Map<String, dynamic>.from(v as Map)),
+    ];
   });
+
+  Future<void> restore(String versionId) => apiCall(() => _api.dio.post<void>('/me/timetable/history/$versionId/restore'));
 
   static List<PersonalEntry> _entries(Map<String, dynamic>? data) => [
     for (final e in (data?['entries'] as List<dynamic>? ?? const [])) PersonalEntry.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -80,7 +107,11 @@ final personalTimetableProvider = FutureProvider<List<PersonalEntry>>((ref) asyn
   return entries;
 }, retry: noRetry);
 
-/// Add ([existing] null) or edit / delete one entry; the whole list is saved. Returns true when saved.
+/// Why a class was refused (its time is taken, the timetable is full, the period is not in the table); null for any other error.
+String? personalEntryError(AppLocalizations l10n, Object? e) =>
+    e is AppError && e.fields.isNotEmpty ? ErrorCodeMapper.field(l10n, e.fields.values.first) : null;
+
+/// Add ([existing] null) or edit / delete one entry. Returns true when saved.
 Future<bool> showPersonalEntryEditor(BuildContext context, {PersonalEntry? existing, int? weekday}) async =>
     await showUDialog<bool>(
       context: context,
@@ -134,27 +165,33 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
     }
     final container = ProviderScope.containerOf(context, listen: false);
     final repo = ref.read(personalTimetableRepositoryProvider);
+    final toast = UToaster.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final current = await ref.read(personalTimetableProvider.future);
       final edited = PersonalEntry(
         title: _title.text.trim(),
         teacher: _teacher.text.trim().isEmpty ? null : _teacher.text.trim(),
         meeting: CourseMeeting(weekday: _weekday, periodFrom: _from, periodTo: _to, location: _location.text.trim()),
       );
       final id = widget.existing?.id;
-      final next = [
-        for (final e in current)
-          if (e.id != id) e else if (!delete) edited,
-        if (id == null) edited,
-      ];
-      await repo.replace(next);
+      await (id == null
+          ? repo.add(edited)
+          : delete
+          ? repo.delete(id)
+          : repo.edit(id, edited));
       container.invalidate(personalTimetableProvider);
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
+      if (widget.existing != null && e is AppError && e.status == 404) {
+        // Deleted meanwhile, by an AI tool or on another device: the timetable shows it.
+        container.invalidate(personalTimetableProvider);
+        toast.show(l10n.ttPersonalGone);
+        if (mounted) Navigator.of(context).pop(true);
+        return;
+      }
       if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -237,7 +274,17 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
             const SizedBox(height: 8),
             UTextField(key: const ValueKey('personal-location'), controller: _location, maxLength: 50, label: l10n.ttPersonalLocation),
             UTextField(key: const ValueKey('personal-teacher'), controller: _teacher, maxLength: 50, label: l10n.ttPersonalTeacher),
-            ErrorBanner(error: _error),
+            if (personalEntryError(l10n, _error) case final why?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  why,
+                  key: const ValueKey('personal-refused'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              )
+            else
+              ErrorBanner(error: _error),
           ],
         ),
       ),

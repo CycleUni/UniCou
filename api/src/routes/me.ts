@@ -1,6 +1,5 @@
 /** /api/v1/me (C-AUTH-03, S-AUTH-02, C-AUTH-05), the home summary and personal period table (SDD §22.10). Push tokens arrive with M5-B10. */
 import { Hono, type Context } from 'hono';
-import { readTogether } from '../db/read';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, requireRecentSignIn, signedInWith } from '../middleware/auth';
@@ -10,19 +9,26 @@ import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
 import { acceptTermsBody, teacherApplicationBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
-import { putPersonalTimetableBody } from '../schemas/timetable';
+import { params } from '../schemas/common';
+import { personalEntry, putPersonalTimetableBody } from '../schemas/timetable';
 import { exportMyData } from '../services/accounts/dataExport';
 import { deleteAccount } from '../services/accounts/deletion';
-import { becomeTeacher, updateProfile } from '../services/accounts/profile';
+import { becomeTeacher, mePageRead, updateProfile } from '../services/accounts/profile';
 import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationRead, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
-import { accountRead, meRead, readMe, userRead } from '../services/accounts/users';
+import { accountRead, readMe, userRead } from '../services/accounts/users';
 import { timetablePageRead } from '../services/friends/friends';
 import { homeRead, homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
-import { noticeRead } from '../services/system/notice';
-import { putPersonalEntries } from '../services/timetable/personal';
+import {
+  addPersonalEntry,
+  deletePersonalEntry,
+  editPersonalEntry,
+  listTimetableHistory,
+  putPersonalEntries,
+  restoreTimetableVersion,
+} from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
 import { requestMeta } from './helpers';
 import { homeTicket } from './live';
@@ -35,7 +41,7 @@ const withExam = <T extends object>(c: Context<AppEnv>, me: T) => {
 };
 
 // Reads that ride the sign-in check's statement (SDD §22.77).
-const signedInMe = signedInWith((db, userId) => readTogether({ me: meRead(db, userId), notice: noticeRead(db) }), { pendingTerms: true });
+const signedInMe = signedInWith(mePageRead, { pendingTerms: true });
 const signedInAccount = signedInWith(accountRead, { pendingTerms: true });
 const signedInUser = signedInWith(userRead);
 const signedInApplication = signedInWith(teacherApplicationRead);
@@ -121,6 +127,47 @@ export const meRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await putPersonalEntries(c.env, getAuth(c).userId, c.req.valid('json').entries));
   })
+  .post('/timetable/entries', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', personalEntry), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await addPersonalEntry(c.env, getAuth(c).userId, c.req.valid('json')), 201);
+  })
+  .put(
+    '/timetable/entries/:iid',
+    requireAuth(),
+    platformRateLimit('me-update', '30/min'),
+    validate('param', params.iid),
+    validate('json', personalEntry),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await editPersonalEntry(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json')));
+    },
+  )
+  .delete(
+    '/timetable/entries/:iid',
+    requireAuth(),
+    platformRateLimit('me-update', '30/min'),
+    validate('param', params.iid),
+    noBody(),
+    async (c) => {
+      await deletePersonalEntry(c.env, getAuth(c).userId, c.req.valid('param').iid);
+      return c.body(null, 204);
+    },
+  )
+  .get('/timetable/history', requireAuth(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listTimetableHistory(c.env, getAuth(c).userId));
+  })
+  .post(
+    '/timetable/history/:iid/restore',
+    requireAuth(),
+    platformRateLimit('me-update', '30/min'),
+    validate('param', params.iid),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await restoreTimetableVersion(c.env, getAuth(c).userId, c.req.valid('param').iid));
+    },
+  )
 
   // Teacher application (A-07, SDD §22.33): a student asks to become a teacher; the school's (or platform) admins review.
   .get('/teacher-application', signedInApplication.guard, (c) => {

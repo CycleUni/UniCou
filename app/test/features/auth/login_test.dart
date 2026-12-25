@@ -272,7 +272,7 @@ void main() {
       final c = await bootApp(tester, api, location: '/me', config: withApple);
       expect(currentPath(c), startsWith('/login'));
       final apple = find.byKey(const ValueKey('apple-button'));
-      expect(find.text('透過 Apple 登入'), findsOneWidget);
+      expect(find.text('使用 Apple 登入'), findsOneWidget);
       expect(tester.getSize(apple), const Size(320, 44));
       await tester.tap(apple);
       await tester.pumpAndSettle();

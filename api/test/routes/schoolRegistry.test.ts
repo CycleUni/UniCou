@@ -14,6 +14,7 @@ import { isStaffAffiliation, isSchoolEmail } from '../../src/services/schools/st
 import type { SchoolRow } from '../../src/services/schools/registry';
 import { call, cookieValue, errCode, fakeQueue, setCookies, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser, type TestUser } from '../helpers/fixtures';
+import type { Env } from '../../src/env';
 
 const ok = <T>(data: T) => Promise.resolve({ ok: true as const, data });
 
@@ -637,6 +638,82 @@ describe('school sign-in goes through CycleUni', () => {
     for (const bad of [`code_challenge=${challenge}&port=evil.test`, `code_challenge=${challenge}&port=80`, 'port=50125']) {
       expect((await begin(bad)).res.status, bad).toBe(400);
     }
+  });
+
+  describe('the apps confirm an identity with the same trip', () => {
+    const verifier = 'r'.repeat(43);
+    /** To CycleUni's page and back: what the app's address carries. */
+    const trip = async (e: Env, query = '') => {
+      const start = await call('GET', `/auth/sso/account/start?code_challenge=${await b64(verifier)}${query}`, { env: e, browser: false });
+      const to = new URL(start.headers.get('Location') ?? '').searchParams;
+      const cb = await call('GET', `/auth/sso/callback?code=the-code&state=${to.get('state')}`, { env: e, browser: false });
+      return { to, back: new URL(cb.headers.get('Location') ?? '') };
+    };
+    const signIn = async (e: Env): Promise<{ access_token: string }> => {
+      const code = (await trip(e)).back.searchParams.get('code');
+      const res = await call('POST', '/auth/sso/exchange', { body: { code, code_verifier: verifier }, env: e, browser: false });
+      expect(res.status, await res.clone().text()).toBeLessThan(300);
+      return res.json();
+    };
+    const reauth = (s: { access_token: string }, e: Env) =>
+      call('POST', '/auth/reauth', {
+        body: {
+          provider: 'account_center',
+          code: 'the-code',
+          code_verifier: verifier,
+          redirect_uri: 'https://app.test/api/v1/auth/sso/callback',
+        },
+        headers: { Authorization: `Bearer ${s.access_token}` },
+        env: e,
+        browser: false,
+      });
+
+    it.each([
+      ['', 'com.cycleuni.unicou:/sso?code=the-code'],
+      ['&port=50123', 'http://127.0.0.1:50123/sso?code=the-code'],
+    ])("CycleUni's code goes on to the app that made the challenge, unredeemed%s", async (port, address) => {
+      const u = ssoStub(record(), await createUser());
+      const { to, back } = await trip(u.env, `&reauth=1&method=google${port}`);
+      expect(Object.fromEntries(to)).toMatchObject({ prompt: 'login', method: 'google', code_challenge: await b64(verifier) });
+      expect(back.toString()).toBe(address);
+      expect(u.rpc.exchangeCode).not.toHaveBeenCalled();
+    });
+
+    it('the app redeems it: a new session replaces the old one', async () => {
+      const user = await createUser();
+      const u = ssoStub(record(), user, 'google');
+      const s = await signIn(u.env);
+      await trip(u.env, '&reauth=1');
+      const res = await reauth(s, u.env);
+      expect(res.status, await res.clone().text()).toBe(200);
+      const next = await res.json<{ access_token: string }>();
+      const me = async (x: { access_token: string }) =>
+        (await call('GET', '/me', { headers: { Authorization: `Bearer ${x.access_token}` }, env: u.env, browser: false })).status;
+      expect([await me(next), await me(s)]).toEqual([200, 401]);
+      expect(u.rpc.exchangeCode).toHaveBeenLastCalledWith({
+        code: 'the-code',
+        codeVerifier: verifier,
+        redirectUri: 'https://app.test/api/v1/auth/sso/callback',
+      });
+    });
+
+    it('someone else signing in there proves nothing, and gets no account here', async () => {
+      const mine = ssoStub(record(), await createUser());
+      const s = await signIn(mine.env);
+      const stranger = { ...(await createUser()), id: crypto.randomUUID(), email: `stranger${++seq}@example.com` };
+      const other = ssoStub(record(), stranger);
+      await trip(other.env, '&reauth=1');
+      expect(await errCode(await reauth(s, other.env))).toBe('auth.errReauthWrongAccount');
+      expect(await userRow(stranger.id)).toBeNull();
+    });
+
+    it('is nothing to an API with accounts of its own', async () => {
+      const res = await call('GET', `/auth/sso/account/start?code_challenge=${await b64(verifier)}&reauth=1`, {
+        env: testEnv({ AUTH_BACKEND: 'local' }),
+        browser: false,
+      });
+      expect(await errCode(res)).toBe('auth.errSchoolSsoUnavailable');
+    });
   });
 
   it('a school the registry does not know has no sign-in, and its provider is no longer configured here', async () => {

@@ -310,8 +310,10 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         client_id: 'same',
         received_at: extra,
       });
+      await insert('exam_monitor_beats', { activity_id: exam.aid, run_no: 1, user_id: u.id, last_seen_at: extra, beats: 1 });
     }
     await insert('seb_exemptions', { activity_id: otherExam.aid, user_id: t.personal.id, set_by: t.teacher.id, set_at: 1 });
+    await insert('exam_monitor_beats', { activity_id: otherExam.aid, run_no: 1, user_id: t.personal.id, last_seen_at: 1, beats: 1 });
     const alert = (u: TestUser, rule: string, value: number) =>
       insert('learning_alerts', {
         id: id(),
@@ -373,6 +375,16 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
     expect(await rows('SELECT client_id, received_at, user_id FROM exam_monitor_signals WHERE activity_id = ?', exam.aid)).toEqual([
       { client_id: 'same', received_at: 60, user_id: keep.id },
     ]);
+    expect(
+      await rows(
+        'SELECT last_seen_at, user_id FROM exam_monitor_beats WHERE activity_id IN (?, ?) ORDER BY last_seen_at',
+        exam.aid,
+        otherExam.aid,
+      ),
+    ).toEqual([
+      { last_seen_at: 1, user_id: keep.id },
+      { last_seen_at: 60, user_id: keep.id },
+    ]);
     expect(await rows('SELECT rule, value, user_id FROM learning_alerts WHERE course_id = ? ORDER BY rule', t.cid)).toEqual([
       { rule: 'answer_rate', value: 30, user_id: keep.id },
       { rule: 'grade', value: 10, user_id: keep.id },
@@ -390,6 +402,7 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         'seb_exemptions',
         'exam_monitor_events',
         'exam_monitor_signals',
+        'exam_monitor_beats',
         'learning_alerts',
         'early_warning_reviews',
       ]),

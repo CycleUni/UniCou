@@ -44,7 +44,7 @@ class ActivityRoutePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return CourseRoleGate(
       courseId: courseId,
-      loading: const UPage(body: ULoading()),
+      loading: UPage(title: Text(AppLocalizations.of(context).tabActivities), showTitle: false, body: const ULoading()),
       builder: (role) => role.isStaff
           // Keyed: from one question's address to another's (a link, the browser's back) is a new page, not the old state.
           ? ActivityEditorPage(key: ValueKey(activityId), courseId: courseId, activityId: activityId)

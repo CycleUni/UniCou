@@ -5,7 +5,9 @@
  *  - POST   /preview               check a file; writes nothing
  *  - POST   /                      create from a file, or from JSON {title, items}
  *  - GET/PATCH/DELETE /{iid}       one set with its answers and results / edit (rev) / delete
+ *  - PUT    /{iid}                 the whole set as given, under this id: taking back an AI tool's change or deletion (docs/11 §8)
  *  - PUT    /{iid}/progress        the results, once per practice session
+ *  - GET     /{iid}/share          title and whether it is shared, never the link
  *  - POST/DELETE /{iid}/share      the share link: on (`renew`: a new one) / off (SDD §22.82)
  *  - POST   /{iid}/add-to-course   staff of an active course: copy questions into its bank
  *
@@ -33,6 +35,7 @@ import {
   questionSetImportQuery,
   questionSetPatchBody,
   questionSetProgressBody,
+  questionSetPutBody,
   questionSetShareBody,
   sharedSetBody,
   type SetItemInput,
@@ -43,6 +46,7 @@ import {
   deleteQuestionSet,
   itemsOfFile,
   previewSetFile,
+  putQuestionSet,
   questionSetRead,
   questionSetsRead,
   saveProgress,
@@ -124,8 +128,29 @@ export const questionSetRoutes = new Hono<SetsEnv>()
   .get('/:iid', signedInSet.guard, validate('param', params.iid), (c) => {
     const set = signedInSet.of(c);
     if (set === undefined) throw new AppError('common.errNotFound');
+    // The link's token is a secret an AI tool never gets (docs/11 §3).
+    if (getAuth(c).mcp !== null) return c.json({ ...set, share: null, shared: set.share !== null });
     return c.json(set);
   })
+  // Whether it is shared, without the link: what the record of turning sharing off reads (docs/11 §8).
+  .get('/:iid/share', signedInSet.guard, validate('param', params.iid), (c) => {
+    const set = signedInSet.of(c);
+    if (set === undefined) throw new AppError('common.errNotFound');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ title: set.title, shared: set.share !== null });
+  })
+  // Puts a set back as it was, under its own id: how a change or a deletion made by an AI tool is taken back.
+  .put(
+    '/:iid',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    validate('json', questionSetPutBody, { limit: 'questionImport' }),
+    async (c) => {
+      const { title, items } = c.req.valid('json');
+      return c.json(await putQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid, title, items));
+    },
+  )
   .patch(
     '/:iid',
     requireAuth(),

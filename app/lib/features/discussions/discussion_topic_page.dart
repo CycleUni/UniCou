@@ -22,6 +22,9 @@ import 'discussion_widgets.dart';
 import 'discussions_repository.dart';
 import 'topic_form_dialog.dart';
 
+/// Widest the topic, its replies and the reply box get: one readable column on a wide window.
+const _maxWidth = 720.0;
+
 enum _TopicAction { edit, toggleReplies, delete }
 
 /// `/courses/{cid}/discussions/{did}`: the topic, its replies oldest first, and the comment box at the bottom (S-FBK-03).
@@ -122,7 +125,7 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
     final topic = value.value;
     return UPage(
       title: Text(l10n.discTopics),
-      largeTitle: false,
+      showTitle: false,
       actions: [
         if (staff && topic != null)
           UMenuButton<_TopicAction>(
@@ -150,6 +153,7 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
         value: value,
         onRetry: () => ref.invalidate(discussionTopicProvider(widget.topicId)),
         describeError: ErrorCodeMapper.describe,
+        errorSubject: l10n.discTopics,
         data: (t) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -160,28 +164,33 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                   key: const ValueKey('disc-replies'),
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
-                    _TopicHead(topic: t),
-                    SectionHeading(
-                      l10n.labelWithNote(l10n.discRepliesHeading, '${t.replies.length}'),
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-                    ),
-                    if (t.replies.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          l10n.discNoReplies,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: context.appColors.muted),
-                        ),
+                    for (final part in [
+                      _TopicHead(topic: t),
+                      SectionHeading(
+                        l10n.labelWithNote(l10n.discRepliesHeading, '${t.replies.length}'),
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                       ),
-                    for (final r in t.replies)
-                      _ReplyRow(
-                        reply: r,
-                        showStudentNo: staff,
-                        onDelete: !archived && (r.mine || staff) ? () => _deleteReply(r) : null,
-                        // Staff moderate by deleting; everyone else can report a classmate's reply or block its author.
-                        onReport: staff || r.mine ? null : () => showReportDialog(context, kind: ReportKind.reply, targetId: r.id),
-                        onBlock: staff || r.mine || r.authorId == null || r.authorIsStaff ? null : () => _blockAuthor(r),
+                      if (t.replies.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            l10n.discNoReplies,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: context.appColors.muted),
+                          ),
+                        ),
+                      for (final r in t.replies)
+                        _ReplyRow(
+                          reply: r,
+                          showStudentNo: staff,
+                          onDelete: !archived && (r.mine || staff) ? () => _deleteReply(r) : null,
+                          // Staff moderate by deleting; everyone else can report a classmate's reply or block its author.
+                          onReport: staff || r.mine ? null : () => showReportDialog(context, kind: ReportKind.reply, targetId: r.id),
+                          onBlock: staff || r.mine || r.authorId == null || r.authorIsStaff ? null : () => _blockAuthor(r),
+                        ),
+                    ])
+                      Center(
+                        child: SizedBox(width: _maxWidth, child: part),
                       ),
                   ],
                 ),
@@ -196,9 +205,10 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                 hint: l10n.discReplyHint,
                 maxLength: discReplyMax,
                 onSend: _reply,
+                maxWidth: _maxWidth,
               )
             else
-              DiscussionNotice(l10n.discClosedHint),
+              DiscussionNotice(l10n.discClosedHint, maxWidth: _maxWidth),
           ],
         ),
       ),

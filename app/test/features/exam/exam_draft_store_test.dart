@@ -69,6 +69,25 @@ void main() {
     },
   );
 
+  test('marks and the page are kept; a draft without them, or with nonsense, loads with none and page 0', () async {
+    await store.save('s1', 'q1', ExamDraft(userId: 's1', runNo: 1, answers: const {}, marks: const {'i2'}, page: 3));
+    final back = await store.load('s1', 'q1');
+    expect(back?.marks, {'i2'});
+    expect(back?.page, 3);
+    for (final j in [
+      <String, dynamic>{},
+      {'marks': 'x', 'page': -2},
+      {
+        'marks': [3],
+        'page': 'x',
+      },
+    ]) {
+      final d = ExamDraft.fromJson(j);
+      expect(d.marks, isEmpty);
+      expect(d.page, 0);
+    }
+  });
+
   test('unreadable storage loads as no draft', () async {
     SharedPreferences.setMockInitialValues({ExamDraftStore.keyOf('s1', 'q1'): 'not json'});
     expect(await store.load('s1', 'q1'), isNull);

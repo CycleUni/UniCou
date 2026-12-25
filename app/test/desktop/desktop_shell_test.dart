@@ -334,6 +334,7 @@ void main() {
     final items = [examItem('i2', type: 'text', prompt: '說明理由', withKey: false)];
     final api = await signedInApi({
       ...activityRoutes(role: 'student'),
+      'GET /activities/q1/exam-entry': (o) async => json({'state': 'started', 'run_no': 1}),
       'GET /activities/q1': (o) async => json(examJson(student: true, items: items, endsAt: ends, mySubmission: submissionJson())),
       'GET /activities/q1/my-response': (o) async => json({
         'source': 'live',

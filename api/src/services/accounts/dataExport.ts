@@ -26,6 +26,7 @@ import {
   deviceTokens,
   discussionReplies,
   discussionTopics,
+  examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
   activityItems,
@@ -34,6 +35,7 @@ import {
   gradeSchemes,
   peerReviews,
   personalTimetableEntries,
+  personalTimetableHistory,
   responses,
   schools,
   submissions,
@@ -43,12 +45,14 @@ import {
   users,
   runBatch,
 } from '../../db';
+import { aiChanges } from '../../db/aiChanges';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { submissionFileIds } from '../assignments/assignments';
 import { gateRows, myReveals, replyRows } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
@@ -140,7 +144,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   ]);
   const courseIds = memberships.map((m) => m.course_id);
 
-  const [schoolIdentity, layouts, reminder, studyDates] = await runBatch(db, [
+  const [schoolIdentity, layouts, reminder, studyDates, timetableHistory, throughAi] = await runBatch(db, [
     db
       .select({
         school_id: userSchoolIdentities.uniauthSchoolId,
@@ -170,6 +174,35 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .from(studyExams)
       .where(eq(studyExams.userId, userId))
       .orderBy(asc(studyExams.examAt)),
+    db
+      .select({
+        action: personalTimetableHistory.action,
+        title: personalTimetableHistory.title,
+        weekday: personalTimetableHistory.weekday,
+        period_from: personalTimetableHistory.periodFrom,
+        period_to: personalTimetableHistory.periodTo,
+        location: personalTimetableHistory.location,
+        teacher: personalTimetableHistory.teacher,
+        removed_at: personalTimetableHistory.removedAt,
+      })
+      .from(personalTimetableHistory)
+      .where(eq(personalTimetableHistory.userId, userId))
+      .orderBy(asc(personalTimetableHistory.removedAt)),
+    // A course's change can hold somebody else's name and grade, so only what kind of change it was leaves the system.
+    db
+      .select({
+        course_id: aiChanges.courseId,
+        target: aiChanges.target,
+        action: aiChanges.action,
+        title: sql<string | null>`CASE WHEN ${aiChanges.courseId} IS NULL THEN ${aiChanges.title} END`,
+        before: sql<unknown>`CASE WHEN ${aiChanges.courseId} IS NULL THEN ${aiChanges.before} END`,
+        after: sql<unknown>`CASE WHEN ${aiChanges.courseId} IS NULL THEN ${aiChanges.after} END`,
+        created_at: aiChanges.createdAt,
+        undone_at: aiChanges.undoneAt,
+      })
+      .from(aiChanges)
+      .where(eq(aiChanges.actorId, userId))
+      .orderBy(asc(aiChanges.createdAt)),
   ]);
 
   /** Activities whose content about this person may leave the system: finished and attributed. */
@@ -180,6 +213,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     activity_title: activities.title,
     kind: activities.kind,
     revealed: activities.revealed,
+    settings_json: activities.settingsJson,
     item_id: responses.itemId,
     answer_json: responses.answerJson,
     is_correct: responses.isCorrect,
@@ -338,6 +372,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         browser: examMonitorEvents.browser,
         left_at: examMonitorEvents.leftAt,
         returned_at: examMonitorEvents.returnedAt,
+        duration_ms: examMonitorEvents.durationMs,
+        after_submit: sql<boolean>`COALESCE(${examMonitorEvents.afterSubmit}, 0) = 1`.mapWith(Boolean),
         received_at: examMonitorEvents.receivedAt,
       })
       .from(activities)
@@ -352,7 +388,25 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
   // 0154: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
-  const [signals, seb] = await runBatch(db, [
+  const [monitorData, signals, seb] = await runBatch(db, [
+    db
+      .select({
+        activity_id: examMonitorBeats.activityId,
+        first_seen_at: examMonitorBeats.firstSeenAt,
+        last_seen_at: examMonitorBeats.lastSeenAt,
+        gap_ms: examMonitorBeats.gapMs,
+        handed_in_at: examMonitorBeats.handedInAt,
+      })
+      .from(activities)
+      .innerJoin(
+        examMonitorBeats,
+        and(
+          eq(examMonitorBeats.activityId, activities.id),
+          eq(examMonitorBeats.runNo, activities.runNo),
+          eq(examMonitorBeats.userId, userId),
+        ),
+      )
+      .where(and(inList(activities.courseId, courseIds), exportable)),
     db
       .select({
         activity_id: examMonitorSignals.activityId,
@@ -360,6 +414,9 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         action: examMonitorSignals.action,
         count: examMonitorSignals.count,
         suspicious: sql<boolean>`${examMonitorSignals.suspicious} = 1`.mapWith(Boolean),
+        duration_ms: examMonitorSignals.durationMs,
+        internal: sql<boolean>`COALESCE(${examMonitorSignals.internal}, 0) = 1`.mapWith(Boolean),
+        after_submit: sql<boolean>`COALESCE(${examMonitorSignals.afterSubmit}, 0) = 1`.mapWith(Boolean),
         client: examMonitorSignals.client,
         at: examMonitorSignals.at,
         received_at: examMonitorSignals.receivedAt,
@@ -420,7 +477,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     .orderBy(asc(questionSets.createdAt));
 
   // Corrections of their own exam scores (§22.58), under the same condition as the score itself.
-  const corrections = await db
+  const correctionRows = await db
     .select({
       course_id: activities.courseId,
       activity_id: activities.id,
@@ -432,12 +489,15 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       item_after: scoreCorrectionChanges.itemAfter,
       total_before: scoreCorrectionChanges.totalBefore,
       total_after: scoreCorrectionChanges.totalAfter,
+      settings_json: activities.settingsJson,
     })
     .from(scoreCorrectionChanges)
     .innerJoin(scoreCorrections, eq(scoreCorrections.id, scoreCorrectionChanges.correctionId))
     .innerJoin(activities, and(eq(activities.id, scoreCorrections.activityId), eq(activities.runNo, scoreCorrections.runNo)))
     .where(and(eq(scoreCorrectionChanges.userId, userId), exportable, eq(activities.revealed, true)))
     .orderBy(asc(scoreCorrections.createdAt));
+  // SDD §22.94: an exam that shows its total only has no marks by question, here either.
+  const corrections = correctionRows.flatMap(({ settings_json, ...x }) => (examSettingsOf(settings_json).review === 'score' ? [] : [x]));
 
   // The weighted grade is computed, not stored: only for courses that show it to this student.
   const shown = await db
@@ -458,12 +518,18 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     grades.push({ course_id, total: g.total, auditing: g.auditing, components: g.components, scores: g.scores });
   }
 
-  const answers = [...ownAnswers, ...groupAnswers].map(({ revealed, answer_json, is_correct, score, sender, group_id, ...a }) => ({
-    ...a,
-    answer: json(answer_json),
-    ...(group_id === null ? {} : { group_answer: true, sent_by_me: sender === userId }),
-    ...(revealed ? { is_correct, score } : {}),
-  }));
+  const answers = [...ownAnswers, ...groupAnswers].map(
+    ({ revealed, settings_json, answer_json, is_correct, score, sender, group_id, ...a }) => {
+      const review = a.kind === 'exam' ? examSettingsOf(settings_json).review : 'full';
+      return {
+        ...a,
+        answer: json(answer_json),
+        ...(group_id === null ? {} : { group_answer: true, sent_by_me: sender === userId }),
+        ...(revealed && review === 'full' ? { is_correct } : {}),
+        ...(revealed && review !== 'score' ? { score } : {}),
+      };
+    },
+  );
 
   const homeworkIds = homework.map((h) => h.assignment_id);
   // Every file of a submission (several since 0004): its name, and whether it was removed once its retention ended (§12.6).
@@ -505,6 +571,12 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     },
     school_identity: schoolIdentity[0] ?? null,
     personal_timetable: timetable,
+    personal_timetable_history: timetableHistory.map((h) => ({ ...h, removed_at: h.removed_at.getTime() })),
+    ai_tool_changes: throughAi.map((c) => ({
+      ...c,
+      created_at: c.created_at.getTime(),
+      undone_at: c.undone_at?.getTime() ?? null,
+    })),
     study_exams: studyDates,
     review_progress: review,
     question_sets: sets.map((q) => ({
@@ -547,6 +619,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     messages_sent: messages,
     exam_monitor_events: monitor,
     exam_monitor_signals: signals,
+    exam_monitor_data: monitorData,
     seb_events: seb,
   };
 

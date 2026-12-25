@@ -12,6 +12,7 @@ import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/projector/projector_shell.dart';
+import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/course_models.dart';
@@ -217,6 +218,12 @@ class _QaStripState extends ConsumerState<QaStrip> {
                 icon: AppIcons.presentation,
                 onPressed: () => context.push('/courses/$cid/live/qa-projector'),
               ),
+              if (ref.watch(projectorWindowAvailableProvider))
+                ProjectorWindowButton(
+                  key: const ValueKey('qa-projector-window'),
+                  location: '/courses/$cid/live/qa-projector',
+                  iconOnly: true,
+                ),
             ],
             USwitch(
               key: const ValueKey('qa-switch'),

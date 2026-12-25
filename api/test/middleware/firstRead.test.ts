@@ -25,6 +25,8 @@ describe('what a path asks for', () => {
     expect([at('GET', ''), at('HEAD', ''), at('POST', '/responses'), at('POST', '/submission'), at('GET', '/my-response')]).toEqual(
       Array(5).fill(true),
     );
+    expect([at('GET', '/draft'), at('HEAD', '/draft'), at('PUT', '/draft')]).toEqual(Array(3).fill(true));
+    expect([at('POST', '/draft'), at('PUT', ''), at('GET', '/exam-entry')]).toEqual(Array(3).fill(false));
     expect([at('PATCH', ''), at('GET', '/responses'), at('POST', '/open'), at('GET', '/stats')]).toEqual(Array(4).fill(false));
   });
 });

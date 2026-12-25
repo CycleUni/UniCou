@@ -46,18 +46,18 @@ void main() {
     await _open(tester, await _api());
     final paperTop = tester.getTopLeft(find.byKey(const ValueKey('exam-chip'))).dy;
     expect(paperTop, lessThan(250)); // top-aligned, not centred in the window
-    expect(find.text('作答進度 0 / 40 題'), findsOneWidget);
+    expect(find.text('題目一覽 0/40'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '第一題的答案');
     await tester.pump();
-    expect(find.text('作答進度 1 / 40 題'), findsOneWidget);
+    expect(find.text('題目一覽 1/40'), findsOneWidget);
 
     final countdown = find.byType(Countdown);
     final before = tester.getTopLeft(countdown).dy;
     await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -3000));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(countdown).dy, closeTo(before, 8)); // the page head above may settle by a few px
-    expect(tester.getTopLeft(find.text('作答進度 1 / 40 題')).dy, greaterThanOrEqualTo(0));
+    expect(tester.getTopLeft(find.text('題目一覽 1/40')).dy, greaterThanOrEqualTo(0));
     expect(find.descendant(of: find.byType(SingleChildScrollView).last, matching: countdown), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -88,14 +88,14 @@ void main() {
       ],
     );
     await _open(tester, api);
-    final receipt = find.byType(SubmittedReceipt);
+    final receipt = find.byKey(const ValueKey('submitted-receipt'));
     expect(receipt, findsOneWidget);
     expect(find.descendant(of: receipt, matching: find.text('已於 10:05:00 交卷')), findsOneWidget);
     expect(tester.getTopLeft(receipt).dy, lessThan(tester.getTopLeft(find.byKey(const ValueKey('exam-item-0'))).dy));
     expect(find.byType(UTextField), findsNothing);
     expect(find.descendant(of: find.byType(ReadOnlyAnswer).first, matching: find.text('我交出的答案')), findsOneWidget);
     expect(find.byType(Countdown), findsNothing);
-    expect(find.textContaining('作答進度'), findsNothing);
+    expect(find.byKey(const ValueKey('exam-answered-count')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }
