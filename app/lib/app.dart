@@ -11,6 +11,7 @@ import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/page_ground.dart';
+import 'core/theme/system_bars.dart';
 import 'core/theme/theme_mode.dart';
 import 'core/update/app_updates.dart';
 import 'features/auth/teacher_application.dart';
@@ -58,7 +59,9 @@ class UniCouApp extends ConsumerWidget {
       // through an InheritedWidget instead of closing over `initialEntries` on first mount.
       // SDD §22.84: where an iPhone or iPad folds, which Flutter's iOS engine does not say.
       builder: (context, child) => IosFold(
-        child: PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
+        child: ClearSystemNavigation(
+          child: PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
+        ),
       ),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
