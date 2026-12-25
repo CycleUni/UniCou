@@ -85,7 +85,12 @@ async function downgrade(lc: LiveCourse, t: number): Promise<Tables> {
     for (const name of tableNames(sql)) sql.exec(`DROP TABLE ${name}`);
     sql.exec(OLD_COURSE_LIVE_DDL);
     for (const [table, rows] of Object.entries(held)) {
-      const cols = new Set(sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray().map((c) => c.name));
+      const cols = new Set(
+        sql
+          .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+          .toArray()
+          .map((c) => c.name),
+      );
       for (const r of rows) insert(sql, table, Object.fromEntries(Object.entries(r).filter(([k]) => cols.has(k))));
     }
     for (const [table, r] of RARE) insert(sql, table, r);
@@ -131,6 +136,11 @@ it('keeps every row, sends a client that missed something one snapshot, and fini
   expect(others(after)).toEqual(others(before));
   expect(after.events).toEqual([]);
   expect(after.meta).toContainEqual({ k: 'schema_v', v: SCHEMA_VERSION });
+  // The same tables and indexes as an object this code made.
+  const made = (sql: SqlStorage) =>
+    sql.exec(`SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE '\\_%' ESCAPE '\\' ORDER BY type, name`).toArray();
+  const fresh = await runInDurableObject((await liveCourse(0)).stub, (_i, state) => made(state.storage.sql));
+  expect(await runInDurableObject(stub, (_i, state) => made(state.storage.sql))).toEqual(fresh);
 
   // The class goes on: an old idempotency key still replays, new answers and the close reach both clients.
   expect(await (await answer(s1, q, { options: [opt(q, 'B')] }, key)).json()).toEqual(first);
@@ -146,7 +156,7 @@ it('keeps every row, sends a client that missed something one snapshot, and fini
   await evictDurableObject(stub);
   const late = (await connect(lc, s2)).socket;
   const stored = (await runInDurableObject(stub, (_i, state) => dump(state.storage.sql))).events ?? [];
-  const broadcast = stored.filter((e) => !String(e.audience).startsWith('user:')).map((e) => Number(e.seq));
+  const broadcast = stored.filter((e) => typeof e.audience === 'string' && !e.audience.startsWith('user:')).map((e) => Number(e.seq));
   late?.send('hello', { last_seq: Math.min(...broadcast) });
   expect((await late?.next('activity.settled'))?.data).toMatchObject({ activity_id: q.id });
   expect(late?.messages.some((m) => m.type === 'snapshot')).toBe(false);

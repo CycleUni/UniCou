@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS live_exam_drafts (
   seq INTEGER NOT NULL,
   saved_at INTEGER NOT NULL,
   PRIMARY KEY (activity_id, run_no, user_id)
-);
+) WITHOUT ROWID;
 `;
 
 export type ExamDraftRow = {

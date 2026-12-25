@@ -31,7 +31,7 @@ type Exec = SqlStorage['exec'];
 async function countRows(lc: LiveCourse) {
   const cursors: SqlStorageCursor<Record<string, SqlStorageValue>>[] = [];
   let alarms = 0;
-  let restore = () => undefined as void;
+  let restore: () => void = () => undefined;
   await runInDurableObject(lc.stub, (_i, state) => {
     const sql = Object.getPrototypeOf(state.storage.sql) as { exec: Exec };
     const storage = Object.getPrototypeOf(state.storage) as { setAlarm: DurableObjectStorage['setAlarm'] };
@@ -52,7 +52,10 @@ async function countRows(lc: LiveCourse) {
     };
   });
   return {
-    restore: () => runInDurableObject(lc.stub, () => { restore(); }),
+    restore: () =>
+      runInDurableObject(lc.stub, () => {
+        restore();
+      }),
     total: () => ({
       written: alarms + cursors.reduce((n, c) => n + c.rowsWritten, 0),
       read: cursors.reduce((n, c) => n + c.rowsRead, 0),
@@ -60,8 +63,23 @@ async function countRows(lc: LiveCourse) {
   };
 }
 
-/** Runs the alarms due until `until`, moving the clock to each. Returns how many ran. */
+/** The stats pushes waiting for their timer, which here goes by the test's clock: the class takes 30 s a question, the test far less. */
+const timers: { at: number; run: () => void }[] = [];
+
+function holdStatsTimers(): () => void {
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = ((run: () => void, ms?: number) =>
+    ms === POLICY.LIVE_STATS_THROTTLE_MS ? timers.push({ at: clock() + ms, run }) : real(run, ms)) as typeof setTimeout;
+  return () => {
+    globalThis.setTimeout = real;
+  };
+}
+
+/** Runs the timers and the alarms due until `until`, moving the clock to each alarm. Returns how many alarms ran. */
 async function pump(lc: LiveCourse, until = clock()): Promise<number> {
+  await runInDurableObject(lc.stub, () => {
+    while ((timers[0]?.at ?? Number.POSITIVE_INFINITY) <= until) timers.shift()?.run();
+  });
   for (let n = 0; ; n++) {
     const at = await runInDurableObject(lc.stub, (_i, s) => s.storage.getAlarm());
     if (at === null || at > until) return n;
@@ -88,6 +106,7 @@ it('a class of 60 stays within its rows', { timeout: 300_000 }, async () => {
     return Math.round(-Math.log(1 - seed / 2_147_483_647) * 500);
   };
   const rows = await countRows(lc);
+  const release = holdStatsTimers();
   try {
     const sockets = [];
     for (const u of [lc.teacher, ...lc.students]) {
@@ -122,9 +141,10 @@ it('a class of 60 stays within its rows', { timeout: 300_000 }, async () => {
     const left = await runInDurableObject(lc.stub, (_i, s) => s.storage.sql.exec(`SELECT 1 FROM live_units`).toArray().length);
     expect(left).toBe(0);
     console.log(`class of ${STUDENTS}: ${written} written, ${read} read, ${purgeAlarms} purge alarms`);
-    expect(written).toBeGreaterThan(0);
-    expect(read).toBeGreaterThan(0);
+    expect(written).toBeLessThanOrEqual(3_000);
+    expect(read).toBeLessThanOrEqual(28_000);
   } finally {
+    release();
     await rows.restore();
   }
 });

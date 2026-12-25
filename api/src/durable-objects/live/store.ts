@@ -1,5 +1,7 @@
 import { deleteDrafts, EXAM_DRAFT_SCHEMA } from './units/examDraft';
+import { FEEDBACK_SCHEMA } from './units/feedback';
 import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
+import { QA_SCHEMA } from './units/qa';
 
 /**
  * CourseLive DO storage (SQLite storage API, SDD §8.4). Created idempotently on construction.
@@ -109,7 +111,7 @@ CREATE TABLE IF NOT EXISTS live_monitor_away (
   run_no INTEGER NOT NULL,
   at INTEGER NOT NULL,
   PRIMARY KEY (activity_id, user_id)
-);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_exam_windows (
   activity_id TEXT NOT NULL,
   run_no INTEGER NOT NULL,
@@ -119,7 +121,7 @@ CREATE TABLE IF NOT EXISTS live_exam_windows (
   makeup_starts_at INTEGER,
   makeup_ends_at INTEGER,
   PRIMARY KEY (activity_id, user_id)
-);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS events (
   ring INTEGER NOT NULL DEFAULT 0,
   seq INTEGER NOT NULL,
@@ -246,7 +248,23 @@ export type OutboxRow = {
 };
 
 /** The tables that became WITHOUT ROWID (init converts the ones older code made). */
-const COMPACT_TABLES = ['meta', 'live_checkins', 'live_submissions', 'live_answers', 'idem'] as const;
+const COMPACT_TABLES = [
+  'meta',
+  'live_checkins',
+  'live_submissions',
+  'live_answers',
+  'idem',
+  'live_monitor_away',
+  'live_exam_windows',
+  'live_exam_drafts',
+  'live_peer_reviews',
+  'live_peer_targets',
+  'live_feedback',
+  'live_qa_question',
+  'live_qa_vote',
+] as const;
+/** What a class fills, a row or more per person: dropped whole when every unit goes at once (dropUnits). */
+const CLASS_TABLES = ['live_answers', 'live_submissions', 'live_peer_reviews', 'idem'] as const;
 /** An open activity's idle deadline moves in steps of at least this, not by one write per answer. */
 const IDLE_STEP_MS = 60_000;
 
@@ -261,14 +279,17 @@ export class Store {
   init(): void {
     const old = this.setRowidTablesAside();
     const replayedTo = this.dropEvents();
+    // Every table exists before any row goes back into it.
     this.sql.exec(SCHEMA);
+    this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
+    this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
+    this.sql.exec(FEEDBACK_SCHEMA); // SDD §22.18
+    this.sql.exec(QA_SCHEMA); // SDD §22.21
     this.copyBack(old);
     if (replayedTo > this.userEvictedSeq()) this.setMeta(EVICTED_SEQ, String(replayedTo));
     // DOs created before mock_location existed: CREATE IF NOT EXISTS leaves their table as it was.
     const cols = this.sql.exec<{ name: string }>(`PRAGMA table_info(live_checkins)`).toArray();
     if (!cols.some((c) => c.name === 'mock_location')) this.sql.exec(`ALTER TABLE live_checkins ADD COLUMN mock_location INTEGER`);
-    this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
-    this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
   }
 
   /**
@@ -394,6 +415,23 @@ export class Store {
     this.sql.exec(`DELETE FROM status_outbox WHERE unit_id = ?`, id);
     this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `stats_due:${id}`, `exam_due:${id}`);
     this.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, id);
+  }
+
+  /**
+   * Deletes every unit held, inside the caller's transaction. A deleted row counts as a row written; a dropped table counts
+   * none, only the two rows that make it again, so the class's tables are dropped and made again as they were, columns
+   * added since included. Only when all units go: the tables are shared.
+   */
+  dropUnits(): void {
+    for (const t of CLASS_TABLES) {
+      if (this.sql.exec(`SELECT 1 FROM ${t} LIMIT 1 OFFSET 2`).toArray().length === 0) continue;
+      const made = this.sql
+        .exec<{ sql: string }>(`SELECT sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type DESC`, t)
+        .toArray();
+      this.sql.exec(`DROP TABLE ${t}`);
+      for (const { sql } of made) this.sql.exec(sql);
+    }
+    for (const u of this.units()) this.deleteUnit(u.unit_id);
   }
 
   /** Drop accepted writes of a unit (purge, or discarding a stale copy before a re-open). */

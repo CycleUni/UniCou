@@ -498,6 +498,8 @@ export const POLICY = {
   LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
+  /** How much longer an activity's copy may wait for the rest of its class, to be dropped with it. Never an attendance sheet. */
+  LIVE_PURGE_WAIT_MAX: 6 * HOUR,
   /** Deleted / archived courses whose open units the sweeper tears down again, per run. */
   LIVE_TEARDOWN_RETRY_LIMIT: 20,
   LIVE_STATS_THROTTLE_MS: 500,

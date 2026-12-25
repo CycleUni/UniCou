@@ -223,4 +223,5 @@ CREATE TABLE IF NOT EXISTS live_qa_state (
 ALTER TABLE live_answers ADD COLUMN score REAL;
 ALTER TABLE live_submissions ADD COLUMN order_seed INTEGER;
 ALTER TABLE live_submissions ADD COLUMN assigned_json TEXT;
+ALTER TABLE live_submissions ADD COLUMN from_draft INTEGER;
 `;

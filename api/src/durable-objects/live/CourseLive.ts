@@ -157,6 +157,9 @@ type PendingIntent =
   | { type: 'reset'; course_id: string; run_no: number; next_at: number; attempts: number };
 const intentKey = (unitId: string) => `intent:${unitId}`;
 
+/** Value of `stats_due:<unit>` while the counts go by the timer (queueStats); a time = due on the alarm. */
+const STATS_LIVE = '';
+
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 // M5-B07: a `peer` activity flushes reviews instead of answers.
 const adapterOf = (u: { kind: UnitKind; config_json: string }): UnitAdapter => (isPeerUnit(u) ? peerAdapter : ADAPTERS[u.kind]);
@@ -695,6 +698,22 @@ const isExamUnit = (u: UnitRow) => u.kind === 'activity' && (JSON.parse(u.config
 /** How long after it ended a unit still takes what was sent in time. */
 const closeGrace = (u: UnitRow) => (isExamUnit(u) ? examCloseGrace(u.close_reason) : POLICY.LIVE_SUBMIT_GRACE_MS);
 
+/** Answers may still arrive: open, or in the grace after the end. */
+const takesAnswers = (u: UnitRow) => u.phase === 'open' || u.phase === 'closing';
+
+/** When everything held can go at once: the last `purge_after`, or never while a unit is not closed. */
+const sharedPurgeAt = (units: readonly UnitRow[]) =>
+  Math.max(...units.map((u) => (u.phase === 'closed' && u.purge_after !== null ? u.purge_after : Number.POSITIVE_INFINITY)));
+
+/**
+ * When a closed unit's copy goes. An attendance sheet at its own time, whatever else is held: it may say where students stood.
+ * An activity waits for the shared purge, which costs almost no rows, but no longer than LIVE_PURGE_WAIT_MAX.
+ */
+const purgeAt = (u: UnitRow, shared: number) => {
+  const own = u.purge_after ?? Number.POSITIVE_INFINITY;
+  return u.kind === 'attendance' ? own : Math.min(own + POLICY.LIVE_PURGE_WAIT_MAX, shared);
+};
+
 const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
 function actCfg(u: UnitRow): ActivityConfig {
   const c = JSON.parse(u.config_json) as ActivityConfig;
@@ -824,6 +843,9 @@ export class CourseLive extends DurableObject<Env> {
     string,
     { at: number; run: number; config: string; updated: Record<string, unknown>; stats: Record<string, unknown> }
   >();
+
+  /** Units whose counts this instance has pushed; true = the next push is waiting for its timer (queueStats). */
+  private readonly statsQueued = new Map<string, boolean>();
 
   /** Home changes waiting to be sent, by unit id (see nudgeHome). */
   private readonly homeChanges = new Map<string, HomeChange>();
@@ -985,22 +1007,23 @@ export class CourseLive extends DurableObject<Env> {
     return this.ctx.getWebSockets(tag);
   }
 
-  private push(type: string, data: unknown, audience: Audience): void {
+  /** `stored` false: a frame that is out of date by the next one; it has no seq and is never replayed. */
+  private push(type: string, data: unknown, audience: Audience, stored = true): void {
     // One frame cache for the whole synchronous fan-out; a nested push (none today) shares it, since
     // storage cannot change between the two.
     if (this.frameCache !== null) {
-      this.pushInner(type, data, audience);
+      this.pushInner(type, data, audience, stored);
       return;
     }
     this.frameCache = { units: new Map(), locked: new Map(), seb: new Map() };
     try {
-      this.pushInner(type, data, audience);
+      this.pushInner(type, data, audience, stored);
     } finally {
       this.frameCache = null;
     }
   }
 
-  private pushInner(type: string, data: unknown, audience: Audience): void {
+  private pushInner(type: string, data: unknown, audience: Audience, stored: boolean): void {
     if (audience === 'all') {
       const kind = HOME_EVENTS.get(type);
       const unitId = homeUnitId(kind, data);
@@ -1008,8 +1031,8 @@ export class CourseLive extends DurableObject<Env> {
         this.nudgeHome(kind, unitId, type.endsWith('.opened') ? 'open' : type.endsWith('.closed') ? 'close' : 'refetch');
     }
     const ts = clockNow();
-    const seq = this.store.next('seq');
-    this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER, POLICY.LIVE_USER_EVENT_BUFFER);
+    const seq = stored ? this.store.next('seq') : 0;
+    if (stored) this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER, POLICY.LIVE_USER_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
     // Per-socket path: the recipient's attachment decides (canSee) and may change the frame.
     const each = (sockets: WebSocket[]) => {
@@ -1440,7 +1463,7 @@ export class CourseLive extends DurableObject<Env> {
       return GUEST_EVENTS.has(type) && (data as { activity_id?: unknown } | null)?.activity_id === att.guestOf;
     }
     // Students' copy of revealed stats: not before they have answered (see keyLocked). An exam that keeps its key has none
-    // (pushDueStats).
+    // (statsEvents).
     if (type === 'stats.update' && !att.staff && this.keyLocked((data as { activity_id?: unknown } | null)?.activity_id, att.uid))
       return false;
     if (audience === 'all') return true;
@@ -2065,17 +2088,41 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * Marks the throttled stats push due, inside the caller's transaction. True only when this call set it:
-   * only then can the alarm need re-arming, so a burst of answers pays one scheduleAlarm, not one each
-   * (scheduleAlarm re-reads every unit, the outbox and the intent/feedback/pulse/qa state).
+   * Marks a stats push due on the alarm, inside the caller's transaction: for what must be sent whatever happens to this
+   * instance. True only when this call set it: only then can the alarm need re-arming.
    */
   private armStats(unitId: string, t: number): boolean {
-    if (this.store.meta(`stats_due:${unitId}`) !== null) return false;
+    if ((this.store.meta(`stats_due:${unitId}`) ?? STATS_LIVE) !== STATS_LIVE) return false;
     this.store.setMeta(`stats_due:${unitId}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
     return true;
   }
 
-  async submitAnswer(input: SubmitAnswerInput): Promise<RpcResult<SubmitResult>> {
+  /** Records that this run has counts to show, inside the caller's transaction: one row a run, not one per push. */
+  private markStats(unitId: string): void {
+    if (this.store.meta(`stats_due:${unitId}`) === null) this.store.setMeta(`stats_due:${unitId}`, STATS_LIVE);
+  }
+
+  /**
+   * The counts while people answer, at most once per LIVE_STATS_THROTTLE_MS (SDD §10.7): a timer in memory and a frame that
+   * is not stored, so a push writes no row. Nothing depends on it: a client that comes back gets the counts as they are
+   * (sendStats), a restart leaves the mark for the next evaluate (pushDueStats), and the final counts go by the alarm (seal).
+   */
+  private queueStats(unitId: string): void {
+    if (this.statsQueued.get(unitId) === true) return;
+    this.statsQueued.set(unitId, true);
+    this.ctx.waitUntil(
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          const u = this.statsQueued.get(unitId) === true ? this.store.unit(unitId) : null;
+          this.statsQueued.set(unitId, false);
+          resolve();
+          if (u !== null && takesAnswers(u)) this.pushStats(u, false);
+        }, POLICY.LIVE_STATS_THROTTLE_MS),
+      ),
+    );
+  }
+
+  submitAnswer(input: SubmitAnswerInput): RpcResult<SubmitResult> {
     this.bindCourse(input.courseId);
     const t = clockNow();
     const prior = this.store.idem(input.actor.userId, input.idemKey);
@@ -2121,8 +2168,6 @@ export class CourseLive extends DurableObject<Env> {
     const subId = sub?.id ?? uuidv7();
     const responseId = existing?.id ?? uuidv7();
     const rev = (existing?.rev ?? 0) + 1;
-    // Only a newly set stats_due changes what the alarm must wake for; the other answers of a burst find it set.
-    let statsArmed = false as boolean;
     const result: SubmitResult = {
       response_id: responseId,
       rev,
@@ -2165,8 +2210,7 @@ export class CourseLive extends DurableObject<Env> {
         rev,
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      // Stats push is throttled (SDD §10.7): mark due, the alarm sends at most one per LIVE_STATS_THROTTLE_MS.
-      statsArmed = this.armStats(u.unit_id, t);
+      this.markStats(u.unit_id);
     });
     // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
     for (const uid of membersOf(c, who, input.actor.userId))
@@ -2176,8 +2220,7 @@ export class CourseLive extends DurableObject<Env> {
         `user:${uid}`,
       );
     this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
-    // Await: the stats alarm must be durable before we acknowledge the answer.
-    if (statsArmed) await this.scheduleAlarm();
+    this.queueStats(u.unit_id);
     this.touchActivity(input.activityId);
     return ok(result);
   }
@@ -2322,7 +2365,7 @@ export class CourseLive extends DurableObject<Env> {
    * submission row per respondent (rev +1 per accepted submission) and one answer row per item. Without
    * allow_revise a respondent submits once. Nothing is written unless every answer is valid.
    */
-  async submitSet(input: SubmitSetInput): Promise<RpcResult<SubmitSetResult>> {
+  submitSet(input: SubmitSetInput): RpcResult<SubmitSetResult> {
     this.bindCourse(input.courseId);
     const t = clockNow();
     const prior = this.store.idem(input.actor.userId, input.idemKey);
@@ -2374,7 +2417,6 @@ export class CourseLive extends DurableObject<Env> {
       answers,
       replayed: false,
     };
-    let statsArmed = false as boolean;
     this.ctx.storage.transactionSync(() => {
       this.store.upsertSubmission({
         activity_id: u.unit_id,
@@ -2409,7 +2451,7 @@ export class CourseLive extends DurableObject<Env> {
         });
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      statsArmed = this.armStats(u.unit_id, t);
+      this.markStats(u.unit_id);
     });
     for (const uid of membersOf(c, who, input.actor.userId))
       this.push(
@@ -2418,7 +2460,7 @@ export class CourseLive extends DurableObject<Env> {
         `user:${uid}`,
       );
     this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
-    if (statsArmed) await this.scheduleAlarm();
+    this.queueStats(u.unit_id);
     this.touchActivity(input.activityId);
     return ok(result);
   }
@@ -2911,12 +2953,15 @@ export class CourseLive extends DurableObject<Env> {
       if (c.exam?.score_on_submit === true && this.replaceableMs(u, c, this.store.submission(u.unit_id, u.run_no, rk), t) === 0)
         result.early_score = earlyScoreOf(this.itemsOf(c, assignedJson), this.store.answersFor(u.unit_id, u.run_no, rk));
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      statsArmed = this.armStats(u.unit_id, t);
+      // With the class period over, the last paper in may end the exam: the alarm looks (evaluateExam).
+      if (c.general_ended_at != null || c.makeup !== undefined) statsArmed = this.armStats(u.unit_id, t);
+      else this.markStats(u.unit_id);
     });
     this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
     this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
     this.clearAway(u, input.actor.userId, input.actor.displayName, t);
     if (statsArmed) await this.scheduleAlarm();
+    else this.queueStats(u.unit_id);
     this.touchActivity(input.activityId);
     return ok(result);
   }
@@ -3448,7 +3493,13 @@ export class CourseLive extends DurableObject<Env> {
         this.roundTrips = 0;
         try {
           const t = clockNow();
-          const all = this.store.units();
+          let all = this.store.units();
+          if (unitId === undefined && all.length > 0 && t >= sharedPurgeAt(all)) {
+            this.ctx.storage.transactionSync(() => {
+              this.store.dropUnits();
+            });
+            all = [];
+          }
           const dueCount = all.filter(
             (u) =>
               (u.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + closeGrace(u)) ||
@@ -3479,7 +3530,7 @@ export class CourseLive extends DurableObject<Env> {
               await this.flushTurn(u);
               u = this.store.unit(u.unit_id);
             }
-            if (u?.phase === 'closed' && u.purge_after !== null && t >= u.purge_after) this.store.deleteUnit(u.unit_id);
+            if (u?.phase === 'closed' && t >= purgeAt(u, Number.POSITIVE_INFINITY)) this.store.deleteUnit(u.unit_id);
             // Targeted work queued while this sweep ran: stop here; the alarm (next_retry_at is due) resumes
             // the rest, and the targeted turn runs next instead of behind every remaining unit.
             if (unitId === undefined && this.urgentQueued()) {
@@ -3505,50 +3556,61 @@ export class CourseLive extends DurableObject<Env> {
     );
   }
 
-  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. Peer units: `peer.progress` to staff. */
+  /**
+   * Counts due on the alarm: the final ones, or after a reveal. Stored like any event, so nobody misses them. A run whose
+   * counts go by the timer is only pushed here when this instance never did: it was restarted with a push waiting.
+   */
   private pushDueStats(t: number, onlyUnitId?: string): void {
     for (const u of this.store.units()) {
       if (u.kind !== 'activity' || (onlyUnitId !== undefined && u.unit_id !== onlyUnitId)) continue;
       const due = this.store.meta(`stats_due:${u.unit_id}`);
       if (due === null || Number(due) > t) continue;
-      this.store.deleteMeta(`stats_due:${u.unit_id}`);
-      if (isPeerUnit(u)) {
-        // Counts only (never scores): staff screens re-read the results when this arrives.
-        const reviews = this.peer.reviews(u.unit_id, u.run_no);
-        this.push(
-          'peer.progress',
-          {
-            activity_id: u.unit_id,
-            run_no: u.run_no,
-            reviewer_count: new Set(reviews.map((r) => r.reviewer_id)).size,
-            review_count: new Set(reviews.map((r) => `${r.reviewer_id}|${r.target_key}`)).size,
-          },
-          'staff',
-        );
-        continue;
-      }
-      const c = actCfg(u);
-      const answers = this.store.answers(u.unit_id, u.run_no);
-      const stats = computeStats(c, answers, { includeUsers: true });
-      this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...stats }, 'staff');
-      if (c.revealed && reviewOf(c) === 'full') {
-        // The students' copy is the same computation without the respondent lists; strip them instead of
-        // recomputing over every answer a second time in the same alarm turn.
-        const items = stats.items.map(({ answered_user_ids: _u, answered_group_ids: _g, ...item }) => item);
-        this.push(
-          'stats.update',
-          {
-            activity_id: u.unit_id,
-            run_no: u.run_no,
-            items,
-            answered_count: stats.answered_count,
-            roster_count: stats.roster_count,
-            audience: 'students',
-          },
-          'all',
-        );
-      }
+      const live = due === STATS_LIVE;
+      if (live && (this.statsQueued.has(u.unit_id) || !takesAnswers(u))) continue;
+      if (!live) this.store.deleteMeta(`stats_due:${u.unit_id}`);
+      this.statsQueued.set(u.unit_id, false);
+      this.pushStats(u, !live);
     }
+  }
+
+  private pushStats(u: UnitRow, stored: boolean): void {
+    for (const e of this.statsEvents(u)) this.push(e.type, e.data, e.audience, stored);
+  }
+
+  /** A client that comes back to a run with answers: the counts as they are now, since those it missed were not stored. */
+  private sendStats(ws: WebSocket, att: Attachment): void {
+    const t = clockNow();
+    for (const u of this.store.units()) {
+      if (u.kind !== 'activity' || !takesAnswers(u) || this.store.meta(`stats_due:${u.unit_id}`) === null) continue;
+      if (!att.staff && (!actCfg(u).revealed || this.keyLocked(u.unit_id, att.uid))) continue;
+      for (const e of this.statsEvents(u))
+        if (this.canSee(att, e.audience, e.type, e.data)) this.send(ws, this.frameFor(att, e.type, 0, t, e.data));
+    }
+  }
+
+  /** stats.update (SDD §10.7): staff always; students only after reveal. Peer units: `peer.progress` to staff. */
+  private statsEvents(u: UnitRow): { type: string; data: unknown; audience: Audience }[] {
+    if (isPeerUnit(u)) {
+      // Counts only (never scores): staff screens re-read the results when this arrives.
+      const reviews = this.peer.reviews(u.unit_id, u.run_no);
+      const data = {
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        reviewer_count: new Set(reviews.map((r) => r.reviewer_id)).size,
+        review_count: new Set(reviews.map((r) => `${r.reviewer_id}|${r.target_key}`)).size,
+      };
+      return [{ type: 'peer.progress', data, audience: 'staff' }];
+    }
+    const c = actCfg(u);
+    const head = { activity_id: u.unit_id, run_no: u.run_no };
+    const stats = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: true });
+    const staff = { type: 'stats.update', data: { ...head, ...stats }, audience: 'staff' as const };
+    if (!c.revealed || reviewOf(c) !== 'full') return [staff];
+    // The students' copy is the same computation without the respondent lists; strip them instead of
+    // recomputing over every answer a second time in the same turn.
+    const items = stats.items.map(({ answered_user_ids: _u, answered_group_ids: _g, ...item }) => item);
+    const { answered_count, roster_count } = stats;
+    return [staff, { type: 'stats.update', data: { ...head, items, answered_count, roster_count, audience: 'students' }, audience: 'all' }];
   }
 
   /**
@@ -4020,7 +4082,9 @@ export class CourseLive extends DurableObject<Env> {
   private async scheduleAlarm(notBefore = 0): Promise<void> {
     const t = clockNow();
     const candidates: number[] = [];
-    for (const u of this.store.units()) {
+    const units = this.store.units();
+    const shared = sharedPurgeAt(units);
+    for (const u of units) {
       if (u.phase === 'open' && isExamUnit(u)) {
         candidates.push(this.examDeadline(u, actCfg(u), t).at);
         const collect = this.store.meta(collectKey(u.unit_id));
@@ -4029,7 +4093,7 @@ export class CourseLive extends DurableObject<Env> {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
       } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + closeGrace(u));
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
-      else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
+      else if (u.phase === 'closed') candidates.push(purgeAt(u, shared));
       const due = this.store.meta(`stats_due:${u.unit_id}`);
       if (due !== null && due !== '') candidates.push(Number(due));
     }
@@ -4594,7 +4658,7 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /** S-PEER-01/02: one reviewer rates one target on every criterion; committed before replying. */
-  async submitPeerReview(input: SubmitPeerReviewInput): Promise<RpcResult<SubmitPeerReviewResult>> {
+  submitPeerReview(input: SubmitPeerReviewInput): RpcResult<SubmitPeerReviewResult> {
     this.bindCourse(input.courseId);
     const t = clockNow();
     const prior = this.store.idem(input.actor.userId, input.idemKey);
@@ -4634,7 +4698,6 @@ export class CourseLive extends DurableObject<Env> {
       revise_allowed: c.allow_revise,
       replayed: false,
     };
-    let statsArmed = false as boolean;
     this.ctx.storage.transactionSync(() => {
       for (const r of verdict.rows) {
         const prev = existing.get(r.criterion_id);
@@ -4655,8 +4718,8 @@ export class CourseLive extends DurableObject<Env> {
         });
       }
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      // Staff progress (`peer.progress`) rides the throttled stats alarm, like answers' `stats.update`.
-      statsArmed = this.armStats(u.unit_id, t);
+      // Staff progress (`peer.progress`) rides the throttled stats push, like answers' `stats.update`.
+      this.markStats(u.unit_id);
     });
     // The reviewer's other devices mark the target as rated (key only, never the scores).
     this.push(
@@ -4671,7 +4734,7 @@ export class CourseLive extends DurableObject<Env> {
       `user:${input.actor.userId}`,
     );
     this.touchActivity(input.activityId);
-    if (statsArmed) await this.scheduleAlarm();
+    this.queueStats(u.unit_id);
     return ok(result);
   }
 
@@ -5450,6 +5513,7 @@ export class CourseLive extends DurableObject<Env> {
           const data = JSON.parse(e.data_json) as unknown;
           if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
         }
+        this.sendStats(ws, att);
       } finally {
         this.frameCache = null;
       }
