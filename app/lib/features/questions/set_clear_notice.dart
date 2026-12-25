@@ -22,7 +22,7 @@ class SetClearNotice extends StatelessWidget {
       child: Text(
         l10n.qsetClearNotice(dateText(l10n, taipeiTime(at))),
         key: const ValueKey('qset-clear-notice'),
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.appColors.muted),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
       ),
     );
   }

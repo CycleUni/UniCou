@@ -20930,7 +20930,7 @@ abstract class AppLocalizations {
   /// No description provided for @qsetClearNotice.
   ///
   /// In zh, this message translates to:
-  /// **'超過一年沒有開啟，將於 {date} 清除。開啟題庫即可保留。'**
+  /// **'超過一年沒有開啟，將於 {date} 清除。打開一次就可以保留。'**
   String qsetClearNotice(String date);
 
   /// No description provided for @qsetAddPictures.

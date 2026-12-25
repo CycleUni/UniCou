@@ -11503,7 +11503,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String qsetClearNotice(String date) {
-    return '超過一年沒有開啟，將於 $date 清除。開啟題庫即可保留。';
+    return '超過一年沒有開啟，將於 $date 清除。打開一次就可以保留。';
   }
 
   @override
