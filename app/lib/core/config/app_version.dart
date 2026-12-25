@@ -24,8 +24,8 @@ List<int>? appHeaderSemver(String header) {
   return m == null ? null : [int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!)];
 }
 
-/// The pubspec version, used when the package info cannot be read.
-const appVersionFallback = '1.0.0';
+/// Used when the package info cannot be read: the build's version (tool/defines.dart), or 0.0.0 in a build without it.
+const appVersionFallback = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
 
 /// Before `runApp`: the header from the package info; a failure (tests, an odd platform) sends the pubspec default.
 Future<String> loadAppHeader() async {

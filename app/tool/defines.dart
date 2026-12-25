@@ -59,9 +59,39 @@ Map<String, String> parseDevVars(String text) {
   return vars;
 }
 
+/// `1.0.1` of the pubspec's `version: 1.0.1+3`.
+String pubspecVersion(String pubspec) {
+  final m = RegExp(r'^version: *(\d+\.\d+\.\d+)', multiLine: true).firstMatch(pubspec);
+  if (m == null) throw const FormatException('no "version: x.y.z" in pubspec.yaml');
+  return m[1]!;
+}
+
+/// The vars that ask for a newer App than [version]. The Web App has the pubspec's version (a store build gets its own
+/// from the release's tag), and no update to offer: a minimum above it would lock people out of the Web App.
+List<String> minimumsAbove(String version, Map<String, String> vars) {
+  List<int>? parse(String v) {
+    final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)$').firstMatch(v.trim());
+    return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
+  }
+
+  final own = parse(version)!;
+  bool isAbove(List<int> min) {
+    for (var i = 0; i < 3; i++) {
+      if (min[i] != own[i]) return min[i] > own[i];
+    }
+    return false;
+  }
+
+  return [
+    for (final k in const ['MIN_APP_VERSION', 'EXAM_MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION'])
+      if (parse(vars[k] ?? '') case final min? when isAbove(min)) '$k ${vars[k]}',
+  ];
+}
+
 Map<String, String> defines({
   required Map<String, dynamic> wranglerVars,
   Map<String, String> devVars = const {},
+  String version = '',
   required bool production,
   required bool web,
 }) {
@@ -82,9 +112,16 @@ Map<String, String> defines({
       '${missing.join(', ')} empty: set in the "vars" of api/wrangler.jsonc (production) or api/.dev.vars (local) for native builds',
     );
   }
+  final tooHigh = web && production && version.isNotEmpty ? minimumsAbove(version, vars) : const <String>[];
+  if (tooHigh.isNotEmpty) {
+    throw StateError(
+      '${tooHigh.join(', ')} (api/wrangler.jsonc) is above the Web App, which is $version: raise "version" in app/pubspec.yaml too',
+    );
+  }
   final about = (vars['ABOUT_BASE'] ?? '').trim().replaceAll(RegExp(r'/+$'), '');
   return {
     'ENV': production ? 'production' : 'local',
+    if (version.isNotEmpty) 'APP_VERSION': version,
     // Left out when empty: an empty define would override Env's local default with ''.
     if (about.isNotEmpty) 'ABOUT_BASE': about,
     // Web only, for the CSP (tool/gen_headers.dart); the App itself reads it from GET /config.
@@ -119,9 +156,16 @@ void main(List<String> args) {
     final file = local.existsSync() ? local : example;
     if (file.existsSync()) devVars = parseDevVars(file.readAsStringSync());
   }
+  final version = pubspecVersion(File('pubspec.yaml').readAsStringSync());
   final Map<String, String> out;
   try {
-    out = defines(wranglerVars: (wrangler['vars'] as Map<String, dynamic>?) ?? {}, devVars: devVars, production: production, web: web);
+    out = defines(
+      wranglerVars: (wrangler['vars'] as Map<String, dynamic>?) ?? {},
+      devVars: devVars,
+      version: version,
+      production: production,
+      web: web,
+    );
   } on StateError catch (e) {
     stderr.writeln(e.message);
     exit(1);
