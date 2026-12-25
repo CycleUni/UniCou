@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/brand/unicou_mark.dart';
@@ -320,8 +322,16 @@ class UNavBar extends StatelessWidget {
   /// Height of the capsule itself; the slot adds [margin] around it and the safe area below.
   static const height = 64.0;
 
-  /// Gap between the capsule and the screen edges (the bottom gap sits above the safe area).
+  /// Gap between the capsule and the screen edges (for the bottom one see [bottomGap]).
   static const margin = EdgeInsets.fromLTRB(16, 8, 16, 12);
+
+  /// Below the capsule: the margin above the safe area. On iOS that floats too high, since the home indicator fills only the
+  /// lowest part of its area: there the capsule sinks into the area, clear of the indicator itself.
+  static double bottomGap(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    if (inset == 0 || Theme.of(context).platform != TargetPlatform.iOS) return inset + margin.bottom;
+    return math.max(margin.left, inset - 12);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -331,8 +341,9 @@ class UNavBar extends StatelessWidget {
     return _navChrome(
       SafeArea(
         top: false,
+        bottom: false,
         child: Padding(
-          padding: margin,
+          padding: margin.copyWith(bottom: bottomGap(context)),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: p.raised,

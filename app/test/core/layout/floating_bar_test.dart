@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/app.dart';
 import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
+import 'package:unicou_app/core/layout/theme.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/demo/demo_app.dart';
 
 const _screen = Size(390, 700);
@@ -46,7 +48,7 @@ void main() {
       ]) {
         router.go(page);
         await settle();
-        final capsule = _screen.height - _homeIndicator - UNavBar.margin.bottom - UNavBar.height;
+        final capsule = _screen.height - UNavBar.bottomGap(tester.element(find.byType(UNavBar))) - UNavBar.height;
         expect(tester.getRect(find.byType(UNavBar)).bottom, _screen.height, reason: page);
         final lists = find.byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical);
         // The page's own list: the tallest on screen.
@@ -70,6 +72,41 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
+    });
+  }
+
+  // iPhone, iPad, a home button; Android's gesture bar and its three buttons.
+  for (final (platform, inset, gap) in [
+    (TargetPlatform.iOS, 34.0, 22.0),
+    (TargetPlatform.iOS, 20.0, 16.0),
+    (TargetPlatform.iOS, 0.0, 12.0),
+    (TargetPlatform.android, 24.0, 36.0),
+    (TargetPlatform.android, 48.0, 60.0),
+  ]) {
+    testWidgets('${platform.name} with $inset at the bottom: the capsule is $gap above the edge', (tester) async {
+      tester.view
+        ..physicalSize = _screen
+        ..devicePixelRatio = 1
+        ..padding = FakeViewPadding(bottom: inset);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light().copyWith(platform: platform),
+          home: Align(
+            alignment: Alignment.bottomCenter,
+            child: UNavBar(
+              destinations: const [
+                AdaptiveDestination(icon: AppIcons.house, label: 'a'),
+                AdaptiveDestination(icon: AppIcons.users, label: 'b'),
+              ],
+              selectedIndex: 0,
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+      final capsule = find.descendant(of: find.byType(UNavBar), matching: find.byType(DecoratedBox)).first;
+      expect(tester.getRect(capsule).bottom, _screen.height - gap);
     });
   }
 }
