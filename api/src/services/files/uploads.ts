@@ -545,8 +545,16 @@ const UUID_IN_TEXT = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  */
 async function orphanSetMedia(env: Env): Promise<boolean> {
   const t = now();
+  const db = createDb(env.UNICOU_DB);
+  // Most days none is that old: then this is all that is sent.
+  const [due] = await db
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.purpose, 'set_media'), eq(files.status, 'committed'), lt(files.committedAt, t - POLICY.UNREFERENCED_FILE_TTL)))
+    .limit(1);
+  if (due === undefined) return false;
   const batch = 'unicou.set_media_batch';
-  const [, res] = await runBatch(createDb(env.UNICOU_DB), [
+  const [, res] = await runBatch(db, [
     raw(sql`SELECT set_config(${batch}, COALESCE((SELECT string_agg(o.id, ',') FROM (
         SELECT id FROM files WHERE purpose = 'set_media' AND status = 'committed' AND committed_at < ${t - POLICY.UNREFERENCED_FILE_TTL}::bigint
          ORDER BY committed_at LIMIT ${POLICY.CRON_BATCH_LIMIT} FOR UPDATE SKIP LOCKED) o), ''), TRUE)`),
