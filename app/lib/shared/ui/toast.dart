@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -18,8 +19,7 @@ enum UToastKind { info, success, error }
 
 Duration _defaultDuration(UToastKind kind) => kind == UToastKind.error ? const Duration(seconds: 8) : const Duration(seconds: 4);
 
-/// A short note at the top of the screen, like a line pencilled in the page's header margin: one optional
-/// action. A new info/success toast replaces the one showing; an error toast queues behind a showing error
+/// A short note floating at the bottom of the screen, above the bars there: one optional action. A new info/success toast replaces the one showing; an error toast queues behind a showing error
 /// and ahead of queued info/success toasts, and pre-empts a showing info/success toast. It stays [duration]
 /// (4 seconds, or 8 for [UToastKind.error]), or until the action is tapped.
 void showToast(
@@ -371,11 +371,19 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    // Below the status bar / notch, over the page header: away from the thumb and the bottom navigation.
+    final padding = MediaQuery.paddingOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    // Clears UNavBar (84 dp above the safe area: 12 bottom + 64 capsule + 8 top) and, on any width, a page's own bottom bar
+    // such as the exam's step bar: a toast must not lie on the button that hands in.
+    const clearance = 92.0;
+    final rawBottom = keyboard > 0 ? math.max(keyboard, padding.bottom) + 8 : padding.bottom + clearance;
+    final bottom = math.min(rawBottom, math.max(0.0, screenHeight - padding.top - 8));
+    final maxHeight = math.max(0.0, screenHeight - bottom - padding.top - 8);
     return Positioned(
       left: 16,
       right: 16,
-      top: MediaQuery.paddingOf(context).top + 8,
+      bottom: bottom,
       child: SafeArea(
         top: false,
         bottom: false,
@@ -383,36 +391,38 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
           child: FadeTransition(
             opacity: _in,
             child: SafeSlideTransition(
-              position: Tween<Offset>(begin: const Offset(0, -0.3), end: Offset.zero).animate(_in),
+              position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: UNotice(
-                  liveRegion: true,
-                  kind: switch (widget.kind) {
-                    UToastKind.info => UNoticeKind.info,
-                    UToastKind.success => UNoticeKind.success,
-                    UToastKind.error => UNoticeKind.danger,
-                  },
-                  message: Text(widget.message),
-                  detail: widget.detail == null ? null : Text(widget.detail!),
-                  actions: [
-                    if (widget.copyText != null && widget.copyLabel != null)
-                      UButton.quiet(
-                        compact: true,
-                        icon: _copied ? AppIcons.check : AppIcons.copy,
-                        onPressed: _copy,
-                        label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
-                      ),
-                    if (widget.actionLabel != null)
-                      UButton.quiet(
-                        compact: true,
-                        onPressed: () {
-                          widget.onAction?.call();
-                          _close().ignore();
-                        },
-                        label: Text(widget.actionLabel!),
-                      ),
-                  ],
+                constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
+                child: SingleChildScrollView(
+                  child: UNotice(
+                    liveRegion: true,
+                    kind: switch (widget.kind) {
+                      UToastKind.info => UNoticeKind.info,
+                      UToastKind.success => UNoticeKind.success,
+                      UToastKind.error => UNoticeKind.danger,
+                    },
+                    message: Text(widget.message),
+                    detail: widget.detail == null ? null : Text(widget.detail!),
+                    actions: [
+                      if (widget.copyText != null && widget.copyLabel != null)
+                        UButton.quiet(
+                          compact: true,
+                          icon: _copied ? AppIcons.check : AppIcons.copy,
+                          onPressed: _copy,
+                          label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
+                        ),
+                      if (widget.actionLabel != null)
+                        UButton.quiet(
+                          compact: true,
+                          onPressed: () {
+                            widget.onAction?.call();
+                            _close().ignore();
+                          },
+                          label: Text(widget.actionLabel!),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
