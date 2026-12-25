@@ -97,11 +97,10 @@ export function gradeTargetRead(
   userId: string,
 ): Read<{ target: GradeTarget | undefined; access: CourseAccess | null }> {
   const course = sql`(SELECT a.course_id FROM responses r JOIN activities a ON a.id = r.activity_id WHERE r.id = ${rid})`;
-  return read(
-    // `accessStmt` only compares the id with a column, so a subquery does as well as a text.
-    [targets(db, eq(responses.id, rid)), accessStmt(db, 'courses', course as unknown as string, userId)],
-    ([[target], [member]]) => ({ target, access: visibleAccess(member, userId) }),
-  );
+  return read([targets(db, eq(responses.id, rid)), accessStmt(db, 'courses', course, userId)], ([[target], [member]]) => ({
+    target,
+    access: visibleAccess(member, userId),
+  }));
 }
 
 /** GET /responses/{rid}/grade: whose answer it is and its grade, without the answer. */
