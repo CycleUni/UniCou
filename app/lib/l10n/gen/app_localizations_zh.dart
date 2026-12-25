@@ -3899,11 +3899,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examSubmitFinal => '交卷後無法再修改答案。';
 
   @override
-  String examSubmittedAt(String time) {
-    return '已於 $time 交卷';
-  }
-
-  @override
   String get examDraftRestored => '已恢復上次未交卷的作答';
 
   @override
@@ -3941,9 +3936,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examStatusSubmitted => '已交卷';
-
-  @override
-  String get examHandedInNote => '答案已送出，以下是你交出的內容。';
 
   @override
   String get examTimeLeft => '剩餘時間';
@@ -12805,6 +12797,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examReceiptResults => '教師公布後可查看得分與詳解。';
 
   @override
+  String get examReceiptSubmittedAt => '交卷時間';
+
+  @override
+  String get examReceiptAnswered => '已作答';
+
+  @override
+  String get examReceiptTotalPoints => '總分';
+
+  @override
+  String get examReceiptEarlyScore => '目前得分';
+
+  @override
+  String get examReceiptMyAnswers => '我的作答';
+
+  @override
   String get examMyDuration => '作答時間';
 
   @override
@@ -12839,11 +12846,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMyNoQuestions => '這份考試在作答結束後不顯示題目與作答內容。';
-
-  @override
-  String examMyEarlyScore(String score, String max) {
-    return '目前得分 $score / $max 分';
-  }
 
   @override
   String examMyEarlyPending(int n) {

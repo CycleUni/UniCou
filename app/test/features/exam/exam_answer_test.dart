@@ -196,7 +196,9 @@ void main() {
         },
       },
     ]);
-    expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-submitted')), findsOneWidget);
+    expect(find.text('已交卷'), findsOneWidget);
+    expect(find.text('10:05:00'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submit')), findsNothing);
     expect(await draftOf('q1'), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -267,7 +269,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
+    expect(find.text('已交卷'), findsOneWidget);
+    expect(find.text('10:05:00'), findsOneWidget);
     final before = sent();
     await tester.pump(const Duration(seconds: 100));
     expect(sent(), before);
@@ -361,7 +364,8 @@ void main() {
       ),
     }, exam: examJson(student: true, items: _studentItems, allowRevise: true, endsAt: _now + 600000, mySubmission: submissionJson()));
     await openLive(tester, api, [liveExam(allowRevise: true)]);
-    expect(find.text('已於 10:01:00 交卷'), findsOneWidget);
+    expect(find.text('已交卷'), findsOneWidget);
+    expect(find.text('10:01:00'), findsOneWidget);
     expect(find.text('第一版'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-revise')), findsNothing);
     expect(find.byKey(const ValueKey('exam-submit')), findsNothing);

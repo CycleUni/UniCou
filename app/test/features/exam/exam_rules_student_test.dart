@@ -438,7 +438,7 @@ void main() {
         await tapKey(tester, 'exam-submit');
         await tapKey(tester, 'exam-hand-in');
         await _some(tester);
-        expect(find.text('目前得分 5 / 10 分'), findsOneWidget);
+        expect(tester.widget<Text>(keyed('exam-early-score')).data, '5 / 10 分');
         expect(find.text('還有 1 題等待教師批改，得分可能會改變。'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await leaveRoom(tester);
@@ -475,7 +475,7 @@ void main() {
       );
       expect(find.text('題目甲'), findsOneWidget);
       expect(find.text('教師公布後可查看得分。'), findsOneWidget);
-      expect(find.text('目前得分 5 / 10 分'), findsOneWidget);
+      expect(tester.widget<Text>(keyed('exam-early-score')).data, '5 / 10 分');
       expect(keyed('exam-early-pending'), findsNothing);
       expect(keyed('exam-revise'), findsNothing);
       await leaveRoom(tester);
@@ -499,7 +499,7 @@ void main() {
       isFinal = true;
       await tester.pump(const Duration(seconds: 90));
       await _some(tester);
-      expect(find.text('目前得分 5 / 10 分'), findsOneWidget);
+      expect(tester.widget<Text>(keyed('exam-early-score')).data, '5 / 10 分');
       await leaveRoom(tester);
     });
 

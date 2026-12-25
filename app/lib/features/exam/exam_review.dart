@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import 'exam_room.dart';
 
@@ -116,58 +117,117 @@ class ExamReview extends StatelessWidget {
   }
 }
 
+/// One label/value line on [ExamReceipt].
+typedef ExamReceiptRow = ({String label, String value});
+
 /// The first thing on a paper that is handed in. Only for one the server has: a hand-in still on this device is told by
-/// its outbox notice. [facts]: how much was handed in and what follows, one line each.
+/// its outbox notice.
 class ExamReceipt extends StatelessWidget {
-  const ExamReceipt({super.key, required this.focus, required this.title, required this.facts});
+  const ExamReceipt({
+    super.key,
+    required this.focus,
+    required this.heading,
+    required this.examTitle,
+    this.rows = const [],
+    this.earlyLabel,
+    this.earlyScore,
+    this.earlyPending,
+    this.footer = const [],
+  });
 
   /// On the whole receipt: handing in puts the focus here.
   final FocusNode focus;
-  final String title;
-  final List<Widget> facts;
+  final String heading;
+  final String examTitle;
+  final List<ExamReceiptRow> rows;
+  final String? earlyLabel;
+  final String? earlyScore;
+  final String? earlyPending;
+  final List<Widget> footer;
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
-    return DecoratedBox(
+    return UCard(
       key: const ValueKey('submitted-receipt'),
-      decoration: BoxDecoration(
-        color: c.successContainer,
-        borderRadius: BorderRadius.circular(AppRadius.object),
-        border: Border.all(color: c.success),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // One node, read as a whole.
-            Semantics(
-              container: true,
-              liveRegion: true,
-              child: Focus(
-                focusNode: focus,
-                child: DefaultTextStyle.merge(
-                  textAlign: TextAlign.center,
-                  style: text.bodyLarge?.copyWith(color: c.onSuccessContainer),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: [
-                      Icon(AppIcons.circleCheckBig, size: 40, color: c.success),
-                      Text(
-                        title,
-                        key: const ValueKey('exam-submitted'),
-                        style: text.headlineSmall?.copyWith(color: c.onSuccessContainer),
-                      ),
-                      ...facts,
-                    ],
+      padding: const EdgeInsets.all(20),
+      // One live-region node, read as a whole.
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Focus(
+          focusNode: focus,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Green only as an accent: a check mark in a small soft-success circle.
+              ExcludeSemantics(
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: c.successContainer, shape: BoxShape.circle),
+                      child: Icon(AppIcons.check, size: AppIconSize.md, color: c.success),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              Text(heading, key: const ValueKey('exam-submitted'), textAlign: TextAlign.center, style: text.headlineSmall),
+              if (examTitle.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  examTitle,
+                  textAlign: TextAlign.center,
+                  style: text.titleMedium?.copyWith(color: c.inkSoft),
+                ),
+              ],
+              if (rows.isNotEmpty) ...[
+                const RuleDivider(height: AppSpacing.xl),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    for (final row in rows)
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.md,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          Text(row.label, style: text.bodyMedium?.copyWith(color: c.muted)),
+                          Text(row.value, style: text.titleSmall),
+                        ],
+                      ),
+                  ],
+                ),
+              ],
+              if (earlyScore != null) ...[
+                const RuleDivider(height: AppSpacing.xl),
+                if (earlyLabel != null) ...[
+                  Text(earlyLabel!, style: text.labelLarge?.copyWith(color: c.muted)),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                Text(earlyScore!, key: const ValueKey('exam-early-score'), style: text.headlineMedium),
+                if (earlyPending != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    earlyPending!,
+                    key: const ValueKey('exam-early-pending'),
+                    style: text.bodyMedium?.copyWith(color: c.inkSoft),
+                  ),
+                ],
+              ],
+              if (footer.isNotEmpty) ...[
+                const RuleDivider(height: AppSpacing.xl),
+                DefaultTextStyle.merge(
+                  style: text.bodyMedium?.copyWith(color: c.muted),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: AppSpacing.xs, children: footer),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
