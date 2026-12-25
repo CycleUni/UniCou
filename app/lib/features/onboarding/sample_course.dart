@@ -11,7 +11,6 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../courses/course_banner.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 
@@ -91,11 +90,9 @@ class _SampleCourseBannerState extends ConsumerState<SampleCourseBanner> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    return CourseBanner(
+    return UNotice(
       key: const ValueKey('sample-banner'),
-      background: scheme.secondaryContainer,
-      foreground: scheme.onSecondaryContainer,
+      atPageTop: true,
       icon: AppIcons.sparkles,
       message: Text(l10n.sampleBanner),
       actions: [UButton.quiet(key: const ValueKey('delete-sample'), onPressed: _busy ? null : _delete, label: Text(l10n.sampleDelete))],

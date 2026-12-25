@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -37,14 +38,20 @@ class UMenuItem<T> {
 
 /// Opens a list of [items] next to [anchor] (global coordinates): below it when there is room, else above.
 /// Resolves to the tapped item, or null when dismissed.
+///
+/// With the keyboard: the chosen (else the first) entry has the focus; Up and Down move and wrap, Home and End go to the
+/// ends, a letter to the next entry starting with it, all past disabled entries. Enter and Space choose, Esc closes, and the
+/// focus is on the control below [context] again; Tab closes and goes on from that control.
 Future<UMenuItem<T>?> showUMenuAt<T>(
   BuildContext context, {
   required Rect anchor,
   required List<UMenuItem<T>> items,
   bool matchWidth = false,
-}) {
+}) async {
   final c = context.appColors;
-  return trackOverlay(
+  final byKey = _choosing();
+  var leave = _Leave.pointer;
+  final picked = await trackOverlay(
     showGeneralDialog<UMenuItem<T>>(
       context: context,
       useRootNavigator: true,
@@ -75,22 +82,27 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.dialog),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var n = 0; n < items.length; n++) ...[
-                            // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
-                            if (items[n].destructive && n > 0 && !items[n - 1].destructive)
-                              // Inset like the row grounds, so the rule spans the same width it did
-                              // when the menu padded all four sides by 4.
-                              const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
-                            items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
+                  child: _MenuKeys<T>(
+                    items: items,
+                    focusFirst: byKey,
+                    onLeave: (how) => leave = how,
+                    builder: (row) => SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: IntrinsicWidth(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var n = 0; n < items.length; n++) ...[
+                              // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
+                              if (items[n].destructive && n > 0 && !items[n - 1].destructive)
+                                // Inset like the row grounds, so the rule spans the same width it did
+                                // when the menu padded all four sides by 4.
+                                const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
+                              items[n].selected ? _ShowOnOpen(child: row(n)) : row(n),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -98,6 +110,149 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
               ),
             ),
           );
+        },
+      ),
+    ),
+  );
+  if (leave != _Leave.pointer && context.mounted) _focusBelow(context, leave);
+  return picked;
+}
+
+/// How a menu was left: by a click or tap, or with a key that keeps the focus on its button, or moves it past.
+enum _Leave { pointer, stay, next, previous }
+
+/// Enter or Space is what runs this (a click has neither down).
+bool _choosing() => HardwareKeyboard.instance.logicalKeysPressed.any(_chooseKeys.contains);
+
+final _chooseKeys = {LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.space};
+
+/// Focuses the control that opened the menu (a click on it had not), or the one after or before it.
+void _focusBelow(BuildContext context, _Leave leave) {
+  bool inside(FocusNode n) {
+    var found = n.context == context;
+    n.context?.visitAncestorElements((e) {
+      found = found || e == context;
+      return !found;
+    });
+    return found;
+  }
+
+  final node = FocusManager.instance.rootScope.descendants.where((n) => n.canRequestFocus && !n.skipTraversal && inside(n)).firstOrNull;
+  if (node == null) return;
+  switch (leave) {
+    case _Leave.next:
+      node.nextFocus();
+    case _Leave.previous:
+      node.previousFocus();
+    case _Leave.stay || _Leave.pointer:
+      node.requestFocus();
+  }
+}
+
+/// The keyboard of an open menu; [builder] gets the rows by their place.
+class _MenuKeys<T> extends StatefulWidget {
+  const _MenuKeys({required this.items, required this.focusFirst, required this.onLeave, required this.builder});
+
+  final List<UMenuItem<T>> items;
+
+  /// Opened with the keyboard: an entry has the focus at once.
+  final bool focusFirst;
+  final ValueChanged<_Leave> onLeave;
+  final Widget Function(Widget Function(int index) row) builder;
+
+  @override
+  State<_MenuKeys<T>> createState() => _MenuKeysState<T>();
+}
+
+class _MenuKeysState<T> extends State<_MenuKeys<T>> {
+  late final _nodes = [for (final _ in widget.items) FocusNode()];
+
+  /// The entries that can be chosen, in order.
+  late final _open = [
+    for (var i = 0; i < widget.items.length; i++)
+      if (widget.items[i].enabled) i,
+  ];
+
+  /// The chosen entry, else the first.
+  late final int? _start = _open.where((i) => widget.items[i].selected).firstOrNull ?? _open.firstOrNull;
+
+  @override
+  void dispose() {
+    for (final n in _nodes) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  void _focus(int? index) {
+    if (index == null) return;
+    final node = _nodes[index]..requestFocus();
+    for (final policy in const [ScrollPositionAlignmentPolicy.keepVisibleAtEnd, ScrollPositionAlignmentPolicy.keepVisibleAtStart]) {
+      Scrollable.ensureVisible(node.context!, alignmentPolicy: policy).ignore();
+    }
+  }
+
+  /// The entry [step] places on from the one with the focus, around the ends.
+  int? _from(int step) {
+    final at = _open.indexWhere((i) => _nodes[i].hasFocus);
+    if (_open.isEmpty || at < 0) return _start;
+    return _open[(at + step) % _open.length];
+  }
+
+  /// The next entry that starts with [letter].
+  int? _startingWith(String letter) {
+    final at = _open.indexWhere((i) => _nodes[i].hasFocus);
+    final after = [..._open.skip(at + 1), ..._open.take(at + 1)];
+    return after.where((i) => widget.items[i].label.toLowerCase().startsWith(letter.toLowerCase())).firstOrNull;
+  }
+
+  void _leave(_Leave how) {
+    widget.onLeave(how);
+    Navigator.of(context).pop();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    if (keys.isControlPressed || keys.isAltPressed || keys.isMetaPressed) return KeyEventResult.ignored;
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _focus(_from(1));
+      case LogicalKeyboardKey.arrowUp:
+        _focus(_from(-1));
+      case LogicalKeyboardKey.home:
+        _focus(_open.firstOrNull);
+      case LogicalKeyboardKey.end:
+        _focus(_open.lastOrNull);
+      case LogicalKeyboardKey.escape:
+        _leave(_Leave.stay);
+      case LogicalKeyboardKey.tab:
+        _leave(keys.isShiftPressed ? _Leave.previous : _Leave.next);
+      case final k when _chooseKeys.contains(k):
+        // Held down since it opened the menu: that chooses nothing.
+        return e is KeyRepeatEvent ? KeyEventResult.handled : KeyEventResult.ignored;
+      default:
+        final letter = e.character;
+        if (letter == null || letter.trim().isEmpty) return KeyEventResult.ignored;
+        _focus(_startingWith(letter));
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    // Opened with the mouse no entry is marked, but the keys work.
+    autofocus: !widget.focusFirst || _start == null,
+    skipTraversal: true,
+    includeSemantics: false,
+    onKeyEvent: _onKey,
+    child: widget.builder(
+      (i) => _MenuRow<T>(
+        item: widget.items[i],
+        focusNode: _nodes[i],
+        autofocus: widget.focusFirst && i == _start,
+        onChoose: () {
+          if (_choosing()) widget.onLeave(_Leave.stay);
         },
       ),
     ),
@@ -133,8 +288,13 @@ class _ShowOnOpenState extends State<_ShowOnOpen> {
 }
 
 class _MenuRow<T> extends StatelessWidget {
-  const _MenuRow({required this.item});
+  const _MenuRow({required this.item, required this.focusNode, required this.autofocus, required this.onChoose});
   final UMenuItem<T> item;
+  final FocusNode focusNode;
+  final bool autofocus;
+
+  /// Just before the menu closes with [item].
+  final VoidCallback onChoose;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +302,14 @@ class _MenuRow<T> extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return UTappable(
       key: item.key,
-      onTap: item.enabled ? () => Navigator.of(context).pop(item) : null,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      onTap: item.enabled
+          ? () {
+              onChoose();
+              Navigator.of(context).pop(item);
+            }
+          : null,
       selected: item.selected ? true : null,
       builder: (context, s) {
         final fg = !item.enabled ? c.muted : (item.destructive ? c.danger : (item.selected ? c.accent : c.ink));

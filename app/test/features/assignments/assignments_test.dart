@@ -7,6 +7,7 @@ import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/page_name.dart';
 
 const future = 4102444800000; // 2100-01-01
 const past = 946684800000; // 2000-01-01
@@ -559,6 +560,18 @@ void main() {
       expect(find.byKey(const ValueKey('hw-grade-previous')), findsOneWidget);
       await bootApp(tester, student, location: '/courses/c1/assignments/h2');
       expect(find.byKey(const ValueKey('hw-grade-previous')), findsNothing);
+    });
+
+    testWidgets('student: one assignment shows its own title, no 「作業」 above it; a missing one keeps the name', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = await studentApi({}, list: [hwJson('h1', staff: false)]);
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.text('作業一'), findsOneWidget);
+      expectNamedNotShown(tester, '作業');
+      await bootApp(tester, api, location: '/courses/c1/assignments/gone');
+      expect(find.byKey(const ValueKey('hw-missing')), findsOneWidget);
+      expectNamedNotShown(tester, '作業');
+      semantics.dispose();
     });
 
     testWidgets('student: score and feedback once released; a note before that', (tester) async {

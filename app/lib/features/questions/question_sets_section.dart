@@ -127,7 +127,7 @@ class QuestionSetsSection extends ConsumerWidget {
         AsyncValue(:final value?) => ListView.builder(
           key: const ValueKey('qset-list'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           itemCount: value.length + 1,
           itemBuilder: (context, i) => Center(
             child: ConstrainedBox(

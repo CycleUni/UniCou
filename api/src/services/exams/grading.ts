@@ -7,7 +7,7 @@
  */
 import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
-import { activities, activityItems, courses, createDb, raw, responses, submissions, type Database, runBatch } from '../../db';
+import { activities, activityItems, courses, createDb, raw, responses, submissions, users, type Database, runBatch } from '../../db';
 import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
@@ -102,6 +102,24 @@ export function gradeTargetRead(
     [targets(db, eq(responses.id, rid)), accessStmt(db, 'courses', course as unknown as string, userId)],
     ([[target], [member]]) => ({ target, access: visibleAccess(member, userId) }),
   );
+}
+
+/** GET /responses/{rid}/grade: whose answer it is and its grade, without the answer. */
+export async function readGrade(env: Env, t: GradeTarget) {
+  const [more] = await createDb(env.UNICOU_DB)
+    .select({
+      display_name: users.displayName,
+      activity_title: activities.title,
+      item_no: sql<number>`(SELECT COUNT(*) FROM activity_items i WHERE i.activity_id = ${t.activity_id}
+        AND (i.sort, i.id) <= (${activityItems.sort}, ${activityItems.id}))`,
+    })
+    .from(activityItems)
+    .innerJoin(activities, eq(activities.id, activityItems.activityId))
+    .innerJoin(users, eq(users.id, t.user_id))
+    .where(eq(activityItems.id, t.item_id))
+    .limit(1);
+  if (more === undefined) throw new AppError('common.errNotFound');
+  return { ...gradeJson(t), rev: t.grade_rev, course_id: t.course_id, points: t.points, graded_by_hand: t.graded_at !== null, ...more };
 }
 
 /** `activities.id = aid AND status = 'closed' AND deleted_at IS NULL` as an EXISTS guard. */

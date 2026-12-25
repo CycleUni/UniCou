@@ -37,12 +37,12 @@ function walk(dir, visit) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = new URL('../dist/admin', import.meta.url).pathname;
+  const root = fileURLToPath(new URL('../dist/admin', import.meta.url));
   const hashes = new Set();
   walk(root, (p) => {
     if (p.endsWith('.html')) for (const h of scanHtml(readFileSync(p, 'utf8'), p)) hashes.add(h);
   });
-  walk(new URL('../src', import.meta.url).pathname, (p) => {
+  walk(fileURLToPath(new URL('../src', import.meta.url)), (p) => {
     if (/\.(ts|astro)$/.test(p)) scanSource(readFileSync(p, 'utf8'), p);
   });
   process.stdout.write([...hashes].sort().join(' '));

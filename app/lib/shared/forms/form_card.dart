@@ -17,27 +17,46 @@ class FormCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UPage(
-      automaticallyImplyLeading: false,
-      actions: const [LanguageMenuButton()],
       // Anchored to the top, not centred: centring re-laid the form out each time the keyboard opened or closed, so it
       // jumped under the finger. The top gap comes from the screen height, which the keyboard does not change.
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(24, (MediaQuery.sizeOf(context).height * 0.08).clamp(16, 96), 24, 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: UniCouLogo(key: ValueKey('brand-logo'), markSize: 72)),
-                  const SizedBox(height: 8),
-                  Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 24),
-                  ...children,
-                ],
-              ),
+            child: Column(
+              children: [
+                // No head on these pages: the logo and [title] name them, and this button scrolls with the form.
+                const SelectionContainer.disabled(
+                  child: Align(
+                    alignment: AlignmentDirectional.topEnd,
+                    child: Padding(padding: EdgeInsetsDirectional.only(top: 4, end: 4), child: LanguageMenuButton()),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(24, (MediaQuery.sizeOf(context).height * 0.08).clamp(16, 96), 24, 24),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: UniCouLogo(key: ValueKey('brand-logo'), markSize: 72),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Semantics(
+                          header: true,
+                          child: Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+                        ),
+                        const SizedBox(height: 24),
+                        ...children,
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

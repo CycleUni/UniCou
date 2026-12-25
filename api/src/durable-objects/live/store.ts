@@ -192,6 +192,8 @@ export type SubmissionRow = {
   order_seed?: number | null;
   /** T-EXAM-13 (column added by units/examStore): the paper's item ids as JSON, drawn when it was opened. */
   assigned_json?: string | null;
+  /** SDD §22.70 (column added by units/examStore): 1 = the held draft, taken by a `from_draft` hand-in. */
+  from_draft?: number | null;
 };
 
 /** T-EXAM-14: a student's individual window of an exam unit's run, synced from D1 exam_windows (SDD §22.32.3). */
@@ -364,7 +366,7 @@ export class Store {
     this.deleteUnitData(id);
     this.sql.exec(`DELETE FROM idem WHERE unit_id = ?`, id);
     this.sql.exec(`DELETE FROM status_outbox WHERE unit_id = ?`, id);
-    this.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${id}`);
+    this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `stats_due:${id}`, `exam_due:${id}`);
     this.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, id);
   }
 
@@ -524,6 +526,19 @@ export class Store {
       .toArray();
   }
 
+  /** Drops a respondent's answers to items not in `keep` (only before the seal: nothing has been flushed). */
+  keepAnswers(activityId: string, runNo: number, respondentKey: string, keep: ReadonlySet<string>): void {
+    for (const a of this.answersFor(activityId, runNo, respondentKey))
+      if (!keep.has(a.item_id))
+        this.sql.exec(
+          `DELETE FROM live_answers WHERE activity_id = ? AND run_no = ? AND respondent_key = ? AND item_id = ?`,
+          activityId,
+          runNo,
+          respondentKey,
+          a.item_id,
+        );
+  }
+
   /** Distinct respondents in a run, counted in storage instead of by reading every answer. */
   respondentCount(activityId: string, runNo: number): number {
     return this.sql
@@ -627,6 +642,17 @@ export class Store {
   }
 
   // T-EXAM-14 individual windows
+  /** Papers opened and not handed in, with when they were opened. */
+  papersInProgress(activityId: string, runNo: number): { user_id: string; started_at: number | null }[] {
+    return this.sql
+      .exec<{ user_id: string; started_at: number | null }>(
+        `SELECT user_id, started_at FROM live_submissions WHERE activity_id = ? AND run_no = ? AND status = 'in_progress'`,
+        activityId,
+        runNo,
+      )
+      .toArray();
+  }
+
   examWindows(activityId: string, runNo: number): ExamWindowRow[] {
     return this.sql
       .exec<ExamWindowRow>(`SELECT * FROM live_exam_windows WHERE activity_id = ? AND run_no = ?`, activityId, runNo)

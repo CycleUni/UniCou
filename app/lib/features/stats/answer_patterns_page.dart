@@ -77,6 +77,7 @@ class AnswerPatternsPage extends ConsumerWidget {
       strip: const ActivityPageNav(),
       title: Text(l10n.patternsTitle),
       actions: [UIconButton(key: const ValueKey('patterns-refresh'), tooltip: l10n.reload, onPressed: reload, icon: AppIcons.refreshCw)],
+      onRefresh: () => ref.refresh(answerPatternsProvider(activityId).future),
       body: value.isLoading
           ? const ULoading()
           : value.hasError

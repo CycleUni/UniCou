@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -84,7 +86,12 @@ final _examActivityProvider = FutureProvider.autoDispose.family<Activity, String
 
 /// Every active student of the course (all roster pages), for picking who gets a window.
 final _courseStudentsProvider = FutureProvider.autoDispose.family<List<Member>, String>((ref, cid) async {
-  final repo = ref.watch(rosterRepositoryProvider);
+  return _allStudents(ref.watch(rosterRepositoryProvider), cid);
+}, retry: noRetry);
+
+String _memberName(Member m) => [if (m.seatNo != null) '${m.seatNo}', m.displayName].join(' ');
+
+Future<List<Member>> _allStudents(RosterRepository repo, String cid) async {
   final all = <Member>[];
   String? cursor;
   do {
@@ -93,13 +100,27 @@ final _courseStudentsProvider = FutureProvider.autoDispose.family<List<Member>, 
     cursor = page.nextCursor;
   } while (cursor != null);
   return all;
-}, retry: noRetry);
+}
 
 /// Most students one bulk request takes (`EXAM_WINDOWS_BULK_MAX`).
 const examWindowsBulkMax = 200;
 
 /// `MM-dd HH:mm` in Taipei time.
 String examWindowTime(int epochMs) => taipeiText(epochMs).substring(5);
+
+/// How long each student has and when the exam ends at the latest, of an exam whose time counts from the start.
+String examOwnTimeText(AppLocalizations l10n, {required int? durationSec, required int? latestEndAt}) => [
+  durationSec == null ? l10n.actNoLimit : l10n.examTeachEach(examLengthText(l10n, durationSec)),
+  if (latestEndAt != null) l10n.examTeachLatestEnd(examWindowTime(latestEndAt)),
+].join(' · ');
+
+/// When a scheduled exam whose time counts from the start ends for everyone: its latest end or the scheduled close,
+/// whichever is earlier. Null: none, or the time counts for the class.
+int? examClassEndOf(Activity a) {
+  if (!a.isExam || !(a.exam?.isPersonal ?? false)) return null;
+  final ends = [?a.exam?.latestEndAt, ?a.scheduledCloseAt];
+  return ends.isEmpty ? null : ends.reduce(math.min);
+}
 
 /// Localized extension / make-up summary line.
 String examWindowSummary(AppLocalizations l10n, ExamWindow w) => [
@@ -114,9 +135,16 @@ String examWindowReasonLabel(AppLocalizations l10n, String reason) => switch (re
   _ => l10n.examWindowReasonOther,
 };
 
-/// Where the student stands now (`class` / `extended` / `makeup` / `pending` / `ended`).
-String examWindowNowLabel(AppLocalizations l10n, ExamWindow w) {
+/// Where the student stands now (`class` / `extended` / `makeup` / `pending` / `ended`). [personal]: the time counts from
+/// each student's own start, so there is no class period to be in.
+String examWindowNowLabel(AppLocalizations l10n, ExamWindow w, {bool personal = false}) {
   if (!w.active) return l10n.examWindowInactive;
+  if (personal && w.state == 'class') {
+    final status = examSubmissionStatusLabel(l10n, w.submissionStatus);
+    return w.submissionStatus == 'in_progress' && w.myEndsAt != null
+        ? '$status ${l10n.examWindowEndsAt(examWindowTime(w.myEndsAt!))}'
+        : status;
+  }
   final label = switch (w.state) {
     'extended' => l10n.examWindowStateExtended,
     'makeup' => l10n.examWindowStateMakeup,
@@ -143,18 +171,20 @@ class ExamWindowNames extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(message),
-        const SizedBox(height: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 240),
-          child: SingleChildScrollView(
-            child: Wrap(
-              key: const ValueKey('exam-window-names'),
-              spacing: 6,
-              runSpacing: 6,
-              children: [for (final n in names) UChip(label: n, icon: AppIcons.user)],
+        if (names.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 240),
+            child: SingleChildScrollView(
+              child: Wrap(
+                key: const ValueKey('exam-window-names'),
+                spacing: 6,
+                runSpacing: 6,
+                children: [for (final n in names) UChip(label: n, icon: AppIcons.user)],
+              ),
             ),
           ),
-        ),
+        ],
         if (latestEndAt != null) ...[
           const SizedBox(height: 8),
           Text(
@@ -168,15 +198,37 @@ class ExamWindowNames extends StatelessWidget {
   }
 }
 
-/// Names of [ids] from the exam's windows (seat and name), else [known], else the id.
-Future<List<String>> examWindowNamesOf(WidgetRef ref, String activityId, List<String> ids, {Map<String, String> known = const {}}) async {
+/// Names of [ids] from the exam's windows (seat and name), else [known], else the roster of [courseId], else the id.
+Future<List<String>> examWindowNamesOf(
+  WidgetRef ref,
+  String activityId,
+  List<String> ids, {
+  Map<String, String> known = const {},
+  String? courseId,
+}) async {
+  final roster = ref.read(rosterRepositoryProvider);
   ExamWindowsView? view;
   try {
     view = await ref.read(examRepositoryProvider).windows(activityId);
   } on Object {
     view = null;
   }
-  return [for (final id in ids) view?.of(id)?.name ?? known[id] ?? id];
+  final names = {
+    ...known,
+    for (final id in ids)
+      if (view?.of(id) case final w?) id: w.name,
+  };
+  // A student without a window is known only to the roster.
+  if (courseId != null && !ids.every(names.containsKey)) {
+    try {
+      for (final m in await _allStudents(roster, courseId)) {
+        names.putIfAbsent(m.userId, () => _memberName(m));
+      }
+    } on Object {
+      // The ids stand in for the names.
+    }
+  }
+  return [for (final id in ids) names[id] ?? id];
 }
 
 /// Codes of the windows API that name students (SDD §22.32.12).
@@ -197,6 +249,7 @@ Future<bool> explainExamWindowError(
   String? title,
   String? message,
   Map<String, String> known = const {},
+  String? courseId,
 }) async {
   final e = ApiClient.errorOf(error);
   if (!examWindowNameCodes.contains(e.code)) return false;
@@ -205,7 +258,7 @@ Future<bool> explainExamWindowError(
     for (final u in (e.extra['user_ids'] is List ? e.extra['user_ids'] as List<dynamic> : const <Object>[])) '$u',
     if (e.extra['user_id'] is String) e.extra['user_id'] as String,
   ];
-  final names = ids.isEmpty ? const <String>[] : await examWindowNamesOf(ref, activityId, ids, known: known);
+  final names = ids.isEmpty ? const <String>[] : await examWindowNamesOf(ref, activityId, ids, known: known, courseId: courseId);
   if (!context.mounted) return true;
   await showUDialog<void>(
     context: context,
@@ -228,7 +281,17 @@ Future<bool> explainExamWindowError(
 /// (confirmed); once the class period is over only "everyone" is left. Returns the `force` flag
 /// for the close, or null when canceled. The caller then stops through
 /// `LiveController.stopEntity` (non-blocking), never by closing directly here.
-Future<bool?> decideExamStop(BuildContext context, WidgetRef ref, String activityId) async {
+///
+/// [personal]: the time counts from each student's own start. Ending then cuts off everyone still writing, and extra
+/// time runs from now: the holders are named with the end they get, reckoned from [nowMs] and [durationSec].
+Future<bool?> decideExamStop(
+  BuildContext context,
+  WidgetRef ref,
+  String activityId, {
+  bool personal = false,
+  int? durationSec,
+  int? nowMs,
+}) async {
   final l10n = AppLocalizations.of(context);
   ExamWindowsView? view;
   try {
@@ -252,20 +315,30 @@ Future<bool?> decideExamStop(BuildContext context, WidgetRef ref, String activit
     final ok = await confirm(
       context,
       title: l10n.examStopTitle,
-      message: l10n.examStopConfirm,
+      message: personal ? l10n.examTeachStopConfirm : l10n.examStopConfirm,
       confirmLabel: l10n.examStopTitle,
       destructive: true,
     );
     return ok ? false : null;
   }
+  int? endOf(ExamWindow w) {
+    if (!personal) return w.myEndsAt;
+    final extra = w.extraSec ?? (durationSec == null ? 0 : durationSec * ((w.multiplierPct ?? 100) - 100) ~/ 100);
+    final end = (nowMs ?? DateTime.now().millisecondsSinceEpoch) + extra * 1000;
+    return w.myEndsAt == null ? end : math.min(w.myEndsAt!, end);
+  }
+
   final choice = await showUDialog<bool>(
     context: context,
     builder: (context) => UDialog(
       key: const ValueKey('exam-stop-dialog'),
       title: Text(l10n.examStopTitle),
       content: ExamWindowNames(
-        message: l10n.examStopExtended,
-        names: [for (final w in holders) w.myEndsAt == null ? w.name : '${w.name} ${l10n.examWindowEndsAt(examWindowTime(w.myEndsAt!))}'],
+        message: personal ? l10n.examTeachStopExtended : l10n.examStopExtended,
+        names: [
+          for (final w in holders)
+            if (endOf(w) case final end?) '${w.name} ${l10n.examWindowEndsAt(examWindowTime(end))}' else w.name,
+        ],
       ),
       actions: [
         UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
@@ -277,7 +350,7 @@ Future<bool?> decideExamStop(BuildContext context, WidgetRef ref, String activit
         UButton(
           key: const ValueKey('exam-stop-class'),
           onPressed: () => Navigator.of(context).pop(false),
-          label: Text(l10n.examStopClassPeriod),
+          label: Text(personal ? l10n.examTeachStopKeepExtra : l10n.examStopClassPeriod),
         ),
       ],
     ),
@@ -384,6 +457,7 @@ class ExamWindowsPanel extends ConsumerWidget {
           : const ULoading();
     }
     final compact = WindowSize.of(context).isCompact;
+    final personal = exam.exam?.isPersonal ?? false;
     final rows = [...view.results]..sort((a, b) => (a.seatNo ?? 1 << 30).compareTo(b.seatNo ?? 1 << 30));
     return Center(
       child: ConstrainedBox(
@@ -397,7 +471,11 @@ class ExamWindowsPanel extends ConsumerWidget {
             Text(l10n.examWindowsHint, style: theme.textTheme.bodyMedium),
             if (view.makeupOpen) ...[
               const SizedBox(height: 8),
-              PaperTag(l10n.examWindowMakeupOpenHint, key: const ValueKey('exam-windows-makeup-open'), variant: PaperTagVariant.brick),
+              PaperTag(
+                personal ? l10n.examTeachMakeupOpenHint : l10n.examWindowMakeupOpenHint,
+                key: const ValueKey('exam-windows-makeup-open'),
+                variant: PaperTagVariant.brick,
+              ),
             ],
             const SizedBox(height: 12),
             Wrap(
@@ -442,7 +520,7 @@ class ExamWindowsPanel extends ConsumerWidget {
                               Text(w.name, style: theme.textTheme.titleSmall),
                               Text(examWindowSummary(l10n, w)),
                               Text(
-                                '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w)}',
+                                '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w, personal: personal)}',
                                 key: ValueKey('exam-window-${w.userId}-state'),
                                 style: theme.textTheme.bodyMedium,
                               ),
@@ -476,7 +554,7 @@ class ExamWindowsPanel extends ConsumerWidget {
                         Text([w.displayName, ?w.studentNo].join(' ')),
                         Text(examWindowSummary(l10n, w)),
                         Text(examWindowReasonLabel(l10n, w.reason)),
-                        Text(examWindowNowLabel(l10n, w), key: ValueKey('exam-window-${w.userId}-state')),
+                        Text(examWindowNowLabel(l10n, w, personal: personal), key: ValueKey('exam-window-${w.userId}-state')),
                         _deleteButton(context, ref, w),
                       ],
                     ),
@@ -541,6 +619,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
   bool _tried = false;
   Object? _error;
 
+  bool get _personal => widget.exam.exam?.isPersonal ?? false;
   bool get _timed => widget.exam.durationSec != null;
 
   @override
@@ -690,7 +769,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
           : const SizedBox(height: 80, child: ULoading());
     }
     for (final m in all) {
-      _names[m.userId] = [if (m.seatNo != null) '${m.seatNo}', m.displayName].join(' ');
+      _names[m.userId] = _memberName(m);
     }
     final q = _search.text;
     final shown = [
@@ -799,11 +878,15 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                 onChanged: (_) => setState(() {}),
               ),
             ],
+            if (_personal && _extra != _Extra.none && !widget.view.makeupOpen) ...[
+              const SizedBox(height: 4),
+              Text(l10n.examTeachExtraHint, key: const ValueKey('window-extra-hint'), style: theme.textTheme.bodyMedium),
+            ],
             // SDD §22.32.12 #2: during a make-up reopen only make-up periods count.
             if (widget.view.makeupOpen && _extra != _Extra.none) ...[
               const SizedBox(height: 8),
               Text(
-                l10n.examWindowMakeupOpenHint,
+                _personal ? l10n.examTeachMakeupOpenHint : l10n.examWindowMakeupOpenHint,
                 key: const ValueKey('window-makeup-open-hint'),
                 style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
               ),
@@ -853,10 +936,18 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                 dense: true,
                 keyboardType: TextInputType.number,
                 inputFormatters: digits,
-                label: l10n.examWindowMakeupLength,
+                label: _personal ? l10n.examTeachMakeupLength : l10n.examWindowMakeupLength,
                 error: _tried ? _lengthError : ErrorCodeMapper.fieldError(l10n, _error, 'makeup_ends_at'),
                 onChanged: (_) => setState(() {}),
               ),
+              if (_personal) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _timed ? l10n.examTeachMakeupHint : l10n.examTeachMakeupHintNoLimit,
+                  key: const ValueKey('window-makeup-hint'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             USelect<String>(

@@ -11,7 +11,6 @@ void main() {
         'options': {
           'allow_quit': false,
           'allowed_hosts': ['accounts.google.com'],
-          'view_mode': 'fullscreen',
           'use_template_as_is': true,
         },
         'has_quit_password': true,
@@ -29,7 +28,6 @@ void main() {
       expect(s.options.allowQuit, isFalse);
       expect(s.options.allowSpellcheck, isNull);
       expect(s.options.allowedHosts, ['accounts.google.com']);
-      expect(s.options.fullscreen, isTrue);
       expect(s.options.useTemplateAsIs, isTrue);
       expect(s.hasQuitPassword, isTrue);
       expect(s.templatePresent, isTrue);
@@ -121,7 +119,7 @@ void main() {
       verify: SebVerify.configKey,
       bek: const [],
       options: const SebOptions(),
-      tat: const TatSettings(mode: SebMode.required, enforceLockdown: true, printing: true),
+      tat: const TatSettings(mode: SebMode.required, printing: true),
     ).toJson();
     final tat = body['take_a_test'] as Map<String, dynamic>;
     expect(tat['mode'], 'required');

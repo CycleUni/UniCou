@@ -12,11 +12,13 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activity_page_nav.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import 'exam_monitor.dart';
 import 'exam_repository.dart';
+import 'exam_windows.dart' show examOwnTimeText, examWindowTime;
 
 /// The proctoring log of one exam (T-EXAM-09 / T-EXAM-12): re-read when the live channel pushes a stored event or a
 /// student leaves or comes back, or a window changes (SDD §22.32.5 #5: 1 s trailing debounce, at most 3 s, one request at a time and one more if events
@@ -44,12 +46,19 @@ class ExamMonitorController extends AsyncNotifier<MonitorView> {
     ref.listen(live.select((s) => s.monitor[key.activityId]?.rev ?? 0), (_, _) => _poke());
     ref.listen(live.select((s) => s.monitor[key.activityId]?.away), (_, _) => _poke());
     ref.listen(live.select((s) => s.examWindows[key.activityId]?.serial ?? 0), (_, _) => _poke());
+    // Added time moves every deadline shown here.
+    ref.listen(live.select((s) => (s.activities[key.activityId]?.durationSec, s.activities[key.activityId]?.endsAt)), (prev, next) {
+      if (prev != null && prev != (null, null) && next != (null, null)) _poke();
+    });
     ref.onDispose(() {
       _trailing?.cancel();
       _maxWait?.cancel();
     });
     return ref.read(examRepositoryProvider).monitor(key.activityId);
   }
+
+  /// A student's time is over: read whether their paper was collected.
+  void deadlinePassed() => _poke();
 
   /// A pushed event: read again 1 s after the last one, or 3 s after the first of a burst.
   void _poke() {
@@ -94,14 +103,26 @@ String monitorDuration(AppLocalizations l10n, int ms) {
   return total < 60 ? l10n.examMonitorSeconds(total) : l10n.examMonitorMinutes(total ~/ 60, total % 60);
 }
 
-/// One line for a feed event: who and what.
+/// One line for a feed event: what, how long, and whether it was after the hand-in.
 String monitorEventText(AppLocalizations l10n, MonitorEvent e) {
   if (e.isMultiDevice) return l10n.examMonitorMultiDevice(e.deviceCount ?? 2);
+  final ms = e.durationMs;
+  final length = ms == null ? null : monitorDuration(l10n, ms);
+  final after = [if (e.afterSubmit) l10n.examMonitorAfterSubmit];
   if (!e.isSignal) {
-    final left = l10n.examMonitorLeft(monitorDuration(l10n, e.durationMs ?? 0));
-    return e.picker ? '$left · ${l10n.examMonitorPickerLeave}' : left;
+    return [
+      length == null
+          ? l10n.examMonitorLeftUnknown
+          : e.noReturn
+          ? l10n.examMonitorLeftNoReturn(length)
+          : l10n.examMonitorLeft(length),
+      if (e.picker) l10n.examMonitorPickerLeave,
+      ...after,
+    ].join(' · ');
   }
+  if (e.kind == 'no_fullscreen' && e.action == 'unsupported') return [l10n.examMonitorFullscreenUnsupported, ...after].join(' · ');
   final label = switch ((e.kind, e.action)) {
+    ('clipboard', 'paste') when e.internal => l10n.examMonitorSignalPasteInternal,
     ('clipboard', 'paste') => l10n.examMonitorSignalPaste,
     ('clipboard', 'copy') => l10n.examMonitorSignalCopy,
     ('clipboard', _) => l10n.examMonitorSignalCut,
@@ -109,9 +130,27 @@ String monitorEventText(AppLocalizations l10n, MonitorEvent e) {
     ('blur', _) => l10n.examMonitorSignalBlur,
     ('multi_window', _) => l10n.examMonitorSignalMultiWindow,
     ('screenshot', _) => l10n.examMonitorSignalScreenshot,
-    _ => l10n.examMonitorSignalRecording,
+    ('recording', _) => l10n.examMonitorSignalRecording,
+    ('picker', _) => l10n.examMonitorSignalPicker,
+    ('no_fullscreen', _) => l10n.examMonitorSignalNoFullscreen,
+    _ => l10n.examMonitorSignalOther,
   };
-  return l10n.examMonitorSignalCount(label, e.count ?? 1);
+  return [l10n.examMonitorSignalCount(label, e.count ?? 1), if (length != null) l10n.examMonitorSignalTotal(length), ...after].join(' · ');
+}
+
+/// What a suspicious mark means, and what harmless cause it can have; null for an event without a mark.
+String? monitorEventWhy(AppLocalizations l10n, MonitorEvent e) {
+  if (e.isMultiDevice) return l10n.examMonitorWhyMultiDevice;
+  if (!e.suspicious) return null;
+  return switch (e.kind) {
+    'leave' => e.noReturn ? l10n.examMonitorWhyNoReturn : l10n.examMonitorWhyLeave,
+    'clipboard' => l10n.examMonitorWhyPaste,
+    'fullscreen_exit' => l10n.examMonitorWhyFullscreenExit,
+    'multi_window' => l10n.examMonitorWhyMultiWindow,
+    'screenshot' => l10n.examMonitorWhyScreenshot,
+    'recording' => l10n.examMonitorWhyRecording,
+    _ => null,
+  };
 }
 
 String _who(MonitorEvent e) => [if (e.seatNo != null) '${e.seatNo}', e.displayName].join(' ');
@@ -233,8 +272,8 @@ class ExamMonitorPage extends ConsumerWidget {
 
 enum _Tab { students, alerts }
 
-/// Sort keys of the class list (also the table's column order).
-enum _Sort { seat, name, state, device, leaves, suspicious, away }
+/// Sort keys of the class list (also the table's column order). `data` only when the server tells it.
+enum _Sort { seat, name, state, device, leaves, suspicious, away, data }
 
 /// The dashboard: counts, then the class (state, device type, leaving now, totals; sort and "only
 /// suspicious") or the alert feed.
@@ -271,11 +310,40 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
       _Sort.leaves => a.leaveCount.compareTo(b.leaveCount),
       _Sort.suspicious => a.suspiciousCount.compareTo(b.suspiciousCount),
       _Sort.away => a.awayMs.compareTo(b.awayMs),
+      _Sort.data => a.gapMs.compareTo(b.gapMs),
     };
     return [...list]..sort((a, b) {
       final r = _ascending ? cmp(a, b) : cmp(b, a);
       return r != 0 ? r : bySeat(a, b);
     });
+  }
+
+  /// Fires when the next student's time is over: nothing is pushed for it.
+  Timer? _deadline;
+
+  void _armDeadline(MonitorView v, int nowMs) {
+    _deadline?.cancel();
+    if (v.status != 'open') return;
+    int? next;
+    for (final s in v.students) {
+      final end = s.endsAt;
+      if (s.state != PaperState.inProgress || end == null || s.timeUp(nowMs)) continue;
+      if (next == null || end < next) next = end;
+    }
+    // At most an hour at a time; every rebuild arms it anew.
+    if (next == null) return;
+    final wait = (next + MonitorStudent.timeUpAfterMs + 1 - nowMs).clamp(1, 3600000);
+    _deadline = Timer(Duration(milliseconds: wait), () {
+      if (!mounted) return;
+      ref.read(examMonitorProvider(_key).notifier).deadlinePassed();
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _deadline?.cancel();
+    super.dispose();
   }
 
   void _sortBy(_Sort s, bool ascending) => setState(() {
@@ -305,13 +373,27 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     }
     final open = v.status == 'open';
     // Off the paper right now: the server's view as of the last read, or a live "away" since.
-    bool away(MonitorStudent s) => open && s.state != PaperState.submitted && (live.away.containsKey(s.userId) || s.awaySince != null);
+    final offsetMs = ref.watch(liveProvider(widget.courseId).select((s) => s.offsetMs));
+    final nowMs = DateTime.now().millisecondsSinceEpoch + offsetMs;
+    _armDeadline(v, nowMs);
+    // The time each student has left is worth a line only where it is their own.
+    _Time? timeOf(MonitorStudent s) {
+      if (s.state != PaperState.inProgress) return null;
+      if (s.timeUp(nowMs) || (v.personal && v.status == 'closed')) return const _Time.up();
+      final end = s.endsAt;
+      return open && end != null && (v.personal || s.window != null) ? _Time.until(end, offsetMs) : null;
+    }
+
+    bool away(MonitorStudent s) =>
+        open && !s.timeUp(nowMs) && s.state != PaperState.submitted && (live.away.containsKey(s.userId) || s.awaySince != null);
     bool suspicious(MonitorStudent s) => s.suspiciousCount > 0 || s.multiDevice || away(s);
     final shown = _sorted(l10n, [
       for (final s in v.students)
         if ((!_onlySuspicious || suspicious(s)) && (!_onlyMakeup || s.inMakeup)) s,
     ], away);
     final awayNow = v.students.where(away).toList();
+    final sorts = _sorts(v.students.any((s) => s.data != null));
+    final missing = v.students.any((s) => s.state != PaperState.notEntered && s.data != null && s.data != MonitorData.ok);
     final compact = WindowSize.of(context).isCompact;
     return Center(
       child: ConstrainedBox(
@@ -325,6 +407,17 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
               key: const ValueKey('exam-monitor-rule'),
               style: theme.textTheme.bodyMedium,
             ),
+            if (v.personal) ...[
+              const SizedBox(height: 8),
+              Text(
+                [
+                  examOwnTimeText(l10n, durationSec: v.durationSec, latestEndAt: v.latestEndAt),
+                  if (v.durationSec != null) l10n.examTeachOwnTimeNote,
+                ].join('\n'),
+                key: const ValueKey('exam-monitor-own-time'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
             const SizedBox(height: 12),
             _Stats(summary: v.summary, compact: compact),
             if (open && awayNow.isNotEmpty) ...[
@@ -384,13 +477,18 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                         dense: true,
                         boxed: true,
                         value: _sort,
-                        options: [for (final s in _Sort.values) USelectOption(s, _sortLabel(l10n, s))],
+                        options: [for (final s in sorts) USelectOption(s, _sortLabel(l10n, s))],
                         // Names and seats read best A→Z; counts most first.
                         onChanged: (s) => _sortBy(s, s == _Sort.seat || s == _Sort.name || s == _Sort.device),
                       ),
                     ),
                 ],
               ),
+              if (missing)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.examMonitorDataHelp, key: const ValueKey('exam-monitor-data-help'), style: theme.textTheme.bodyMedium),
+                ),
               const SizedBox(height: 8),
               if (shown.isEmpty)
                 Padding(
@@ -398,15 +496,20 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                   child: Text(l10n.examMonitorNoStudents, key: const ValueKey('exam-monitor-no-students'), textAlign: TextAlign.center),
                 )
               else if (compact)
-                for (final s in shown) _StudentCard(student: s, away: away(s))
+                for (final s in shown) _StudentCard(student: s, away: away(s), time: timeOf(s))
               else
-                _table(context, shown, away),
+                _table(context, shown, away, timeOf, sorts),
             ],
           ],
         ),
       ),
     );
   }
+
+  static List<_Sort> _sorts(bool withData) => [
+    for (final s in _Sort.values)
+      if (withData || s != _Sort.data) s,
+  ];
 
   String _sortLabel(AppLocalizations l10n, _Sort s) => switch (s) {
     _Sort.seat => l10n.examSeat,
@@ -416,16 +519,26 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     _Sort.leaves => l10n.examMonitorColLeaves,
     _Sort.suspicious => l10n.examMonitorColSuspicious,
     _Sort.away => l10n.examMonitorColAway,
+    _Sort.data => l10n.examMonitorColData,
   };
 
-  Widget _table(BuildContext context, List<MonitorStudent> students, bool Function(MonitorStudent) away) {
+  Widget _table(
+    BuildContext context,
+    List<MonitorStudent> students,
+    bool Function(MonitorStudent) away,
+    _Time? Function(MonitorStudent) timeOf,
+    List<_Sort> sorts,
+  ) {
     final l10n = AppLocalizations.of(context);
     void sort(int column, bool ascending) => _sortBy(_Sort.values[column], ascending);
     return UTable(
       key: const ValueKey('exam-monitor-students'),
       sortColumn: _sort.index,
       sortAscending: _ascending,
-      columns: [for (final s in _Sort.values) UColumn(label: _sortLabel(l10n, s), numeric: s.index >= _Sort.leaves.index, onSort: sort)],
+      columns: [
+        for (final s in sorts)
+          UColumn(label: _sortLabel(l10n, s), numeric: const {_Sort.leaves, _Sort.suspicious, _Sort.away}.contains(s), onSort: sort),
+      ],
       rows: [
         for (final s in students)
           URowData(
@@ -434,11 +547,12 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
             cells: [
               Text(s.seatNo?.toString() ?? '–'),
               Text([s.displayName, if (s.studentNo != null) s.studentNo!].join(' ')),
-              _StateCell(student: s, away: away(s)),
+              _StateCell(student: s, away: away(s), time: timeOf(s)),
               Text(s.devices.isEmpty ? '–' : s.deviceLabel(l10n), key: ValueKey('exam-monitor-student-${s.userId}-device')),
               Text('${s.leaveCount}', key: ValueKey('exam-monitor-student-${s.userId}-leaves')),
               Text('${s.suspiciousCount}', key: ValueKey('exam-monitor-student-${s.userId}-suspicious')),
               Text(monitorDuration(l10n, s.awayMs), key: ValueKey('exam-monitor-student-${s.userId}-away')),
+              if (sorts.contains(_Sort.data)) _DataLines(student: s),
             ],
           ),
       ],
@@ -469,11 +583,20 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
               color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
             ),
             title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
-            subtitle: Text(
-              [
-                monitorEventText(l10n, e),
-                if (e.leftAt != null) l10n.examMonitorDeviceTime('${clockTime(e.leftAt!)}–${clockTime(e.returnedAt ?? e.leftAt!)}'),
-              ].join(' · '),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    monitorEventText(l10n, e),
+                    if (e.leftAt case final left?)
+                      l10n.examMonitorDeviceTime([clockTime(left), if (e.returnedAt case final back?) clockTime(back)].join('–')),
+                  ].join(' · '),
+                  key: ValueKey('exam-monitor-event-${e.id}-text'),
+                ),
+                if (monitorEventWhy(l10n, e) case final why?)
+                  Text(why, key: ValueKey('exam-monitor-why-${e.id}'), style: theme.textTheme.bodySmall),
+              ],
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -546,11 +669,25 @@ class _Stats extends StatelessWidget {
   }
 }
 
+/// A student's own time: over without a hand-in ([up]), or running to [endsAt].
+class _Time {
+  const _Time.up() : endsAt = null, offsetMs = 0;
+  const _Time.until(int this.endsAt, this.offsetMs);
+
+  final int? endsAt;
+  final int offsetMs;
+  bool get up => endsAt == null;
+}
+
 /// Not entered / in progress / submitted, and the red away marker while off the paper right now.
 class _StateCell extends StatelessWidget {
-  const _StateCell({required this.student, required this.away});
+  const _StateCell({required this.student, required this.away, this.time, this.inCard = false});
   final MonitorStudent student;
   final bool away;
+  final _Time? time;
+
+  /// The card has a line of its own for the time left.
+  final bool inCard;
 
   @override
   Widget build(BuildContext context) {
@@ -561,7 +698,11 @@ class _StateCell extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(paperStateLabel(l10n, student.state), key: ValueKey('exam-monitor-student-${student.userId}-state')),
+        Text(
+          time?.up ?? false ? l10n.examTeachTimeUp : paperStateLabel(l10n, student.state),
+          key: ValueKey('exam-monitor-student-${student.userId}-state'),
+        ),
+        if (time != null && !inCard) _TimeLine(userId: student.userId, time: time!),
         if (away)
           Text(
             l10n.examMonitorAwayMarker,
@@ -582,11 +723,75 @@ class _StateCell extends StatelessWidget {
   }
 }
 
+/// The time a student has left, and the clock time it ends; nothing once it is over.
+class _TimeLine extends StatelessWidget {
+  const _TimeLine({required this.userId, required this.time});
+  final String userId;
+  final _Time time;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = time.endsAt;
+    if (end == null) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Wrap(
+      key: ValueKey('exam-monitor-student-$userId-time'),
+      spacing: 4,
+      children: [
+        Text(l10n.examTimeLeft, style: small),
+        Countdown(key: ValueKey('cd-$end'), endsAt: end, offsetMs: time.offsetMs, style: small),
+        Text(l10n.examWindowEndsAt(examWindowTime(end)), style: small),
+      ],
+    );
+  }
+}
+
+/// Whether the student's data is complete, and the times that go with it: facts, never coloured as suspicious.
+class _DataLines extends StatelessWidget {
+  const _DataLines({required this.student});
+  final MonitorStudent student;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final s = student;
+    final small = Theme.of(context).textTheme.bodySmall;
+    Text line(String key, String text) => Text(text, key: ValueKey('exam-monitor-student-${s.userId}-$key'), style: small);
+    if (s.state == PaperState.notEntered || s.data == null) return line('data', '–');
+    final after = s.afterSubmit;
+    final afterFacts = [
+      if (after.leaves > 0) l10n.examMonitorAfterLeaves(after.leaves, monitorDuration(l10n, after.awayMs)),
+      if (after.signals > 0) l10n.examMonitorAfterSignals(after.signals),
+      if (after.noFullscreenMs > 0) l10n.examMonitorNoFullscreenTotal(monitorDuration(l10n, after.noFullscreenMs)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(switch (s.data!) {
+          MonitorData.none => l10n.examMonitorDataNone(monitorDuration(l10n, s.gapMs)),
+          MonitorData.gaps => l10n.examMonitorDataGaps(monitorDuration(l10n, s.gapMs)),
+          MonitorData.ok => l10n.examMonitorDataOk,
+          MonitorData.unknown => l10n.examMonitorDataUnknown,
+        }, key: ValueKey('exam-monitor-student-${s.userId}-data')),
+        if (s.lastSeenAt case final at?) line('last-seen', l10n.examMonitorLastSeen(clockTime(at))),
+        if (s.blurMs > 0) line('blur', l10n.examMonitorBlurTotal(monitorDuration(l10n, s.blurMs))),
+        if (s.noFullscreenMs > 0) line('no-fullscreen', l10n.examMonitorNoFullscreenTotal(monitorDuration(l10n, s.noFullscreenMs))),
+        if (s.pickerMs > 0) line('picker', l10n.examMonitorPickerTotal(monitorDuration(l10n, s.pickerMs))),
+        if (s.fullscreenUnsupported) line('fullscreen-unsupported', l10n.examMonitorFullscreenUnsupported),
+        if (afterFacts.isNotEmpty) line('after-submit', l10n.examMonitorAfterSubmitTotals(afterFacts.join(l10n.examMonitorDeviceListJoin))),
+      ],
+    );
+  }
+}
+
 /// A student on a phone: name and state, device type, then the totals.
 class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.student, required this.away});
+  const _StudentCard({required this.student, required this.away, this.time});
   final MonitorStudent student;
   final bool away;
+  final _Time? time;
 
   @override
   Widget build(BuildContext context) {
@@ -609,9 +814,10 @@ class _StudentCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: Text([_name(s), if (s.studentNo != null) s.studentNo!].join(' · '), style: theme.textTheme.titleSmall)),
-              _StateCell(student: s, away: away),
+              _StateCell(student: s, away: away, time: time, inCard: true),
             ],
           ),
+          if (time != null) _TimeLine(userId: s.userId, time: time!),
           const SizedBox(height: 4),
           Text(
             s.devices.isEmpty ? '–' : s.deviceLabel(l10n),
@@ -628,6 +834,7 @@ class _StudentCard extends StatelessWidget {
             key: ValueKey('exam-monitor-student-${s.userId}-totals'),
             style: theme.textTheme.bodyMedium?.copyWith(color: flagged ? c.danger : null),
           ),
+          if (s.data != null) ...[const SizedBox(height: 4), _DataLines(student: s)],
         ],
       ),
     );

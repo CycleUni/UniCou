@@ -8,6 +8,7 @@ import { courseMembers, createDb, responses, submissions, users, runBatch } from
 import type { Env } from '../../env';
 import { examSettingsOf, isKeyedText, isManualType, roundScore } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
+import { now } from '../../lib/time';
 import { isSettling, itemsPerStudent, totalPoints, type FullActivity } from '../activities/activities';
 import { activeWindows, pendingOf } from './windows';
 import { countedStudents, notAuditor } from '../roster/counted';
@@ -91,7 +92,7 @@ export async function examStats(env: Env, a: FullActivity) {
   const papers = subs.map((s) => ({ s, mine: assignedOf(s) }));
   const drew = (itemId: string, drawGroup: string | null, p: (typeof papers)[number]) =>
     drawGroup === null || draws.length === 0 || p.mine === null || p.mine.has(itemId);
-  const windows = pendingOf(r, windowRows);
+  const windows = pendingOf(r, windowRows, null, now());
   const scores = handedIn.map((s) => s.total_score ?? 0);
   const mean = scores.length === 0 ? null : roundScore(scores.reduce((x, y) => x + y, 0) / scores.length);
   const stdev = mean === null ? null : roundScore(Math.sqrt(scores.reduce((acc, x) => acc + (x - mean) ** 2, 0) / scores.length));

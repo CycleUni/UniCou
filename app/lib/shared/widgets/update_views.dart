@@ -55,6 +55,7 @@ class UpdateNeededPage extends ConsumerWidget {
     return UPage(
       key: const ValueKey('update-needed'),
       title: Text(l10n.updateNeededTitle),
+      showTitle: false,
       body: EmptyView(
         kind: EmptyKind.notFound,
         icon: web ? AppIcons.refreshCw : AppIcons.download,
@@ -120,7 +121,7 @@ class _UpdateRequiredGateState extends ConsumerState<UpdateRequiredGate> {
   }
 }
 
-/// "A new version is ready": a strip on the top-level pages only. Course pages, class, exams, check-in and every dialog
+/// "A new version is ready": a notice on the top-level pages only. Course pages, class, exams, check-in and every dialog
 /// open above those, so it is never seen there; nor while something is still owed to the server.
 class UpdateReadyBar extends ConsumerWidget {
   const UpdateReadyBar({super.key, required this.child});
@@ -130,43 +131,34 @@ class UpdateReadyBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final show = ref.watch(appUpdatesProvider.select((s) => s.ready)) && ref.watch(outboxProvider.select((m) => m.isEmpty));
     final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
-    // The same tree with and without the strip, so the pages below keep their state.
+    // The same tree with and without it, so the pages below keep their state.
     return Column(
       children: [
         if (!show)
           const SizedBox.shrink()
         else
-          ColoredBox(
-            key: const ValueKey('update-ready'),
-            color: c.infoContainer,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(l10n.updateReady, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.onInfoContainer)),
-                      ),
-                    ),
-                    UButton.quiet(
-                      key: const ValueKey('update-later'),
-                      compact: true,
-                      onPressed: () => ref.read(appUpdatesProvider.notifier).later(),
-                      label: Text(l10n.appUpdateLater),
-                    ),
-                    UButton.quiet(
-                      key: const ValueKey('update-restart'),
-                      compact: true,
-                      onPressed: () => unawaited(ref.read(appUpdatesProvider.notifier).restart()),
-                      label: Text(l10n.updateRestart),
-                    ),
-                  ],
+          SafeArea(
+            bottom: false,
+            child: UNotice(
+              key: const ValueKey('update-ready'),
+              icon: AppIcons.refreshCw,
+              atPageTop: true,
+              liveRegion: true,
+              message: Text(l10n.updateReady),
+              actions: [
+                UButton.quiet(
+                  key: const ValueKey('update-later'),
+                  compact: true,
+                  onPressed: () => ref.read(appUpdatesProvider.notifier).later(),
+                  label: Text(l10n.appUpdateLater),
                 ),
-              ),
+                UButton.quiet(
+                  key: const ValueKey('update-restart'),
+                  compact: true,
+                  onPressed: () => unawaited(ref.read(appUpdatesProvider.notifier).restart()),
+                  label: Text(l10n.updateRestart),
+                ),
+              ],
             ),
           ),
         Expanded(

@@ -59,6 +59,7 @@ import { publicRoutes } from './routes/public';
 import { historyRoutes } from './routes/history';
 import { taRoutes } from './routes/tas';
 import { meRoutes } from './routes/me';
+import { aiChangeRoutes } from './routes/aiChanges';
 import { groupRoutes, memberRoutes, rosterImportRoutes } from './routes/members';
 import { systemRoutes } from './routes/system';
 import { HOURLY_WORK_ROUTES, hourlyWork, JOB_WAKE_ROUTES, jobsWake } from './middleware/jobsWake';
@@ -106,6 +107,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/me/calendar-feed', meCalendarRoutes);
   api.route('/calendar', calendarFeedRoutes);
   api.route('/me/live', userLiveRoutes);
+  api.route('/ai-changes', aiChangeRoutes);
   api.route('/me/friends', friendRoutes);
   api.route('/me/blocks', blockRoutes);
   api.route('/reports', reportRoutes);

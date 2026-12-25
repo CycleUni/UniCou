@@ -4,7 +4,7 @@ import { bearer } from '../helpers/fixtures';
 import { launchKey } from '../helpers/seb';
 import { liveCourse, playQuestion, type Question } from '../helpers/live';
 import { requestHash } from '../../src/services/seb/keys';
-import { TAT_DEFAULTS, tatLaunchUrl, verifyTat } from '../../src/services/seb/tat';
+import { TAT_DEFAULTS, tatLaunchUrl, tatOptions, verifyTat } from '../../src/services/seb/tat';
 
 const ITEMS = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'Taipei', is_correct: true }, { label: 'Tainan' }] }];
 
@@ -18,8 +18,10 @@ describe('Take a Test link and report', () => {
     );
   });
 
-  it('without lockdown it is a plain link: the options only apply to a locked-down test', () => {
-    expect(tatLaunchUrl(start, { ...TAT_DEFAULTS, enforce_lockdown: false, printing: true })).toBe(`ms-edu-secureassessment:${start}`);
+  it('always locks down, also for an older App or a stored setting that says not to', () => {
+    const o = tatOptions.parse({ mode: 'record', enforce_lockdown: false });
+    expect(o.enforce_lockdown).toBe(true);
+    expect(tatLaunchUrl(start, o)).toBe(`ms-edu-secureassessment:${start}#enforceLockdown`);
   });
 
   it('reads what the page reports', () => {

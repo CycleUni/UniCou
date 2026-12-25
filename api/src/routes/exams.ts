@@ -16,7 +16,7 @@ import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schema
 import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
-import { monitorEventsBody } from '../schemas/monitor';
+import { monitorEventsBody, monitorQuery } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
@@ -24,11 +24,10 @@ import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
-import { bulkGrade, gradeResponse, gradeTargetRead } from '../services/exams/grading';
-import { monitorReportRead, monitorView, recordMonitorEvents } from '../services/exams/monitor';
+import { bulkGrade, gradeResponse, gradeTargetRead, readGrade } from '../services/exams/grading';
+import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
-import { found } from '../services/activities/activities';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 
@@ -40,8 +39,6 @@ const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCach
 const byActivity = requireCourseRole(STAFF, BY_ACTIVITY);
 const asStudent = requireCourseRole(['student'], BY_ACTIVITY);
 const asMember = requireCourseRole(MEMBER, BY_ACTIVITY);
-
-const signedInReport = signedInWith((db, userId, c) => monitorReportRead(db, c.req.param('aid') ?? '', userId));
 
 export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-05: grade one item for the whole class at once.
@@ -128,16 +125,13 @@ export const examActivityRoutes = new Hono<AppEnv>()
   // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
   .post(
     '/:aid/monitor-events',
-    signedInReport.guard,
+    signedInActivityRow.guard,
     validate('param', aidParam),
     asStudent,
     platformRateLimit('exam-monitor', '60/min'),
     validate('json', monitorEventsBody),
-    async (c) => {
-      const { activity, log } = signedInReport.of(c);
-      const app = c.req.header(APP_HEADER) ?? null;
-      return c.json(await recordMonitorEvents(c.env, found(activity), log, getAuth(c).userId, c.req.valid('json'), app));
-    },
+    async (c) =>
+      c.json(await recordMonitorEvents(c.env, activityRowOf(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null)),
   )
   // SDD §22.70: the App's best-effort server copy of a paper in progress (students; the exam open for them). Not a
   // response: it only becomes a submission if the exam settles without the student's own hand-in. The SEB gate
@@ -202,9 +196,9 @@ export const examActivityRoutes = new Hono<AppEnv>()
     },
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
-  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, validate('query', monitorQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await monitorView(c.env, activityRowOf(c)));
+    return c.json(await monitorView(c.env, activityRowOf(c), c.req.valid('query').details === '1'));
   });
 
 // A bad id reads nothing here and is refused by `validate` right after.
@@ -226,17 +220,26 @@ const accessOfTarget: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-export const responseRoutes = new Hono<AppEnv>().patch(
-  '/:rid/grade',
-  signedInTarget.guard,
-  validate('param', ridParam),
-  accessOfTarget,
-  requireCourseRole(STAFF, (c) => targetOf(c)?.course_id ?? null),
-  platformRateLimit('grade', '120/min'),
-  validate('json', gradeBody),
-  async (c) => {
+const byTarget = requireCourseRole(STAFF, (c) => targetOf(c)?.course_id ?? null);
+
+export const responseRoutes = new Hono<AppEnv>()
+  .get('/:rid/grade', signedInTarget.guard, validate('param', ridParam), accessOfTarget, byTarget, async (c) => {
     const target = targetOf(c);
     if (!target) throw new AppError('common.errNotFound');
-    return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
-  },
-);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readGrade(c.env, target));
+  })
+  .patch(
+    '/:rid/grade',
+    signedInTarget.guard,
+    validate('param', ridParam),
+    accessOfTarget,
+    byTarget,
+    platformRateLimit('grade', '120/min'),
+    validate('json', gradeBody),
+    async (c) => {
+      const target = targetOf(c);
+      if (!target) throw new AppError('common.errNotFound');
+      return c.json(await gradeResponse(c.env, target, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
+  );

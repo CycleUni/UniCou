@@ -7,6 +7,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../ai_changes/ai_mark.dart';
 import 'attendance_repository.dart';
 import 'records_list.dart';
 
@@ -59,7 +60,7 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
     final l10n = AppLocalizations.of(context);
     return UPage(
       automaticallyImplyLeading: !widget.embedded,
-      title: Text(l10n.attRecords),
+      title: AiMarked(courseId: widget.courseId, target: 'attendance', id: widget.attendanceId, child: Text(l10n.attRecords)),
       actions: [
         if (widget.mode == 'gps')
           UIconButton(
@@ -78,7 +79,12 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
               child: ErrorBanner(error: _error),
             ),
           Expanded(
-            child: RecordsList(courseId: widget.courseId, attendanceId: widget.attendanceId),
+            child: RecordsList(
+              courseId: widget.courseId,
+              attendanceId: widget.attendanceId,
+              // Beside the history the pane is the width.
+              maxWidth: widget.embedded ? double.infinity : 720,
+            ),
           ),
         ],
       ),

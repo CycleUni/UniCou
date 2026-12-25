@@ -6,14 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/platform/capabilities.dart';
 import 'package:unicou_app/shared/auth/passkey_offer.dart';
+import 'package:unicou_app/shared/school_sso/school_sso.dart';
 
 import '../../helpers/fake_api.dart';
 
-const shared = AppConfig(
-  webAuthMode: 'cookie',
-  accountCenterUrl: 'https://cycleuni.com/account/',
-  googleClientId: 'cid.apps.googleusercontent.com',
-);
+const shared = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true);
 
 /// The system's side: remembers what it was asked and answers when the test says so.
 class FakeSystem implements PasskeySystem {
@@ -83,14 +80,20 @@ void main() {
   });
 
   testWidgets('another sign-in withdraws the offer', (tester) async {
-    final google = Completer<FakeResponse>();
-    final api = FakeApi({...routes(), 'POST /auth/google': (o) => google.future});
-    await bootApp(tester, api, location: '/login', config: shared, extra: on(TargetPlatform.iOS));
+    final google = Completer<bool>();
+    final api = FakeApi(routes());
+    await bootApp(
+      tester,
+      api,
+      location: '/login',
+      config: shared,
+      extra: [...on(TargetPlatform.iOS), browserSignInProvider.overrideWithValue((session, {method}) => google.future)],
+    );
     expect(system.offering, isTrue);
     await tester.tap(find.byKey(const ValueKey('google-button')));
     await tester.pump();
     expect(system.offering, isFalse);
-    google.complete(FakeResponse.error(401, 'auth.errInvalidCredentials'));
+    google.complete(false);
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/auth/passkey'), isEmpty);
   });

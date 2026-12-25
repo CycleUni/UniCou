@@ -4,6 +4,7 @@ import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/page_name.dart';
 
 const t0 = 1767225600000; // 2026-01-01
 
@@ -47,6 +48,30 @@ Finder key(String k) => find.byKey(ValueKey(k));
 
 void main() {
   group('topics (S-FBK-03)', () {
+    for (final (size, width) in const [(Size(1920, 1080), 720.0), (Size(390, 844), 390.0)]) {
+      testWidgets('at ${size.width.toInt()} the topic, its replies and the reply box share one column of $width', (tester) async {
+        final api = await studentApi({
+          'GET /discussions/d1': (o) async => json(topicJson('d1', replies: 1, replyList: [replyJson('r1', '學到了牛頓定律')])),
+        });
+        await bootApp(tester, api, location: '/courses/c1/discussions/d1', size: size);
+        final left = (size.width - width) / 2;
+        expect(tester.getTopLeft(key('disc-topic-title')).dx, left + 16);
+        final reply = tester.getRect(key('disc-reply-r1'));
+        expect((reply.left, reply.right), (left + 16, size.width - left - 16));
+        expect(tester.getTopLeft(key('disc-reply-input')).dx, left + 16);
+        expect(tester.getRect(key('disc-reply-send')).right, closeTo(size.width - left - 8, 1));
+      });
+    }
+
+    testWidgets('one topic: its own title, no 「公開討論」 above it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = await studentApi({'GET /discussions/d1': (o) async => json(topicJson('d1'))});
+      await bootApp(tester, api, location: '/courses/c1/discussions/d1');
+      expect(key('disc-topic-title'), findsOneWidget);
+      expectNamedNotShown(tester, '公開討論');
+      semantics.dispose();
+    });
+
     testWidgets('a student reads a topic and replies; the list shows the reply count', (tester) async {
       var replies = [replyJson('r1', '學到了牛頓定律')];
       final api = await studentApi({

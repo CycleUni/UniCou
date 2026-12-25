@@ -1,8 +1,8 @@
 /**
  * (A deleted course is now purged whole, rows and stored files, by jobs/purgeCourses.ts; the steps below still cover a deleted activity and any
  * course that purge has not reached yet.)
- * What goes once a teacher deletes an activity or a course (SDD §12.5, data retention). Both are soft deletes with no undo, so the next
- * hourly cleanup removes: that activity's exam monitor events and signals, its SEB page events and public-play guests (with their
+ * What goes once a teacher deletes an activity or a course (SDD §12.5, data retention). A course has no undo; an activity can be
+ * restored for 30 days, but without what is listed here, which has no grace period. The next hourly cleanup removes: that activity's exam monitor events, signals and data state, its SEB page events and public-play guests (with their
  * answers), and, for a course, those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
  * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.
  */
@@ -10,6 +10,7 @@ import { and, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } fro
 import {
   activities,
   courses,
+  examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
   guests,
@@ -78,6 +79,9 @@ export async function purgeDeletedGuests(db: Database): Promise<{ n: number; mor
     db
       .delete(examMonitorSignals)
       .where(and(inArray(examMonitorSignals.activityId, deletedActivityIds(db)), inList(examMonitorSignals.userId, ids))),
+    db
+      .delete(examMonitorBeats)
+      .where(and(inArray(examMonitorBeats.activityId, deletedActivityIds(db)), inList(examMonitorBeats.userId, ids))),
     db.delete(guests).where(inList(guests.id, ids)),
     db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
   ]);

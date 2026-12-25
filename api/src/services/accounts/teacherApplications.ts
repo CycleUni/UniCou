@@ -386,6 +386,13 @@ export async function listTeacherApplications(
   );
 }
 
+/** GET /admin/teacher-applications/{id}, confined like the list. */
+export async function getTeacherApplication(env: Env, appId: string, confined: string | null) {
+  const [row] = await adminQuery(createDb(env.UNICOU_DB)).where(eq(teacherApplications.id, appId)).limit(1);
+  if (row === undefined || (confined !== null && row.school_id !== confined)) throw new AppError('common.errNotFound');
+  return adminApplicationJson(env, row);
+}
+
 async function reviewable(db: Database, appId: string, confined: string | null): Promise<AdminAppRow> {
   const [row] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
   // A school admin sees no other school's applications: 404 like a missing one (docs/04-admin.md §2).

@@ -27,7 +27,7 @@ import { studentPageIds, summaryStatsRead } from '../stats/stats';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { GRADE_CLASS_PAGE, gradePage, homeworkRead, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
 import { POLICY } from '../../lib/policy';
-import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } from '../exams/monitor';
+import { deviceLabel, monitorTotals, signalKey, type MonitorExportRow } from '../exams/monitor';
 import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
@@ -127,14 +127,28 @@ const TEXT = {
     partJoin: '／',
     signals: {
       'clipboard:paste': '貼上',
+      'clipboard:paste:internal': '貼上本卷內複製的內容',
       'clipboard:copy': '複製',
       'clipboard:cut': '剪下',
       fullscreen_exit: '離開全螢幕',
       blur: '失焦',
+      no_fullscreen: '未在全螢幕',
+      'no_fullscreen:unsupported': '瀏覽器不支援全螢幕',
+      picker: '使用檔案或相機選擇器',
       multi_window: '分割畫面',
       screenshot: '截圖',
       recording: '錄影',
     } as Record<string, string>,
+    signalLength: (seconds: number) => `（${seconds} 秒）`,
+    noReturn: '離開後未返回',
+    monitorData: '監控資料',
+    afterSubmit: ['交卷後離開次數', '交卷後離開秒數', '交卷後其他紀錄數', '交卷後不在全螢幕秒數'],
+    dataState: {
+      none: () => '無監控資料',
+      gaps: (minutes: number) => `缺少 ${minutes} 分鐘`,
+      ok: () => '完整',
+      unknown: () => 'App 未回報',
+    },
   },
   en: {
     note: 'Note: activities and attendance sheets in progress or being settled are not included',
@@ -209,14 +223,33 @@ const TEXT = {
     partJoin: ' / ',
     signals: {
       'clipboard:paste': 'Paste',
+      'clipboard:paste:internal': 'Paste of text copied on this paper',
       'clipboard:copy': 'Copy',
       'clipboard:cut': 'Cut',
       fullscreen_exit: 'Left full screen',
       blur: 'Lost focus',
+      no_fullscreen: 'Not in full screen',
+      'no_fullscreen:unsupported': 'Browser has no full screen',
+      picker: 'Used the file or camera picker',
       multi_window: 'Split screen',
       screenshot: 'Screenshot',
       recording: 'Screen recording',
     } as Record<string, string>,
+    signalLength: (seconds: number) => ` (${seconds} s)`,
+    noReturn: 'Left and did not return',
+    monitorData: 'Monitoring data',
+    afterSubmit: [
+      'Times left after hand-in',
+      'Seconds away after hand-in',
+      'Other records after hand-in',
+      'Seconds outside full screen after hand-in',
+    ],
+    dataState: {
+      none: () => 'No monitoring data',
+      gaps: (minutes: number) => `${minutes} min missing`,
+      ok: () => 'Complete',
+      unknown: () => 'Not reported by the app',
+    },
   },
 };
 
@@ -530,7 +563,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string, l
  * exam_scores (SDD §15, T-EXAM-06): one row per active student by seat — status, hand-in time, auto / manual /
  * total score and every item's score (blank = unanswered or not yet graded), then — only when proctoring is on
  * (T-EXAM-11) — the proctoring totals (T-EXAM-09, SDD §22.28 / §22.30): times left, suspicious leaves, seconds
- * away, devices and device types.
+ * away, devices and device types, the other records, whether the monitoring data is complete, and what happened after the hand-in.
  */
 async function* examScores(env: Env, courseId: string, activityId: string, locale: UiLocale): AsyncGenerator<unknown[][]> {
   const t = textOf(locale);
@@ -540,7 +573,10 @@ async function* examScores(env: Env, courseId: string, activityId: string, local
       run_no: activities.runNo,
       settings_json: activities.settingsJson,
       status: activities.status,
+      opened_at: activities.openedAt,
       ends_at: activities.endsAt,
+      closed_at: activities.closedAt,
+      status_changed_at: activities.statusChangedAt,
       duration_sec: activities.durationSec,
       general_ended_at: activities.generalEndedAt,
       makeup_base_json: activities.makeupBaseJson,
@@ -574,7 +610,7 @@ async function* examScores(env: Env, courseId: string, activityId: string, local
   const nowMs = now();
   const pendingUsers = new Set([...windows.values()].filter((w) => isPending(act, w, nowMs)).map((w) => w.user_id));
   const itemNo = new Map(items.map((i, k) => [i.id, k + 1]));
-  const monitor = monitored ? await monitorTotals(env, activityId, act.run_no) : null;
+  const monitor = monitored ? await monitorTotals(env, { ...act, id: activityId, course_id: courseId }, [...windows.values()]) : null;
   yield [
     [
       t.seatNo,
@@ -596,6 +632,8 @@ async function* examScores(env: Env, courseId: string, activityId: string, local
             t.deviceCount,
             t.deviceTypes,
             t.otherRecords,
+            t.monitorData,
+            ...t.afterSubmit,
           ]
         : []),
     ],
@@ -702,20 +740,35 @@ function windowLabel(w: WindowRecord | undefined, locale: UiLocale): string {
   return parts.join(t.partJoin);
 }
 
-/** Other records (migration 0001_init.sql): the signals by kind with their repeats, e.g. "paste 2, fullscreen exit 1, blur 1". */
-/** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
-function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined, locale: UiLocale): (number | string | null)[] {
+/** Other records: the signals by kind with their repeats and length, e.g. "paste 2, fullscreen exit 1, blur 1 (12 s)". */
+function otherRecords(m: MonitorExportRow, locale: UiLocale): string | null {
   const t = textOf(locale);
-  if (m === undefined) return [0, 0, 0, null, null, null];
+  const parts = m.signals.map((k) => {
+    const key = signalKey(k);
+    const name = t.signals[key] ?? k.kind;
+    if (k.action === 'unsupported') return name;
+    return `${name} ${k.count}${k.duration_ms === null ? '' : t.signalLength(Math.round(k.duration_ms / 1000))}`;
+  });
+  if (m.no_return_count > 0) parts.unshift(`${t.noReturn} ${m.no_return_count}`);
+  return parts.length === 0 ? null : parts.join(t.listJoin);
+}
+
+/** Proctoring totals; a student with no paper and no event left nothing (0), devices unknown (blank). */
+function monitorCells(m: MonitorExportRow | undefined, locale: UiLocale): (number | string | null)[] {
+  const t = textOf(locale);
+  if (m === undefined) return [0, 0, 0, null, null, null, null, 0, 0, 0, 0];
   return [
     m.leave_count,
     m.suspicious_leave_count,
     Math.round(m.away_ms / 1000),
     m.device_count === 0 ? null : m.device_count,
     m.devices.length === 0 ? null : [...new Set(m.devices.map((d) => deviceLabel(d, locale)))].join(t.listJoin),
-    m.signals.length === 0
-      ? null
-      : m.signals.map((k) => `${t.signals[k.action === null ? k.kind : `${k.kind}:${k.action}`] ?? k.kind} ${k.count}`).join(t.listJoin),
+    otherRecords(m, locale),
+    t.dataState[m.data](Math.max(1, Math.round(m.gap_ms / 60_000))),
+    m.after_submit.leave_count,
+    Math.round(m.after_submit.away_ms / 1000),
+    m.after_submit.signal_count,
+    Math.round(m.after_submit.no_fullscreen_ms / 1000),
   ];
 }
 

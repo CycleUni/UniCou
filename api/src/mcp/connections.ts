@@ -51,7 +51,7 @@ async function kindsOf(env: Env, user: UserRow): Promise<McpKind[]> {
   const teacher = user.role === 'teacher' || roles.includes('owner') || roles.includes('ta');
   const staffAccount = user.role === 'teacher' || user.role === 'admin';
   const student = roles.includes('student') || !staffAccount || !(teacher || admin);
-  return [...(student ? ['student' as const] : []), ...(teacher ? ['teacher' as const] : []), ...(admin ? ['admin' as const] : [])];
+  return ['me', ...(student ? ['student' as const] : []), ...(teacher ? ['teacher' as const] : []), ...(admin ? ['admin' as const] : [])];
 }
 
 /**

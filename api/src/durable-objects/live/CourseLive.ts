@@ -102,25 +102,43 @@ import {
 } from './units/peer';
 import { PeerStore, type PeerReviewRow } from './units/peerStore';
 import {
+  addedSecOf,
   drawItems,
+  earlyScoreOf,
   examAccess,
   examSettingsOf,
   examCloseGrace,
   examWindow,
   extraMsOf,
+  lastMoment,
+  latestEndFor,
   orderSeed,
+  playedSettingsJson,
   scoreAnswerJson,
+  studentDeadline,
+  type EarlyScore,
+  type ExamReview,
   type ExamTiming,
   type PersonalWindow,
   type ExamWindowState,
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
-import { deleteDrafts, draftsOf, getDraft, putDraft, type StoredDraftAnswer } from './units/examDraft';
+import {
+  deleteDraft,
+  deleteDrafts,
+  draftClocks,
+  draftsOf,
+  getDraft,
+  putDraft,
+  type ExamDraftRow,
+  type StoredDraftAnswer,
+} from './units/examDraft';
 import { hiddenExamTitle, isAutoTitle, studentTitle } from '../../services/activities/titles';
 import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
 import { enqueueLiveEnd } from '../../services/notify/liveActivities';
+import { noteHandIn } from '../../services/exams/monitorData';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -314,7 +332,23 @@ export type ExamMonitorState =
       run_no: number;
       papers: { user_id: string; status: string; started_at: number | null; submitted_at: number | null }[];
       away: { user_id: string; at: number }[];
+      /** The class period ended while others still write (Postgres may learn of it a little later). */
+      general_ended_at: number | null;
+      /** Each paper's own deadline, also once it has passed (null = no limit). */
+      deadlines: { user_id: string; ends_at: number | null }[];
+      /** The class end (null = none) and the exam's length in this run, added time included (null = no limit). */
+      unit_ends_at: number | null;
+      duration_sec: number | null;
     };
+
+/** One student's time on an exam as lists, home and the entry page need it (SDD §22.94). */
+export interface ExamTimeFor {
+  /** Null = never opened. */
+  status: string | null;
+  open: boolean;
+  state: ExamWindowState;
+  ends_at: number | null;
+}
 
 export interface ActivityLiveState {
   activity_id: string;
@@ -332,6 +366,12 @@ export interface ActivityLiveState {
   /** SDD §22.57.2 (present only when on): answering stopped for the teacher's decision. */
   held?: true;
   two_round?: TwoRound;
+  /** SDD §22.94, an exam whose time counts from the start: its length in this run (added time included) and the class end. */
+  timing?: 'personal';
+  duration_sec?: number | null;
+  latest_end_at?: number | null;
+  /** What of `duration_sec` the teacher added in this run. */
+  added_sec?: number;
 }
 
 export interface SubmitAnswerInput {
@@ -372,6 +412,10 @@ export interface SubmitSetInput {
   idemKey: string;
   bodyHash: string;
   usableFileIds?: string[];
+  /** SDD §22.70, exams: the held draft is the paper; `answers` only when there is none. */
+  fromDraft?: boolean;
+  /** SDD §22.70, exams: the items this device changed; the rest of the paper is what the server has. Not with `fromDraft`. */
+  changed?: string[];
 }
 
 /** SDD §22.70: the App's best-effort server copy of a paper still being written. */
@@ -382,6 +426,9 @@ export interface ExamDraftInput {
   answers: { itemId: string; answer: Answer }[];
   /** The App's monotonic counter; an older request never replaces a newer draft. */
   seq: number;
+  /** The draft the device builds on (null = none); undefined = an App that does not say. */
+  base?: number | null;
+  runNo?: number;
   usableFileIds?: string[];
 }
 
@@ -392,10 +439,18 @@ export interface ExamDraftResult {
   saved: number;
   /** Items left out because their answer does not fit the question (the App keeps its local copy). */
   rejected: string[];
+  /** Nothing was stored: another device saved since `base`. `draft` is what is held. */
+  stale?: true;
+  draft?: HeldDraft;
 }
 
+export interface HeldDraft {
+  answers: { item_id: string; answer: Answer }[];
+  saved_at: number;
+  seq: number;
+}
 export interface ExamDraftView {
-  draft: { answers: { item_id: string; answer: Answer }[]; saved_at: number; seq: number } | null;
+  draft: HeldDraft | null;
 }
 
 export interface SubmitSetResult {
@@ -406,6 +461,12 @@ export interface SubmitSetResult {
   revise_allowed: boolean;
   group_id: string | null;
   answers: { item_id: string; response_id: string; rev: number }[];
+  /** SDD §22.70: the paper is the held draft, not what was sent. */
+  from_draft?: true;
+  /** SDD §22.70: only the items in `changed` are from what was sent, the rest from the held draft or the paper before. */
+  merged?: true;
+  /** `exam.score_on_submit`: what is marked so far. */
+  early_score?: EarlyScore;
   replayed: boolean;
 }
 
@@ -422,8 +483,15 @@ export type ExamStartResult =
       assigned: string[] | null;
       /** T-EXAM-14: the student's window right now (SDD §22.32.1). */
       window: { state: ExamWindowState; ends_at: number | null };
+      /** Whether the student may write now (their time; a paper handed in is not judged here). */
+      open: boolean;
+      /** For how long answers from the student's other device may still go into this paper ({@link CourseLive.replaceableMs}). */
+      replaceable_ms: number;
       general_ended_at: number | null;
       makeup: boolean;
+      /** The class end (null = none) and the exam's length in this run, added time included (null = no limit). */
+      latest_end_at: number | null;
+      duration_sec: number | null;
     };
 
 /** T-EXAM-14: one student's paper and window, for the Worker's checks (monitor, window edits). */
@@ -441,6 +509,14 @@ export type ExamWindowFor =
       ends_at: number | null;
       makeup: boolean;
       general_ended_at: number | null;
+      /** The class's countdown (null = untimed; in a make-up, the make-up's own end) and the student's window. */
+      unit_ends_at: number | null;
+      personal: PersonalWindow | null;
+      /** When the paper was opened, and the exam's length in this run (added time included; null = no limit). */
+      started_at: number | null;
+      duration_sec: number | null;
+      /** Their own deadline, also once it has passed; for a paper not started, the last moment to start. */
+      last_moment: number | null;
     };
 
 /** T-EXAM-14 `exam.window` (staff and the student): a window changed. */
@@ -495,6 +571,20 @@ export interface SnapshotActivity {
   /** T-EXAM-14 (students of an exam): their window and deadline (SDD §22.32.3). */
   my_window?: { state: ExamWindowState; ends_at: number | null };
   my_ends_at?: number | null;
+  /** SDD §22.94: the student's time is over while the exam may go on for others (`phase` says `closed`). */
+  ended_reason?: 'time_up';
+  results_pending?: true;
+  /** What the student sees after the exam: `score` = no questions once they handed in or their time is over. */
+  review?: ExamReview;
+  /** Students of an exam: whether their paper counts as handed in, by hand or at the deadline. */
+  handed_in?: boolean;
+  /**
+   * An exam whose time counts from the start: its length in this run and the class end; for a student with their own
+   * extension in both ({@link CourseLive.studentTime}).
+   */
+  timing?: 'personal';
+  duration_sec?: number | null;
+  latest_end_at?: number | null;
   /** Students: own answers, or the group's answers for answer_mode = group (S-LIVE-08). */
   mine?: { item_id: string; rev: number; revoted?: true }[];
   /** SDD §22.49: answers may carry a confidence level / the discussion started (round 2 opens at its end). */
@@ -606,12 +696,34 @@ const isExamUnit = (u: UnitRow) => u.kind === 'activity' && (JSON.parse(u.config
 const closeGrace = (u: UnitRow) => (isExamUnit(u) ? examCloseGrace(u.close_reason) : POLICY.LIVE_SUBMIT_GRACE_MS);
 
 const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
-const actCfg = (u: UnitRow): ActivityConfig => JSON.parse(u.config_json) as ActivityConfig;
+function actCfg(u: UnitRow): ActivityConfig {
+  const c = JSON.parse(u.config_json) as ActivityConfig;
+  // An exam's hand-in is final (SDD §22.94), also one opened by an older version with revising on.
+  if (c.kind === 'exam') c.allow_revise = false;
+  return c;
+}
+
+/** The time of this exam counts from each student's own start (SDD §22.94). */
+const isPersonal = (c: ActivityConfig) => c.exam?.timing === 'personal';
+/** The exam's length in this run, added time included; null = no limit. */
+const lengthSec = (c: ActivityConfig) => (c.duration_sec === null ? null : c.duration_sec + (c.added_sec ?? 0));
+const reviewOf = (c: ActivityConfig): ExamReview => c.exam?.review ?? 'full';
+/** meta key: when the next held draft of an exam is due to be handed in for its student. */
+const collectKey = (unitId: string) => `exam_due:${unitId}`;
 
 function toLive(r: CheckinRow): LiveRecord {
   const { lseq: _l, attendance_id: _a, ...rest } = r;
   return rest;
 }
+
+const heldDraft = (row: ExamDraftRow): HeldDraft => ({
+  answers: (JSON.parse(row.answers_json) as StoredDraftAnswer[]).map((a) => ({
+    item_id: a.itemId,
+    answer: JSON.parse(a.answerJson) as Answer,
+  })),
+  saved_at: row.saved_at,
+  seq: row.seq,
+});
 
 function toLiveAnswer(r: AnswerRow): LiveAnswer {
   const { lseq: _l, ...rest } = r;
@@ -1115,6 +1227,7 @@ export class CourseLive extends DurableObject<Env> {
     let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
     if (type === 'activity.opened') d = this.titleFrame(d, att.locale);
     if (KEY_EVENTS.has(type) && !att.staff) {
+      // `examFrame` takes the key out as well when the exam never shows it.
       d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(d) : d;
       // A settled exam's event is the bare settlement (settledView): no paper, no window to fill in.
       if (type !== 'activity.settled') d = this.examFrame(d, att.uid);
@@ -1152,7 +1265,7 @@ export class CourseLive extends DurableObject<Env> {
 
   /** A snapshot's items for one viewer: the key once it reaches them, a drawn paper's own items, their own numbers. */
   private snapshotItems(u: UnitRow, c: ActivityConfig, uid: string, staff: boolean, mine: Set<string> | null): PublicItem[] {
-    const withKey = staff || (c.revealed && !this.keyLocked(u.unit_id, uid));
+    const withKey = staff || (c.revealed && reviewOf(c) === 'full' && !this.keyLocked(u.unit_id, uid));
     const items = publicItems(c, withKey).filter((i) => mine === null || mine.has(i.id));
     if (staff) return items;
     const who = respondentOf(c, uid);
@@ -1168,7 +1281,7 @@ export class CourseLive extends DurableObject<Env> {
     const c = actCfg(u);
     const who = respondentOf(c, uid);
     const seed = who === null ? null : valueSeed(u.unit_id, u.run_no, who.key);
-    const items = ownNumbers(c, d.items, seed, c.revealed && !this.keyLocked(u.unit_id, uid));
+    const items = ownNumbers(c, d.items, seed, c.revealed && reviewOf(c) === 'full' && !this.keyLocked(u.unit_id, uid));
     return items === d.items ? data : { ...d, items };
   }
 
@@ -1196,28 +1309,69 @@ export class CourseLive extends DurableObject<Env> {
 
   /**
    * SDD §22.32: a student's copy of an exam's `activity.opened` / `activity.updated` — only the items of their paper
-   * (none before they open it, when the exam draws), their window, and `closed` once their time is over while others
+   * (none before they start it), their window, and `closed` once their time is over while others
    * still write (extension phase, make-up).
    */
   private examFrame(data: unknown, uid: string): unknown {
     const d = data as { activity_id?: unknown; items?: { id: string }[]; phase?: unknown } | null;
     if (typeof d?.activity_id !== 'string') return data;
     const u = this.unitCached(d.activity_id);
-    if (u === null || u.kind !== 'activity') return data;
+    // A replay after the run left DO storage: whether this student had a paper is no longer known here, so no items.
+    if (u === null) return d.items !== undefined && (data as { kind?: unknown }).kind === 'exam' ? { ...d, items: [] } : data;
+    if (u.kind !== 'activity') return data;
     const c = actCfg(u);
     if (c.kind !== 'exam') return data;
     const acc = this.access(u, c, uid, clockNow());
-    const out: Record<string, unknown> = { ...d, my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at };
-    if (d.items !== undefined && (c.exam?.draw_groups.length ?? 0) > 0) {
-      const mine = new Set(this.assignedOf(this.store.submission(u.unit_id, u.run_no, `u:${uid}`)) ?? []);
-      out.items = d.items.filter((i) => mine.has(i.id));
+    const out: Record<string, unknown> = {
+      ...(reviewOf(c) === 'full' ? d : (withoutKey(d) as typeof d)),
+      my_window: { state: acc.state, ends_at: acc.ends_at },
+      my_ends_at: acc.ends_at,
+      handed_in: this.handedIn(u, uid),
+      ...this.studentTime(u, c, uid, acc.state),
+    };
+    if (d.items !== undefined) {
+      const mine = this.paperItems(u, c, uid);
+      if (this.paperWithheld(u, c, uid, acc.open)) out.items = [];
+      else if (mine !== null) out.items = (out.items as { id: string }[]).filter((i) => mine.has(i.id));
     }
-    if (!acc.open && (c.general_ended_at != null || c.makeup !== undefined) && d.phase === 'open') {
+    // With the time counting from the start it is over for one student while the class goes on, so every event says so.
+    const over = isPersonal(c)
+      ? d.phase === 'open' || (d.phase === undefined && d.items !== undefined && u.phase === 'open')
+      : (c.general_ended_at != null || c.makeup !== undefined) && d.phase === 'open';
+    if (!acc.open && over) {
       out.phase = 'closed';
       out.ended_reason = 'time_up';
       out.results_pending = true;
     }
     return out;
+  }
+
+  /** Whether the student's paper of this run is handed in, by hand or at the deadline. */
+  private handedIn(u: UnitRow, uid: string): boolean {
+    const sub = this.store.submission(u.unit_id, u.run_no, `u:${uid}`);
+    return sub !== null && sub.status !== 'in_progress';
+  }
+
+  /** `personal` (SDD §22.94): the length and the latest end for this student, their extension and added time included. */
+  private studentTime(u: UnitRow, c: ActivityConfig, uid: string, state: ExamWindowState) {
+    if (!isPersonal(c)) return {};
+    const personal = this.personal(u, c, uid);
+    const length = lengthSec(c);
+    return {
+      timing: 'personal' as const,
+      duration_sec: length === null ? null : length + Math.round((personal?.extra_ms ?? 0) / 1000),
+      latest_end_at: latestEndFor(
+        { endsAt: u.ends_at, generalEndedAt: c.general_ended_at ?? null },
+        personal,
+        c.makeup !== undefined || state === 'makeup',
+      ),
+    };
+  }
+
+  /** `exam.review = 'score'`: no question for a student who handed in or whose time is over (SDD §22.94). */
+  private paperWithheld(u: UnitRow, c: ActivityConfig, uid: string, open: boolean): boolean {
+    if (reviewOf(c) !== 'score') return false;
+    return !open || this.handedIn(u, uid);
   }
 
   // ── Safe Exam Browser (SDD §22.45) ───────────────────
@@ -1285,7 +1439,8 @@ export class CourseLive extends DurableObject<Env> {
       // Student-only copies (e.g. revealed stats) still pass: the guest re-reads its own view anyway.
       return GUEST_EVENTS.has(type) && (data as { activity_id?: unknown } | null)?.activity_id === att.guestOf;
     }
-    // Students' copy of revealed stats: not before they have answered (see keyLocked).
+    // Students' copy of revealed stats: not before they have answered (see keyLocked). An exam that keeps its key has none
+    // (pushDueStats).
     if (type === 'stats.update' && !att.staff && this.keyLocked((data as { activity_id?: unknown } | null)?.activity_id, att.uid))
       return false;
     if (audience === 'all') return true;
@@ -1491,6 +1646,7 @@ export class CourseLive extends DurableObject<Env> {
     const totals = a.totals(this.store, u);
     const immediate = u.close_reason === 'manual' || u.close_reason === 'session_end' || u.close_reason === 'course_deleted';
     const load = Math.max(dueCount, Math.ceil(totals.count / POLICY.LIVE_FLUSH_CHUNK_ROWS));
+    this.store.deleteMeta(collectKey(u.unit_id));
     this.store.patchUnit(u.unit_id, {
       phase: 'flushing',
       sealed_at: t,
@@ -1643,10 +1799,16 @@ export class CourseLive extends DurableObject<Env> {
       this.store.deleteUnit(input.activityId);
     }
     const t = clockNow();
-    const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
+    const personal = isPersonal(input.config);
+    // SDD §22.94: a countdown from each start has no end for the class but the one the teacher set.
+    const endsAt = personal
+      ? (input.config.exam?.latest_end_at ?? null)
+      : input.config.duration_sec === null
+        ? null
+        : t + input.config.duration_sec * 1000;
     // Before the unit exists, so no snapshot ever sees it without the lock.
     await this.loadSeb(input.activityId);
-    const hardCloseAt = t + POLICY.LIVE_IDLE_CLOSE;
+    let hardCloseAt = t + POLICY.LIVE_IDLE_CLOSE;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
     const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.d1, input.activityId, input.runNo) : [];
@@ -1677,6 +1839,11 @@ export class CourseLive extends DurableObject<Env> {
     });
     // T-EXAM-14: windows set before the exam opened (ready / scheduled) apply from the first second.
     if (input.config.kind === 'exam') await this.loadExamWindows(input.activityId, input.runNo);
+    const opened = this.store.unit(input.activityId);
+    if (personal && opened !== null) {
+      hardCloseAt = Math.max(hardCloseAt, this.classEndWithExtras(opened, input.config));
+      this.store.patchUnit(input.activityId, { hard_close_at: hardCloseAt });
+    }
     try {
       const db = this.db;
       const [res] = await runBatch(
@@ -1691,6 +1858,10 @@ export class CourseLive extends DurableObject<Env> {
           folderId: input.folderId,
           allowRevise: input.config.allow_revise,
           durationSec: input.config.duration_sec,
+          // The class end this run is played with (a reopen may have dropped or moved it).
+          ...(personal && input.config.exam !== undefined
+            ? { settingsJson: playedSettingsJson(input.config.exam, endsAt, input.config.added_sec ?? 0) }
+            : {}),
           reopen: input.reopen,
           courseId: input.courseId,
           groups: answerModeOf(input.config) === 'group' || peer ? input.config.groups : undefined,
@@ -1730,7 +1901,7 @@ export class CourseLive extends DurableObject<Env> {
         kind: c.kind,
         answer_mode: answerModeOf(c),
         anonymous: c.anonymous,
-        allow_revise: c.allow_revise,
+        allow_revise: c.kind !== 'exam' && c.allow_revise,
         revealed: c.revealed,
         ends_at: endsAt,
         ...learningState(c),
@@ -1810,6 +1981,9 @@ export class CourseLive extends DurableObject<Env> {
       revealed: c.revealed,
       show_names: c.show_names,
       ...learningState(c),
+      ...(isPersonal(c)
+        ? { timing: 'personal' as const, duration_sec: lengthSec(c), latest_end_at: u.ends_at, added_sec: c.added_sec ?? 0 }
+        : {}),
     };
   }
 
@@ -1828,7 +2002,10 @@ export class CourseLive extends DurableObject<Env> {
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity' || !LIVE_KINDS.includes(u.phase)) return fail('live.errClosed');
     // The key changes answers' marks, so only while nothing is being sealed or copied to D1.
-    if ((input.extendSec !== undefined || input.allowRevise !== undefined || input.correctOptionIds !== undefined) && u.phase !== 'open')
+    if (
+      (input.extendSec !== undefined || (input.allowRevise !== undefined && !isExamUnit(u)) || input.correctOptionIds !== undefined) &&
+      u.phase !== 'open'
+    )
       return fail('live.errSettling');
     let c = actCfg(u);
     const keyChanged = input.correctOptionIds !== undefined;
@@ -1845,22 +2022,42 @@ export class CourseLive extends DurableObject<Env> {
     // T-EXAM-14: once the class period ended only individual windows remain (SDD §22.32.3).
     if (input.extendSec !== undefined && (c.general_ended_at != null || c.makeup !== undefined)) return fail('live.errClosed');
     let endsAt = u.ends_at;
-    if (input.extendSec !== undefined) {
+    if (input.extendSec !== undefined && isPersonal(c)) {
+      // SDD §22.94: everybody's length, and the class end if there is one. Kept for this run only.
+      if (c.duration_sec === null && endsAt === null)
+        return fail('common.errValidation', { fields: { extend_sec: 'exam.validation.extendNoLimit' } });
+      const added = (c.added_sec ?? 0) + input.extendSec;
+      if (((c.duration_sec ?? 0) + added) * 1000 > POLICY.LIVE_IDLE_CLOSE) return fail('live.errExtendBeyondCap');
+      c = { ...c, added_sec: added };
+      if (endsAt !== null) endsAt += input.extendSec * 1000;
+    } else if (input.extendSec !== undefined) {
       endsAt = Math.max(endsAt ?? clockNow(), clockNow()) + input.extendSec * 1000;
       // Extending is itself activity: the idle deadline becomes now + LIVE_IDLE_CLOSE.
       if (endsAt > Math.max(u.hard_close_at, clockNow() + POLICY.LIVE_IDLE_CLOSE)) return fail('live.errExtendBeyondCap');
     }
     const wasRevealed = c.revealed;
+    // SDD §22.94: a paper started since the Worker looked still holds the publishing back.
+    if (input.revealed === true && !wasRevealed && isPersonal(c) && u.phase === 'open') {
+      const running = this.latestRunning(u, c, clockNow());
+      if (running !== null) return fail('exam.errWindowsPending', { user_ids: [], latest_end_at: running });
+    }
     const next: ActivityConfig = {
       ...c,
       revealed: input.revealed ?? c.revealed,
       show_names: input.showNames ?? c.show_names,
-      allow_revise: input.allowRevise ?? c.allow_revise,
+      allow_revise: c.kind !== 'exam' && (input.allowRevise ?? c.allow_revise),
     };
-    this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: endsAt });
+    const moved = { ...u, ends_at: endsAt };
+    this.store.patchUnit(u.unit_id, {
+      config_json: JSON.stringify(next),
+      ends_at: endsAt,
+      ...(isPersonal(next) ? { hard_close_at: Math.max(u.hard_close_at, this.classEndWithExtras(moved, next)) } : {}),
+    });
+    if (input.extendSec !== undefined) this.armCollect({ ...moved, config_json: JSON.stringify(next) }, next);
     const state = this.activityState({ ...u, config_json: JSON.stringify(next), ends_at: endsAt });
     const sendItems = next.revealed && (!wasRevealed || keyChanged);
-    this.push('activity.updated', { ...state, ...(sendItems ? { items: publicItems(next, true) } : {}) }, 'all');
+    // Staff get the key; an exam that keeps it from students takes it out of their copy (examFrame).
+    this.push('activity.updated', { ...state, ...(sendItems ? { kind: next.kind, items: publicItems(next, true) } : {}) }, 'all');
     if ((next.revealed && !wasRevealed) || keyChanged) this.store.setMeta(`stats_due:${u.unit_id}`, String(clockNow()));
     this.touchActivity(u.unit_id);
     await this.scheduleAlarm();
@@ -2463,6 +2660,8 @@ export class CourseLive extends DurableObject<Env> {
             generalEndedAt: null,
             firstRevealedAt: null,
             makeupBaseJson: null,
+            // SDD §22.94: so do the class end and the time added.
+            settingsJson: sql`CASE WHEN ${activities.kind} = 'exam' THEN (${activities.settingsJson}::jsonb - 'latest_end_at' - 'added_sec')::text ELSE ${activities.settingsJson} END`,
             statusChangedAt: t,
             rev: sql`${activities.rev} + 1`,
             updatedAt: t,
@@ -2497,7 +2696,7 @@ export class CourseLive extends DurableObject<Env> {
     const rk = `u:${input.actor.userId}`;
     const seed = orderSeed(u.unit_id, u.run_no, input.actor.userId);
     let sub = this.store.submission(u.unit_id, u.run_no, rk);
-    const acc = this.access(u, c, input.actor.userId, clockNow());
+    let acc = this.access(u, c, input.actor.userId, clockNow());
     // SDD §22.32.1: a paper is only started while the exam is open for this student (and the draw happens here).
     if (sub === null && input.create !== false && u.phase === 'open' && acc.open) {
       const t = clockNow();
@@ -2522,6 +2721,11 @@ export class CourseLive extends DurableObject<Env> {
       sub = this.store.submission(u.unit_id, u.run_no, rk);
       // Starting a paper counts as activity; re-reading it does not.
       this.touchActivity(input.activityId);
+      if (isPersonal(c)) {
+        // Their time runs from now: the student's other devices learn until when (examFrame).
+        acc = this.access(u, c, input.actor.userId, t);
+        this.push('activity.updated', this.activityState(u), `user:${input.actor.userId}`);
+      }
     }
     return ok({
       gone: false,
@@ -2534,15 +2738,31 @@ export class CourseLive extends DurableObject<Env> {
           : { submission_id: sub.id, status: sub.status, started_at: sub.started_at, submitted_at: sub.submitted_at, rev: sub.rev },
       assigned: this.assignedOf(sub),
       window: { state: acc.state, ends_at: acc.ends_at },
+      open: acc.open,
+      replaceable_ms: this.replaceableMs(u, c, sub, clockNow()),
       general_ended_at: c.general_ended_at ?? null,
       makeup: c.makeup !== undefined,
+      duration_sec: lengthSec(c),
+      latest_end_at: this.studentTime(u, c, input.actor.userId, acc.state).latest_end_at ?? null,
     });
   }
 
   /**
-   * Whole-paper hand-in (S-EXAM-01). Rules as SDD §10.4 for every answer; one hand-in unless allow_revise
-   * (an `in_progress` paper is not yet handed in). Items left out stay unanswered (or keep a previous answer
-   * on a revision). Choice items get their automatic score now (D-06); nothing is written unless all is valid.
+   * SDD §22.70: the other device's answers replace, whole and once, a paper just taken from the server's draft. Only for a
+   * moment, which for a paper collected at the student's own deadline runs from that deadline: a paper handed in is no
+   * longer monitored. How much of that moment is left (0 = the paper is final); until then no score of it is told (§22.94).
+   */
+  private replaceableMs(u: UnitRow, c: ActivityConfig, sub: SubmissionRow | null, t: number): number {
+    if (u.phase !== 'open' && u.phase !== 'closing') return 0;
+    if (sub === null || sub.status === 'in_progress' || sub.from_draft !== 1 || c.revealed) return 0;
+    const deadline = isPersonal(c) ? this.deadlineOf(u, c, sub.user_id, t) : null;
+    const from = Math.min(sub.submitted_at ?? 0, deadline ?? Number.MAX_SAFE_INTEGER);
+    return Math.max(0, from + POLICY.EXAM_DRAFT_REPLACE_MS + 1 - t);
+  }
+
+  /**
+   * Whole-paper hand-in (S-EXAM-01). Rules as SDD §10.4 for every answer; one hand-in, which is final (an
+   * `in_progress` paper is not yet handed in). Items left out stay unanswered. Choice items get their automatic score now (D-06); nothing is written unless all is valid.
    */
   async submitExam(input: SubmitSetInput): Promise<RpcResult<SubmitSetResult>> {
     this.bindCourse(input.courseId);
@@ -2559,36 +2779,48 @@ export class CourseLive extends DurableObject<Env> {
     const rk = `u:${input.actor.userId}`;
     const sub = this.store.submission(u.unit_id, u.run_no, rk);
     const handedIn = sub !== null && sub.status !== 'in_progress';
-    const window = examWindow({
-      ...this.examTiming(u, c, t),
-      handedIn,
-      allowRevise: c.allow_revise,
-      personal: this.personal(u, c, input.actor.userId),
-    });
-    if (window !== null) return fail(window);
+    const timing = this.examTiming(u, c, t, sub?.started_at ?? null);
+    const personal = this.personal(u, c, input.actor.userId);
+    const deadline = isPersonal(c) ? studentDeadline(timing, personal) : null;
+    const replaces = input.fromDraft !== true && (input.changed ?? input.answers).length > 0 && this.replaceableMs(u, c, sub, t) > 0;
+    const window = examWindow({ ...timing, handedIn, allowRevise: replaces, personal });
+    const onItsWay = window === 'live.errTimeUp' && replaces && deadline !== null;
+    if (window !== null && !onItsWay) return fail(window);
     // T-EXAM-13: only the student's own items (a paper handed in without opening it is drawn now).
     const assignedJson = sub?.assigned_json ?? (sub === null ? this.drawFor(u, c, input.actor.userId) : null);
-    if (assignedJson != null) {
+    const changed = input.changed === undefined ? null : new Set(input.changed);
+    if (assignedJson != null && input.fromDraft !== true) {
       const mine = new Set(JSON.parse(assignedJson) as string[]);
-      if (input.answers.some((a) => !mine.has(a.itemId))) return fail('exam.errItemNotAssigned');
+      if ([...input.answers.map((a) => a.itemId), ...(changed ?? [])].some((id) => !mine.has(id))) return fail('exam.errItemNotAssigned');
     }
+    const strange = (input.changed ?? []).findIndex((id) => !c.items.some((x) => x.id === id));
+    if (strange >= 0) return fail('live.errInvalidAnswer', { fields: { [`changed.${strange}`]: 'live.validation.invalidAnswer' } });
     const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
     // A blank paper at the end is a page nobody wrote on, handing itself in: the answers saved from the student's other
     // device or tab are the paper then, as {@link settleExamDrafts} would have made them.
-    const acc = examAccess(this.examTiming(u, c, t), this.personal(u, c, input.actor.userId));
+    const acc = examAccess(timing, personal);
     const over = u.phase === 'closing' || !acc.open || (acc.ends_at !== null && t >= acc.ends_at);
-    const draft =
-      over && !handedIn && input.answers.length === 0 ? getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.actor.userId) : null;
-    const paper: SubmitSetInput['answers'] =
-      draft === null
-        ? input.answers
-        : (JSON.parse(draft.answers_json) as StoredDraftAnswer[]).map((a) => ({
-            itemId: a.itemId,
-            answer: JSON.parse(a.answerJson) as Answer,
-          }));
+    const wanted = changed !== null ? !handedIn : input.fromDraft === true || (over && !handedIn && input.answers.length === 0);
+    const draft = wanted ? getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.actor.userId) : null;
+    // What the server has of this paper; null = the paper is what was sent. With `changed` it is the draft, or the paper this
+    // one replaces.
+    const held: StoredDraftAnswer[] | null =
+      draft !== null
+        ? (JSON.parse(draft.answers_json) as StoredDraftAnswer[])
+        : changed === null || !handedIn
+          ? null
+          : this.store.answersFor(u.unit_id, u.run_no, rk).map((a) => ({ itemId: a.item_id, answerJson: a.answer_json }));
+    const kept = (held ?? [])
+      .filter((a) => changed?.has(a.itemId) !== true)
+      .map((a) => ({ itemId: a.itemId, answer: JSON.parse(a.answerJson) as Answer }));
+    const sent = held === null ? input.answers : input.answers.filter((a) => changed?.has(a.itemId) === true);
+    const paper = [...kept, ...sent];
+    if (assignedJson != null && input.fromDraft === true) {
+      const mine = new Set(JSON.parse(assignedJson) as string[]);
+      if (paper.some((a) => !mine.has(a.itemId))) return fail('exam.errItemNotAssigned');
+    }
     const usableFiles = new Set(input.usableFileIds ?? []);
-    if (draft !== null)
-      for (const a of paper) if ('file_id' in a.answer && typeof a.answer.file_id === 'string') usableFiles.add(a.answer.file_id);
+    for (const a of kept) if ('file_id' in a.answer && typeof a.answer.file_id === 'string') usableFiles.add(a.answer.file_id);
     const accepted: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null; existing: AnswerRow | null }[] =
       [];
     for (const [i, a] of paper.entries()) {
@@ -2607,7 +2839,9 @@ export class CourseLive extends DurableObject<Env> {
         usableFiles,
       });
       if (!verdict.ok) {
-        const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
+        if (i < kept.length) continue; // as settleExamDrafts: one answer that no longer fits does not cost the paper
+        const at = input.answers.findIndex((x) => x.itemId === a.itemId);
+        const field = verdict.field ? `answers.${at}.${verdict.field}` : undefined;
         return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
       }
       const item = c.items.find((x) => x.id === a.itemId);
@@ -2630,6 +2864,7 @@ export class CourseLive extends DurableObject<Env> {
       revise_allowed: c.allow_revise,
       group_id: null,
       answers,
+      ...(held === null ? {} : changed !== null ? { merged: true as const } : { from_draft: true as const }),
       replayed: false,
     };
     let statsArmed = false as boolean;
@@ -2648,7 +2883,9 @@ export class CourseLive extends DurableObject<Env> {
         rev: subRev,
         order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, input.actor.userId),
         assigned_json: assignedJson,
+        from_draft: draft !== null && input.fromDraft === true ? 1 : null,
       });
+      if (replaces) this.store.keepAnswers(u.unit_id, u.run_no, rk, new Set(accepted.map((a) => a.itemId)));
       accepted.forEach((a, i) => {
         const out = answers[i];
         if (out === undefined) return;
@@ -2669,31 +2906,38 @@ export class CourseLive extends DurableObject<Env> {
           score: a.score,
         });
       });
+      // Not while the other device may still change it: the page reads it a moment later (my-response).
+      if (c.exam?.score_on_submit === true && this.replaceableMs(u, c, this.store.submission(u.unit_id, u.run_no, rk), t) === 0)
+        result.early_score = earlyScoreOf(this.itemsOf(c, assignedJson), this.store.answersFor(u.unit_id, u.run_no, rk));
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       statsArmed = this.armStats(u.unit_id, t);
     });
     this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
     this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
-    // T-EXAM-12: a handed-in paper is no longer "off the paper right now".
+    this.clearAway(u, input.actor.userId, input.actor.displayName, t);
+    if (statsArmed) await this.scheduleAlarm();
+    this.touchActivity(input.activityId);
+    return ok(result);
+  }
+
+  /** The items of a student's paper: the drawn ones, or every item. */
+  private itemsOf(c: ActivityConfig, assignedJson: string | null | undefined): ActivityConfig['items'] {
+    if (assignedJson == null) return c.items;
+    const mine = new Set(JSON.parse(assignedJson) as string[]);
+    return c.items.filter((i) => mine.has(i.id));
+  }
+
+  /** T-EXAM-12: a handed-in paper is no longer "off the paper right now". */
+  private clearAway(u: UnitRow, userId: string, displayName: string, t: number): void {
     const wasAway = this.ctx.storage.sql
-      .exec(`DELETE FROM live_monitor_away WHERE activity_id = ? AND user_id = ? RETURNING user_id`, u.unit_id, input.actor.userId)
+      .exec(`DELETE FROM live_monitor_away WHERE activity_id = ? AND user_id = ? RETURNING user_id`, u.unit_id, userId)
       .toArray();
     if (wasAway.length > 0)
       this.push(
         'monitor.away',
-        {
-          activity_id: u.unit_id,
-          run_no: u.run_no,
-          user_id: input.actor.userId,
-          display_name: input.actor.displayName,
-          away: false,
-          at: t,
-        },
+        { activity_id: u.unit_id, run_no: u.run_no, user_id: userId, display_name: displayName, away: false, at: t },
         'staff',
       );
-    if (statsArmed) await this.scheduleAlarm();
-    this.touchActivity(input.activityId);
-    return ok(result);
   }
 
   /**
@@ -2701,18 +2945,19 @@ export class CourseLive extends DurableObject<Env> {
    * this student (their own window included) and before hand-in; answers that do not fit their question are
    * left out and reported. Nothing here is a response: staff, stats and the flush never read a draft.
    */
-  putExamDraft(input: ExamDraftInput): RpcResult<ExamDraftResult> {
+  async putExamDraft(input: ExamDraftInput): Promise<RpcResult<ExamDraftResult>> {
     this.bindCourse(input.courseId);
     const t = clockNow();
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
     if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    if (input.runNo !== undefined && input.runNo !== u.run_no) return fail('exam.errStaleRun');
     if (u.phase !== 'open') return fail('live.errClosed');
     const rk = `u:${input.actor.userId}`;
     let sub = this.store.submission(u.unit_id, u.run_no, rk);
     const window = examWindow({
-      ...this.examTiming(u, c, t),
+      ...this.examTiming(u, c, t, sub?.started_at ?? null),
       handedIn: sub !== null && sub.status !== 'in_progress',
       allowRevise: false,
       personal: this.personal(u, c, input.actor.userId),
@@ -2749,14 +2994,31 @@ export class CourseLive extends DurableObject<Env> {
       if (verdict.ok) kept.push({ itemId: a.itemId, answerJson: verdict.answerJson });
       else rejected.push(a.itemId);
     }
-    const row = putDraft(this.ctx.storage.sql, {
-      activity_id: u.unit_id,
-      run_no: u.run_no,
-      user_id: input.actor.userId,
-      answers_json: JSON.stringify(kept),
-      seq: input.seq,
-      saved_at: t,
-    });
+    const { row, stale } = putDraft(
+      this.ctx.storage.sql,
+      {
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        user_id: input.actor.userId,
+        answers_json: JSON.stringify(kept),
+        seq: input.seq,
+        saved_at: t,
+      },
+      input.base,
+    );
+    if (stale) {
+      const draft = heldDraft(row);
+      return ok({ stale: true, saved_at: row.saved_at, seq: row.seq, saved: draft.answers.length, rejected: [], draft });
+    }
+    if (isPersonal(c)) {
+      // From the first draft on, the alarm hands this paper in at the student's own deadline (one read per save after that).
+      const due = this.collectAt(c, this.examTiming(u, c, t, sub.started_at), this.personal(u, c, input.actor.userId));
+      const armed = this.store.meta(collectKey(u.unit_id));
+      if (due !== null && (armed === null || due < Number(armed))) {
+        this.store.setMeta(collectKey(u.unit_id), String(due));
+        await this.scheduleAlarm();
+      }
+    }
     return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected });
   }
 
@@ -2767,101 +3029,186 @@ export class CourseLive extends DurableObject<Env> {
     if (u === null || u.kind !== 'activity' || u.phase !== 'open') return ok({ draft: null });
     const row = getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.userId);
     if (row === null) return ok({ draft: null });
-    const answers = (JSON.parse(row.answers_json) as StoredDraftAnswer[]).map((a) => ({
-      item_id: a.itemId,
-      answer: JSON.parse(a.answerJson) as Answer,
-    }));
-    return ok({ draft: { answers, saved_at: row.saved_at, seq: row.seq } });
+    const c = actCfg(u);
+    if (reviewOf(c) === 'score' && this.paperWithheld(u, c, input.userId, this.access(u, c, input.userId, clockNow()).open))
+      return ok({ draft: null });
+    return ok({ draft: heldDraft(row) });
   }
 
   /**
    * Seal-time settle of drafts (SDD §22.70): a student who never handed in but saved a draft gets it as their
-   * submission (submitted_at = when the draft was saved), scored like any hand-in. A paper already handed in is
-   * never touched. Runs before the seal counts, in one transaction; every draft of the unit is dropped after.
+   * submission, scored like any hand-in. A paper already handed in is never touched. Runs before the seal counts, in one
+   * transaction; every draft of the unit is dropped after.
    */
   private settleExamDrafts(u: UnitRow): void {
     const c = actCfg(u);
     const drafts = draftsOf(this.ctx.storage.sql, u.unit_id, u.run_no);
     if (drafts.length === 0) return;
-    const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    const sealed = u.effective_end_at ?? clockNow();
     let settled = 0;
     this.ctx.storage.transactionSync(() => {
       for (const d of drafts) {
-        const rk = `u:${d.user_id}`;
-        const sub = this.store.submission(u.unit_id, u.run_no, rk);
-        if (sub !== null && sub.status !== 'in_progress') continue;
-        const stored = JSON.parse(d.answers_json) as StoredDraftAnswer[];
-        const usableFiles = new Set<string>();
-        for (const a of stored) {
-          const fid = (JSON.parse(a.answerJson) as { file_id?: string }).file_id;
-          if (fid !== undefined) usableFiles.add(fid);
-        }
-        const rows: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null }[] = [];
-        for (const a of stored) {
-          const item = c.items.find((x) => x.id === a.itemId);
-          if (item === undefined) continue;
-          const verdict = acceptAnswer({
-            phase: 'open',
-            now: d.saved_at,
-            endsAt: null,
-            effectiveEndAt: null,
-            closeReason: null,
-            config: c,
-            seed: valueSeed(u.unit_id, u.run_no, rk),
-            itemId: a.itemId,
-            answer: JSON.parse(a.answerJson) as Answer,
-            alreadyAnswered: false,
-            usableFiles,
-          });
-          if (!verdict.ok) continue;
-          rows.push({
-            itemId: a.itemId,
-            answerJson: verdict.answerJson,
-            isCorrect: verdict.isCorrect,
-            score: scoreAnswerJson(item, verdict.answerJson, rule),
-          });
-        }
-        if (rows.length === 0) continue;
-        const subId = sub?.id ?? uuidv7();
-        this.store.upsertSubmission({
-          activity_id: u.unit_id,
-          run_no: u.run_no,
-          respondent_key: rk,
-          id: subId,
-          lseq: this.store.next('lseq'),
-          user_id: d.user_id,
-          group_id: null,
-          status: 'submitted',
-          started_at: sub?.started_at ?? d.saved_at,
-          submitted_at: d.saved_at,
-          rev: (sub?.rev ?? 0) + 1,
-          order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, d.user_id),
-          assigned_json: sub?.assigned_json ?? null,
-        });
-        for (const r of rows) {
-          const existing = this.store.answer(u.unit_id, r.itemId, u.run_no, rk);
-          this.store.upsertAnswer({
-            item_id: r.itemId,
-            run_no: u.run_no,
-            respondent_key: rk,
-            activity_id: u.unit_id,
-            id: existing?.id ?? uuidv7(),
-            submission_id: subId,
-            lseq: this.store.next('lseq'),
-            user_id: d.user_id,
-            group_id: null,
-            answer_json: r.answerJson,
-            is_correct: r.isCorrect,
-            submitted_at: d.saved_at,
-            rev: (existing?.rev ?? 0) + 1,
-            score: r.score,
-          });
-        }
-        settled++;
+        // submitted_at = when the draft was saved; with the time counting from the start, when the student's time ended.
+        const at = isPersonal(c)
+          ? Math.max(d.saved_at, Math.min(this.deadlineOf(u, c, d.user_id, clockNow()) ?? sealed, sealed))
+          : d.saved_at;
+        if (this.settleDraft(u, c, d, at, null) !== null) settled++;
       }
       deleteDrafts(this.ctx.storage.sql, u.unit_id);
     });
     if (settled > 0) log('info', { msg: 'live.exam_drafts_settled', unit: u.unit_id, settled, drafts: drafts.length });
+  }
+
+  /**
+   * One held draft becomes its student's submission; null when they handed in already or none of its answers can be used.
+   * Inside the caller's transaction; the caller drops the draft.
+   */
+  private settleDraft(
+    u: UnitRow,
+    c: ActivityConfig,
+    d: ExamDraftRow,
+    submittedAt: number,
+    fromDraft: 1 | null,
+  ): { id: string; rev: number } | null {
+    const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    const rk = `u:${d.user_id}`;
+    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    if (sub !== null && sub.status !== 'in_progress') return null;
+    const stored = JSON.parse(d.answers_json) as StoredDraftAnswer[];
+    const usableFiles = new Set<string>();
+    for (const a of stored) {
+      const fid = (JSON.parse(a.answerJson) as { file_id?: string }).file_id;
+      if (fid !== undefined) usableFiles.add(fid);
+    }
+    const rows: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null }[] = [];
+    for (const a of stored) {
+      const item = c.items.find((x) => x.id === a.itemId);
+      if (item === undefined) continue;
+      const verdict = acceptAnswer({
+        phase: 'open',
+        now: d.saved_at,
+        endsAt: null,
+        effectiveEndAt: null,
+        closeReason: null,
+        config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
+        itemId: a.itemId,
+        answer: JSON.parse(a.answerJson) as Answer,
+        alreadyAnswered: false,
+        usableFiles,
+      });
+      if (!verdict.ok) continue;
+      rows.push({
+        itemId: a.itemId,
+        answerJson: verdict.answerJson,
+        isCorrect: verdict.isCorrect,
+        score: scoreAnswerJson(item, verdict.answerJson, rule),
+      });
+    }
+    if (rows.length === 0) return null;
+    const done = { id: sub?.id ?? uuidv7(), rev: (sub?.rev ?? 0) + 1 };
+    this.store.upsertSubmission({
+      activity_id: u.unit_id,
+      run_no: u.run_no,
+      respondent_key: rk,
+      id: done.id,
+      lseq: this.store.next('lseq'),
+      user_id: d.user_id,
+      group_id: null,
+      status: 'submitted',
+      started_at: sub?.started_at ?? d.saved_at,
+      submitted_at: submittedAt,
+      rev: done.rev,
+      order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, d.user_id),
+      assigned_json: sub?.assigned_json ?? null,
+      from_draft: fromDraft,
+    });
+    for (const r of rows) {
+      const existing = this.store.answer(u.unit_id, r.itemId, u.run_no, rk);
+      this.store.upsertAnswer({
+        item_id: r.itemId,
+        run_no: u.run_no,
+        respondent_key: rk,
+        activity_id: u.unit_id,
+        id: existing?.id ?? uuidv7(),
+        submission_id: done.id,
+        lseq: this.store.next('lseq'),
+        user_id: d.user_id,
+        group_id: null,
+        answer_json: r.answerJson,
+        is_correct: r.isCorrect,
+        submitted_at: submittedAt,
+        rev: (existing?.rev ?? 0) + 1,
+        score: r.score,
+      });
+    }
+    return done;
+  }
+
+  // ── time from the start: collecting one paper at its student's own deadline (SDD §22.94) ──
+  /**
+   * When a held draft is handed in for its student: the first moment after their deadline plus the grace their page has for
+   * its own hand-in, so what they are told with it already says that their time is over.
+   */
+  private collectAt(c: ActivityConfig, timing: ExamTiming, personal: PersonalWindow | null): number | null {
+    const deadline = studentDeadline(timing, personal);
+    if (deadline === null) return null;
+    const grace = deadline === c.general_ended_at ? examCloseGrace(c.general_end_reason ?? 'timer') : POLICY.LIVE_SUBMIT_GRACE_MS;
+    return deadline + grace + 1;
+  }
+
+  /** The papers in progress with a held draft and when each is due (null = its student has no deadline). */
+  private collectDues(u: UnitRow, c: ActivityConfig, t: number): { userId: string; at: number | null }[] {
+    const windows = this.personalWindows(u, c);
+    return draftClocks(this.ctx.storage.sql, u.unit_id, u.run_no).map((d) => ({
+      userId: d.user_id,
+      at: this.collectAt(c, this.examTiming(u, c, t, d.started_at), windows.get(d.user_id) ?? null),
+    }));
+  }
+
+  /** Sets when the alarm must next hand a paper in, after deadlines moved. Only papers with a draft count. */
+  private armCollect(u: UnitRow, c: ActivityConfig): void {
+    if (!isPersonal(c)) return;
+    const dues = this.collectDues(u, c, clockNow()).flatMap((d) => (d.at === null ? [] : [d.at]));
+    if (dues.length === 0) this.store.deleteMeta(collectKey(u.unit_id));
+    else this.store.setMeta(collectKey(u.unit_id), String(Math.min(...dues)));
+  }
+
+  /**
+   * Hands in the held draft of every student whose time is over, and of nobody else. The draft goes in the same transaction,
+   * also when none of its answers can be used, so a repeated or late alarm finds nothing left to do.
+   */
+  private async collectDue(u: UnitRow, c: ActivityConfig, t: number): Promise<void> {
+    const armed = this.store.meta(collectKey(u.unit_id));
+    if (armed === null || t < Number(armed)) return;
+    const due = this.collectDues(u, c, t).filter((d): d is { userId: string; at: number } => d.at !== null && d.at <= t);
+    const collected: { userId: string; at: number; id: string; rev: number }[] = [];
+    let statsArmed = false as boolean;
+    this.ctx.storage.transactionSync(() => {
+      for (const { userId, at } of due) {
+        const draft = getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, userId);
+        if (draft === null) continue;
+        const done = this.settleDraft(u, c, draft, at, 1);
+        deleteDraft(this.ctx.storage.sql, u.unit_id, u.run_no, userId);
+        if (done !== null) collected.push({ userId, at, ...done });
+      }
+      if (collected.length > 0) statsArmed = this.armStats(u.unit_id, t);
+      this.armCollect(u, c);
+    });
+    for (const { userId, id, rev } of collected) {
+      this.push('submission.accepted', { activity_id: u.unit_id, submission_id: id, rev, from_draft: true }, `user:${userId}`);
+      this.clearAway(u, userId, '', t);
+    }
+    // Their time is over, whether or not there was a paper to take (examFrame).
+    for (const { userId } of due) this.push('activity.updated', this.activityState(u), `user:${userId}`);
+    if (collected.length === 0) return;
+    this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
+    log('info', { msg: 'live.exam_papers_collected', unit: u.unit_id, collected: collected.length, stats_armed: statsArmed });
+    // Time added later must not read as time without a sign of life.
+    if (c.exam?.monitor === true)
+      await Promise.all(
+        collected.map(({ userId, at }) => noteHandIn({ ...this.env, UNICOU_DB: this.d1 }, u.unit_id, u.run_no, userId, at)),
+      );
   }
 
   private handedInCount(u: UnitRow): number {
@@ -2972,22 +3319,26 @@ export class CourseLive extends DurableObject<Env> {
         if (staff) return true;
         const c = actCfg(u);
         if (c.kind !== 'exam' || (c.general_ended_at == null && c.makeup === undefined)) return true;
+        // With the time counting from the start, their own paper says that their time is over (below).
+        if (isPersonal(c) && this.store.submission(u.unit_id, u.run_no, `u:${actor.userId}`) !== null) return true;
         return this.access(u, c, actor.userId, t).open;
       })
       .map((u): SnapshotActivity => {
         const c = actCfg(u);
         const acc = !staff && c.kind === 'exam' ? this.access(u, c, actor.userId, t) : null;
-        const drawn = acc !== null && (c.exam?.draw_groups.length ?? 0) > 0;
-        const mine = drawn ? new Set(this.assignedOf(this.store.submission(u.unit_id, u.run_no, `u:${actor.userId}`)) ?? []) : null;
+        const withheld = acc !== null && this.paperWithheld(u, c, actor.userId, acc.open);
+        const mine = withheld ? new Set<string>() : acc !== null ? this.paperItems(u, c, actor.userId) : null;
+        const over = acc !== null && isPersonal(c) && !acc.open && u.phase === 'open';
         const who = respondentOf(c, actor.userId);
         // A snapshot is per viewer: staff need the respondent count, a student their own answers. Reading
         // the class's answers for either made every reconnect cost a full scan of the run.
-        const myAnswers = staff || who === null ? [] : this.store.answersFor(u.unit_id, u.run_no, who.key);
+        const myAnswers = staff || withheld || who === null ? [] : this.store.answersFor(u.unit_id, u.run_no, who.key);
         const group = groupOf(c, actor.userId);
         return {
           activity_id: u.unit_id,
           run_no: u.run_no,
-          phase: u.phase,
+          phase: over ? 'closed' : u.phase,
+          ...(over ? { ended_reason: 'time_up' as const, results_pending: true as const } : {}),
           title: staff
             ? c.title
             : studentTitle(
@@ -3007,7 +3358,16 @@ export class CourseLive extends DurableObject<Env> {
           ...(!staff && this.sebWithholds(u.unit_id, actor.userId)
             ? WITHHELD
             : { items: this.snapshotItems(u, c, actor.userId, staff, mine) }),
-          ...(acc !== null ? { my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at } : {}),
+          ...(acc !== null
+            ? {
+                my_window: { state: acc.state, ends_at: acc.ends_at },
+                my_ends_at: acc.ends_at,
+                review: reviewOf(c),
+                handed_in: this.handedIn(u, actor.userId),
+                ...this.studentTime(u, c, actor.userId, acc.state),
+              }
+            : {}),
+          ...(staff && isPersonal(c) ? { timing: 'personal' as const, duration_sec: lengthSec(c), latest_end_at: u.ends_at } : {}),
           ...(staff
             ? { answered_count: this.store.respondentCount(u.unit_id, u.run_no) }
             : {
@@ -3170,7 +3530,7 @@ export class CourseLive extends DurableObject<Env> {
       const answers = this.store.answers(u.unit_id, u.run_no);
       const stats = computeStats(c, answers, { includeUsers: true });
       this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...stats }, 'staff');
-      if (c.revealed) {
+      if (c.revealed && reviewOf(c) === 'full') {
         // The students' copy is the same computation without the respondent lists; strip them instead of
         // recomputing over every answer a second time in the same alarm turn.
         const items = stats.items.map(({ answered_user_ids: _u, answered_group_ids: _g, ...item }) => item);
@@ -3618,10 +3978,11 @@ export class CourseLive extends DurableObject<Env> {
       ...(group || peer ? { groups: [...groups.values()] } : {}),
       ...(peer ? { peer: await loadPeerConfig(this.d1, unitId) } : {}),
       anonymous: row.anonymous,
-      allow_revise: row.allow_revise,
+      allow_revise: row.kind !== 'exam' && row.allow_revise,
       revealed: row.revealed,
       show_names: row.show_names,
       duration_sec: row.duration_sec,
+      ...(addedSecOf(row.settings_json) > 0 ? { added_sec: addedSecOf(row.settings_json) } : {}),
       class_session_id: row.class_session_id,
       roster_count: group ? groups.size : 0,
       ...((await collectsConfidence(this.db, unitId)) ? { confidence: true } : {}),
@@ -3659,8 +4020,11 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     const candidates: number[] = [];
     for (const u of this.store.units()) {
-      if (u.phase === 'open' && isExamUnit(u)) candidates.push(this.examDeadline(u, actCfg(u), t).at);
-      else if (u.phase === 'open') {
+      if (u.phase === 'open' && isExamUnit(u)) {
+        candidates.push(this.examDeadline(u, actCfg(u), t).at);
+        const collect = this.store.meta(collectKey(u.unit_id));
+        if (collect !== null) candidates.push(Number(collect));
+      } else if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
       } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + closeGrace(u));
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
@@ -3729,8 +4093,9 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   // ── per-student draws and individual windows (T-EXAM-13/14; SDD §22.32) ──
-  private examTiming(u: UnitRow, c: ActivityConfig, t: number): ExamTiming {
-    return {
+  /** `startedAt`: when the student opened their paper (null = not yet); only the time from the start depends on it. */
+  private examTiming(u: UnitRow, c: ActivityConfig, t: number, startedAt: number | null): ExamTiming {
+    const timing: ExamTiming = {
       phase: u.phase,
       now: t,
       endsAt: u.ends_at,
@@ -3740,6 +4105,54 @@ export class CourseLive extends DurableObject<Env> {
       generalEndReason: c.general_end_reason ?? null,
       makeup: c.makeup !== undefined,
     };
+    if (!isPersonal(c)) return timing;
+    const length = lengthSec(c);
+    return {
+      ...timing,
+      // Closing: the exam ended for everybody at that moment.
+      generalEndedAt: timing.generalEndedAt ?? (u.phase === 'open' ? null : u.effective_end_at),
+      own: { started_at: startedAt, duration_ms: length === null ? null : length * 1000 },
+    };
+  }
+
+  /** When the student opened their paper; read only where the time depends on it. */
+  private startedAt(u: UnitRow, c: ActivityConfig, userId: string): number | null {
+    return isPersonal(c) ? (this.store.submission(u.unit_id, u.run_no, `u:${userId}`)?.started_at ?? null) : null;
+  }
+
+  /** The student's own deadline, also once it has passed. */
+  private deadlineOf(u: UnitRow, c: ActivityConfig, userId: string, t: number): number | null {
+    return studentDeadline(this.examTiming(u, c, t, this.startedAt(u, c, userId)), this.personal(u, c, userId));
+  }
+
+  /** Every window of the run as the policy sees it, by student (one read instead of one per student). */
+  private personalWindows(u: UnitRow, c: ActivityConfig): Map<string, PersonalWindow> {
+    return new Map(
+      this.store
+        .examWindows(u.unit_id, u.run_no)
+        .filter((w) => c.makeup === undefined || c.makeup.user_ids.includes(w.user_id))
+        .map((w) => [
+          w.user_id,
+          { extra_ms: extraMsOf(w, c.duration_sec), makeup_starts_at: w.makeup_starts_at, makeup_ends_at: w.makeup_ends_at },
+        ]),
+    );
+  }
+
+  /** The class end with the largest extension on it, and the grace: before that no idle cap closes the exam (0 = no class end). */
+  private classEndWithExtras(u: UnitRow, c: ActivityConfig): number {
+    if (u.ends_at === null) return 0;
+    const extras = [...this.personalWindows(u, c).values()].map((w) => w.extra_ms ?? 0);
+    return u.ends_at + Math.max(0, ...extras) + POLICY.LIVE_SUBMIT_GRACE_MS;
+  }
+
+  /** The latest deadline still ahead of a student who is writing (papers in progress only); null = nobody has one. */
+  private latestRunning(u: UnitRow, c: ActivityConfig, t: number): number | null {
+    const windows = this.personalWindows(u, c);
+    const ends = this.store
+      .papersInProgress(u.unit_id, u.run_no)
+      .map((p) => studentDeadline(this.examTiming(u, c, t, p.started_at), windows.get(p.user_id) ?? null))
+      .filter((e): e is number => e !== null && e + POLICY.LIVE_SUBMIT_GRACE_MS > t);
+    return ends.length === 0 ? null : Math.max(...ends);
   }
 
   /** The student's window in this run (a make-up reopen only counts the students whose rows it holds). */
@@ -3759,11 +4172,19 @@ export class CourseLive extends DurableObject<Env> {
 
   /** openFor(X, t) — the one judgement (policies/exam.ts examAccess) with this unit's state. */
   private access(u: UnitRow, c: ActivityConfig, userId: string, t: number) {
-    return examAccess(this.examTiming(u, c, t), this.personal(u, c, userId));
+    return examAccess(this.examTiming(u, c, t, this.startedAt(u, c, userId)), this.personal(u, c, userId));
   }
 
   private assignedOf(sub: SubmissionRow | null): string[] | null {
     return sub?.assigned_json != null ? (JSON.parse(sub.assigned_json) as string[]) : null;
+  }
+
+  /** The exam items live data may show a student: none before their paper of this run starts, then their own (null = all). */
+  private paperItems(u: UnitRow, c: ActivityConfig, uid: string): Set<string> | null {
+    const sub = this.store.submission(u.unit_id, u.run_no, `u:${uid}`);
+    if (sub === null) return new Set();
+    const assigned = this.assignedOf(sub);
+    return assigned === null && (c.exam?.draw_groups.length ?? 0) === 0 ? null : new Set(assigned ?? []);
   }
 
   /** The student's drawn paper as JSON (null when the exam has no draw groups: every item). */
@@ -3775,15 +4196,21 @@ export class CourseLive extends DurableObject<Env> {
 
   /**
    * The latest individual deadline of students who may still write, if the class period ends (ended) at `classEnd`:
-   * extensions run from it, make-ups that have started run to their end. Handed-in papers that cannot be revised
-   * do not count. Null = nobody.
+   * extensions run from it, make-ups that have started run to their end. Papers handed in do not count. Null = nobody.
    */
   private latestPersonalEnd(u: UnitRow, c: ActivityConfig, classEnd: number, t: number): number | null {
     let latest: number | null = null;
     for (const w of this.store.examWindows(u.unit_id, u.run_no)) {
       if (c.makeup !== undefined && !c.makeup.user_ids.includes(w.user_id)) continue;
       const sub = this.store.submission(u.unit_id, u.run_no, `u:${w.user_id}`);
-      if (sub !== null && sub.status !== 'in_progress' && !c.allow_revise) continue;
+      if (sub !== null && sub.status !== 'in_progress') continue;
+      if (isPersonal(c)) {
+        const own = { extra_ms: extraMsOf(w, c.duration_sec), makeup_starts_at: w.makeup_starts_at, makeup_ends_at: w.makeup_ends_at };
+        const timing = { ...this.examTiming(u, c, t, sub?.started_at ?? null), generalEndedAt: c.makeup === undefined ? classEnd : null };
+        const last = lastMoment(timing, own);
+        if (last != null) latest = latest === null ? last : Math.max(latest, last);
+        continue;
+      }
       const extra = extraMsOf(w, c.duration_sec);
       const ends: number[] = [];
       if (c.makeup === undefined && extra !== null) ends.push(classEnd + extra);
@@ -3796,6 +4223,8 @@ export class CourseLive extends DurableObject<Env> {
   /** When an open exam must act next: the class deadline, or (class over / make-up) the last individual deadline. */
   private examDeadline(u: UnitRow, c: ActivityConfig, t: number): { kind: 'class' | 'personal'; at: number } {
     if (c.makeup !== undefined) return { kind: 'personal', at: this.latestPersonalEnd(u, c, 0, t) ?? t };
+    // SDD §22.94: a class end is never cut short by the idle cap.
+    if (c.general_ended_at == null && isPersonal(c)) return { kind: 'class', at: u.ends_at ?? u.hard_close_at };
     if (c.general_ended_at == null) return { kind: 'class', at: Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at) };
     return { kind: 'personal', at: this.latestPersonalEnd(u, c, c.general_ended_at, t) ?? t };
   }
@@ -3808,10 +4237,19 @@ export class CourseLive extends DurableObject<Env> {
   private async evaluateExam(u: UnitRow, t: number): Promise<void> {
     const c = actCfg(u);
     if (c.general_ended_at != null && c.general_end_synced === false) await this.syncGeneralEnd(u.unit_id);
+    if (isPersonal(c)) await this.collectDue(u, c, t);
     const d = this.examDeadline(u, c, t);
     if (t < d.at) return;
     if (d.kind === 'class') {
-      const reason = u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap';
+      if (isPersonal(c) && u.ends_at === null) {
+        // The cap for a forgotten exam waits for whoever is still writing (the sweeper copies it to Postgres).
+        const running = this.latestRunning(u, c, t);
+        if (running !== null) {
+          this.store.patchUnit(u.unit_id, { hard_close_at: running + POLICY.LIVE_SUBMIT_GRACE_MS });
+          return;
+        }
+      }
+      const reason = u.ends_at !== null && (isPersonal(c) || u.ends_at <= u.hard_close_at) ? 'timer' : 'hard_cap';
       const latest = this.latestPersonalEnd(u, c, d.at, t);
       if (latest !== null && latest > d.at && latest + POLICY.LIVE_SUBMIT_GRACE_MS > t)
         await this.endClassPeriod(u, c, d.at, reason, latest);
@@ -3827,6 +4265,7 @@ export class CourseLive extends DurableObject<Env> {
     const next: ActivityConfig = { ...c, general_ended_at: at, general_end_reason: reason, general_end_synced: false };
     const hard = Math.max(u.hard_close_at, latest + POLICY.LIVE_SUBMIT_GRACE_MS);
     this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), hard_close_at: hard });
+    this.armCollect(u, next);
     await this.syncGeneralEnd(u.unit_id);
     const fresh = this.store.unit(u.unit_id) ?? u;
     // Students get their own view (examFrame): `closed` for those whose time is over.
@@ -3893,6 +4332,20 @@ export class CourseLive extends DurableObject<Env> {
     const u = this.store.unit(input.activityId);
     const live = u !== null && u.kind === 'activity' && u.run_no === input.runNo && LIVE_KINDS.includes(u.phase);
     if (live) this.store.replaceExamWindows(input.activityId, input.windows);
+    if (live && u.phase === 'open') {
+      const c = actCfg(u);
+      if (isPersonal(c)) {
+        this.armCollect(u, c);
+        this.store.patchUnit(u.unit_id, { hard_close_at: Math.max(u.hard_close_at, this.classEndWithExtras(u, c)) });
+        // Only this object knows when each paper was started.
+        const t = clockNow();
+        for (const e of input.events) {
+          const acc = this.access(u, c, e.user_id, t);
+          e.state = acc.state;
+          e.my_ends_at = acc.ends_at;
+        }
+      }
+    }
     for (const e of input.events) {
       this.push('exam.window', e, 'staff');
       this.push('exam.window', e, `user:${e.user_id}`);
@@ -3910,7 +4363,9 @@ export class CourseLive extends DurableObject<Env> {
     if (u === null || u.kind !== 'activity') return ok({ gone: true });
     const c = actCfg(u);
     const sub = this.store.submission(u.unit_id, u.run_no, `u:${input.userId}`);
-    const acc = this.access(u, c, input.userId, clockNow());
+    const timing = this.examTiming(u, c, clockNow(), sub?.started_at ?? null);
+    const personal = this.personal(u, c, input.userId);
+    const acc = examAccess(timing, personal);
     return ok({
       gone: false,
       phase: u.phase,
@@ -3923,7 +4378,30 @@ export class CourseLive extends DurableObject<Env> {
       ends_at: acc.ends_at,
       makeup: c.makeup !== undefined,
       general_ended_at: c.general_ended_at ?? null,
+      unit_ends_at: u.ends_at,
+      personal,
+      started_at: sub?.started_at ?? null,
+      duration_sec: lengthSec(c),
+      last_moment: lastMoment(timing, personal) ?? null,
     });
+  }
+
+  /**
+   * One student's time on several exams (lists, home; SDD §22.94): with the time counting from the start only this object
+   * knows their deadline while the exam runs. Read-only; exams not live here are left out.
+   */
+  examTimesFor(input: { courseId: string; userId: string; activityIds: string[] }): RpcResult<Record<string, ExamTimeFor>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const out: Record<string, ExamTimeFor> = {};
+    for (const id of input.activityIds.slice(0, 100)) {
+      const u = this.store.unit(id);
+      if (u === null || u.phase === 'closed' || !isExamUnit(u)) continue;
+      const acc = this.access(u, actCfg(u), input.userId, t);
+      const sub = this.store.submission(id, u.run_no, `u:${input.userId}`);
+      out[id] = { status: sub?.status ?? null, open: acc.open, state: acc.state, ends_at: acc.ends_at };
+    }
+    return ok(out);
   }
 
   /**
@@ -4685,6 +5163,14 @@ export class CourseLive extends DurableObject<Env> {
         u.run_no,
       )
       .toArray();
+    const c = actCfg(u);
+    const t = clockNow();
+    const windows = this.personalWindows(u, c);
+    const deadlines = papers.map((p) => ({
+      user_id: p.user_id,
+      ends_at: studentDeadline(this.examTiming(u, c, t, p.started_at), windows.get(p.user_id) ?? null),
+    }));
+    const over = new Set(isPersonal(c) ? deadlines.filter((d) => d.ends_at !== null && d.ends_at <= t).map((d) => d.user_id) : []);
     const away =
       u.phase !== 'open'
         ? []
@@ -4696,8 +5182,19 @@ export class CourseLive extends DurableObject<Env> {
               u.unit_id,
               u.run_no,
             )
-            .toArray();
-    return ok({ gone: false, phase: u.phase, run_no: u.run_no, papers, away });
+            .toArray()
+            .filter((a) => !over.has(a.user_id));
+    return ok({
+      gone: false,
+      phase: u.phase,
+      run_no: u.run_no,
+      papers,
+      away,
+      general_ended_at: c.general_ended_at ?? null,
+      deadlines,
+      unit_ends_at: u.ends_at,
+      duration_sec: lengthSec(c),
+    });
   }
 
   /**
@@ -5027,6 +5524,7 @@ const ENTRY_POINTS = [
   'resetActivity',
   'requestDeleteUnit',
   'submitExam',
+  'putExamDraft',
   'endClassSession',
   'snapshot',
   'settle',

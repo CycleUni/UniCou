@@ -12,6 +12,7 @@ import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/page_name.dart';
 import '../../helpers/pump.dart';
 
 const t0 = 1767225600000; // 2026-01-01
@@ -76,6 +77,15 @@ Routes uploadRoutes(String fid, {List<Map<String, dynamic>>? tickets}) => {
 
 void main() {
   group('student (S-FBK-01)', () {
+    testWidgets('one announcement: its own title, no 「公告」 above it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = await studentApi({'GET /announcements/n1': (o) async => json(annJson('n1', staff: false, read: true))}, list: []);
+      await bootApp(tester, api, location: '/courses/c1/announcements/n1');
+      expect(find.byKey(const ValueKey('ann-view-title')), findsOneWidget);
+      expectNamedNotShown(tester, '公告');
+      semantics.dispose();
+    });
+
     testWidgets('unread badge on the tab; opening an announcement marks it read', (tester) async {
       var unread = 1;
       final api = await studentApi({

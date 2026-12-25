@@ -72,8 +72,8 @@ describe('statements of the live area', () => {
     await budget('responses (closed)', 2, 200, staff(lc, 'GET', `${a}/responses`));
     await budget('review', 2, 200, staff(lc, 'GET', `${a}/review`));
     const { items } = await (await staff(lc, 'GET', `/courses/${lc.cid}/class-sessions`)()).json<{ items: { id: string }[] }>();
-    // Two more for the answers and for the misconceptions of the wrong ones.
-    await budget('class report', 3, 200, staff(lc, 'GET', `/courses/${lc.cid}/class-sessions/${items[0]?.id}/report`));
+    // The second: the answers. A wrong option marked with a misconception would take one more.
+    await budget('class report', 2, 200, staff(lc, 'GET', `/courses/${lc.cid}/class-sessions/${items[0]?.id}/report`));
     await budget('hide (closed)', 2, 200, staff(lc, 'PATCH', `${a}/live`, { revealed: false }));
     await budget('reopen', 6, 200, staff(lc, 'POST', `${a}/open`));
     await staff(lc, 'POST', `${a}/close`)();
@@ -121,16 +121,14 @@ describe('statements of the live area', () => {
       200,
       post(`${a}/monitor-events`, { ...device, events: [{ id: 'o1', kind: 'open', at: clock() }] }),
     );
-    await budget('exam: a leave', 2, 200, post(`${a}/monitor-events`, { ...device, events: [leave(1000)] }));
-    await budget(
-      'exam: off the paper',
-      1,
-      200,
-      post(`${a}/monitor-events`, { ...device, events: [{ kind: 'away', id: 'a1', at: clock() }] }),
-    );
+    // Every student sends one a minute: the session and the data state's row, nothing else.
+    await budget('exam: a beat', 2, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'b1', kind: 'beat', at: clock() }] }));
+    await budget('exam: away', 3, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'a1', kind: 'away', at: clock() }] }));
+    await budget('exam: a leave', 3, 200, post(`${a}/monitor-events`, { ...device, events: [leave(1000)] }));
     await budget('exam: monitor (staff)', 2, 200, staff(lc, 'GET', `${a}/monitor`));
     await budget('exam: my-response (live)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
     const answers = [{ item_id: e.items[0]?.id, answer: { options: [opt(e, 'A')] } }];
+    // The second: a monitored paper's first hand-in, which nothing else in Postgres keeps (exam_monitor_beats).
     await budget('exam: hand in', 2, 200, post(`${a}/submission`, { answers }));
     await staff(lc, 'POST', `${a}/close`)();
     const { sent } = await counted('exam: settle', () => drainAlarms(lc.stub));

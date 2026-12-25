@@ -30,7 +30,7 @@ enum UButtonVariant {
 }
 
 /// The UniCou button. Flat, 6px corners, no ripple: hover and press darken or tint the ground; focus draws a
-/// 2px accent ring. [busy] swaps the icon for a spinner and ignores taps. A handler that returns a Future (an
+/// 2px accent ring, set off from a filled face. [busy] swaps the icon for a spinner and ignores taps. A handler that returns a Future (an
 /// `async` callback) does the same on its own until the Future completes, so a request cannot be started twice.
 class UButton extends StatefulWidget {
   const UButton({
@@ -40,6 +40,7 @@ class UButton extends StatefulWidget {
     this.variant = UButtonVariant.primary,
     this.icon,
     this.mark,
+    this.iconAtStart = false,
     this.busy = false,
     this.expand = false,
     this.compact = false,
@@ -55,6 +56,7 @@ class UButton extends StatefulWidget {
     required this.label,
     this.icon,
     this.mark,
+    this.iconAtStart = false,
     this.busy = false,
     this.expand = false,
     this.compact = false,
@@ -76,7 +78,8 @@ class UButton extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
   }) : variant = UButtonVariant.quiet,
-       mark = null;
+       mark = null,
+       iconAtStart = false;
 
   /// [UButtonVariant.danger].
   const UButton.danger({
@@ -91,7 +94,8 @@ class UButton extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
   }) : variant = UButtonVariant.danger,
-       mark = null;
+       mark = null,
+       iconAtStart = false;
 
   final FutureOr<void> Function()? onPressed;
 
@@ -102,6 +106,10 @@ class UButton extends StatefulWidget {
 
   /// A brand mark in the icon's place (a logo is not an [IconData]); it draws itself in the [IconTheme]'s color and size.
   final Widget? mark;
+
+  /// With [expand]: the icon or mark at the start edge and the label in the middle of the button, so the icons of buttons
+  /// under one another line up (the ways to sign in). Otherwise the icon stands right before the label.
+  final bool iconAtStart;
   final bool busy;
 
   /// Fill the available width.
@@ -222,6 +230,7 @@ class _UButtonState extends State<UButton> {
             : w.icon == null
             ? null
             : Icon(w.icon, size: AppIconSize.sm, color: fg);
+        final apart = w.iconAtStart && w.expand && lead != null;
         Widget body = DecoratedBox(
           decoration: BoxDecoration(
             color: ground,
@@ -238,6 +247,7 @@ class _UButtonState extends State<UButton> {
                 children: [
                   if (lead != null) ...[lead, const SizedBox(width: 8)],
                   Flexible(
+                    fit: apart ? FlexFit.tight : FlexFit.loose,
                     child: DefaultTextStyle(
                       style: text.tinted(fg),
                       textAlign: TextAlign.center,
@@ -249,12 +259,16 @@ class _UButtonState extends State<UButton> {
                       ),
                     ),
                   ),
+                  // As wide as the icon and its gap: the label is in the middle of the button, not of what is left.
+                  if (apart) const SizedBox(width: AppIconSize.sm + 8),
                 ],
               ),
             ),
           ),
         );
-        if (focused) body = UFocusRing(child: body);
+        if (focused) {
+          body = UFocusRing(solid: w.variant == UButtonVariant.primary || w.variant == UButtonVariant.danger, child: body);
+        }
         // Compact buttons keep a full touch-target tap area around the smaller face (56 in projector mode).
         if (w.compact) {
           body = ConstrainedBox(
