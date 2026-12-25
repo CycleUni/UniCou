@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -198,6 +199,7 @@ class ImportRow {
     this.auditing = false,
     this.claimedBy,
     this.nameUnclear = false,
+    this.noName = false,
     this.userId,
     this.displayName,
   });
@@ -213,6 +215,7 @@ class ImportRow {
     auditing: j['auditing'] as bool? ?? false,
     claimedBy: j['claim_conflict'] is Map ? (j['claim_conflict'] as Map)['display_name'] as String? : null,
     nameUnclear: j['name_unclear'] as bool? ?? false,
+    noName: j['no_name'] as bool? ?? false,
     userId: j['user_id'] as String?,
     displayName: j['display_name'] as String?,
   );
@@ -237,6 +240,9 @@ class ImportRow {
 
   /// The name has a character that could not be read (shown as 〓).
   final bool nameUnclear;
+
+  /// In a comparison: the file had no name for this student, so staff must verify who holds the number.
+  final bool noName;
 
   /// In a comparison: the member who holds the number, and the name on their account.
   final String? userId;
@@ -500,6 +506,16 @@ class RosterRepository {
       });
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
+
+  /// Downloadable roster template (`format` csv / xlsx, `kind` full / numbers, `lang` zh / en).
+  Future<Uint8List> template(String cid, {String format = 'xlsx', String kind = 'full', String lang = 'zh'}) => apiCall(() async {
+    final res = await _api.dio.get<List<int>>(
+      '/courses/$cid/roster-imports/template',
+      queryParameters: {'format': format, 'kind': kind, 'lang': lang},
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data ?? const []);
+  });
 
   /// Sends a csv file as text, where files are not converted (the native apps). Only UTF-8: anything else would turn names into
   /// other characters.

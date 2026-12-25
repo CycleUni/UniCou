@@ -1,10 +1,11 @@
 /** Roster files as schools export them (SDD §22.87). Every person below is made up. */
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { convertRoster } from '../../src/services/roster/convert/convert';
 import { decodeBig5 } from '../../src/services/roster/convert/fileRows';
+import { formatNumericCell } from '../../src/services/roster/convert/xlsx';
 import { call } from '../helpers/app';
-import { bearer, createCourse, createUser } from '../helpers/fixtures';
+import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 const DOMAIN = 'school.edu.tw';
 
@@ -295,5 +296,168 @@ describe('ordinary files', () => {
     ['not text', new Uint8Array([0xff, 0xfe, 0x41, 0x00]), 'fileUnreadable'],
   ])('refuses %s with its own message', (_, bytes, key) => {
     expect(() => convertRoster(bytes)).toThrow(`roster.validation.${key}`);
+  });
+
+  it('accepts student_no alone or email alone as a header, while a header with name still wins within 20 rows', () => {
+    expect(convertRoster(strToU8('學號\nB11200001\n011200002')).rows).toEqual([
+      { line: 2, name: '', student_no: 'B11200001', account: '', group: null },
+      { line: 3, name: '', student_no: '011200002', account: '', group: null },
+    ]);
+    expect(convertRoster(strToU8('Email\na@example.edu')).rows).toEqual([
+      { line: 2, name: '', student_no: null, account: 'a@example.edu', group: null },
+    ]);
+    // A title row like "學號名單" is not a header; the real header below it is used.
+    expect(convertRoster(xlsx([['學號名單'], ['學號'], ['011200002']])).rows).toEqual([
+      { line: 3, name: '', student_no: '011200002', account: '', group: null },
+    ]);
+    // A header with a name wins over a weaker one found earlier within the first 20 rows.
+    expect(convertRoster(xlsx([['學號'], ['學號', '姓名'], ['B11200001', '王小明']])).rows).toEqual([
+      { line: 3, name: '王小明', student_no: 'B11200001', account: '', group: null },
+    ]);
+    // A title row without a real header is rejected.
+    expect(() => convertRoster(xlsx([['學號名單'], ['B11200001'], ['B11200002']]))).toThrow('roster.validation.fileMissingColumns');
+  });
+
+  it('imports headerless single-column student numbers including the first row, and rejects ambiguous files', () => {
+    const csv = convertRoster(strToU8('011200002\nB112-0001\n1090002X\n'));
+    expect(csv).toEqual({
+      source: 'table',
+      rows: [
+        { line: 1, name: '', student_no: '011200002', account: '', group: null },
+        { line: 2, name: '', student_no: 'B112-0001', account: '', group: null },
+        { line: 3, name: '', student_no: '1090002X', account: '', group: null },
+      ],
+    });
+    const sheet = convertRoster(xlsx([['A123'], [], ['12345678901234567890']]));
+    expect(sheet.rows).toEqual([
+      { line: 1, name: '', student_no: 'A123', account: '', group: null },
+      { line: 3, name: '', student_no: '12345678901234567890', account: '', group: null },
+    ]);
+    for (const bad of [
+      strToU8('B11200001,王小明\nB11200002,李小華'),
+      strToU8('123\n456'),
+      strToU8('ABCD\nEFGH'),
+      strToU8('B11200001\n王小明'),
+      strToU8(`${'1'.repeat(21)}\nB11200001`),
+    ]) {
+      expect(() => convertRoster(bad)).toThrow('roster.validation.fileMissingColumns');
+    }
+  });
+
+  it('converts numeric xlsx cells without exponent or decimals while keeping text cells verbatim', () => {
+    expect(formatNumericCell('10900001.0')).toBe('10900001');
+    expect(formatNumericCell('1.0900001E+7')).toBe('10900001');
+    expect(formatNumericCell('1.1201020304E+11')).toBe('112010203040');
+    expect(formatNumericCell('85.5')).toBe('85.5');
+
+    const sheet =
+      '<worksheet><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>學號</t></is></c></row>' +
+      '<row r="2"><c r="A2"><v>10900001.0</v></c></row>' +
+      '<row r="3"><c r="A3" t="n"><v>1.1201020304E+11</v></c></row>' +
+      '<row r="4"><c r="A4" t="inlineStr"><is><t>011200002</t></is></c></row>' +
+      '<row r="5"><c r="A5" t="s"><v>0</v></c></row>' +
+      '</sheetData></worksheet>';
+    const file = zipSync({
+      'xl/sharedStrings.xml': strToU8('<sst><si><t>112E05</t></si></sst>'),
+      'xl/worksheets/sheet1.xml': strToU8(sheet),
+    });
+    expect(convertRoster(file).rows.map((r) => r.student_no)).toEqual(['10900001', '112010203040', '011200002', '112E05']);
+
+    // Headerless single-column xlsx with numeric cells also works; non-integer decimals stay rejected.
+    const headerlessNumeric = zipSync({
+      'xl/worksheets/sheet1.xml': strToU8(
+        '<worksheet><sheetData>' +
+          '<row r="1"><c r="A1"><v>1.0900001E+7</v></c></row>' +
+          '<row r="2"><c r="A2" t="n"><v>10900002.0</v></c></row>' +
+          '</sheetData></worksheet>',
+      ),
+    });
+    expect(convertRoster(headerlessNumeric).rows.map((r) => [r.line, r.student_no])).toEqual([
+      [1, '10900001'],
+      [2, '10900002'],
+    ]);
+    const decimals = zipSync({
+      'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="n"><v>85.5</v></c></row></sheetData></worksheet>'),
+    });
+    expect(() => convertRoster(decimals)).toThrow('roster.validation.fileMissingColumns');
+  });
+});
+
+describe('roster import templates', () => {
+  it('serves csv (UTF-8 BOM) and xlsx (text student_no column) templates that round-trip through the import parser', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const headers = await bearer(t);
+
+    for (const kind of ['full', 'numbers'] as const) {
+      for (const format of ['csv', 'xlsx'] as const) {
+        for (const lang of ['zh', 'en'] as const) {
+          const res = await call('GET', `/courses/${cid}/roster-imports/template?format=${format}&kind=${kind}&lang=${lang}`, { headers });
+          expect(res.status).toBe(200);
+          expect(res.headers.get('Content-Disposition')).toContain(`.${format}`);
+          expect(res.headers.get('Cache-Control')).toBe('private, max-age=3600');
+          const bytes = new Uint8Array(await res.arrayBuffer());
+
+          if (format === 'csv') {
+            // UTF-8 BOM so Excel opens Chinese cleanly.
+            expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+          } else {
+            const parts = unzipSync(bytes);
+            expect(strFromU8(parts['xl/styles.xml'] ?? new Uint8Array())).toContain('<xf numFmtId="49"');
+            const xmlText = strFromU8(parts['xl/worksheets/sheet1.xml'] ?? new Uint8Array());
+            expect(xmlText).toMatch(/<cols><col min="1" max="1" width="\d+" style="1"/);
+            expect(xmlText).toContain('<c s="1" t="inlineStr">');
+          }
+
+          // Round-trip through the browser converter + preview endpoint.
+          const converted = convertRoster(bytes);
+          expect(converted.source).toBe('table');
+          expect(converted.rows.map((r) => r.student_no)).toEqual(['B11200001', '011200002']);
+
+          const pv = await call('POST', `/courses/${cid}/roster-imports`, {
+            headers,
+            body: { source: converted.source, rows: converted.rows, match: true },
+          });
+          expect(pv.status).toBe(201);
+          const body = await pv.json<{ mode?: string; summary: Record<string, number>; groups: { name: string }[] }>();
+          if (kind === 'full') {
+            expect(body.mode).toBeUndefined();
+            expect(body.summary).toMatchObject({ total: 2, new_accounts: 2, errors: 0 });
+            expect(body.groups).toHaveLength(2);
+          } else {
+            expect(body.mode).toBe('match');
+            expect(body.summary).toMatchObject({ total: 2, not_joined: 2, errors: 0 });
+          }
+
+          // Native App CSV path round-trips as well.
+          if (format === 'csv') {
+            const csvPv = await call('POST', `/courses/${cid}/roster-imports`, {
+              headers,
+              body: { csv: strFromU8(bytes), match: true },
+            });
+            expect(csvPv.status).toBe(201);
+            const csvBody = await csvPv.json<{ mode?: string; summary: Record<string, number> }>();
+            expect(csvBody.mode).toBe(kind === 'numbers' ? 'match' : undefined);
+            expect(csvBody.summary.errors).toBe(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('allows staff (teacher and TA), refuses students, and validates query parameters', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const ta = await createUser({ role: 'teacher' });
+    const student = await createUser({ role: 'student' });
+    const cid = await createCourse(t);
+    await addMember(cid, ta, 'ta');
+    await addMember(cid, student, 'student', 1);
+
+    expect((await call('GET', `/courses/${cid}/roster-imports/template`, { headers: await bearer(ta) })).status).toBe(200);
+    expect((await call('GET', `/courses/${cid}/roster-imports/template`, { headers: await bearer(student) })).status).toBe(403);
+    expect((await call('GET', `/courses/${cid}/roster-imports/template?format=pdf`, { headers: await bearer(t) })).status).toBe(400);
+    expect((await call('GET', `/courses/${cid}/roster-imports/template?kind=other`, { headers: await bearer(t) })).status).toBe(400);
+    expect((await call('GET', `/courses/${cid}/roster-imports/template?lang=ja`, { headers: await bearer(t) })).status).toBe(400);
   });
 });

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/file_saver.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -20,6 +21,8 @@ import 'roster_repository.dart';
 enum _Step { pick, preview, done }
 
 enum _Source { file, paste }
+
+const _xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /// T-ROS-02 wizard: choose a file (or paste rows, T-ROS-05) → server preview with per-row errors and the
 /// groups named in the file (T-ROS-10) → confirm → counts. A list without e-mails is compared by student number
@@ -69,6 +72,16 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _template(String kind, String format) => _guard(() async {
+    final lang = Localizations.localeOf(context).languageCode == 'en' ? 'en' : 'zh';
+    // Read now: the page may be left while the file is on its way.
+    final save = ref.read(fileSaverProvider);
+    final bytes = await _repo.template(widget.courseId, format: format, kind: kind, lang: lang);
+    final stem = kind == 'numbers' ? 'roster-numbers-template' : 'roster-import-template';
+    final name = lang == 'en' ? '$stem-en.$format' : '$stem.$format';
+    await save(name, bytes, format == 'xlsx' ? _xlsxMime : 'text/csv');
+  });
 
   Future<void> _pick() => _load(ref.read(rosterFilePickerProvider));
 
@@ -291,47 +304,107 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     ),
   ];
 
-  List<Widget> _fileInput(AppLocalizations l10n) => [
-    Text(_converts ? l10n.importIntro : l10n.importIntroCsv),
-    const SizedBox(height: 8),
-    UObjectCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      child: SelectableText(
-        'student_no,name\nB11200001,王小明',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
-      ),
-    ),
-    Text(l10n.importMatchHint, key: const ValueKey('import-match-hint'), style: Theme.of(context).textTheme.bodyMedium),
-    const SizedBox(height: 8),
-    Text(l10n.importGroupNote, style: Theme.of(context).textTheme.bodyMedium),
-    const SizedBox(height: 16),
-    ErrorBanner(error: _error),
-    // The banner leaves field errors to their fields, and a picked file has none.
-    if ((ErrorCodeMapper.fieldError(l10n, _error, 'csv') ?? ErrorCodeMapper.fieldError(l10n, _error, 'rows')) case final reason?)
-      Semantics(
-        liveRegion: true,
-        child: Text(
-          reason,
-          key: const ValueKey('file-error'),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+  List<Widget> _fileInput(AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final mono = theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace');
+    return [
+      Text(_converts ? l10n.importIntro : l10n.importIntroCsv),
+      const SizedBox(height: 8),
+      UObjectCard(
+        key: const ValueKey('import-sample'),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.importTemplateFullTitle, style: theme.textTheme.labelMedium),
+            const SizedBox(height: 4),
+            SelectableText('student_no,name,email,group\nB11200001,王小明,ming@example.edu,第 1 組', style: mono),
+            const SizedBox(height: 12),
+            Text(l10n.importTemplateNumbersTitle, style: theme.textTheme.labelMedium),
+            const SizedBox(height: 4),
+            SelectableText('student_no\nB11200001\n011200002', style: mono),
+          ],
         ),
       ),
-    const SizedBox(height: 16),
-    Align(
-      child: _busy
-          ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
-          : UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
-    ),
-    const FileDropHint(),
-    const SizedBox(height: 16),
-    // Below the button, so that it stays on a small screen.
-    Text(
-      _converts ? l10n.importReportHint : l10n.importWebHint,
-      key: const ValueKey('import-report-hint'),
-      style: Theme.of(context).textTheme.bodyMedium,
-    ),
-  ];
+      Text(l10n.importMatchHint, key: const ValueKey('import-match-hint'), style: theme.textTheme.bodyMedium),
+      const SizedBox(height: 8),
+      Text(l10n.importGroupNote, style: theme.textTheme.bodyMedium),
+      const SizedBox(height: 16),
+      ErrorBanner(error: _error),
+      // The banner leaves field errors to their fields, and a picked file has none.
+      if ((ErrorCodeMapper.fieldError(l10n, _error, 'csv') ?? ErrorCodeMapper.fieldError(l10n, _error, 'rows')) case final reason?)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            reason,
+            key: const ValueKey('file-error'),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ),
+      const SizedBox(height: 16),
+      Align(
+        child: _busy
+            ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
+            : UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
+      ),
+      const FileDropHint(),
+      const SizedBox(height: 16),
+      // Below the button, so that it stays on a small screen.
+      _templatesCard(l10n),
+      const SizedBox(height: 16),
+      Text(
+        _converts ? l10n.importReportHint : l10n.importWebHint,
+        key: const ValueKey('import-report-hint'),
+        style: theme.textTheme.bodyMedium,
+      ),
+    ];
+  }
+
+  Widget _templatesCard(AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    Widget buttons(String kind, String title) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: theme.textTheme.titleSmall),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            UButton.secondary(
+              key: ValueKey('roster-template-$kind-xlsx'),
+              onPressed: _busy ? null : () => _template(kind, 'xlsx'),
+              icon: AppIcons.download,
+              label: Text(l10n.importTemplateXlsx),
+            ),
+            UButton.quiet(
+              key: ValueKey('roster-template-$kind-csv'),
+              onPressed: _busy ? null : () => _template(kind, 'csv'),
+              icon: AppIcons.download,
+              label: Text(l10n.importTemplateCsv),
+            ),
+          ],
+        ),
+      ],
+    );
+    return UCard(
+      key: const ValueKey('roster-templates'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.importTemplatesTitle, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(l10n.importTemplatesNote, key: const ValueKey('roster-templates-note'), style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          buttons('full', l10n.importTemplateFullTitle),
+          const SizedBox(height: 12),
+          buttons('numbers', l10n.importTemplateNumbersTitle),
+        ],
+      ),
+    );
+  }
 
   Widget _previewStep(AppLocalizations l10n, ImportPreview p) {
     final s = p.summary;

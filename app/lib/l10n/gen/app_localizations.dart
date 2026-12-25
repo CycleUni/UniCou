@@ -2180,8 +2180,44 @@ abstract class AppLocalizations {
   /// No description provided for @importIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
+  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格需有 學號（或 student_no）或 Email 欄，也可只放一欄學號。'**
   String get importIntro;
+
+  /// No description provided for @importTemplatesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'範本'**
+  String get importTemplatesTitle;
+
+  /// No description provided for @importTemplatesNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 Email 才會新增或邀請學生；只有學號時不會加入任何人，只與加課碼加入的學生比對，也可保留名單給之後加入的學生比對。'**
+  String get importTemplatesNote;
+
+  /// No description provided for @importTemplateFullTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整名單（學號、姓名、Email、組別）'**
+  String get importTemplateFullTitle;
+
+  /// No description provided for @importTemplateNumbersTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號'**
+  String get importTemplateNumbersTitle;
+
+  /// No description provided for @importTemplateXlsx.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 Excel'**
+  String get importTemplateXlsx;
+
+  /// No description provided for @importTemplateCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 CSV'**
+  String get importTemplateCsv;
 
   /// No description provided for @importPick.
   ///
@@ -22391,6 +22427,12 @@ abstract class AppLocalizations {
   /// **'姓名不同 {n}'**
   String matchTotalNameDiffers(int n);
 
+  /// No description provided for @matchTotalNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'無姓名待核對 {n}'**
+  String matchTotalNoName(int n);
+
   /// No description provided for @matchTotalConflicts.
   ///
   /// In zh, this message translates to:
@@ -22421,6 +22463,12 @@ abstract class AppLocalizations {
   /// **'姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。'**
   String matchStatusNameDiffers(String name);
 
+  /// No description provided for @matchStatusNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單沒有姓名，請核對'**
+  String get matchStatusNoName;
+
   /// No description provided for @matchStatusConflict.
   ///
   /// In zh, this message translates to:
@@ -22438,6 +22486,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'全選姓名不同的 {n} 位'**
   String matchSelectDiffers(int n);
+
+  /// No description provided for @matchSelectNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選無姓名的 {n} 位'**
+  String matchSelectNoName(int n);
 
   /// No description provided for @matchConfirmButton.
   ///
@@ -22478,7 +22532,7 @@ abstract class AppLocalizations {
   /// No description provided for @importIntroCsv.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
+  /// **'請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 學號（或 student_no）或 Email，也可只放一欄學號。'**
   String get importIntroCsv;
 
   /// No description provided for @importWebHint.

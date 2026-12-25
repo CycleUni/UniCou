@@ -6,8 +6,9 @@
  * Rows with an e-mail become accounts. Rows that only have a student number are compared with the numbers the course's
  * students typed in themselves (`numbersOnly`, SDD §22.88), or with `email_domain` become `<student_no>@<domain>`.
  */
-import { parseCsv } from '../../lib/csv';
+import { parseCsv, toCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
+import { XlsxWriter } from '../../lib/xlsx';
 import { normaliseEmail } from '../accounts/users';
 import { type FileRow, headerColumn, readableName, type RosterKind, tableRows } from './convert/table';
 import { UNREADABLE_CHAR } from './convert/unreadable';
@@ -96,4 +97,48 @@ export function parseImportSource(src: ImportSource): ParsedImport {
       return { line: r.line, name, group: r.group, ...who, ...(name.includes(UNREADABLE_CHAR) ? { name_unclear: true as const } : {}) };
     }),
   };
+}
+
+// ── template ────────────────────────────────────────────
+const TEMPLATES = {
+  full: {
+    zh: [
+      ['學號', '姓名', '電子郵件', '組別'],
+      ['B11200001', '王小明', 'ming@example.edu', '第 1 組'],
+      ['011200002', '林小華', 'hua@example.edu', '第 2 組'],
+    ],
+    en: [
+      ['student_no', 'name', 'email', 'group'],
+      ['B11200001', 'Alex Chen', 'alex@example.edu', 'Group 1'],
+      ['011200002', 'Jamie Lin', 'jamie@example.edu', 'Group 2'],
+    ],
+  },
+  numbers: {
+    zh: [['學號'], ['B11200001'], ['011200002']],
+    en: [['student_no'], ['B11200001'], ['011200002']],
+  },
+} as const;
+
+/** The downloadable roster template (`full` with e-mail & group, or `numbers` with student numbers only). */
+export function rosterTemplate(
+  format: 'csv' | 'xlsx',
+  kind: 'full' | 'numbers',
+  lang: 'zh' | 'en',
+): { body: Uint8Array | string; type: string; name: string } {
+  const rows = TEMPLATES[kind][lang];
+  const stem = kind === 'numbers' ? 'roster-numbers-template' : 'roster-import-template';
+  const name = lang === 'en' ? `${stem}-en` : stem;
+  if (format === 'csv') return { body: toCsv(rows), type: 'text/csv; charset=utf-8', name: `${name}.csv` };
+  // Column 1 is always the student number: format it as text so leading zeros and long numbers stay as typed.
+  const w = new XlsxWriter({ textColumns: 1 });
+  w.addRows(rows);
+  w.finish();
+  const parts = w.drain();
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return { body: out, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: `${name}.xlsx` };
 }

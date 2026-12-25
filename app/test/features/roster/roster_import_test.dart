@@ -479,4 +479,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('找不到學號或 Email 欄位'), findsOneWidget);
   });
+
+  testWidgets('template buttons download full and numbers templates as Excel and CSV', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/roster-imports/template': (o) async => FakeResponse(200, null, const {}, 'tpl-bytes'.codeUnits),
+    });
+    await bootApp(tester, api, location: '/courses/c1/roster/import', size: const Size(1280, 2000));
+    expect(find.byKey(const ValueKey('import-sample')), findsOneWidget);
+    expect(find.textContaining('student_no,name,email,group'), findsOneWidget);
+    expect(find.textContaining('student_no\nB11200001\n011200002'), findsOneWidget);
+    expect(find.byKey(const ValueKey('roster-templates')), findsOneWidget);
+    expect(find.byKey(const ValueKey('roster-templates-note')), findsOneWidget);
+
+    for (final (key, kind, format, name, mime) in const [
+      (
+        'roster-template-full-xlsx',
+        'full',
+        'xlsx',
+        'roster-import-template.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ),
+      ('roster-template-full-csv', 'full', 'csv', 'roster-import-template.csv', 'text/csv'),
+      (
+        'roster-template-numbers-xlsx',
+        'numbers',
+        'xlsx',
+        'roster-numbers-template.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ),
+      ('roster-template-numbers-csv', 'numbers', 'csv', 'roster-numbers-template.csv', 'text/csv'),
+    ]) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      final call = api.calls('GET', '/courses/c1/roster-imports/template').last;
+      expect(call.queryParameters, {'format': format, 'kind': kind, 'lang': 'zh'});
+      expect(api.saved.last.name, name);
+      expect(api.saved.last.mime, mime);
+    }
+  });
+
+  testWidgets('a no-name row in comparison shows the verify note, is not preselected, and can be confirmed once ticked', (tester) async {
+    Object? sent;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => json({
+        'import_id': 'imp1',
+        'expires_at': 1,
+        'mode': 'match',
+        'source': 'table',
+        'summary': {
+          'mode': 'match',
+          'total': 2,
+          'matched': 0,
+          'confirm': 0,
+          'name_differs': 0,
+          'no_name': 1,
+          'conflicts': 0,
+          'not_joined': 1,
+          'errors': 0,
+        },
+        'groups': <Object>[],
+        'rows': [
+          {
+            'line': 2,
+            'student_no': '011200002',
+            'name': '',
+            'status': 'name_differs',
+            'no_name': true,
+            'user_id': 'u1',
+            'display_name': '王小明',
+            'email': 'ming@example.edu',
+          },
+          {'line': 3, 'student_no': 'B11200001', 'name': '', 'status': 'not_joined'},
+        ],
+        'missing': <Object>[],
+      }, 201),
+      'POST /roster-imports/imp1/confirm-numbers': (o) async {
+        sent = bodyOf(o);
+        return json({'confirmed': 1, 'grouped': 0, 'changed': 0});
+      },
+    });
+    await openComparison(tester, api);
+    expect(find.byKey(const ValueKey('match-total-no-name')), findsOneWidget);
+    expect(find.textContaining('名單沒有姓名，請核對'), findsOneWidget);
+    expect(find.textContaining('王小明'), findsOneWidget);
+    expect(checked(tester, 2), isFalse);
+    expect(find.text('確認 0 位的學號'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('match-row-2')));
+    await tester.pumpAndSettle();
+    expect(checked(tester, 2), isTrue);
+    await tester.tap(find.text('確認 1 位的學號'));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'user_ids': ['u1'],
+    });
+    expect(find.text('已確認 1 位學生的學號'), findsOneWidget);
+  });
 }
