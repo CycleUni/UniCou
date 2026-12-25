@@ -4,6 +4,7 @@ import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,8 +13,11 @@ import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/activities/image_upload_field.dart';
+import 'package:unicou_app/features/exam/draft_controller.dart';
+import 'package:unicou_app/features/exam/exam_head.dart';
 import 'package:unicou_app/features/exam/exam_room.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/countdown.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -640,4 +644,104 @@ void main() {
       }
     });
   }
+
+  group('answer bar draft centring', () {
+    Future<ValueNotifier<DraftStatus>> pumpBar(
+      WidgetTester tester, {
+      required Size size,
+      required bool withLeading,
+      String title = '期中考',
+      DraftStatus? initialStatus,
+      double scale = 1.0,
+    }) async {
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
+      if (scale != 1.0) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      final draft = ValueNotifier(initialStatus ?? DraftStatus(savedAt: _now));
+      addTearDown(draft.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: const Locale('zh'),
+            localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ExamHeadPage(
+              name: title,
+              leading: withLeading ? const UBackButton() : null,
+              body: ExamRoom(
+                active: true,
+                title: title,
+                who: '林同學 S001',
+                time: ExamTime(endsAt: _now + 600000, offsetMs: 0, onDone: () {}),
+                draft: draft,
+                questions: const [(answered: false, marked: false, onPage: true), (answered: true, marked: false, onPage: true)],
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return draft;
+    }
+
+    for (final width in [1200.0, 700.0, 390.0, 320.0]) {
+      for (final withLeading in [false, true]) {
+        testWidgets('width ${width.toInt()} (leading: $withLeading) centres draft on exam-answer-bar', (tester) async {
+          final draft = await pumpBar(tester, size: Size(width, 900), withLeading: withLeading);
+          expect(tester.takeException(), isNull);
+          expect(
+            find.descendant(of: keyed('exam-answer-bar'), matching: find.byType(UBackButton)),
+            withLeading ? findsOneWidget : findsNothing,
+          );
+          final barCenter = tester.getCenter(keyed('exam-answer-bar')).dx;
+          final draftCenter = tester.getCenter(keyed('exam-draft-saved')).dx;
+          expect((draftCenter - barCenter).abs(), lessThanOrEqualTo(1.0));
+          expect(tester.widget<Text>(keyed('exam-draft-saved')).textAlign, TextAlign.center);
+
+          draft.value = const DraftStatus(failed: true);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          final failedText = tester.widget<Text>(find.descendant(of: keyed('exam-draft-failed'), matching: find.byType(Text)));
+          expect(failedText.textAlign, TextAlign.center);
+          await leaveRoom(tester);
+        });
+
+        testWidgets('width ${width.toInt()} (leading: $withLeading) has no overflow at text scale 2', (tester) async {
+          final draft = await pumpBar(tester, size: Size(width, 900), withLeading: withLeading, scale: 2.0);
+          expect(tester.takeException(), isNull);
+          expect(keyed('exam-draft-saved'), findsOneWidget);
+          draft.value = const DraftStatus(failed: true);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(keyed('exam-draft-failed'), findsOneWidget);
+          await leaveRoom(tester);
+        });
+      }
+    }
+
+    testWidgets('wide layout shifts or ellipsizes draft when title collides, without overlapping', (tester) async {
+      await pumpBar(tester, size: const Size(700, 900), withLeading: true, title: '這是一場非常非常非常長而且會一直延伸到中間的期末綜合測驗');
+      expect(tester.takeException(), isNull);
+      final whoRect = tester.getRect(keyed('exam-who'));
+      final draftRect = tester.getRect(keyed('exam-draft-saved'));
+      final timeRect = tester.getRect(keyed('exam-time'));
+      expect(draftRect.left, greaterThanOrEqualTo(whoRect.right));
+      expect(draftRect.right, lessThanOrEqualTo(timeRect.left));
+      await leaveRoom(tester);
+    });
+
+    testWidgets('low narrow layout centres draft in its slot without overflow', (tester) async {
+      await pumpBar(tester, size: const Size(480, 320), withLeading: false);
+      expect(tester.takeException(), isNull);
+      final draftRect = tester.getRect(keyed('exam-draft-saved'));
+      final timeRect = tester.getRect(keyed('exam-time'));
+      expect(draftRect.right, lessThanOrEqualTo(timeRect.left));
+      await leaveRoom(tester);
+    });
+  });
 }
