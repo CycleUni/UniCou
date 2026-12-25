@@ -5,7 +5,9 @@
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
  */
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
-import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows, type Database } from '../../db';
+import { assignmentSubmissions, attachments, createDb, files, raw, runBatch, writtenRows, type Database } from '../../db';
+import { aiChanges } from '../../db/aiChanges';
+import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -16,18 +18,26 @@ import { log } from '../../lib/log';
 import { sniff, SNIFF_BYTES } from '../../lib/media';
 import { clearPhotoLocation, HEADER_MAX } from '../../lib/photoLocation';
 import { POLICY } from '../../lib/policy';
-import { inList } from '../../lib/sql';
-import { now } from '../../lib/time';
+import { inList, jsonCol, jsonRows } from '../../lib/sql';
+import { now, toIso } from '../../lib/time';
 import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { accessStmt, loadVisibleCourseAccess, visibleAccess, type CourseRole } from '../courses/membership';
 import { fileDrawnFor } from '../exams/exams';
+import { lockSets, setFileIds } from '../questionSets/media';
 import { assertSebFileAccess } from '../seb/access';
 import { examCourseOnly, type ExamScope } from '../seb/examScope';
 import type { SebRequest } from '../seb/gate';
 
 export type Purpose =
-  'item_media' | 'option_media' | 'answer_image' | 'announcement' | 'assignment_submission' | 'assignment_brief' | 'explanation';
+  | 'item_media'
+  | 'option_media'
+  | 'answer_image'
+  | 'announcement'
+  | 'assignment_submission'
+  | 'assignment_brief'
+  | 'explanation'
+  | 'set_media';
 
 interface PurposeRule {
   roles: CourseRole[];
@@ -48,6 +58,7 @@ export const PURPOSES: Record<Purpose, PurposeRule> = {
   announcement: { roles: STAFF, types: [...POLICY.IMAGE_TYPES, ...POLICY.DOC_TYPES], maxBytes: imageOrDoc },
   assignment_brief: { roles: STAFF, types: null, maxBytes: () => POLICY.HOMEWORK_MAX_BYTES },
   assignment_submission: { roles: ['student'], types: null, maxBytes: () => POLICY.HOMEWORK_MAX_BYTES },
+  set_media: { roles: [], types: POLICY.IMAGE_TYPES, maxBytes: image },
 };
 
 export const PURPOSE_NAMES = Object.keys(PURPOSES) as [Purpose, ...Purpose[]];
@@ -140,41 +151,114 @@ function checkUploadQuota(
     throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine) } });
 }
 
+export interface PendingSetMediaSpec {
+  id: string;
+  key: string;
+  ct: string;
+  size: number;
+  name: string | null;
+}
+
+function setMediaUsageStmt(db: Database, userId: string) {
+  return db
+    .select({
+      bytes: sql<number>`COALESCE(SUM(${files.sizeBytes}) FILTER (WHERE ${files.purpose} = 'set_media' AND ${files.status} IN ('pending', 'committed')), 0)`,
+      count: sql<number>`COUNT(*) FILTER (WHERE ${files.purpose} = 'set_media' AND ${files.status} IN ('pending', 'committed'))`,
+      pending: sql<number>`COUNT(*) FILTER (WHERE ${files.status} = 'pending')`,
+    })
+    .from(files)
+    .where(eq(files.ownerId, userId));
+}
+
+/**
+ * Adds `pending` pictures for the person's question sets, all or none. The limits are checked in the statement that writes, under
+ * `lockSets`, so requests at once cannot pass them together. `ticket`: as in `assertUploadQuota`.
+ */
+export async function insertPendingSetMedia(
+  env: Env,
+  userId: string,
+  specs: readonly PendingSetMediaSpec[],
+  t: number,
+  ticket: boolean,
+): Promise<void> {
+  if (specs.length === 0) return;
+  const addingBytes = specs.reduce((n, s) => n + s.size, 0);
+  const addingCount = specs.length;
+  const db = createDb(env.UNICOU_DB);
+  const json = JSON.stringify(specs);
+  const j = (p: string) => jsonCol('j', p);
+  const hasRoom = sql`
+    ${ticket ? sql`(SELECT COUNT(*) FROM ${files} f WHERE f.owner_id = ${userId} AND f.status = 'pending') < ${POLICY.UPLOAD_PENDING_MAX} AND ` : sql``}
+    (SELECT COUNT(*) FROM ${files} f WHERE f.owner_id = ${userId} AND f.purpose = 'set_media' AND f.status IN ('pending', 'committed')) + ${addingCount}::bigint <= ${POLICY.QUESTION_SET_MEDIA_FILES_MAX}
+    AND (SELECT COALESCE(SUM(f.size_bytes), 0) FROM ${files} f WHERE f.owner_id = ${userId} AND f.purpose = 'set_media' AND f.status IN ('pending', 'committed')) + ${addingBytes}::bigint <= ${POLICY.QUESTION_SET_MEDIA_TOTAL_MAX_BYTES}`;
+  // files columns in table order: id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at.
+  const [, res] = await runBatch(db, [
+    lockSets(userId),
+    db.insert(files).select(
+      sql`SELECT ${j('id')}, ${userId}, NULL, 'set_media', ${j('key')}, ${j('ct')}, ${j('size')}, ${j('name')}, 'pending', ${t}::bigint, NULL
+            FROM ${jsonRows(json, 'j', ['id:text', 'key:text', 'ct:text', 'size:bigint', 'name:text'])}
+           WHERE ${hasRoom}`,
+    ),
+  ]);
+  if (writtenRows(res) === 0) {
+    const [u] = await setMediaUsageStmt(db, userId);
+    if (ticket && (u?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX)
+      throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+    if ((u?.count ?? 0) + addingCount > POLICY.QUESTION_SET_MEDIA_FILES_MAX)
+      throw limitReached('set_media_files', POLICY.QUESTION_SET_MEDIA_FILES_MAX);
+    throw new AppError('common.errPayloadTooLarge', {
+      extra: { max_bytes: Math.max(0, POLICY.QUESTION_SET_MEDIA_TOTAL_MAX_BYTES - (u?.bytes ?? 0)) },
+    });
+  }
+}
+
 // ── 1) ticket ───────────────────────────────────────────
 export async function createUpload(
   env: Env,
   userId: string,
-  input: { purpose: Purpose; course_id: string; content_type: string; size: number; name?: string | undefined },
+  input: { purpose: Purpose; course_id?: string | undefined; content_type: string; size: number; name?: string | undefined },
+  exam: ExamScope | null = null,
 ) {
+  examCourseOnly(exam, input.course_id ?? null);
   const rule = PURPOSES[input.purpose];
-  const db = createDb(env.UNICOU_DB);
-  const [[member], [usage]] = await runBatch(db, [
-    accessStmt(db, 'courses', input.course_id, userId),
-    usageStmt(db, userId, input.course_id),
-  ]);
-  const access = visibleAccess(member, userId);
-  if (access === null) throw new AppError('common.errNotFound');
-  if (!rule.roles.includes(access.role)) throw new AppError('common.errForbidden');
   const ct = input.content_type.toLowerCase();
-  if (rule.types !== null && !rule.types.includes(ct)) throw new AppError('upload.errTypeNotAllowed');
-  const max = rule.maxBytes(ct);
-  if (input.size > max) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: max } });
-
-  checkUploadQuota(usage, input.size, 1, true);
-
+  const checkType = () => {
+    if (rule.types !== null && !rule.types.includes(ct)) throw new AppError('upload.errTypeNotAllowed');
+    const max = rule.maxBytes(ct);
+    if (input.size > max) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: max } });
+  };
   const id = uuidv7();
-  const t = now();
-  await db.insert(files).values({
-    id,
-    ownerId: userId,
-    courseId: input.course_id,
-    purpose: input.purpose,
-    r2Key: `c/${input.course_id}/${input.purpose}/${id}`,
-    contentType: ct,
-    sizeBytes: input.size,
-    originalName: input.name?.slice(0, 200) ?? null,
-    createdAt: t,
-  });
+  const name = input.name?.slice(0, 200) ?? null;
+  if (input.purpose === 'set_media') {
+    if (input.course_id !== undefined)
+      throw new AppError('common.errValidation', { extra: { fields: { course_id: 'common.validation.invalidValue' } } });
+    checkType();
+    await insertPendingSetMedia(env, userId, [{ id, key: `u/${userId}/set_media/${id}`, ct, size: input.size, name }], now(), true);
+  } else {
+    if (input.course_id === undefined)
+      throw new AppError('common.errValidation', { extra: { fields: { course_id: 'common.validation.invalidId' } } });
+    const db = createDb(env.UNICOU_DB);
+    const [[member], [usage]] = await runBatch(db, [
+      accessStmt(db, 'courses', input.course_id, userId),
+      usageStmt(db, userId, input.course_id),
+    ]);
+    const access = visibleAccess(member, userId);
+    if (access === null) throw new AppError('common.errNotFound');
+    if (!rule.roles.includes(access.role)) throw new AppError('common.errForbidden');
+    checkType();
+    checkUploadQuota(usage, input.size, 1, true);
+    await db.insert(files).values({
+      id,
+      ownerId: userId,
+      courseId: input.course_id,
+      purpose: input.purpose,
+      r2Key: `c/${input.course_id}/${input.purpose}/${id}`,
+      contentType: ct,
+      sizeBytes: input.size,
+      originalName: name,
+      createdAt: now(),
+    });
+  }
   const ttl = POLICY.UPLOAD_TOKEN_TTL / 1000;
   const token = await signJwt(env.SECRET_KEY, 'upload', userId, { fid: id, ct, max: input.size } satisfies UploadExtra, {
     ttlSeconds: ttl,
@@ -299,7 +383,11 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
       .set({ status: 'committed', committedAt: now(), sizeBytes: len })
       .where(and(eq(files.id, fid), eq(files.status, 'pending'))),
   ]);
-  if (writtenRows(res) === 0) throw new AppError('upload.errAlreadyUploaded');
+  if (writtenRows(res) === 0) {
+    // This request stored the object, but its row is no longer waiting for one (the account was deleted meanwhile).
+    await env.UNICOU_R2_FILES.delete(file.r2_key).catch(() => undefined);
+    throw new AppError('upload.errAlreadyUploaded');
+  }
   return { file_id: fid, size: len };
 }
 
@@ -312,9 +400,13 @@ interface DownloadExtra {
 
 export async function createDownloadUrl(env: Env, userId: string, fid: string, req: SebRequest, exam: ExamScope | null = null) {
   const file = await getFile(env, fid);
-  if (file === null || file.status !== 'committed' || file.course_id === null) throw new AppError('upload.errNotAvailable');
-  // An exam-only session (docs/05-seb-api.md §4.2) reaches its exam's course's files only.
+  if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
+  // Whose it is comes first: the exam-only refusal below would tell that somebody's file exists.
+  if (file.purpose === 'set_media' && file.owner_id !== userId) throw new AppError('upload.errNotAvailable');
+  // An exam-only session (docs/05-seb-api.md §4.2) reaches its exam's course's files only, so no question set's pictures.
   examCourseOnly(exam, file.course_id);
+  if (file.purpose === 'set_media') return downloadUrlFor(env, userId, fid);
+  if (file.course_id === null) throw new AppError('upload.errNotAvailable');
   const access = await loadVisibleCourseAccess(env, file.course_id, userId);
   if (access === null) throw new AppError('upload.errNotAvailable');
   const staff = access.role !== 'student';
@@ -401,24 +493,84 @@ const REFERENCED_PURPOSES = ['assignment_submission', 'assignment_brief', 'annou
 
 /** Committed files of those purposes that no attachment or submission points at any more become `orphaned`. */
 async function orphanUnreferenced(env: Env): Promise<void> {
-  const db = createDb(env.UNICOU_DB);
-  const cutoff = now() - POLICY.UNREFERENCED_FILE_TTL;
-  await db
+  await createDb(env.UNICOU_DB)
     .update(files)
     .set({ status: 'orphaned' })
     .where(
       and(
         eq(files.status, 'committed'),
         inArray(files.purpose, [...REFERENCED_PURPOSES]),
-        lt(files.committedAt, cutoff),
+        lt(files.committedAt, now() - POLICY.UNREFERENCED_FILE_TTL),
         sql`NOT EXISTS (SELECT 1 FROM ${attachments} a WHERE a.file_id = ${files.id})`,
         sql`NOT EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.file_id = ${files.id} OR position(${files.id} IN s.file_ids_json) > 0)`,
       ),
     );
 }
 
+const UUID_IN_TEXT = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/**
+ * Pictures of question sets (SDD §22.95), the CRON_BATCH_LIMIT oldest. One that a set of its owner shows, or that an AI tool's
+ * change may still bring back, is looked at again after another UNREFERENCED_FILE_TTL (`committed_at` moves), so a round never
+ * reads more than its batch; the others become `orphaned`. True when the batch was full.
+ * Two statements: the rows are locked first (never waiting for a write that has them), then the sets are read anew. In one
+ * statement the sets would be read as they were before the lock, and a merge of two accounts in between would lose pictures.
+ */
+async function orphanSetMedia(env: Env): Promise<boolean> {
+  const t = now();
+  const batch = 'unicou.set_media_batch';
+  const [, res] = await runBatch(createDb(env.UNICOU_DB), [
+    raw(sql`SELECT set_config(${batch}, COALESCE((SELECT string_agg(o.id, ',') FROM (
+        SELECT id FROM files WHERE purpose = 'set_media' AND status = 'committed' AND committed_at < ${t - POLICY.UNREFERENCED_FILE_TTL}::bigint
+         ORDER BY committed_at LIMIT ${POLICY.CRON_BATCH_LIMIT} FOR UPDATE SKIP LOCKED) o), ''), TRUE)`),
+    raw(sql`WITH old AS MATERIALIZED (
+        SELECT id, owner_id FROM files WHERE id = ANY(string_to_array(current_setting(${batch}), ','))),
+      owners AS MATERIALIZED (SELECT DISTINCT owner_id FROM old),
+      used AS MATERIALIZED (
+        SELECT p.id FROM owners JOIN ${questionSets} q ON q.owner_id = owners.owner_id CROSS JOIN LATERAL ${setFileIds(sql`q.items_json`)} AS p
+        UNION
+        SELECT m.id[1] FROM owners
+          JOIN ${aiChanges} c ON c.actor_id = owners.owner_id AND c.target = 'question_set'
+               AND c.created_at > ${toIso(t - POLICY.AI_CHANGE_RETENTION)}::timestamptz
+          CROSS JOIN LATERAL regexp_matches(concat(c.before_json, c.after_json, c.undo_json), ${UUID_IN_TEXT}, 'g') AS m(id)),
+      checked AS (SELECT old.id, EXISTS (SELECT 1 FROM used WHERE used.id = old.id) AS kept FROM old)
+      UPDATE files SET status = CASE WHEN checked.kept THEN files.status ELSE 'orphaned' END,
+                       committed_at = CASE WHEN checked.kept THEN ${t}::bigint ELSE files.committed_at END
+        FROM checked WHERE files.id = checked.id`),
+  ]);
+  return writtenRows(res) >= POLICY.CRON_BATCH_LIMIT;
+}
+
+/** Drops the edge copies of files that are gone (lib/edgeCache.ts). */
+export async function evictFiles(env: Env, ids: readonly string[]): Promise<void> {
+  if (env.ENVIRONMENT !== 'test') await Promise.allSettled(ids.map((id) => caches.default.delete(internalCacheKey(`r2-file/${id}`))));
+}
+
+/**
+ * Takes back uploads a failed request made for itself, rows and objects. Only rows still `pending`: the request may have seen an
+ * error although its commit went through. Never throws; what it cannot finish the daily cleanup does.
+ */
+export async function dropPendingFiles(env: Env, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = createDb(env.UNICOU_DB);
+  try {
+    const rows = await db
+      .update(files)
+      .set({ status: 'orphaned' })
+      .where(and(inList(files.id, ids), eq(files.status, 'pending')))
+      .returning({ id: files.id, r2_key: files.r2Key });
+    if (rows.length === 0) return;
+    await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
+    const gone = rows.map((r) => r.id);
+    await db.delete(files).where(and(inList(files.id, gone), eq(files.status, 'orphaned')));
+  } catch (e) {
+    log('warn', { msg: 'upload.drop_pending_failed', count: ids.length, err: e instanceof Error ? e.message : String(e) });
+  }
+}
+
 export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number; more: boolean }> {
   await orphanUnreferenced(env);
+  const setMediaMore = await orphanSetMedia(env);
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
   const db = createDb(env.UNICOU_DB);
   const cols = { id: files.id, r2_key: files.r2Key };
@@ -434,13 +586,14 @@ export async function cleanupFiles(env: Env): Promise<{ pending: number; orphane
       .where(eq(files.status, 'orphaned'))
       .limit(POLICY.CRON_BATCH_LIMIT + 1),
   ]);
-  const more = pending.length > POLICY.CRON_BATCH_LIMIT || orphaned.length > POLICY.CRON_BATCH_LIMIT;
+  const more = setMediaMore || pending.length > POLICY.CRON_BATCH_LIMIT || orphaned.length > POLICY.CRON_BATCH_LIMIT;
   const rows = [...pending.slice(0, POLICY.CRON_BATCH_LIMIT), ...orphaned.slice(0, POLICY.CRON_BATCH_LIMIT)];
   if (rows.length > 0) {
     await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
-    if (env.ENVIRONMENT !== 'test') {
-      await Promise.allSettled(rows.map((r) => caches.default.delete(internalCacheKey(`r2-file/${r.id}`))));
-    }
+    await evictFiles(
+      env,
+      rows.map((r) => r.id),
+    );
     await db.delete(files).where(
       and(
         inList(

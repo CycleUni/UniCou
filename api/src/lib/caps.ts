@@ -44,8 +44,8 @@ const CAPS = {
 } satisfies Record<string, readonly [PolicyKey, (id: string, sub: string) => SQL]>;
 
 export type CapName = keyof typeof CAPS;
-/** Caps checked in code, on a number already read: the runs of one activity, one user's files in one course. */
-type CheckedCap = 'activity_runs' | 'course_files';
+/** Caps checked in code, on a number already read: the runs of one activity, one user's files in one course or personal sets. */
+type CheckedCap = 'activity_runs' | 'course_files' | 'set_media_files';
 
 const maxOf = (what: CapName): number => POLICY[CAPS[what][0]];
 

@@ -1100,6 +1100,7 @@ export const FILE_PURPOSES = [
   'assignment_submission',
   'assignment_brief',
   'explanation',
+  'set_media',
 ] as const;
 
 export const files = pgTable(
@@ -1119,7 +1120,12 @@ export const files = pgTable(
     createdAt: integer('created_at').notNull(),
     committedAt: integer('committed_at'),
   },
-  (t) => [index('ix_files_course').on(t.courseId, t.status)],
+  (t) => [
+    index('ix_files_course').on(t.courseId, t.status),
+    index('ix_files_set_media_committed')
+      .on(t.committedAt)
+      .where(sql`${t.purpose} = 'set_media' AND ${t.status} = 'committed'`),
+  ],
 );
 
 export const attachments = pgTable(

@@ -5,7 +5,6 @@ import { d1 } from '../pg';
  */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { setQueryProbe } from '../../src/db';
@@ -102,9 +101,10 @@ describe('question sets: create, read, edit, delete', () => {
       id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
       type: 'single',
       prompt: 'Tallest?',
+      media_file_id: null,
       options: [
-        { id: '1', label: 'Yushan', is_correct: true, misconception: null },
-        { id: '2', label: 'Xueshan', is_correct: false, misconception: 'mixed up' },
+        { id: '1', label: 'Yushan', media_file_id: null, is_correct: true, misconception: null },
+        { id: '2', label: 'Xueshan', media_file_id: null, is_correct: false, misconception: 'mixed up' },
       ],
       allow_other: true,
       correct_text: null,
@@ -270,10 +270,11 @@ describe('question sets: limits', () => {
 
   it('caps questions per set and stored bytes, counted in UTF-8', async () => {
     const { h } = await person();
-    const many = Array.from({ length: POLICY.QUESTION_IMPORT_MAX_ROWS + 1 }, () => ({ type: 'text', prompt: 'q' }));
+    const many = Array.from({ length: POLICY.QUESTION_SET_ITEMS_MAX + 1 }, () => ({ type: 'text', prompt: 'q' }));
     expect(await fields(await call('POST', SETS, { body: { title: 'T', items: many }, headers: h }))).toEqual({
       items: 'qset.validation.tooManyItems',
     });
+    expect((await create(h, many.slice(1))).item_count).toBe(500);
     // 60 × 3,000 characters is 180,000 characters but 540,000 bytes.
     const wide = Array.from({ length: 60 }, () => ({ type: 'text', prompt: '題'.repeat(3000) }));
     const res = await call('POST', SETS, { body: { title: 'T', items: wide }, headers: h });
@@ -327,7 +328,7 @@ describe('question sets: file import', () => {
     const csv = await call('POST', SETS, { body: { title: 'csv', csv: GOOD }, headers: h });
     const full = await get(h, (await csv.json<Meta>()).id);
     expect(full.items[0]).toMatchObject({ allow_other: true, chapter: '第一章', tags: ['地理'] });
-    expect(full.items[0]?.options[1]).toEqual({ id: '2', label: '雪山', is_correct: false, misconception: '記錯' });
+    expect(full.items[0]?.options[1]).toEqual({ id: '2', label: '雪山', media_file_id: null, is_correct: false, misconception: '記錯' });
   });
 
   it('reports bad rows as the course import does and writes nothing', async () => {
@@ -355,35 +356,6 @@ describe('question sets: file import', () => {
     expect(await fields(await send(SETS, GOOD, 'text/csv', h))).toEqual({ title: 'qset.validation.title' });
     expect((await send(`${SETS}?title=x`, 'x', 'image/png', h)).status).toBe(415);
     expect(await list(h)).toEqual([]);
-  });
-
-  it('QTI: a picture is left out with a note; a picture-only option makes the question an error that may be skipped', async () => {
-    const { h } = await person();
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 1, 2, 3, 4]);
-    const item = (question: string, second: string) =>
-      strToU8(`<?xml version="1.0"?><qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" identifier="x" title="T">
-        <qti-response-declaration identifier="RESPONSE" cardinality="single" base-type="identifier"><qti-correct-response><qti-value>A</qti-value></qti-correct-response></qti-response-declaration>
-        <qti-item-body>${question}<qti-choice-interaction response-identifier="RESPONSE" max-choices="1"><qti-simple-choice identifier="A">Yes</qti-simple-choice><qti-simple-choice identifier="B">${second}</qti-simple-choice></qti-choice-interaction></qti-item-body></qti-assessment-item>`);
-    const zip = zipSync({
-      'q1.xml': item('<p>With a figure <img src="a.png" alt="fig"/></p>', 'No'),
-      'q2.xml': item('<p>Which one?</p>', '<img src="a.png" alt=""/>'),
-      'a.png': png,
-    });
-    const p = await (
-      await send(`${SETS}/preview`, zip, 'application/zip', h)
-    ).json<{
-      valid_count: number;
-      rows: { errors: { message: string }[]; warnings: { code: string; detail?: string }[]; has_image: boolean }[];
-    }>();
-    expect(p.valid_count).toBe(1);
-    expect(p.rows[0]).toMatchObject({ errors: [], has_image: false });
-    expect(p.rows[0]?.warnings).toContainEqual({ code: 'imageDropped', detail: 'a.png' });
-    expect(p.rows[1]?.errors.map((e) => e.message)).toEqual(['qimport.validation.qtiEmptyOption']);
-    expect((await send(`${SETS}?title=q`, zip, 'application/zip', h)).status).toBe(422);
-    const res = await send(`${SETS}?title=q&skip_invalid=1`, zip, 'application/zip', h);
-    expect(await res.json()).toMatchObject({ item_count: 1, skipped: 1 });
-    const files = await d1.prepare('SELECT COUNT(*) AS n FROM files WHERE original_name = ?').bind('a.png').first<{ n: number }>();
-    expect(files?.n).toBe(0);
   });
 
   it('a file over the stored size is refused by the preview already', async () => {
@@ -457,10 +429,10 @@ describe('question sets: progress', () => {
       { [uuidv7()]: { ...ok, at: at + 2 * DAY } },
       { [uuidv7()]: { ...ok, answer: 'x' } },
       { [uuidv7()]: { last_correct: 1, wrong_count: 0, at } },
-      Object.fromEntries(Array.from({ length: POLICY.QUESTION_IMPORT_MAX_ROWS + 1 }, () => [uuidv7(), ok])),
+      Object.fromEntries(Array.from({ length: POLICY.QUESTION_SET_ITEMS_MAX + 1 }, () => [uuidv7(), ok])),
     ])
       expect((await call('PUT', `${SETS}/${made.id}/progress`, { body: { items }, headers: h })).status).toBe(400);
-    const full = Object.fromEntries(Array.from({ length: POLICY.QUESTION_IMPORT_MAX_ROWS }, () => [uuidv7(), ok]));
+    const full = Object.fromEntries(Array.from({ length: POLICY.QUESTION_SET_ITEMS_MAX }, () => [uuidv7(), { ...ok, wrong_count: 9999 }]));
     expect((await call('PUT', `${SETS}/${made.id}/progress`, { body: { items: full }, headers: h })).status).toBe(204);
   });
 });
