@@ -7,16 +7,18 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
-import { classReport, classSessionList, learningGain } from '../services/learning/classReport';
+import { classReport, classReportRead, classSessionList, learningGain } from '../services/learning/classReport';
 
 const sessionParam = z.object({ cid: uuid, sid: uuid });
 const gainQuery = z.object({ pre: uuid, post: uuid });
+
+const signedInReport = signedInWith((db, _userId, c) => classReportRead(db, c.req.param('cid') ?? '', c.req.param('sid') ?? ''));
 
 // Both reports aggregate a whole class: a per-user limit and the per-course stats_rev edge cache (as the statistics routes).
 const reportCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`class-report/${c.req.param('sid') ?? ''}`)(c, next);
@@ -29,14 +31,14 @@ export const classReportRoutes = new Hono<AppEnv>()
   })
   .get(
     '/:cid/class-sessions/:sid/report',
-    requireAuth(),
+    signedInReport.guard,
     validate('param', sessionParam),
     requireCourseRole(STAFF),
     platformRateLimit('class-report', '30/min'),
     reportCache,
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await classReport(c.env, getCourse(c).courseId, c.req.valid('param').sid));
+      return c.json(await classReport(c.env, getCourse(c).courseId, signedInReport.of(c)));
     },
   )
   .get(

@@ -224,14 +224,18 @@ async function ownTimes(env: Env, row: ActivityRow, t: number) {
   };
 }
 
-/** Pending windows of the run: who, and the latest end known (null when one is open-ended). */
-export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user_ids: string[]; latest_end_at: number | null }> {
-  const t = now();
-  const own = await ownTimes(env, row, t);
+/**
+ * Of the run's `activeWindows`, the pending ones: who, and the latest end known (null when one is open-ended). `own`: `ownTimes`;
+ * null only for an exam that is not live.
+ */
+export function pendingOf(
+  row: ActivityRow,
+  windows: readonly WindowRecord[],
+  own: Awaited<ReturnType<typeof ownTimes>>,
+  t: number,
+): { user_ids: string[]; latest_end_at: number | null } {
   const makeupAhead = (r: WindowRecord) => r.makeup_ends_at !== null && t <= r.makeup_ends_at + POLICY.LIVE_SUBMIT_GRACE_MS;
-  const pending = (await activeWindows(createDb(env.UNICOU_DB), row)).filter(
-    (r) => isPending(row, r, t) && (makeupAhead(r) || own?.extensionOver(r.user_id) !== true),
-  );
+  const pending = windows.filter((r) => isPending(row, r, t) && (makeupAhead(r) || own?.extensionOver(r.user_id) !== true));
   const running = own?.running ?? [];
   const ends = pending.map((r) => {
     if (r.makeup_ends_at !== null) return r.makeup_ends_at;
@@ -249,7 +253,9 @@ export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user
 /** Reveal (and reset without confirm) waits for every pending window and running deadline: 409 `exam.errWindowsPending` with who and until when. */
 export async function assertNoPendingWindows(env: Env, row: ActivityRow): Promise<void> {
   if (row.kind !== 'exam') return;
-  const p = await pendingWindows(env, row);
+  const t = now();
+  const own = await ownTimes(env, row, t);
+  const p = pendingOf(row, await activeWindows(createDb(env.UNICOU_DB), row), own, t);
   if (p.user_ids.length > 0)
     throw new AppError('exam.errWindowsPending', { extra: { user_ids: p.user_ids, latest_end_at: p.latest_end_at } });
 }

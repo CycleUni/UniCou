@@ -2,15 +2,17 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
-import { requireAuth } from '../middleware/auth';
+import { signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
 import { enqueueStatsWarm } from '../services/exports/exports';
-import { folderStats, isLargeCourse, statsRowCount, studentStats, summaryStats } from '../services/stats/stats';
+import { folderStats, isLargeCourse, statsRowsRead, studentStats, summaryStats } from '../services/stats/stats';
 
 const studentsQuery = pageQuery.extend({ folder: uuid.optional() });
+
+const signedInRows = signedInWith((db, _userId, c) => statsRowsRead(db, c.req.param('cid') ?? ''));
 
 /**
  * Large courses (A-12): above STATS_SYNC_MAX_ROWS answer 202 and compute in the background into the same
@@ -18,7 +20,7 @@ const studentsQuery = pageQuery.extend({ folder: uuid.optional() });
  */
 async function deferIfLarge(c: Context<AppEnv>, routeId: string): Promise<Response | null> {
   const course = getCourse(c);
-  if (!isLargeCourse(await statsRowCount(c.env, course.courseId))) return null;
+  if (!isLargeCourse(signedInRows.of(c))) return null;
   await enqueueStatsWarm(c.env, { routeId, courseId: course.courseId, statsRev: course.statsRev, url: c.req.url });
   c.header('Retry-After', '5');
   return c.json({ status: 'computing', retry_after: 5 }, 202);
@@ -27,7 +29,7 @@ async function deferIfLarge(c: Context<AppEnv>, routeId: string): Promise<Respon
 export const statsRoutes = new Hono<AppEnv>()
   .get(
     '/:cid/stats/students',
-    requireAuth(),
+    signedInRows.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     validate('query', studentsQuery),
@@ -38,7 +40,7 @@ export const statsRoutes = new Hono<AppEnv>()
   )
   .get(
     '/:cid/stats/folders',
-    requireAuth(),
+    signedInRows.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     viewerEdgeCache('stats-folders'),
@@ -48,7 +50,7 @@ export const statsRoutes = new Hono<AppEnv>()
   )
   .get(
     '/:cid/stats/summary',
-    requireAuth(),
+    signedInRows.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     validate('query', pageQuery),

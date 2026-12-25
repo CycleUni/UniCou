@@ -5,7 +5,7 @@
  */
 import { hasSpecKey, specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { activities, courseMembers, createDb, groupMembers, groups, responses, users } from '../../db';
+import { activities, courseMembers, createDb, groupMembers, groups, responses, users, type Database } from '../../db';
 import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
@@ -37,7 +37,7 @@ import {
   type FullActivity,
 } from './activities';
 import { nothing } from '../../db/read';
-import { openActivity, usableAnswerFiles } from './live';
+import { openActivity, openingRead, usableAnswerFiles } from './live';
 import { jsonField } from '../../lib/sql';
 
 // ── quick question (T-QST-07) ───────────────────────────
@@ -54,8 +54,8 @@ interface QuickIdem {
   idem_hash: string | null;
 }
 
-async function findQuick(env: Env, actorId: string, key: string): Promise<QuickIdem | null> {
-  const [row] = await createDb(env.UNICOU_DB)
+const quickFind = (db: Database, actorId: string, key: string) =>
+  db
     .select({
       id: activities.id,
       course_id: activities.courseId,
@@ -68,8 +68,13 @@ async function findQuick(env: Env, actorId: string, key: string): Promise<QuickI
       and(eq(activities.createdBy, actorId), eq(activities.kind, 'quick'), sql`${jsonField(activities.settingsJson, 'idem_key')} = ${key}`),
     )
     .limit(1);
-  return row ?? null;
-}
+
+/** What a quick question needs first: the one already made with the key (null: none), and what opening it takes. Rides the sign-in check. */
+export const quickRead = (db: Database, courseId: string, actorId: string, key: string | undefined) =>
+  readTogether({
+    hit: key === undefined ? nothing(null) : read([quickFind(db, actorId, key)], ([[row]]): QuickIdem | null => row ?? null),
+    opening: openingRead(db, courseId),
+  });
 
 /**
  * One tap: create a `quick` activity (fixed A–D options, or a text answer) and open it immediately
@@ -83,7 +88,10 @@ export async function createQuick(
   input: QuickInput,
   idemKey: string | undefined,
   meta: RequestMeta,
+  /** `quickRead` when the caller has just read it. */
+  known?: ReturnType<ReturnType<typeof quickRead>['of']>,
 ): Promise<{ activity: ReturnType<typeof toActivityJson>; replayed: boolean }> {
+  const db = createDb(env.UNICOU_DB);
   const hash = idemKey === undefined ? null : await sha256Hex(JSON.stringify({ courseId, input }));
   const replay = async (hit: QuickIdem) => {
     if (hit.course_id !== courseId || hit.idem_hash !== hash) throw new AppError('common.errIdempotencyMismatch');
@@ -94,13 +102,11 @@ export async function createQuick(
       replayed: true,
     };
   };
-  if (idemKey !== undefined) {
-    const hit = await findQuick(env, actorId, idemKey);
-    if (hit) return replay(hit);
-  }
+  const { hit, opening } = known ?? (await runRead(db, quickRead(db, courseId, actorId, idemKey)));
+  if (hit) return replay(hit);
   // A group quick question needs at least one non-empty group; refuse before creating anything.
   if (input.answer_mode === 'group') {
-    const [g] = await createDb(env.UNICOU_DB)
+    const [g] = await db
       .select({ x: sql`1` })
       .from(groups)
       .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
@@ -144,13 +150,13 @@ export async function createQuick(
   } catch (e) {
     // Lost a race with a concurrent request carrying the same key (ux_act_quick_idem).
     if (idemKey !== undefined && isUniqueViolation(e)) {
-      const hit = await findQuick(env, actorId, idemKey);
-      if (hit) return replay(hit);
+      const [first] = await quickFind(db, actorId, idemKey);
+      if (first) return replay(first);
     }
     throw e;
   }
   const { id } = created.row;
-  await openActivity(env, id, {}, created);
+  await openActivity(env, id, {}, created, opening);
   return {
     activity: toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) }),
     replayed: false,
@@ -158,17 +164,32 @@ export async function createQuick(
 }
 
 // ── question set submission (T-QST-11) ──────────────────
-export async function submitSet(env: Env, id: string, actor: Actor, input: SubmissionInput, idemKey: string): Promise<SubmitSetResult> {
-  const [act] = await createDb(env.UNICOU_DB)
-    .select({
-      course_id: activities.courseId,
-      kind: activities.kind,
-      run_no: activities.runNo,
-      settings_json: activities.settingsJson,
-    })
-    .from(activities)
-    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
-    .limit(1);
+/** What a hand-in needs of the activity; rides the sign-in check (middleware/sebGate.ts). */
+export const handInRead = (db: Database, id: string) =>
+  read(
+    [
+      db
+        .select({
+          course_id: activities.courseId,
+          kind: activities.kind,
+          run_no: activities.runNo,
+          settings_json: activities.settingsJson,
+        })
+        .from(activities)
+        .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
+        .limit(1),
+    ],
+    ([[row]]) => row,
+  );
+
+export async function submitSet(
+  env: Env,
+  id: string,
+  act: ReturnType<ReturnType<typeof handInRead>['of']>,
+  actor: Actor,
+  input: SubmissionInput,
+  idemKey: string,
+): Promise<SubmitSetResult> {
   if (act === undefined) throw new AppError('common.errNotFound');
   const courseId = act.course_id;
   // M5-B06: an exam is handed in whole here too (S-EXAM-01) and may be blank; a set needs ≥ 1 answer.

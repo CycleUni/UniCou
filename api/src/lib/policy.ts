@@ -493,7 +493,7 @@ export const POLICY = {
   LIVE_FLUSH_TURN_BUDGET_MS: 2000,
   LIVE_FLUSH_CHUNKS_PER_EVALUATE: 16,
   /** At or below this many remaining rows, the rest of the flush and verify share one runBatch. */
-  LIVE_FLUSH_COMBINED_MAX_ROWS: 800,
+  LIVE_FLUSH_COMBINED_MAX_ROWS: 3000,
   LIVE_FLUSH_BACKOFF: { initialMs: 1 * SECOND, maxMs: 5 * MINUTE, jitter: 0.2 },
   LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,

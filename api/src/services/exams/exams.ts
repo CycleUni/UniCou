@@ -31,9 +31,15 @@ export interface MySubmission {
 
 type SettledPaper = { submission: MySubmission; assigned: string[] | null };
 
-/** The student's paper of the current run as Postgres has it (null: never opened). */
-export function settledPaperRead(db: Database, r: ActivityRow, userId: string): Read<SettledPaper | null> {
-  const { review } = examSettingsOf(r.settings_json);
+/**
+ * The student's paper of the activity's current run as Postgres has it (null: never opened): made with the activity's row, which
+ * says what of the scores they may see.
+ */
+export function settledPaperRead(
+  db: Database,
+  activityId: string,
+  userId: string,
+): Read<(r: Pick<ActivityRow, 'revealed' | 'settings_json'>) => SettledPaper | null> {
   return read(
     [
       db
@@ -49,28 +55,30 @@ export function settledPaperRead(db: Database, r: ActivityRow, userId: string): 
           total_score: submissions.totalScore,
         })
         .from(submissions)
-        .where(and(eq(submissions.activityId, r.id), eq(submissions.runNo, r.run_no), eq(submissions.respondentKey, `u:${userId}`)))
+        .innerJoin(activities, and(eq(activities.id, submissions.activityId), eq(activities.runNo, submissions.runNo)))
+        .where(and(eq(submissions.activityId, activityId), eq(submissions.respondentKey, `u:${userId}`)))
         .limit(1),
     ],
     ([[s]]) =>
-      s === undefined
-        ? null
-        : {
-            submission: {
-              submission_id: s.id,
-              rev: s.rev,
-              status: s.status,
-              started_at: s.started_at,
-              submitted_at: s.submitted_at,
-              // `exam.review = 'score'`: the total only (SDD §22.94).
-              ...(r.revealed === 1
-                ? review === 'score'
-                  ? { total_score: s.total_score }
-                  : { auto_score: s.auto_score, manual_score: s.manual_score, total_score: s.total_score }
-                : {}),
+      (r) =>
+        s === undefined
+          ? null
+          : {
+              submission: {
+                submission_id: s.id,
+                rev: s.rev,
+                status: s.status,
+                started_at: s.started_at,
+                submitted_at: s.submitted_at,
+                // `exam.review = 'score'`: the total only (SDD §22.94).
+                ...(r.revealed === 1
+                  ? examSettingsOf(r.settings_json).review === 'score'
+                    ? { total_score: s.total_score }
+                    : { auto_score: s.auto_score, manual_score: s.manual_score, total_score: s.total_score }
+                  : {}),
+              },
+              assigned: s.assigned_json === null ? null : (JSON.parse(s.assigned_json) as string[]),
             },
-            assigned: s.assigned_json === null ? null : (JSON.parse(s.assigned_json) as string[]),
-          },
   );
 }
 
@@ -131,7 +139,7 @@ async function myPaper(env: Env, a: FullActivity, userId: string, create: boolea
   if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled')
     return { submission: null, assigned: null, window: null, open: false };
   const db = createDb(env.UNICOU_DB);
-  const s = await runRead(db, settledPaperRead(db, r, userId));
+  const s = (await runRead(db, settledPaperRead(db, r.id, userId)))(r);
   const window = row !== null || LIVE.includes(r.status) ? windowStateOf(r, row, t, undefined, s?.submission.started_at ?? null) : null;
   if (s === null) return { submission: null, assigned: null, window, open: false };
   return { ...s, window, open: false };
