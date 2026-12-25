@@ -9,15 +9,16 @@ const admin = SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A');
 String? go(AuthState a, String loc) => redirectFor(a, Uri.parse(loc));
 
 void main() {
-  test('a link from the system comes with its host: the same page, whoever is signed in', () {
+  test('a link from the system comes with its host: the same page, or remembered until there is a session', () {
     const link = 'https://unicou.app/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=9';
     const local = '/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=9';
-    for (final who in [const AuthUnknown(), const SignedOut(), student]) {
-      expect(go(who, link), local);
-    }
+    final from = Uri.encodeComponent(local);
+    expect(go(const AuthUnknown(), link), '/?from=$from');
+    expect(go(const SignedOut(), link), '/login?from=$from');
+    expect(go(student, link), local);
     expect(go(const SignedOut(), 'https://unicou.app/@lin?pass=t'), '/@lin?pass=t');
     expect(go(student, 'https://unicou.app/questions?tab=sets#top'), '/questions?tab=sets#top');
-    expect(go(student, 'https://unicou.app'), '/');
+    expect(go(student, 'https://unicou.app'), '/home');
     expect(go(student, 'https://unicou.app//evil.example/x'), '/evil.example/x');
   });
 
@@ -48,6 +49,13 @@ void main() {
 
   test('after an explicit sign-out the previous page is not remembered', () {
     expect(redirectFor(const SignedOut(), Uri.parse('/me'), forgetTarget: true), '/login');
+  });
+
+  test('after an explicit sign-out a link from the system is still remembered: it is new', () {
+    expect(
+      redirectFor(const SignedOut(), Uri.parse('https://unicou.app/courses/join?code=abc123'), forgetTarget: true),
+      '/login?from=${Uri.encodeComponent('/courses/join?code=abc123')}',
+    );
   });
 
   test('signed in: auth pages and the splash bounce to `from` (same-site paths only) or /home', () {

@@ -98,7 +98,7 @@ class FakeApi {
       if (r.method == method && r.path == path) r,
   ];
 
-  List<Override> overrides({AppConfig config = testConfig}) => [
+  List<Override> overrides({AppConfig config = testConfig, Future<AppConfig>? lateConfig}) => [
     tokenStoreProvider.overrideWithValue(store),
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
@@ -107,7 +107,7 @@ class FakeApi {
       onAppUpdateRequired = (v) => ref.read(appUpdateRequiredProvider.notifier).signal(v);
       return client;
     }),
-    appConfigSourceProvider.overrideWith(() => AppConfigSource(config)),
+    appConfigSourceProvider.overrideWith(() => AppConfigSource(config, lateConfig)),
     googleButtonBuilderProvider.overrideWithValue(
       (clientId, {required onCredential, required onError}) => TextButton(
         key: const ValueKey('fake-google'),
@@ -146,7 +146,8 @@ class FakeApi {
   final languageStore = MemoryLanguageStore();
 }
 
-/// Boots the whole app (router, guards, splash bootstrap) against [api], optionally at [location].
+/// Boots the whole app (router, guards, splash bootstrap) against [api], optionally at [location]. [lateConfig]: the settings
+/// that arrive after the start (iOS).
 Future<ProviderContainer> bootApp(
   WidgetTester tester,
   FakeApi api, {
@@ -154,6 +155,7 @@ Future<ProviderContainer> bootApp(
   Size size = const Size(390, 844),
   List<Override> extra = const [],
   AppConfig config = testConfig,
+  Future<AppConfig>? lateConfig,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
@@ -162,7 +164,7 @@ Future<ProviderContainer> bootApp(
     ProviderScope(
       retry: appRetry,
       overrides: [
-        ...api.overrides(config: config),
+        ...api.overrides(config: config, lateConfig: lateConfig),
         ...extra,
       ],
       child: const UniCouApp(),

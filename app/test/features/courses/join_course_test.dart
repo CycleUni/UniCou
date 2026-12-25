@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -71,6 +72,21 @@ void main() {
 
   testWidgets('signed out: a link from the system waits for the sign-in', (tester) async {
     final c = await bootApp(tester, FakeApi({}), location: 'https://unicou.app/courses/join?code=abc123');
+    expect(currentPath(c), '/login?from=${Uri.encodeComponent('/courses/join?code=abc123')}');
+  });
+
+  testWidgets('after signing out by hand, a link from the system still waits for the sign-in', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /auth/logout': (o) async => json(const <String, Object>{}),
+    }, me: meJson(role: 'student'));
+    final c = await bootApp(tester, api, location: '/courses');
+    unawaited(c.read(sessionProvider).logout());
+    await tester.pumpAndSettle();
+    // The previous person's page is not remembered.
+    expect(currentPath(c), '/login');
+    await tester.binding.handlePushRoute('https://unicou.app/courses/join?code=abc123');
+    await tester.pumpAndSettle();
     expect(currentPath(c), '/login?from=${Uri.encodeComponent('/courses/join?code=abc123')}');
   });
 
