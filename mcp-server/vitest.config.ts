@@ -41,5 +41,6 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['test/**/*.test.ts'], restoreMocks: true },
+  // css: otherwise a style sheet reads as empty, even with ?raw (test/pages.test.ts).
+  test: { include: ['test/**/*.test.ts'], restoreMocks: true, css: true },
 });

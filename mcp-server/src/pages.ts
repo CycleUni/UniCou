@@ -45,6 +45,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 
 // The App's UniCouLogo (app/lib/shared/brand/unicou_mark.dart). Inline, so the policy below needs no image or font source. The word is
 // the outlined one of app/assets/brand/lockup_horizontal.svg; the box is cropped to the art, so the mark lines up with the text.
+// The public pages have the same logo and colours in site/shared/; test/pages.test.ts compares them.
 const MARK =
   'M28 34 A8 8 0 0 1 36 26 H42 A8 8 0 0 1 50 34 V62 A10 10 0 0 0 70 62 V34 A8 8 0 0 1 78 26 H84 A8 8 0 0 1 92 34 V62 A32 32 0 0 1 28 62 Z';
 const WORD =
