@@ -26,13 +26,14 @@ sed -i.bak '/^\/\/# sourceMappingURL=flutter\.js\.map$/d' "$OUT/flutter_bootstra
 # The fonts the first frame does not need load after it, as in tool/build_web.sh.
 dart run tool/split_font_manifest.dart "$OUT/assets"
 # The real App's extras the demo never uses.
-rm -rf "$OUT/firebase" "$OUT/sw.js" "$OUT/sw-register.js" "$OUT/analytics.js" "$OUT/manifest.json" \
+rm -rf "$OUT/firebase" "$OUT/sw.js" "$OUT/sw-register.js" "$OUT/analytics.js" "$OUT/app-banner.js" "$OUT/manifest.json" \
   "$OUT/slides_pdf.mjs" "$OUT/flutter_service_worker.js" "$OUT/robots.txt" "$OUT"/*.bak
 sed -i.bak -e '/<script src="analytics.js"><\/script>/d' -e '/<script src="sw-register.js"><\/script>/d' \
+  -e '/<script src="app-banner.js"><\/script>/d' \
   -e '/<link rel="manifest"/d' -e 's#<head>#<head>\n  <meta name="robots" content="noindex, nofollow">#' "$OUT/index.html"
 rm -f "$OUT/index.html.bak"
 grep -q 'name="robots"' "$OUT/index.html" || { echo "noindex tag missing from $OUT/index.html" >&2; exit 1; }
-! grep -q 'sw-register.js\|analytics.js' "$OUT/index.html" || { echo "App scripts left in $OUT/index.html" >&2; exit 1; }
+! grep -q 'sw-register.js\|analytics.js\|app-banner.js' "$OUT/index.html" || { echo "App scripts left in $OUT/index.html" >&2; exit 1; }
 
 # The question-import templates it offers: the demo loads nothing from outside its own folder.
 mkdir -p "$OUT/templates"
