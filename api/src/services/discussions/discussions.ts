@@ -9,9 +9,10 @@
  * the course's `messages_open` is on; staff may always reply. A thread "awaits a reply" while its last message is the
  * student's. No push (D-18).
  */
-import { and, asc, desc, eq, exists, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import {
   courseMembers,
+  auditEvents,
   courseMessages,
   courses,
   createDb,
@@ -20,14 +21,14 @@ import {
   discussionTopics,
   userBlocks,
   users,
-  writtenRows,
 } from '../../db';
 import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
-import { capped } from '../../lib/caps';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isStaffOf } from '../courses/membership';
@@ -230,6 +231,57 @@ export async function deleteTopic(env: Env, id: string, courseId: string, actorI
   await notifyContent(env, courseId, 'discussion.changed', toMembers(discussionData(courseId, 'topic_delete', { id, updated_at: at })));
 }
 
+/** A deletion can be put back for as long as an AI tool's change can (docs/11-mcp-server.md §8). */
+const restorable = (deletedAt: typeof t.deletedAt | typeof r.deletedAt) =>
+  and(isNotNull(deletedAt), gte(deletedAt, now() - POLICY.AI_CHANGE_RETENTION));
+
+/** The course of a deleted topic that can still be put back, for the role check (which sees live topics only). */
+export async function deletedTopicCourse(env: Env, id: string): Promise<string | null> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ course_id: t.courseId })
+    .from(t)
+    .where(and(eq(t.id, id), restorable(t.deletedAt)))
+    .limit(1);
+  return row?.course_id ?? null;
+}
+
+export async function restoreTopic(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta): Promise<TopicJson> {
+  const db = createDb(env.UNICOU_DB);
+  const [have] = await db
+    .select({ n: capCount('topics', courseId) })
+    .from(courses)
+    .where(eq(courses.id, courseId));
+  assertCap('topics', have?.n ?? 0, 1);
+  const row = await oneWriteRow<ReturnedTopic>(
+    db,
+    [
+      db
+        .update(t)
+        .set({ deletedAt: null, updatedAt: now() })
+        .where(and(eq(t.id, id), restorable(t.deletedAt))),
+      auditWhen({ actorId, courseId, action: 'discussion.restore', targetType: 'discussion', targetId: id, ...meta }, wrote(0)),
+    ],
+    returnedTopic,
+  );
+  if (row === undefined) throw new AppError('common.errNotFound');
+  const restored = topicJson({ ...row, replies_open: row.replies_open !== 0 });
+  // To a page that dropped it, it is a new topic; nobody is notified again.
+  await notifyContent(
+    env,
+    courseId,
+    'discussion.changed',
+    toMembers(
+      discussionData(
+        courseId,
+        'topic_create',
+        { id, updated_at: restored.updated_at, title: restored.title, by: restored.author.display_name, author_id: restored.author.id },
+        { item: restored },
+      ),
+    ),
+  );
+  return restored;
+}
+
 // ── replies ─────────────────────────────────────────────
 interface ReplyRow {
   id: string;
@@ -386,14 +438,34 @@ export async function addReply(
 }
 
 /** Authors remove their own replies; staff remove any. */
-export async function deleteReply(env: Env, courseId: string, topicId: string, replyId: string, viewer: Viewer): Promise<void> {
+export async function deleteReply(
+  env: Env,
+  courseId: string,
+  topicId: string,
+  replyId: string,
+  viewer: Viewer,
+  meta: RequestMeta,
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const reply = and(eq(r.id, replyId), eq(r.topicId, topicId), isNull(r.deletedAt));
-  const gone = await db
-    .update(r)
-    .set({ deletedAt: now() })
-    .where(and(reply, viewer.staff ? undefined : eq(r.authorId, viewer.userId)));
-  if (writtenRows(gone) === 0) {
+  const [gone] = await oneWrite(db, [
+    db
+      .update(r)
+      .set({ deletedAt: now() })
+      .where(and(reply, viewer.staff ? undefined : eq(r.authorId, viewer.userId))),
+    auditWhen(
+      {
+        actorId: viewer.userId,
+        courseId,
+        action: 'discussion.reply_delete',
+        targetType: 'discussion_reply',
+        targetId: replyId,
+        ...meta,
+      },
+      wrote(0),
+    ),
+  ]);
+  if (gone === 0) {
     const [row] = await db.select({ id: r.id }).from(r).where(reply).limit(1);
     throw new AppError(row === undefined ? 'common.errNotFound' : 'common.errForbidden');
   }
@@ -403,6 +475,76 @@ export async function deleteReply(env: Env, courseId: string, topicId: string, r
     'discussion.changed',
     toMembers(discussionData(courseId, 'reply_delete', { id: topicId, reply_id: replyId })),
   );
+}
+
+/**
+ * Staff put back any reply. An author puts back only one they deleted themselves (the audit log says who), so that removing a post
+ * as a teacher cannot be undone by whoever wrote it.
+ */
+export async function restoreReply(
+  env: Env,
+  courseId: string,
+  topicId: string,
+  replyId: string,
+  viewer: Viewer,
+  meta: RequestMeta,
+): Promise<ReplyJson> {
+  const db = createDb(env.UNICOU_DB);
+  const [found] = await db
+    .select({
+      id: r.id,
+      body: r.body,
+      created_at: r.createdAt,
+      author_id: r.authorId,
+      author_name: users.displayName,
+      author_role: courseMembers.courseRole,
+      student_no: courseMembers.studentNo,
+      have: capCount('replies', topicId),
+    })
+    .from(r)
+    .innerJoin(t, and(eq(t.id, r.topicId), isNull(t.deletedAt)))
+    .leftJoin(users, eq(users.id, r.authorId))
+    .leftJoin(courseMembers, and(eq(courseMembers.courseId, t.courseId), eq(courseMembers.userId, r.authorId)))
+    .where(and(eq(r.id, replyId), eq(r.topicId, topicId), restorable(r.deletedAt)))
+    .limit(1);
+  if (found === undefined) throw new AppError('common.errNotFound');
+  const { have, ...row } = found;
+  if (!viewer.staff) {
+    const [last] = await db
+      .select({ actor: auditEvents.actorId })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.courseId, courseId), eq(auditEvents.targetId, replyId), eq(auditEvents.action, 'discussion.reply_delete')))
+      .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
+      .limit(1);
+    if (row.author_id !== viewer.userId || last?.actor !== viewer.userId) throw new AppError('common.errForbidden');
+  }
+  assertCap('replies', have, 1);
+  const [back] = await oneWrite(db, [
+    db
+      .update(r)
+      .set({ deletedAt: null })
+      .where(and(eq(r.id, replyId), restorable(r.deletedAt))),
+    auditWhen(
+      {
+        actorId: viewer.userId,
+        courseId,
+        action: 'discussion.reply_restore',
+        targetType: 'discussion_reply',
+        targetId: replyId,
+        ...meta,
+      },
+      wrote(0),
+    ),
+  ]);
+  if (back !== 0) {
+    const base = { id: topicId, updated_at: now(), reply_id: replyId, author_id: row.author_id };
+    // As a new reply to the pages that dropped it (student numbers for staff only); nobody is notified again.
+    await notifyContent(env, courseId, 'discussion.changed', [
+      { to: 'staff', data: discussionData(courseId, 'reply_add', base, { replies: [replyEventJson(row, true)] }) },
+      { to: 'students', data: discussionData(courseId, 'reply_add', base, { replies: [replyEventJson(row, false)] }) },
+    ]);
+  }
+  return replyJson(row, viewer);
 }
 
 // ── messages to the teacher ─────────────────────────────

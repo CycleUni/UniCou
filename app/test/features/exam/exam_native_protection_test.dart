@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/features/exam/exam_native_protection.dart';
 import 'package:unicou_app/features/exam/monitor_signals.dart';
 
@@ -126,6 +128,54 @@ void main() {
     });
   });
 
+  group('Windows: the window is left out of captures', () {
+    testWidgets('on while a monitored paper is open; there are no events to listen to', (tester) async {
+      final runner = FakeRunner(tester);
+      addTearDown(runner.dispose);
+      await openMonitored(tester, await monitoredApi(const {}));
+      expect(runner.calls, ['setActive:true']);
+      expect(runner.sink, isNull);
+      await tester.pumpWidget(const SizedBox());
+      expect(runner.calls, ['setActive:true', 'setActive:false']);
+      await tester.pump(const Duration(minutes: 1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('off when the page crashes', (tester) async {
+      final runner = FakeRunner(tester);
+      addTearDown(runner.dispose);
+      Widget page({required bool crash}) =>
+          ProviderScope(child: Builder(builder: (_) => crash ? throw StateError('page') : const NativeExamGuard(active: true)));
+      await tester.pumpWidget(page(crash: false));
+      expect(runner.calls, ['setActive:true']);
+      await tester.pumpWidget(page(crash: true));
+      expect(tester.takeException(), isStateError);
+      await tester.pump();
+      expect(runner.calls, ['setActive:true', 'setActive:false']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('off when nobody is signed in any more, whatever became of the page', (tester) async {
+      final runner = FakeRunner(tester);
+      addTearDown(runner.dispose);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(examProtectionProvider).guard(Object(), true);
+      container.read(authStateProvider.notifier).set(const SignedOut());
+      await tester.pump();
+      expect(runner.calls, ['setActive:true', 'setActive:false']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('stays on when one paper takes the place of another', (tester) async {
+      final runner = FakeRunner(tester);
+      addTearDown(runner.dispose);
+      Widget page(int n) => ProviderScope(child: NativeExamGuard(key: ValueKey(n), active: true));
+      await tester.pumpWidget(page(1));
+      await tester.pumpWidget(page(2));
+      expect(runner.calls, ['setActive:true']);
+      await tester.pumpWidget(const SizedBox());
+      expect(runner.calls, ['setActive:true', 'setActive:false']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
+
   group('isPartialWindow (iPad Split View, Slide Over, Stage Manager)', () {
     test('full screen in either orientation is not partial; a split or a smaller window is', () {
       const screen = Size(2048, 2732);
@@ -165,7 +215,7 @@ void main() {
 
       await tapKey(tester, 'item1-exam-option-0');
       await tapKey(tester, 'exam-submit');
-      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('exam-submitted')), findsOneWidget);
       expect(runner.calls, ['setActive:true', 'setActive:false']);

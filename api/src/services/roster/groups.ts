@@ -4,7 +4,7 @@
  * of their previous group in the same statement, so moves are atomic. Live group activities copy these groups
  * into activity_group_snapshots when they open (D-14), so edits here never affect a running activity.
  */
-import { and, eq, exists, isNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, eq, exists, gte, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users, runBatch } from '../../db';
 import { read, runRead, type Read } from '../../db/read';
@@ -385,6 +385,92 @@ export async function disbandAll(env: Env, cid: string, actorId: string, meta: R
     auditInsert(db, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
   ]);
   await notifyGroupsChanged(env, cid);
+}
+
+// ── the whole arrangement (docs/11-mcp-server.md §8) ────
+/** GET /courses/{cid}/groups/layout: every group with who is in it, under stored names, so that two people read the same. */
+export async function groupLayout(env: Env, cid: string) {
+  const db = createDb(env.UNICOU_DB);
+  const [list, members] = await runBatch(db, [
+    db
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)))
+      .orderBy(groups.sort, groups.createdAt, groups.id),
+    groupedMembers(db, eq(groupMembers.courseId, cid)),
+  ]);
+  const inGroup = (id: string) =>
+    members
+      .filter((m) => m.group_id === id)
+      .map((m) => ({ user_id: m.user_id, display_name: m.display_name }))
+      // Not by seat: a new seating order is no change of the groups.
+      .sort((a, b) => (a.user_id < b.user_id ? -1 : 1));
+  return { groups: list.map((g) => ({ ...g, members: inGroup(g.id) })) };
+}
+
+/**
+ * PUT /courses/{cid}/groups/layout: the course has exactly these groups with these members. A group deleted in the last 30 days
+ * comes back, one that is not named is deleted. Students who have left the course meanwhile are passed over.
+ */
+export async function setGroupLayout(
+  env: Env,
+  cid: string,
+  actorId: string,
+  layout: readonly { id: string; user_ids: string[] }[],
+  meta: RequestMeta,
+) {
+  const db = createDb(env.UNICOU_DB);
+  const ids = layout.map((g) => g.id);
+  const t = now();
+  const there = await db
+    .select({ id: groups.id })
+    .from(groups)
+    .where(
+      and(
+        eq(groups.courseId, cid),
+        inList(groups.id, ids),
+        or(isNull(groups.deletedAt), gte(groups.deletedAt, t - POLICY.AI_CHANGE_RETENTION)),
+      ),
+    );
+  if (there.length !== ids.length) throw new AppError('common.errNotFound');
+  const seats = layout.flatMap((g) => g.user_ids.map((u) => ({ g: g.id, u })));
+  const others = db
+    .update(groups)
+    .set({ deletedAt: t })
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), notInList(groups.id, ids)));
+  const writes = [
+    db.delete(groupMembers).where(
+      and(
+        eq(groupMembers.courseId, cid),
+        notInList(
+          groupMembers.userId,
+          seats.map((s) => s.u),
+        ),
+      ),
+    ),
+    db
+      .update(groups)
+      .set({ deletedAt: null })
+      .where(and(eq(groups.courseId, cid), inList(groups.id, ids))),
+    seated(
+      db,
+      sql`SELECT ${jsonCol('j', 'g')}, ${jsonCol('j', 'u')}, ${cid} FROM ${jsonRows(JSON.stringify(seats), 'j', ['g', 'u'])}
+          JOIN course_members cm ON cm.course_id = ${cid} AND cm.user_id = ${jsonCol('j', 'u')} AND cm.status = 'active' AND cm.course_role = 'student'`,
+    ),
+    auditInsert(db, {
+      actorId,
+      courseId: cid,
+      action: 'group.layout',
+      targetType: 'course',
+      targetId: cid,
+      details: { groups: ids.length, students: seats.length },
+      ...meta,
+    }),
+  ];
+  // The groups that go are deleted first: one that comes back may have had the name of one of them.
+  await writeGroups(db, writes, { first: [lockCourse(cid), others] });
+  await notifyGroupsChanged(env, cid);
+  return groupLayout(env, cid);
 }
 
 // ── automatic grouping (T-ROS-09) ───────────────────────

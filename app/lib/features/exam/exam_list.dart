@@ -31,12 +31,12 @@ class _ExamEntry {
   final bool open;
   final int? endsAt;
 
-  /// My paper is in (it may still be open to a revision).
+  /// My paper is in.
   final bool handedIn;
 }
 
-/// Known from the live copy: my accepted answers, or a hand-in of this visit.
-bool examHandedIn(LiveActivity a) => a.mine.isNotEmpty || a.submissionRev > 0;
+/// Known from the live copy: the server says so, my accepted answers, or a hand-in of this visit.
+bool examHandedIn(LiveActivity a) => a.handedIn || a.mine.isNotEmpty || a.submissionRev > 0;
 
 /// The exams opened today, on the student's live tab: the open ones with their time left, the ended ones to look
 /// at, and the way to every exam of the course. Several exams never share one screen: each opens its own page.
@@ -108,7 +108,7 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
       for (final a in _today) a.id: _ExamEntry(id: a.id, title: a.title, open: isOpen(a), endsAt: a.myEndsAt ?? a.endsAt),
       // The live channel knows first (an exam opened a second ago) and has the running state.
       for (final a in open.values)
-        a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.myEndsAt ?? a.endsAt, handedIn: examHandedIn(a)),
+        a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.studentEndsAt, handedIn: examHandedIn(a)),
     };
     if (widget.openOnly) entries.removeWhere((_, e) => !e.open);
     if (entries.isEmpty) return const SizedBox.shrink();

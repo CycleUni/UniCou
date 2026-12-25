@@ -106,7 +106,8 @@ export const adminTools: Tool[] = [
   }),
   defineTool('admin:people', 'list_teacher_applications', {
     title: ['教師申請', 'Teacher applications'],
-    description: 'List applications for the teacher role. overdue=true has waited too long. They are approved or rejected in UniCou.',
+    description:
+      'List applications for the teacher role. overdue=true has waited too long. Decide them with approve_teacher_application or reject_teacher_application.',
     input: z.object({
       status: z.enum(['pending', 'approved', 'rejected', 'withdrawn', 'all']).default('pending'),
       q: search('Part of the applicant’s name or email address.'),

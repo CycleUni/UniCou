@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
+import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
 import '../../core/storage/local_store.dart';
@@ -37,6 +40,9 @@ class MonitorDeviceInfo {
 /// Where a student's paper is (SDD §22.30): `not_entered` (no paper), `in_progress`, `submitted`.
 enum PaperState { notEntered, inProgress, submitted }
 
+/// Whether a student's monitoring data is complete, as the server sees it.
+enum MonitorData { none, gaps, ok, unknown }
+
 /// One student of the class on the proctoring dashboard (T-EXAM-09 / T-EXAM-12; SDD §22.28 / §22.30).
 class MonitorStudent {
   const MonitorStudent({
@@ -55,6 +61,15 @@ class MonitorStudent {
     this.removed = false,
     this.window,
     this.capped = false,
+    this.data,
+    this.gapMs = 0,
+    this.lastSeenAt,
+    this.blurMs = 0,
+    this.noFullscreenMs = 0,
+    this.fullscreenUnsupported = false,
+    this.pickerMs = 0,
+    this.afterSubmit = const (leaves: 0, awayMs: 0, signals: 0, noFullscreenMs: 0),
+    this.endsAt,
   });
 
   factory MonitorStudent.fromJson(Map<String, dynamic> j) => MonitorStudent(
@@ -80,13 +95,61 @@ class MonitorStudent {
     removed: j['removed'] == true,
     window: j['window'] is Map ? MyExamWindow.fromJson(Map<String, dynamic>.from(j['window'] as Map)) : null,
     capped: j['capped'] == true,
+    endsAt: (j['ends_at'] as num?)?.toInt(),
+    data: switch (j['data']) {
+      null => null,
+      'none' => MonitorData.none,
+      'gaps' => MonitorData.gaps,
+      'ok' => MonitorData.ok,
+      _ => MonitorData.unknown,
+    },
+    gapMs: _int(j['gap_ms']),
+    lastSeenAt: (j['last_seen_at'] as num?)?.toInt(),
+    blurMs: _int(j['blur_ms']),
+    noFullscreenMs: _int(j['no_fullscreen_ms']),
+    fullscreenUnsupported: j['fullscreen_unsupported'] == true,
+    pickerMs: _int(j['picker_ms']),
+    afterSubmit: switch (j['after_submit']) {
+      final Map<Object?, Object?> a => (
+        leaves: _int(a['leave_count']),
+        awayMs: _int(a['away_ms']),
+        signals: _int(a['signal_count']),
+        noFullscreenMs: _int(a['no_fullscreen_ms']),
+      ),
+      _ => const (leaves: 0, awayMs: 0, signals: 0, noFullscreenMs: 0),
+    },
   );
 
   /// T-EXAM-14: the student's individual window now (null = none).
   final MyExamWindow? window;
 
+  /// The student's own deadline (server time); null: no limit, not started yet, or an older server.
+  final int? endsAt;
+
+  /// Started, and their time is over at [nowMs] without a paper handed in. A moment is left for one on its way.
+  bool timeUp(int nowMs) => state == PaperState.inProgress && endsAt != null && nowMs > endsAt! + timeUpAfterMs;
+  static const timeUpAfterMs = 3000;
+
   /// The run's event cap (500) is reached: later events are not stored.
   final bool capped;
+
+  /// Null: an older server, which says nothing about it.
+  final MonitorData? data;
+
+  /// Time without monitoring data, and the last sign of life (server time).
+  final int gapMs;
+  final int? lastSeenAt;
+
+  /// Time with the window out of focus, and outside the full screen the exam asks for.
+  final int blurMs;
+  final int noFullscreenMs;
+  final bool fullscreenUnsupported;
+
+  /// Time in UniCou's own camera, photo or file picker, within its allowance.
+  final int pickerMs;
+
+  /// What came after the hand-in, while the paper could still be revised; in none of the other totals.
+  final ({int leaves, int awayMs, int signals, int noFullscreenMs}) afterSubmit;
 
   /// Writing in a make-up right now.
   bool get inMakeup => window?.state == 'makeup';
@@ -173,6 +236,9 @@ class MonitorView {
     this.enabled = true,
     this.summary = const MonitorSummary(),
     this.truncated = false,
+    this.personal = false,
+    this.durationSec,
+    this.latestEndAt,
   });
 
   factory MonitorView.fromJson(Map<String, dynamic> j) => MonitorView(
@@ -189,6 +255,9 @@ class MonitorView {
         if (e is Map) MonitorEvent.fromJson(Map<String, dynamic>.from(e)),
     ],
     truncated: j['truncated'] == true,
+    personal: j['timing'] == 'personal',
+    durationSec: (j['duration_sec'] as num?)?.toInt(),
+    latestEndAt: (j['latest_end_at'] as num?)?.toInt(),
   );
 
   final String status;
@@ -201,12 +270,21 @@ class MonitorView {
   final List<MonitorEvent> events;
   final bool truncated;
 
+  /// The time counts from each student's own start: its length (added time included; null = no limit) and the class end.
+  final bool personal;
+  final int? durationSec;
+  final int? latestEndAt;
+
   int get suspiciousTotal => students.fold(0, (n, s) => n + s.suspiciousCount);
 }
 
+/// Repeats of one signal: the first time, how many, and their total length where it has one.
+typedef FoldedSignal = ({int at, int count, int? ms});
+
 /// What the device still owes the server for one paper, kept over a reload or a killed app (Web
 /// `localStorage`): events not yet accepted, when the paper left the screen if it has not come back (and whether
-/// that began in UniCou's own picker), and the signals being folded ([MonitorSignal.name] → first time and count).
+/// that began in UniCou's own picker), the signals being folded ([MonitorSignal.name] → first time, count and total
+/// length), and since when the paper is handed in (what is folded then came after it).
 class MonitorBacklog {
   const MonitorBacklog({
     required this.userId,
@@ -215,6 +293,7 @@ class MonitorBacklog {
     this.leftAt,
     this.leftInPicker = false,
     this.folded = const {},
+    this.tab,
   });
 
   factory MonitorBacklog.fromJson(Map<String, dynamic> j) => MonitorBacklog(
@@ -228,8 +307,10 @@ class MonitorBacklog {
     ],
     folded: {
       for (final MapEntry(:key, :value) in (j['folded'] as Map? ?? const {}).entries)
-        if (value case [final num at, final num count]) '$key': (at: at.toInt(), count: count.toInt()),
+        if (value case [final num at, final num count, ...final rest])
+          '$key': (at: at.toInt(), count: count.toInt(), ms: rest.firstOrNull is num ? (rest.first as num).toInt() : null),
     },
+    tab: j['tab'] as String?,
   );
 
   final String userId;
@@ -237,7 +318,10 @@ class MonitorBacklog {
   final List<Map<String, Object?>> events;
   final int? leftAt;
   final bool leftInPicker;
-  final Map<String, ({int at, int count})> folded;
+  final Map<String, FoldedSignal> folded;
+
+  /// The reporter that wrote it ([ExamMonitorReporter.tab]).
+  final String? tab;
 
   Map<String, Object?> toJson() => {
     'user': userId,
@@ -247,8 +331,9 @@ class MonitorBacklog {
     'events': events,
     if (folded.isNotEmpty)
       'folded': {
-        for (final MapEntry(:key, :value) in folded.entries) key: [value.at, value.count],
+        for (final MapEntry(:key, :value) in folded.entries) key: [value.at, value.count, ?value.ms],
       },
+    'tab': ?tab,
   };
 }
 
@@ -322,6 +407,34 @@ const examMonitorRetriesAfterStop = 3;
 /// per kind per five minutes, and a request for them only when the five minutes are up (or the paper is handed in).
 const examMonitorFoldWindow = Duration(minutes: 5);
 
+/// How often the server hears that the monitor is running (`beat`), so that a gap shows as one.
+const examMonitorBeatEvery = Duration(minutes: 1);
+
+/// Time outside full screen up to this long is not recorded.
+const examMonitorOutsideAllowance = Duration(seconds: 5);
+
+/// A window hidden at most this long after it blurred left with the blur; blurred longer, it was a blur first.
+const examMonitorBlurLeads = Duration(seconds: 3);
+
+/// Back in view without the focus for no longer than this: the browser only tells the focus a moment later.
+const _focusLag = Duration(seconds: 1);
+
+/// A moment: by the device's clock, and by one that cannot be set back.
+typedef _Moment = ({int at, int mono});
+
+/// The refusals after which this paper takes no more reports. Anything else is tried again.
+const _finalRefusals = {
+  'exam.errMonitorOff',
+  'exam.errMonitorClosed',
+  'exam.errMonitorSubmitted',
+  'exam.errStaleRun',
+  'exam.errNotExam',
+  appUpdateRequiredCode,
+};
+
+/// The API's largest batch.
+const _batch = 50;
+
 /// The API's largest `count`.
 const _maxCount = 1000;
 
@@ -332,20 +445,25 @@ const _maxCount = 1000;
 /// multi-device event on a second device.
 ///
 /// A blurred window that stays visible (inactive; Web and desktop apps) is a `blur` signal, never suspicious; one that is
-/// then hidden is a leave from the moment it blurred. On a phone `inactive` is a notification shade or a system sheet
+/// hidden right after ([examMonitorBlurLeads]) is a leave from the moment it blurred. A browser tab that is back in view
+/// while another window has the focus has come back and is blurred. On a phone `inactive` is a notification shade or a system sheet
 /// over it and does not count (SDD §22.32.5). While UniCou's own picker is open ([whileOwnPicker]: an answer upload's
-/// camera, photos or file dialog) nothing is reported unless the paper stays off the screen (or the window blurred)
-/// longer than [ownPickerAllowance]; then it is a leave marked `picker` with no live `away` (or a blur).
+/// camera, photos or file dialog), at most for [ownPickerAllowance], a paper off the screen or a blurred window is the
+/// signal `picker`, never suspicious; one that lasts longer is a leave marked `picker` with no live `away` (or a blur).
 ///
 /// Other signals ([MonitorSignal]: the browser's clipboard and full screen, the App's split screen, screenshots and
 /// recording) are folded per kind for [examMonitorFoldWindow] and sent as one event with a count, so a student writes
-/// few rows however often they happen.
+/// few rows however often they happen. A blur and the time outside the full screen the exam asks for ([outsideFullscreen])
+/// carry their total length.
+///
+/// Every [examMonitorBeatEvery] a `beat` says that the monitor is running. It is neither queued nor stored: one that could
+/// not be sent goes with the next request.
 ///
 /// Weak network: events are queued (persisted per paper) and sent in batches when the server is reachable
 /// again; the server keeps its own receive time, so late events are still in order of arrival and ids make
 /// a resent batch count once. A killed App or reloaded page that left the paper finishes the leave on the
-/// next start. Once the exam is no longer open (409) the backlog is dropped. Nothing is reported after
-/// [stop] (handed in, time up, exam closed).
+/// next start, unless the tab that left it is still open: that one finishes it itself. Only a known final refusal ([_finalRefusals]) drops the backlog and ends the reporting; one event the
+/// server does not understand (400) is dropped alone. Nothing is reported after [stop] (time up, exam closed, handed in).
 class ExamMonitorReporter {
   ExamMonitorReporter({
     required this.activityId,
@@ -359,7 +477,12 @@ class ExamMonitorReporter {
     bool listen = true,
     Stream<MonitorSignal>? signals,
     this.isWeb,
-  }) : device = device ?? monitorDeviceType(),
+    int Function()? elapsed,
+    this.focused = browserPageFocused,
+    this.tabOpen = browserTabOpen,
+    this.onRefused,
+  }) : _elapsed = elapsed ?? _stopwatch(),
+       device = device ?? monitorDeviceType(),
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
        _listen = listen,
        _signals = signals ?? (listen ? monitorSignals : null) {
@@ -386,26 +509,70 @@ class ExamMonitorReporter {
   final Future<void> Function(Map<String, Object?> body) send;
   final int Function() _clock;
 
+  /// Milliseconds on a clock that is never set.
+  final int Function() _elapsed;
+
+  static int Function() _stopwatch() {
+    final w = Stopwatch()..start();
+    return () => w.elapsedMilliseconds;
+  }
+
+  /// Whether the page has the focus (always, without a browser).
+  final bool Function() focused;
+
+  /// Whether the reporter of this name still runs in some tab of this browser.
+  final Future<bool> Function(String tab) tabOpen;
+
+  /// The server takes no more of this paper ([_finalRefusals]); reporting has ended.
+  final void Function(String code)? onRefused;
+
   final bool _listen;
   final Stream<MonitorSignal>? _signals;
   AppLifecycleListener? _lifecycle;
   StreamSubscription<MonitorSignal>? _signalSub;
   void Function()? _stopBrowser;
+  void Function()? _stopFocus;
+  void Function()? _stopTab;
   final List<Map<String, Object?>> _queue = [];
-  int? _leftAt;
+  _Moment? _left;
 
   /// The current leave began while UniCou's own picker was open.
   bool _leftInPicker = false;
 
   /// [windowed]: the window lost focus at (while the page stayed visible), and whether UniCou's own picker was open then.
-  int? _blurAt;
+  _Moment? _blur;
   bool _blurInPicker = false;
 
+  /// The window came back into view without the focus: a blur only once that lasts ([_focusLag]).
+  bool _blurOnReturn = false;
+
   /// Signals being folded: first time and count, by kind; sent when [_foldTimer] fires.
-  final Map<MonitorSignal, ({int at, int count})> _folded = {};
+  final Map<MonitorSignal, FoldedSignal> _folded = {};
   Timer? _foldTimer;
+
+  /// The exam asks for full screen here: leaving it is reported.
+  bool fullscreenAsked = true;
+
+  /// Not in full screen, and since when the present stretch runs: the part from [_outsideFrom] on is not folded yet.
+  bool _outside = false;
+  _Moment? _outsideFrom;
+  bool _outsideCounted = false;
+  bool _unsupportedNoted = false;
+
+  Timer? _beat;
+  bool _beatDue = false;
+
+  /// False once the server turned a beat away as unknown (an older one).
+  bool _beats = true;
   bool _started = false;
   bool _stopped = false;
+
+  /// The account is gone: nothing goes out any more.
+  bool _cancelled = false;
+
+  /// The stored backlog belongs to another open tab: it is neither taken over nor written over.
+  bool _shares = false;
+  bool _refused = false;
   bool _sending = false;
   int _attempt = 0;
   Timer? _retry;
@@ -415,45 +582,85 @@ class ExamMonitorReporter {
 
   static const _uuid = Uuid();
 
+  /// This reporter among those of other tabs, which share the stored backlog.
+  final String tab = _uuid.v4();
+
   /// Events not yet accepted by the server (tests and diagnostics).
   List<Map<String, Object?>> get pending => List.unmodifiable(_queue);
 
-  bool get away => _leftAt != null;
+  bool get away => _left != null;
+
+  /// The server ended the reporting; another run of it needs a new reporter.
+  bool get refused => _refused;
+
+  _Moment _now() => (at: _clock(), mono: _elapsed());
+
+  /// The device's clock can be set back meanwhile, and the other one may stand still while the device sleeps.
+  static int _between(_Moment from, _Moment to) => max(0, max(to.at - from.at, to.mono - from.mono));
 
   MonitorBacklog get _backlog => MonitorBacklog(
     userId: userId,
     runNo: runNo,
     events: List.of(_queue),
-    leftAt: _leftAt,
+    leftAt: _left?.at,
     leftInPicker: _leftInPicker,
     folded: {for (final MapEntry(:key, :value) in _folded.entries) key.name: value},
+    tab: tab,
   );
 
   Future<void> start() async {
     if (_started || _stopped) return;
     _started = true;
+    if (_listen && web) _stopTab = holdBrowserTab(tab);
     final saved = await store.load(activityId);
     if (_stopped) return;
-    if (saved != null && saved.userId == userId && saved.runNo == runNo) {
-      _queue.addAll(saved.events);
+    final owner = saved?.tab;
+    if (saved != null && saved.userId == userId && owner != null && await tabOpen(owner)) _shares = true;
+    if (_stopped) return;
+    if (saved != null && !_shares && saved.userId == userId && saved.runNo == runNo) {
+      final known = {for (final e in _queue) e['id']};
+      _queue.addAll(saved.events.where((e) => !known.contains(e['id'])));
+      _unsupportedNoted = _unsupportedNoted || _queue.any((e) => e['id'] == _unsupportedId);
       // Left the paper and never came back on this device before (killed App, closed tab): finish it now.
       final left = saved.leftAt;
-      if (left != null) _queueLeave(left, _clock(), picker: saved.leftInPicker);
+      if (left != null) {
+        final ms = max(0, _clock() - left);
+        if (saved.leftInPicker && ms <= ownPickerAllowance.inMilliseconds) {
+          _queue.add(_signalEvent(MonitorSignal.picker, (at: left, count: 1, ms: ms)));
+        } else {
+          _queueLeave(left, ms, picker: saved.leftInPicker);
+        }
+      }
       // Signals folded before the reload go now.
       for (final MapEntry(:key, :value) in saved.folded.entries) {
         final s = MonitorSignal.values.asNameMap()[key];
-        if (s != null) _queue.add(_signalEvent(s, value.at, value.count));
+        if (s != null) _queue.add(_signalEvent(s, value));
       }
     }
     _queue.add({'id': _uuid.v4(), 'kind': 'open', 'at': _clock()});
     _signalSub = _signals?.listen(onSignal);
-    if (_listen && web) _stopBrowser = listenBrowserSignals(report);
+    if (_listen && web) {
+      _stopBrowser = listenBrowserSignals(report);
+      _stopFocus = listenBrowserFocus(onFocus);
+    }
+    _beatDue = _beats;
+    _beat = Timer.periodic(examMonitorBeatEvery, (_) {
+      _foldOutside();
+      _beatDue = _beats;
+      unawaited(flush());
+    });
     await _persist();
     await flush();
   }
 
-  /// Body fields every request carries: this device and its type.
-  Map<String, Object?> get _device => {'device_id': deviceId, 'client': device.client, 'os': device.os, 'browser': ?device.browser};
+  /// Body fields every request carries: the run, this device and its type.
+  Map<String, Object?> get _device => {
+    'run_no': runNo,
+    'device_id': deviceId,
+    'client': device.client,
+    'os': device.os,
+    'browser': ?device.browser,
+  };
 
   /// No more reporting (handed in, time up, the exam closed, page left). What is queued is still sent, with
   /// a few retries ([examMonitorRetriesAfterStop]) while the exam is still open.
@@ -461,14 +668,12 @@ class ExamMonitorReporter {
     if (_stopped) return;
     _stopped = true;
     _detach();
-    if (_leftAt != null) {
-      _queueLeave(_leftAt!, _clock(), picker: _leftInPicker);
-      _leftAt = null;
-    }
+    _endLeave();
     _endBlur();
+    _endOutside();
     _closeFold();
     unawaited(_persist());
-    unawaited(flush(force: true));
+    if (!_cancelled) unawaited(flush(force: true));
   }
 
   void _detach() {
@@ -478,15 +683,27 @@ class ExamMonitorReporter {
     _signalSub = null;
     _stopBrowser?.call();
     _stopBrowser = null;
+    _stopFocus?.call();
+    _stopFocus = null;
+    _stopTab?.call();
+    _stopTab = null;
     _foldTimer?.cancel();
     _foldTimer = null;
+    _beat?.cancel();
+    _beat = null;
+    _beatDue = false;
   }
 
   /// Stops; a pending retry of what is still queued keeps running (bounded) and then ends by itself.
   void dispose() => stop();
 
-  /// Drops everything, retries included (tests, sign-out).
+  /// Stopped, and nothing more will be sent.
+  bool get done => _stopped && !_sending && (_queue.isEmpty || _cancelled || !(_retry?.isActive ?? false));
+
+  /// Stops at once and sends nothing more, retries included (sign-out, another account). What was still owed stays on the
+  /// device for this account.
   void cancel() {
+    _cancelled = true;
     stop();
     _retry?.cancel();
     _retry = null;
@@ -498,29 +715,30 @@ class ExamMonitorReporter {
   void onLifecycle(AppLifecycleState s) {
     if (_stopped || !_started) return;
     if (s == AppLifecycleState.inactive) {
-      if (windowed && _leftAt == null && _blurAt == null) {
-        _blurAt = _clock();
-        _blurInPicker = ownPickerOpen;
-      }
+      if (windowed && _left == null && _blur == null) _beginBlur();
       return;
     }
     if (s == AppLifecycleState.resumed) {
-      final left = _leftAt;
-      if (left == null) {
-        _endBlur();
+      if (_left == null) {
+        if (focused()) _endBlur();
         return;
       }
-      _blurAt = null;
-      _leftAt = null;
-      _queueLeave(left, _clock(), picker: _leftInPicker);
+      _endLeave();
+      // The tab is in front again, but the student is in another window.
+      if (windowed && !focused()) _beginBlur(onReturn: true);
+      _beginOutside();
       unawaited(_persist());
       unawaited(flush());
-    } else if (_leftAt == null) {
-      // Hidden after a blur: the leave began when the window blurred.
-      final blur = _blurAt;
-      _blurAt = null;
-      _leftAt = blur ?? _clock();
-      _leftInPicker = blur != null ? _blurInPicker : ownPickerOpen;
+    } else if (_left == null) {
+      final now = _now();
+      final blur = _blur;
+      // Hidden right after a blur: the leave began when the window blurred.
+      final joined = blur != null && _between(blur, now) <= examMonitorBlurLeads.inMilliseconds;
+      if (!joined) _endBlur();
+      _blur = null;
+      _endOutside(at: joined ? blur : now);
+      _left = joined ? blur : now;
+      _leftInPicker = joined ? _blurInPicker : ownPickerExcuses.value;
       unawaited(_persist());
       if (_leftInPicker) return;
       // Live signal only: not queued, never retried.
@@ -528,33 +746,69 @@ class ExamMonitorReporter {
         send({
           ..._device,
           'events': [
-            {'id': _uuid.v4(), 'kind': 'away', 'at': _leftAt},
+            {'id': _uuid.v4(), 'kind': 'away', 'at': _left!.at},
           ],
         }).catchError((Object _) {}),
       );
     }
   }
 
-  /// The window has focus again (or reporting stops): one blur, unless it was UniCou's own picker within its allowance.
+  /// The browser window has the focus. The App is not told when the page was in view already.
+  void onFocus() {
+    if (!_stopped && _started && _left == null) _endBlur();
+  }
+
+  void _beginBlur({bool onReturn = false}) {
+    _blur = _now();
+    _blurInPicker = ownPickerExcuses.value;
+    _blurOnReturn = onReturn;
+  }
+
+  /// The window has focus again (or reporting stops): one blur, or UniCou's own picker within its allowance.
   void _endBlur() {
-    final blur = _blurAt;
-    _blurAt = null;
+    final blur = _blur;
+    _blur = null;
     if (blur == null) return;
-    if (_blurInPicker && _clock() - blur <= ownPickerAllowance.inMilliseconds) return;
-    _fold(MonitorSignal.blur, blur);
+    final ms = _between(blur, _now());
+    if (_blurOnReturn && ms <= _focusLag.inMilliseconds) return;
+    final picker = _blurInPicker && ms <= ownPickerAllowance.inMilliseconds;
+    _fold(picker ? MonitorSignal.picker : MonitorSignal.blur, blur.at, ms: ms);
+  }
+
+  /// Back on the paper (or reporting stops): one leave, or UniCou's own picker within its allowance.
+  void _endLeave() {
+    final left = _left;
+    _left = null;
+    _blur = null;
+    if (left == null) return;
+    final ms = _between(left, _now());
+    if (_leftInPicker && ms <= ownPickerAllowance.inMilliseconds) {
+      _fold(MonitorSignal.picker, left.at, ms: ms);
+    } else {
+      _queueLeave(left.at, ms, picker: _leftInPicker);
+    }
+    _leftInPicker = false;
   }
 
   /// One signal heard on this device (the browser's checks, the App's native protections): folded with its kind.
   void onSignal(MonitorSignal s) {
-    if (_stopped || !_started) return;
+    if (_stopped || !_started || (s == MonitorSignal.fullscreenExit && !fullscreenAsked)) return;
     _fold(s, _clock());
   }
 
-  void _fold(MonitorSignal s, int at) {
+  /// [more]: the rest of something already counted, unless it opens an event of its own.
+  void _fold(MonitorSignal s, int at, {int? ms, bool more = false}) {
     final cur = _folded[s];
-    _folded[s] = cur == null ? (at: at, count: 1) : (at: cur.at, count: cur.count >= _maxCount ? _maxCount : cur.count + 1);
+    _folded[s] = cur == null
+        ? (at: at, count: 1, ms: ms)
+        : (
+            at: cur.at,
+            count: more || cur.count >= _maxCount ? cur.count : cur.count + 1,
+            ms: ms == null && cur.ms == null ? null : (cur.ms ?? 0) + (ms ?? 0),
+          );
     _foldTimer ??= Timer(examMonitorFoldWindow, () {
       _foldTimer = null;
+      _foldOutside();
       _closeFold();
       unawaited(_persist());
       unawaited(flush());
@@ -567,18 +821,64 @@ class ExamMonitorReporter {
     _foldTimer?.cancel();
     _foldTimer = null;
     for (final MapEntry(:key, :value) in _folded.entries) {
-      _queue.add(_signalEvent(key, value.at, value.count));
+      _queue.add(_signalEvent(key, value));
     }
     _folded.clear();
   }
 
-  Map<String, Object?> _signalEvent(MonitorSignal s, int at, int count) => {
+  Map<String, Object?> _signalEvent(MonitorSignal s, FoldedSignal f) => {
     'id': _uuid.v4(),
     'kind': s.kind,
     'action': ?s.action,
-    'at': at,
-    'count': count,
+    'at': f.at,
+    'count': f.count,
+    'duration_ms': ?f.ms,
+    if (s.internal) 'internal': true,
   };
+
+  /// The paper is open without the full screen it asks for, or no longer so. Said again it changes nothing.
+  void outsideFullscreen(bool outside) {
+    if (_stopped || outside == _outside) return;
+    _outside = outside;
+    outside ? _beginOutside() : _endOutside();
+  }
+
+  /// Not while the page is left: that is a leave.
+  void _beginOutside() {
+    if (!_outside || _left != null) return;
+    _outsideFrom = _now();
+    _outsideCounted = false;
+  }
+
+  /// What has passed of the stretch so far is folded, so that a page that is killed loses little of it.
+  void _foldOutside({_Moment? at}) {
+    final from = _outsideFrom;
+    if (from == null) return;
+    final now = at ?? _now();
+    final ms = _between(from, now);
+    if (ms == 0 || (!_outsideCounted && ms <= examMonitorOutsideAllowance.inMilliseconds)) return;
+    _fold(MonitorSignal.noFullscreen, from.at, ms: ms, more: _outsideCounted);
+    _outsideFrom = now;
+    _outsideCounted = true;
+  }
+
+  void _endOutside({_Moment? at}) {
+    _foldOutside(at: at);
+    _outsideFrom = null;
+  }
+
+  static const _unsupportedId = 'fullscreen-unsupported';
+
+  /// This browser has no full screen: noted once per paper. The id is always the same, so the server keeps one.
+  void fullscreenUnsupported() {
+    if (_stopped || _unsupportedNoted) return;
+    _unsupportedNoted = true;
+    _queue.add({'id': _unsupportedId, 'kind': MonitorSignal.noFullscreen.kind, 'action': 'unsupported', 'at': _clock()});
+    // Before the start nothing is written: what an earlier page left behind is still to be read.
+    if (!_started) return;
+    unawaited(_persist());
+    unawaited(flush());
+  }
 
   /// Connectivity came back: send what is owed now instead of waiting for the next retry.
   void onOnline() {
@@ -586,41 +886,62 @@ class ExamMonitorReporter {
     unawaited(flush());
   }
 
-  /// Queues one leave; one that began in UniCou's own picker only once it outlasted [ownPickerAllowance].
-  void _queueLeave(int left, int back, {bool picker = false}) {
-    final returned = back < left ? left : back;
-    _leftInPicker = false;
-    if (picker && returned - left <= ownPickerAllowance.inMilliseconds) return;
-    _queue.add({'id': _uuid.v4(), 'kind': 'leave', 'left_at': left, 'returned_at': returned, if (picker) 'picker': true});
+  /// Queues one leave of [ms]. The server knows it by its start, so every tab that finishes it gives the same.
+  void _queueLeave(int left, int ms, {bool picker = false}) {
+    _queue.add({'id': _uuid.v4(), 'kind': 'leave', 'left_at': left, 'returned_at': left + ms, if (picker) 'picker': true});
   }
 
-  Future<void> _persist() => store.save(activityId, _backlog);
+  Future<void> _persist() async {
+    if (!_shares) await store.save(activityId, _backlog);
+  }
 
-  /// Sends the queue in batches of 50; keeps it on network / 5xx / 429 and retries with back-off.
+  /// Sends the queue (and a beat that is due) in batches of [_batch]; keeps it on any failure that is not final and
+  /// retries with back-off. A batch the server does not understand goes again event by event, without the one at fault.
   Future<void> flush({bool force = false}) async {
-    if (_sending || _queue.isEmpty || (_stopped && !force)) return;
+    if (_cancelled || _sending || (_queue.isEmpty && !_beatDue) || (_stopped && !force)) return;
     _sending = true;
     _retry?.cancel();
     _retry = null;
+    var single = false;
     try {
-      while (_queue.isNotEmpty) {
-        final batch = _queue.take(50).toList();
-        await send({..._device, 'events': batch});
+      while (!_cancelled && (_queue.isNotEmpty || _beatDue)) {
+        final beat = _beatDue && (!single || _queue.isEmpty);
+        final batch = _queue.take(single ? 1 : _batch - (beat ? 1 : 0)).toList();
+        try {
+          await send({
+            ..._device,
+            'events': [
+              ...batch,
+              if (beat) {'id': _uuid.v4(), 'kind': 'beat', 'at': _clock()},
+            ],
+          });
+        } on AppError catch (e) {
+          if (e.status != 400) rethrow;
+          if (batch.length + (beat ? 1 : 0) > 1) {
+            single = true;
+            continue;
+          }
+          if (beat) _beats = false;
+        }
+        if (_cancelled) return;
         _queue.removeRange(0, batch.length);
+        if (beat) _beatDue = false;
         _attempt = 0;
-        await _persist();
+        if (batch.isNotEmpty) await _persist();
       }
     } on AppError catch (e) {
-      final transient = e.isUnavailable || e.code == 'client.errNetwork' || (e.status ?? 0) >= 500 || e.status == 429;
-      if (!transient) {
-        // Closed, not an exam, removed from the course: nothing more will be taken.
+      if (_cancelled) return;
+      if (_finalRefusals.contains(e.code)) {
         _queue.clear();
         _folded.clear();
-        _leftAt = null;
-        _blurAt = null;
+        _left = null;
+        _blur = null;
+        _outsideFrom = null;
         _stopped = true;
+        _refused = true;
         _detach();
         await _persist();
+        onRefused?.call(e.code);
       } else {
         _scheduleRetry();
       }
@@ -632,6 +953,7 @@ class ExamMonitorReporter {
   }
 
   void _scheduleRetry() {
+    if (_cancelled) return;
     if (_stopped) {
       // After a hand-in the paper is still open for a while: a few more tries, then the backlog stays stored.
       if (_afterStop <= 0) return;
@@ -644,3 +966,28 @@ class ExamMonitorReporter {
     _retry = Timer(withJitter(d), () => unawaited(flush(force: force)));
   }
 }
+
+/// The reporters of this device, so that none outlives the account it reports for.
+class ExamMonitors {
+  final Set<ExamMonitorReporter> _all = {};
+
+  void add(ExamMonitorReporter m) => _all
+    ..removeWhere((r) => r.done)
+    ..add(m);
+
+  /// Only those of [userId] go on (null: nobody is signed in).
+  void keep(String? userId) => _all.removeWhere((r) {
+    if (r.userId == userId) return false;
+    r.cancel();
+    return true;
+  });
+}
+
+/// Every reporter is added here when it is made.
+final examMonitorsProvider = Provider<ExamMonitors>((ref) {
+  final all = ExamMonitors();
+  ref.listen(authStateProvider, (_, auth) {
+    if (auth is! AuthUnknown) all.keep(auth is SignedIn ? auth.userId : null);
+  });
+  return all;
+});

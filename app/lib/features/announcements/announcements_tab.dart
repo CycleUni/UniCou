@@ -16,6 +16,8 @@ import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
+import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -199,6 +201,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
       });
     });
     ref.listen(announcementsReadProvider(widget.courseId), (_, _) => _applyRead());
+    listenAiUndone(ref, widget.courseId, const {'announcement'}, _paged.reload);
     final news = _incoming.length + (_stale ? 1 : 0);
 
     final list = Column(
@@ -241,8 +244,12 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
                     ? UButton(key: const ValueKey('ann-empty-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew))
                     : null,
               ),
-              itemBuilder: (context, a) =>
-                  _AnnouncementTile(announcement: a, selected: twoPanes && a.id == _selectedId, onTap: () => _open(a)),
+              itemBuilder: (context, a) => _AnnouncementTile(
+                courseId: widget.courseId,
+                announcement: a,
+                selected: twoPanes && a.id == _selectedId,
+                onTap: () => _open(a),
+              ),
             ),
           ),
         ),
@@ -285,7 +292,8 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
 }
 
 class _AnnouncementTile extends StatelessWidget {
-  const _AnnouncementTile({required this.announcement, required this.selected, required this.onTap});
+  const _AnnouncementTile({required this.courseId, required this.announcement, required this.selected, required this.onTap});
+  final String courseId;
   final Announcement announcement;
   final bool selected;
   final VoidCallback onTap;
@@ -304,11 +312,16 @@ class _AnnouncementTile extends StatelessWidget {
         leading: unread
             ? UBadge(key: ValueKey('ann-unread-${a.id}'), dot: true, child: const Icon(AppIcons.megaphone))
             : const Icon(AppIcons.megaphone),
-        title: Text(
-          a.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: unread ? const TextStyle(fontWeight: FontWeight.bold) : null,
+        title: AiMarked(
+          courseId: courseId,
+          target: 'announcement',
+          id: a.id,
+          child: Text(
+            a.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: unread ? const TextStyle(fontWeight: FontWeight.bold) : null,
+          ),
         ),
         subtitle: Text(
           [

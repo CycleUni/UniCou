@@ -13,18 +13,23 @@ Color uPressedGround(Color ground, Color ink) => Color.alphaBlend(ink.withValues
 /// The one focus ring (D43): a 2px accent outline drawn outside the control, so focus looks the same
 /// on buttons, chips, menu rows and navigation and never shifts layout. Controls clipped by their
 /// parent (segmented cells, full-width rows) draw the same accent as an inset frame or ground instead.
+/// Around a [solid] face the ring stands 2px off it: touching a face of its own color, it would not be seen.
 class UFocusRing extends StatelessWidget {
-  const UFocusRing({super.key, required this.child, this.radius = AppRadius.button});
+  const UFocusRing({super.key, required this.child, this.radius = AppRadius.button, this.solid = false});
 
   final Widget child;
   final double radius;
+
+  /// The face is filled with the accent or another strong color. The ring then needs 4px of room, not 2.
+  final bool solid;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     position: DecorationPosition.foreground,
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius + 2),
-      border: Border.all(color: context.appColors.accent, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+      // Past strokeAlignOutside (1) the line leaves the edge: at 3 it runs from 2 to 4px outside it.
+      border: Border.all(color: context.appColors.accent, width: 2, strokeAlign: solid ? 3 : BorderSide.strokeAlignOutside),
     ),
     child: child,
   );
@@ -139,6 +144,13 @@ class _UTappableState extends State<UTappable> {
       onShowFocusHighlight: (v) => setState(() => _focus = v),
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _tap();
+            return null;
+          },
+        ),
+        // In a browser Enter arrives as this intent, not as [ActivateIntent] (WidgetsApp.defaultShortcuts).
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
           onInvoke: (_) {
             _tap();
             return null;

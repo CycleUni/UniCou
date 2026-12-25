@@ -103,6 +103,11 @@ describe('settings, precision, window', () => {
       monitor: false,
       monitor_fullscreen: false,
       draw_groups: [],
+      page_size: null,
+      review: 'full',
+      timing: 'class',
+      latest_end_at: null,
+      score_on_submit: false,
     });
     expect(examSettingsOf('{"idem_key":"x"}').multi_scoring).toBe('all_or_nothing');
     expect(examSettingsOf('{"multi_scoring":"per_option","shuffle_items":true}')).toMatchObject({

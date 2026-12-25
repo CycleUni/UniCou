@@ -84,27 +84,40 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
 
 /// The four UI states of a stats table (SDD §16.10) plus the large-course 202 "computing" state.
 class StatsStateView<T> extends StatelessWidget {
-  const StatsStateView({super.key, required this.controller, required this.isEmpty, required this.empty, required this.data});
+  const StatsStateView({
+    super.key,
+    required this.controller,
+    required this.isEmpty,
+    required this.empty,
+    required this.data,
+    this.onRefresh,
+  });
 
   final StatsController<T> controller;
+
+  /// The desktop refresh command; null: the controller's own.
+  final Future<void> Function()? onRefresh;
   final bool Function(StatsController<T>) isEmpty;
   final Widget empty;
   final Widget Function(BuildContext, StatsController<T>) data;
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final c = controller;
-        if (c.isComputing) return StatsComputingView(seconds: c.computingSeconds!, onRefresh: c.retryNow);
-        if (c.items.isEmpty && c.error != null) {
-          return ErrorView(error: c.error!, onRetry: c.retryNow, describe: ErrorCodeMapper.describe);
-        }
-        if (c.isInitialLoad) return const SkeletonList(count: 6, itemHeight: 48);
-        if (c.done && isEmpty(c)) return empty;
-        return data(context, c);
-      },
+    return URefreshable(
+      onRefresh: onRefresh ?? controller.refresh,
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final c = controller;
+          if (c.isComputing) return StatsComputingView(seconds: c.computingSeconds!, onRefresh: c.retryNow);
+          if (c.items.isEmpty && c.error != null) {
+            return ErrorView(error: c.error!, onRetry: c.retryNow, describe: ErrorCodeMapper.describe);
+          }
+          if (c.isInitialLoad) return const SkeletonList(count: 6, itemHeight: 48);
+          if (c.done && isEmpty(c)) return empty;
+          return data(context, c);
+        },
+      ),
     );
   }
 }

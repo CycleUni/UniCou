@@ -53,11 +53,16 @@ import { XlsxWriter } from '../lib/xlsx';
 import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
 import { engagement, retention, type StatsScope, timeseries } from '../services/admin/platformStats';
-import { listAudit, listUsers, updateUser } from '../services/admin/users';
+import { getAdminUser, listAudit, listUsers, updateUser } from '../services/admin/users';
 import { reviewPackZip } from '../services/admin/trustPack';
 import { audit } from '../services/admin/audit';
 import { publishNotice, storedNotice, withdrawNotice } from '../services/system/notice';
-import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplication } from '../services/accounts/teacherApplications';
+import {
+  approveTeacherApplication,
+  getTeacherApplication,
+  listTeacherApplications,
+  rejectTeacherApplication,
+} from '../services/accounts/teacherApplications';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
 import { linkSchool, syncSchoolRegistry } from '../services/schools/registry';
@@ -181,6 +186,11 @@ export const adminRoutes = new Hono<AppEnv>()
       });
     return c.json(page);
   })
+  // One account by id, without its address.
+  .get('/users/:uid', validate('param', params.uid), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getAdminUser(c.env, c.req.valid('param').uid, adminSchool(getAuth(c))));
+  })
   .patch(
     '/users/:uid',
     validate('param', params.uid),
@@ -191,7 +201,13 @@ export const adminRoutes = new Hono<AppEnv>()
       c.json(
         await updateUser(
           c.env,
-          { id: getAuth(c).userId, scope: getAuth(c).adminScope, schoolId: adminSchool(getAuth(c)) },
+          {
+            id: getAuth(c).userId,
+            scope: getAuth(c).adminScope,
+            schoolId: adminSchool(getAuth(c)),
+            // An AI tool never acts on an administrator's account (docs/11-mcp-server.md §3).
+            noAdmins: getAuth(c).mcp !== null,
+          },
           c.req.valid('param').uid,
           c.req.valid('json'),
           requestMeta(c),
@@ -206,6 +222,10 @@ export const adminRoutes = new Hono<AppEnv>()
     if (q.school_id !== undefined) assertSchoolAccess(auth, q.school_id);
     if (q.no_school === true && auth.adminScope === 'school') throw new AppError('admin.errForbiddenTarget');
     return c.json(await listTeacherApplications(c.env, q, adminSchool(auth)));
+  })
+  .get('/teacher-applications/:appId', validate('param', params.appId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getTeacherApplication(c.env, c.req.valid('param').appId, adminSchool(getAuth(c))));
   })
   .post(
     '/teacher-applications/:appId/approve',
@@ -427,7 +447,11 @@ export const adminRoutes = new Hono<AppEnv>()
     platformRateLimit('admin-settings', '30/min'),
     noBody(),
     async (c) => {
-      await deleteSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, requestMeta(c));
+      const { schoolId } = c.req.valid('param');
+      // Deleting a school also deletes its sign-in and roster settings, which hold secrets: not for an AI tool.
+      if (getAuth(c).mcp !== null && ((await getSchoolSso(c.env, schoolId)) ?? (await getRosterSource(c.env, schoolId))) !== null)
+        throw new AppError('admin.errSchoolInUse');
+      await deleteSchool(c.env, getAuth(c).userId, schoolId, requestMeta(c));
       return c.body(null, 204);
     },
   )

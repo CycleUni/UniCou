@@ -29,13 +29,15 @@ void main() {
       await c.dio.get<dynamic>('/activities/a1');
       await c.dio.post<dynamic>('/uploads/f1/download-url');
       await c.dio.post<dynamic>('/activities/a1/submission');
+      await c.dio.put<dynamic>('/activities/a1/draft');
       expect(a.requests.map((r) => r.path), [
         '/activities/a1/seb/status',
         '/activities/a1',
         '/uploads/f1/download-url',
         '/activities/a1/submission',
+        '/activities/a1/draft',
       ]);
-      expect(a.requests.map((r) => r.queryParameters['seb_nonce']), [null, 'n1.1', 'n1.2', 'n1.3']);
+      expect(a.requests.map((r) => r.queryParameters['seb_nonce']), [null, 'n1.1', 'n1.2', 'n1.3', 'n1.4']);
       expect(SebNonces.isStrict('a1'), isTrue);
     });
 

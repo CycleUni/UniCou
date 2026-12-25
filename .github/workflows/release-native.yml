@@ -1,15 +1,23 @@
-# Store builds of the native apps in the cloud (this Mac has no Xcode / Android SDK): run it by hand from the Actions tab.
-#   android -> app-release.aab + R8 mapping + Dart symbols (artifact), for Play Console
-#   ios     -> signed .ipa uploaded to App Store Connect (TestFlight), plus the Dart symbols (artifact)
+# Store builds of the native apps in the cloud.
+# Publishing a GitHub release builds both and uploads them: Android to Play's internal testing track, iOS to TestFlight.
+# Nothing is sent to review or to the public: promote the build in Play Console and submit it in App Store Connect.
+#   - The release's tag, on a commit of main, is the version: v1.0.1. No file has to change. The build number is this
+#     workflow's run number, so do not use "Re-run all jobs" after an upload: the stores refuse a number they have.
+#   - Pre-releases and drafts do nothing.
+# By hand (Actions tab), one platform, from a tag or a branch: android only builds the .aab, ios also uploads to TestFlight.
+# Artifacts: android-release (.aab, R8 mapping, Dart symbols), ios-release (.ipa, Dart symbols).
 # Secrets (Settings > Secrets and variables > Actions), none of them in the repository: app/README.md, 上架打包.
 #   Android: ANDROID_KEYSTORE_BASE64 (base64 of the upload keystore), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
-#            ANDROID_KEY_PASSWORD, GOOGLE_SERVICES_JSON_BASE64
+#            ANDROID_KEY_PASSWORD, GOOGLE_SERVICES_JSON_BASE64; releases also PLAY_SERVICE_ACCOUNT_JSON (the JSON key of a
+#            Google Cloud service account that Play Console lets release this app to testing tracks)
 #   iOS:     GOOGLE_SERVICE_INFO_PLIST_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (App Store Connect API key,
-#            role App Manager or Admin; signing is automatic through it, no certificate files to keep)
+#            role Admin: App Manager cannot sign in the cloud; signing is automatic through it, no certificate files to keep)
 # Keep the symbols artifact of every build you upload: it is the only way to read that build's crash stacks.
 name: release-native
 
 on:
+  release:
+    types: [released]
   workflow_dispatch:
     inputs:
       platform:
@@ -26,8 +34,32 @@ env:
   APPLE_TEAM_ID: B77T3HT7Y9
 
 jobs:
+  # The version is the tag's (v1.0.1), or app/pubspec.yaml's when run by hand from a branch. The build number is this
+  # workflow's run number, which only goes up.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            NAME="${GITHUB_REF_NAME#v}"
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the tag is $GITHUB_REF_NAME, not like v1.0.1"; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          else
+            NAME="$(sed -nE 's/^version: *([0-9.]+).*/\1/p' app/pubspec.yaml)"
+          fi
+          echo "building $NAME+$GITHUB_RUN_NUMBER"
+          echo "version=$NAME+$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
   android:
-    if: inputs.platform == 'android'
+    needs: version
+    if: github.event_name == 'release' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -44,6 +76,12 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      - name: Play Console access is set
+        if: github.event_name == 'release'
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [ -n "$PLAY" ] || { echo "::error::secret PLAY_SERVICE_ACCOUNT_JSON is not set"; exit 1; }
       - name: Signing key and Firebase config
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -63,6 +101,12 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
+      - name: Use the release's version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i.bak "s/^version: .*/version: $VERSION/" pubspec.yaml
+          grep -qxF "version: $VERSION" pubspec.yaml
       - run: flutter pub get
       - run: tool/build_native.sh android
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -73,9 +117,21 @@ jobs:
             app/build/app/outputs/mapping/release/mapping.txt
             app/symbols/android
           if-no-files-found: error
+      # After the artifact, so a refused upload still leaves the bundle to upload by hand.
+      - name: Upload to Play internal testing
+        if: github.event_name == 'release'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.cycleuni.unicou
+          releaseFiles: app/build/app/outputs/bundle/release/app-release.aab
+          mappingFile: app/build/app/outputs/mapping/release/mapping.txt
+          track: internal
+          status: completed
 
   ios:
-    if: inputs.platform == 'ios'
+    needs: version
+    if: github.event_name == 'release' || inputs.platform == 'ios'
     runs-on: macos-latest
     timeout-minutes: 60
     defaults:
@@ -100,6 +156,12 @@ jobs:
           echo "$PLIST" | base64 --decode > ios/Runner/GoogleService-Info.plist
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           echo "$P8" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
+      - name: Use the release's version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i.bak "s/^version: .*/version: $VERSION/" pubspec.yaml
+          grep -qxF "version: $VERSION" pubspec.yaml
       - run: flutter pub get
       # Same flags as tool/build_native.sh ios, but signed by xcodebuild through the API key (flutter build ipa has no way to pass it).
       - name: Archive

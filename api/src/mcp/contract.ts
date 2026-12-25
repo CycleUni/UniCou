@@ -3,15 +3,29 @@
  * server imports (its eslint.config.js says so), and `McpGatewayRpc` the only way it reaches the API. Keep it free of imports.
  */
 
-/** What someone may be to UniCou. One connection can hold several; in a course only the role held there counts (scope.ts). */
-export const MCP_KINDS = ['student', 'teacher', 'admin'] as const;
+/**
+ * What someone may be to UniCou. One connection can hold several; in a course only the role held there counts (scope.ts). `me` is
+ * everybody: their own things, which belong to no course.
+ */
+export const MCP_KINDS = ['me', 'student', 'teacher', 'admin'] as const;
 export type McpKind = (typeof MCP_KINDS)[number];
 
-/** Every scope, by role. The first one of each comes with any other of that role. */
+/** Every scope, by role. The first one of each comes with any other of that role, except of `me`, where each stands alone. */
 export const MCP_SCOPES = {
-  student: ['student:read', 'student:records', 'student:plan'],
-  teacher: ['teacher:read', 'teacher:students', 'teacher:draft', 'teacher:announce'],
-  admin: ['admin:read', 'admin:people', 'admin:audit'],
+  me: ['me:timetable', 'me:library', 'me:settings', 'me:social'],
+  student: ['student:read', 'student:records', 'student:plan', 'student:work', 'student:messages'],
+  teacher: [
+    'teacher:read',
+    'teacher:students',
+    'teacher:draft',
+    'teacher:content',
+    'teacher:live',
+    'teacher:grades',
+    'teacher:roster',
+    'teacher:announce',
+    'teacher:messages',
+  ],
+  admin: ['admin:read', 'admin:people', 'admin:audit', 'admin:manage'],
 } as const satisfies Record<McpKind, readonly string[]>;
 export type McpScope = (typeof MCP_SCOPES)[McpKind][number];
 
@@ -91,10 +105,12 @@ export interface McpConnection {
   expiresAt: number;
 }
 
+export type McpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 export interface McpCallInput {
   /** The scopes of the access token presented now; what the call may do is these AND the ticket's. */
   scopes: string[];
-  method: 'GET' | 'POST';
+  method: McpMethod;
   /** Without the API prefix or a query, e.g. /courses/<id>/assignments. */
   path: string;
   query?: Record<string, string> | undefined;

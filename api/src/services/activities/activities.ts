@@ -11,7 +11,7 @@ import { shownCards } from '../../durable-objects/live/policies/ordering';
 import { assertOrderingEnabled } from './ordering';
 import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
-import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, ne, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -39,11 +39,18 @@ import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
+import {
+  DEFAULT_EXAM_SETTINGS,
+  examSettingsOf,
+  paperShape,
+  type DrawGroup,
+  type ExamSettings,
+} from '../../durable-objects/live/policies/exam';
 import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import {
   SINGLE_ITEM_KINDS,
   type CreateActivityInput,
+  type ExamSettingsInput,
   type ItemInput,
   type MisconceptionsInput,
   type UpdateActivityInput,
@@ -52,7 +59,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
-import { makeupDue, myWindowRead, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
+import { liveExamTimes, makeupToOpen, myWindowRead, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
 import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
 import { nothing } from '../../db/read';
@@ -190,7 +197,8 @@ export const activityRowCols = {
   status: activities.status,
   answer_mode: activities.answerMode,
   anonymous: flag(activities.anonymous),
-  allow_revise: flag(activities.allowRevise),
+  // An exam's hand-in is final (SDD §22.94), also one stored with revising on.
+  allow_revise: sql<number>`CASE WHEN ${activities.kind} = 'exam' THEN 0 ELSE ${activities.allowRevise} END`,
   revealed: flag(activities.revealed),
   show_names: flag(activities.showNames),
   duration_sec: activities.durationSec,
@@ -334,6 +342,26 @@ function omitDrawGroups(s: ExamSettings): Omit<ExamSettings, 'draw_groups'> {
   return rest;
 }
 
+/**
+ * Exam settings to store: what was sent, and for the keys an older App does not send, what is stored (SDD §22.94).
+ * `latest_end_at` goes only with `personal`.
+ */
+function mergedExamSettings(input: ExamSettingsInput | undefined, stored: ExamSettings | null): ExamSettings {
+  const base = stored ?? DEFAULT_EXAM_SETTINGS;
+  const timing = input?.timing ?? base.timing;
+  if (timing === 'class' && input?.latest_end_at != null)
+    throw new AppError('common.errValidation', { extra: { fields: { 'exam.latest_end_at': 'exam.validation.latestEndAt' } } });
+  return examSettingsOf(
+    JSON.stringify({
+      ...input,
+      review: input?.review ?? base.review,
+      timing,
+      latest_end_at: timing === 'class' ? null : input?.latest_end_at === undefined ? base.latest_end_at : input.latest_end_at,
+      score_on_submit: input?.score_on_submit ?? base.score_on_submit,
+    }),
+  );
+}
+
 export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
   return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
@@ -382,8 +410,11 @@ export function toActivityJson(
         : `u:${extra.userId}`;
   const seed = respondent === null ? null : valueSeed(r.id, r.run_no, respondent);
   // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
-  const showCorrect = view === 'staff' || (r.revealed === 1 && (r.status !== 'open' || extra.answered === true));
   const settings = examSettingsOfRow(r);
+  // SDD §22.94: only `full` ever shows an exam's key and explanations.
+  const showCorrect =
+    view === 'staff' ||
+    (r.revealed === 1 && (r.status !== 'open' || extra.answered === true) && (settings === null || settings.review === 'full'));
   // Draw groups (titles, picks) are staff only (SDD §22.32.12): a student sees items_per_student and their own items.
   const exam = settings !== null && view === 'student' ? omitDrawGroups(settings) : settings;
   return {
@@ -813,7 +844,7 @@ export async function insertActivity(
       status: input.status,
       answerMode: input.answer_mode ?? 'individual',
       anonymous: input.anonymous,
-      allowRevise: input.allow_revise,
+      allowRevise: input.kind !== 'exam' && input.allow_revise,
       showNames: input.show_names,
       durationSec: input.duration_sec ?? null,
       tagsJson: tagsJsonOf(input.tags),
@@ -823,7 +854,7 @@ export async function insertActivity(
       updatedAt: t,
       settingsJson:
         input.kind === 'exam'
-          ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam ?? {})))
+          ? JSON.stringify(mergedExamSettings(input.exam, null))
           : (extra.settingsJson ?? (input.kind === 'peer' && input.peer ? peerSettingsJson(input.peer.mode) : null)),
     }),
     ...itemStmts(db, id, input.items),
@@ -837,10 +868,35 @@ export async function insertActivity(
 }
 
 // ── read ────────────────────────────────────────────────
+/**
+ * What an AI tool may show a student (docs/11-mcp-server.md §4.2): closed, the answers released, and nobody's make-up still to
+ * come. Judged on the row, never on the student's own status, which reads `closed` while the class is still writing.
+ */
+function releasedToAi(): SQL | undefined {
+  const a = activities;
+  const w = examWindows;
+  const stillToCome = sql`EXISTS (SELECT 1 FROM ${w} WHERE ${w.activityId} = ${outer(a.id)} AND ${w.runNo} = ${outer(a.runNo)}
+    AND ${w.makeupEndsAt} >= ${now() - POLICY.LIVE_SUBMIT_GRACE_MS})`;
+  return and(eq(a.status, 'closed'), eq(a.revealed, true), ne(a.kind, 'peer'), isNull(a.makeupBaseJson), sql`NOT ${stillToCome}`);
+}
+
+/** 404 unless `releasedToAi`, before anything reads the paper (which can start one) or the answers. */
+export async function assertReleasedToAi(env: Env, id: string, studentHistory: boolean): Promise<void> {
+  const [row] = studentHistory
+    ? await createDb(env.UNICOU_DB)
+        .select({ id: activities.id })
+        .from(activities)
+        .where(and(eq(activities.id, id), isNull(activities.deletedAt), releasedToAi()))
+        .limit(1)
+    : [];
+  if (row === undefined) throw new AppError('common.errNotFound');
+}
+
 export async function listActivities(
   env: Env,
   courseId: string,
-  view: { staff: boolean; studentHistory: boolean; userId?: string },
+  /** `released`: the list is for an AI tool, so a student gets only what `releasedToAi` allows. */
+  view: { staff: boolean; studentHistory: boolean; userId?: string; released?: boolean },
   q: {
     folder?: string | undefined;
     status?: string | undefined;
@@ -886,6 +942,7 @@ export async function listActivities(
                     ),
                   ),
             ),
+        view.staff || view.released !== true ? undefined : view.studentHistory ? releasedToAi() : sql`false`,
         q.folder ? eq(a.folderId, q.folder) : undefined,
         q.status ? sql`${a.status} = ${q.status}` : undefined,
         q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
@@ -906,6 +963,7 @@ export async function listActivities(
           results.filter((r) => r.kind === 'exam'),
           view.userId,
         );
+  const own = view.staff || view.userId === undefined ? undefined : await liveExamTimes(env, results, view.userId);
   const viewerLocale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
   return toPage(
     view.staff
@@ -918,7 +976,7 @@ export async function listActivities(
       kind: r.kind,
       title: r.title,
       status: r.status,
-      ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t) ?? {})),
+      ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t, own?.get(r.id)) ?? {})),
       answer_mode: r.answer_mode,
       folder_id: r.folder_id,
       item_type: r.item_type,
@@ -962,6 +1020,7 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
       run_no: activities.runNo,
       revealed: flag(activities.revealed),
       duration_sec: activities.durationSec,
+      settings_json: activities.settingsJson,
       general_ended_at: activities.generalEndedAt,
       makeup_base_json: activities.makeupBaseJson,
     })
@@ -1001,9 +1060,7 @@ export async function getActivityFor(
     if (!visible) throw new AppError('common.errNotFound');
     const locale = view.locale ?? (view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId));
     if (a.row.kind === 'exam' && view.userId !== undefined) {
-      const inMakeup = makeupUsers(a.row);
-      const due =
-        window !== null && (a.row.status === 'closed' || (inMakeup !== null && !inMakeup.includes(view.userId))) && makeupDue(window);
+      const due = window !== null && makeupToOpen(a.row, window);
       // SDD §22.32.5 #4: opening a paper that needs a current App (proctored, drawn, or with a window).
       if (isLive(a.row.status) || due) {
         const s = examSettingsOf(a.row.settings_json);
@@ -1123,7 +1180,9 @@ export async function updateActivity(env: Env, a: FullActivity, input: UpdateAct
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   const settingsJson =
-    r.kind === 'exam' && input.exam !== undefined && editable ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam))) : null;
+    r.kind === 'exam' && input.exam !== undefined && editable
+      ? JSON.stringify(mergedExamSettings(input.exam, examSettingsOf(r.settings_json)))
+      : null;
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const guard = { updatedAt: t, rev: input.rev + 1 };
@@ -1140,7 +1199,7 @@ export async function updateActivity(env: Env, a: FullActivity, input: UpdateAct
       status: editable ? (status ?? undefined) : undefined,
       answerMode: input.answer_mode ?? undefined,
       anonymous: input.anonymous,
-      allowRevise: input.allow_revise,
+      allowRevise: r.kind === 'exam' ? false : input.allow_revise,
       showNames: input.show_names,
       ...(input.duration_sec !== undefined ? { durationSec: input.duration_sec ?? null } : {}),
       // Tags are bank metadata: editable in any state, like the title and folder.
@@ -1260,14 +1319,45 @@ export async function deleteActivity(env: Env, r: ActivityRow, actorId: string, 
   if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
 }
 
+/**
+ * Puts a deleted activity back with its answers and scores. What the hourly cleanup has removed since (exam monitoring, guests and their
+ * answers, old answer pictures) stays gone. A scheduled one comes back unscheduled, so that it never opens by surprise.
+ */
+export async function restoreActivity(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta) {
+  const a = activities;
+  const t = now();
+  const db = createDb(env.UNICOU_DB);
+  const [row] = await db
+    .update(a)
+    .set({
+      deletedAt: null,
+      status: sql`CASE WHEN ${a.status} = 'scheduled' THEN 'ready' ELSE ${a.status} END`,
+      scheduledOpenAt: null,
+      scheduledCloseAt: null,
+      rev: sql`${a.rev} + 1`,
+      updatedAt: capped('activities', t, courseId),
+    })
+    .where(and(eq(a.id, id), isNotNull(a.deletedAt)))
+    .returning(activityRowCols);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  const log = auditInsert(db, { actorId, courseId, action: 'activity.restore', targetType: 'activity', targetId: id, ...meta });
+  await writeTogether(db, row.status === 'closed' ? [bumpStatsRev(db, courseId), log] : [log]);
+  await notifyExamRow(env, row);
+  if (row.kind !== 'exam') await notifyCourseChanged(env, courseId, { scope: 'activities', audience: 'staff', id });
+  if (row.status === 'closed') await notifyCourseChanged(env, courseId, { scope: 'stats', audience: 'staff' });
+  return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
+}
+
 export async function duplicateActivity(env: Env, a: FullActivity, actorId: string, meta: RequestMeta) {
+  const exam = examSettingsOfRow(a.row);
   const copy = await insertActivity(
     env,
     a.row.course_id,
     actorId,
     {
       kind: a.row.kind === 'set' || a.row.kind === 'quick' || a.row.kind === 'peer' || a.row.kind === 'exam' ? a.row.kind : 'question',
-      exam: examSettingsOfRow(a.row) ?? undefined,
+      // The class end is a moment of the original's own run (SDD §22.94).
+      exam: exam === null ? undefined : { ...exam, latest_end_at: null },
       title: a.row.title,
       folder_id: a.row.folder_id,
       status: a.row.status === 'draft' ? 'draft' : 'ready',

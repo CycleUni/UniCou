@@ -19,6 +19,9 @@ import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../ai_changes/ai_change_pages.dart';
+import '../ai_changes/ai_changes_notice.dart';
+import '../ai_changes/ai_changes_repository.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -27,6 +30,7 @@ import '../periods/period_models.dart';
 import 'course_colors.dart';
 import 'friends.dart';
 import 'personal_timetable.dart';
+import 'timetable_history.dart';
 import 'timetable_terms.dart';
 
 /// One meeting of one course.
@@ -278,25 +282,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
+        if (_friend == null && live)
+          UIconButton(
+            key: const ValueKey('timetable-history-open'),
+            tooltip: l10n.ttHistoryTitle,
+            onPressed: () => showTimetableHistory(context),
+            icon: AppIcons.history,
+          ),
         if (friend != null) FriendMenu(friend: friend),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_friend == null) const AiChangesNotice(courseId: null, pages: {AiChangePage.timetable}),
           FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
-          if (_friend == null && live && terms.nextIsNear && terms.nextHasCourse)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: UButton.quiet(
-                  key: const ValueKey('timetable-next-notice'),
-                  icon: AppIcons.calendarDays,
-                  onPressed: () => setState(() => _term = terms.next!.key),
-                  label: Text(l10n.timetableNextNotice(terms.next!.name.text(l10n) ?? '')),
-                ),
-              ),
-            ),
           Expanded(
             child: _friend != null
                 ? _FriendWeek(
@@ -310,6 +309,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   )
                 : URefresh(
                     onRefresh: () async {
+                      unawaited(ref.read(aiChangesProvider(null).notifier).refresh());
                       try {
                         ref.invalidate(personalTimetableProvider);
                         if (inPast) ref.invalidate(archivedCoursesProvider);
@@ -333,11 +333,24 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                               icon: AppIcons.calendarDays,
                               message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
                               hint: staffish ? null : l10n.emptyTimetableStudentHint,
-                              action: UButton(
-                                key: const ValueKey('timetable-empty-add'),
-                                onPressed: () => showPersonalEntryEditor(context),
-                                icon: AppIcons.plus,
-                                label: Text(l10n.ttPersonalAdd),
+                              action: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  UButton(
+                                    key: const ValueKey('timetable-empty-add'),
+                                    onPressed: () => showPersonalEntryEditor(context),
+                                    icon: AppIcons.plus,
+                                    label: Text(l10n.ttPersonalAdd),
+                                  ),
+                                  UButton.secondary(
+                                    key: const ValueKey('timetable-empty-history'),
+                                    onPressed: () => showTimetableHistory(context),
+                                    icon: AppIcons.history,
+                                    label: Text(l10n.ttHistoryTitle),
+                                  ),
+                                ],
                               ),
                             )
                           : EmptyView(
@@ -385,6 +398,9 @@ class _TermTitle extends StatelessWidget {
 
   static const _currentValue = 'current';
 
+  /// On the current term, the next one is near and has a class already: a dot says there is something in the list.
+  bool get _tellsNext => (selected?.isCurrent ?? false) && terms.nextIsNear && terms.nextHasCourse;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -403,6 +419,7 @@ class _TermTitle extends StatelessWidget {
       if (earlier) (_TimetablePageState._earlier, l10n.timetableEarlierTerms),
     ];
     final label = selected?.label(l10n) ?? l10n.timetableEarlierTerms;
+    final news = _tellsNext ? l10n.timetableNextNotice(next!.name.text(l10n) ?? '') : null;
     return Align(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: 1,
@@ -411,7 +428,7 @@ class _TermTitle extends StatelessWidget {
       child: Builder(
         builder: (context) => UTappable(
           key: const ValueKey('timetable-term'),
-          semanticLabel: '${l10n.timetableTerm}, $label',
+          semanticLabel: [l10n.timetableTerm, label, ?news].join(', '),
           excludeChildSemantics: true,
           onTap: () async {
             final box = context.findRenderObject()! as RenderBox;
@@ -436,7 +453,12 @@ class _TermTitle extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+                UBadge(
+                  key: news == null ? null : const ValueKey('timetable-next-dot'),
+                  dot: news != null,
+                  color: c.accent,
+                  child: Icon(AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+                ),
               ],
             ),
           ),
@@ -573,7 +595,7 @@ class _DayList extends StatelessWidget {
     return ListView(
       key: const ValueKey('timetable-day-list'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -617,6 +639,12 @@ class _DayList extends StatelessWidget {
               final current = day == today && running && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
               final location = e.meeting.location;
               final ink = context.appColors;
+              final inProgress = Text(
+                l10n.homeInProgress,
+                style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
+              );
+              // Large text leaves no room for the words beside the title: below it then.
+              final beside = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
               // One day entry as a rounded object: an inset course-colour spine, start over end time,
               // the course and room; the class in progress keeps its brick frame.
               final subtitle = [
@@ -664,18 +692,14 @@ class _DayList extends StatelessWidget {
                             children: [
                               Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: ink.ink)),
                               if (subtitle.isNotEmpty) Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: ink.inkSoft)),
+                              if (current && !beside) inProgress,
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
                         Align(
                           alignment: Alignment.center,
-                          child: current
-                              ? Text(
-                                  AppLocalizations.of(context).homeInProgress,
-                                  style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
-                                )
-                              : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
+                          child: current && beside ? inProgress : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
                         ),
                       ],
                     ),
@@ -799,14 +823,15 @@ class _WeekGridState extends State<_WeekGrid> {
           child: LayoutBuilder(
             builder: (context, viewport) {
               // Few hours leave the page half empty: stretch the hours to fill the height (capped), else scroll.
-              final hourHeight = math.min(math.max(_hourHeight, (viewport.maxHeight - _topPad - 24) / hours), _hourHeight * 1.5);
+              final below = 24 + MediaQuery.paddingOf(context).bottom;
+              final hourHeight = math.min(math.max(_hourHeight, (viewport.maxHeight - _topPad - below) / hours), _hourHeight * 1.5);
               final minuteHeight = hourHeight / 60;
               double yOf(int minute) => (minute - rangeStartMin) * minuteHeight;
               return SingleChildScrollView(
                 key: const ValueKey('timetable-week-scroll'),
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(side, _topPad, side, 24),
+                padding: EdgeInsets.fromLTRB(side, _topPad, side, below),
                 child: SizedBox(
                   height: hours * hourHeight,
                   child: LayoutBuilder(

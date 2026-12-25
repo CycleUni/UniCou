@@ -136,6 +136,7 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
           ),
       ],
       bottomBar: s == null || _picked == null ? null : _pickBar(l10n, s),
+      onRefresh: _set.reload,
       body: switch (loaded) {
         AsyncValue(:final value?) => _body(l10n, value),
         AsyncValue(:final error?) => ErrorView(

@@ -4,7 +4,9 @@
  * it dispatches and again in authenticate(): the same approach as the exam-only session (services/seb/examScope.ts).
  */
 import type { CourseRole } from '../services/courses/membership';
-import { kindOfScope, MCP_ALL_SCOPES, type McpScope } from './contract';
+import { kindOfScope, MCP_ALL_SCOPES, type McpMethod, type McpScope } from './contract';
+import { MCP_CALLS } from './rules';
+import type { McpCall } from './rules/types';
 
 export interface McpAccess {
   scopes: readonly McpScope[];
@@ -26,78 +28,30 @@ export function mcpOfClaim(claim: unknown): McpAccess | null {
   return known === null ? null : { scopes: known };
 }
 
-/** Scope → the calls it allows; `{id}` stands for one UUID. Exactly the tables of docs/11-mcp-server.md §4. */
-export const MCP_ALLOWED: Readonly<Record<McpScope, readonly (readonly ['GET' | 'POST', string])[]>> = {
-  'student:read': [
-    ['GET', '/courses'],
-    ['GET', '/courses/{id}'],
-    ['GET', '/me/timetable'],
-    ['GET', '/courses/{id}/assignments'],
-    ['GET', '/courses/{id}/announcements'],
-    ['GET', '/announcements/{id}'],
-  ],
-  'student:records': [
-    ['GET', '/courses/{id}/me/grade'],
-    ['GET', '/courses/{id}/me/attendance'],
-    ['GET', '/courses/{id}/me/stats'],
-    ['GET', '/me/study-plan'],
-  ],
-  'student:plan': [['POST', '/me/study-exams']],
-  'teacher:read': [
-    ['GET', '/courses'],
-    ['GET', '/courses/{id}'],
-    ['GET', '/courses/{id}/folders'],
-    ['GET', '/courses/{id}/activities'],
-    ['GET', '/activities/{id}'],
-    ['GET', '/activities/{id}/stats'],
-    ['GET', '/activities/{id}/exam-stats'],
-    ['GET', '/activities/{id}/item-analysis'],
-    ['GET', '/courses/{id}/assignments'],
-    ['GET', '/courses/{id}/announcements'],
-    ['GET', '/courses/{id}/stats/folders'],
-    ['GET', '/courses/{id}/review-hotspots'],
-  ],
-  'teacher:students': [
-    ['GET', '/courses/{id}/members'],
-    ['GET', '/courses/{id}/attendance/summary'],
-    ['GET', '/courses/{id}/grades'],
-    ['GET', '/courses/{id}/stats/students'],
-    ['GET', '/activities/{id}/responses'],
-    ['GET', '/assignments/{id}/submissions'],
-    ['GET', '/courses/{id}/early-warning'],
-  ],
-  'teacher:draft': [
-    ['POST', '/courses/{id}/activities'],
-    ['POST', '/courses/{id}/assignments'],
-  ],
-  'teacher:announce': [['POST', '/courses/{id}/announcements']],
-  'admin:read': [
-    ['GET', '/admin/overview'],
-    ['GET', '/admin/stats/active-users'],
-    ['GET', '/admin/stats/timeseries'],
-    ['GET', '/admin/stats/engagement'],
-    ['GET', '/admin/stats/retention'],
-    ['GET', '/admin/stats/alerts'],
-    ['GET', '/admin/schools'],
-    ['GET', '/admin/courses'],
-    ['GET', '/admin/courses/{id}'],
-  ],
-  'admin:people': [
-    ['GET', '/admin/users'],
-    ['GET', '/admin/teacher-applications'],
-  ],
-  'admin:audit': [['GET', '/admin/audit']],
-};
-
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
-const RULES = Object.entries(MCP_ALLOWED).flatMap(([scope, calls]) =>
-  calls.map(([method, path]) => ({ scope, method, path: new RegExp(`^${path.replaceAll('{id}', UUID)}$`) })),
-);
+/** As USERNAME_RE bounds it; `{username}` is not one of the ids. */
+const USERNAME = '[a-z0-9_.]{3,20}';
+const patternOf = (path: string) => path.replaceAll('{id}', `(${UUID})`).replaceAll('{username}', USERNAME);
+
+const RULES = MCP_CALLS.map((call) => ({ call, path: new RegExp(`^${patternOf(call.path)}$`) }));
+
+const allowing = (scopes: readonly string[], method: string, path: string) =>
+  RULES.find((r) => r.call.method === method && r.call.scopes.some((s) => scopes.includes(s)) && r.path.test(path));
+
+/** Scope → its calls, as the tables of docs/11-mcp-server.md §4. */
+export const mcpCallsOf = (scope: McpScope): (readonly [McpMethod, string])[] =>
+  MCP_CALLS.filter((c) => c.scopes.includes(scope)).map((c) => [c.method, c.path] as const);
+
+/** The call one of [scopes] allows, with the ids in its path; null when none does. */
+export function mcpCallFor(scopes: readonly string[], method: string, path: string): { call: McpCall; ids: string[] } | null {
+  const rule = allowing(scopes, method, path);
+  return rule === undefined ? null : { call: rule.call, ids: (rule.path.exec(path) ?? []).slice(1) };
+}
 
 /** Whether one of [scopes] allows this call ([path] without the API prefix or a query). */
 export const mcpScopeAllows = (scopes: readonly string[], method: string, path: string): boolean =>
-  RULES.some((r) => r.method === method && scopes.includes(r.scope) && r.path.test(path));
+  allowing(scopes, method, path) !== undefined;
 
 /**
  * Query parameters that make an allowed read answer more than its row says: `open` adds a live-channel ticket to the course
@@ -124,15 +78,3 @@ export const mcpCourseAllows = (mcp: McpAccess, role: CourseRole, method: string
     path,
   );
 };
-
-/**
- * The body as it may be written, or null when it may not be: an AI tool only prepares. Questions and assignments are always
- * drafts (the activity default is `ready`), and exams and peer reviews are not made here.
- */
-export function mcpBody(path: string, body: Readonly<Record<string, unknown>>): Record<string, unknown> | null {
-  if (path.endsWith('/assignments')) return { ...body, status: 'draft' };
-  if (!path.endsWith('/activities')) return { ...body };
-  const kind = body.kind ?? 'question';
-  if ((kind !== 'question' && kind !== 'set') || 'exam' in body || 'peer' in body) return null;
-  return { ...body, kind, status: 'draft' };
-}

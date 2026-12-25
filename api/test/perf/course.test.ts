@@ -103,7 +103,7 @@ describe('statements per request', () => {
     await settled();
     const sheet = await within<{ id: string }>(
       'POST attendance',
-      3,
+      2,
       () => call('POST', `${url}/attendance`, { headers, body: manual }),
       201,
     );
@@ -111,6 +111,7 @@ describe('statements per request', () => {
     await within('GET attendance (list)', 1, () => call('GET', `${url}/attendance`, { headers }));
     await within('GET attendance', 1, () => call('GET', at, { headers }));
     await within('GET records', 1, () => call('GET', `${at}/records`, { headers }));
+    await within('GET record', 1, () => call('GET', `${at}/records/${a.id}`, { headers }));
     await within('GET locations', 1, () => call('GET', `${at}/locations`, { headers }));
     await within('PATCH record (closed sheet)', 2, () =>
       call('PATCH', `${at}/records/${a.id}`, { headers, body: { rev: 0, status: 'late' } }),

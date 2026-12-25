@@ -83,6 +83,11 @@ async function exempt(x: Exam, user: TestUser, on = true): Promise<void> {
   expect(res.status).toBe(200);
 }
 
+/** Live data shows an exam's questions only to a student with a paper (SDD §22.28). */
+const startPaper = async (x: Exam, user: TestUser) => {
+  expect((await call('GET', `/activities/${x.aid}`, { headers: await bearer(user) })).status).toBe(200);
+};
+
 const snapshotText = async (x: Exam, user: TestUser) => {
   const res = await call('GET', `/courses/${x.lc.cid}/live`, { headers: await bearer(user) });
   expect(res.status).toBe(200);
@@ -127,6 +132,7 @@ describe('live snapshot (GET /courses/{cid}/live)', () => {
 
   it('is withheld too when SEB is turned on after the exam opened, and comes back when turned off', async () => {
     const x = await openExam(null);
+    await startPaper(x, x.student);
     expect(await snapshotText(x, x.student)).toContain(PROMPT);
     await putSeb(x.lc, x.aid, { mode: 'required' });
     expectNoContent(x, await snapshotText(x, x.student));
@@ -143,17 +149,20 @@ describe('live snapshot (GET /courses/{cid}/live)', () => {
     const x = await openExam();
     expect(await (await call('GET', `/courses/${x.lc.cid}/live`, { headers: x.lc.staffHeaders })).text()).toContain(PROMPT);
     await exempt(x, x.student);
+    await startPaper(x, x.student);
     expect(await snapshotText(x, x.student)).toContain(PROMPT);
     expectNoContent(x, await snapshotText(x, x.other));
     await exempt(x, x.student, false);
     expectNoContent(x, await snapshotText(x, x.student));
 
     const record = await openExam({ mode: 'record' });
+    await startPaper(record, record.student);
     expect(await snapshotText(record, record.student)).toContain(PROMPT);
   });
 
   it('a save that cannot reach the live channel fails visibly, and the channel withholds until it reads the lock again', async () => {
     const x = await openExam(null);
+    await startPaper(x, x.student);
     expect(await snapshotText(x, x.student)).toContain(PROMPT);
     failD1((_op, sql) => /seb_exemptions/i.test(sql)); // the live channel's read of the new lock
     const res = await call('PUT', `/activities/${x.aid}/seb/settings`, { body: { mode: 'required' }, headers: x.lc.staffHeaders });
@@ -176,7 +185,7 @@ describe('live snapshot (GET /courses/{cid}/live)', () => {
 });
 
 describe('live socket', () => {
-  it('activity.opened carries no content to a student; staff and exempt students get it', async () => {
+  it('activity.opened carries no content to a student; staff get it, and an exempt student with their paper', async () => {
     const x = await readyExam();
     await exempt(x, x.other);
     const student = await socketOf(x, x.student);
@@ -186,7 +195,11 @@ describe('live socket', () => {
     const locked = await student.next('activity.opened');
     expectNoContent(x, JSON.stringify(locked));
     expect(locked.data).toMatchObject({ activity_id: x.aid, items: [], seb_locked: true });
-    expect(JSON.stringify(await exempted.next('activity.opened'))).toContain(PROMPT);
+    const unlocked = await exempted.next('activity.opened');
+    expectNoContent(x, JSON.stringify(unlocked));
+    expect(unlocked.data).not.toHaveProperty('seb_locked');
+    await startPaper(x, x.other);
+    expect(await helloSnapshot(x, x.other)).toContain(PROMPT);
     expect(JSON.stringify(await staff.next('activity.opened'))).toContain(PROMPT);
     for (const s of [student, exempted, staff]) s.ws.close();
   });

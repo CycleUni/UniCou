@@ -1,5 +1,5 @@
 /** Course membership lookup for requireCourseRole (one indexed PK lookup + course row). */
-import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
 import {
   activities,
   announcements,
@@ -17,6 +17,8 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import { POLICY } from '../../lib/policy';
+import { now } from '../../lib/time';
 
 export type CourseRole = 'owner' | 'ta' | 'student';
 
@@ -100,6 +102,17 @@ function toAccess(row: AccessRow | undefined, userId: string): CourseAccess | nu
     archived: row.archived_at !== null,
     primary: row.owner_id === userId,
   };
+}
+
+/** The course of something deleted that can still be put back (the lookups above no longer find it); null for anything else. */
+export async function courseOfDeleted(env: Env, resource: 'activities' | 'assignments' | 'folders', id: string): Promise<string | null> {
+  const table = RESOURCES[resource];
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ course_id: table.courseId })
+    .from(table)
+    .where(and(eq(table.id, id), gt(table.deletedAt, now() - POLICY.DELETED_RESTORE_WINDOW)))
+    .limit(1);
+  return row?.course_id ?? null;
 }
 
 /** A student of a course hidden from students (T-CRS-06) gets null, as if not a member. */

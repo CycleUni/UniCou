@@ -193,12 +193,8 @@ dl.kv dd { margin: 0; }
 
 /* Google sign-in (login): GIS draws its own iframe button; the box keeps its height so the page does not jump.
    The iframe is a light-scheme document: keep this light so dark pages get no white backing behind it. */
-.google-box { margin-top: 16px; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 4px 0 16px; }
 .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
-.google-btn { min-height: 44px; display: flex; justify-content: center; color-scheme: light; }
-.google-btn.muted { color-scheme: normal; font-size: 13px; text-align: center; }
-.google-btn[aria-busy='true'] { opacity: 0.5; pointer-events: none; }
 
 /* statistics: small multiples, one measure per chart (lib/charts.ts) */
 .charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); margin-bottom: 24px; }

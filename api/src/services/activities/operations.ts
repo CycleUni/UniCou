@@ -9,6 +9,7 @@ import { activities, courseMembers, createDb, groupMembers, groups, responses, u
 import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { computeStats } from '../../durable-objects/live/policies/stats';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { sha256Hex } from '../../lib/crypto';
@@ -18,6 +19,7 @@ import { renderDisplayName } from '../../lib/defaultNames';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schemas/activities';
+import { noteHandIn } from '../exams/monitorData';
 import { assertNoPendingWindows } from '../exams/windows';
 import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
@@ -158,7 +160,12 @@ export async function createQuick(
 // ── question set submission (T-QST-11) ──────────────────
 export async function submitSet(env: Env, id: string, actor: Actor, input: SubmissionInput, idemKey: string): Promise<SubmitSetResult> {
   const [act] = await createDb(env.UNICOU_DB)
-    .select({ course_id: activities.courseId, kind: activities.kind })
+    .select({
+      course_id: activities.courseId,
+      kind: activities.kind,
+      run_no: activities.runNo,
+      settings_json: activities.settingsJson,
+    })
     .from(activities)
     .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
     .limit(1);
@@ -168,9 +175,14 @@ export async function submitSet(env: Env, id: string, actor: Actor, input: Submi
   const exam = act.kind === 'exam';
   if (!exam && input.answers.length === 0)
     throw new AppError('common.errValidation', { extra: { fields: { answers: 'live.validation.answersRequired' } } });
-  const bodyHash = await sha256Hex(JSON.stringify(input.answers.map((a) => ({ item_id: a.item_id, answer: a.answer }))));
+  const fromDraft = exam && input.from_draft === true;
+  const hashed = JSON.stringify(input.answers.map((a) => ({ item_id: a.item_id, answer: a.answer })));
+  const changed = exam ? input.changed : undefined;
+  const bodyHash = await sha256Hex(
+    fromDraft ? `from_draft:${hashed}` : changed !== undefined ? `changed:${JSON.stringify(changed)}:${hashed}` : hashed,
+  );
   const stub = liveStub(env, courseId);
-  return unwrap(
+  const result = unwrap(
     await stub[exam ? 'submitExam' : 'submitSet']({
       courseId,
       activityId: id,
@@ -178,6 +190,8 @@ export async function submitSet(env: Env, id: string, actor: Actor, input: Submi
       answers: input.answers.map((a) => ({ itemId: a.item_id, answer: a.answer })),
       idemKey,
       bodyHash,
+      ...(fromDraft ? { fromDraft } : {}),
+      ...(changed !== undefined ? { changed } : {}),
       usableFileIds: await usableAnswerFiles(
         env,
         courseId,
@@ -186,6 +200,8 @@ export async function submitSet(env: Env, id: string, actor: Actor, input: Submi
       ),
     }),
   );
+  if (exam && examSettingsOf(act.settings_json).monitor) await noteHandIn(env, id, act.run_no, actor.userId, result.accepted_at);
+  return result;
 }
 
 // ── reset (T-LIVE-13) ───────────────────────────────────

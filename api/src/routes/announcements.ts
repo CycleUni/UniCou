@@ -16,6 +16,8 @@ import {
   anyUnreadRead,
   createAnnouncement,
   deleteAnnouncement,
+  deletedAnnouncementCourse,
+  restoreAnnouncement,
   getAnnouncement,
   isUnreadRead,
   listAnnouncements,
@@ -40,6 +42,9 @@ const updateBody = z
 const nidParam = z.object({ nid: uuid });
 const byAnnouncement = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, { resource: 'announcements', id: (c) => c.req.param('nid') });
+
+/** A deleted announcement, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedAnnouncement = requireCourseRole(STAFF, (c) => deletedAnnouncementCourse(c.env, c.req.param('nid') ?? ''));
 
 // The page itself rides the sign-in check (SDD §22.77); its answer is used after the course role was checked. A query that
 // does not parse is refused by the route's own validation.
@@ -125,6 +130,16 @@ export const announcementRoutes = new Hono<AppEnv>()
       await deleteAnnouncement(c.env, c.req.valid('param').nid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:nid/restore',
+    requireAuth(),
+    validate('param', nidParam),
+    byDeletedAnnouncement,
+    platformRateLimit('announcements', '30/min'),
+    noBody(),
+    async (c) =>
+      c.json(await restoreAnnouncement(c.env, c.req.valid('param').nid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
   )
   .put(
     '/:nid/read',

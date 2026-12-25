@@ -15,6 +15,9 @@ import {
   createTopic,
   deleteReply,
   deleteTopic,
+  deletedTopicCourse,
+  restoreReply,
+  restoreTopic,
   messageToRead,
   replyToRead,
   sendMessage,
@@ -44,6 +47,8 @@ const didParam = z.object({ did: uuid });
 const replyParam = z.object({ did: uuid, replyId: uuid });
 const byTopic = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, { resource: 'discussions', id: (c) => c.req.param('did') });
+/** A deleted topic, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedTopic = requireCourseRole(STAFF, (c) => deletedTopicCourse(c.env, c.req.param('did') ?? ''));
 const viewer = (c: Parameters<typeof getAuth>[0]) => ({ userId: getAuth(c).userId, staff: isStaff(getCourse(c).role) });
 
 // What each route reads rides the sign-in check (SDD §22.77); its answer is used after the course role was checked. A query that
@@ -55,6 +60,8 @@ const signedInTopics = signedInWith((db, _userId, c) => {
 const signedInTopic = signedInWith((db, userId, c) => topicRead(db, c.req.param('did') ?? '', userId));
 const signedInReplyTo = signedInWith((db, userId, c) => replyToRead(db, c.req.param('did') ?? '', userId));
 const signedInThreads = signedInWith((db, userId, c) => threadsRead(db, c.req.param('cid') ?? '', userId));
+const signedInOwnThread = signedInWith((db, userId, c) => threadRead(db, c.req.param('cid') ?? '', userId, userId));
+const signedInOwnMessage = signedInWith((db, userId, c) => messageToRead(db, c.req.param('cid') ?? '', userId, userId));
 const signedInThread = signedInWith((db, userId, c) => threadRead(db, c.req.param('cid') ?? '', c.req.param('uid') ?? '', userId));
 const signedInMessageTo = signedInWith((db, userId, c) => messageToRead(db, c.req.param('cid') ?? '', c.req.param('uid') ?? '', userId));
 
@@ -94,6 +101,26 @@ export const courseDiscussionRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     validate('json', z.object({ open: z.boolean() })),
     async (c) => c.json(await setMessagesOpen(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').open, requestMeta(c))),
+  )
+  // The student's own thread under `me`: for a caller that does not know its user id (an AI tool).
+  .get('/:cid/messages/me', signedInOwnThread.guard, validate('param', params.cid), requireCourseRole(['student']), (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(signedInOwnThread.of(c)(false));
+  })
+  .post(
+    '/:cid/messages/me',
+    signedInOwnMessage.guard,
+    validate('param', params.cid),
+    requireCourseRole(['student']),
+    requireActiveCourse(),
+    platformRateLimit('messages', '30/min'),
+    validate('json', text),
+    idempotentCreate(),
+    async (c) =>
+      c.json(
+        await sendMessage(c.env, getCourse(c).courseId, getAuth(c).userId, signedInOwnMessage.of(c), viewer(c), c.req.valid('json').body),
+        201,
+      ),
   )
   .get('/:cid/messages/:uid', signedInThread.guard, validate('param', params.cidUid), requireCourseRole(MEMBER), (c) => {
     c.header('Cache-Control', 'private, no-store');
@@ -143,6 +170,9 @@ export const discussionRoutes = new Hono<AppEnv>()
     await deleteTopic(c.env, c.req.valid('param').did, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
     return c.body(null, 204);
   })
+  .post('/:did/restore', requireAuth(), validate('param', didParam), byDeletedTopic, noBody(), async (c) =>
+    c.json(await restoreTopic(c.env, c.req.valid('param').did, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
   .post(
     '/:did/replies',
     signedInReplyTo.guard,
@@ -155,6 +185,11 @@ export const discussionRoutes = new Hono<AppEnv>()
     async (c) => c.json(await addReply(c.env, c.req.valid('param').did, signedInReplyTo.of(c), viewer(c), c.req.valid('json').body), 201),
   )
   .delete('/:did/replies/:replyId', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
-    await deleteReply(c.env, getCourse(c).courseId, c.req.valid('param').did, c.req.valid('param').replyId, viewer(c));
+    const { did, replyId } = c.req.valid('param');
+    await deleteReply(c.env, getCourse(c).courseId, did, replyId, viewer(c), requestMeta(c));
     return c.body(null, 204);
+  })
+  .post('/:did/replies/:replyId/restore', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
+    const { did, replyId } = c.req.valid('param');
+    return c.json(await restoreReply(c.env, getCourse(c).courseId, did, replyId, viewer(c), requestMeta(c)));
   });

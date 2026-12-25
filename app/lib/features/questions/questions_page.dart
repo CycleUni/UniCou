@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,9 @@ import '../../core/auth/auth_state.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../ai_changes/ai_change_pages.dart';
+import '../ai_changes/ai_changes_notice.dart';
+import '../ai_changes/ai_changes_repository.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show coursesProvider;
 import '../study/study_page.dart';
@@ -54,45 +59,49 @@ class _QuestionsPageState extends ConsumerState<QuestionsPage> {
     _opened.add(_current);
     return UPage(
       title: Text(l10n.navQuestions),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: USegmented<QuestionsSection>(
-                  key: const ValueKey('questions-sections'),
-                  expand: true,
-                  showIcons: false,
-                  selected: _current,
-                  onChanged: (s) => context.go(s == QuestionsSection.review ? Routes.questionsReview : Routes.questionSets),
-                  segments: [
-                    USegment(value: QuestionsSection.review, label: l10n.questionsReview, key: const ValueKey('questions-review')),
-                    USegment(value: QuestionsSection.sets, label: l10n.questionsMine, key: const ValueKey('questions-sets')),
-                  ],
+      body: URefreshAlso(
+        onRefresh: () => unawaited(ref.read(aiChangesProvider(null).notifier).refresh()),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: USegmented<QuestionsSection>(
+                    key: const ValueKey('questions-sections'),
+                    expand: true,
+                    showIcons: false,
+                    selected: _current,
+                    onChanged: (s) => context.go(s == QuestionsSection.review ? Routes.questionsReview : Routes.questionSets),
+                    segments: [
+                      USegment(value: QuestionsSection.review, label: l10n.questionsReview, key: const ValueKey('questions-review')),
+                      USegment(value: QuestionsSection.sets, label: l10n.questionsMine, key: const ValueKey('questions-sets')),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                for (final s in QuestionsSection.values)
-                  if (_opened.contains(s))
-                    Offstage(
-                      key: ValueKey(s),
-                      offstage: s != _current,
-                      child: TickerMode(
-                        enabled: s == _current,
-                        child: s == QuestionsSection.review ? const ReviewSection() : const QuestionSetsSection(),
+            AiChangesNotice(courseId: null, pages: {_current == QuestionsSection.review ? AiChangePage.study : AiChangePage.questionSets}),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final s in QuestionsSection.values)
+                    if (_opened.contains(s))
+                      Offstage(
+                        key: ValueKey(s),
+                        offstage: s != _current,
+                        child: TickerMode(
+                          enabled: s == _current,
+                          child: s == QuestionsSection.review ? const ReviewSection() : const QuestionSetsSection(),
+                        ),
                       ),
-                    ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -150,6 +150,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
           onPressed: _loading ? null : _load,
         ),
       ],
+      onRefresh: _load,
       body: _body(l10n),
     );
   }

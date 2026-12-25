@@ -16,19 +16,20 @@ import {
   users,
   runBatch,
 } from '../../db';
-import { read, runRead, type Read } from '../../db/read';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
-import { capped } from '../../lib/caps';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
+import { attendanceDefaultsRead } from '../accounts/prefs';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { changedTargets, liveStub, notifyContent, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
@@ -184,13 +185,17 @@ export interface CreateInput {
 }
 
 /** What opening a new sheet needs to know of the course: another live sheet, the current class session, the roster's size. */
-export const openStateRead = (db: Database, courseId: string) =>
+const openStateRead = (db: Database, courseId: string) =>
   read([liveSessionStmt(db, courseId), classSessionFind(db, courseId), rosterCountStmt(db, courseId)], ([live, session, roster]) => ({
     live: live.length > 0,
     classSessionId: session[0]?.id,
     roster: roster[0]?.n ?? 0,
   }));
 type OpenState = ReturnType<ReturnType<typeof openStateRead>['of']>;
+
+/** What POST /courses/{cid}/attendance needs beside the role: the teacher's last choices, and the state of the course. */
+export const newSheetRead = (db: Database, courseId: string, userId: string) =>
+  readTogether({ defaults: attendanceDefaultsRead(db, userId), open: openStateRead(db, courseId) });
 
 export async function createAttendance(
   env: Env,
@@ -587,7 +592,7 @@ export function toRecordJson(r: RecordRow) {
 const seatKey = sql<number>`COALESCE(${courseMembers.seatNo}, 1000000000)`;
 
 /** Records of one sheet joined with names and seats (course_members LEFT JOIN: students who left keep their row). */
-function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor) {
+function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor, userId?: string) {
   const ar = attendanceRecords;
   const cm = courseMembers;
   const courseId = db.select({ id: attendanceSessions.courseId }).from(attendanceSessions).where(eq(attendanceSessions.id, attendanceId));
@@ -621,6 +626,7 @@ function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor) {
     .where(
       and(
         eq(ar.attendanceId, attendanceId),
+        userId === undefined ? undefined : eq(ar.userId, userId),
         cursor ? or(gt(seatKey, sql`${cursor.k}`), and(eq(seatKey, sql`${cursor.k}`), gt(ar.userId, cursor.id))) : undefined,
       ),
     )
@@ -675,6 +681,84 @@ export async function listRecords(env: Env, id: string, results: RecordRow[], q:
     counts,
     source: counts === null ? 'd1' : 'live',
   };
+}
+
+/** One student's record of a sheet; rides the sign-in check, which reads the sheet itself. */
+export const recordRead = (db: Database, id: string, userId: string) =>
+  read([recordsQuery(db, id, undefined, userId)], ([[found]]): RecordRow | undefined => found);
+
+/** One student's record, without the coordinates: what is read before and after a change of it. */
+export async function readRecord(env: Env, id: string, userId: string, found: RecordRow | undefined, known?: AttendanceRow) {
+  const row = await mustGet(env, id, known);
+  if (found === undefined) throw new AppError('common.errNotFound');
+  if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
+    const live = unwrap(
+      await liveStub(env, row.course_id).readAttendance({ courseId: row.course_id, attendanceId: id, userIds: [userId] }),
+    );
+    const now_ = live.gone ? undefined : live.records.find((r) => r.user_id === userId);
+    if (now_ !== undefined)
+      Object.assign(found, {
+        status: now_.status,
+        leave_type: now_.leave_type,
+        checked_in_at: now_.checked_in_at,
+        source: now_.source,
+        gps_flag: now_.gps_flag,
+        mock_location: now_.mock_location,
+        rev: now_.rev,
+        shared_device: !live.gone && live.shared_device_user_ids.includes(userId),
+      });
+  }
+  const { gps: _gps, ...record } = toRecordJson(found);
+  return record;
+}
+
+/** The course of a deleted sheet, which the role check's own lookup leaves out. */
+export async function deletedAttendanceCourse(env: Env, id: string): Promise<string | null> {
+  const s = attendanceSessions;
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ course_id: s.courseId })
+    .from(s)
+    .where(and(eq(s.id, id), isNotNull(s.deletedAt)))
+    .limit(1);
+  return row?.course_id ?? null;
+}
+
+/**
+ * POST /attendance/{atid}/restore: a deleted sheet with its records, for POLICY.DELETED_RESTORE_WINDOW. One that had not started
+ * comes back only while its opening time is still ahead: otherwise the cron would open or cancel it at once.
+ */
+export async function restoreAttendance(env: Env, courseId: string, id: string, actorId: string, meta: RequestMeta) {
+  const db = createDb(env.UNICOU_DB);
+  const s = attendanceSessions;
+  const t = now();
+  const [[sheet], [counted]] = await runBatch(db, [
+    db.select().from(s).where(eq(s.id, id)).limit(1),
+    db
+      .select({ n: capCount('attendance_sessions', courseId) })
+      .from(courses)
+      .where(eq(courses.id, courseId)),
+  ]);
+  if (!sheet || sheet.deletedAt === null || sheet.deletedAt < t - POLICY.DELETED_RESTORE_WINDOW) throw new AppError('common.errNotFound');
+  // Deleting a sheet that had not started cancels it in the same write; one missed earlier keeps the time it was missed.
+  const pending = sheet.status === 'cancelled' && sheet.statusChangedAt === sheet.deletedAt;
+  if (pending && sheet.scheduledOpenAt !== null && sheet.scheduledOpenAt <= t) throw new AppError('attendance.errNotOpenable');
+  assertCap('attendance_sessions', counted?.n ?? 0, 1);
+  const restore = db
+    .update(s)
+    .set({ deletedAt: null, ...(pending ? { status: 'scheduled' as const, statusChangedAt: t } : {}) })
+    .where(and(eq(s.id, id), isNotNull(s.deletedAt)));
+  const audit = auditInsert(db, {
+    actorId,
+    courseId,
+    action: 'attendance.restore',
+    targetType: 'attendance',
+    targetId: id,
+    ...meta,
+  });
+  await oneWrite(db, sheet.status === 'closed' ? [restore, bumpStatsRev(db, courseId), audit] : [restore, audit]);
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both', id });
+  if (sheet.status === 'closed') await notifyCourseChanged(env, courseId, { scope: 'stats', audience: 'staff' });
+  return readAttendance(env, id);
 }
 
 /**

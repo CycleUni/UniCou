@@ -12,6 +12,8 @@ describe('what a path asks for', () => {
   it('names the resource of a course route, and nothing for any other path', () => {
     expect(firstReadOf('GET', `/api/v1/courses/${id}/announcements`)).toEqual({ resource: 'courses', id, seb: false });
     expect(firstReadOf('POST', `/api/v1/attendance/${id}/check-in`)).toEqual({ resource: 'attendance', id, seb: false });
+    expect(firstReadOf('PUT', `/api/v1/groups/${id}/members`)).toEqual({ resource: 'groups', id, seb: false });
+    expect(firstReadOf('PATCH', `/api/v1/attendance-schedules/${id}`)).toEqual({ resource: 'attendance-schedules', id, seb: false });
     for (const path of ['/api/v1/me/home', '/api/v1/courses/join', `/api/v1/public/activities/${id}`, `/api/v1/courses/${id}x`])
       expect(firstReadOf('GET', path)).toBeNull();
   });
@@ -25,6 +27,8 @@ describe('what a path asks for', () => {
     expect([at('GET', ''), at('HEAD', ''), at('POST', '/responses'), at('POST', '/submission'), at('GET', '/my-response')]).toEqual(
       Array(5).fill(true),
     );
+    expect([at('GET', '/draft'), at('HEAD', '/draft'), at('PUT', '/draft')]).toEqual(Array(3).fill(true));
+    expect([at('POST', '/draft'), at('PUT', ''), at('GET', '/exam-entry')]).toEqual(Array(3).fill(false));
     expect([at('PATCH', ''), at('GET', '/responses'), at('POST', '/open'), at('GET', '/stats')]).toEqual(Array(4).fill(false));
   });
 });

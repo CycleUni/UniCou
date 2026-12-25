@@ -14,10 +14,12 @@ import {
   addMemberBody,
   autoGroupBody,
   createGroupBody,
+  groupLayoutBody,
   groupMembersBody,
   listMembersQuery,
   reorderBody,
   confirmNumbersBody,
+  restoreMemberBody,
   rosterImportBody,
   rosterImportQuery,
   saveRosterBody,
@@ -30,8 +32,10 @@ import {
   createGroup,
   deleteGroup,
   disbandAll,
+  groupLayout,
   groupsRead,
   listGroups,
+  setGroupLayout,
   setGroupMembers,
   updateGroup,
 } from '../services/roster/groups';
@@ -50,6 +54,7 @@ import {
   setMemberStudentNo,
 } from '../services/roster/roster';
 import { freezeRoster, freezeStateRead, listRosterDiffs, rosterDiffsRead, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
+import { memberOf, restoreMember, seatOrder } from '../services/roster/restore';
 import { deleteSavedRoster, savedRosterRead, saveRoster } from '../services/roster/savedRoster';
 import { requestMeta } from './helpers';
 
@@ -106,6 +111,15 @@ export const memberRoutes = new Hono<AppEnv>()
     },
   )
 
+  .get('/:cid/members/order', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await seatOrder(c.env, getCourse(c).courseId));
+  })
+  .get('/:cid/members/:uid', requireAuth(), validate('param', params.cidUid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await memberOf(c.env, getCourse(c).courseId, c.req.valid('param').uid));
+  })
+
   .post(
     '/:cid/members',
     requireAuth(),
@@ -129,6 +143,22 @@ export const memberRoutes = new Hono<AppEnv>()
     async (c) => {
       await removeMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').uid, requestMeta(c));
       return c.body(null, 204);
+    },
+  )
+
+  // Back as they were, within 30 days (SDD §22.12). A TA or co-teacher: teachers of the course only, like adding them.
+  .post(
+    '/:cid/members/:uid/restore',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    platformRateLimit('members', '60/min'),
+    validate('json', restoreMemberBody, { optional: true }),
+    async (c) => {
+      const course = getCourse(c);
+      const actor = { id: getAuth(c).userId, role: course.role };
+      const { uid } = c.req.valid('param');
+      return c.json(await restoreMember(c.env, course.courseId, actor, uid, c.req.valid('json').group_id ?? null, requestMeta(c)));
     },
   )
 
@@ -305,6 +335,19 @@ export const memberRoutes = new Hono<AppEnv>()
     platformRateLimit('groups', '60/min'),
     validate('json', createGroupBody, { optional: true }),
     async (c) => c.json(await createGroup(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  .get('/:cid/groups/layout', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await groupLayout(c.env, getCourse(c).courseId));
+  })
+  .put(
+    '/:cid/groups/layout',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('groups-bulk', '10/min'),
+    validate('json', groupLayoutBody),
+    async (c) => c.json(await setGroupLayout(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').groups, requestMeta(c))),
   )
   .post(
     '/:cid/groups/auto',

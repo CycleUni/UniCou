@@ -117,6 +117,44 @@ describe('the SEB gate on exam content', () => {
     expect((await call('GET', `/activities/${x.aid}/my-response`, { headers: x.student })).status).toBe(403);
   });
 
+  // Saving a draft starts the paper, and reading one gives its answers back.
+  it('guards the draft, both saving and reading it', async () => {
+    const x = await setup();
+    const { key } = await launchKey(x.aid, x.student);
+    const withKey = async (path: string) => ({
+      ...x.student,
+      'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${x.url}${path}`, key),
+    });
+    const paper = async () =>
+      (await call('GET', `/activities/${x.aid}/my-response`, { headers: await withKey('/my-response') })).json<{ submission: unknown }>();
+    const save = (headers: Record<string, string>) => call('PUT', `/activities/${x.aid}/draft`, { headers, body: { seq: 1, answers: [] } });
+    const read = (headers: Record<string, string>, method = 'GET') => call(method, `/activities/${x.aid}/draft`, { headers });
+
+    const refused = await reason(await call('GET', `/activities/${x.aid}`, { headers: x.student }));
+    for (const res of [await save(x.student), await read(x.student)]) {
+      expect(res.status).toBe(403);
+      const { code, reason: why } = (await reason(res)) as { code?: string; reason?: string };
+      expect({ code, reason: why }).toEqual({ code: 'common.errForbidden', reason: 'seb.required' });
+      expect(refused).toMatchObject({ code, reason: why });
+    }
+    expect((await read(x.student, 'HEAD')).status).toBe(403);
+    const wrongKey = { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${x.url}/draft`, 'c'.repeat(64)) };
+    expect((await save(wrongKey)).status).toBe(403);
+    expect((await paper()).submission).toBeNull();
+
+    expect((await save(await withKey('/draft'))).status).toBe(200);
+    const back = await read(await withKey('/draft'));
+    expect(back.status).toBe(200);
+    expect(await back.json()).toMatchObject({ draft: { seq: 1 } });
+    expect((await paper()).submission).toMatchObject({ status: 'in_progress' });
+  });
+
+  it('leaves the draft of an exam without SEB alone', async () => {
+    const x = await setup({ mode: 'off' });
+    expect((await call('PUT', `/activities/${x.aid}/draft`, { headers: x.student, body: { seq: 1, answers: [] } })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}/draft`, { headers: x.student })).status).toBe(200);
+  });
+
   it('record mode lets the student in and leaves a note for the teacher', async () => {
     const x = await setup({ mode: 'record' });
     expect((await call('GET', `/activities/${x.aid}`, { headers: x.student })).status).toBe(200);

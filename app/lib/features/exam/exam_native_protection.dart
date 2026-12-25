@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/auth_state.dart';
 import 'monitor_signals.dart';
 
 /// SDD §22.68: what the App's runner does while a monitored exam paper can be answered (the teacher turned on the
@@ -12,12 +13,14 @@ import 'monitor_signals.dart';
 /// Android: `FLAG_SECURE` (no screenshots or recordings of the paper, a blank card in Recents) and reports of split
 /// screen (Android 7+), screenshots (Android 14+) and screen recording (Android 15+). iOS: the launch screen over
 /// the paper in the app switcher and reports of screenshots and recording or mirroring; split view on an iPad is
-/// noticed here, by [NativeExamGuard]. Record only (D-07): every report becomes a [MonitorSignal], which only the
-/// exam monitor turns into an event. The Web does nothing here (its checks are the browser's, `monitor_browser.dart`).
+/// noticed here, by [NativeExamGuard]. Windows: the window is left out of screenshots, recordings and screen sharing, best
+/// effort; nothing is reported. Record only (D-07): every report becomes a [MonitorSignal], which only the exam monitor
+/// turns into an event. macOS and the Web do nothing here (the browser's checks: `monitor_browser.dart`).
 class ExamProtection {
   ExamProtection({bool? supported})
     : supported =
-          supported ?? (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS));
+          supported ??
+          (!kIsWeb && const {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.windows}.contains(defaultTargetPlatform));
 
   static const channelName = 'com.cycleuni.unicou/exam_protection';
   static const eventsName = 'com.cycleuni.unicou/exam_protection/events';
@@ -29,8 +32,23 @@ class ExamProtection {
     'recording': MonitorSignal.recording,
   };
 
-  /// Android or iOS App.
+  /// Android, iOS or Windows App.
   final bool supported;
+
+  /// The pages that want it on: a new paper starts before the one it replaces is gone.
+  final Set<Object> _pages = {};
+
+  /// [page] shows a monitored paper that can be answered, or no longer.
+  void guard(Object page, bool on) {
+    on ? _pages.add(page) : _pages.remove(page);
+    unawaited(setActive(_pages.isNotEmpty));
+  }
+
+  /// Nobody is signed in: no paper is open, whatever became of its page.
+  void release() {
+    _pages.clear();
+    unawaited(setActive(false));
+  }
 
   bool _active = false;
   StreamSubscription<Object?>? _sub;
@@ -51,7 +69,7 @@ class ExamProtection {
     } on Object {
       return;
     }
-    if (!on || !_active || _sub != null) return;
+    if (!on || !_active || _sub != null || defaultTargetPlatform == TargetPlatform.windows) return;
     if (state is Map) {
       for (final e in _signals.entries) {
         if (state[e.key] == true) report(e.value);
@@ -65,7 +83,13 @@ class ExamProtection {
 }
 
 /// The device side of the exam's native protections; tests override it with a fake.
-final examProtectionProvider = Provider<ExamProtection>((ref) => ExamProtection());
+final examProtectionProvider = Provider<ExamProtection>((ref) {
+  final protection = ExamProtection();
+  ref.listen(authStateProvider, (_, auth) {
+    if (auth is SignedOut) protection.release();
+  });
+  return protection;
+});
 
 /// Whether a window of [window] fills [screen] (both in physical pixels; the order of the sides is ignored, as the
 /// display may keep one orientation while the App turns). Not filling it means Split View, Slide Over or a Stage
@@ -114,7 +138,7 @@ class _NativeExamGuardState extends ConsumerState<NativeExamGuard> with WidgetsB
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settling?.cancel();
-    if (widget.active) unawaited(_protection.setActive(false));
+    _protection.guard(this, false);
     super.dispose();
   }
 
@@ -122,7 +146,7 @@ class _NativeExamGuardState extends ConsumerState<NativeExamGuard> with WidgetsB
   void didChangeMetrics() => _checkWindow();
 
   void _apply() {
-    unawaited(_protection.setActive(widget.active));
+    _protection.guard(this, widget.active);
     _partial = false;
     _settling?.cancel();
     _settling = null;
