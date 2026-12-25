@@ -12,7 +12,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: dark ? AppTheme.dark() : AppTheme.light(),
-        builder: (_, child) => ClearSystemNavigation(child: child!),
+        builder: (_, child) => SystemBars(child: child!),
         home: Scaffold(appBar: appBar ? AppBar(title: const Text('x')) : null),
       ),
     );
@@ -34,4 +34,18 @@ void main() {
   testWidgets('a page that ends above the navigation leaves it to the system', (tester) async {
     expect((await shown(tester, dark: true, bottom: 0))?.systemNavigationBarContrastEnforced, isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('the clock follows the theme on a page without an app bar, also when it changes while the app is open', (tester) async {
+    for (final (dark, ground, icons) in [
+      (false, Brightness.light, Brightness.dark),
+      (true, Brightness.dark, Brightness.light),
+      (false, Brightness.light, Brightness.dark),
+    ]) {
+      for (final bottom in [48.0, 0.0]) {
+        final style = (await shown(tester, dark: dark, bottom: bottom, appBar: false))!;
+        expect(style.statusBarBrightness, ground);
+        expect(style.statusBarIconBrightness, icons);
+      }
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 }
