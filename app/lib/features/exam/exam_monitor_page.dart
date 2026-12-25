@@ -8,6 +8,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/realtime/reload_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -19,8 +20,8 @@ import 'exam_monitor.dart';
 import 'exam_repository.dart';
 
 /// The proctoring log of one exam (T-EXAM-09 / T-EXAM-12): re-read when the live channel pushes a stored event or a
-/// student leaves or comes back, or a window changes (SDD §22.32.5 #5: 1 s trailing debounce, at most 3 s, one request at a time and one more if events
-/// came in meanwhile), so the console and the page stay current; the red "away now" marker comes live from the channel
+/// student leaves or comes back, or a window changes (SDD §22.32.5 #5: 1 s trailing debounce, at most 3 s, then at least 10 s between reads and
+/// one more after the last event), so the console and the page stay current; the red "away now" marker comes live from the channel
 /// without a read. After the exam closes it is a plain read.
 final examMonitorProvider = AsyncNotifierProvider.autoDispose
     .family<ExamMonitorController, MonitorView, ({String courseId, String activityId})>(ExamMonitorController.new);
@@ -29,17 +30,20 @@ final examMonitorProvider = AsyncNotifierProvider.autoDispose
 const monitorReloadDebounce = Duration(seconds: 1);
 const monitorReloadMaxWait = Duration(seconds: 3);
 
+/// While events keep coming, re-reads are at least this far apart (who is away now comes over the channel itself).
+const monitorReloadGap = Duration(seconds: 10);
+
 class ExamMonitorController extends AsyncNotifier<MonitorView> {
   ExamMonitorController(this.key);
   final ({String courseId, String activityId}) key;
 
   Timer? _trailing;
   Timer? _maxWait;
-  bool _inFlight = false;
-  bool _again = false;
+  late ReloadGate _gate;
 
   @override
   Future<MonitorView> build() {
+    final gate = _gate = ReloadGate(_reload, gap: monitorReloadGap);
     final live = liveProvider(key.courseId);
     ref.listen(live.select((s) => s.monitor[key.activityId]?.rev ?? 0), (_, _) => _poke());
     ref.listen(live.select((s) => s.monitor[key.activityId]?.away), (_, _) => _poke());
@@ -47,11 +51,13 @@ class ExamMonitorController extends AsyncNotifier<MonitorView> {
     ref.onDispose(() {
       _trailing?.cancel();
       _maxWait?.cancel();
+      gate.dispose();
     });
     return ref.read(examRepositoryProvider).monitor(key.activityId);
   }
 
-  /// A pushed event: read again 1 s after the last one, or 3 s after the first of a burst.
+  /// A pushed event: read again 1 s after the last one, or 3 s after the first of a burst; the last event is always
+  /// followed by a read.
   void _poke() {
     _trailing?.cancel();
     _trailing = Timer(monitorReloadDebounce, _fire);
@@ -63,27 +69,16 @@ class ExamMonitorController extends AsyncNotifier<MonitorView> {
     _maxWait?.cancel();
     _trailing = null;
     _maxWait = null;
-    unawaited(_reload());
+    _gate.poke();
   }
 
-  /// One request in flight; events during it read once more afterwards. A failed read keeps the last view.
+  /// A failed read keeps the last view.
   Future<void> _reload() async {
-    if (_inFlight) {
-      _again = true;
-      return;
-    }
-    _inFlight = true;
     try {
-      do {
-        _again = false;
-        final v = await ref.read(examRepositoryProvider).monitor(key.activityId);
-        if (!ref.mounted) return;
-        state = AsyncData(v);
-      } while (_again && ref.mounted);
+      final v = await ref.read(examRepositoryProvider).monitor(key.activityId);
+      if (ref.mounted) state = AsyncData(v);
     } on Object {
       // The next event (or the refresh button) tries again.
-    } finally {
-      _inFlight = false;
     }
   }
 }

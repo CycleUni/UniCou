@@ -84,12 +84,32 @@ class HomeLive {
   List<String>? _usedTicket;
 
   Future<List<String>> _fetchProtocols() async {
-    final fromHome = await _homeTicket();
+    _homeReread = false;
+    final fromHome = await _homeTicket() ?? await _rereadTicket();
     if (fromHome != null) return fromHome;
     return apiCall(() async {
       final res = await _ref.read(apiClientProvider).dio.post<Map<String, dynamic>>('/me/live/ticket', data: const <String, Object?>{});
       return (res.data!['protocols'] as List<dynamic>).cast<String>();
     });
+  }
+
+  /// Home was read again for the connect under way: its snapshot need not do it.
+  bool _homeReread = false;
+
+  /// Tried once per gap: a later attempt asks for a ticket alone, and its snapshot re-reads Home.
+  bool _triedReread = false;
+
+  /// A reconnect re-reads Home anyway (what was missed) and Home brings a ticket: read first, one request does both.
+  Future<List<String>?> _rereadTicket() async {
+    if (!_connectedOnce || _triedReread) return null;
+    _triedReread = true;
+    try {
+      await _ref.read(homeProvider.notifier).reread();
+      _homeReread = true;
+    } on Object {
+      return null;
+    }
+    return _homeTicket();
   }
 
   /// The ticket of the Home summary, while unused and fresh. The very first connect waits for Home's own fetch
@@ -122,10 +142,12 @@ class HomeLive {
         // never lit it, and no unread-count request is made for it. The notification cache re-reads its
         // first page the same way, for frames missed while the socket was down.
         if (_connectedOnce) {
-          _refresh(spread: true);
+          // Unless Home was read to make this very connect.
+          if (!_homeReread) _refresh(spread: true);
           unawaited(_ref.read(notificationsCacheProvider(_userId).notifier).refreshAfterReconnect());
         }
         _connectedOnce = true;
+        _homeReread = _triedReread = false;
       case 'home.changed':
         if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);
       case 'friends.changed':

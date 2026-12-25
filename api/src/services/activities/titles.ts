@@ -59,17 +59,29 @@ export function studentTitle(kind: string, title: string, prompts: readonly stri
  * them. A marked default title (0012) renders in the viewer's locale and never quotes a question, so
  * it needs no neutral exam title.
  */
-export async function withStudentTitles<
-  T extends { id: string; kind: string; title: string; title_kind?: string | null; title_arg?: string | null },
->(db: Database, rows: readonly T[], locale: UiLocale = 'zh-TW'): Promise<T[]> {
+export async function withStudentTitles<T extends TitledRow>(
+  db: Database,
+  rows: readonly T[],
+  locale: UiLocale = 'zh-TW',
+): Promise<T[]> {
   const exams = rows.filter((r) => r.kind === 'exam' && !r.title_kind).map((r) => r.id);
   const items =
     exams.length === 0
       ? []
-      : await db
-          .select({ activity_id: activityItems.activityId, prompt: activityItems.prompt })
-          .from(activityItems)
-          .where(inList(activityItems.activityId, exams));
+      : await db.select(promptCols).from(activityItems).where(inList(activityItems.activityId, exams));
+  return studentTitles(rows, items, locale);
+}
+
+type TitledRow = { id: string; kind: string; title: string; title_kind?: string | null; title_arg?: string | null };
+/** What {@link studentTitles} needs of the questions of the exams among its rows. */
+export const promptCols = { activity_id: activityItems.activityId, prompt: activityItems.prompt };
+
+/** The rows with the titles a student may see; `items`: the questions of the exams among them. */
+export function studentTitles<T extends TitledRow>(
+  rows: readonly T[],
+  items: readonly { activity_id: string; prompt: string }[],
+  locale: UiLocale,
+): T[] {
   const prompts = new Map<string, string[]>();
   for (const i of items) prompts.set(i.activity_id, [...(prompts.get(i.activity_id) ?? []), i.prompt]);
   return rows.map((r) => ({

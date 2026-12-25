@@ -60,8 +60,15 @@ const folderCourse = requireCourseRole(STAFF, { resource: 'folders', id: (c) => 
 // The versions of what these routes read through the cache ride the sign-in check (SDD §22.77), so a hit is one statement.
 const signedInList = signedInWith((db, userId) => versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]));
 // So does everything a course page shows that is read live, whoever asks; the route checks the role before it answers with any of it.
+// The query is not checked yet: one that is not valid reads nothing here and is refused below.
 const signedInCourse = signedInWith((db, userId, c) =>
-  coursePageRead(db, c.req.param('cid') ?? '', userId, c.req.query('open') === 'true'),
+  coursePageRead(
+    db,
+    c.req.param('cid') ?? '',
+    userId,
+    c.req.query('open') === 'true',
+    courseDetailQuery.safeParse({ exams_since: c.req.query('exams_since') }).data?.exams_since,
+  ),
 );
 const signedInNewDiscussions = signedInWith((db, userId, c) => newDiscussionsRead(db, c.req.param('cid') ?? '', userId));
 const signedInBadges = signedInWith((db, userId, c) => courseBadges(db, c.req.param('cid') ?? '', userId));
@@ -114,7 +121,8 @@ export const courseRoutes = new Hono<AppEnv>()
   })
 
   // `open=true`, sent as the course page opens: the tab counts and a socket ticket come along, so entering a course
-  // is one request instead of four (detail, badges, ticket, announcements' unread count).
+  // is one request instead of four (detail, badges, ticket, announcements' unread count). `exams_since=` adds a student's
+  // `exams_today`: what GET /courses/{cid}/activities?kind=exam&opened_since= has under `results`.
   .get(
     '/:cid',
     signedInCourse.guard,
@@ -129,7 +137,15 @@ export const courseRoutes = new Hono<AppEnv>()
       const body = student ? detail : { ...detail, is_primary: course.primary };
       if (live.badges === null) return c.json(body);
       c.header('Cache-Control', 'private, no-store');
-      return c.json({ ...body, badges: live.badges(student), live_ticket: await courseTicket(c, course.courseId) });
+      const auth = getAuth(c);
+      // Only for whom GET /courses/{cid}/activities would answer: not staff's page, and not an exam-only session's to list.
+      const exams = student && auth.exam === null ? live.exams?.(course.studentHistory, auth.locale) : undefined;
+      return c.json({
+        ...body,
+        badges: live.badges(student),
+        live_ticket: await courseTicket(c, course.courseId),
+        ...(exams ? { exams_today: exams } : {}),
+      });
     },
   )
 

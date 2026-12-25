@@ -9,7 +9,8 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 
-/// Site-wide notice (SDD §22.50.2): the platform admin's notice from the public `GET /status`.
+/// Site-wide notice (SDD §22.50.2): the platform admin's notice, from the account's own answers ([accountNoticeProvider]) or the
+/// public `GET /status`.
 class SiteNotice {
   const SiteNotice({required this.id, required this.warning, required this.messageZh, this.messageEn = ''});
 
@@ -65,10 +66,13 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
   @override
   Future<SiteNotice?> build() async {
     try {
-      final j = (await ref.watch(siteStatusProvider.future)).notice;
+      final auth = ref.watch(authStateProvider);
+      final heard = ref.watch(accountNoticeProvider);
+      // The session is being restored: its account says the notice, unless that fails.
+      if (auth is AuthUnknown && heard?.said != false) return null;
+      final j = auth is SignedIn && heard != null && heard.said ? heard.notice : (await ref.watch(siteStatusProvider.future)).notice;
       if (j == null) return null;
       final notice = SiteNotice.fromJson(j);
-      final auth = ref.watch(authStateProvider);
       if (auth is SignedIn && auth.dismissedHints.contains(_hintKey(notice.id))) return null;
       return await _dismissed() == notice.id ? null : notice;
     } on Object {
@@ -127,6 +131,7 @@ class _SiteNoticeFrameState extends ConsumerState<SiteNoticeFrame> {
       final now = DateTime.now();
       if (now.difference(_askedAt) < siteStatusMaxAge) return;
       _askedAt = now;
+      ref.read(accountNoticeProvider.notifier).unsaid();
       ref.invalidate(siteStatusProvider);
     },
   );

@@ -50,6 +50,12 @@ describe('statements per request', () => {
       ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],
       ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 3],
       ['GET /courses/{cid}?open=true (again)', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 2],
+      // The live tab's exams ride the same statement (a request of their own before).
+      [
+        'GET /courses/{cid}?open=true&exams_since= (again)',
+        () => call('GET', `/courses/${lc.cid}?open=true&exams_since=0`, { headers }),
+        2,
+      ],
       ['POST /courses/{cid}/live/ticket', () => call('POST', `/courses/${lc.cid}/live/ticket`, { headers }), 1],
       ['GET /courses/{cid}/live', () => call('GET', `/courses/${lc.cid}/live`, { headers }), 1],
       // The sheet and the course membership come with the sign-in check (middleware/firstRead.ts).
