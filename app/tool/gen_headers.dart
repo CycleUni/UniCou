@@ -86,6 +86,11 @@ String headersFor(Map<String, Object?> defines) => [
   '  Referrer-Policy: strict-origin-when-cross-origin',
   '  Permissions-Policy: geolocation=(self), camera=(self)',
   '',
+  // Which app opens this site's links (site/well-known/). Apple fixes the name, which has no extension, so the type
+  // has to be said.
+  '/.well-known/apple-app-site-association',
+  '  Content-Type: application/json',
+  '',
   // Cache policy. The entry points keep their names across releases, so they must revalidate on every load:
   // a stale index.html / flutter_bootstrap.js / sw.js / version.json would pin a client to the old build
   // (no-cache still allows a stored copy, it only forces revalidation, so unchanged files answer 304).

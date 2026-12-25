@@ -4,6 +4,7 @@
 #   /admin/   Astro admin console (admin/)
 #   /welcome/ Public page for people without an account (site/welcome/)
 #   /status/  Public service status page (site/status/)
+#   /.well-known/  The files that let links open the installed App (site/well-known/; not in app/web/, so not in the demo)
 #   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
 #             course in the page, no API
 #   _redirects  /@username answers with the App instead of a redirect to /%40username
@@ -42,6 +43,8 @@ for page in welcome status; do cp "$ROOT"/site/shared/* "$OUT/$page/"; done
 [[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
+# iOS reads this to open links in the App (app/tool/gen_headers.dart sends it as JSON).
+cp -R "$ROOT/site/well-known" "$OUT/.well-known"
 # pdf.js for turning slide PDFs into images in the teacher's browser (SDD §22.51.3): served from this origin because the
 # CSP allows nothing else, and fetched only when someone uploads one.
 PDFJS="$ROOT/api/node_modules/pdfjs-dist"
