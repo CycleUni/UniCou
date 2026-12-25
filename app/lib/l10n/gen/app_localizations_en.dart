@@ -114,7 +114,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errSecondFactorRequired =>
-      'Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with your CycleUni account” on the web.';
+      'Two-step verification is required; a password alone is not enough. Sign in with Google, Apple or your school account; to use a passkey, choose “Sign in with CycleUni” on the web.';
 
   @override
   String get err_auth_errSecondFactorEnrolRequired =>
@@ -5400,7 +5400,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get linkOpenFailed => 'Could not open the page. Check your connection and try again.';
 
   @override
-  String get accountSignInTitle => 'Sign in with your CycleUni account';
+  String get accountSignInTitle => 'Sign in with CycleUni';
 
   @override
   String get accountCenterTitle => 'CycleUni account';
