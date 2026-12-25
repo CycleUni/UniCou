@@ -31,7 +31,7 @@ bool get _onWindows => defaultTargetPlatform == TargetPlatform.windows;
 const _shared = AppConfig(
   webAuthMode: 'cookie',
   accountCenterUrl: 'https://cycleuni.com/account/',
-  googleClientId: 'gid',
+  googleEnabled: true,
   appleEnabled: true,
 );
 
