@@ -222,6 +222,35 @@ describe('POST /courses/{cid}/copy', () => {
     expect(await count(`SELECT COUNT(*) AS n FROM files WHERE owner_id = ?`, w.teacher.id)).toBe(6);
   });
 
+  it('a failure between two files keeps the ones that arrived for the next try', async () => {
+    const w = await world();
+    const key = crypto.randomUUID();
+    const real = env.UNICOU_R2_FILES;
+    let puts = 0;
+    const failing = new Proxy(real, {
+      get(target, name) {
+        const v = Reflect.get(target, name) as unknown;
+        if (name === 'put')
+          return (...a: Parameters<R2Bucket['put']>) => (++puts === 2 ? Promise.reject(new Error('R2 down')) : target.put(...a));
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    });
+    const failed = await call('POST', `/courses/${w.cid}/copy`, {
+      headers: { ...w.h, 'Idempotency-Key': key },
+      body: { title: 'Spring' },
+      env: testEnv({ UNICOU_R2_FILES: failing }),
+    });
+    expect(failed.status).toBeGreaterThanOrEqual(500);
+    const done = await ok<Done>(await copy(w.cid, w.h, key), 201);
+    expect(done.copied.files).toBe(3);
+    const { results } = await d1
+      .prepare(`SELECT r2_key FROM files WHERE course_id = ? AND status = 'committed'`)
+      .bind(done.course.id)
+      .all<{ r2_key: string }>();
+    expect(results).toHaveLength(3);
+    for (const f of results) expect(await real.head(f.r2_key)).not.toBeNull();
+  });
+
   it('a file whose object is gone is left out and counted; an archived course can be copied', async () => {
     const w = await world();
     const row = await d1.prepare(`SELECT r2_key FROM files WHERE id = ?`).bind(w.files[2]).first<{ r2_key: string }>();

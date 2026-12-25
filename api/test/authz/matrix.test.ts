@@ -643,8 +643,26 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/me/question-sets/:iid/progress', expect: { ...all(404), anon: 401 }, body: () => ({ items: {} }) },
   { method: 'POST', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 }, body: () => ({}) },
   { method: 'DELETE', path: '/api/v1/me/question-sets/:iid/share', expect: { ...all(404), anon: 401 } },
+  {
+    method: 'POST',
+    path: '/api/v1/me/question-sets/:iid/items',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ items: [{ type: 'text', prompt: 'Q' }] }),
+  },
+  {
+    method: 'DELETE',
+    path: '/api/v1/me/question-sets/:iid/items',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ item_ids: [uuidv7()] }),
+  },
   // Behind a share link (§22.82): anyone signed in, with a token; a wrong one is 404 for everybody (test/routes/sharedQuestionSets.test.ts).
   { method: 'POST', path: '/api/v1/shared-question-sets/open', expect: { ...all(404), anon: 401 }, body: () => ({ token: 'x' }) },
+  {
+    method: 'POST',
+    path: '/api/v1/shared-question-sets/picture',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ token: 'x', file_id: uuidv7() }),
+  },
   { method: 'POST', path: '/api/v1/shared-question-sets/save', expect: { ...all(404), anon: 401 }, body: () => ({ token: 'x' }) },
   // The course role is checked first (a student of it: 403), then the set is not found.
   {

@@ -26,6 +26,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 
 - **expand（先發）**：只加東西。新欄位要可為 NULL 或有 DEFAULT；新表、新索引（大表用 `CREATE INDEX CONCURRENTLY` 要單獨成檔，因為每檔在交易內，目前不支援，需要時另議）。程式碼同時相容新舊。
 - **migrate data**：回填用小批次，不要長時間鎖表。
+- **放寬 CHECK**：大表用 `DROP CONSTRAINT`＋`ADD CONSTRAINT … NOT VALID`，`VALIDATE CONSTRAINT` 放在**下一個檔案**。每個檔案是一個交易，鎖到交易結束才放；同一個檔案裡驗證，等於整段掃描都擋住讀寫。同一個檔案另外要建索引時寫在 `ALTER TABLE` 之前。範例：`0024_question_set_pictures.sql`、`0025_question_set_pictures_validate.sql`。
 - **contract（下一個 release）**：確認舊程式碼已完全下線後，才在**之後的** migration 刪欄位／表、加 NOT NULL、改名。改名一律拆成：加新欄 → 雙寫 → 回填 → 讀新欄 → 刪舊欄（跨多個 release）。
 - 已套用的檔案**不可修改**（checksum 不符會讓 migrate 失敗）；要改就加新檔。
 - 一個檔案一個交易：失敗整檔回滾，可直接修正後重跑。

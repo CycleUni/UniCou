@@ -10,23 +10,31 @@ import { uuid } from '../schemas/common';
 import { createDownloadUrl, createUpload, PURPOSE_NAMES, putUpload, serveFile } from '../services/files/uploads';
 import { requestMeta } from './helpers';
 
-const createBody = z.object({
-  purpose: z.enum(PURPOSE_NAMES),
-  course_id: uuid,
-  content_type: z
-    .string()
-    .regex(/^[\w.+-]+\/[\w.+-]+$/, 'upload.validation.contentType')
-    .max(100),
-  size: z.number().int().min(1),
-  name: z.string().trim().min(1).max(200).optional(),
-});
+const createBody = z
+  .object({
+    purpose: z.enum(PURPOSE_NAMES),
+    course_id: uuid.optional(),
+    content_type: z
+      .string()
+      .regex(/^[\w.+-]+\/[\w.+-]+$/, 'upload.validation.contentType')
+      .max(100),
+    size: z.number().int().min(1),
+    name: z.string().trim().min(1).max(200).optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.purpose === 'set_media') {
+      if (b.course_id !== undefined) ctx.addIssue({ code: 'custom', path: ['course_id'], message: 'common.validation.invalidValue' });
+    } else if (b.course_id === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['course_id'], message: 'common.validation.invalidId' });
+    }
+  });
 const fidParam = z.object({ fid: uuid });
 /** The PUT body is raw bytes (checked while streaming); this marks the route as validated for zod-coverage. */
 const rawBody = Object.assign(async (_c: unknown, next: () => Promise<void>) => next(), { [Symbol.for('unicou.validates')]: 'json' });
 
 export const uploadRoutes = new Hono<AppEnv>()
   .post('/', requireAuth(), platformRateLimit('upload', '30/min'), validate('json', createBody), async (c) =>
-    c.json(await createUpload(c.env, getAuth(c).userId, c.req.valid('json')), 201),
+    c.json(await createUpload(c.env, getAuth(c).userId, c.req.valid('json'), getAuth(c).exam), 201),
   )
   // Authenticated by the upload token (`Authorization: Upload <jwt>`), not by a session.
   .put('/:fid', validate('param', fidParam), platformRateLimit('upload', '30/min'), rawBody, async (c) =>

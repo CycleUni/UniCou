@@ -15,6 +15,7 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { writeTogether } from '../../lib/writeTogether';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
+import { normalizeSetItems } from '../questionSets/media';
 import type { ReportKind } from './safety';
 
 /** Whose content it is: the reported person, a reply's author or a question set's owner. */
@@ -194,7 +195,7 @@ export async function getAdminReport(env: Env, reportId: string, actorId: string
           },
     topic_title: row.topic_title,
     snapshot: row.snapshot,
-    items: row.items,
+    items: row.items && normalizeSetItems(row.items),
   };
 }
 

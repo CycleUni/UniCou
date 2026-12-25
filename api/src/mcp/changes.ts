@@ -75,6 +75,13 @@ const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
 const canonical = (v: unknown): string =>
   JSON.stringify(v ?? null, (_k, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
 
+/** Changes written down before question sets had pictures (SDD §22.95) lack the field; a read now answers null. */
+const withoutNoPicture = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(withoutNoPicture);
+  if (!isRow(v)) return v;
+  return Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (k === 'media_file_id' && x === null ? [] : [[k, withoutNoPicture(x)]])));
+};
+
 const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v ?? null)).byteLength;
 
 /**
@@ -267,7 +274,8 @@ export async function undoAiChange(by: Caller, id: string): Promise<void> {
     const fields = Object.keys(change.after ?? change.before ?? {});
     const row = await readRow(by, change.check);
     const current = fieldsOf(row, change.check, fields);
-    if (!same(current, change.after === null ? null : only(change.after, fields))) throw new AppError('aiChanges.errChangedSince');
+    const left = change.after === null ? null : only(change.after, fields);
+    if (!same(withoutNoPicture(current), withoutNoPicture(left))) throw new AppError('aiChanges.errChangedSince');
     // Every save counts it up, also one that changed something else. Whoever saves after this read makes the request fail.
     if (undo.body?.rev !== undefined && row?.rev !== undefined) undo = { ...undo, body: { ...undo.body, rev: row.rev } };
   }

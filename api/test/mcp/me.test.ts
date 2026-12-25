@@ -1,4 +1,5 @@
 /** Someone's own things through an AI tool (docs/11-mcp-server.md §4.0, §8): what is allowed, written down and taken back. */
+import { d1 } from '../pg';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { AiChangeJson } from '../../src/mcp/changes';
@@ -79,6 +80,51 @@ describe('question sets', () => {
     expect(await app(u, path)).toMatchObject({ title: 'One', items: [{ prompt: 'Why?' }] });
     expect(await undo(u, created?.id)).toBe(204);
     expect((await call('GET', path, { headers: await bearer(u) })).status).toBe(404);
+  });
+
+  it('a change from before questions had pictures (SDD §22.95) is still taken back, but not over a picture added since', async () => {
+    const u = await createUser();
+    const h = await bearer(u);
+    const choice = { type: 'single', prompt: 'Which?', options: [{ label: 'a' }, { label: 'b' }] };
+    const without = (column: string) =>
+      `${column} = regexp_replace(${column}::text, '"media_file_id": null, |, "media_file_id": null', '', 'g')::jsonb`;
+    /** A set an old release edited: neither its row nor the record has the field. */
+    const edited = async () => {
+      const made = await via(u, LIB, 'POST', '/me/question-sets', { title: 'One', items: [choice] });
+      const path = `/me/question-sets/${made.body.id}`;
+      const { items } = await app(u, path);
+      expect((await via(u, LIB, 'PATCH', path, { rev: 0, items: [{ ...items[0], prompt: 'How?' }] })).status).toBe(200);
+      await d1
+        .prepare(`UPDATE question_sets SET ${without('items_json')} WHERE owner_id = ?`)
+        .bind(u.id)
+        .run();
+      await d1
+        .prepare(
+          `UPDATE ai_changes SET ${without('before_json')}, ${without('after_json')}, ${without('undo_json')} WHERE actor_id = ? AND action = 'edit'`,
+        )
+        .bind(u.id)
+        .run();
+      const [change] = await changes(u);
+      expect([change?.action, JSON.stringify(change)]).toEqual(['edit', expect.not.stringContaining('media_file_id')]);
+      return { path, id: change?.id };
+    };
+    const plain = await edited();
+    expect(await undo(u, plain.id)).toBe(204);
+    expect(await app(u, plain.path)).toMatchObject({ items: [{ prompt: 'Which?', media_file_id: null }] });
+
+    const illustrated = await edited();
+    const file = crypto.randomUUID();
+    await d1
+      .prepare(
+        `INSERT INTO files (id, owner_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at)
+         VALUES (?, ?, 'set_media', ?, 'image/png', 1, 'committed', 1, 1)`,
+      )
+      .bind(file, u.id, `u/${u.id}/set_media/${file}`)
+      .run();
+    const { items } = await app(u, illustrated.path);
+    const body = { rev: 1, items: [{ ...items[0], media_file_id: file }] };
+    expect((await call('PATCH', illustrated.path, { headers: h, body })).status).toBe(200);
+    expect(await undo(u, illustrated.id)).toBe(409);
   });
 
   it('progress goes back; the share token reaches neither the tool nor the record, and turning sharing off is listed', async () => {

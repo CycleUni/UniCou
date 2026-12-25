@@ -59,6 +59,7 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { myGrade } from '../grades/grades';
+import { normalizeSetItems } from '../questionSets/media';
 
 const json = (s: string | null): unknown => {
   if (s === null) return null;
@@ -476,6 +477,20 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     .where(eq(questionSets.ownerId, userId))
     .orderBy(asc(questionSets.createdAt));
 
+  // Their pictures (§22.95); `media_file_id` in the questions is the id here.
+  const setPictures = await db
+    .select({
+      id: files.id,
+      name: files.originalName,
+      content_type: files.contentType,
+      size_bytes: files.sizeBytes,
+      status: files.status,
+      created_at: files.createdAt,
+    })
+    .from(files)
+    .where(and(eq(files.ownerId, userId), eq(files.purpose, 'set_media'), inArray(files.status, ['pending', 'committed'])))
+    .orderBy(asc(files.createdAt));
+
   // Corrections of their own exam scores (§22.58), under the same condition as the score itself.
   const correctionRows = await db
     .select({
@@ -581,10 +596,12 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     review_progress: review,
     question_sets: sets.map((q) => ({
       ...q,
+      questions: normalizeSetItems(q.questions),
       shared: Boolean(q.shared),
       created_at: q.created_at.getTime(),
       updated_at: q.updated_at.getTime(),
     })),
+    question_set_pictures: setPictures,
     terms_accepted: consents,
     teacher_applications: applications,
     courses: memberships.map(({ history_enabled, course_deleted_at, ...m }) => ({

@@ -899,7 +899,7 @@ erDiagram
 
 #### 檔案、公告、作業
 
-**files**：`id PK`、`owner_id`、`course_id NULL`、`purpose CHECK IN ('item_media','option_media','answer_image','announcement','assignment_submission','assignment_brief','explanation')`、`r2_key UNIQUE`（伺服器決定）、`content_type`、`size_bytes`、`original_name ≤ 200`、`status CHECK IN ('pending','committed','orphaned')`、`created_at`、`committed_at`。索引：`ix_files_pending (status, created_at) WHERE status='pending'`（清理）。
+**files**：`id PK`、`owner_id`、`course_id NULL`、`purpose CHECK IN ('item_media','option_media','answer_image','announcement','assignment_submission','assignment_brief','explanation','set_media')`（`set_media` 為個人題目集的圖片，`course_id` 一律為空，migration 0024，22.95）、`r2_key UNIQUE`（伺服器決定）、`content_type`、`size_bytes`、`original_name ≤ 200`、`status CHECK IN ('pending','committed','orphaned')`、`created_at`、`committed_at`。索引：`ix_files_pending (status, created_at) WHERE status='pending'`（清理）、`ix_files_set_media_committed (committed_at) WHERE purpose='set_media' AND status='committed'`（清理題目集圖片，0024）。
 
 **attachments**：`owner_type CHECK IN ('announcement','assignment')`、`owner_id`、`file_id`、`sort`；PK `(owner_type, owner_id, file_id)`。
 
@@ -929,7 +929,7 @@ erDiagram
 
 **question_import_keys**（migration 0001_init.sql，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
-**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
+**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()` 與 `clear_notified_at NULL`，目前沒有程式讀寫。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
 
 **course_copies**（migration 0001_init.sql，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
@@ -1198,9 +1198,9 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| POST | `/uploads` | auth（body: purpose, course_id, content_type, size, name） | 30/min | — | C-SYS-04（簽發 upload token） |
+| POST | `/uploads` | auth（body: purpose, course_id, content_type, size, name；`set_media` 不帶 `course_id`，22.95） | 30/min | — | C-SYS-04（簽發 upload token） |
 | PUT | `/uploads/{fid}` | upload token（`Authorization: Upload <jwt>`） | 30/min | R2 `If-None-Match: *`，重放 409 | C-SYS-04 |
-| POST | `/uploads/{fid}/download-url` | 檔案所屬課程成員 | 120/min | — | C-SYS-04（簽發 `download` token） |
+| POST | `/uploads/{fid}/download-url` | 檔案所屬課程成員；`set_media` 只有本人 | 120/min | — | C-SYS-04（簽發 `download` token） |
 | GET | `/files/{fid}?t=<download token>` | download token | R | — | C-SYS-04、S-FBK-01 |
 | GET | `/courses/{cid}/announcements?cursor=` | S / M | R | — | T-FBK-01、S-FBK-01 |
 | POST | `/courses/{cid}/announcements` | S | 30/min | — | T-FBK-01、C-FBK-01 |
@@ -4504,7 +4504,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
 
-- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`personal_timetable_history`、`ai_tool_changes`（30 天內經 AI 工具做的修改；課程的修改只列種類與時間，因為內容可能是別人的姓名與成績）、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`、`exam_monitor_signals`、`exam_monitor_data`（監控資料是否完整）。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`personal_timetable_history`、`ai_tool_changes`（30 天內經 AI 工具做的修改；課程的修改只列種類與時間，因為內容可能是別人的姓名與成績）、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`question_set_pictures`（題目集圖片的 id、檔名、類型、大小、狀態與上傳時間，§22.95）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`、`exam_monitor_signals`、`exam_monitor_data`（監控資料是否完整）。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
 - **複習進度的限制**：有一筆進度就代表那題答錯或沒把握，所以只列已結束、非匿名且正解已公布的題目（目前這一輪）。
 - **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
 - **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
@@ -5436,9 +5436,9 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 不屬於任何課程的題目：學生自行匯入來練習；教師先上傳，之後再挑題加入自己教的課程。錯題複習沿用 22.52（`/me/review/*`），不在這裡。
 
-**資料與成本**：一份題目集就是一列，所有題目放在 `items_json`，讀一份是一句 SQL；清單只讀中繼資料、不讀題目。練習由 App 在本機批改，作答不送請求，練習結束才寫一次結果。不使用 Durable Object、R2，也不發即時提示。以下句數都含登入重讀 1 句：清單、讀取、改名、儲存結果各 2 句，匯入預覽 1 句，建立與修改題目各 5 句（交易與鎖，同一次來回），加入課程（不論幾題）9 句；帶 `Idempotency-Key` 再加 2 句。
+**資料與成本**：一份題目集就是一列，所有題目放在 `items_json`，讀一份是一句 SQL；清單只讀中繼資料、不讀題目。練習由 App 在本機批改，作答不送請求，練習結束才寫一次結果。不使用 Durable Object，也不發即時提示；圖片放在 R2（22.95）。以下句數都含登入重讀 1 句：清單、讀取、改名、儲存結果各 2 句，匯入預覽 1 句，建立與修改題目各 5 句（交易與鎖，同一次來回；有圖片時 6 句），加入課程（不論幾題）9 句；帶 `Idempotency-Key` 再加 2 句。
 
-**題目**：`{id, type: single|multi|text, prompt, options: [{id, label, is_correct, misconception}], allow_other, correct_text, tags, chapter}`。
+**題目**：`{id, type: single|multi|text, prompt, media_file_id, options: [{id, label, media_file_id, is_correct, misconception}], allow_other, correct_text, tags, chapter}`。
 
 - 規則與課程匯入相同（題目必填、選擇題至少 2 個選項、單選最多 1 個正解、標籤與迷思概念的限制），所以存得進來的題目都能加入課程。選擇題可以沒有正解（調查題），App 練習時不計對錯。
 - `id` 可由 App 給 UUID，沒給由伺服器產生；選項 `id` 只在題內唯一。修改時送回原 `id` 就會保留，練習結果才對得上。
@@ -5456,15 +5456,16 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `PUT /me/question-sets/{id}` `{title, items}` | 用同一個 id 整份放回，還原 AI 工具的修改或刪除用（docs/11 §8）。已刪除的只有 30 天內、由 AI 工具刪除的才能放回；別人的 id 與其他情況是 404；練習結果與分享連結不會回來 |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
-| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
+| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 500 筆；已不在題目集裡的題目讀取時略過 |
 | `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
+| `POST`、`DELETE /me/question-sets/{id}/items` | 加上幾題、移除幾題，不必送整份（22.95） |
 | `POST`、`DELETE /me/question-sets/{id}/share` | 開啟、關閉分享連結（22.82） |
 
-**圖片**：課程檔案屬於課程，題目集不存圖片。QTI 的圖片略過，並在該題 `warnings` 標 `imageDropped`；選項只有圖片（沒有文字與替代文字）的題目列為錯誤，可用 `skip_invalid` 略過。
+**圖片**：題目與選項都可以有圖片，QTI 的圖片也會存下來，見 22.95。
 
 **加入課程**：複製成 `question` 活動，與課程匯入共用同一段寫入（`questionInserts`），預設 `ready`、照題目集的順序、稽核 `activity.import`（`format: question_set`）。全部成功或全部不寫。之後兩邊各自獨立。`correct_text` 只有考卷能存（22.31），加入時不帶過去，數量在 `text_keys_dropped`；`chapter` 不會自動建立章節，由 `folder_id` 指定。與課程匯入一樣不發 `course.changed`。
 
-**上限**（`POLICY`，並放進 `GET /config` 的 `policy`）：每人 `QUESTION_SETS_MAX` 50 份（409 `qset.errTooMany`；以每人一把的 advisory lock 計數，同時建立也不會超過）、每份 `QUESTION_IMPORT_MAX_ROWS` 200 題、請求 `QUESTION_IMPORT_BODY_MAX` 1 MB（QTI 也是）、題目 JSON `QUESTION_SET_MAX_BYTES` 512 KB（413）、每人所有題目集合計 `QUESTION_SETS_TOTAL_MAX_BYTES` 5 MB（409 `qset.errStorageFull`，帶 `max_bytes`、`used_bytes`；建立與修改題目都在同一把鎖內檢查，沒有變大的修改一律可存）、名稱 `QUESTION_SET_TITLE_MAX_CHARS` 100 字。合併帳號後可能超過份數或總量，資料全部保留，只是不能再新增或變大。限流只用 Rate Limiting binding（匯入、建立與加入課程 30/分，其他寫入 60/分）。
+**上限**（`POLICY`，並放進 `GET /config` 的 `policy`）：每人 `QUESTION_SETS_MAX` 50 份（409 `qset.errTooMany`；以每人一把的 advisory lock 計數，同時建立也不會超過）、每份 `QUESTION_SET_ITEMS_MAX` 500 題（一次匯入或一次加上最多 `QUESTION_IMPORT_MAX_ROWS` 200 題）、請求 `QUESTION_IMPORT_BODY_MAX` 1 MB（壓縮檔同課程匯入，`QTI_IMPORT_BODY_MAX` 20 MB）、題目 JSON `QUESTION_SET_MAX_BYTES` 512 KB（413）、每人所有題目集合計 `QUESTION_SETS_TOTAL_MAX_BYTES` 5 MB（409 `qset.errStorageFull`，帶 `max_bytes`、`used_bytes`；建立與修改題目都在同一把鎖內檢查，沒有變大的修改一律可存）、名稱 `QUESTION_SET_TITLE_MAX_CHARS` 100 字。合併帳號後可能超過份數或總量，資料全部保留，只是不能再新增或變大。限流只用 Rate Limiting binding（匯入、建立與加入課程 30/分，其他寫入 60/分）。
 
 **考試專用 session**（22.67）：採允許清單，這些端點不在內，一律 403 `auth.errExamSessionScope`。
 
@@ -5742,7 +5743,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **看題目時不含答案**：沒有正解、可接受的答案與迷思概念，只有 `has_answer`。題目集是拿來練習的，先看到答案就失去作用；答案會隨副本一起存下。這不是保密措施，擁有連結的人存一份就看得到答案，App 在開啟分享時會說明。
 
 **副本**
-- 一句 `INSERT … SELECT` 在資料庫內複製，題目不經過 Worker；連結、封鎖、50 份與 5 MB 上限都在同一句判斷，並與建立題目集共用同一把每人的 advisory lock。看題目 2 句、開關分享 2 句、儲存 5 句 SQL（含登入重讀；帶 `Idempotency-Key` 再加 2 句）。
+- 沒有圖片的題目集（有圖片的見 22.95）以一句 `INSERT … SELECT` 在資料庫內複製，題目不經過 Worker；連結、封鎖、50 份與 5 MB 上限都在同一句判斷，並與建立題目集共用同一把每人的 advisory lock。看題目 2 句、開關分享 2 句、儲存 5 句 SQL（含登入重讀；帶 `Idempotency-Key` 再加 2 句）。
 - 不含擁有者的練習結果與分享狀態。題目 `id` 沿用：它只需要在同一份題目集內唯一，練習結果也是每份各自儲存。
 - 從此各自獨立：擁有者之後的修改不會同步，關閉分享、刪除題目集或帳號也不影響已存的副本。
 
@@ -6060,3 +6061,53 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **給教職員的欄位**：考卷的 `exam.timing`、`exam.latest_end_at`；即時狀態的 `timing`、`duration_sec`（含加時）、`latest_end_at`；監控頁最上層的同名欄位與每位學生的 `ends_at`（自己的截止時間）。
 
 **限制**：DO 的資料若遺失而由 Postgres 重建，進行中考卷的開始時間與草稿不在 Postgres，無法還原（22.70 的既有限制）。
+
+### 22.95 個人題目集的圖片，以及加上與移除幾題（2026-12-25；migration 0024、0025）
+
+個人題目集（22.72）的題目與選項可以附圖。圖片屬於個人，不屬於課程；分享（22.82）、加入課程與匯入都會處理圖片。
+
+**資料**
+
+- 圖片是 `files` 的一列：`purpose = 'set_media'`、`course_id` 為空、R2 key `u/{userId}/set_media/{id}`。合併帳號後 key 不變，讀取一律以資料列的 `r2_key` 為準。
+- 題目與選項各有 `media_file_id`（UUID 或 `null`）。之前存的題目沒有這個欄位，所有讀取（本人、分享、匯出、檢舉）一律回 `null`；送出時可以省略。選項有圖片時文字仍是必填，與課程題目相同。
+- 0024 只改中繼資料並建一個部分索引，新的 CHECK 為 `NOT VALID`；0025 才驗證舊資料，自成一個交易，不擋讀寫。
+
+**端點**
+
+| 端點 | 說明 |
+|---|---|
+| `POST /uploads` `{purpose: "set_media", content_type, size, name?}` | 任何已登入的人。帶 `course_id` 回 400；其他用途仍必須帶。只收圖片，單檔 `IMAGE_MAX_BYTES`。之後的 `PUT` 不變 |
+| `POST /uploads/{fid}/download-url` | `set_media` 只給本人，其他人（含管理者）404 |
+| `POST /me/question-sets/{id}/items` `{items}` | 在最後加上 1～200 題，題目格式同建立。201，中繼資料加 `item_ids`（新題目的 id，依送出順序）。可帶 `Idempotency-Key` |
+| `DELETE /me/question-sets/{id}/items` `{item_ids}` | 移除這 1～200 題，200 回中繼資料。不在裡面的 id 略過，一題都不在時 404。其他題目與練習結果不變。用來收回上一個端點加的題目 |
+| `POST /shared-question-sets/picture` `{token, file_id}` | 分享連結裡的一張圖片：`{url, expires_in}`。每人每分鐘 120 次，與 `open`、`save` 分開計算 |
+
+**誰的圖片能用**：建立、`PATCH`、`PUT` 與加上題目時，每個 `media_file_id` 都必須是本人已上傳完成的 `set_media`，否則 400 `common.errValidation`，`fields` 指出每一個位置（`items.3.media_file_id`、`items.3.options.1.media_file_id`：`activities.validation.mediaNotUsable`）。
+
+**加上與移除題目**：加上題目由資料庫自己接在後面，所以不需要 `rev`，也不會蓋掉同時進行的修改；兩者都讓 `rev` 加一。移除先讀再以讀到的 `rev` 寫入，被搶先時最多重試 3 次，之後回 409 `common.errConflict`。
+
+**上限**：每人 `QUESTION_SET_MEDIA_FILES_MAX` 500 張（409 `common.errLimitReached`，`what: "set_media_files"`）、`QUESTION_SET_MEDIA_TOTAL_MAX_BYTES` 100 MB（413），另有未完成上傳的上限 `UPLOAD_PENDING_MAX`。與題目集共用每人一把的 advisory lock，在寫入的那一句裡檢查，同時上傳也不會超過。兩個值都在 `GET /config` 的 `policy`。
+
+**分享**
+
+- `open` 的題目與選項帶 `media_file_id`。圖片網址用 `picture` 取得：與 `open` 相同的條件，加上該圖片必須在這份題目集裡、且屬於擁有者。任何拒絕都是同一個 404 `qset.errShareNotFound`。
+- 儲存副本時，圖片複製成自己的檔案，之後擁有者刪除題目集或帳號都不影響。複製期間題目集被修改時回 409 `common.errConflict`，不會存下一半新一半舊的內容。圖片會計入自己的上限。原檔已經不在的圖片，副本裡為 `null`。
+- 考試專用 session 不能上傳或讀取題目集的圖片（403 `auth.errExamSessionScope`；別人的圖片仍回 404，不透露是否存在）。
+
+**存別人分享的題目集**：一次最多複製 `COPY_MEDIA_FILES_MAX`（100）張圖片，超過回 `common.errLimitReached`（`what: set_media_files`），因為每張都要在同一個請求裡讀寫 R2 各一次。
+
+**加入課程**：圖片複製成課程的 `item_media`、`option_media`，同一張圖用在題目與選項時各一份。適用課程的檔案上限與 `COPY_MEDIA_FILES_MAX`、`COPY_MEDIA_BYTES_MAX`。
+
+**匯入**：QTI 的圖片存成 `set_media`，同一張圖只存一份。預覽不寫入任何東西，`has_image` 與課程匯入相同。
+
+**全部成功或什麼都不留**：需要複製或存入圖片的動作，先寫 `pending` 的列、再放 R2 物件，最後與題目集同一個交易改成 `committed`。失敗時只收回仍是 `pending` 的列與其物件：若交易其實已成功、只是回應遺失，圖片不會被刪掉。收回途中失敗的留給每日的清理。
+
+**清理**（`cleanupFiles` 的 `orphanSetMedia`）
+
+- `committed_at` 超過 `UNREFERENCED_FILE_TTL`（7 天）才檢查，每輪最多 `CRON_BATCH_LIMIT` 張，由舊到新。仍被本人的題目集使用，或出現在 `AI_CHANGE_RETENTION`（30 天）內的 AI 修改紀錄裡（還原時要用）的，把 `committed_at` 移到現在，7 天後再看；其餘改為 `orphaned`，由同一輪刪除。
+- 每次寫入題目時，用到的圖片在同一個交易裡更新 `committed_at`。因此清理不會動到正要存進題目集的圖片；反過來，正在被清理的圖片也存不進題目集。
+- 清理先鎖住這批圖片，再用下一句重新讀題目集；若合在同一句，會看到鎖定之前的題目集，兩個帳號正在合併時會誤刪。
+
+**帳號**：刪除帳號時，圖片（含未完成的上傳）立即改為 `orphaned` 並清除檔名，不再發出網址；先前發出的網址在其他機房可能還有邊緣快取，最晚 5 分鐘後隨 token 到期失效。物件由每日的清理刪除；合併帳號時跟著題目集走；下載我的資料列出圖片的中繼資料。平台管理者看檢舉時，題目帶 `media_file_id`，但不能開啟圖片。
+
+**測試**：`api/test/routes/questionSetPictures.test.ts`、授權矩陣、`api/test/seb/examSession.test.ts`、`api/test/mcp/me.test.ts`。

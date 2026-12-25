@@ -7,6 +7,7 @@ import { optionInput, tagsInput } from './activities';
 import { uuid } from './common';
 
 const itemId = uuid.transform((v) => v.toLowerCase());
+const fileId = uuid.transform((v) => v.toLowerCase());
 /** NUL and unpaired surrogates are valid in a JSON request but not in a JSONB column. */
 export const storable = (v: string): string => v.replaceAll('\0', '').replace(/\p{Cs}/gu, '');
 const line = z.string().transform(storable);
@@ -15,6 +16,7 @@ export interface SetOption {
   /** Unique within its question. */
   id: string;
   label: string;
+  media_file_id: string | null;
   is_correct: boolean;
   misconception: string | null;
 }
@@ -23,6 +25,7 @@ export interface SetItem {
   id: string;
   type: 'single' | 'multi' | 'text';
   prompt: string;
+  media_file_id: string | null;
   options: SetOption[];
   allow_other: boolean;
   /** Accepted answers of a `text` question, one per line; null = the person marks it themselves. */
@@ -42,6 +45,7 @@ const setOption = z.strictObject({
     .regex(/^[A-Za-z0-9_-]{1,36}$/, optionId)
     .optional(),
   label: line.pipe(optionInput.shape.label),
+  media_file_id: fileId.nullable().optional(),
   is_correct: optionInput.shape.is_correct,
   misconception: optionInput.shape.misconception,
 });
@@ -53,6 +57,7 @@ const setItem = z
     prompt: line.pipe(
       z.string().trim().min(1, 'activities.validation.promptRequired').max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong'),
     ),
+    media_file_id: fileId.nullable().optional(),
     options: z.array(setOption).max(POLICY.OPTIONS_MAX, 'activities.validation.tooManyOptions').default([]),
     allow_other: z.boolean('activities.validation.allowOther').default(false),
     correct_text: line
@@ -86,13 +91,14 @@ const setItem = z
   });
 export type SetItemInput = z.output<typeof setItem>;
 
+const uniqueItemIds = (items: readonly SetItemInput[]): boolean => {
+  const ids = items.flatMap((i) => (i.id === undefined ? [] : [i.id]));
+  return new Set(ids).size === ids.length;
+};
 const setItems = z
   .array(setItem, 'qset.validation.items')
-  .max(POLICY.QUESTION_IMPORT_MAX_ROWS, 'qset.validation.tooManyItems')
-  .refine((items) => {
-    const ids = items.flatMap((i) => (i.id === undefined ? [] : [i.id]));
-    return new Set(ids).size === ids.length;
-  }, 'qset.validation.duplicateItem');
+  .max(POLICY.QUESTION_SET_ITEMS_MAX, 'qset.validation.tooManyItems')
+  .refine(uniqueItemIds, 'qset.validation.duplicateItem');
 
 /** JSON create without a file; `items` may be left out (an empty set to fill in later). */
 export const questionSetCreateBody = z.strictObject({ title: setTitle, items: setItems.default([]) });
@@ -111,12 +117,33 @@ export const questionSetShareBody = z.strictObject({ renew: z.boolean('common.va
 export const sharedSetBody = z.strictObject({
   token: z.string('common.validation.invalidValue').max(200, 'common.validation.invalidValue'),
 });
+/** A picture referenced by a shared question set (SDD §22.95). */
+export const sharedSetPictureBody = z.strictObject({
+  token: z.string('common.validation.invalidValue').max(200, 'common.validation.invalidValue'),
+  file_id: fileId,
+});
 
 /** The whole set, for PUT. */
 export const questionSetPutBody = z.strictObject({ title: setTitle, items: setItems });
 export const questionSetPatchBody = z
   .strictObject({ rev: z.number().int().min(0), title: setTitle.optional(), items: setItems.optional() })
   .refine((b) => b.title !== undefined || b.items !== undefined, { error: 'common.validation.nothingToUpdate' });
+/** Adding questions without sending the whole set (SDD §22.95). */
+export const questionSetAppendItemsBody = z.strictObject({
+  items: z
+    .array(setItem, 'qset.validation.items')
+    .min(1, 'qset.validation.items')
+    .max(POLICY.QUESTION_IMPORT_MAX_ROWS, 'qset.validation.tooManyItems')
+    .refine(uniqueItemIds, 'qset.validation.duplicateItem'),
+});
+/** Removing questions by id (takes an append back). */
+export const questionSetDeleteItemsBody = z.strictObject({
+  item_ids: z
+    .array(itemId, 'qset.validation.itemIds')
+    .min(1, 'qset.validation.itemIds')
+    .max(POLICY.QUESTION_IMPORT_MAX_ROWS, 'qset.validation.itemIds')
+    .transform((ids) => [...new Set(ids)]),
+});
 
 const progress = 'qset.validation.progress';
 export const questionSetProgressBody = z.strictObject({
@@ -137,7 +164,7 @@ export const questionSetProgressBody = z.strictObject({
       ),
       progress,
     )
-    .refine((m) => Object.keys(m).length <= POLICY.QUESTION_IMPORT_MAX_ROWS, progress),
+    .refine((m) => Object.keys(m).length <= POLICY.QUESTION_SET_ITEMS_MAX, progress),
 });
 
 export const addToCourseBody = z.strictObject({

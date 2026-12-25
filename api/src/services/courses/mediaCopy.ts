@@ -12,7 +12,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { courses, createDb, files, users, type Database, runBatch } from '../../db';
-import { assertUploadQuota } from '../files/uploads';
+import { assertUploadQuota, dropPendingFiles } from '../files/uploads';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -65,37 +65,46 @@ export type SourceFile = Awaited<ReturnType<typeof usableFiles>>[number];
  * Copies R2 objects into new `pending` files rows owned by the actor. `keyCid` names the R2 prefix; `rowCid` is the rows'
  * course (null while that course does not exist yet — whoever commits the rows sets it). `onCopied` is called for each
  * object that arrived, with the new id; null = the source object is gone (the caller drops the reference).
+ * A failure part-way leaves what has arrived (a course copy goes on from there when it is sent again); with `undoOnFailure` it is
+ * removed. Returns the ids of the new rows.
  */
 export async function copyFileObjects(
   env: Env,
-  f: { sources: readonly SourceFile[]; keyCid: string; rowCid: string | null; actorId: string; t: number },
-  onCopied: (sourceId: string, newId: string | null) => void,
-): Promise<void> {
-  if (f.sources.length === 0) return;
+  f: { sources: readonly SourceFile[]; keyCid: string; rowCid: string | null; actorId: string; t: number; undoOnFailure?: boolean },
+  onCopied: (sourceId: string, newId: string | null, purpose: SourceFile['purpose']) => void,
+): Promise<string[]> {
+  if (f.sources.length === 0) return [];
   const db = createDb(env.UNICOU_DB);
   const planned = f.sources.map((r) => {
     const id = uuidv7();
     return { src: r, id, key: `c/${f.keyCid}/${r.purpose}/${id}` };
   });
+  const plannedIds = planned.map((p) => p.id);
   // One statement whatever the number (json_each; D1 caps bound parameters). Columns in table order: id,
   // owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at.
-  const json = JSON.stringify(planned.map((p) => ({ id: p.id, src: p.src.id, key: p.key })));
+  const json = JSON.stringify(planned.map((p) => ({ id: p.id, src: p.src.id, key: p.key, purpose: p.src.purpose })));
   await db.insert(files).select(
-    sql`SELECT ${jsonCol('m', 'id')}, ${f.actorId}, ${f.rowCid}, s.purpose, ${jsonCol('m', 'key')}, s.content_type, s.size_bytes,
+    sql`SELECT ${jsonCol('m', 'id')}, ${f.actorId}, ${f.rowCid}, ${jsonCol('m', 'purpose')}, ${jsonCol('m', 'key')}, s.content_type, s.size_bytes,
                  s.original_name, 'pending', ${f.t}, NULL
-            FROM ${jsonRows(json, 'm', ['id', 'key', 'src'])} JOIN ${files} s ON s.id = ${jsonCol('m', 'src')}`,
+            FROM ${jsonRows(json, 'm', ['id:text', 'key:text', 'src:text', 'purpose:text'])} JOIN ${files} s ON s.id = ${jsonCol('m', 'src')}`,
   );
-  for (const p of planned) {
-    const obj = await env.UNICOU_R2_FILES.get(p.src.r2_key);
-    // The object is gone (should not happen for a committed file): the new row stays pending.
-    if (obj === null) {
-      onCopied(p.src.id, null);
-      continue;
+  try {
+    for (const p of planned) {
+      const obj = await env.UNICOU_R2_FILES.get(p.src.r2_key);
+      // The object is gone (should not happen for a committed file): the new row stays pending.
+      if (obj === null) {
+        onCopied(p.src.id, null, p.src.purpose);
+        continue;
+      }
+      // Streamed: an assignment brief may be HOMEWORK_MAX_BYTES, too big to hold in a Worker's memory.
+      await env.UNICOU_R2_FILES.put(p.key, obj.body, { httpMetadata: { contentType: p.src.content_type } });
+      onCopied(p.src.id, p.id, p.src.purpose);
     }
-    // Streamed: an assignment brief may be HOMEWORK_MAX_BYTES, too big to hold in a Worker's memory.
-    await env.UNICOU_R2_FILES.put(p.key, obj.body, { httpMetadata: { contentType: p.src.content_type } });
-    onCopied(p.src.id, p.id);
+  } catch (err) {
+    if (f.undoOnFailure === true) await dropPendingFiles(env, plannedIds);
+    throw err;
   }
+  return plannedIds;
 }
 
 /** Purposes of the files a question refers to. */
@@ -132,4 +141,65 @@ export async function copyMedia(
   });
   const copied = [...map.values()];
   return { map, commit: (d) => (copied.length === 0 ? null : commitStmt(d, copied, t)) };
+}
+
+export interface SetMediaToCourseCopy extends MediaCopy {
+  /** For a caller whose write failed: removes the copies, unless they were committed after all. */
+  rollback: () => Promise<void>;
+}
+
+/**
+ * Copies `set_media` files of `ownerId` into `targetCid` as `item_media` / `option_media` (pending until committed).
+ * Same per-request caps and course upload quota as `copyMedia`. Map keys are `${purpose}:${sourceFileId}`.
+ */
+export async function copySetMediaToCourse(
+  env: Env,
+  f: {
+    ownerId: string;
+    targetCid: string;
+    actorId: string;
+    refs: readonly { id: string; purpose: 'item_media' | 'option_media' }[];
+    field: string;
+  },
+): Promise<SetMediaToCourseCopy> {
+  const uniqueRefs = new Map<string, { id: string; purpose: 'item_media' | 'option_media' }>();
+  for (const r of f.refs) uniqueRefs.set(`${r.purpose}:${r.id}`, r);
+  const map = new Map<string, string>();
+  const noop = () => Promise.resolve();
+  if (uniqueRefs.size === 0) return { map, commit: () => null, rollback: noop };
+
+  const db = createDb(env.UNICOU_DB);
+  const srcIds = [...new Set([...uniqueRefs.values()].map((r) => r.id))];
+  const rows = await db
+    .select({ id: files.id, r2_key: files.r2Key, content_type: files.contentType, size_bytes: files.sizeBytes })
+    .from(files)
+    .where(and(inList(files.id, srcIds), eq(files.ownerId, f.ownerId), eq(files.purpose, 'set_media'), eq(files.status, 'committed')));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const sources: SourceFile[] = [];
+  for (const r of uniqueRefs.values()) {
+    const src = byId.get(r.id);
+    if (src !== undefined) sources.push({ ...src, purpose: r.purpose });
+  }
+  const bytes = sources.reduce((s, r) => s + r.size_bytes, 0);
+  if (sources.length > POLICY.COPY_MEDIA_FILES_MAX)
+    throw new AppError('common.errValidation', {
+      extra: { fields: { [f.field]: 'courses.validation.copyTooManyFiles' }, max: POLICY.COPY_MEDIA_FILES_MAX },
+    });
+  if (bytes > POLICY.COPY_MEDIA_BYTES_MAX)
+    throw new AppError('common.errValidation', {
+      extra: { fields: { [f.field]: 'courses.validation.copyFilesTooLarge' }, max: POLICY.COPY_MEDIA_BYTES_MAX },
+    });
+  if (sources.length === 0) return { map, commit: () => null, rollback: noop };
+  await assertUploadQuota(env, f.actorId, f.targetCid, bytes, sources.length, false);
+
+  const t = now();
+  const plannedIds = await copyFileObjects(
+    env,
+    { sources, keyCid: f.targetCid, rowCid: f.targetCid, actorId: f.actorId, t, undoOnFailure: true },
+    (src, id, purpose) => {
+      if (id !== null) map.set(`${purpose}:${src}`, id);
+    },
+  );
+  const copied = [...map.values()];
+  return { map, commit: (d) => (copied.length === 0 ? null : commitStmt(d, copied, t)), rollback: () => dropPendingFiles(env, plannedIds) };
 }
