@@ -314,6 +314,27 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       UButton.quiet(key: const ValueKey('sign-in-give-up'), onPressed: cancelBrowserTrip, label: Text(l10n.cancel), expand: true),
   ];
 
+  /// One message slot above the buttons: the latest of a sign-in error, a cancelled one and the session notice.
+  List<Widget> _message(AppLocalizations l10n, SessionNotice? notice) => [
+    if (_error != null) ...[
+      ErrorBanner(error: _error),
+      const SizedBox(height: 12),
+    ] else if (_cancelled) ...[
+      UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
+      const SizedBox(height: 12),
+    ] else if (notice != null) ...[
+      UCard(
+        key: const ValueKey('session-notice'),
+        padding: const EdgeInsets.all(12),
+        child: Text(switch (notice) {
+          SessionNotice.ended || SessionNotice.examEnded => l10n.sessionEnded,
+          SessionNotice.signedOut => l10n.signedOutNotice,
+        }),
+      ),
+      const SizedBox(height: 12),
+    ],
+  ];
+
   /// The App was started without a connection, so it does not know the ways to sign in.
   Future<void> _reconnect() async {
     setState(() => _busy = true);
@@ -346,22 +367,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final schools = ref.watch(ssoSchoolsProvider).value ?? const <SsoSchool>[];
     final thirdParty = google || apple || schools.isNotEmpty;
     final shared = config.accountCenterUrl.isNotEmpty;
-    // Shared accounts on the web and the desktop apps: sign in on CycleUni's own page (a full-page redirect, or the
-    // system's browser), whatever method the account has.
+    // Shared accounts: sign in on CycleUni's own page (a full-page redirect on the web, the system's browser in the apps),
+    // whatever method the account has.
     final browser = ref.watch(browserSignInProvider);
     final desktop = ref.watch(platformCapabilitiesProvider).isDesktop;
-    if (shared && (desktop || ref.watch(accountCenterRedirectProvider))) {
+    if (shared && (browser != null || ref.watch(accountCenterRedirectProvider))) {
       return FormCard(
         title: l10n.loginTitle,
         children: [
-          if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
-          if (_error == null && _cancelled) ...[
-            UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
-            const SizedBox(height: 12),
-          ],
+          ..._message(l10n, notice),
           ProviderSignInButtons(
             apple: config.appleEnabled,
-            google: config.googleClientId.isNotEmpty,
+            google: config.googleEnabled,
             busy: _busy,
             onAccountCenter: (method) =>
                 unawaited(browser != null ? _browserSignIn(browser, method) : _goAccountCenter(config.accountCenterUrl, method: method)),
@@ -384,35 +401,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return FormCard(
       title: l10n.loginTitle,
       children: [
-        // One message slot above the buttons: the latest of a sign-in error and the session notice.
-        if (_error != null) ...[
-          ErrorBanner(error: _error),
-          const SizedBox(height: 12),
-        ] else if (_cancelled) ...[
-          UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
-          const SizedBox(height: 12),
-        ] else if (notice != null) ...[
-          UCard(
-            key: const ValueKey('session-notice'),
-            padding: const EdgeInsets.all(12),
-            child: Text(switch (notice) {
-              SessionNotice.ended || SessionNotice.examEnded => l10n.sessionEnded,
-              SessionNotice.signedOut => l10n.signedOutNotice,
-            }),
-          ),
-          const SizedBox(height: 12),
-        ],
-        // Phones: Apple's and Google's own sheets, and the CycleUni account in the system's browser.
-        ProviderSignInButtons(
-          apple: apple,
-          google: google,
-          busy: _busy,
-          onAccount: shared && browser != null ? () => unawaited(_browserSignIn(browser, null)) : null,
-          onCredential: _credential,
-          onError: _failed,
-        ),
+        ..._message(l10n, notice),
+        ProviderSignInButtons(apple: apple, google: google, busy: _busy, onCredential: _credential, onError: _failed),
         for (final school in schools) ...[
-          if (apple || google || shared || school != schools.first) const SizedBox(height: 12),
+          if (apple || google || school != schools.first) const SizedBox(height: 12),
           UButton.secondary(
             key: ValueKey('school-sso-${school.id}'),
             onPressed: _busy ? null : () => _school(school),

@@ -2,7 +2,7 @@
  * /api/v1/auth/sso/* (SDD §22.20): sign in with the school's account.
  *   GET  /schools            schools whose sign-in is on (the sign-in page's buttons)
  *   GET  /{schoolId}/start   → 302 to the school's provider (a browser navigation, not an XHR)
- *   GET  /account/start      the desktop apps: → 302 to CycleUni's sign-in page, every method (AUTH_BACKEND=uniauth)
+ *   GET  /account/start      the apps: → 302 to CycleUni's sign-in page, every method (AUTH_BACKEND=uniauth)
  *   GET  /callback           ← the provider's redirect; web: session cookies + 302 into the App; native: 302 to the app
  *                            (its URI scheme, or on Windows the port of 127.0.0.1 it listens on)
  *   POST /exchange           native: one-time hand-off code + the app's PKCE verifier → tokens

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/auth/account_pages.dart';
 import 'package:unicou_app/shared/school_sso/school_sso.dart';
@@ -43,19 +44,17 @@ void main() {
     expect(opened, [uniauth.registerUrl]);
   });
 
-  testWidgets('phones: Apple or Google of our own, the CycleUni account in the browser, no password form', (tester) async {
+  testWidgets('phones: every button opens CycleUni in the browser, like the web; no sheet of our own', (tester) async {
     final methods = <String?>[];
-    // The iOS app needs a client id of its own for Google.
-    final own = defaultTargetPlatform == TargetPlatform.iOS ? 'apple' : 'google';
-    final api = FakeApi({'POST /auth/$own': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials')});
-    await bootApp(
+    final api = FakeApi({});
+    final c = await bootApp(
       tester,
       api,
       location: '/login',
       config: const AppConfig(
         webAuthMode: 'cookie',
         accountCenterUrl: 'https://cycleuni.com/account/',
-        googleClientId: 'gid',
+        googleEnabled: true,
         appleEnabled: true,
       ),
       extra: [
@@ -66,16 +65,20 @@ void main() {
       ],
     );
     expect(find.byKey(const ValueKey('login-password')), findsNothing);
-    await tester.tap(find.byKey(ValueKey('$own-button')));
+    // Why the person is here is still said.
+    c.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
     await tester.pumpAndSettle();
-    expect(api.calls('POST', '/auth/$own'), hasLength(1));
-    expect(methods, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('account-center-button')));
-    await tester.pumpAndSettle();
-    expect(methods, [null]);
-    // Closed there: said so, and the page works.
-    expect(find.byKey(const ValueKey('sign-in-cancelled')), findsOneWidget);
-    expect(tester.widget<UButton>(find.byKey(const ValueKey('account-center-button'))).onPressed, isNotNull);
+    expect(find.byKey(const ValueKey('session-notice')), findsOneWidget);
+    for (final (button, method) in [('apple-button', 'apple'), ('google-button', 'google'), ('account-center-button', null)]) {
+      await tester.tap(find.byKey(ValueKey(button)));
+      await tester.pumpAndSettle();
+      expect(methods.last, method);
+      // Closed there: said so, and the page works.
+      expect(find.byKey(const ValueKey('sign-in-cancelled')), findsOneWidget);
+      expect(tester.widget<UButton>(find.byKey(ValueKey(button))).onPressed, isNotNull);
+    }
+    expect(methods, hasLength(3));
+    expect([...api.calls('POST', '/auth/google'), ...api.calls('POST', '/auth/apple')], isEmpty);
   }, variant: TargetPlatformVariant.mobile());
 
   testWidgets('local accounts: the password form, and no sign-up', (tester) async {

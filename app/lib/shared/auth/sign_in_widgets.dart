@@ -14,10 +14,8 @@ import 'id_credential.dart';
 /// sign in again (ReauthDialog, RebindDialog), so they look and behave the same everywhere. Apple sits above Google
 /// at the same size (HIG).
 ///
-/// With [onAccountCenter] (the web with shared accounts) they lead to CycleUni's page: it gets `'apple'` / `'google'`, or
-/// null from the third button, the CycleUni account itself ([account]).
-///
-/// [onAccount] (the phone apps with shared accounts) adds that third button alone; Apple and Google stay the phone's own.
+/// With [onAccountCenter] (shared accounts) they lead to CycleUni's page: it gets `'apple'` / `'google'`, or null from the
+/// third button, the CycleUni account itself ([account]).
 ///
 /// Otherwise each button gets the provider's credential (Apple's sheet, Google's account chooser, on the web Google's own
 /// button; closing one is not an error) and hands it to [onCredential] with `'apple'` / `'google'`. A failure to get one
@@ -32,7 +30,6 @@ class ProviderSignInButtons extends ConsumerStatefulWidget {
     required this.onError,
     this.account = true,
     this.onAccountCenter,
-    this.onAccount,
   });
 
   final bool apple;
@@ -40,7 +37,6 @@ class ProviderSignInButtons extends ConsumerStatefulWidget {
   final bool account;
   final bool busy;
   final ValueChanged<String?>? onAccountCenter;
-  final VoidCallback? onAccount;
   final Future<void> Function(String provider, IdCredential credential) onCredential;
   final ValueChanged<Object> onError;
 
@@ -151,10 +147,6 @@ class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
           onError: widget.onError,
           divider: false,
         ),
-    if (widget.onAccount case final go?)
-      Center(
-        child: SizedBox(width: AppleSignInButton.defaultWidth, child: _accountButton(l10n, go)),
-      ),
   ];
 }
 

@@ -21,10 +21,6 @@ import Layout from '../layouts/Layout.astro';
     <label class="f">密碼<input name="password" type="password" autocomplete="current-password" required /></label>
     <button class="btn primary block" type="submit" id="go">登入</button>
   </form>
-  <div id="google-box" class="google-box" hidden>
-    <div class="or"><span>或</span></div>
-    <div id="google-btn" class="google-btn" aria-busy="false"></div>
-  </div>
   <div id="language" class="login-language"></div>
 </Layout>
 
@@ -48,10 +44,6 @@ import Layout from '../layouts/Layout.astro';
     !(err instanceof ApiError) ? fallback : err.code === 'auth.errSecondFactorRequired' ? twoStep() : err.message;
   if (params.get('passkey')) show(twoStep());
 
-  interface GoogleId {
-    initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string; auto_select?: boolean; itp_support?: boolean }): void;
-    renderButton(el: HTMLElement, o: Record<string, string | number>): void;
-  }
   // Whoever was signed in before (another account, this tab) is not who the next page should show.
   forgetAll();
 
@@ -81,59 +73,9 @@ import Layout from '../layouts/Layout.astro';
   // An unreachable backend is reported by loadConfig below.
   loadAccountCenter().catch(() => undefined);
 
-  /**
-   * Google sign-in (UniBooks' design): Google Identity Services draws its own button; its ID token goes to
-   * POST /auth/google. `create_account: false`: the console signs in existing accounts only.
-   */
-  function loadScript(src: string): Promise<void> {
-    return new Promise((ok, fail) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = true;
-      s.onload = () => ok();
-      s.onerror = () => fail(new Error(src));
-      document.head.append(s);
-    });
-  }
-
-  async function loadGoogle(clientId: string) {
-    if (!clientId) return;
-    const box = $('#google-box');
-    const host = $('#google-btn');
-    box.hidden = false;
-    try {
-      await loadScript('https://accounts.google.com/gsi/client');
-    } catch {
-      host.textContent = t('無法載入 Google 登入，請改用其他方式，或重新整理頁面。');
-      host.classList.add('muted');
-      return;
-    }
-    const gid = (window as unknown as { google?: { accounts?: { id?: GoogleId } } }).google?.accounts?.id;
-    if (!gid) return;
-    gid.initialize({
-      client_id: clientId,
-      itp_support: true,
-      callback: async ({ credential }) => {
-        msg.hidden = true;
-        host.setAttribute('aria-busy', 'true');
-        try {
-          const res = await api<{ user: Me }>('POST', '/auth/google', { credential, client: 'web', device_label: 'admin-console', create_account: false });
-          await afterSignIn(res.user);
-        } catch (err) {
-          show(reason(err, t('Google 登入失敗。')), err);
-        } finally {
-          host.setAttribute('aria-busy', 'false');
-        }
-      },
-    });
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    gid.renderButton(host, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', locale: lang, width: Math.min(host.clientWidth || 360, 400) });
-  }
-
   async function loadConfig() {
-    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { google_client_id?: string; password_sign_in?: boolean };
+    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { password_sign_in?: boolean };
     if (cfg.password_sign_in) showPasswordForm();
-    void loadGoogle(cfg.google_client_id ?? '');
   }
   loadConfig().catch((e: unknown) =>
     show(t('無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。', { url: API_BASE }), e),

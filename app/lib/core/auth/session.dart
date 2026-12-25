@@ -161,6 +161,10 @@ class SessionService {
         'redirect_uri': redirectUri,
       }, withClient: false);
 
+  /// The same in the apps, through the system's browser: the one-time code that trip ended with, and its verifier (PKCE).
+  Future<void> reauthenticateWithHandoff({required String code, required String verifier}) =>
+      _startSession('/auth/reauth', {'provider': 'handoff', 'code': code, 'code_verifier': verifier}, withClient: false);
+
   /// `POST /auth/rebind`: after a Google / Apple sign-in hit an account linked to another identity of that provider
   /// (409 with `rebind_token`), prove the account with one of its current methods (`google` / `apple` + [credential],
   /// or `sso` + [password]); the identity is switched and a session starts. Errors are AppErrors for the dialog.

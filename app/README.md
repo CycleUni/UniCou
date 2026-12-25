@@ -112,8 +112,6 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 | `android/key.properties` | `app/android/key.properties`（已在 `.gitignore`） | 四行：`storeFile=upload-keystore.jks`（相對於 `android/app/`，也可寫絕對路徑）、`storePassword=…`、`keyAlias=upload`、`keyPassword=…`。缺任何一行建置會報錯並指出缺哪一個 |
 | `google-services.json` | `app/android/app/google-services.json` | Firebase 專案的 Android App（套件名稱 `com.cycleuni.unicou`），見 `docs/runbook-push.md` |
 | `GoogleService-Info.plist` | `app/ios/Runner/GoogleService-Info.plist` | Firebase 專案的 iOS App（Bundle ID 同 Xcode Runner target），見 `docs/runbook-push.md` |
-| `GOOGLE_IOS_CLIENT_ID` | `api/wrangler.jsonc` 的 vars（公開值，可以提交） | Google Cloud 的 OAuth *iOS* client id。建置步驟「Google Sign-In URL Scheme」會自動把反轉後的網址格式加進 App 的 Info.plist，不用手動改；空著＝iOS 不顯示 Google 登入 |
-| Android 的 Google 登入 | Google Cloud Console | 在同一個專案建立 *Android* OAuth client：套件名稱 `com.cycleuni.unicou`，SHA-1 要填 **Play 應用程式簽署金鑰**的（Play Console › 應用程式完整性），本機測試另加上傳金鑰的（`keytool -list -v -keystore <keystore>`） |
 | iOS 簽章 | Xcode › Runner › Signing & Capabilities | 選你的 Team；App ID 要開 Push Notifications 與 Sign in with Apple |
 
 ### Play 正式版前的封閉測試（個人開發者帳號）
