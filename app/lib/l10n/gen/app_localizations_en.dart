@@ -9440,11 +9440,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataDialogTitle => 'How student data is handled';
 
   @override
-  String get dataDialogNoAi => 'UniCou\'s software does not send answers, rosters or grades to any AI model service.';
+  String get dataDialogNoAi =>
+      'UniCou\'s software does not send answers, rosters or grades to any AI model service. Data goes to an AI app only when a user connects that app themselves; if a teacher connects one and ticks it, that can include students\' names, student numbers, answers and grades.';
 
   @override
   String get dataDialogHosting =>
-      'Data is stored on Cloudflare. Sign-in, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.';
+      'Text data such as accounts, rosters, answers and grades is stored in a database hosted by Neon, in a data center outside Taiwan. Uploaded files and classes in progress are stored on Cloudflare, which may be inside or outside Taiwan. The CycleUni Account handles sign-in; sign-in, push notifications and error reporting may use third-party services such as Google, Apple and Sentry.';
 
   @override
   String dataDialogAnalytics(String names) {
