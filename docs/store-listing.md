@@ -64,12 +64,12 @@ UniCou 是給大專院校師生的課堂互動工具。老師開課、點名、�
 
 The review accounts, a teacher and a student, are CycleUni accounts with a password and without two-step sign-in, in a
 course with content. Their passwords are only in App Store Connect and Play Console (Sign in details), never here. App
-Store Connect has fields for one account: the teacher's goes there, the student's at the end of the notes.
+Store Connect has fields for one account and gets the teacher's; Play Console has both.
 
 ```text
 UniCou is a classroom tool for universities in Taiwan. The interface is in Traditional Chinese and English (Profile > Language).
 
-SIGN-IN: UniCou uses CycleUni accounts. On the sign-in page choose the CycleUni account button and enter the email and password above on the web page that opens. The account above is a teacher. A student account is at the end of these notes, to see the other side of a class.
+SIGN-IN: UniCou uses CycleUni accounts. On the sign-in page choose the CycleUni account button and enter the email and password above on the web page that opens. The account is a teacher.
 
 ATTENDANCE WITH LOCATION: location is read once, only when a teacher has started a GPS roll call and the student taps Check in. The teacher sees where the check-in was made on a map; other students do not. A location far from the classroom does not block the check-in; it is only marked for the teacher to review.
 
@@ -77,12 +77,9 @@ CAMERA / PHOTOS: photo answers, assignment uploads, and scanning roll-call QR co
 
 USER CONTENT: posts in course discussions can be reported and their authors blocked from the menu on each post; blocked people are listed under Profile > Privacy. Teachers and platform staff handle the reports. Contact: support@unicou.app.
 
-ACCOUNT DELETION: Profile > Sign-in & security > Delete account opens the deletion section of the account center. Please do not delete the review accounts.
+ACCOUNT DELETION: Profile > Sign-in & security > Delete account opens the deletion section of the account center. Please do not delete the review account.
 
 There are no purchases, subscriptions or ads.
-
-STUDENT ACCOUNT: review.student@unicou.app
-Password: (only in App Store Connect)
 ```
 
 ## Pictures
