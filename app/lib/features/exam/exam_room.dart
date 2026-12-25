@@ -13,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activity_models.dart';
+import '../activities/item_sections.dart';
 import 'draft_controller.dart';
 import 'exam_head.dart';
 
@@ -54,6 +55,7 @@ class ExamRoom extends StatefulWidget {
     this.protection,
     this.draft,
     this.questions,
+    this.sections = const [],
     this.steps = const ExamRoomSteps(paged: false),
     this.onQuestion,
   });
@@ -73,6 +75,9 @@ class ExamRoom extends StatefulWidget {
 
   /// Null: the paper does not show yet, so there is no list and no bar under it.
   final List<ExamRoomQuestion>? questions;
+
+  /// The part each question belongs to (null: none), in the same order; empty: the paper has no parts.
+  final List<String?> sections;
   final ExamRoomSteps steps;
 
   /// Picked in the list (index in the paper).
@@ -160,7 +165,11 @@ class ExamRoomState extends State<ExamRoom> {
         _sheet = context;
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: _QuestionList(questions: widget.questions ?? const [], onQuestion: (i) => Navigator.of(context).pop(i)),
+          child: _QuestionList(
+            questions: widget.questions ?? const [],
+            sections: widget.sections,
+            onQuestion: (i) => Navigator.of(context).pop(i),
+          ),
         );
       },
     );
@@ -216,6 +225,7 @@ class ExamRoomState extends State<ExamRoom> {
                     padding: const EdgeInsets.all(16),
                     child: _QuestionList(
                       questions: questions,
+                      sections: widget.sections,
                       onQuestion: (i) => widget.onQuestion?.call(i),
                       foldFocus: _foldButton,
                       onFold: () => _fold(true),
@@ -823,8 +833,9 @@ class _StepBar extends StatelessWidget {
 
 /// Every question by number: answered (tick) or not, marked (flag), on this page (heavy frame).
 class _QuestionList extends StatelessWidget {
-  const _QuestionList({required this.questions, required this.onQuestion, this.foldFocus, this.onFold});
+  const _QuestionList({required this.questions, required this.sections, required this.onQuestion, this.foldFocus, this.onFold});
   final List<ExamRoomQuestion> questions;
+  final List<String?> sections;
   final ValueChanged<int> onQuestion;
   final FocusNode? foldFocus;
 
@@ -881,13 +892,11 @@ class _QuestionList extends StatelessWidget {
             style: text.bodyMedium?.copyWith(color: c.inkSoft),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, q) in questions.indexed)
-                ExamQuestionTile(key: ValueKey('exam-list-item-$i'), number: i + 1, question: q, onTap: () => onQuestion(i)),
-            ],
+          ExamQuestionTiles(
+            numbers: [for (final (i, _) in questions.indexed) i],
+            sections: sections,
+            tile: (i) =>
+                ExamQuestionTile(key: ValueKey('exam-list-item-$i'), number: i + 1, question: questions[i], onTap: () => onQuestion(i)),
           ),
           const SizedBox(height: 12),
           // Each number says its state itself.
@@ -905,6 +914,43 @@ class _QuestionList extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The [numbers] (indexes in the paper) of questions, side by side; under the headings of their parts when the paper has
+/// any.
+class ExamQuestionTiles extends StatelessWidget {
+  const ExamQuestionTiles({super.key, required this.numbers, required this.sections, required this.tile});
+  final List<int> numbers;
+
+  /// As [ExamRoom.sections].
+  final List<String?> sections;
+  final Widget Function(int index) tile;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tiles(Iterable<int> of) => Wrap(spacing: 8, runSpacing: 8, children: [for (final i in of) tile(i)]);
+    if (sections.every((s) => s == null)) return tiles(numbers);
+    final asked = numbers.toSet();
+    final parts = [
+      for (final run in sectionRuns(sections))
+        if (run.indexes.where(asked.contains).toList() case final of when of.isNotEmpty) (title: run.title, of: of),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (n, part) in parts.indexed) ...[
+          if (n > 0) const SizedBox(height: 16),
+          if (part.title case final title?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(container: true, header: true, child: Text(title, style: Theme.of(context).textTheme.labelLarge)),
+            ),
+          tiles(part.of),
+        ],
+      ],
     );
   }
 }

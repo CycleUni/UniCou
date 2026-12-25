@@ -29,6 +29,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/image_upload_field.dart';
+import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
@@ -1296,6 +1297,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     BuildContext context,
     int index,
     ActivityItem item, {
+    required Widget? heading,
     required bool shown,
     required bool canEdit,
     required bool showScore,
@@ -1307,17 +1309,18 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       onFocusChange: (focused) {
         if (!focused) _drafts.syncRemote();
       },
-      child: _question(context, index, item, canEdit: canEdit, showScore: showScore, showKey: showKey),
+      child: _question(context, index, item, heading: heading, canEdit: canEdit, showScore: showScore, showKey: showKey),
     );
     return Visibility(key: ValueKey('exam-slot-${item.id}'), visible: shown, maintainState: true, child: child);
   }
 
   /// Ruled off from the one before like on a printed paper, not a card. [showScore]: what I got for it. [showKey]: the
-  /// right answer and the explanation too.
+  /// right answer and the explanation too. [heading]: of the part that begins or goes on here.
   Widget _question(
     BuildContext context,
     int index,
     ActivityItem item, {
+    required Widget? heading,
     required bool canEdit,
     required bool showScore,
     required bool showKey,
@@ -1336,6 +1339,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ?heading,
           RuleDivider(strong: canEdit),
           const SizedBox(height: 8),
           Wrap(
@@ -1680,6 +1684,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final questions = [
       for (final i in items) (answered: _input(i.id!).touched(i), marked: _marks.contains(i.id), onPage: here.contains(i.id)),
     ];
+    final sections = [for (final i in items) i.section];
     final notice = KeyedSubtree(
       key: _errorKey,
       child: ErrorBanner(error: _error),
@@ -1716,6 +1721,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           protection: gate ? null : (short) => ExamProtectionRow(monitorOn: monitorOn, fullscreen: fullscreen, short: short),
           draft: gate ? null : _drafts.status,
           questions: gate || covered ? null : questions,
+          sections: sections,
           onQuestion: _goToQuestion,
           steps: reviewing
               // Nothing stands where the button to the review was: pressed twice, it must not hand in.
@@ -1873,6 +1879,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                                 context,
                                 i,
                                 items[i],
+                                heading: PartHeading.above(items, i, pageStart: paged && items[i].id == pages[page].first.id),
                                 shown: here.contains(items[i].id),
                                 canEdit: canEdit,
                                 showScore: showResult,
@@ -1894,6 +1901,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                             ExamReview(
                               focus: _reviewFocus,
                               questions: questions,
+                              sections: sections,
                               uploading: [
                                 for (final (i, item) in items.indexed)
                                   if (_uploads.contains(item.id)) i,

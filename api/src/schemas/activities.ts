@@ -78,6 +78,17 @@ const misconceptionTag = z
   .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.misconceptionInvalid')
   .transform((v) => v || null);
 
+/** Longest heading of a part (SDD §22.96), as the column's CHECK has it. */
+export const SECTION_MAX_CHARS = 100;
+
+/** Heading of a part of an exam or set: one line; blank = none. */
+const sectionTitle = z
+  .string('activities.validation.sectionInvalid')
+  .trim()
+  .max(SECTION_MAX_CHARS, 'activities.validation.sectionTooLong')
+  .refine((t) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(t), 'activities.validation.sectionInvalid')
+  .transform((v) => v || null);
+
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
   is_correct: z.boolean().default(false),
@@ -115,6 +126,11 @@ export const itemInput = z
     allow_other: z.boolean('activities.validation.allowOther').default(false),
     /** T-EXAM-13 (exam): the draw group the item belongs to (a key of `exam.draw_groups`); null = every student gets it. */
     draw_group: z.string('exam.validation.drawGroupUnknown').regex(DRAW_KEY_RE, 'exam.validation.drawGroupUnknown').nullable().optional(),
+    /**
+     * SDD §22.96 (exam, set): heading of the part the item belongs to; consecutive items with the same one are a part. Null =
+     * outside any part. Left out of every item by a client that does not know parts: the stored ones stay (`keptSections`).
+     */
+    section: sectionTitle.nullable().optional(),
     /**
      * T-EXAM-07 (SDD §22.31): accepted answers of an exam text item, one per line; scored automatically
      * (full points or 0). Blank / null = graded by hand. Stored with each line trimmed and blank lines dropped.

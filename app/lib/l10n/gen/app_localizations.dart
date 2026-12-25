@@ -6239,6 +6239,48 @@ abstract class AppLocalizations {
   /// **'刪除小題'**
   String get actRemoveItem;
 
+  /// No description provided for @sectionStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'從這題開始新的部分'**
+  String get sectionStart;
+
+  /// No description provided for @sectionTitleLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分標題'**
+  String get sectionTitleLabel;
+
+  /// No description provided for @sectionTitleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如「第一部分　基礎網路」。以下的題目都屬於這個部分，直到下一個標題'**
+  String get sectionTitleHint;
+
+  /// No description provided for @sectionRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除這個部分標題'**
+  String get sectionRemove;
+
+  /// No description provided for @sectionTitleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入部分標題，不需要時請移除'**
+  String get sectionTitleRequired;
+
+  /// No description provided for @sectionTitleSame.
+  ///
+  /// In zh, this message translates to:
+  /// **'和前一個部分的標題相同，兩個部分會合在一起。請改用不同的標題'**
+  String get sectionTitleSame;
+
+  /// No description provided for @sectionContinued.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title}（續）'**
+  String sectionContinued(String title);
+
   /// No description provided for @actQuickShort.
   ///
   /// In zh, this message translates to:
@@ -15910,6 +15952,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'迷思概念最多 60 個字'**
   String get v_activities_validation_misconceptionTooLong;
+
+  /// No description provided for @v_activities_validation_sectionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分標題最多 100 個字'**
+  String get v_activities_validation_sectionTooLong;
+
+  /// No description provided for @v_activities_validation_sectionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分標題只能有一行，不能包含換行或控制字元'**
+  String get v_activities_validation_sectionInvalid;
+
+  /// No description provided for @v_activities_validation_sectionKind.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有考卷和題組可以分部分'**
+  String get v_activities_validation_sectionKind;
 
   /// No description provided for @v_activities_validation_misconceptionInvalid.
   ///
