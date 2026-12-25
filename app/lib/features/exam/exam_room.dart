@@ -775,44 +775,46 @@ class _StepBar extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: width * 0.36),
       child: child,
     );
-    return SelectionContainer.disabled(
-      child: _Edge(
-        key: const ValueKey('exam-step-bar'),
-        edge: AxisDirection.up,
-        child: SafeArea(
-          top: false,
-          left: false,
-          right: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                if (steps.back case final back?)
-                  side(back)
-                else if (steps.paged)
-                  side(step('exam-page-prev', l10n.examPagePrev, AppIcons.chevronLeft, steps.onPrevious)),
-                Expanded(
-                  child: onList == null
-                      ? const SizedBox.shrink()
-                      : Center(
-                          child: UButton.quiet(
-                            key: const ValueKey('exam-list-open'),
-                            focusNode: listFocus,
-                            semanticLabel: roomy ? null : l10n.examQuestionList,
-                            onPressed: onList,
-                            icon: roomy ? AppIcons.list : null,
-                            label: Text(
-                              roomy ? l10n.examQuestionListCount(answered, questions.length) : '$answered/${questions.length}',
-                              key: const ValueKey('exam-answered-count'),
+    return UKeepClear(
+      child: SelectionContainer.disabled(
+        child: _Edge(
+          key: const ValueKey('exam-step-bar'),
+          edge: AxisDirection.up,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  if (steps.back case final back?)
+                    side(back)
+                  else if (steps.paged)
+                    side(step('exam-page-prev', l10n.examPagePrev, AppIcons.chevronLeft, steps.onPrevious)),
+                  Expanded(
+                    child: onList == null
+                        ? const SizedBox.shrink()
+                        : Center(
+                            child: UButton.quiet(
+                              key: const ValueKey('exam-list-open'),
+                              focusNode: listFocus,
+                              semanticLabel: roomy ? null : l10n.examQuestionList,
+                              onPressed: onList,
+                              icon: roomy ? AppIcons.list : null,
+                              label: Text(
+                                roomy ? l10n.examQuestionListCount(answered, questions.length) : '$answered/${questions.length}',
+                                key: const ValueKey('exam-answered-count'),
+                              ),
                             ),
                           ),
-                        ),
-                ),
-                if (steps.finish case final finish?)
-                  side(finish)
-                else if (steps.paged)
-                  side(step('exam-page-next', l10n.examPageNext, AppIcons.chevronRight, steps.onNext)),
-              ],
+                  ),
+                  if (steps.finish case final finish?)
+                    side(finish)
+                  else if (steps.paged)
+                    side(step('exam-page-next', l10n.examPageNext, AppIcons.chevronRight, steps.onNext)),
+                ],
+              ),
             ),
           ),
         ),

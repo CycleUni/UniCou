@@ -75,6 +75,8 @@ class SubmitButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return UButton(onPressed: onPressed, busy: busy, label: Text(label));
+    return UKeepClear(
+      child: UButton(onPressed: onPressed, busy: busy, label: Text(label)),
+    );
   }
 }

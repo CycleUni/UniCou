@@ -8,6 +8,7 @@ import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'button.dart';
 import 'document_title.dart';
+import 'keep_clear.dart';
 import 'progress.dart';
 
 /// The control at the far end of every top-level page's head (the account button), given once by the signed-in shell
@@ -387,7 +388,7 @@ class _UPageState extends State<UPage> {
                   ),
                 ],
               ),
-        bottomNavigationBar: w.bottomBar,
+        bottomNavigationBar: w.bottomBar == null ? null : UKeepClear(child: w.bottomBar!),
         backgroundColor: w.backgroundColor ?? context.appColors.paper,
         resizeToAvoidBottomInset: w.resizeToAvoidBottomInset,
       ),

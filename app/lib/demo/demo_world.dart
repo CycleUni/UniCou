@@ -1244,6 +1244,12 @@ class DemoWorld {
     true: 'Type,Question,Option A,Option B,Option C,Option D,Answer\r\nsingle,Which of the 4Ps is the channel?,Product,Price,Place,Promotion,C\r\n',
   };
 
+  /// The full roster template, or the one with student numbers only.
+  static const _rosterCsv = {
+    false: ('學號,姓名,電子郵件,組別\r\nB11200001,王小明,ming@example.edu,第 1 組\r\n', '學號\r\nB11200001\r\n'),
+    true: ('student_no,name,email,group\r\nB11200001,Alex Chen,alex@example.edu,Group 1\r\n', 'student_no\r\nB11200001\r\n'),
+  };
+
   /// A small CSV, with the byte-order mark spreadsheets look for.
   static List<int> csv(String text) => [0xEF, 0xBB, 0xBF, ...utf8.encode(text)];
 
@@ -2231,6 +2237,7 @@ class DemoWorld {
     'PUT /courses/:cid/export-layouts/:kind': (_) => _gone,
     'POST /courses/:cid/question-imports/preview': (_) => (200, _importPreview()),
     'GET /courses/:cid/question-imports/template': (_) => (200, csv(_templateCsv[en]!)),
+    'GET /courses/:cid/roster-imports/template': (r) => (200, csv(r.q['kind'] == 'numbers' ? _rosterCsv[en]!.$2 : _rosterCsv[en]!.$1)),
     'POST /courses/:cid/question-imports': (r) {
       final rows = _importRows();
       if (_isMain(r.p[0])) _addQuestions(rows, r.q['status'] ?? 'draft', null);

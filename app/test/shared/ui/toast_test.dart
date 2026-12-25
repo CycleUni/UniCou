@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
@@ -153,5 +155,73 @@ void main() {
     final toastRect = tester.getRect(anyToast);
     expect(toastRect.top, greaterThanOrEqualTo(0));
     expect(toastRect.bottom, lessThanOrEqualTo(180));
+  });
+
+  testWidgets('floats above the buttons where it would be, wherever they are, and comes down once they are gone', (tester) async {
+    addTearDown(hideToast);
+    Future<Rect> open({required double bottom, bool button = true}) async {
+      await _pumpToastHost(
+        tester,
+        home: Builder(
+          builder: (context) => Stack(
+            children: [
+              Center(
+                child: UButton(onPressed: () => showToast(context, 'Saved'), label: const Text('go')),
+              ),
+              if (button)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: bottom,
+                  child: UKeepClear(child: SizedBox(key: const ValueKey('save'), height: 120)),
+                ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 50));
+      return find.byType(UToast).evaluate().isEmpty
+          ? Rect.zero
+          : tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice)));
+    }
+
+    await open(bottom: 0);
+    await _triggerToast(tester);
+    final save = tester.getRect(find.byKey(const ValueKey('save')));
+    expect(tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice))).bottom, lessThanOrEqualTo(save.top - 8));
+    // The page changes under the toast.
+    final higher = await open(bottom: 60);
+    expect(higher.bottom, lessThanOrEqualTo(844 - 180 - 8));
+    final free = await open(bottom: 0, button: false);
+    expect(free.bottom, closeTo(844 - 92, 1));
+  });
+
+  testWidgets('buttons of a page below the one in front do not lift it', (tester) async {
+    addTearDown(hideToast);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: nav,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: AppTheme.light(),
+        home: const Align(
+          alignment: Alignment.bottomCenter,
+          child: UKeepClear(child: SizedBox(width: 400, height: 200)),
+        ),
+      ),
+    );
+    unawaited(
+      nav.currentState!.push<void>(
+        PageRouteBuilder(
+          pageBuilder: (context, _, _) => Center(
+            child: UButton(onPressed: () => showToast(context, 'Saved'), label: const Text('go')),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _triggerToast(tester);
+    final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice))).bottom, closeTo(screen - 92, 1));
   });
 }

@@ -1029,25 +1029,27 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final cancel = widget.onCancel == null
         ? null
         : UButton.quiet(key: const ValueKey('act-cancel'), onPressed: _busy ? null : _cancel, label: Text(l10n.cancel));
-    final saves = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-          UButton.secondary(
-            key: const ValueKey('act-save-draft'),
-            onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
-            label: Text(l10n.actSaveDraft),
-          ),
-        if (_saved == null && _kind == 'question')
-          UButton.secondary(
-            key: const ValueKey('act-save-next'),
-            onPressed: _busy ? null : () => _save('ready', next: true),
-            label: Text(l10n.actSaveAndNew),
-          ),
-        SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: save),
-      ],
+    final saves = UKeepClear(
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+            UButton.secondary(
+              key: const ValueKey('act-save-draft'),
+              onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
+              label: Text(l10n.actSaveDraft),
+            ),
+          if (_saved == null && _kind == 'question')
+            UButton.secondary(
+              key: const ValueKey('act-save-next'),
+              onPressed: _busy ? null : () => _save('ready', next: true),
+              label: Text(l10n.actSaveAndNew),
+            ),
+          SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: save),
+        ],
+      ),
     );
     final form = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
