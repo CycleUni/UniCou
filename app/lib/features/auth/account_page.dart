@@ -501,6 +501,10 @@ class _AccountCenter extends ConsumerWidget {
   }
 }
 
+/// The account center's deletion section (`#danger`, UniAuth web/src/pages/account/index.astro), which it keeps
+/// through its sign-in. The App Store asks for a link straight to the deletion, not to a page it is somewhere on.
+String deleteAccountUrl(String center) => Uri.parse(center).replace(fragment: 'danger').toString();
+
 /// The account center asks for its own confirmation; UniCou then anonymises its side (`account.deleted`).
 class _DeleteInAccountCenter extends ConsumerWidget {
   const _DeleteInAccountCenter({required this.url});
@@ -517,7 +521,7 @@ class _DeleteInAccountCenter extends ConsumerWidget {
         leading: Icon(AppIcons.trash2, color: danger),
         title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
         subtitle: Text(l10n.accountCenterDeleteHint),
-        onTap: () => openAccountPage(context, ref, url),
+        onTap: () => openAccountPage(context, ref, deleteAccountUrl(url)),
       ),
     );
   }

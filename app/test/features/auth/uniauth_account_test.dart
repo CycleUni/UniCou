@@ -107,7 +107,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('account-center-manage')));
     await tester.tap(find.byKey(const ValueKey('account-center-delete')));
     await tester.pumpAndSettle();
-    expect(opened, [uniauth.accountCenterUrl, uniauth.accountCenterUrl]);
+    // The delete row opens the deletion section itself (App Store 5.1.1(v): a direct link).
+    expect(opened, [uniauth.accountCenterUrl, '${uniauth.accountCenterUrl}#danger']);
   });
 
   testWidgets('profile: the name is changed in the account center; the student number is still saved here', (tester) async {
