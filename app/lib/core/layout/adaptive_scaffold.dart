@@ -117,7 +117,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
     final contents = size.isCompact && contentsOnCompact && destinations.length >= 2;
     if (size.isCompact || destinations.length < 2) {
       final bar = destinations.length >= 2 && !contents;
-      return UPage(
+      final page = UPage(
         documentTitle: widget.documentTitle,
         title: title,
         leading: leading,
@@ -127,9 +127,26 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
             ? UContents(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected)
             : null,
         // Under the bar the pages reach the screen's edge; how much of it the bar covers is their bottom padding.
-        body: SafeArea(top: title == null, bottom: !bar, child: body),
-        floatingBar: bar,
-        bottomBar: bar ? UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected) : null,
+        body: SafeArea(
+          top: title == null,
+          bottom: !bar,
+          child: bar ? _UnderBar(covered: UNavBar.extent(context) - MediaQuery.viewInsetsOf(context).bottom, child: body) : body,
+        ),
+      );
+      if (!bar) return page;
+      // Not Scaffold.extendBody: that builds the pages only once they are laid out, so a page below a link's full-screen one
+      // would not exist until the way back. Outside the page's scaffold, the keyboard covers the bar instead of lifting it.
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected),
+          ),
+        ],
       );
     }
     final large = size == WindowSize.large;
@@ -305,11 +322,27 @@ class SidebarItem extends StatelessWidget {
   }
 }
 
+/// The pages below the floating bar: the part of them it covers is the bottom of their `MediaQuery` padding.
+class _UnderBar extends StatelessWidget {
+  const _UnderBar({required this.covered, required this.child});
+  final double covered;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(padding: media.padding.copyWith(bottom: math.max(media.padding.bottom, covered))),
+      child: child,
+    );
+  }
+}
+
 /// Phone navigation: a floating capsule above the bottom edge (the owner's preferred form for the phone
 /// bar; the rail and sidebar keep the flat Handout treatment). The capsule sits on the raised surface with a
 /// hairline border and a soft shadow so it reads as floating over the page in both themes. Small icon over
 /// the label; the selected destination gets an ink-blue tint pill behind it, bold ink-blue text and the
-/// filled icon, so selection never rests on color alone. Pages scroll on behind the capsule ([UPage.floatingBar]):
+/// filled icon, so selection never rests on color alone. Pages scroll on behind the capsule:
 /// its full height (capsule plus margins plus safe area) is the bottom of their `MediaQuery` padding, which each
 /// scrolling page adds after its last item, so nothing ends up hidden underneath it.
 class UNavBar extends StatelessWidget {
@@ -324,6 +357,9 @@ class UNavBar extends StatelessWidget {
 
   /// Gap between the capsule and the screen edges (for the bottom one see [bottomGap]).
   static const margin = EdgeInsets.fromLTRB(16, 8, 16, 12);
+
+  /// How much of the bottom of the screen the bar takes.
+  static double extent(BuildContext context) => margin.top + height + bottomGap(context);
 
   /// Below the capsule: the margin above the safe area. On iOS that floats too high, since the home indicator fills only the
   /// lowest part of its area: there the capsule sinks into the area, clear of the indicator itself.

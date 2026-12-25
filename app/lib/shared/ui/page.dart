@@ -249,7 +249,6 @@ class UPage extends StatefulWidget {
     this.strip,
     this.topBar,
     this.bottomBar,
-    this.floatingBar = false,
     this.backgroundColor,
     this.resizeToAvoidBottomInset,
     this.documentTitle,
@@ -273,9 +272,6 @@ class UPage extends StatefulWidget {
   /// Replaces the head built from [title], [leading] and [actions].
   final PreferredSizeWidget? topBar;
   final Widget? bottomBar;
-
-  /// The body runs on behind [bottomBar] to the screen's edge; the bar's height is the bottom of its `MediaQuery` padding.
-  final bool floatingBar;
   final Color? backgroundColor;
   final bool? resizeToAvoidBottomInset;
 
@@ -357,7 +353,6 @@ class _UPageState extends State<UPage> {
                 ],
               ),
         bottomNavigationBar: w.bottomBar,
-        extendBody: w.floatingBar,
         backgroundColor: w.backgroundColor ?? context.appColors.paper,
         resizeToAvoidBottomInset: w.resizeToAvoidBottomInset,
       ),
