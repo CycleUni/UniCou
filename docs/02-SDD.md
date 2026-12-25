@@ -1316,7 +1316,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `activity.settle_delayed` | staff | activity_id、attempts（進入 `flush_failed`；結果仍可由 DO 讀取） | 技術需求 |
 | `activity.reset` | 全體 | activity_id、run_no | T-LIVE-13 |
 | `stats.update` | staff；revealed 後含學生 | answered_count、roster_count、option_counts、answered_user_ids（記名題、staff 限定） | T-LIVE-04、T-LIVE-05 |
-| `answer.accepted` | 作答者本人的其他裝置（不寫入 `events`，`seq` 0；重連時依目前作答補送） | item_id、rev | S-LIVE-05（多裝置同步） |
+| `answer.accepted` | 作答者本人的其他裝置（不寫入 `events`，`seq` 0；重連時依目前作答補送：關閉的題目在 `activity.closed` 之前，第一輪投票在開始討論的 `activity.updated`（`discussion_started: true`）之前，其餘在重播之後） | item_id、rev | S-LIVE-05（多裝置同步） |
 | `attendance.opened` | 全體 | attendance_id、mode、closes_at、on_time_until、code_required | T-ATT-03、S-ATT-01 |
 | `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
@@ -5610,7 +5610,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **不快取**：答案與正解、未開放或排程中的內容、每位學生各自的抽題、已讀狀態、姓名學號。題目與活動定義也不快取：App 上課時的題目由 WebSocket 送來，`GET /activities/{id}` 很少呼叫，而且合併後只剩 2 句，快取省不到多少，卻多了洩漏正解的風險。
 
-**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。**不能回滾到這版之前**：舊程式用舊主鍵寫入，已轉換的課程會拒絕所有作答，出問題要往前修（`runbook-launch.md`「回滾後的 Durable Object 與 Queue」）。結算與統計改成掃描該活動的列，讀取列數變多，但寫入額度緊得多（數字見 `database.md`）。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。
+**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。**不能回滾到這版之前**：舊程式用舊主鍵寫入，已轉換的課程會拒絕所有作答，出問題要往前修（`runbook-launch.md`「回滾後的 Durable Object 與 Queue」）。結算與統計改成掃描該活動的列，讀取列數變多，但寫入額度緊得多（數字見 `database.md`）。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。即時統計的 `stats.update` 與 `answer.accepted` 不寫入 `events`（`seq` 0），重連時依目前資料補送。
 
 **每小時排程**（`jobs/hourly.ts`）：每次執行後把「下次可能有事的時間」存進 JobAlarm，時間沒到就不碰資料庫。
 

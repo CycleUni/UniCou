@@ -11,6 +11,7 @@ import type { Env } from '../../src/env';
 import worker from '../../src/index';
 import { assignmentDueReminders } from '../../src/jobs/notifications';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
+import { POLICY } from '../../src/lib/policy';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { issueSession } from '../../src/services/accounts/sessions';
 import { hashPassword } from '../../src/services/accounts/passwords';
@@ -21,6 +22,8 @@ import { clock, createQuestion, liveCourse, playQuestion } from '../helpers/live
 import { d1 } from '../pg';
 
 const settled = () => new Promise((r) => setTimeout(r, 500));
+/** A course tells Home of what happened in it a few seconds later: waited for, or a later test on a busy machine counts it. */
+const homeTold = () => new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS + 1000));
 
 async function counted<T>(name: string, send: () => Promise<T>): Promise<{ out: T; statements: number; sent: string[] }> {
   const sent: string[] = [];
@@ -39,8 +42,8 @@ type Run = [method: string, path: string, status: number, budget: number, opts?:
 async function within(runs: Run[], headers: Record<string, string>): Promise<void> {
   for (const [method, path, status, budget, opts] of runs) {
     const name = `${method} ${path}`;
-    const { out, statements } = await counted(name, () => call(method, path, { ...opts, headers: { ...headers, ...opts?.headers } }));
-    expect.soft({ name, status: out.status, statements }).toEqual({ name, status, statements: budget });
+    const { out, statements, sent } = await counted(name, () => call(method, path, { ...opts, headers: { ...headers, ...opts?.headers } }));
+    expect.soft({ name, status: out.status, statements }, sent.join('\n')).toEqual({ name, status, statements: budget });
   }
 }
 
@@ -190,6 +193,7 @@ describe('the caller’s own pages', () => {
     const { run_no: runNo } = await playQuestion(lc, q);
     await settled();
     await within([['PUT', `/activities/${q.id}/live-activity/${token}`, 200, 3, { body: { run_no: runNo } }]], headers);
+    await homeTold();
   });
 });
 
@@ -333,6 +337,7 @@ describe('notifications and push', () => {
     const [message] = q.sent;
     const del = await counted('push deliver', () => run(message));
     expect.soft([del.out.explicitAcks.length, del.statements]).toEqual([1, 2]);
+    await homeTold();
   });
 });
 

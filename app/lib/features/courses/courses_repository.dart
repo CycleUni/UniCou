@@ -330,7 +330,8 @@ int startOfToday() {
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
 final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
-  // Another account's copy (the role, the socket ticket, a student's own exam times) is never reused. Signing out alone asks for nothing.
+  // Read again for another account: the role, the socket ticket and a student's own exam times are the person's. Until that answers,
+  // `value` is still the copy before it (`future` waits). Signing out alone asks for nothing.
   final auth = ref.read(authStateProvider);
   final me = auth is SignedIn ? auth.userId : null;
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : me));

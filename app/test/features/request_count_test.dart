@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/time/clock.dart';
@@ -11,6 +12,13 @@ import 'package:unicou_app/features/home/home_repository.dart';
 
 import '../helpers/course_fixtures.dart';
 import '../helpers/fake_api.dart';
+
+class _Account extends AuthController {
+  @override
+  AuthState build() => as('u1');
+  static AuthState as(String id) => SignedIn(userId: id, role: GlobalRole.teacher, displayName: id);
+  void become(AuthState next) => state = next;
+}
 
 /// Requests a page makes on opening: each one is a Worker invocation, so these counts are pinned.
 void main() {
@@ -219,5 +227,25 @@ void main() {
       expect(find.text('清單的課'), findsOneWidget);
       expect(api.calls('GET', '/courses').length, 1);
     });
+  });
+
+  test('a course is read again for another account, and not for signing out', () async {
+    final api = await signedInApi(courseRoutes(list: [courseSummary('c1', 'x')]));
+    final c = ProviderContainer(overrides: [...api.overrides(), authStateProvider.overrideWith(_Account.new)]);
+    addTearDown(c.dispose);
+    final account = c.read(authStateProvider.notifier) as _Account;
+    int reads() => api.calls('GET', '/courses/c1').length;
+    Future<int> after(AuthState next) async {
+      account.become(next);
+      await c.read(courseProvider('c1').future);
+      return reads();
+    }
+
+    c.listen(courseProvider('c1'), (_, _) {});
+    await c.read(courseProvider('c1').future);
+    expect(reads(), 1);
+    expect(await after(const SignedOut()), 1);
+    expect(await after(_Account.as('u1')), 1);
+    expect(await after(_Account.as('u2')), 2);
   });
 }

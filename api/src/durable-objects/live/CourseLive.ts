@@ -2294,7 +2294,8 @@ export class CourseLive extends DurableObject<Env> {
         this.store.upsertAnswer({ ...a, answer_json: markFirst(a.answer_json), rev: a.rev + 1, lseq: this.store.next('lseq') });
     });
     const state = this.activityState({ ...u, config_json: JSON.stringify(next), ends_at: null });
-    this.push('activity.updated', state, 'all');
+    // `discussion_started`: where a device that was away learns of its round-1 vote (resume).
+    this.push('activity.updated', { ...state, discussion_started: true }, 'all');
     this.touchActivity(u.unit_id);
     await this.scheduleAlarm();
     return ok(state);
@@ -3591,22 +3592,22 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
-  /** One student's answers as they are now, to a device that comes back: `closed` = units it is just told have closed. */
-  private sendOwnAnswers(ws: WebSocket, att: Attachment, closed: ReadonlySet<string>): void {
-    if (att.staff) return;
+  /**
+   * One student's answers to a unit as they are now, to a device that comes back (resume). To the App an answer once the discussion
+   * began is the second vote, so the votes of round 1 are told apart (`firstRound`), before it learns of the discussion.
+   */
+  private sendOwnAnswers(ws: WebSocket, att: Attachment, u: UnitRow | null, firstRound = false): void {
+    if (att.staff || u === null || u.kind !== 'activity') return;
+    const c = actCfg(u);
+    const who = respondentOf(c, att.uid);
+    // Sets, exams and reviews say `submission.accepted` / `peer.reviewed`, which are stored.
+    if (who === null || c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') return;
     const t = clockNow();
-    for (const u of this.store.units()) {
-      if (u.kind !== 'activity' || !(takesAnswers(u) || closed.has(u.unit_id))) continue;
-      const c = actCfg(u);
-      const who = respondentOf(c, att.uid);
-      // Sets, exams and reviews say `submission.accepted` / `peer.reviewed`, which are stored.
-      if (who === null || c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') continue;
-      for (const a of this.store.answersFor(u.unit_id, u.run_no, who.key)) {
-        // A round-1 vote: once the discussion began, an answer means the second vote to the App.
-        if (c.two_round !== undefined && awaitsRevote(a.answer_json)) continue;
-        const data = acceptedFrame(u.unit_id, a);
-        if (this.canSee(att, `user:${att.uid}`, 'answer.accepted', data)) this.send(ws, this.frameFor(att, 'answer.accepted', 0, t, data));
-      }
+    for (const a of this.store.answersFor(u.unit_id, u.run_no, who.key)) {
+      if (c.two_round !== undefined && (firstRound ? parseAnswer(a.answer_json).first === undefined : awaitsRevote(a.answer_json)))
+        continue;
+      const data = acceptedFrame(u.unit_id, a);
+      if (this.canSee(att, `user:${att.uid}`, 'answer.accepted', data)) this.send(ws, this.frameFor(att, 'answer.accepted', 0, t, data));
     }
   }
 
@@ -5558,13 +5559,18 @@ export class CourseLive extends DurableObject<Env> {
       // The same per-frame lookups as a push, shared across the replayed events.
       this.frameCache = { units: new Map(), locked: new Map(), seb: new Map() };
       try {
-        const closed = new Set<string>();
         for (const e of this.store.eventsAfter(lastSeq)) {
           const data = JSON.parse(e.data_json) as unknown;
-          if (e.type === 'activity.closed') closed.add((data as { activity_id: string }).activity_id);
+          // The student's own answers are not stored events: told where they matter to the App, before the question closes (it forgets
+          // one that settled) and before a discussion begins; the rest after the replay.
+          if (e.type === 'activity.closed' || e.type === 'activity.updated') {
+            const { activity_id, discussion_started } = data as { activity_id: string; discussion_started?: boolean };
+            if (e.type === 'activity.closed') this.sendOwnAnswers(ws, att, this.store.unit(activity_id));
+            else if (discussion_started === true) this.sendOwnAnswers(ws, att, this.store.unit(activity_id), true);
+          }
           if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
         }
-        this.sendOwnAnswers(ws, att, closed);
+        if (!att.staff) for (const u of this.store.units()) if (takesAnswers(u)) this.sendOwnAnswers(ws, att, u);
         this.sendStats(ws, att);
       } finally {
         this.frameCache = null;

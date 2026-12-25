@@ -1,6 +1,7 @@
 /** What a class is told while it answers (the counts, "your answer is in"): it costs no stored row, and whoever comes back still learns it. */
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import {
   answer,
@@ -137,13 +138,17 @@ describe('a student’s own answers on another device', () => {
     const [stranger, staff] = [await join(lc, other, seq), await join(lc, lc.teacher, seq)];
     await staff.next('stats.update');
 
-    // Away while it closed: told of the close, then of the answer that was in.
+    // Away while it closed: told of the answer that was in, then of the close (the App forgets a question that settled).
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
     await stranger.next('activity.closed');
     const late = await join(lc, me, seq);
     await late.next('activity.closed');
-    expect((await late.next('answer.accepted')).data).toMatchObject({ rev: 2 });
+    const told = late.messages.filter((m) => ['answer.accepted', 'activity.closed'].includes(m.type));
+    expect(told.map((m) => [m.type, (m.data as { rev?: number }).rev])).toEqual([
+      ['answer.accepted', 2],
+      ['activity.closed', undefined],
+    ]);
     expect([accepted(stranger), accepted(staff)]).toEqual([[], []]);
     // One that knew of the close already is told nothing again.
     const known = await join(lc, me, (await stored(lc)).seq);
@@ -156,12 +161,20 @@ describe('a student’s own answers on another device', () => {
     const [me = lc.teacher] = lc.students;
     const q = await createQuestion(lc);
     await playQuestion(lc, q);
+    const { seq: before } = await stored(lc);
     await answer(me, q, { options: [opt(q, 'B')] });
     const started = await lc.stub.startDiscussion({ courseId: lc.cid, activityId: q.id, discussionSec: 30 });
     expect(started.ok).toBe(true);
     const back = await join(lc, me, (await stored(lc)).seq);
     await new Promise((r) => setTimeout(r, 50));
     expect(accepted(back)).toEqual([]);
+
+    // Away since before the vote: told of it before the discussion, and not again when the question closes.
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    const late = await join(lc, me, before);
+    await late.next('activity.closed');
+    const seen = late.messages.filter((m) => ['answer.accepted', 'activity.updated', 'activity.closed'].includes(m.type));
+    expect(seen.map((m) => m.type)).toEqual(['answer.accepted', 'activity.updated', 'activity.closed']);
   });
 });
 
@@ -180,9 +193,17 @@ it('a class that comes back at once: every answer is read once for all of them, 
       return real(...a);
     };
   });
-  for (let i = 0; i < 5; i++)
-    expect((await (await join(lc, lc.teacher, seq)).next('stats.update')).data).toMatchObject({ answered_count: 7 });
-  expect(reads).toBe(1);
-  await answer(lc.students[0] ?? lc.teacher, q, { options: [opt(q, 'A')] });
-  expect((await (await join(lc, lc.teacher, seq)).next('stats.update')).data).toMatchObject({ answered_count: 8 });
+  // A busy machine must not let the counts grow old between two of them.
+  const policy = POLICY as { LIVE_STATS_THROTTLE_MS: number };
+  const throttle = policy.LIVE_STATS_THROTTLE_MS;
+  policy.LIVE_STATS_THROTTLE_MS = 30_000;
+  try {
+    for (let i = 0; i < 5; i++)
+      expect((await (await join(lc, lc.teacher, seq)).next('stats.update')).data).toMatchObject({ answered_count: 7 });
+    expect(reads).toBe(1);
+    await answer(lc.students[0] ?? lc.teacher, q, { options: [opt(q, 'A')] });
+    expect((await (await join(lc, lc.teacher, seq)).next('stats.update')).data).toMatchObject({ answered_count: 8 });
+  } finally {
+    policy.LIVE_STATS_THROTTLE_MS = throttle;
+  }
 });
