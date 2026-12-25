@@ -32,6 +32,7 @@ Future<FakeApi> studentApi(Routes extra, {Map<String, dynamic>? exam}) => signed
   'GET /activities/q1': (o) async =>
       json(exam ?? examJson(student: true, items: _studentItems, endsAt: _now + 600000, mySubmission: submissionJson())),
   'GET /activities/q1/my-response': (o) async => json(mine(const [])),
+  'GET /activities/q1/draft': (o) async => json({'draft': null}),
   ...extra,
 }, me: meJson(id: 's1', role: 'student'));
 
@@ -129,7 +130,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('exam-number')), '7');
     await tester.pumpAndSettle();
     await tapKey(tester, 'exam-submit');
-    await tapKey(tester, 'confirm-ok');
+    await tapKey(tester, 'exam-hand-in');
     expect(sent!['answers'], [
       {
         'item_id': 'i1',
@@ -172,9 +173,9 @@ void main() {
     });
 
     await tapKey(tester, 'exam-submit');
-    expect(find.text('確定要交卷嗎？'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-review')), findsOneWidget);
     expect(find.textContaining('已作答 2 / 2 題'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -263,7 +264,7 @@ void main() {
     expect(sent(), 1);
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為 1+1=2');
     await tapKey(tester, 'exam-submit');
-    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
@@ -273,15 +274,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('cancelling the confirmation sends nothing; unanswered items are counted', (tester) async {
+  testWidgets('going back from the review sends nothing; unanswered items are counted', (tester) async {
     final api = await studentApi(const {});
     await openLive(tester, api, [liveExam()]);
     await tapKey(tester, 'item1-exam-option-1');
     await tapKey(tester, 'exam-submit');
     expect(find.textContaining('尚有 1 題未作答'), findsOneWidget);
     expect(find.textContaining('交卷後無法再修改答案'), findsOneWidget);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
+    await tapKey(tester, 'exam-review-back');
+    expect(find.byKey(const ValueKey('exam-review')), findsNothing);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
@@ -328,23 +329,24 @@ void main() {
   });
 
   testWidgets('time up: the paper is handed in without asking', (tester) async {
-    final endsAt = DateTime.now().millisecondsSinceEpoch + 400;
-    final api = await studentApi({
-      'POST /activities/q1/submission': (o) async => json(receipt()),
-    }, exam: examJson(student: true, items: _studentItems, endsAt: endsAt, mySubmission: submissionJson()));
-    await openLive(tester, api, [liveExam(endsAt: endsAt)]);
+    final api = await studentApi({'POST /activities/q1/submission': (o) async => json(receipt())});
+    await openLive(tester, api, [liveExam()]);
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '來不及了');
+    await tester.pump();
+    // The end is set only now: opening and typing can take long on a busy machine.
+    final endsAt = DateTime.now().millisecondsSinceEpoch + 400;
+    api.live.last.push('activity.updated', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'ends_at': endsAt});
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('確定要交卷嗎？'), findsNothing);
+    expect(find.byKey(const ValueKey('exam-review')), findsNothing);
     expect(api.calls('POST', '/activities/q1/submission'), hasLength(1));
     expect(find.byKey(const ValueKey('exam-submitted')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('handed in with revising allowed: revise and hand in again', (tester) async {
+  testWidgets('handed in is final, also when an older server still says it can be revised', (tester) async {
     final api = await studentApi({
       'GET /activities/q1/my-response': (o) async => json(
         mine([
@@ -357,63 +359,38 @@ void main() {
           },
         ], submission: submissionJson(status: 'submitted', submittedAt: DateTime(2026, 11, 22, 10, 1).millisecondsSinceEpoch)),
       ),
-      'POST /activities/q1/submission': (o) async => json(receipt()),
     }, exam: examJson(student: true, items: _studentItems, allowRevise: true, endsAt: _now + 600000, mySubmission: submissionJson()));
     await openLive(tester, api, [liveExam(allowRevise: true)]);
     expect(find.text('已於 10:01:00 交卷'), findsOneWidget);
     expect(find.text('第一版'), findsOneWidget);
-    await tapKey(tester, 'exam-revise');
-    await tester.enterText(find.byKey(const ValueKey('exam-text')), '第二版');
-    await tester.pump();
-    await tapKey(tester, 'exam-submit');
-    expect(find.textContaining('交卷後無法再修改答案'), findsNothing);
-    await tapKey(tester, 'confirm-ok');
-    expect(bodyOf(api.calls('POST', '/activities/q1/submission').single)['answers'], [
-      {
-        'item_id': 'i2',
-        'answer': {'text': '第二版'},
-      },
-    ]);
-    expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-revise')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-submit')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-text')), findsNothing);
+    expect(find.text('交卷後無法再修改答案。'), findsOneWidget);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('revising to "Other" without writing anything is stopped before handing in (the old answer is not kept silently)', (
-    tester,
-  ) async {
+  testWidgets('"Other" without anything written is stopped before handing in', (tester) async {
     final items = [
       examItem('i2', type: 'text', prompt: '說明理由', withKey: false),
       {...examItem('i1', prompt: '1+1=?', withKey: false), 'allow_other': true},
     ];
     final api = await studentApi({
-      'GET /activities/q1/my-response': (o) async => json(
-        mine([
-          {
-            'response_id': 'r1',
-            'item_id': 'i1',
-            'answer': {
-              'options': ['i1a'],
-            },
-            'rev': 1,
-            'submitted_at': _now,
-          },
-        ], submission: submissionJson(status: 'submitted', submittedAt: DateTime(2026, 11, 22, 10, 1).millisecondsSinceEpoch)),
-      ),
       'POST /activities/q1/submission': (o) async => json(receipt()),
-    }, exam: examJson(student: true, items: items, allowRevise: true, endsAt: _now + 600000, mySubmission: submissionJson()));
-    await openLive(tester, api, [liveExam(allowRevise: true)]);
-    await tapKey(tester, 'exam-revise');
+    }, exam: examJson(student: true, items: items, endsAt: _now + 600000));
+    await openLive(tester, api, [liveExam()]);
     await tapKey(tester, 'item1-exam-option-other');
     await tapKey(tester, 'exam-submit');
     expect(find.text('第 2 題已選擇「其他」但未填寫內容。請填寫內容或改選其他選項後再交卷。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('confirm-ok')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-review')), findsNothing);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
 
     // Written: handed in as "Other".
     await tester.enterText(find.byKey(const ValueKey('item1-exam-answer-other')), '剛好是二');
     await tester.pump();
     await tapKey(tester, 'exam-submit');
-    await tapKey(tester, 'confirm-ok');
+    await tapKey(tester, 'exam-hand-in');
     expect(bodyOf(api.calls('POST', '/activities/q1/submission').single)['answers'], [
       {
         'item_id': 'i1',

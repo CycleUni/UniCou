@@ -308,13 +308,16 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('考試監控事件', 'Exam monitoring events'),
       items: t(
-        '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下、離開全螢幕、視窗失焦的時間與次數（不含瀏覽器字串與剪貼內容）',
-        'Times of leaving the screen, device and browser types, device identifiers; times and counts of paste/copy/cut, leaving full screen, and window focus loss (not including browser strings or clipboard content)',
+        '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下、離開全螢幕、視窗失焦、不在全螢幕與使用檔案或相機選取視窗的時間與次數；監控資料是否中斷（不含瀏覽器字串與剪貼內容）。要求 SEB 或 Take a Test 的考試，另有進入檢查的紀錄，含瀏覽器字串',
+        'Times of leaving the screen, device and browser types, device identifiers; times and counts of paste/copy/cut, leaving full screen, window focus loss, time outside full screen and use of the file or camera picker; whether monitoring data is missing (not including browser strings or clipboard content). Exams that require SEB or Take a Test also keep a record of the entry checks, with the browser string',
       ),
-      retention: t('保留到該考卷或課程被刪除。', 'Kept until the exam paper or course is deleted.'),
+      retention: t(
+        '保留到該考卷或課程被刪除，於下一次每日清理時移除。',
+        'Kept until the exam paper or course is deleted, then removed at the next daily cleanup.',
+      ),
       source: t(
-        'db/schema.ts（exam_monitor_events、exam_monitor_signals）、db/seb.ts（seb_events）、jobs/deletedData.ts',
-        'db/schema.ts (exam_monitor_events, exam_monitor_signals), db/seb.ts (seb_events), jobs/deletedData.ts',
+        'db/schema.ts（exam_monitor_events、exam_monitor_signals、exam_monitor_beats）、db/seb.ts（seb_events）、jobs/deletedData.ts',
+        'db/schema.ts (exam_monitor_events, exam_monitor_signals, exam_monitor_beats), db/seb.ts (seb_events), jobs/deletedData.ts',
       ),
     },
     {

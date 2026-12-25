@@ -134,7 +134,9 @@ void main() {
     expect(c.read(scanAvailableProvider), isFalse);
   }, variant: _desktop);
 
-  testWidgets('exam monitor: names the system, promises no screenshot detection, starts no phone protection', (tester) async {
+  testWidgets('exam monitor: names the system, promises no screenshot detection, keeps only a Windows window out of captures', (
+    tester,
+  ) async {
     final os = _onWindows ? 'windows' : 'macos';
     expect(monitorDeviceType(), (client: 'other', os: os, browser: null));
     for (final locale in const [Locale('zh', 'TW'), Locale('en')]) {
@@ -142,10 +144,15 @@ void main() {
       expect(monitorDeviceLabel(l10n, client: 'other', os: os), _onWindows ? 'Windows App' : 'macOS App');
       final lines = examMonitorLines(l10n, fullscreen: true);
       expect(lines, contains(l10n.examMonitorGateDesktop));
-      expect(lines, isNot(contains(l10n.examMonitorGateApp)));
-      expect(lines, isNot(contains(l10n.examMonitorGateFullscreen)));
+      for (final phone in [l10n.examMonitorGateAndroid, l10n.examMonitorGateIos, l10n.examMonitorGateFullscreen]) {
+        expect(lines, isNot(contains(phone)));
+      }
+      final notes = examMonitorNotes(l10n);
+      expect(notes, contains(l10n.examMonitorNotRecordedDesktop));
+      expect(notes.contains(l10n.examMonitorCaptureWindows), _onWindows);
     }
-    expect(ExamProtection().supported, isFalse);
+    // Windows only: the window is left out of captures while a monitored paper is open.
+    expect(ExamProtection().supported, _onWindows);
   }, variant: _desktop);
 
   testWidgets('calendar feed: Windows has no webcal handler, so Google Calendar first', (tester) async {

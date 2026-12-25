@@ -2250,7 +2250,6 @@
   "examExplanationRemove": "移除詳解",
   "examExplanationPdf": "下載詳解（PDF）",
   "examSubmit": "交卷",
-  "examSubmitTitle": "確定要交卷嗎？",
   "examSubmitAnswered": "已作答 {answered} / {total} 題",
   "@examSubmitAnswered": {
     "placeholders": {
@@ -4060,7 +4059,7 @@
   "examMonitorByStudent": "依學生",
   "examMonitorEmpty": "目前尚無離開作答畫面或多裝置開啟的紀錄",
   "examMonitorSetting": "作答監控（防作弊）",
-  "examMonitorSettingHint": "預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類）、網頁的複製貼上與 App 的分割畫面、截圖與錄影，只供參考、不自動處置。",
+  "examMonitorSettingHint": "預設關閉。開啟後，學生作答前會先看到告知。各平台都記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類），以及監控資料是否中斷。網頁另記貼上、複製、剪下（不記內容）與視窗失焦；Android 與 iOS App 另記分割畫面，以及系統有通知時的截圖與螢幕錄影；Windows 與 macOS App 另記視窗失焦。用 UniCou 的相機、相簿或檔案視窗上傳作答會記次數與時間，不算離開。網頁與電腦版 App 都偵測不到截圖。只供參考、不自動處置。",
   "examMonitorSettingLocked": "考卷已開放，作答監控設定不能變更；結束並重設為新一輪後可修改。",
   "examMonitorGateTitle": "本考卷開啟作答監控",
   "examMonitorGateIntro": "開始作答後，教師會看到以下紀錄：",
@@ -4069,19 +4068,138 @@
   "examMonitorGateDeviceType": "裝置類型：只記平台與瀏覽器種類（例如「Web · Windows · Chrome」「iOS App」），不記錄裝置型號或完整的瀏覽器資訊",
   "examMonitorGateNoAction": "這些紀錄只供教師參考，不會因此自動交卷或扣分。",
   "examMonitorGateAccept": "我已了解，開始作答",
-  "examMonitorGateClipboard": "網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）",
-  "examMonitorGateBlur": "網頁：瀏覽器視窗失去焦點的次數（只記錄，不算可疑）",
-  "examMonitorGateFullscreen": "網頁：離開這份考試要求的全螢幕",
-  "examMonitorGateApp": "App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）",
-  "examMonitorGateDesktop": "電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）",
-  "examMonitorGatePicker": "用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄",
+  "examMonitorGateClipboard": "網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）；貼上的是在這份考卷複製的文字時會註明，不算可疑",
+  "examMonitorGateBlur": "網頁：瀏覽器視窗失去焦點的次數與時間長度（只記錄，不算可疑）",
+  "examMonitorGateFullscreen": "網頁：這份考試要求全螢幕。不在全螢幕時題目會被遮住，時間照走；離開全螢幕與不在全螢幕的時間會記錄",
+  "examMonitorGateDesktop": "電腦版 App：視窗失去焦點的次數與時間長度（只記錄，不列為可疑）",
+  "examMonitorGatePicker": "用 UniCou 的相機、相簿或檔案視窗上傳作答的次數與時間：不算離開，也不算可疑；一次超過 2 分鐘會記為離開或視窗失焦",
   "examMonitorFullscreenSetting": "網頁作答時要求全螢幕",
-  "examMonitorFullscreenSettingHint": "預設關閉。學生按「開始作答」時進入全螢幕，離開全螢幕會記錄；iPhone 的 Safari 不支援全螢幕。",
+  "examMonitorFullscreenSettingHint": "預設關閉，只適用網頁。學生不在全螢幕時題目會被遮住，時間照走、答案照存；離開全螢幕與不在全螢幕的時間會記錄。瀏覽器沒有全螢幕功能（例如 iPhone 的 Safari）或兩次沒有進入時，題目照常顯示，並記錄這件事。App、Safe Exam Browser 與 Take a Test 不適用。",
   "sebMonitorTitle": "作答監控",
-  "sebMonitorHelp": "標準等級就是 UniCou 的作答監控，網頁、Android 與 iOS App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），只記錄、不阻擋作答、不自動處置。",
+  "sebMonitorHelp": "標準等級就是 UniCou 的作答監控，網頁與各平台的 App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟與監控資料是否中斷；網頁另記複製貼上與視窗失焦，Android 與 iOS App 另記分割畫面、截圖與錄影（依系統是否提供），電腦版 App 另記視窗失焦，不偵測截圖。只記錄、不自動處置。",
   "sebMonitorLocked": "考卷已開放，作答監控與全螢幕設定不能變更；其他設定仍可儲存。",
-  "examFullscreenNeeded": "這份考試要求全螢幕作答",
   "examFullscreenEnter": "進入全螢幕",
+  "examMonitorGateNoFullscreen": "網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援",
+  "examMonitorGateAndroid": "Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）",
+  "examMonitorGateIos": "iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放",
+  "examMonitorGateBeat": "監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑",
+  "examMonitorNotRecordedWeb": "不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。",
+  "examMonitorNotRecordedApp": "不會記錄：複製貼上，以及你在其他 App 做的事。",
+  "examMonitorNotRecordedDesktop": "不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。",
+  "examMonitorCaptureAndroid": "作答期間系統會擋住這個畫面的截圖與錄影。",
+  "examMonitorCaptureWindows": "作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。",
+  "examFullscreenCovered": "這份考試在全螢幕作答，進入全螢幕後才會顯示題目",
+  "examFullscreenRefused": "瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄",
+  "examMonitorSignalPasteInternal": "貼上在本考卷複製的文字",
+  "examMonitorSignalNoFullscreen": "不在全螢幕",
+  "examMonitorSignalOther": "其他紀錄",
+  "examMonitorSignalTotal": "共 {duration}",
+  "@examMonitorSignalTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorLeftNoReturn": "離開作答畫面 {duration}，沒有收到返回紀錄",
+  "@examMonitorLeftNoReturn": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorLeftUnknown": "離開作答畫面，時間長度不明",
+  "examMonitorAfterSubmit": "交卷後",
+  "examMonitorColData": "監控資料",
+  "examMonitorDataNone": "沒有監控資料（{duration}）",
+  "@examMonitorDataNone": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorDataGaps": "缺少 {duration} 的資料",
+  "@examMonitorDataGaps": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorDataOk": "完整",
+  "examMonitorDataUnknown": "App 未回報，無法判斷",
+  "examMonitorDataHelp": "沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。",
+  "examMonitorLastSeen": "最後回報 {time}",
+  "@examMonitorLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorBlurTotal": "視窗失焦共 {duration}",
+  "@examMonitorBlurTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorNoFullscreenTotal": "不在全螢幕共 {duration}",
+  "@examMonitorNoFullscreenTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorFullscreenUnsupported": "瀏覽器不支援全螢幕",
+  "examMonitorWhyLeave": "作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。",
+  "examMonitorWhyNoReturn": "離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。",
+  "examMonitorWhyMultiDevice": "同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。",
+  "examMonitorWhyPaste": "貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。",
+  "examMonitorWhyFullscreenExit": "離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。",
+  "examMonitorWhyMultiWindow": "考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。",
+  "examMonitorWhyScreenshot": "系統通知有截圖。也可能是不小心同時按到按鍵。",
+  "examMonitorWhyRecording": "系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。",
+  "examMonitorSignalPicker": "開啟相機、相簿或檔案視窗上傳作答",
+  "examMonitorPickerTotal": "上傳用的相機或檔案視窗共 {duration}",
+  "@examMonitorPickerTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorAfterSubmitTotals": "交卷後（仍可修改時）：{facts}",
+  "@examMonitorAfterSubmitTotals": {
+    "placeholders": {
+      "facts": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorAfterLeaves": "離開作答畫面 {count} 次，共 {duration}",
+  "@examMonitorAfterLeaves": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorAfterSignals": "其他紀錄 {count} 筆",
+  "@examMonitorAfterSignals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examMonitorSignalPaste": "貼上",
   "examMonitorSignalCopy": "複製",
   "examMonitorSignalCut": "剪下",
@@ -4670,7 +4788,7 @@
   "secLevelFull": "完整",
   "secLevelStrict": "嚴格",
   "secLevelOffHelp": "不限制考生作答時使用的瀏覽器或裝置環境。",
-  "secLevelStandardHelp": "使用 UniCou 自己的作答監控，網頁、Android 與 iOS App 都適用，不需安裝其他程式。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），供教師事後查閱，不阻擋作答，也不自動處置。",
+  "secLevelStandardHelp": "使用 UniCou 自己的作答監控，網頁與各平台的 App 都適用，不需安裝其他程式。記錄離開作答畫面、多裝置開啟與監控資料是否中斷；網頁另記複製貼上與視窗失焦，Android 與 iOS App 另記分割畫面、截圖與錄影（依系統是否提供），電腦版 App 另記視窗失焦。供教師事後查閱，不自動處置。擋不了第二台裝置或用手機拍螢幕。",
   "secLevelFullHelp": "要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。沒有附上相符金鑰的請求會被擋下並留下紀錄，但熟悉技術的考生仍可能偽造，所以這是提高作弊成本，不是保證。同時保留作答監控，並停用拼字檢查與文字建議等輔助功能。",
   "secLevelStrictHelp": "在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。",
   "secPresetNote": "所選等級會套用對應的預設設定，細項仍可於下方調整。",
@@ -4704,7 +4822,7 @@
   "sebOptTaskbar": "顯示工作列",
   "sebOptAudio": "音量控制",
   "sebOptClearCookies": "每次啟動清除 Cookie",
-  "sebOptFullscreen": "全螢幕",
+  "sebAlwaysFullscreen": "考試固定以全螢幕顯示，學生不能縮小或切換成視窗。",
   "sebHostsLabel": "允許連線的其他網站",
   "sebHostsHelp": "一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。",
   "sebProgramsTitle": "應用程式限制",
@@ -4797,7 +4915,7 @@
   },
   "examShortCodeDone": "完成",
   "tatTitle": "Take a Test 選項",
-  "tatEnforce": "鎖定電腦",
+  "tatAlwaysLocked": "Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。",
   "tatTextSuggestions": "文字建議",
   "tatPrinting": "允許列印",
   "tatScreenCapture": "允許螢幕擷取",
@@ -5842,6 +5960,8 @@
       }
     }
   },
+  "outboxExamSavedAll": "考試時間已到。伺服器已儲存您的答案，並以此計分。",
+  "outboxExamSavedOnly": "這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。",
   "outboxExamReopened": "考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。",
   "outboxReset": "教師已重設這個題目，先前待送出的作答不會再送出。",
   "outboxCodeExpiredReason": "點名碼在送達前就過期了",
@@ -7422,6 +7542,8 @@
   "appearanceTitle": "外觀",
   "appearanceLight": "淺色",
   "appearanceDark": "深色",
+  "appearanceToLight": "切換為淺色",
+  "appearanceToDark": "切換為深色",
   "appearanceHint": "此設定僅保存在本裝置。",
   "annDraftSaved": "草稿已保存在本裝置。",
   "annDraftRestored": "已載入本裝置保存的草稿。",
@@ -7694,5 +7816,221 @@
     }
   },
   "qsetOpenBank": "前往課程題庫",
-  "qsetNoneMissed": "沒有答錯的題目"
+  "qsetNoneMissed": "沒有答錯的題目",
+  "examEntryIntro": "開始作答前，請確認以下是您本人的資料，以及您要參加的考試。",
+  "examEntryName": "姓名",
+  "examEntryStudentNo": "學號",
+  "examEntryStudentNoNone": "未設定",
+  "examEntryAccount": "帳號",
+  "examEntryQuestions": "題數",
+  "examEntryEnds": "截止時間",
+  "examEntryNoLimit": "不限時",
+  "examEntryClock": "停留在此頁時，作答時間仍會繼續倒數。",
+  "examEntryStart": "開始作答",
+  "examEntryLeave": "不是您本人？離開考試",
+  "examPageSize": "每頁題數",
+  "examPageSizeAll": "全部同一頁",
+  "examPageSizeOwn": "自訂題數",
+  "examPageSizeOwnLabel": "自訂每頁題數（1 至 50）",
+  "examSetTiming": "計時方式",
+  "examSetTimingPersonal": "各自計時",
+  "examSetTimingClass": "全班同時結束",
+  "examSetTimingPersonalHint": "從每位學生按下「開始作答」起算，晚開始的學生也有完整的作答時間。",
+  "examSetTimingClassHint": "從開放作答起算，全班在同一時間結束，晚開始的學生時間較少。",
+  "examSetTimingPersonalNoLimit": "未限制作答時間：不倒數，學生可作答到最晚結束時間，或教師結束考試為止。",
+  "examSetTimingClassNoLimit": "未限制作答時間：不倒數，學生可作答到教師結束考試為止。",
+  "examSetLatestEnd": "最晚結束時間（選填）",
+  "examSetLatestEndNone": "未設定",
+  "examSetLatestEndHint": "到這個時間考試就結束，晚開始的學生只有剩下的時間。未設定時，考試會進行到教師結束為止。以台北時間（UTC+8）計。",
+  "examSetLatestEndPast": "最晚結束時間必須晚於現在",
+  "examSetReview": "考試後學生可以看到",
+  "examSetReviewFull": "題目、作答、正確答案與詳解",
+  "examSetReviewPaper": "題目與自己的作答",
+  "examSetReviewScore": "只有總分",
+  "examSetReviewFullHint": "交卷後可看題目與自己的作答；公布結果後，再加上得分、正確答案與詳解。",
+  "examSetReviewPaperHint": "交卷後可看題目與自己的作答；公布結果後，再加上總分與各題得分。不提供正確答案與詳解。",
+  "examSetReviewScoreHint": "交卷後看不到題目與自己的作答；公布結果後，只看得到總分。",
+  "examSetScoreOnSubmit": "交卷後立即顯示分數",
+  "examSetScoreOnSubmitHint": "只計自動批改的題目，並註明還有幾題等待教師批改。公布結果前不會顯示正確答案。",
+  "examTeachClassEndTitle": "最晚結束時間已過",
+  "examTeachClassEndBody": "請設定新的最晚結束時間；留空時，考試會進行到教師結束為止。",
+  "examTeachReopenNote": "已經開始的學生仍從原本的開始時間起算，不會重新計時。",
+  "examTeachScheduleWhole": "整場開放時間（到時全班結束）",
+  "examTeachScheduleEach": "每位學生的作答時間仍是 {length}，從各自開始起算。",
+  "@examTeachScheduleEach": {
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "examTeachScheduleEarlier": "與最晚結束時間不同時，以較早的為準。",
+  "examTeachScheduleEndPast": "最晚結束時間必須晚於開放時間",
+  "examTeachMinutes": "{n} 分鐘",
+  "@examTeachMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examTeachEach": "每人 {length}",
+  "@examTeachEach": {
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "examTeachLatestEnd": "最晚 {time} 結束",
+  "@examTeachLatestEnd": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examTeachOwnTimeNote": "從各自開始作答起算，每位學生的結束時間不同。",
+  "examTeachExtend": "每人加 {n} 秒",
+  "@examTeachExtend": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examTeachExtendNote": "加時會延長每位學生的作答時間；有最晚結束時間時，也一起延後。已交卷或已收卷的不會重新開放。",
+  "examTeachStopConfirm": "結束後，還在作答的學生會立即停止，即使個人的作答時間還沒到；畫面上的答案會自動交卷。尚未開始的學生不能再開始。",
+  "examTeachStopExtended": "其他學生會立即停止作答，即使個人的作答時間還沒到。以下學生有延長時間，可以繼續作答到：",
+  "examTeachStopKeepExtra": "結束，保留延長時間",
+  "examTeachRevealRunning": "還有學生的作答時間、延時或補考尚未結束，結束後才能公布結果。",
+  "examTeachTimeUp": "時間到，未交卷",
+  "examTeachExtraHint": "加在學生自己的作答時間上；有最晚結束時間時，這位學生的也一起延後。",
+  "examTeachMakeupHint": "從學生開始作答起算，有完整的作答時間，但最晚到補考時段結束。想讓學生晚點開始，請把時段設得比作答時間長。",
+  "examTeachMakeupHintNoLimit": "學生可作答到補考時段結束。",
+  "examTeachMakeupLength": "補考時段長度（分鐘，最多 180）",
+  "examTeachMakeupOpenHint": "補考進行中：延長時間會加到學生的作答時間，但不會超過補考時段結束。",
+  "examPagePrev": "上一頁",
+  "examPageNext": "下一頁",
+  "examPageOf": "第 {n} 頁，共 {total} 頁",
+  "@examPageOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examQuestionList": "題目一覽",
+  "examQuestionListHide": "收合題目一覽",
+  "examQuestionListCount": "題目一覽 {answered}/{total}",
+  "@examQuestionListCount": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examMark": "標記",
+  "examMarked": "已標記",
+  "examListAnswered": "已作答",
+  "examListUnanswered": "未作答",
+  "examReview": "檢查並交卷",
+  "examReviewTitle": "檢查作答",
+  "examReviewMarked": "已標記 {n} 題",
+  "@examReviewMarked": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examReviewClear": "所有題目皆已作答，沒有標記的題目。",
+  "examReviewHint": "點選題號可回到該題。",
+  "examReviewBack": "回到題目",
+  "examReceiptResults": "教師公布後可查看得分與詳解。",
+  "examMyDuration": "作答時間",
+  "examMyDurationMinutes": "{minutes} 分鐘",
+  "@examMyDurationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "examMyDurationSeconds": "{minutes} 分 {seconds} 秒",
+  "@examMyDurationSeconds": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "examMyLatestEnd": "最晚結束時間",
+  "examMyClock": "開始作答後才會計時，停留在此頁不會扣除作答時間。",
+  "examMyShort": "距離最晚結束時間剩約 {minutes} 分鐘，現在開始的作答時間會少於原定長度。",
+  "@examMyShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "examMyShortLast": "距離最晚結束時間不到 1 分鐘。",
+  "examMyResultsScore": "教師公布後可查看得分。",
+  "examMyResultsTotal": "教師公布後可查看總分。",
+  "examMyNoQuestions": "這份考試在作答結束後不顯示題目與作答內容。",
+  "examMyEarlyScore": "目前得分 {score} / {max} 分",
+  "@examMyEarlyScore": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "examMyEarlyPending": "還有 {n} 題等待教師批改，得分可能會改變。",
+  "@examMyEarlyPending": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examReviewUploading": "{n} 張圖片尚未上傳完成，現在交卷不會包含在內",
+  "@examReviewUploading": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examPictureLate": "這張圖片在交卷之後才上傳完成，未包含在送出的試卷中。若交卷未成功，會自動加入答案。",
+  "examPictureLateAdd": "加入圖片（須再次交卷）",
+  "examReceiptPictureLeftOut": "交卷時尚未上傳完成的圖片未包含在內。",
+  "examListOnPage": "在本頁",
+  "examTimeHide": "隱藏時間",
+  "examTimeShow": "顯示時間",
+  "v_exam_validation_pageSize": "每頁題數須為 1 至 50 的整數",
+  "v_exam_validation_review": "請選擇學生考後可看的內容",
+  "v_exam_validation_timing": "請選擇計時方式",
+  "v_exam_validation_latestEndAt": "最晚結束時間須晚於現在與開放時間，且只適用於各自計時的考試",
+  "v_exam_validation_scoreOnSubmit": "交卷後顯示分數的設定不正確",
+  "v_exam_validation_extendNoLimit": "這場考試沒有設定作答時間或最晚結束時間，無法延長",
+  "actSaveAndNew": "儲存並新增下一題",
+  "actSavedNext": "已儲存，可以繼續新增下一題",
+  "hwGradeOpenFile": "開啟檔案",
+  "hwGradeNothingToOpen": "這份作業沒有附檔案或連結",
+  "liveProjectorNewWindow": "在新視窗投影",
+  "liveProjectorNewWindowBlocked": "瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次"
 }

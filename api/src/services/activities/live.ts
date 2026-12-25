@@ -27,6 +27,14 @@ import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
 import { computeStats, type ActivityStats } from '../../durable-objects/live/policies/stats';
+import {
+  addedSecOf,
+  earlyScoreOf,
+  examSettingsOf,
+  playedSettingsJson,
+  type EarlyScore,
+  type ExamSettings,
+} from '../../durable-objects/live/policies/exam';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { choiceCorrectness, type Answer } from '../../durable-objects/live/policies/acceptAnswer';
 import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
@@ -46,7 +54,7 @@ import { imagesExpired } from './imageRetention';
 import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
-import { myAssigned, myExamSubmission, settledPaperRead, type MySubmission } from '../exams/exams';
+import { myAssigned, myPaperUnopened, settledPaperRead, type MySubmission } from '../exams/exams';
 import { assertNoPendingWindows } from '../exams/windows';
 import { activeStudentCountStmt, bumpStatsRev } from '../roster/members';
 import {
@@ -154,6 +162,23 @@ function groupsForPlay(db: Database, a: FullActivity): Read<LiveGroup[]> {
   );
 }
 
+/**
+ * The class end a `personal` exam opens with (SDD §22.89): the caller's, or the stored one (a reopen keeps it only while it
+ * lies ahead), and no later than a scheduled close. It must lie in the future.
+ */
+function classEndOf(
+  r: ActivityRow,
+  exam: ExamSettings,
+  input: { latest_end_at?: number | null | undefined; close_at?: number | null | undefined },
+): number | null {
+  const t = now();
+  const stored = r.status === 'closed' ? (r.ends_at !== null && r.ends_at > t ? r.ends_at : null) : exam.latest_end_at;
+  const end = input.latest_end_at === undefined ? stored : input.latest_end_at;
+  if (end !== null && end <= t)
+    throw new AppError('common.errValidation', { extra: { fields: { latest_end_at: 'exam.validation.latestEndAt' } } });
+  return input.close_at == null ? end : Math.min(input.close_at, end ?? input.close_at);
+}
+
 export function configOf(
   a: FullActivity,
   over: { duration_sec?: number | null | undefined; allow_revise?: boolean | undefined },
@@ -173,10 +198,11 @@ export function configOf(
     ...(group || r.kind === 'peer' ? { groups } : {}),
     ...(r.kind === 'peer' && a.peer ? { peer: a.peer } : {}),
     anonymous: r.anonymous === 1,
-    allow_revise: over.allow_revise ?? r.allow_revise === 1,
+    allow_revise: r.kind !== 'exam' && (over.allow_revise ?? r.allow_revise === 1),
     revealed: r.revealed === 1,
     show_names: r.show_names === 1,
     duration_sec: over.duration_sec !== undefined ? over.duration_sec : r.duration_sec,
+    ...(addedSecOf(r.settings_json) > 0 ? { added_sec: addedSecOf(r.settings_json) } : {}),
     class_session_id: classSessionId,
     // Group activities count groups, not students (T-QST-09).
     roster_count: group ? groups.length : roster,
@@ -200,7 +226,13 @@ export function configOf(
 export async function openActivity(
   env: Env,
   id: string,
-  input: { duration_sec?: number | null | undefined; allow_revise?: boolean | undefined },
+  input: {
+    duration_sec?: number | null | undefined;
+    allow_revise?: boolean | undefined;
+    latest_end_at?: number | null | undefined;
+    /** The scheduled close (jobs/scheduledActivities.ts): what is left becomes the length, or it is the class end. */
+    close_at?: number | null | undefined;
+  },
   /** The activity when the caller has just read it. */
   known?: FullActivity,
 ): Promise<ActivityLiveState> {
@@ -232,6 +264,13 @@ export async function openActivity(
   });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   assertOrderingEnabled(env, a.items);
+  const exam = examSettingsOfRow(r);
+  const personal = exam?.timing === 'personal';
+  if (!personal && input.latest_end_at != null)
+    throw new AppError('common.errValidation', { extra: { fields: { latest_end_at: 'exam.validation.latestEndAt' } } });
+  const classEnd = personal ? classEndOf(r, exam, input) : null;
+  const over =
+    !personal && input.close_at != null ? { ...input, duration_sec: Math.max(1, Math.floor((input.close_at - now()) / 1000)) } : input;
   const db = createDb(env.UNICOU_DB);
   const date = taipeiDate(now());
   // Everything the opening needs, in one statement: groups, class session, folder, roster and the two learning switches.
@@ -263,7 +302,8 @@ export async function openActivity(
       runNo: r.run_no,
       reopen: r.status === 'closed',
       config: {
-        ...configOf(a, input, classSessionId, roster, groups),
+        ...configOf(a, over, classSessionId, roster, groups),
+        ...(personal ? { exam: { ...exam, latest_end_at: classEnd } } : {}),
         ...(confidence ? { confidence: true } : {}),
         ...(reason ? { reason: true } : {}),
       },
@@ -331,7 +371,7 @@ export async function patchLive(
   }
   const firstReveal = input.revealed === true ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {};
   if (r.status === 'closed') {
-    if (input.allow_revise !== undefined || input.extend_sec !== undefined) throw new AppError('live.errClosed');
+    if ((input.allow_revise !== undefined && r.kind !== 'exam') || input.extend_sec !== undefined) throw new AppError('live.errClosed');
     if (key !== undefined) await setClosedKey(env, a, key);
     // An undefined flag is not SET (= the former COALESCE(NULL, col)). RETURNING is the response row; the
     // full loadActivity re-read it used to do is gone (a 0-row write falls back to one fresh row read).
@@ -388,6 +428,9 @@ export async function patchLive(
       showNames: state.show_names,
       allowRevise: state.allow_revise,
       endsAt: state.ends_at,
+      ...(state.timing === 'personal'
+        ? { settingsJson: playedSettingsJson(examSettingsOf(r.settings_json), state.ends_at, state.added_sec ?? 0) }
+        : {}),
       ...(state.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
       updatedAt: now(),
     })
@@ -407,7 +450,7 @@ export async function patchLive(
       kind: 'exam_time_changed',
       refId: id,
       text: { template: 'exam_time_changed', name: r.title },
-      dedupeKey: `exam_time_changed:${id}:${state.run_no}:${state.ends_at ?? 'none'}`,
+      dedupeKey: `exam_time_changed:${id}:${state.run_no}:${state.ends_at ?? 'none'}${state.timing === 'personal' ? `:${state.added_sec ?? 0}` : ''}`,
     });
   return state;
 }
@@ -604,6 +647,18 @@ function respondentPoolStmt(db: Database, a: FullActivity) {
         .where(and(eq(s.activityId, a.row.id), eq(s.runNo, a.row.run_no)));
 }
 
+/** What a student gets of an exam's statistics where the key stays hidden (SDD §22.89): how many answered, not what or how well. */
+const statsWithoutKey = (stats: ActivityStats): ActivityStats => ({
+  ...stats,
+  items: stats.items.map(({ item_id, type, answered_count }) => ({
+    item_id,
+    type,
+    answered_count,
+    option_counts: {},
+    correct_count: null,
+  })),
+});
+
 export async function activityStats(
   env: Env,
   id: string,
@@ -614,6 +669,9 @@ export async function activityStats(
   const a = known ?? (await loadActivity(env, id));
   const r = a.row;
   if (!viewer.staff && r.revealed !== 1) throw new AppError('live.errNotRevealed');
+  const review = viewer.staff ? 'full' : (examSettingsOfRow(r)?.review ?? 'full');
+  if (review === 'score') return { source: 'none', phase: r.status, stats: null };
+  const shown = (stats: ActivityStats) => (review === 'full' ? stats : statsWithoutKey(stats));
   // Revealed while still open: only students who have answered see the class's answers (CourseLive.keyLocked).
   if (!viewer.staff && r.status === 'open') {
     // Exams: nothing of the class's results while the paper is still being written (CourseLive.keyLocked).
@@ -628,16 +686,18 @@ export async function activityStats(
     const live = unwrap(
       await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'stats', includeUsers: viewer.staff }),
     );
-    if (!live.gone && live.view === 'stats') return { source: 'live', phase: live.phase, stats: live.stats };
+    if (!live.gone && live.view === 'stats') return { source: 'live', phase: live.phase, stats: shown(live.stats) };
     console.error(JSON.stringify({ level: 'error', msg: 'live.statusLag', activity_id: id, d1_status: r.status }));
   }
   if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled') return { source: 'none', phase: r.status, stats: null };
   const db = createDb(env.UNICOU_DB);
   const [pool, answers] = await runBatch(db, [respondentPoolStmt(db, a), d1AnswersStmt(db, id, r.run_no)]);
-  const stats = computeStats(statsConfig(a, pool[0]?.n ?? 0), answers, {
-    includeUsers: viewer.staff,
-    diagnose: r.status === 'closed',
-  });
+  const stats = shown(
+    computeStats(statsConfig(a, pool[0]?.n ?? 0), answers, {
+      includeUsers: viewer.staff,
+      diagnose: r.status === 'closed',
+    }),
+  );
   // T-EXAM-13: a student never sees the items (options, keys) of the pool that were not drawn for them.
   if (!viewer.staff && viewer.userId !== undefined) {
     const mine = await myAssigned(env, a, viewer.userId);
@@ -786,6 +846,32 @@ export async function activityResponses(
   };
 }
 
+/** `exam.score_on_submit`: the total of what is marked so far; no question by itself (SDD §22.89). */
+async function earlyScore(
+  env: Env,
+  a: FullActivity,
+  userId: string,
+  assigned: string[] | null,
+  rows: readonly LiveAnswer[],
+): Promise<EarlyScore> {
+  const r = a.row;
+  let answers = rows.map((x) => ({ item_id: x.item_id, score: x.score ?? null }));
+  if (isLive(r.status) && answers.some((x) => x.score === null)) {
+    // Answers of before a reopening keep their marks in Postgres; the DO loads them without.
+    const kept = await createDb(env.UNICOU_DB)
+      .select({ item_id: responses.itemId, score: responses.score })
+      .from(responses)
+      .where(and(eq(responses.activityId, r.id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, `u:${userId}`)));
+    const scores = new Map(kept.map((k) => [k.item_id, k.score]));
+    answers = answers.map((x) => ({ ...x, score: x.score ?? scores.get(x.item_id) ?? null }));
+  }
+  const items = assigned === null ? a.items : a.items.filter((i) => assigned.includes(i.id));
+  return earlyScoreOf(
+    items.map((i) => ({ id: i.id, points: i.points, full_credit: i.full_credit_run === r.run_no })),
+    answers,
+  );
+}
+
 export async function myResponse(
   env: Env,
   id: string,
@@ -815,6 +901,8 @@ export async function myResponse(
     r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? (own?.group(await localeOf(env, userId)) ?? null) : null;
   // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
   let submission: MySubmission | null = null;
+  let assigned: string[] | null = null;
+  let replaceableMs = 0;
   if (source === 'none' && (r.status === 'closed' || (isLive(r.status) && !live_))) {
     const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
     const mine = db
@@ -831,11 +919,21 @@ export async function myResponse(
     );
     rows = settled.rows;
     submission = settled.paper?.submission ?? null;
+    assigned = settled.paper?.assigned ?? null;
     source = 'd1';
-  } else if (r.kind === 'exam') submission = await myExamSubmission(env, a, userId);
+  } else if (r.kind === 'exam') ({ submission, assigned, replaceable_ms: replaceableMs = 0 } = await myPaperUnopened(env, a, userId, null));
   // Exams: no marks while the paper is still being written, even revealed (SDD §22.25, CourseLive.keyLocked).
   const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
   const exam = r.kind === 'exam';
+  const settings = examSettingsOfRow(r);
+  // SDD §22.89: until the results are out, what is marked so far; then the published score takes its place.
+  const showsEarly =
+    settings?.score_on_submit === true &&
+    submission !== null &&
+    submission.status !== 'in_progress' &&
+    !(r.revealed === 1 && r.status === 'closed');
+  const early = showsEarly && replaceableMs === 0 ? await earlyScore(env, a, userId, assigned, rows) : null;
+  if (settings?.review === 'score') rows = [];
   const expired = await imagesExpired(env, r);
   return {
     source,
@@ -844,6 +942,10 @@ export async function myResponse(
     answer_mode: r.answer_mode,
     ...(r.answer_mode === 'group' ? { group } : {}),
     ...(exam ? { submission } : {}),
+    ...(settings !== null ? { review: settings.review } : {}),
+    ...(early !== null ? { early_score: early } : {}),
+    // The score comes once the paper is final: when to ask again.
+    ...(showsEarly && replaceableMs > 0 ? { early_score_wait_ms: replaceableMs } : {}),
     results: await Promise.all(
       rows.map(async (p) => ({
         response_id: p.id,
@@ -857,7 +959,9 @@ export async function myResponse(
         submitted_at: p.submitted_at,
         // Only whether *this* student sent it — never who else did (D-05 holds for anonymous groups).
         submitted_by_me: p.user_id === userId,
-        ...(revealed ? { is_correct: p.is_correct === null ? null : p.is_correct === 1 } : {}),
+        ...(revealed && (settings === null || settings.review === 'full')
+          ? { is_correct: p.is_correct === null ? null : p.is_correct === 1 }
+          : {}),
         // Scores are final only once settled (manual grades live in D1).
         ...(exam && revealed ? { score: r.status === 'closed' ? (p.score ?? null) : null } : {}),
       })),

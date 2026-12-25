@@ -66,6 +66,7 @@ describe('the allowlist', () => {
      GET /activities/{id}/draft
      PUT /activities/{id}/draft
      GET /activities/{id}/my-response
+     GET /activities/{id}/exam-entry
      GET /activities/{id}/peer
      PUT /activities/{id}/peer/reviews
      POST /activities/{id}/peer/reviews

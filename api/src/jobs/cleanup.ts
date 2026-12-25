@@ -15,6 +15,7 @@ import {
   courses,
   createDb,
   deviceTokens,
+  examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
   exportJobs,
@@ -110,6 +111,8 @@ export interface CleanupReport {
   monitorEventsDeleted: number;
   /** Exam monitor signals (0154: clipboard, full screen, blur, native) of deleted activities / courses. */
   monitorSignalsDeleted: number;
+  /** Exam monitor data state (exam_monitor_beats) of deleted activities / courses. */
+  monitorBeatsDeleted: number;
   /** SEB page events (blocked attempts, ways in, the retired browser reports) of deleted activities / courses. */
   sebEventsDeleted: number;
   /** Public-play guests of deleted activities / courses, answered or not. */
@@ -391,6 +394,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
+  const monitorBeats = await purge('monitorBeats', examMonitorBeats, inArray(examMonitorBeats.activityId, deletedActivityIds(db)));
   const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) unfinished.add('deletedGuests');
@@ -436,6 +440,7 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     guestsDeleted: guestRes.n,
     monitorEventsDeleted: monitorEvents,
     monitorSignalsDeleted: monitorSignals,
+    monitorBeatsDeleted: monitorBeats,
     sebEventsDeleted: sebEventsN,
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,

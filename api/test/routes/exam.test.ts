@@ -117,6 +117,11 @@ describe('creating exams (T-EXAM-01/02/04)', () => {
       monitor: false,
       monitor_fullscreen: false,
       draw_groups: [],
+      page_size: null,
+      review: 'full',
+      timing: 'class',
+      latest_end_at: null,
+      score_on_submit: false,
     });
 
     const fields = async (over: Record<string, unknown>, items: unknown[] = ITEMS) =>
@@ -193,7 +198,7 @@ describe('taking an exam (S-EXAM-01, T-EXAM-02)', () => {
     expect(await subOf(q.id, s1.id)).toMatchObject({ status: 'in_progress', order_seed: a1.order_seed, total_score: null });
   });
 
-  it('whole-paper hand-in: /responses refused, blank allowed, once, idempotent, revise when allowed', async () => {
+  it('whole-paper hand-in: /responses refused, blank allowed, once, idempotent, final even with allow_revise', async () => {
     const lc = await liveCourse(3);
     const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher] = lc.students;
     const q = await createExam(lc);
@@ -224,10 +229,12 @@ describe('taking an exam (S-EXAM-01, T-EXAM-02)', () => {
     const replay = await handIn(s1, q, answers, key);
     expect(replay.headers.get('Idempotent-Replayed')).toBe('true');
     expect(await errCode(await handIn(s1, q, answers))).toBe('live.errAlreadyAnswered');
-    // allow_revise: a second hand-in replaces the sent items.
-    await call('PATCH', `/activities/${q.id}/live`, { body: { allow_revise: true }, headers: lc.staffHeaders });
+    // SDD §22.89: an exam has no revising; the switch of an older App is taken and does nothing.
+    const live = await call('PATCH', `/activities/${q.id}/live`, { body: { allow_revise: true }, headers: lc.staffHeaders });
+    expect(live.status).toBe(200);
+    expect(await live.json()).toMatchObject({ allow_revise: false });
     const again = await handIn(s1, q, [{ item_id: itemId(q, 0), answer: { options: [optId(q, 0, 'Tainan')] } }]);
-    expect(await again.json()).toMatchObject({ submission_id: body.submission_id, rev: 2 });
+    expect(await errCode(again)).toBe('live.errAlreadyAnswered');
     expect((await handIn(s2, q, answers)).status).toBe(200);
     // A set still needs at least one answer.
     const setRes = await call('POST', `/courses/${lc.cid}/activities`, {
@@ -387,9 +394,9 @@ describe('grading (T-EXAM-05)', () => {
     expect(one.results.every((r) => r.user_id === s1.id)).toBe(true);
   });
 
-  it('re-open keeps grades of unchanged answers and clears changed ones (SDD §10.3.7)', async () => {
-    const lc = await liveCourse(2);
-    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+  it('re-open keeps grades: what was handed in stays, a paper handed in only now is scored (SDD §10.3.7)', async () => {
+    const lc = await liveCourse(3);
+    const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher] = lc.students;
     const q = await createExam(lc, { allow_revise: true });
     await playQuestion(lc, q as unknown as Question, { allow_revise: true });
     for (const s of [s1, s2]) await handIn(s, q, [{ item_id: itemId(q, 2), answer: { text: 'v1' } }]);
@@ -407,15 +414,20 @@ describe('grading (T-EXAM-05)', () => {
         }),
       ),
     ).toBe('live.errSettling');
-    await handIn(s2, q, [
+    const second = [
       { item_id: itemId(q, 2), answer: { text: 'v2' } },
       { item_id: itemId(q, 0), answer: { options: [optId(q, 0, 'Taipei')] } },
-    ]);
+    ];
+    // SDD §22.89: a hand-in is final, also after a re-open.
+    expect(await errCode(await handIn(s2, q, second))).toBe('live.errAlreadyAnswered');
+    expect((await handIn(s3, q, second)).status).toBe(200);
     await settle(lc, q);
     expect(await responseOf(q.id, s1.id, itemId(q, 2))).toMatchObject({ score: 3, rev: 1 });
-    expect(await responseOf(q.id, s2.id, itemId(q, 2))).toMatchObject({ score: null, graded_by: null, rev: 2 });
+    expect(await responseOf(q.id, s2.id, itemId(q, 2))).toMatchObject({ score: 3, rev: 1 });
+    expect(await responseOf(q.id, s3.id, itemId(q, 2))).toMatchObject({ score: null, graded_by: null, rev: 1 });
     expect(await subOf(q.id, s1.id)).toMatchObject({ status: 'graded', total_score: 3 });
-    expect(await subOf(q.id, s2.id)).toMatchObject({ status: 'submitted', auto_score: 2.5, manual_score: null, total_score: 2.5 });
+    expect(await subOf(q.id, s2.id)).toMatchObject({ status: 'graded', total_score: 3 });
+    expect(await subOf(q.id, s3.id)).toMatchObject({ status: 'submitted', auto_score: 2.5, manual_score: null, total_score: 2.5 });
   });
 });
 

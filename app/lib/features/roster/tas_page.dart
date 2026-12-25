@@ -101,6 +101,7 @@ class TasPage extends ConsumerWidget {
             label: Text(l10n.staffAdd),
           ),
       ],
+      onRefresh: () => ref.refresh(staffProvider(courseId).future),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),

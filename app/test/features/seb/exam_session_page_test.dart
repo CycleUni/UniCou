@@ -8,7 +8,9 @@ import 'package:unicou_app/features/seb/exam_session_page.dart';
 
 import '../../helpers/fake_api.dart';
 import '../../helpers/pump.dart';
-import '../exam/exam_answer_test.dart' show liveExam, studentApi;
+import '../exam/exam_answer_test.dart' show liveExam, mine, receipt, studentApi, tapKey;
+import '../exam/exam_entry_test.dart' show entryJson;
+import '../exam/exam_fixtures.dart';
 
 void main() {
   group('the short code screen in the exam browser (docs/05-seb-api.md §4.3)', () {
@@ -102,6 +104,70 @@ void main() {
       await pumpFrames(tester);
       expect(currentPath(c), '/exam-session');
     });
+  });
+
+  testWidgets('an exam-only session follows the exam\'s rules: its own length before the start, no question after the hand-in', (
+    tester,
+  ) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var started = false, handedIn = false;
+    final api = await studentApi({
+      'GET /me': (o) async => json({
+        ...meJson(id: 's1', role: 'student'),
+        'exam_session': {'activity_id': 'q1', 'course_id': 'c1', 'ends_at': now + 3600000},
+      }),
+      'GET /activities/q1/exam-entry': (o) async =>
+          json({...entryJson(state: started ? 'started' : 'ready', endsAt: null), 'timing': 'personal', 'duration_sec': 1800}),
+      'GET /activities/q1': (o) async {
+        started = true;
+        return json({
+          ...examJson(
+            student: true,
+            items: handedIn ? const [] : [examItem('i2', type: 'text', prompt: '說明理由', withKey: false)],
+            mySubmission: submissionJson(status: handedIn ? 'submitted' : 'in_progress', submittedAt: handedIn ? now : null),
+            exam: const {'multi_scoring': 'all_or_nothing', 'timing': 'personal', 'review': 'score'},
+          ),
+          'my_window': {'state': 'class', 'ends_at': now + 1800000},
+          'my_ends_at': now + 1800000,
+        });
+      },
+      'GET /activities/q1/my-response': (o) async => json({
+        ...mine(
+          const [],
+          submission: submissionJson(status: handedIn ? 'submitted' : 'in_progress', submittedAt: handedIn ? now : null),
+        ),
+        'review': 'score',
+      }),
+      'POST /activities/q1/submission': (o) async {
+        handedIn = true;
+        return json(receipt());
+      },
+    });
+    await bootApp(tester, api, location: '/exam-session', settle: false, size: const Size(600, 1600));
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        {
+          ...liveExam(),
+          'ends_at': null,
+          'my_window': {'state': 'class', 'ends_at': null},
+          'my_ends_at': null,
+          'review': 'score',
+        },
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('30 分鐘'), findsOneWidget);
+    expect(find.byKey(const ValueKey('countdown')), findsNothing);
+    await tapKey(tester, 'exam-entry-start');
+    expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
+    expect(find.text('說明理由'), findsOneWidget);
+    await tapKey(tester, 'exam-submit');
+    await tapKey(tester, 'exam-hand-in');
+    expect(find.byKey(const ValueKey('submitted-receipt')), findsOneWidget);
+    expect(find.text('說明理由', skipOffstage: false), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('the notice that leads there', () {

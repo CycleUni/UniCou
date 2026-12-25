@@ -16,7 +16,7 @@ import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schema
 import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
-import { monitorEventsBody } from '../schemas/monitor';
+import { monitorEventsBody, monitorQuery } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
@@ -196,9 +196,9 @@ export const examActivityRoutes = new Hono<AppEnv>()
     },
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
-  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, validate('query', monitorQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await monitorView(c.env, activityRowOf(c)));
+    return c.json(await monitorView(c.env, activityRowOf(c), c.req.valid('query').details === '1'));
   });
 
 // A bad id reads nothing here and is refused by `validate` right after.

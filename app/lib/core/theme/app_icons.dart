@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 abstract final class AppIcons {
+  static const IconData appWindow = LucideIcons.appWindow;
   static const IconData archive = LucideIcons.archive;
   static const IconData archiveRestore = LucideIcons.archiveRestore;
   static const IconData arrowDown = LucideIcons.arrowDown;

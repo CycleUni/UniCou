@@ -18,6 +18,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paging/paged.dart' as paged show Page;
 import '../../shared/paper/paper.dart';
+import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -414,6 +415,11 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                     onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
                     icon: AppIcons.hash,
                     label: Text(l10n.attShowCode),
+                  ),
+                if (s.isOpen && s.codeRequired && ref.watch(projectorWindowAvailableProvider))
+                  ProjectorWindowButton(
+                    key: const ValueKey('show-code-window'),
+                    location: '/courses/${widget.courseId}/attendance/${s.id}/code',
                   ),
               ],
             ),

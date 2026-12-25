@@ -76,6 +76,7 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
     return UPage(
       leading: UBackButton(onPressed: _back),
       title: Text(l10n.sharedSetTitle),
+      showTitle: false,
       actions: [
         // Report and block (SDD §22.63), as on a person's page.
         if (other != null)
@@ -100,6 +101,7 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
             ],
           ),
       ],
+      onRefresh: () => ref.refresh(sharedSetProvider(widget.token).future),
       body: switch (shared) {
         AsyncValue(:final error?) when _isGone(error) => EmptyView(
           key: const ValueKey('shared-set-gone'),
@@ -109,6 +111,7 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
         ),
         AsyncValue(:final error?) => ErrorView(
           error: error,
+          subject: l10n.sharedSetTitle,
           describe: ErrorCodeMapper.describe,
           onRetry: () => ref.invalidate(sharedSetProvider(widget.token)),
         ),

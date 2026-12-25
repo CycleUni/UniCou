@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/theme.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
+
+import '../../helpers/page_name.dart';
 
 Widget _app(Widget page) => MaterialApp(theme: AppTheme.light(), home: page);
 
@@ -47,6 +51,61 @@ void main() {
     expect(tester.getSize(find.byType(UTopBar)).height, UTopBar.height);
     await tester.pumpWidget(_app(UPage(title: const Text('編輯'), leading: const UCloseButton(), body: _list())));
     expect(tester.getSize(find.byType(UTopBar)).height, UTopBar.height);
+  });
+
+  group('showTitle: false', () {
+    // Opened over another page, so there is a way back.
+    Future<void> push(WidgetTester tester, {required bool showTitle}) async {
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: AppTheme.light(), home: const SizedBox()));
+      final page = UPage(
+        title: const Text('考試'),
+        showTitle: showTitle,
+        actions: [UButton.quiet(key: const ValueKey('add'), onPressed: () {}, label: const Text('資料'))],
+        body: _list(),
+      );
+      unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute<void>(builder: (_) => page)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('names the page without drawing the title; back and actions stay where they were', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final back = find.byType(UBackButton);
+      final add = find.byKey(const ValueKey('add'));
+      await push(tester, showTitle: true);
+      final (backWas, addWas) = (tester.getRect(back), tester.getRect(add));
+
+      await push(tester, showTitle: false);
+      expect(find.text('考試'), findsNothing);
+      expectNamedNotShown(tester, '考試');
+      for (final (now, was) in [(tester.getRect(back), backWas), (tester.getRect(add), addWas)]) {
+        expect(now.center, offsetMoreOrLessEquals(was.center, epsilon: 1));
+        expect(now.width, was.width);
+        expect(now.height, greaterThanOrEqualTo(was.height));
+      }
+      expect(headHeight(tester), UTopBar.height);
+
+      // Nothing folds, so scrolling moves nothing in the head.
+      final at = tester.getRect(back);
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(back), at);
+      expect(headHeight(tester), UTopBar.height);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.byType(UPage), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('no button either: no empty band, still a heading; the safe area is kept', (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.view.padding = const FakeViewPadding(top: 90); // 30 dp at the test's 3x
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpWidget(_app(UPage(title: const Text('考試'), showTitle: false, body: _list())));
+      expectNamedNotShown(tester, '考試');
+      expect(headHeight(tester), inInclusiveRange(30, 34));
+      expect(tester.getTopLeft(find.text('row 0')).dy, inInclusiveRange(30, 34));
+      semantics.dispose();
+    });
   });
 
   testWidgets('main actions sit in the head; there is no floating button', (tester) async {

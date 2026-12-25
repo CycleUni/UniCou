@@ -30,8 +30,11 @@ async function openExam(lc: LiveCourse): Promise<{ id: string }> {
   return q;
 }
 
-const report = async (s: TestUser, aid: string, body: Record<string, unknown>) =>
-  call('POST', `/activities/${aid}/monitor-events`, { body, headers: await bearer(s) });
+/** As the App does: the paper is open (reading it starts it) before anything is reported. */
+const report = async (s: TestUser, aid: string, body: Record<string, unknown>) => {
+  await call('GET', `/activities/${aid}`, { headers: await bearer(s) });
+  return call('POST', `/activities/${aid}/monitor-events`, { body, headers: await bearer(s) });
+};
 
 interface Feed {
   students: { user_id: string; suspicious_count: number; leave_count: number; signal_count: number }[];

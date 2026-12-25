@@ -494,6 +494,7 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/my-response', expect: courseStudentOnly },
+  { method: 'GET', path: '/api/v1/activities/:aid/exam-entry', expect: courseStudentOnly },
   // students only after `revealed` → 403 live.errNotRevealed in this fixture
   { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },
   { method: 'GET', path: '/api/v1/activities/:aid/responses', expect: staff },

@@ -35,6 +35,7 @@ const bigTables = (cid: string) =>
     ['submissions', sql`activity_id IN ${acts(cid)}`],
     ['exam_monitor_events', sql`activity_id IN ${acts(cid)}`],
     ['exam_monitor_signals', sql`activity_id IN ${acts(cid)}`],
+    ['exam_monitor_beats', sql`activity_id IN ${acts(cid)}`],
     ['seb_events', sql`activity_id IN ${acts(cid)}`],
     ['attendance_records', sql`attendance_id IN (SELECT id FROM attendance_sessions WHERE course_id = ${cid})`],
   ] as const;

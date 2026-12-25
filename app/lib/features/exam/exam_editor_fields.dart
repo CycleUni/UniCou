@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import 'exam_models.dart';
 import 'explanation_field.dart';
@@ -89,6 +91,7 @@ class ExamSettingsFields extends StatelessWidget {
     required this.total,
     this.locked = false,
     this.itemsPerStudent,
+    this.pageSizeError,
   });
 
   final ExamSettings settings;
@@ -101,6 +104,9 @@ class ExamSettingsFields extends StatelessWidget {
   /// Each student's full marks; with draw groups also how many items each student gets (T-EXAM-13).
   final double total;
   final int? itemsPerStudent;
+
+  /// The backend's error for the questions per page, already a message.
+  final String? pageSizeError;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +135,12 @@ class ExamSettingsFields extends StatelessWidget {
           onChanged: enabled ? (v) => onChanged(settings.copyWith(shuffleOptions: v)) : null,
         ),
         const SizedBox(height: 8),
+        ExamPageSizeField(
+          value: settings.pageSize,
+          error: pageSizeError,
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(pageSize: () => v)) : null,
+        ),
+        const SizedBox(height: 16),
         Text(l10n.examMultiScoring, style: theme.textTheme.labelLarge),
         const SizedBox(height: 4),
         USegmented<String>(
@@ -173,6 +185,247 @@ class ExamSettingsFields extends StatelessWidget {
             value: settings.monitorFullscreen,
             onChanged: enabled ? (v) => onChanged(settings.copyWith(monitorFullscreen: v)) : null,
           ),
+        const SizedBox(height: 16),
+        USelect<String>(
+          key: const ValueKey('exam-review'),
+          label: l10n.examSetReview,
+          value: settings.review,
+          options: [
+            USelectOption('full', l10n.examSetReviewFull),
+            USelectOption('paper', l10n.examSetReviewPaper),
+            USelectOption('score', l10n.examSetReviewScore),
+          ],
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(review: v)) : null,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            switch (settings.review) {
+              'paper' => l10n.examSetReviewPaperHint,
+              'score' => l10n.examSetReviewScoreHint,
+              _ => l10n.examSetReviewFullHint,
+            },
+            key: const ValueKey('exam-review-hint'),
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        const SizedBox(height: 8),
+        USwitchRow(
+          key: const ValueKey('exam-score-on-submit'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.examSetScoreOnSubmit),
+          subtitle: Text(l10n.examSetScoreOnSubmitHint),
+          value: settings.scoreOnSubmit,
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(scoreOnSubmit: v)) : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// How an exam's time counts: from each student's own start (with an optional latest end), or one end for the class.
+/// Shown under the length, which it explains.
+class ExamTimingFields extends StatelessWidget {
+  const ExamTimingFields({
+    super.key,
+    required this.settings,
+    required this.durationSec,
+    required this.onChanged,
+    required this.enabled,
+    this.latestEndError,
+  });
+
+  final ExamSettings settings;
+
+  /// The exam's length; null = no limit.
+  final int? durationSec;
+  final ValueChanged<ExamSettings> onChanged;
+  final bool enabled;
+
+  /// What is wrong with the latest end, already a message.
+  final String? latestEndError;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final personal = settings.isPersonal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.examSetTiming, style: theme.textTheme.labelLarge),
+        const SizedBox(height: 4),
+        USegmented<String>(
+          key: const ValueKey('exam-timing'),
+          expand: true,
+          segments: [
+            USegment(value: 'personal', label: l10n.examSetTimingPersonal),
+            USegment(value: 'class', label: l10n.examSetTimingClass),
+          ],
+          selected: settings.timing,
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(timing: v)) : null,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            switch ((personal, durationSec == null)) {
+              (true, false) => l10n.examSetTimingPersonalHint,
+              (true, true) => l10n.examSetTimingPersonalNoLimit,
+              (false, false) => l10n.examSetTimingClassHint,
+              (false, true) => l10n.examSetTimingClassNoLimit,
+            },
+            key: const ValueKey('exam-timing-hint'),
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        if (personal) ...[
+          const SizedBox(height: 16),
+          ExamLatestEndField(
+            value: settings.latestEndAt,
+            error: latestEndError,
+            onChanged: enabled ? (v) => onChanged(settings.copyWith(latestEndAt: () => v)) : null,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The latest end of an exam whose time counts from the start: a date and time (Taipei), or empty = when the teacher
+/// ends it.
+class ExamLatestEndField extends StatelessWidget {
+  const ExamLatestEndField({super.key, required this.value, required this.onChanged, this.error});
+
+  /// Epoch ms.
+  final int? value;
+
+  /// Null: fixed.
+  final ValueChanged<int?>? onChanged;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final change = onChanged;
+    final v = value;
+    final wall = v == null ? null : taipeiWall(v);
+    final today = DateUtils.dateOnly(taipeiWall(DateTime.now().millisecondsSinceEpoch));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        UDateTimeField(
+          key: const ValueKey('exam-latest-end'),
+          label: l10n.examSetLatestEnd,
+          hint: l10n.examSetLatestEndNone,
+          value: wall,
+          valueText: v == null ? null : taipeiText(v),
+          // A stored end that is over must still be inside the picker's range.
+          firstDate: wall != null && wall.isBefore(today) ? wall : today,
+          lastDate: DateTime(today.year + 1, today.month, today.day),
+          error: error,
+          onChanged: change == null ? null : (d) => change(taipeiEpoch(d)),
+          onClear: change == null ? null : () => change(null),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(l10n.examSetLatestEndHint, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+      ],
+    );
+  }
+}
+
+/// Questions per page (SDD §22.88): all on one page, a usual number, or one of the teacher's own. [value] that is no
+/// `ExamSettings.validPageSize` is what they typed so far; it shows its error.
+class ExamPageSizeField extends StatefulWidget {
+  const ExamPageSizeField({super.key, required this.value, required this.onChanged, this.error});
+
+  final int? value;
+
+  /// Null: fixed.
+  final ValueChanged<int?>? onChanged;
+  final String? error;
+
+  @override
+  State<ExamPageSizeField> createState() => _ExamPageSizeFieldState();
+}
+
+class _ExamPageSizeFieldState extends State<ExamPageSizeField> {
+  static const _all = 0;
+  static const _own = -1;
+  static const _usual = [1, 2, 5, 10];
+
+  late bool _typing = _isOwn(widget.value);
+  late final _text = TextEditingController(text: _typing ? '${widget.value}' : '');
+
+  static bool _isOwn(int? v) => v != null && !_usual.contains(v);
+
+  /// What the text stands for; nothing written is no page size (0), not "all".
+  int get _typed => int.tryParse(_text.text) ?? 0;
+
+  @override
+  void didUpdateWidget(ExamPageSizeField old) {
+    super.didUpdateWidget(old);
+    // Loaded anew (saved, or someone else's version), not typed here.
+    if (widget.value == old.value || (_typing && widget.value == _typed)) return;
+    _typing = _isOwn(widget.value);
+    if (_typing) _text.text = '${widget.value}';
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _pick(int v) {
+    if (v == _own) {
+      setState(() {
+        _typing = true;
+        _text.text = '${widget.value ?? _usual.last}';
+      });
+      widget.onChanged!(_typed);
+    } else {
+      setState(() => _typing = false);
+      widget.onChanged!(v == _all ? null : v);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final change = widget.onChanged;
+    final error = ExamSettings.validPageSize(widget.value) ? widget.error : ErrorCodeMapper.field(l10n, 'exam.validation.pageSize');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        USelect<int>(
+          key: const ValueKey('exam-page-size'),
+          label: l10n.examPageSize,
+          value: _typing ? _own : (widget.value ?? _all),
+          error: _typing ? null : error,
+          options: [
+            USelectOption(_all, l10n.examPageSizeAll),
+            for (final n in _usual) USelectOption(n, '$n'),
+            USelectOption(_own, l10n.examPageSizeOwn),
+          ],
+          onChanged: change == null ? null : _pick,
+        ),
+        if (_typing) ...[
+          const SizedBox(height: 8),
+          UTextField(
+            key: const ValueKey('exam-page-size-own'),
+            controller: _text,
+            enabled: change != null,
+            label: l10n.examPageSizeOwnLabel,
+            error: error,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 3,
+            showCounter: false,
+            onChanged: (_) => change?.call(_typed),
+          ),
+        ],
       ],
     );
   }

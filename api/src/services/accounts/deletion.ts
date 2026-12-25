@@ -115,6 +115,7 @@ export const RETAINED_USER_TABLES: readonly string[] = [
   'discussion_topics',
   'exam_monitor_events',
   'exam_monitor_signals',
+  'exam_monitor_beats',
   'export_jobs',
   'files',
   'group_members',

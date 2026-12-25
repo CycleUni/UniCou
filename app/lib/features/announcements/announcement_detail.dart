@@ -82,10 +82,13 @@ class AnnouncementRoutePage extends ConsumerWidget {
     final value = ref.watch(announcementProvider(announcementId));
     return UPage(
       title: Text(l10n.annTitle),
+      showTitle: false,
+      onRefresh: () => ref.refresh(announcementProvider(announcementId).future),
       body: AsyncView<Announcement>(
         value: value,
         onRetry: () => ref.invalidate(announcementProvider(announcementId)),
         describeError: ErrorCodeMapper.describe,
+        errorSubject: l10n.annTitle,
         data: (a) => SingleChildScrollView(
           child: AnnouncementView(
             courseId: courseId,

@@ -26,6 +26,7 @@ import {
   deviceTokens,
   discussionReplies,
   discussionTopics,
+  examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
   activityItems,
@@ -49,6 +50,7 @@ import { gateRows, myReveals, replyRows } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
@@ -180,6 +182,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     activity_title: activities.title,
     kind: activities.kind,
     revealed: activities.revealed,
+    settings_json: activities.settingsJson,
     item_id: responses.itemId,
     answer_json: responses.answerJson,
     is_correct: responses.isCorrect,
@@ -338,6 +341,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         browser: examMonitorEvents.browser,
         left_at: examMonitorEvents.leftAt,
         returned_at: examMonitorEvents.returnedAt,
+        duration_ms: examMonitorEvents.durationMs,
+        after_submit: sql<boolean>`COALESCE(${examMonitorEvents.afterSubmit}, 0) = 1`.mapWith(Boolean),
         received_at: examMonitorEvents.receivedAt,
       })
       .from(activities)
@@ -352,7 +357,25 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
   // 0154: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
-  const [signals, seb] = await runBatch(db, [
+  const [monitorData, signals, seb] = await runBatch(db, [
+    db
+      .select({
+        activity_id: examMonitorBeats.activityId,
+        first_seen_at: examMonitorBeats.firstSeenAt,
+        last_seen_at: examMonitorBeats.lastSeenAt,
+        gap_ms: examMonitorBeats.gapMs,
+        handed_in_at: examMonitorBeats.handedInAt,
+      })
+      .from(activities)
+      .innerJoin(
+        examMonitorBeats,
+        and(
+          eq(examMonitorBeats.activityId, activities.id),
+          eq(examMonitorBeats.runNo, activities.runNo),
+          eq(examMonitorBeats.userId, userId),
+        ),
+      )
+      .where(and(inList(activities.courseId, courseIds), exportable)),
     db
       .select({
         activity_id: examMonitorSignals.activityId,
@@ -360,6 +383,9 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         action: examMonitorSignals.action,
         count: examMonitorSignals.count,
         suspicious: sql<boolean>`${examMonitorSignals.suspicious} = 1`.mapWith(Boolean),
+        duration_ms: examMonitorSignals.durationMs,
+        internal: sql<boolean>`COALESCE(${examMonitorSignals.internal}, 0) = 1`.mapWith(Boolean),
+        after_submit: sql<boolean>`COALESCE(${examMonitorSignals.afterSubmit}, 0) = 1`.mapWith(Boolean),
         client: examMonitorSignals.client,
         at: examMonitorSignals.at,
         received_at: examMonitorSignals.receivedAt,
@@ -420,7 +446,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     .orderBy(asc(questionSets.createdAt));
 
   // Corrections of their own exam scores (§22.58), under the same condition as the score itself.
-  const corrections = await db
+  const correctionRows = await db
     .select({
       course_id: activities.courseId,
       activity_id: activities.id,
@@ -432,12 +458,15 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       item_after: scoreCorrectionChanges.itemAfter,
       total_before: scoreCorrectionChanges.totalBefore,
       total_after: scoreCorrectionChanges.totalAfter,
+      settings_json: activities.settingsJson,
     })
     .from(scoreCorrectionChanges)
     .innerJoin(scoreCorrections, eq(scoreCorrections.id, scoreCorrectionChanges.correctionId))
     .innerJoin(activities, and(eq(activities.id, scoreCorrections.activityId), eq(activities.runNo, scoreCorrections.runNo)))
     .where(and(eq(scoreCorrectionChanges.userId, userId), exportable, eq(activities.revealed, true)))
     .orderBy(asc(scoreCorrections.createdAt));
+  // SDD §22.89: an exam that shows its total only has no marks by question, here either.
+  const corrections = correctionRows.flatMap(({ settings_json, ...x }) => (examSettingsOf(settings_json).review === 'score' ? [] : [x]));
 
   // The weighted grade is computed, not stored: only for courses that show it to this student.
   const shown = await db
@@ -458,12 +487,18 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     grades.push({ course_id, total: g.total, auditing: g.auditing, components: g.components, scores: g.scores });
   }
 
-  const answers = [...ownAnswers, ...groupAnswers].map(({ revealed, answer_json, is_correct, score, sender, group_id, ...a }) => ({
-    ...a,
-    answer: json(answer_json),
-    ...(group_id === null ? {} : { group_answer: true, sent_by_me: sender === userId }),
-    ...(revealed ? { is_correct, score } : {}),
-  }));
+  const answers = [...ownAnswers, ...groupAnswers].map(
+    ({ revealed, settings_json, answer_json, is_correct, score, sender, group_id, ...a }) => {
+      const review = a.kind === 'exam' ? examSettingsOf(settings_json).review : 'full';
+      return {
+        ...a,
+        answer: json(answer_json),
+        ...(group_id === null ? {} : { group_answer: true, sent_by_me: sender === userId }),
+        ...(revealed && review === 'full' ? { is_correct } : {}),
+        ...(revealed && review !== 'score' ? { score } : {}),
+      };
+    },
+  );
 
   const homeworkIds = homework.map((h) => h.assignment_id);
   // Every file of a submission (several since 0004): its name, and whether it was removed once its retention ended (§12.6).
@@ -547,6 +582,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     messages_sent: messages,
     exam_monitor_events: monitor,
     exam_monitor_signals: signals,
+    exam_monitor_data: monitorData,
     seb_events: seb,
   };
 

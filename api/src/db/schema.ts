@@ -1330,6 +1330,10 @@ export const examMonitorEvents = pgTable(
     browser: text('browser', { enum: ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] }),
     /** a leave that began while UniCou's own picker was open and outlasted its allowance (1, else null). */
     picker: integer('picker'),
+    /** after the hand-in, while revising (1, else null): never suspicious, in no total. */
+    afterSubmit: integer('after_submit'),
+    /** what ended a leave whose own report did not: this device's next `open`, or another device (null = its report). */
+    endedBy: text('ended_by', { enum: ['open', 'device'] }),
   },
   (t) => [
     uniqueIndex('ux_eme_client').on(t.activityId, t.runNo, t.userId, t.clientId),
@@ -1338,8 +1342,19 @@ export const examMonitorEvents = pgTable(
 );
 
 /** (SDD §22.28): proctoring signals that are not a leave — clipboard, full screen, blur and the native App's. */
-export const MONITOR_SIGNAL_KINDS = ['clipboard', 'fullscreen_exit', 'blur', 'multi_window', 'screenshot', 'recording'] as const;
+export const MONITOR_SIGNAL_KINDS = [
+  'clipboard',
+  'fullscreen_exit',
+  'no_fullscreen',
+  'picker',
+  'blur',
+  'multi_window',
+  'screenshot',
+  'recording',
+] as const;
 export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
+/** clipboard: what was done; no_fullscreen: this browser has none. */
+export const MONITOR_SIGNAL_ACTIONS = [...MONITOR_CLIPBOARD_ACTIONS, 'unsupported'] as const;
 
 export const examMonitorSignals = pgTable(
   'exam_monitor_signals',
@@ -1350,7 +1365,7 @@ export const examMonitorSignals = pgTable(
     runNo: integer('run_no').notNull(),
     userId: text('user_id').notNull(),
     kind: text('kind', { enum: MONITOR_SIGNAL_KINDS }).notNull(),
-    action: text('action', { enum: MONITOR_CLIPBOARD_ACTIONS }),
+    action: text('action', { enum: MONITOR_SIGNAL_ACTIONS }),
     clientId: text('client_id').notNull(),
     deviceId: text('device_id'),
     client: text('client', { enum: ['web', 'ios', 'android', 'other'] }),
@@ -1358,8 +1373,29 @@ export const examMonitorSignals = pgTable(
     count: integer('count').notNull().default(1),
     suspicious: integer('suspicious').notNull().default(0),
     receivedAt: integer('received_at').notNull(),
+    /** blur, no_fullscreen and picker: how long in all; null when the App did not say. */
+    durationMs: integer('duration_ms'),
+    /** a paste of what was copied on this paper (1, else null), as the App says. */
+    internal: integer('internal'),
+    afterSubmit: integer('after_submit'),
   },
   (t) => [uniqueIndex('ux_ems_client').on(t.activityId, t.runNo, t.userId, t.clientId)],
+);
+
+/** Whether a student's monitoring data is complete (SDD §22.28, services/exams/monitorData.ts); one row per run. */
+export const examMonitorBeats = pgTable(
+  'exam_monitor_beats',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    firstSeenAt: integer('first_seen_at'),
+    lastSeenAt: integer('last_seen_at'),
+    gapMs: integer('gap_ms').notNull().default(0),
+    beats: integer('beats').notNull().default(0),
+    handedInAt: integer('handed_in_at'),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] })],
 );
 
 export const deviceTokens = pgTable('device_tokens', {
@@ -1553,6 +1589,7 @@ export const allTables = {
   courseMessages,
   examMonitorEvents,
   examMonitorSignals,
+  examMonitorBeats,
   deviceTokens,
   liveActivityDevices,
   calendarFeeds,

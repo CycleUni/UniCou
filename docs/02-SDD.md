@@ -938,10 +938,13 @@ erDiagram
 
 `feedback_posts`、`feedback_replies`（T-FBK-02/03）、`discussion_topics`、`discussion_posts`（T-FBK-04）、`buzz_rounds`（T-INT-04，D-04）。（原預留的 `monitor_events` 已實作為 `exam_monitor_events`，見下方與 22.28。）
 
-**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留，直到考卷或課程被刪除（12.5「資料保存」）；帳號合併時改掛到保留的帳號。migration 0001_init.sql（T-EXAM-11／12，22.30）加 `os NULL CHECK IN ('windows','macos','linux','chromeos','ios','android','other')`、`browser NULL CHECK IN ('chrome','edge','firefox','safari','opera','samsung','other')`（裝置類型，只存種類、不存 User-Agent），把既有 `multi_device` 列設為 `suspicious = 1`，並把已有監控紀錄的考卷 `settings_json.monitor` 設為 true。
+**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留，直到考卷或課程被刪除（12.5「資料保存」）；帳號合併時改掛到保留的帳號。migration 0001_init.sql（T-EXAM-11／12，22.30）加 `os NULL CHECK IN ('windows','macos','linux','chromeos','ios','android','other')`、`browser NULL CHECK IN ('chrome','edge','firefox','safari','opera','samsung','other')`（裝置類型，只存種類、不存 User-Agent），把既有 `multi_device` 列設為 `suspicious = 1`，並把已有監控紀錄的考卷 `settings_json.monitor` 設為 true。migration 0020 加 `after_submit NULL CHECK = 1`（交卷後的離開，22.28）。`leave` 列的 `client_id` 為 `leave:<裝置與離開時間的雜湊>`，因此同一裝置同一時間的離開只有一列；`duration_ms` 為空＝已離開、還沒收到回來的紀錄。migration 0020 另加 `ended_by NULL CHECK IN ('open','device')`：不是由該次離開自己的回報結束的（同一裝置重新開啟考卷，或另一台裝置），之後的回報可據此更正長度。
 
 
-**exam_monitor_signals**（migration 0001_init.sql，22.68）：離開以外的監控訊號。`id INTEGER PK`（rowid，不另建索引）、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('clipboard','fullscreen_exit','blur','multi_window','screenshot','recording')`、`action NULL CHECK IN ('paste','copy','cut')`（只有 `clipboard` 有）、`client_id`（用戶端事件 id）、`device_id NULL`、`client NULL`、`at`（第一次發生的裝置時間，僅供參考）、`count CHECK 1～1000`（App 合併的次數）、`suspicious CHECK IN (0,1)`、`received_at`。唯一索引 `ux_ems_client (activity_id, run_no, user_id, client_id)`（去重，也是依輪次讀取的前綴）。每則寫入兩列（表＋索引）。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。0154 另給 `exam_monitor_events` 加 `picker NULL CHECK = 1`（在 UniCou 自己的選取視窗開始、且超過 2 分鐘的離開），並刪除 `seb_settings.browser_json`（SEB 頁舊的瀏覽器行為記錄設定，22.68）。
+**exam_monitor_signals**（migration 0001_init.sql，22.68）：離開以外的監控訊號。`id INTEGER PK`（rowid，不另建索引）、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('clipboard','fullscreen_exit','blur','multi_window','screenshot','recording')`、`action NULL CHECK IN ('paste','copy','cut')`（只有 `clipboard` 有）、`client_id`（用戶端事件 id）、`device_id NULL`、`client NULL`、`at`（第一次發生的裝置時間，僅供參考）、`count CHECK 1～1000`（App 合併的次數）、`suspicious CHECK IN (0,1)`、`received_at`。唯一索引 `ux_ems_client (activity_id, run_no, user_id, client_id)`（去重，也是依輪次讀取的前綴）。每則寫入兩列（表＋索引）。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。0154 另給 `exam_monitor_events` 加 `picker NULL CHECK = 1`（在 UniCou 自己的選取視窗開始、且超過 2 分鐘的離開），並刪除 `seb_settings.browser_json`（SEB 頁舊的瀏覽器行為記錄設定，22.68）。migration 0020 給本表加 `duration_ms NULL`（失焦、不在全螢幕、使用選取視窗的總長）、`internal NULL CHECK = 1`（貼上的是本卷內複製的內容）、`after_submit NULL CHECK = 1`，`kind` 加 `no_fullscreen` 與 `picker`，`action` 加 `unsupported`。
+
+**exam_monitor_beats**（migration 0020，22.28「監控資料是否完整」）：每位學生每輪一列。PK `(activity_id, run_no, user_id)`、`first_seen_at`／`last_seen_at NULL`（第一次與最近一次收到回報）、`gap_ms`（已確定的缺漏總長）、`beats CHECK IN (0,1)`（這個 App 是否送過心跳）、`handed_in_at NULL`（第一次交卷），全為伺服器時間。兩個外鍵為 `ON DELETE CASCADE`：前一版的課程清除不認得這張表，退版後仍要能刪除考卷與課程；本版仍自行刪除。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。
+
 **exam_windows**（migration 0001_init.sql，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
 
 **exam_item_assignments**（migration 0001_init.sql，T-EXAM-13，22.32.2）：`activity_id`、`run_no`、`user_id`、`item_id`、`draw_group`；PK `(activity_id, run_no, user_id, item_id)`，索引 `ix_eia_item (activity_id, run_no, item_id)`。只存抽題組的題目，由結算的 verify 批次從 `submissions.assigned_json` 展開寫入，可隨時重建。
@@ -1104,6 +1107,7 @@ erDiagram
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |
 | POST | `/activities/{aid}/submission` | M（題組、考卷整份交卷，body ≤ 256KB） | 10/min per user | **必填** | S-EXAM-01、T-QST-11 |
 | GET | `/activities/{aid}/my-response` | M（依 10.6 路由：結算完成前問 DO） | R | — | S-LIVE-04、S-LIVE-05、S-LIVE-09、S-EXAM-02 |
+| GET | `/activities/{aid}/exam-entry` | 課程學生（看不到的考卷 404，同 `GET /activities/{aid}`；不經 SEB 門檻，不含題目） | R；不快取 | — | S-EXAM-01 考前確認頁（22.87） |
 | GET | `/activities/{aid}/stats` | S（M 只在 revealed 後取得分布）；結算完成前問 DO，`closed` 後讀 D1＋Edge 快取 | R | — | T-LIVE-04、T-LIVE-05 |
 | GET | `/activities/{aid}/responses?item=&cursor=` | S（匿名題去識別）；路由同上 | R | — | T-LIVE-06、T-LIVE-10、T-LIVE-11 |
 | PATCH | `/responses/{rid}/grade` | S（score ≤ points；需 `rev`；只在 `closed`，否則 409 `live.errSettling`） | 120/min | 樂觀鎖 | T-EXAM-05 |
@@ -1111,10 +1115,10 @@ erDiagram
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
 | GET | `/activities/{aid}/item-analysis` | S | R | — | 題目健檢（22.35） |
 | PUT | `/activities/{aid}/items/{iid}/correct-text` | S（考卷文字問答題；`draft`／`ready`／`scheduled`／`closed`，開放中 409 `exam.errKeyWhileOpen`、結算中 409 `live.errSettling`；封存課程仍可） | 120/min | 樂觀鎖（`rev`） | T-EXAM-07（22.31） |
-| PUT | `/activities/{aid}/draft` | 課程學生（考卷 `open` 且在自己的作答時間內；已交卷 409 `live.errAlreadyAnswered`、不在 `open` 409 `live.errClosed`；經 SEB 門檻；本文上限 128 KB） | 30/min | `seq` 單調遞增，較舊的請求不覆蓋較新的 | 考卷草稿（22.70） |
+| PUT | `/activities/{aid}/draft` | 課程學生（考卷 `open` 且在自己的作答時間內；已交卷 409 `live.errAlreadyAnswered`、不在 `open` 409 `live.errClosed`；經 SEB 門檻；本文上限 128 KB） | 30/min | `seq` 單調遞增，較舊的請求不覆蓋較新的；帶 `base` 時不覆蓋另一台裝置的草稿（`stale: true`），`run_no` 不符 409 `exam.errStaleRun` | 考卷草稿（22.70） |
 | GET | `/activities/{aid}/draft` | 課程學生（只讀自己的；`open` 以外回 `{draft: null}`） | 10/min | — | 換裝置還原草稿（22.70） |
-| POST | `/activities/{aid}/monitor-events` | 課程學生（考卷開啟作答監控且 `open` 時；未開啟 409 `exam.errMonitorOff`、不在 `open` 409 `exam.errMonitorClosed`；交卷 60 秒後且不在修改中 409 `exam.errMonitorSubmitted`，22.32.5） | 60/min | — （以事件 id 去重） | S-EXAM-03（22.28、22.30） |
-| GET | `/activities/{aid}/monitor` | S（任何狀態，結束後仍可讀；回 `enabled`） | R；不快取 | — | T-EXAM-09、T-EXAM-12（22.28、22.30） |
+| POST | `/activities/{aid}/monitor-events` | 課程學生（考卷開啟作答監控且 `open` 時；未開啟 409 `exam.errMonitorOff`、不在 `open` 409 `exam.errMonitorClosed`；交卷 60 秒後且不在修改中 409 `exam.errMonitorSubmitted`，22.32.5；`run_no` 不是目前這一輪 409 `exam.errStaleRun`；本輪沒有作答紀錄回 200 `stored: 0`、不儲存） | 60/min | — （以事件 id 去重） | S-EXAM-03（22.28、22.30） |
+| GET | `/activities/{aid}/monitor`（`?details=1`） | S（任何狀態，結束後仍可讀；回 `enabled`） | R；不快取 | — | T-EXAM-09、T-EXAM-12（22.28、22.30） |
 | GET | `/activities/{aid}/windows` | S | R；不快取 | — | T-EXAM-14 個別時段列表（22.32.12） |
 | PUT | `/activities/{aid}/windows/{user_id}` | S（封存課程不可寫） | 60/min | `rev` 樂觀鎖 | T-EXAM-14 建立或修改時段（22.32.12） |
 | DELETE | `/activities/{aid}/windows/{user_id}` | S（封存課程不可寫） | 60/min | 天然冪等（第二次 404） | T-EXAM-14（22.32.12） |
@@ -1295,8 +1299,8 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
-| `monitor.event` | staff | activity_id、run_no、event（一筆已存的離開或多裝置事件，含學生姓名、座號、`duration_ms`、`suspicious`） | T-EXAM-09（22.28） |
-| `monitor.away` | staff | activity_id、user_id、display_name、away（學生剛離開作答畫面／已回來；只推播不存） | T-EXAM-09（22.28） |
+| `monitor.event` | staff | activity_id、run_no、event（一筆已結束的離開或多裝置事件，格式同 `GET …/monitor` 的 `events`） | T-EXAM-09（22.28） |
+| `monitor.away` | staff | activity_id、user_id、display_name、away（學生剛離開作答畫面／已回來） | T-EXAM-09（22.28） |
 | `exam.window` | staff、當事學生 | activity_id、run_no、user_id、state、my_ends_at（個別時段異動或補考開始） | T-EXAM-14（22.32.12） |
 | `draw.result` | 全體（被抽中者有 `you: true`） | 抽中的 user/group 名單 | T-INT-01、T-INT-02、S-INT-01 |
 | `peer.targets` | 全體 | 目前可評組別 | T-PEER-03 |
@@ -1565,7 +1569,7 @@ interface CourseLiveRpc {
 | 觸發 | 偵測者 | `effective_end_at` | 適用 |
 |---|---|---|---|
 | 教師停止（`POST /activities/{aid}/close`、`/attendance/{atid}/close`） | API → DO `closeActivity`／`closeAttendance` | 收到請求的 DO 時間 | 全部 |
-| 倒數到期（`ends_at`） | DO alarm | `ends_at` | 有設 `duration_sec` 的活動；點名單的 `closes_at` |
+| 倒數到期（`ends_at`） | DO alarm | `ends_at` | 有設 `duration_sec` 的活動（個人計時的考卷沒有全班倒數，`ends_at` 是班級結束，22.89）；點名單的 `closes_at` |
 | 閒置上限（`hard_close_at`：最後一次作答或教師操作後 `LIVE_IDLE_CLOSE`，12 小時；`close_reason = hard_cap`） | DO alarm（sweeper 備援） | `hard_close_at` | **全部活動，含不限時**。算作「動作」的：學生送出／修改答案、題組與測驗作答（含開始作答）、互評評分與設定評分對象、教師的即時控制（公布、延長、開放修改、顯示姓名、設定正解）。只開著畫面不算。延長本身也是動作，延長後的 `ends_at` 不得超過 `now + LIVE_IDLE_CLOSE`（否則 422 `live.errExtendBeyondCap`）。用意是忘了關的活動會自動結束，不是限制使用時間。點名單的上限仍為 `ATT_WINDOW_MAX` |
 | 課堂結束（`POST /class-sessions/current/end`，或課堂開始滿 12 小時由 sweeper 結束） | DO `endClassSession` | 呼叫時間 | 該課堂中 `question`、`quick` 類活動（含不限時）；`set`／`exam`／`peer` 可跨課堂，只受教師停止、倒數與閒置上限約束 |
 | 課程刪除（T-CRS-05） | DO `teardown` | 呼叫時間 | 全部 live 單位；結算照常完成（軟刪除保留資料），之後 kick 4010 |
@@ -1681,7 +1685,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
      body_hash 相同 → 回存下的結果（Idempotent-Replayed）
      body_hash 不同 → common.errIdempotencyMismatch
 4. 分組題：actor 在 activity_group_snapshots 中的組（D-14），respondent_key = g:<group>；不在快照中 → live.errNoGroup
-5. 已有作答且 allow_revise=0             → live.errAlreadyAnswered
+5. 已有作答且 allow_revise=0（考卷一律視為 0，22.89） → live.errAlreadyAnswered
 6. 驗證答案形狀（選項屬於該 item、多選數量、字數 ≤ max_chars D-02、require_image 時需 file_id 且檔案已 committed 並屬於本人）
 7. 計算 is_correct（有正解才算）；在同一個 transactionSync 內寫 live_submissions、live_answers、idem（提交後才回應）；更新計數；排 stats 推送。不排任何 D1 寫入
 ```
@@ -2121,7 +2125,7 @@ stateDiagram-v2
 
 | 刪除 | 清除 |
 |---|---|
-| 活動 | 該活動的 `exam_monitor_events`、公開作答訪客（`users`、`guests`，含其 `responses`、`submissions`；在其他現存活動有作答的訪客整個保留） |
+| 活動 | 該活動的 `exam_monitor_events`、`exam_monitor_signals`、`exam_monitor_beats` 與 `seb_events`、公開作答訪客（`users`、`guests`，含其 `responses`、`submissions`；在其他現存活動有作答的訪客整個保留） |
 | 課程 | 底下所有活動的上列資料，加上 `learning_alerts`、`early_warning_reviews` 與 `course_messages`（只掛在課程，沒有附件） |
 
 **課程刪除＝整門清除**（使用者決定，2026-12-18；取代上表「課程」列與下一段對註冊帳號紀錄的保留）。刪除課程後仍是先軟刪除（沒有復原功能，所以沒有緩衝期），下一次每日清理（`jobs/purgeCourses.ts`，接在 `cleanup()` 裡，有未完成就回報 `backlog` 讓同次執行續跑）把這門課**所有**上傳或產生的資料實際刪除，最後刪課程列本身：
@@ -2255,7 +2259,7 @@ sequenceDiagram
 | `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
 | `weighted_grades` | 每生一列：各計分項目得分率（%）與平時成績；沒有資料的項目在欄名註明「未納入」（22.17） | CSV、xlsx | T-GRD-08 |
 | `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |
-| `exam_scores` | 每生總分與各題得分，最後附作答監控四欄（離開次數、可疑離開次數、累計離開秒數、作答裝置數，22.28） | CSV、xlsx | T-EXAM-06、T-EXAM-09 |
+| `exam_scores` | 每生總分與各題得分，最後附作答監控十一欄（離開次數、可疑離開次數、累計離開秒數、作答裝置數、裝置類型、其他紀錄、監控資料，以及交卷後的離開次數、離開秒數、其他紀錄數、不在全螢幕秒數，22.28） | CSV、xlsx | T-EXAM-06、T-EXAM-09 |
 | `peer_result` | 互評平均、排名、評論（可隱藏評分者） | xlsx | T-PEER-05（v2） |
 | `roster_groups` | 分組名單 | CSV | T-ROS-11（v2） |
 | `homework_zip` | 全班作業打包 | zip | T-HW-02（v2） |
@@ -3115,14 +3119,26 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **資料**（migration 0005，`exam_monitor_events`，見 8.3）：存在 D1 而非 DO——監控紀錄量小、不屬於作答資料集、考卷結束後要能直接讀，因此不走 DO 的開放期間暫存與轉存；DO 只負責推播給 staff。每筆依 `run_no` 區分（重設後從新的一輪開始）。`kind`：`device`（某裝置開啟考卷，不顯示，只用來計數；帶裝置類型 `client`／`os`／`browser`）、`leave`（一次離開與回來）、`multi_device`（第二台以上裝置開啟，帶當時的 `device_count`；可疑，`suspicious = 1`）。
 - **時間**：伺服器收到時間 `received_at` 為準（列表排序、推播時間）。`left_at`／`returned_at` 為學生裝置時鐘，只供參考；`duration_ms` 取兩者相減（同一時鐘，誤差抵消），上限為考卷已開放的時間與 24 小時，`> 5000` 為 `suspicious`。
 - **API**：
-  - `POST /activities/{aid}/monitor-events {device_id, client?, os?, browser?, events}`（僅課程學生；staff 403；`os`／`browser` 為種類列舉，見 22.30）：`events` 1～50 則（`POLICY.EXAM_MONITOR_BATCH_MAX`），每則帶用戶端 `id`：`{kind: "open", at}`（本裝置開啟考卷）、`{kind: "away", at}`（剛離開，只推播 `monitor.away`，不存）、`{kind: "leave", left_at, returned_at}`。格式錯誤一律 `monitor.validation.events`。非考卷 409 `exam.errNotExam`；考卷未開啟監控 409 `exam.errMonitorOff`；考卷不在 `open` 409 `exam.errMonitorClosed`（App 收到任一 409 即丟棄暫存）。去重：`(activity_id, run_no, user_id, client_id)` 唯一索引，`INSERT … ON CONFLICT DO NOTHING`，重送同一批只存一次；同一裝置只記一次 `device`。`multi_device` 與 `device` 在同一個 D1 batch（交易）內寫入：`INSERT … SELECT … WHERE` 本次的 `device` 列確實寫入且該生不同裝置數 ≥ 2，兩台同時開啟也只會記一筆、不會漏記；舊裝置重送 `open` 不會多記。限流：平台 Rate Limiting 30/min（22.32.5 起改為 60/min）；每位學生每輪最多存 `EXAM_MONITOR_MAX_PER_USER`（500）則，超過的不存。回 `{stored, suspicious_after_ms}`。離開以外的訊號（複製貼上、離開全螢幕、失焦，App 的分割畫面、截圖、錄影）走同一個端點，見 22.68。
-  - `GET /activities/{aid}/monitor`（教職員，任何狀態）：`{activity_id, run_no, status, enabled, suspicious_after_ms, summary, students, events, truncated}`（`enabled`、`summary` 與學生列的狀態欄位見 22.30）。`events` 為目前這輪的離開與多裝置事件，新到舊，最多 `EXAM_MONITOR_FEED_LIMIT`（300）則；`students` 為全班（22.30），預設可疑次數多、累計離開久者在前。
-- **推播**（`CourseLive.monitorPush`，受眾 staff）：存下的事件送 `monitor.event`；`away` 與回來各送一則 `monitor.away {away}`，讓控制台顯示「離開中」，回來即消失（動態流保留時間紀錄）。DO 同時記下目前離開中的學生（`live_monitor_away`，22.30），之後才打開的監控頁也看得到；已交卷學生的 `away` 不推播、不記，交卷時清除並推播 `monitor.away {away: false}`。推播失敗不影響已存的紀錄。
-- **匯出**：開啟監控的考卷，`exam_scores` 最後附五欄：離開作答畫面次數、可疑離開次數（超過 5 秒；只算離開，不含多裝置）、累計離開秒數、作答裝置數（沒有開啟紀錄為空白）、裝置類型（22.30）。未開啟監控的考卷不附這些欄位。
-- **學生端**（`app/lib/features/exam/exam_monitor.dart` 的 `ExamMonitorReporter`，接在 `exam_answer_view.dart`）：只在考卷開啟監控、學生已接受告知（22.30）、考卷開放且可作答（未交卷或修改中、未逾時）時啟動，交卷、逾時、結束或離開頁面即停止；停止時仍在佇列中的事件（例如交卷前最後一次離開）再重試最多 3 次（`examMonitorRetriesAfterStop`），之後留在本機，下次開啟同一份考卷時補送。生命週期 `resumed` 以外（`inactive`＝視窗失焦或系統對話框、`hidden`＝分頁隱藏、`paused`＝背景）都算離開（22.32.5 修訂為 App 的 `inactive` 不算；22.68 再修訂為網頁失焦而頁面仍可見只記 `blur`）：離開時立即送一則 `away`（盡力而為、不重送），回來時把起訖時間排入佇列送出 `leave`。佇列與「離開起點」存在本機（`uc_exam_monitor_<aid>`，Web 為 `localStorage`），網路或 5xx／429 失敗時保留並依 2、5、15、30 秒退避重試，網路恢復立即補送；App 被關掉或分頁重新載入後再次開啟考卷時補完上次的離開。409／404 等不再重試並清空。啟動時送 `open`（帶 `device_id` 與裝置類型），由伺服器判斷多裝置。作答頁標題下方固定顯示告知文字：本考卷會記錄離開作答畫面的時間、多裝置開啟與裝置類型，供老師參考，不會自動交卷或扣分（個資透明告知）。
-- **教師端**（`app/lib/features/exam/exam_monitor_page.dart`）：開啟監控的考卷，控制台的考卷列在作答中顯示「作答監控」摘要（離開中 N 人、可疑 N 次、最新一筆動態與「作答監控」按鈕）。`/courses/{cid}/activities/{aid}/monitor` 頁改為 22.30 的儀表板。`LiveState.monitor` 收到 `monitor.event` 或 `monitor.away` 時重新讀取紀錄。考卷結束後從測驗統計頁右上、題庫與結算後的教師按鈕列進入（都只在開啟監控時顯示）。
-- **限制**：偵測完全在用戶端，學生可以用修改過的用戶端略過；這是 D-07「只記錄供參考」的前提。行動裝置下拉通知列、來電等系統畫面也會短暫算成離開（通常不到 5 秒，不會列為可疑）。
-- **測試**：`api/test/routes/examMonitor.test.ts`（可疑門檻、去重、多裝置、推播、只在開放時收、長度上限、角色、結束後可讀、匯出欄位），授權矩陣兩列；App `test/features/exam/exam_monitor_test.dart`（回報器：離開與回來、弱網暫存與補送、被關掉後補完、409 停止；`LiveState` 監控事件；學生告知與 `open`；教師頁動態、排序、即時離開與結束後查看）。
+  - `POST /activities/{aid}/monitor-events {device_id, client?, os?, browser?, run_no?, events}`（僅課程學生；staff 403；`os`／`browser` 為種類列舉，見 22.30）：`events` 1～50 則（`POLICY.EXAM_MONITOR_BATCH_MAX`），每則帶用戶端 `id`：`{kind: "open", at}`（本裝置開啟考卷）、`{kind: "away", at}`（剛離開：推播 `monitor.away`，並先存成未結束的離開，見下）、`{kind: "leave", left_at, returned_at, picker?, after_submit?}`、`{kind: "beat", at}`（監控仍在執行，可作答時約每 60 秒一次；不是事件，見下）。格式錯誤一律 `monitor.validation.events`。非考卷 409 `exam.errNotExam`；考卷未開啟監控 409 `exam.errMonitorOff`；考卷不在 `open` 409 `exam.errMonitorClosed`；`run_no` 與目前這一輪不同 409 `exam.errStaleRun`（App 收到任一 409 即丟棄暫存）。本輪沒有作答紀錄的學生（例如還沒真正開始）回 200 `stored: 0`，什麼都不存：回 409 會讓 App 從此停止回報。去重：`(activity_id, run_no, user_id, client_id)` 唯一索引，重送同一批只存一次；同一裝置只記一次 `device`。`multi_device` 與 `device` 在同一個 D1 batch（交易）內寫入：`INSERT … SELECT … WHERE` 本次的 `device` 列確實寫入且該生不同裝置數 ≥ 2，兩台同時開啟也只會記一筆、不會漏記；舊裝置重送 `open` 不會多記。限流：平台 Rate Limiting 30/min（22.32.5 起改為 60/min）；每位學生每輪最多存 `EXAM_MONITOR_MAX_PER_USER`（500）則，超過的不存。回 `{stored, suspicious_after_ms}`（`stored` 不含心跳與未結束的離開）。離開以外的訊號（複製貼上、離開全螢幕、失焦，App 的分割畫面、截圖、錄影）走同一個端點，見 22.68。
+  - `GET /activities/{aid}/monitor`（教職員，任何狀態）：`{activity_id, run_no, status, enabled, suspicious_after_ms, summary, students, events, truncated}`（`enabled`、`summary` 與學生列的狀態欄位見 22.30）。`?details=1` 由認得所有種類的 App 送出；沒有帶時，`events` 不含 `no_fullscreen`、`picker` 與長度為空的離開，因為已發布的 App 會把不認得的種類都顯示成「螢幕錄影或鏡像投放」；`students` 兩者相同。`events` 為目前這輪的離開與多裝置事件，新到舊，最多 `EXAM_MONITOR_FEED_LIMIT`（300）則；`students` 為全班（22.30），預設可疑次數多、累計離開久者在前。
+- **開始作答前沒有題目**：即時事件（`activity.opened`／`activity.updated`，含補送）、即時快照與 `GET /activities/{aid}` 只在學生於本輪有作答紀錄之後才帶題目，且只帶自己的題目（抽題卷原本就如此，現在所有考卷相同）；結束或公布後，沒有作答紀錄的學生也看不到題目。清單、首頁、考前確認頁與個人統計都不含題目文字。教職員收到的內容不變。App 的考卷頁本來就只從 REST 讀題目，開始、公布、修改與看成績都不需要即時資料帶題目。
+- **未結束的離開**：收到 `away` 就存一列 `leave`（沒有 `returned_at`、`duration_ms`）；同一裝置、`left_at` 等於 `away.at` 的 `leave` 把該列補完，先後順序不拘，重送不會多記。補完不受 500 筆上限影響。同一裝置同一 `left_at` 的第二份 `leave`（兩個分頁補送同一次離開），不論事件 id、先後或是否同時送達，都是同一列，保留較長的長度。
+  - 同一裝置之後再送 `open`（App 被關掉後重新開啟考卷），視為已回來，長度先用伺服器的兩次收到時間相減；原本的 `leave` 之後若送達，改用它的長度。
+  - 該生的**另一台裝置**送來 `open` 或 `beat`，表示已換到那台繼續作答，離開也到此結束，長度算到那一刻（同樣是 5 秒規則），並推播已回來；是否同時用兩台由 `multi_device` 標示。例外：送 `beat` 的裝置自己也在離開中則不算（部分計時器在背景仍會執行）。原裝置之後回報的 `leave` 只能把長度改短，不能改長。已交卷或屬於先前時段（補考前）的離開不受影響。只有心跳的請求仍是一個敘述（CTE），真的結束了離開才多讀一次姓名並寫 DO。
+  - 同一裝置之後又有另一次離開，表示中間已回來，但不知何時：列為一次離開、長度為空、不列可疑。
+  - 其餘為「離開後未返回」（`no_return: true`）：交卷或該生的作答時間結束後，從伺服器收到 `away` 算到那一刻，超過 5 秒為可疑，計入離開次數、累計時間與匯出。還能作答時只顯示為「離開中」，不進動態流與統計。
+  - 已交卷者的 `away` 不存。
+- **監控資料是否完整**（`services/exams/monitorData.ts`、`exam_monitor_beats`）：任何一次收下的回報都算「還在」；兩次之間超過 3 分鐘（`EXAM_MONITOR_GAP_MS`）的部分記為缺漏，用伺服器時間。只算該生可作答的時間：班級時段加個人延長，以及自己的補考時段；第一次交卷後不再計算。讀取時加上「開始作答到第一次回報」與仍在進行的缺漏。
+  - 每次回報是一個原子的 `INSERT … ON CONFLICT DO UPDATE`：兩台裝置同時回報，同一段缺漏只算一次。它也是每次回報的第一個寫入，該列的鎖讓同一學生的交易依序執行（取代 advisory lock）；`leave` 直接更新未結束的那一列（`ON CONFLICT DO UPDATE`），因此一次離開仍是 3 個敘述，心跳是 2 個（登入檢查與這一列）。未結束的離開在讀取時以視窗函式一次掃過該輪的離開：逐筆子查詢在 200 人、20,100 列、2,010 筆未結束且統計資料過時的情況下要 29 秒，改後約 0.08 秒。只有心跳的請求只寫這一列，不寫 DO、不佔 500 筆上限；每分鐘一次，在 60/min 的限流內。
+  - `handed_in_at` 由交卷時的 Worker 寫入（只有開啟監控的考卷，多一個敘述；盡力而為；失敗時由 App 的下一次回報補上）。不能用 `submissions.submitted_at` 代替：修改答案會改寫它，由草稿結算的考卷則是最後一次儲存的時間。
+  - `data`：`none`（開始作答超過 2 分鐘，沒有收到任何回報；`gap_ms` 為已開始的時間）、`gaps`（有缺漏）、`ok`（完整，或還沒開始）、`unknown`（不送心跳的舊版 App，或未開啟監控）。缺漏永遠不算可疑。
+- **交卷後的紀錄**（`after_submit: true`，可帶在 `leave` 與訊號）：可修改答案的考卷交卷後仍記錄。伺服器只在該生確實已交卷時採用，採用後照常顯示並標明，不列可疑，也不計入其他統計；學生列與匯出另有 `after_submit: {leave_count, away_ms, signal_count, no_fullscreen_ms}`（一律回傳，沒有就是 0）。離開若在交卷前已收到 `away`，或往回推算早於第一次交卷，則不採用，照一般規則判斷。沒有長度的訊號（例如貼上）伺服器無從得知實際發生時間：改過的用戶端可以扣住交卷前的貼上，交卷後才以這個標記送出。
+- **推播**（`CourseLive.monitorPush`，受眾 staff）：已結束的離開與多裝置事件送 `monitor.event`；`away` 與回來各送一則 `monitor.away {away}`，讓控制台顯示「離開中」，回來即消失（動態流保留時間紀錄）。DO 同時記下目前離開中的學生（`live_monitor_away`，22.30），之後才打開的監控頁也看得到；已交卷學生的 `away` 不推播、不記，交卷時清除並推播 `monitor.away {away: false}`。推播失敗不影響已存的紀錄。
+- **匯出**：開啟監控的考卷，`exam_scores` 最後附十一欄：離開作答畫面次數、可疑離開次數（超過 5 秒；只算離開，不含多裝置）、累計離開秒數、作答裝置數（沒有開啟紀錄為空白）、裝置類型（22.30）、其他紀錄與監控資料（22.68），以及交卷後離開次數、交卷後離開秒數、交卷後其他紀錄數、交卷後不在全螢幕秒數。未開啟監控的考卷不附這些欄位。
+- **學生端**（`app/lib/features/exam/exam_monitor.dart` 的 `ExamMonitorReporter`，接在 `exam_answer_view.dart`）：只在考卷開啟監控、學生已接受告知（22.30）、考卷開放且可作答（未交卷或修改中、未逾時）時啟動；已交卷但仍可修改時繼續，之後的紀錄帶 `after_submit`，收據寫明監控還在進行。交卷後不能再改、逾時、結束或離開頁面即停止；停止時仍在佇列中的事件（例如交卷前最後一次離開）再重試最多 3 次（`examMonitorRetriesAfterStop`），之後留在本機，下次開啟同一份考卷時補送。生命週期 `resumed` 以外（`inactive`＝視窗失焦或系統對話框、`hidden`＝分頁隱藏、`paused`＝背景）都算離開（22.32.5 修訂為 App 的 `inactive` 不算；22.68 再修訂為網頁失焦而頁面仍可見只記 `blur`）：離開時立即送一則 `away`，回來時把起訖時間排入佇列送出 `leave`。佇列與「離開起點」存在本機（`uc_exam_monitor_<aid>`，Web 為 `localStorage`），網路或 5xx／429 失敗時保留並依 2、5、15、30 秒退避重試，網路恢復立即補送；App 被關掉或分頁重新載入後再次開啟考卷時補完上次的離開。只有確定不會再收的回應才停止並清空：409 `exam.errNotExam`、`exam.errMonitorOff`、`exam.errMonitorClosed`、`exam.errMonitorSubmitted`、`exam.errStaleRun` 與 426；其他一律保留重試。每次回報的 body 帶 `run_no`。因 `errMonitorClosed` 停止後，作答時間或個別時段改變時立即重新啟動，考卷在這一端仍可作答時每分鐘再試一次。整批 400 時改為逐則送出，只丟掉不被接受的那一則。啟動時送 `open`（帶 `device_id` 與裝置類型），由伺服器判斷多裝置；同時送第一則 `beat`，之後每分鐘一則，沒有其他事件也送，不排入佇列（補送舊心跳沒有意義）。離開、失焦與不在全螢幕的長度取裝置時鐘差與單調計時（`Stopwatch`）兩者較大者，往回調時鐘不會變短。視窗失焦後 3 秒內（`examMonitorBlurLeads`）隱藏才併為一次離開，否則先記失焦、離開從隱藏時起算。瀏覽器分頁回到前面但沒有焦點時，離開到此結束，改記失焦到取得焦點為止。同一瀏覽器的兩個分頁共用本機暫存：暫存記下分頁代號，以 Web Locks 判斷該分頁是否還開著，還開著就不接手也不覆寫；已關閉才補完，`left_at` 相同，伺服器只留一筆。登出或換帳號時立即停止所有回報器（`examMonitorsProvider`），不再送出；別的帳號留下的暫存直接丟棄。作答頁標題下方固定顯示告知文字：本考卷會記錄離開作答畫面的時間、多裝置開啟與裝置類型，供老師參考，不會自動交卷或扣分（個資透明告知）。
+- **教師端**（`app/lib/features/exam/exam_monitor_page.dart`）：開啟監控的考卷，控制台的考卷列在作答中顯示「作答監控」摘要（離開中 N 人、可疑 N 次、最新一筆動態與「作答監控」按鈕）。`/courses/{cid}/activities/{aid}/monitor` 頁改為 22.30 的儀表板。`LiveState.monitor` 收到 `monitor.event` 或 `monitor.away` 時重新讀取紀錄。考卷結束後從測驗統計頁右上、題庫與結算後的教師按鈕列進入（都只在開啟監控時顯示）。全班列表多一欄「監控資料」：沒有資料、缺少多久、完整或無法判斷，附最後回報時間、失焦總時間、不在全螢幕總時間、選取視窗總時間、瀏覽器不支援全螢幕，以及交卷後仍可修改期間的合計（離開次數與時間、其他紀錄、不在全螢幕）；讀取時帶 `details=1`，表示認得所有種類；不認得的種類顯示為「其他紀錄」；一律中性呈現，不加入可疑、不上色，並說明缺資料不代表作弊。動態流的每個可疑標記下方有一行說明：代表什麼、可能的無害原因。伺服器沒有 `data` 欄位時（舊版）不顯示這一欄。
+- **限制**：偵測完全在用戶端，學生可以用修改過的用戶端略過，也可以照送心跳但不報其他事件，或謊稱貼上的是本卷內容；這是 D-07「只記錄供參考」的前提。完全不送會顯示為「無監控資料」，只送開啟事件則顯示為 `unknown`。行動裝置下拉通知列、來電等系統畫面也會短暫算成離開（通常不到 5 秒，不會列為可疑）。
+- **測試**：`api/test/routes/examMonitor.test.ts`（可疑門檻、去重、多裝置、推播、只在開放時收、長度上限、角色、結束後可讀、匯出欄位）、`examIntegrity.test.ts`（心跳與缺漏、未結束的離開、換裝置與兩個分頁、沒有作答紀錄與輪次不符、`details`、訊號長度、交卷後的紀錄、匯出、舊版 App）、`examBeforeStart.test.ts`（開始作答前沒有題目）、`test/perf/live.test.ts`（每種回報的敘述數），授權矩陣兩列；App `test/features/exam/exam_monitor_test.dart`（回報器：離開與回來、弱網暫存與補送、被關掉後補完、409 停止；`LiveState` 監控事件；學生告知與 `open`；教師頁動態、排序、即時離開與結束後查看）、`exam_monitor_reporter_test.dart`（心跳、哪些回應才停止、失焦與不在全螢幕的長度、本卷內貼上、交卷後）、`exam_monitor_page_test.dart`（新舊伺服器的監控資料、各事件的說明）、`exam_integrity_view_test.dart`（遮住題目、時間到自動交卷、各種例外、交卷後繼續、不能選取）。
 
 ### 22.29 上課前提醒、行事曆訂閱與推播整備（C-FBK-02、C-FBK-03、C-FBK-01）
 
@@ -3182,7 +3198,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 **學生告知**
 
-開啟監控的考卷，在可作答時先顯示告知卡（`exam-monitor-gate`）取代題目：會記錄離開作答畫面的時間與次數、是否在多台裝置開啟、裝置類型（只記平台與瀏覽器種類，不記型號或完整瀏覽器資訊）；只供老師參考，不自動交卷或扣分。按「我已了解，開始作答」後才顯示題目並啟動回報器（送 `open`）。接受紀錄存在本機（`uc_exam_monitor_ack_<aid>` ＝ `<user>:<run_no>`），重新整理不再詢問；換裝置或新一輪會再問一次。作答頁標題下方的告知文字同步加上裝置類型。
+（22.87 起告知內容併入考前確認頁，按一次開始即接受；下述告知卡只在已開始的學生換到新裝置時出現。）開啟監控的考卷，在可作答時先顯示告知卡（`exam-monitor-gate`）取代題目：會記錄離開作答畫面的時間與次數、是否在多台裝置開啟、裝置類型（只記平台與瀏覽器種類，不記型號或完整瀏覽器資訊）；只供老師參考，不自動交卷或扣分。按「我已了解，開始作答」後才顯示題目並啟動回報器（送 `open`）。接受紀錄存在本機（`uc_exam_monitor_ack_<aid>` ＝ `<user>:<run_no>`），重新整理不再詢問；換裝置或新一輪會再問一次。作答頁標題下方的告知文字同步加上裝置類型。
 
 **裝置類型**
 
@@ -3191,9 +3207,9 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 **儀表板（T-EXAM-12）**
 
-- **「已進入／已檢視」的訊號**：採考卷的作答紀錄（submission），不採監控的 `open` 事件。學生開啟考卷頁（`GET /activities/{aid}`）時伺服器即建立 `in_progress` 作答紀錄並記 `started_at`（伺服器時間，S-EXAM-01 既有行為），不依賴回報器在弱網下是否送達，也與監控開關無關。狀態分割：`not_entered`（沒有作答紀錄）、`in_progress`（有紀錄未交卷）、`submitted`（`submitted`／`graded`）。開放中從 DO 讀（新的 RPC `CourseLive.examMonitorState`：`live_submissions` 與 `live_monitor_away`），DO 已無此單位（結算後）改讀 D1 `submissions`；`draft`／`ready`／`scheduled` 視為全員未進入。注意：看到告知卡但尚未接受的學生已建立作答紀錄，計入「已檢視題目」。
+- **「已進入／已檢視」的訊號**：採考卷的作答紀錄（submission），不採監控的 `open` 事件。學生開啟考卷頁（`GET /activities/{aid}`）時伺服器即建立 `in_progress` 作答紀錄並記 `started_at`（伺服器時間，S-EXAM-01 既有行為），不依賴回報器在弱網下是否送達，也與監控開關無關。狀態分割：`not_entered`（沒有作答紀錄）、`in_progress`（有紀錄未交卷）、`submitted`（`submitted`／`graded`）。開放中從 DO 讀（新的 RPC `CourseLive.examMonitorState`：`live_submissions` 與 `live_monitor_away`），DO 已無此單位（結算後）改讀 D1 `submissions`；`draft`／`ready`／`scheduled` 視為全員未進入。注意：停在考前確認頁（22.87）的學生沒有作答紀錄，算「未進入」；已開始、換裝置後看到告知卡的學生已有作答紀錄，計入「已檢視題目」。
 - **統計**（`summary`）：`roster` 應考人數（課程有效學生）、`not_entered` 未進入試題（有效學生中沒有作答紀錄者）、`entered` 已檢視題目（有作答紀錄，含已交卷）、`submitted` 已送出、`suspicious` 可疑動態數（列出的學生的 `suspicious_count` 加總）、`away_now`。四個作答狀態的計數只算課程有效學生（應考＝未進入＋已檢視），已不在課程中的學生仍列在下方但不計入；可疑與離開中計入所有列出的學生。只在監控開啟時於 App 顯示。
-- **學生列**（`students`）：課程有效學生全部列出，再加上本輪有作答紀錄或監控事件但已不在課程中的人（`removed: true`）。每列：`user_id`、姓名、座號、學號、`state`、`started_at`、`submitted_at`、`away_since`（目前離開中起點，伺服器時間；只在 `open` 且未交卷時）、`devices [{client, os, browser}]`、`leave_count`、`suspicious_count`（超過 5 秒的離開＋多裝置事件）、`away_ms`、`device_count`、`last_event_at`。
+- **學生列**（`students`）：課程有效學生全部列出，再加上本輪有作答紀錄或監控事件但已不在課程中的人（`removed: true`）。每列：`user_id`、姓名、座號、學號、`state`、`started_at`、`submitted_at`、`away_since`（目前離開中起點，伺服器時間；只在 `open` 且未交卷時）、`devices [{client, os, browser}]`、`leave_count`、`suspicious_count`（超過 5 秒的離開＋多裝置事件）、`away_ms`、`device_count`、`last_event_at`、`signal_count`、`data`、`gap_ms`、`last_seen_at`、`blur_ms`、`no_fullscreen_ms`、`fullscreen_unsupported`、`picker_ms`、`after_submit`（22.28、22.68）。每則事件另帶 `no_return`、`after_submit`、`internal`，訊號也帶 `duration_ms`。
 - **目前離開中**：DO 的 `live_monitor_away`；`away` 寫入、`leave`（回到作答畫面）或交卷刪除，單位清除與重設時一併刪除。寫入 DO 的推播失敗時（Worker 只記 log），讀取時若該生有比離開起點更晚存下的 `leave`，視為已回來。監控頁開啟後才離開的學生由 `monitor.away` 推播即時加上，回來由 `monitor.event`（存下的 `leave`）或 `monitor.away {away: false}` 移除；兩種推播都會讓頁面重新讀取。
 - **App**（`exam_monitor_page.dart`）：規則說明、五格統計、離開中學生；「全班學生狀態／即時警示動態」切換。全班：寬螢幕為表格（座號、學生、狀態〔下方紅字「離開作答畫面」，切回即消失；已不在課程中另註〕、裝置類型、離開次數、可疑次數、累計離開），各欄可點標題排序，預設可疑次數多者在前；手機（`WindowSize.compact`）為每生一張卡片，排序改用下拉選單；「只看可疑」篩選有可疑事件、多裝置或目前離開中的學生。警示動態沿用 22.28 的動態流（時間、明細、可疑標記），結束後仍可查看。
 - **匯出**：見 22.28（加「裝置類型」欄）。
@@ -3601,7 +3617,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 3. **交卷後拒收**：Worker 先以 RPC `CourseLive.examWindowFor` 取得該生的狀態，再依序判斷：
    - `in_progress` 且 `openFor`：收。
    - 已交卷，且在交卷後 60 秒內（`EXAM_MONITOR_POST_SUBMIT_GRACE`，用來補送交卷前的最後一次離開）：收。
-   - 已交卷、允許修改，且 `openFor`：收，這就是「修改中」的定義。App 只在學生按「修改答案」時才重新啟動回報器。
+   - 已交卷、允許修改，且 `openFor`：收，這就是「修改中」的定義。標明 `after_submit` 者不列可疑（22.28）。
    - 其他情況：409 `exam.errMonitorSubmitted`。
    - DO 已無此單位：沿用 `exam.errMonitorClosed`。
 4. **最低 App 版本**：
@@ -3790,7 +3806,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **考卷編輯**（`exam_editor_fields.dart`、`activity_editor.dart`）：抽題組區塊（組名、每人抽幾題的加減鈕、「抽 N／M 題・每題 x 分」）；每題卡片以下拉選單選「固定題」或某一組；刪除一組時其題目改回固定題。組內沒有題目、抽題數超出、配分不同時在該組下方說明原因，並停用「儲存」與「存為草稿」。頁首總分改為「每人 n 題、總分 X 分」。開放過後整個區塊停用。
 - **個別時段頁**（`/courses/{cid}/activities/{aid}/windows`，`exam_windows.dart`）：寬螢幕為表格，手機為卡片；每列顯示座號、姓名、延長或補考時段、原因、目前狀態（班級時段／延時中到幾點／補考中／待補考／已結束）。入口：控制台（未結束時）、考卷結束後的教職員按鈕列、題庫中未結束的考卷、監控頁右上角。
-- **新增／編輯對話框**：從名冊多選學生（可搜尋，最多 200 人）；延長時間為「不延長／分鐘／倍率」三選一（倍率只在有倒數的考卷出現）；補考時段為日期、開始時間與長度（台北時間），預設長度 = 考卷時長 × 倍率（或加上分鐘），最多 3 小時；原因、備註。一位學生用 `PUT`（已有時段時帶 `rev`），多位用 `windows:bulk`，選到已有時段的學生時提示「會取代原有的個別時段」。補考進行中（`makeup_open`）加延長時提示「此次不生效」。
+- **新增／編輯對話框**：從名冊多選學生（可搜尋，最多 200 人）；延長時間為「不延長／分鐘／倍率」三選一（倍率只在有倒數的考卷出現）；補考時段為日期、開始時間與長度（台北時間），預設長度 = 考卷時長 × 倍率（或加上分鐘），最多 3 小時；原因、備註。一位學生用 `PUT`（已有時段時帶 `rev`），多位用 `windows:bulk`，選到已有時段的學生時提示「會取代原有的個別時段」。補考進行中（`makeup_open`）加延長時提示「此次不生效」；時間從各自開始起算的考卷，延長會算進補考的作答時間，改為提示不會超過補考時段結束。
 - **錯誤列出名單**：`exam.errWindowsPending`、`errEverRevealed`、`errAlreadySubmitted`、`errWindowExpired`、`errNotStudent` 以對話框說明原因並列出學生（名字從 `GET /windows` 或名冊對照），`errWindowsPending` 另顯示最晚結束時間。
 - **結束考卷**：控制台按「結束」前先讀 `GET /windows`。有延長時間且尚未交卷的學生時，對話框列出名單與各自的結束時間，可選「結束班級時段」（`close`）或「全部結束」（再確認一次後 `close {force: true}`）。`general_ended_at` 已有值時一般 `close` 不會有作用，所以直接詢問是否全部結束。
 - **清除紀錄**：收到 `exam.errWindowsPending` 時列出名單再確認一次，確認後帶 `confirm_windows: true` 重送。**公布**：收到同一錯誤時以「還不能公布」對話框列出名單與最晚結束時間。
@@ -4050,6 +4066,7 @@ App：
 | `learning_alerts` | 課程＋規則 | 學校者勝（每日排程會重算） |
 | `early_warning_reviews` | 課程 | 學校者勝（§22.60） |
 | `exam_monitor_events` | 活動＋run＋`client_id` | 兩邊紀錄都保留；只有 `client_id` 相同時學校者勝 |
+| `exam_monitor_beats` | 活動＋run | 學校者勝 |
 | `announcement_reads`、`course_seen` | 公告／課程分頁 | 聯集；已讀時間取較早，最後瀏覽取較晚 |
 | `course_messages`、`discussion_topics`／`replies`、`seb_events` | 無 | 全部改到保留的帳號（私訊串合為一串） |
 | 評分者、修改者欄位（`graded_by`、`updated_by`、`handled_by`、`set_by`、`decided_by`） | 無 | 改到保留的帳號 |
@@ -4343,8 +4360,8 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **佇列**：`app/lib/features/outbox/`。按下交卷／送出／簽到時，第一個請求之前就把完整內容與 Idempotency-Key 寫進本機（`uc_outbox_<活動或點名 id>`），重送的 body 完全相同。登出時與草稿一起清除；只送目前登入者的項目。
 - **時機**：呼叫端重試 1、2、4 秒後仍連不上 → 背景以 5、10、20、30、60 秒（之後固定 60 秒，另加隨機延遲；離線時暫停，§22.78）重送；網路恢復、App 回到前景、重新啟動時立即送。掛在 App 根層，不需要開著那個頁面。
-- **補送前先問伺服器**（`GET …/my-response`）：已收到 → 視為送達、不再送；`run_no` 變了（重設）→ 丟棄；之後在別台裝置送過更新的 → 丟棄。考卷另讀一次活動：按下之後開了補考 → 不送；被加時且原本是倒數結束自動交的 → 不送，讓學生用新的時間（自己按的交卷照送）。
-- **被拒**：再查一次伺服器有沒有（結算後 Idempotency 紀錄會刪除，重放會回 `live.errClosed`），沒有才顯示「沒有交卷成功」；查不到就只說無法確認。考卷草稿保留在本機直到學生按「知道了」之後的下一次讀取。超過 24 小時（`IDEMPOTENCY_TTL`）不再送。結束的項目不再保留 GPS 座標與點名碼。
+- **補送前先問伺服器**（`GET …/my-response`）：已收到 → 視為送達、不再送；`run_no` 變了（重設）→ 丟棄；之後在別台裝置送過更新的 → 丟棄；不允許修改的考卷則照送，由伺服器決定（另一份可能是自動交的草稿，10 秒內會讓給這一份），被拒時告知學生。考卷另讀一次活動：按下之後開了補考 → 不送；被加時且原本是倒數結束自動交的 → 不送，讓學生用新的時間（自己按的交卷照送）。
+- **被拒**：再查一次伺服器有沒有（結算後 Idempotency 紀錄會刪除，重放會回 `live.errClosed`），沒有才顯示「沒有交卷成功」；查不到就只說無法確認。考卷另分兩種（22.70）：以 `from_draft` 交出者，本輪只要已有交卷就算送達，若只有自己的時間結束、全班仍在作答，則說明伺服器已儲存的答案會計分；其他交卷不在伺服器的考卷裡（帶 `changed` 者只比對那些題目），則說明以伺服器上已儲存或已交出的答案計分，未送達的修改不計入。自動交卷第一次送出就因時間到或已交過而被拒時也這樣說明，不顯示錯誤。考卷草稿保留在本機直到學生按「知道了」之後的下一次讀取。超過 24 小時（`IDEMPOTENCY_TTL`）不再送。結束的項目不再保留 GPS 座標與點名碼。
 - **改答案**：可作答期間任何修改都丟掉等待中的那份，要再按一次交卷。
 - **點名碼**：碼 10 秒輪換、換碼後 5 秒內仍收，且錯碼會計入學生的失敗次數，所以帶碼的簽到只在按下後 15 秒內重送。
 - **SEB**：補送走原本的端點，標頭在送出當下由 `SebInterceptor` 加上，本機不存任何 SEB 金鑰或題目內容；在 SEB 外被拒就結束，不重試。
@@ -4447,7 +4464,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
 
-- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`、`exam_monitor_signals`、`exam_monitor_data`（監控資料是否完整）。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
 - **複習進度的限制**：有一筆進度就代表那題答錯或沒把握，所以只列已結束、非匿名且正解已公布的題目（目前這一輪）。
 - **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
 - **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
@@ -5234,11 +5251,11 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **其他訊號（`exam_monitor_signals`，見 8.3）**
 
-- **種類**：`clipboard`（`action`：`paste` 貼上、`copy` 複製、`cut` 剪下；只記動作，不記內容）、`fullscreen_exit`（離開考試要求的全螢幕，只在曾經進入後才算）、`blur`（網頁視窗失焦但頁面仍可見）、`multi_window`（App 與其他 App 並排：分割畫面、Split View、Slide Over、台前調度）、`screenshot`（截圖）、`recording`（螢幕錄影或鏡像投放）。
-- **可疑**：貼上、離開全螢幕與三種 App 訊號為可疑；複製、剪下、失焦只記錄，不算可疑。學生列的 `suspicious_count` 加上可疑訊號的筆數，另有 `signal_count`；達到 500 筆上限的計算把離開事件與訊號合在一起。
-- **API**：同一個 `POST /activities/{aid}/monitor-events`，`events` 多一種 `{id, kind, at, action?, count?}`（`clipboard` 必須帶 `action`，其他種類不得帶；`count` 1～1000）。去重、狀態檢查、限流與 409 同 22.28／22.32.5。`leave` 可帶 `picker: true`（見下）。
+- **種類**：`clipboard`（`action`：`paste` 貼上、`copy` 複製、`cut` 剪下；只記動作，不記內容）、`fullscreen_exit`（離開考試要求的全螢幕，只在曾經進入後才算）、`no_fullscreen`（考卷開著但不在全螢幕、題目被遮住的時間，帶 `duration_ms`；或 `action: "unsupported"`：這個瀏覽器沒有全螢幕，每份考卷一次）、`picker`（在 UniCou 自己的檔案或相機選取視窗中、未超過允許時間，必須帶 `duration_ms`）、`blur`（網頁視窗失焦但頁面仍可見，可帶 `duration_ms`）、`multi_window`（App 與其他 App 並排：分割畫面、Split View、Slide Over、台前調度）、`screenshot`（截圖）、`recording`（螢幕錄影或鏡像投放）。
+- **可疑**：貼上、離開全螢幕與三種 App 訊號為可疑；複製、剪下、失焦、不在全螢幕、選取視窗，以及標明 `internal` 的貼上（內容是在本卷內複製的，由裝置比對，內容不送出）只記錄，不算可疑。學生列的 `suspicious_count` 加上可疑訊號的筆數，另有 `signal_count`（不含 `unsupported`、`picker` 與交卷後的訊號）；達到 500 筆上限的計算把離開事件與訊號合在一起。
+- **API**：同一個 `POST /activities/{aid}/monitor-events`，`events` 多一種 `{id, kind, at, action?, count?, duration_ms?, internal?, after_submit?}`（`clipboard` 必須帶 `paste`／`copy`／`cut`；`no_fullscreen` 必須帶 `duration_ms` 或 `action: "unsupported"` 其中之一；其他種類不得帶 `action`；`picker` 必須帶 `duration_ms`；`duration_ms` 只限 `blur`、`no_fullscreen` 與 `picker`，上限為考卷已開放的時間；`internal` 只限貼上；`count` 1～1000）。去重、狀態檢查、限流與 409 同 22.28／22.32.5。`leave` 可帶 `picker: true`（見下）。
 - **不推播**：訊號不呼叫 `CourseLive.monitorPush`（每次推播都是 DO 的寫入）。教師的監控頁在任何一位學生的下一次推播（離開、回來）或按重新整理時重新讀取，就會看到；考卷結束後照常可查。
-- **顯示與匯出**：監控頁的動態流與離開、多裝置事件合併，依伺服器收到時間排序（例如「貼上 3 次」「分割畫面 1 次」）；`exam_scores` 匯出多一欄「其他紀錄」（例如「貼上 2、離開全螢幕 1、失焦 1」）。學生自己的資料匯出含 `exam_monitor_signals` 與 `seb_events`。刪除考卷或課程時與 `exam_monitor_events`、`seb_events` 一起在下一次每小時清理移除（12.5）；帳號合併時改掛到保留的帳號。
+- **顯示與匯出**：監控頁的動態流與離開、多裝置事件合併，依伺服器收到時間排序（例如「貼上 3 次」「分割畫面 1 次」）；`exam_scores` 匯出多一欄「其他紀錄」（例如「離開後未返回 1、貼上 2、離開全螢幕 1、失焦 1（12 秒）」；舊版 App 沒有長度時只列次數），以及「監控資料」（完整／缺少 n 分鐘／無監控資料／App 未回報）與交卷後的四欄（22.28）。學生自己的資料匯出含 `exam_monitor_signals` 與 `seb_events`。刪除考卷或課程時與 `exam_monitor_events`、`seb_events` 一起在下一次每日清理移除（12.5）；帳號合併時改掛到保留的帳號。
 
 **App 端合併（寫入量）**
 
@@ -5250,22 +5267,27 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - **失焦與離開**（修訂 22.32.5 第 1 點的網頁部分）：視窗失焦（`inactive`）但頁面仍可見，只記一次 `blur`；失焦後頁面接著被隱藏（`hidden`），才算離開，起點是失焦的時間。分頁被切走仍是離開。App 的 `inactive` 照舊不算（22.32.5）。
 - **複製貼上**：作答頁整頁的 `copy`／`cut`／`paste` 事件（`monitor_browser_web.dart`，條件匯入），不阻止、不讀剪貼簿內容。右鍵選單不再記錄。
-- **全螢幕**：考卷開啟 `monitor_fullscreen` 時，學生在告知卡按「我已了解，開始作答」的同一次點按中要求全螢幕（瀏覽器規定必須由使用者操作觸發）；之後離開全螢幕記一次 `fullscreen_exit`，作答頁顯示「這份考試要求全螢幕作答」與「進入全螢幕」按鈕；重新整理後也用這個按鈕回到全螢幕。iPhone 的 Safari 沒有全螢幕功能（`fullscreenEnabled` 為 false），不顯示按鈕、也不會有這種紀錄。App 不適用。
+- **全螢幕**（`app/lib/features/exam/exam_fullscreen.dart`）：考卷開啟 `monitor_fullscreen` 時，學生按開始（或在告知卡接受）的同一次點按中要求全螢幕（瀏覽器規定必須由使用者操作觸發）。可作答而不在全螢幕時，題目、題目一覽與底部按鈕都遮住：看不到、報讀不到、鍵盤也到不了，但輸入的內容與狀態保留；開在考卷上方的對話框、選單與大圖一併關閉。剩餘時間、一行原因、「進入全螢幕」按鈕與尚未送達的交卷通知（可在此重送）留著，時間照走、草稿照存、時間到照常自動交卷。離開全螢幕記一次 `fullscreen_exit`；不在全螢幕的時間記為 `no_fullscreen`（一次不超過 5 秒不記；已離開頁面的時間算離開，不重複計）。
+  - **不遮**：瀏覽器沒有全螢幕功能（例如 iPhone 的 Safari；每份考卷記一次 `no_fullscreen` `action: unsupported`）；按了遮罩上的按鈕兩次都沒有進入（3 秒沒有回應也算；題目照常顯示，上方留一行說明與按鈕，時間照記，成功進入後重新計算）；考試專用 session 與 SEB、Take a Test；已交卷且不能再修改的檢視；App；UniCou 自己的選取視窗開著時（最多 2 分鐘）。
+- **交卷後仍可修改**：收據、按鈕與告知照常顯示，下方的題目一樣遮住（同樣的例外與按鈕），附一行原因；全部送達時再說明已寫完就不需再做任何事（還有未送達的交卷、此裝置上未交出的修改或漏掉的圖片時不說）；否則可以先交白卷、在全螢幕外看題查資料再修改。不能再修改後題目照常顯示。沒有接受告知的裝置也遮住，但不回報。
+- **本卷內的貼上**：網頁把這次開啟後在作答頁複製或剪下的文字留在記憶體中（最多 50 段，換行正規化），貼上時在裝置上比對，相同就帶 `internal: true`。文字不寫入儲存、不送出；重新整理後就不認得，仍記為一般貼上。
+- **不能選取**：開啟監控的考卷，`ExamAnswerView` 在任何路由都以 `SelectionContainer.disabled` 包住；學生自己的輸入欄不受影響。
 
 **UniCou 自己的選取視窗**
 
-作答時用 UniCou 的相機、相簿或檔案視窗上傳答案（`shared/uploads/file_source.dart` 的 `filePickerFnProvider`，以 `whileOwnPicker` 包住），這段期間 App 被系統暫停或網頁失焦都不記錄、不推播「離開中」；超過 2 分鐘（`ownPickerAllowance`）才回來，仍記一筆離開（從開啟時起算），標上 `picker`（監控頁顯示「在相機或檔案視窗開始」）；網頁的檔案視窗讓視窗失焦超過 2 分鐘，則照常記一次 `blur`。是否在選取視窗中，以離開或失焦**開始**那一刻為準。
+作答時用 UniCou 的相機、相簿或檔案視窗上傳答案（`shared/uploads/file_source.dart` 的 `filePickerFnProvider`，以 `whileOwnPicker` 包住），這段期間 App 被系統暫停或網頁失焦不算離開、不推播「離開中」，合併記為中性的 `picker`（次數與總時間，不算可疑）；視窗開啟超過 2 分鐘後才發生的離開照常記錄。單次超過 2 分鐘（`ownPickerAllowance`）才回來，仍記一筆離開（從開啟時起算），標上 `picker`（監控頁顯示「在相機或檔案視窗開始」）；網頁的檔案視窗讓視窗失焦超過 2 分鐘，則照常記一次 `blur`。是否在選取視窗中，以離開或失焦**開始**那一刻為準。
 
 **App 原生防護**（`app/lib/features/exam/exam_native_protection.dart`；Android `ExamProtection.kt`、`MainActivity.kt`；iOS `AppDelegate.swift` 的 `ExamProtection`）
 
-- **何時開啟**：**只在老師開啟作答監控的考卷**（`settings_json.monitor`），學生接受告知之後、考卷可作答時開啟，交卷、逾時、結束或離開頁面即關閉（業主 2026-12-18 決定；原本所有考卷都開）。沒開監控的考卷在 App 作答時可以截圖、錄影，切換器也照常顯示畫面，不偵測任何訊號。透過 `com.cycleuni.unicou/exam_protection`（`setActive`，回傳開啟當下的狀態）與 `…/events`（`multi_window`／`screenshot`／`recording`）兩個 channel，Dart 端轉成 `MonitorSignal`（`monitor_signals.dart`）。
+- **何時開啟**：**只在老師開啟作答監控的考卷**（`settings_json.monitor`），學生接受告知之後、考卷可作答時開啟，不能再作答或修改、離開頁面、登出即關閉（業主 2026-12-18 決定；原本所有考卷都開）。沒開監控的考卷在 App 作答時可以截圖、錄影，切換器也照常顯示畫面，不偵測任何訊號。透過 `com.cycleuni.unicou/exam_protection`（`setActive`，回傳開啟當下的狀態）與 `…/events`（`multi_window`／`screenshot`／`recording`）兩個 channel，Dart 端轉成 `MonitorSignal`（`monitor_signals.dart`）。
 - **Android**：`FLAG_SECURE`（截圖、錄影、投放與最近使用畫面都看不到題目）；分割畫面或自由視窗用 `onMultiWindowModeChanged`，開啟時已在分割畫面也記一次；Android 14 以上 `registerScreenCaptureCallback`（`DETECT_SCREEN_CAPTURE`，只偵測實體按鍵截圖）；Android 15 以上 `addScreenRecordingCallback`（`DETECT_SCREEN_RECORDING`，變成「錄影中看得到本 App」時記一次）。兩個權限都是安裝時授予、不跳出詢問。
 - **iOS**：App 進入非作用中（`UIScene.willDeactivateNotification`，例如 App 切換器）時以啟動畫面蓋住視窗，回到作用中移除；`UIApplication.userDidTakeScreenshotNotification` 記截圖（iOS 無法阻止截圖）；`UIScreen.capturedDidChangeNotification`（iOS 17 以上讀 `sceneCaptureState`，以下讀 `UIScreen.isCaptured`）變成錄影或鏡像中時記一次，開啟時已在錄影也記一次。iPad 的 Split View／Slide Over／台前調度由 Dart 比對視窗與螢幕大小（`isPartialWindow`，容許 2%），每次變成只佔部分畫面記一次。
-- **未編譯**：開發環境沒有 Android SDK 與 Xcode，Kotlin／Swift 未經編譯；Dart 端以假的 method／event channel 測試。
+- **Windows**：`SetWindowDisplayAffinity`（`windows/runner/flutter_window.cpp`），優先 `WDA_EXCLUDEFROMCAPTURE`（Windows 10 2004 以上，視窗不出現在截圖、錄影、螢幕分享與遠端協助中），不支援時用 `WDA_MONITOR`（顯示為黑色）。盡力而為，沒有事件通道，也不回報截圖。同一個 `exam_protection` channel；作答頁關閉、出錯被移除、登出與視窗關閉時都會關掉。
+- **未編譯**：開發環境沒有 Android SDK、Xcode 與 Visual Studio，C++／Kotlin／Swift 未經編譯；Dart 端以假的 method／event channel 測試。
 
 **任何 App 都做不到的**：第二台裝置、用手機拍螢幕、旁邊有人、修改過的用戶端不送事件；網頁擋不了其他 App 與截圖；iOS 不能阻止截圖，沒有 MDM 不能強制引導使用模式，考試模式（`AEAssessmentSession`）要 Apple 核准；iPad 只能整個 App 關閉多工。因此維持「只記錄、不自動處罰」。之後可選：Android 螢幕固定、iOS 讀引導使用模式狀態。
 
-**需要實機確認**：Android 14／15 在 `FLAG_SECURE` 下截圖與錄影回呼是否仍觸發（畫面被擋，回呼可能不觸發或錄影狀態一直是看不到）；Android 分割畫面與自由視窗的回呼；iOS 切換器的遮蓋、截圖通知、錄影與 AirPlay 鏡像；iPad Split View、Slide Over、台前調度的大小判斷；相機與相簿在 Android／iOS 是否觸發 `paused`（2 分鐘內不記）；各瀏覽器的全螢幕與 `fullscreenchange`。
+**需要實機確認**：Android 14／15 在 `FLAG_SECURE` 下截圖與錄影回呼是否仍觸發（畫面被擋，回呼可能不觸發或錄影狀態一直是看不到）；Android 分割畫面與自由視窗的回呼；iOS 切換器的遮蓋、截圖通知、錄影與 AirPlay 鏡像；iPad Split View、Slide Over、台前調度的大小判斷；相機與相簿在 Android／iOS 是否觸發 `paused`（2 分鐘內不記）；各瀏覽器的全螢幕與 `fullscreenchange`（遮住題目、拒絕進入、檔案視窗結束全螢幕）；瀏覽器中複製與貼上的文字比對；Windows 的截圖、螢幕分享與遠端協助是否看不到視窗。
 
 **測試**：API `api/test/routes/examMonitorSignals.test.ts`（各種訊號去重、可疑判斷、不推播、選取視窗的離開標記、驗證、上限合計與匯出、學生資料匯出、SEB 標準等級＝監控開關且開放後鎖定、SEB 不再有瀏覽器檢查的路由與欄位）、`api/test/jobs/deletedData.test.ts`（刪除後清除訊號與 SEB 紀錄）、`api/test/routes/mergeShared.test.ts`；App `test/features/exam/exam_monitor_test.dart`（5 分鐘合併與上限 1000、離開不帶動訊號提早送、重新載入後補送、網頁失焦與離開、App 的 `inactive`、選取視窗 2 分鐘、訂閱裝置訊號）、`test/features/exam/exam_native_protection_test.dart`（channel 開關、開啟當下的狀態、無 channel 時不出錯、未開監控的考卷不開啟、監控考卷在告知期間不開、接受後開、交卷與離開頁面關閉、iPad 分割畫面）、`test/features/seb/seb_settings_page_test.dart`、`test/features/seb/seb_models_test.dart`。
 
@@ -5309,11 +5331,31 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 考卷答案原本只在裝置上，直到交卷。時間到時全班同時自動交卷，若剛好斷線（重試 1、2、4 秒，寬限只有 1.5 秒）就是零分，手機壞了則全部遺失。因此 App 另把草稿盡力備份到伺服器。
 
 - **API**：`PUT /activities/{aid}/draft`（`{seq, answers: [{item_id, answer}]}`，答案形狀同交卷）、`GET /activities/{aid}/draft`（只讀自己的）。僅限學生、考卷 `open` 且在該生作答時間內（含個別延長、補考）；已交卷（含允許修改的考卷）409 `live.errAlreadyAnswered`；經 SEB 門檻（`/activities/*`）；本文上限 128 KB（`POLICY.EXAM_DRAFT_BODY_MAX`）、每人 30/min。舊版 App 不會呼叫，行為不變。
-- **儲存**：只存 CourseLive DO 的 SQLite（`live_exam_drafts`，每人每輪一列，覆寫），**不寫 D1**，因此每次儲存沒有 D1 寫入成本；Worker 端只用既有的課程身分查詢。逐題用 `acceptAnswer` 驗證（影像答案要是本人已上傳的檔案），不符的題目不存並在回應 `rejected` 列出（App 保留本機版本）；不屬於該生考卷（抽題）的題目整份拒絕 `exam.errItemNotAssigned`。`seq` 較小的請求不覆蓋較新的草稿。
+- **儲存**：只存 CourseLive DO 的 SQLite（`live_exam_drafts`，每人每輪一列，覆寫），**不寫 D1**，因此每次儲存沒有 D1 寫入成本；Worker 端只用既有的課程身分查詢。逐題用 `acceptAnswer` 驗證（影像答案要是本人已上傳的檔案），不符的題目不存並在回應 `rejected` 列出（App 保留本機版本）；不屬於該生考卷（抽題）的題目整份拒絕 `exam.errItemNotAssigned`。沒有帶 `base` 時，`seq` 較小的請求不覆蓋較新的草稿。
+- **兩台裝置**（欄位全為選填，舊版 App 不送，行為不變）：每次 PUT 都是整份考卷，只比 `seq` 時，另一台一直開著的舊頁面會蓋掉較新的內容。
+  - PUT 的 `base`（整數或 null）是這台裝置最後知道的伺服器草稿 `seq`（null＝沒有）。伺服器現有的 `seq` 不是 `base` 時不儲存，回 200 `{stale: true, seq, saved_at, saved, rejected: [], draft}`，`draft` 為現有草稿（同 GET 的形狀），App 合併後以新的 `base` 重送。相符就儲存，存下的 `seq` 為 `max(現有 + 1, 送來的)`，並在回應中告知。
+  - `seq` 與內容都和現有的相同＝重送，照已儲存回應；`seq` 相同但內容不同＝兩台選了同一個數字，視為 `stale`。沒有現有草稿時一律儲存。比較與儲存在 DO 內同一個同步步驟完成，同時送達也只有一份成立。
+  - PUT 的 `run_no`：與目前這一輪不同時 409 `exam.errStaleRun`，不儲存。
+  - 交卷的 `from_draft: true`（自動交卷、而且頁面上沒有伺服器缺少的內容）：不論時間，以伺服器草稿為考卷；沒有草稿時以送來的答案為準。驗證、計分、抽題、冪等與一般交卷相同；已不符題目的個別答案略過，同結算。實際採用草稿時回應帶 `from_draft: true`（時間到時的空白卷改用草稿也是），`answers` 列出收下的題目。已交卷者一律 409 `live.errAlreadyAnswered`，允許修改的考卷也是，因為草稿一定比交卷舊。
+  - 以 `from_draft` 採用草稿的考卷，在 10 秒內（`POLICY.EXAM_DRAFT_REPLACE_MS`）且仍在一般交卷的時間與寬限內，可被另一次「有答案、沒有 `from_draft`」的交卷取代一次，不允許修改的考卷也可以。取代是整份：後者沒有的題目變成未作答，因此兩台誰先送到，結果都一樣。同一列 `submissions`，`rev` 加 1；人數、統計與結算都由 DO 目前的資料計算，封存前也還沒有寫入資料庫，所以不會重複計算。限 10 秒是因為交卷後不再監控，否則可以先交再繼續寫。其他第二次交卷照舊拒絕。
+  - 交卷的 `changed: [item_id, …]`（只限考卷的自動交卷，不可與 `from_draft` 並用）：這台裝置在它所知的伺服器草稿之後改過的題目。頁面上只要有一個字沒送出就送整份，而那份可能是舊的，會蓋掉另一台寫的內容；帶 `changed` 時，列出的題目以 `answers` 為準（`answers` 沒有＝清空），其餘以伺服器草稿為準；若這次是取代 `from_draft` 的考卷，其餘以那份考卷為準。因此兩台誰先送到，內容都相同。
+    - 沒有草稿、也還沒有交卷時，就是送來的整份。草稿中已不符題目的答案略過；`changed` 的題目照一般規則驗證，不在考卷裡的題目與 `answers` 相同地拒絕。抽題、草稿裡的檔案、冪等（同一把鍵換了 `changed` 為不符）、時間、寬限與 10 秒內只取代一次都不變；以 `changed` 交的考卷不能再被取代。
+    - 修改已交的考卷（允許修改）時只動 `changed` 的題目，其餘保留已交考卷的內容，不採用這個頁面送來的，也不看草稿（草稿比交卷舊），沒有草稿時也一樣；沒有答案的題目照舊保留原答案。
+    - 合併過的回應帶 `merged: true`，`answers` 列出收下的題目，App 讀回考卷顯示。學生按下的交卷不帶 `changed`。
+  - DO 的 `live_submissions.from_draft` 記錄這個狀態，不寫入資料庫。測試：`api/test/routes/examTwoDevices.test.ts`。
 - **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
 - **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
 - **App**：本機草稿仍是主要備份（16.8）；伺服器草稿每 24 秒（有變更時）、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
-- **教師結束考試**：App 收到考卷離開 `open`（倒數到期、個別時間到、教師結束都一樣）就立刻把畫面上的答案交卷，不等下一次草稿；寬限內送達即為正式交卷。沒寫過字的頁面在教師結束時不送出（同一份考卷可能開在另一台裝置或分頁），結束後才收到的空白卷也以伺服器草稿的答案為準。沒趕上時由最後的草稿結算，且考卷關閉後畫面顯示伺服器收到的答案，不再顯示只留在裝置上的修改。
+- **App 還原與合併（換裝置）**：載入可作答且未交卷的考卷、以及 App 回到前景時讀 `GET .../draft`（最多每 10 秒一次，這段時間內再要求的在結束時補讀一次；已交卷、已結束不讀）。第一次顯示前最多等 2 秒，讀不到就照常開啟。
+  - 本機草稿另存三項：`seq` 與 `synced`（最後已知的伺服器草稿；與本機答案相同時只記 `sent`），以及 `tried`（每題所有已送出、但不知道有沒有送達的答案，依序記 `seq` 與答案的摘要，送出前先寫入；收到儲存成功或合併後清空）。上傳帶 `base`（即 `seq`）與 `run_no`。
+  - 讀到另一台裝置的草稿、或上傳得到 `stale` 時逐題合併：這裡在 `synced` 之後改過的題目（包括清空）保留；其餘以伺服器為準，包括在那裡清空的。`tried` 裡有和現在不同的答案，也算這裡改過、尚未送達（例如 A 改成 B 沒收到回應，又改回 A）。例外：這裡的答案是 `tried` 的最後一筆、之後的伺服器草稿又不同，視為另一台看過後改的，以伺服器為準；但伺服器的答案若是這台自己送過的舊值，仍保留這裡的。合併後以新的 `base` 在下一個上傳時機再送；連續被擋超過 5 次就等下一次修改。只有答案真的改變的欄位才會更動，游標不會跳。
+  - 讀到之前（或確認沒有草稿之前）不上傳；讀取失敗時依上傳間隔（24 秒）重試，恢復連線時立即重試，本機照常儲存。
+  - 恢復連線時，失敗後拉長的上傳間隔歸零並立即上傳（尚未讀到伺服器草稿時先讀再傳）；自己的時間結束前 8 到 12 秒（隨機，避免全班同時）若有未送達的內容再上傳一次。這兩種額外上傳與前一次至少相隔 5 秒，低於伺服器的每分鐘 30 次。
+  - 還原不算寫過字。不在考卷裡的題目、已不符題型或選項的答案不還原。標記與所在頁不跟著走。
+  - 自動交卷時，頁面上沒有伺服器缺少的內容就帶 `from_draft: true`（不論在這台有沒有寫過字），回應帶 `from_draft` 時再讀回考卷顯示；有伺服器缺少的內容（包括被 `rejected` 的）則送出畫面上的答案，並以 `changed` 列出在這裡改過（含清空）的題目 id，伺服器只取這些題目，其餘以它持有的草稿或被取代的 `from_draft` 考卷為準；回應帶 `merged: true` 時同樣再讀回考卷。按下交卷與修改已交的考卷都不帶 `changed`，送的是整份。
+  - 結束前 5 秒內聽到另一台裝置交卷，而這裡有未送達的內容、考卷又不允許修改時，立刻以 `changed` 送出：另一台若是以草稿自動交卷，伺服器把這些題目併入；若是學生按的，伺服器拒絕，改顯示那一份。只有從本機還原、又沒讀到過伺服器草稿的頁面不送，因為它可能比交出的那份舊。
+  - 仍會遺失的情況：兩台改了同一題，後合併的那台為準；兩台在結束時都有未送達的修改，只有先到的那份算數（帶 `changed` 交出的考卷不能再被取代）；另一台由學生按下交卷後，這裡未送達的修改；離線到寬限之後才連上的修改（以伺服器草稿計分，並告知學生）；允許修改的考卷，未送達的修改留在收據下方，等學生自己交出。
+- **教師結束考試**：App 收到考卷離開 `open`（倒數到期、個別時間到、教師結束都一樣）就立刻把畫面上的答案交卷，不等下一次草稿；寬限內送達即為正式交卷。沒寫過字的頁面在教師結束時不送出（同一份考卷可能開在另一台裝置或分頁），除非它有從本機還原、伺服器沒有的內容，而且已讀過伺服器草稿；結束後才收到的空白卷也以伺服器草稿的答案為準。沒趕上時由最後的草稿結算，且考卷關閉後畫面顯示伺服器收到的答案，不再顯示只留在裝置上的修改。
 
 ### 22.71 自訂日期與無限期課程（migration 0013_course_dates.sql）
 
@@ -5703,18 +5745,21 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 沒有共用帳號時（`local`，本機開發）：macOS 有帳號密碼表單，Windows 顯示機器人驗證無法使用。
 - 桌面 App 上線前要先部署含這個端點的 API。
 
-**考試監控**：桌面沒有截圖與錄影偵測，也沒有防截圖。視窗失去焦點記為 `blur`（不列為可疑），最小化記為離開（macOS 還包括視窗被完全遮住），考前告知只列出實際會記錄的項目。事件的 `client` 是 `other`、`os` 是 `macos`／`windows`，名單與匯出顯示「macOS App」「Windows App」。要防護的考試請用 SEB。
+**考試監控**：桌面沒有截圖與錄影偵測。Windows 作答監控的考卷時，視窗不出現在截圖、錄影與螢幕分享中（22.68）；macOS 沒有防截圖。視窗失去焦點記為 `blur` 與總時間（不列為可疑），最小化記為離開（macOS 還包括視窗被完全遮住），考前告知依平台列出實際會記錄與不會記錄的項目。事件的 `client` 是 `other`、`os` 是 `macos`／`windows`，名單與匯出顯示「macOS App」「Windows App」。要防護的考試請用 SEB。
 
 **視窗**：最小 360×560，預設 1200×800，不超過螢幕；記住上次的位置與大小（macOS 用視窗的 autosave；Windows 存在 `HKCU\Software\CycleUni\UniCou`，含最大化）。隱藏或最小化的視窗維持即時連線。
 
 **桌面功能**（`app/lib/core/platform/desktop_shell.dart`，兩個 runner 共用頻道 `com.cycleuni.unicou/desktop`，沒有新增套件）
 
 - **選單與快捷鍵**：首頁、課程、題目、課表、通知是 ⌘1–⌘5，設定 ⌘,，返回 ⌘[，重新整理 ⌘R，都在 macOS 的選單列。Windows 沒有選單列，按鍵是 Ctrl+1–5、Ctrl+,、Alt+←、Ctrl+R 或 F5。有對話框開著、在考試中或在編輯頁時不會跳離；「返回」照常詢問未儲存的內容。
+- **連續出題**：新增單一題目（課程題庫）或個人題目集的題目時，「儲存並新增下一題」照「儲存」存檔後留在空白的編輯器：沿用題型、選項數與作答設定（資料夾、作答方式、匿名、可改答案、時限、容許誤差），不沿用標題、題幹、選項文字、答案與圖片；每題各有自己的 id 與冪等鍵。題組、考卷、互評與既有題目沒有此按鈕。Ctrl+S（Mac 為 ⌘S）等同「儲存」（互評表單除外）。手機也有這個按鈕。
+- **重新整理、表格與選單**：桌面 App 的重新整理（Ctrl+R／⌘R、F5）會重讀顯示伺服器資料的頁面，並保留搜尋、篩選、排序與未儲存的輸入；編輯器、考試與即時頁、排座號及開啟中的對話框除外。電腦上（含瀏覽器）欄位超出寬度的表格會顯示橫向捲軸，可拖曳、用 Shift＋滾輪或鍵盤操作。選單可用上下鍵、Home／End、字母、Enter／空白鍵與 Esc 操作，關閉後焦點回到按鈕。
+- **批改**：作業批改視窗列出學生繳交的檔案並可直接開啟；分數欄按 Enter 儲存並批改下一位（最後一位為儲存），Ctrl+S／⌘S 儲存。考卷批改頁 Enter／Shift+Enter 與 Tab 在分數間移動，→ 到「設定為滿分」，← 到圖片答案；有無效分數時按儲存會跳到該欄，不送出。
 - **拖曳檔案**：匯入題目、匯入名單（CSV 模式）、學生繳交作業的頁面可以把檔案放到視窗的任何位置，檢查與選檔案相同；一次放多個只取第一個。可以放入時 macOS 會顯示外框，Windows 只有游標會變。
 - **剪貼簿圖片**：選圖片的選單多一個「貼上剪貼簿的圖片」（Windows 只讀 PNG 格式，剪取工具、瀏覽器與 Office 都會提供）。
 - **存檔後**：提示附「在 Finder 中顯示」或「在檔案總管中顯示」。
 - **系統的書寫功能（macOS）**：考卷作答中（不論從考試頁或題目列表開啟）與考試頁關閉書寫工具、行內預測與自動完成，離開後恢復。其他頁面的書寫工具改完後，結果才交給 Flutter；期間文字若已改變，或文字欄的內容和 Flutter 不同步（例如 VoiceOver 開啟時），就不套用，避免蓋掉使用者的文字。聽寫、「服務」選單與全系統的翻譯，App 無法關閉；Windows 沒有對應的開關。要限制這些請用 SEB。
-- **第二螢幕**：投影全螢幕使用視窗所在的螢幕，先把視窗移到投影機再按 F。Flutter 3.50 stable 沒有正式的多視窗 API，所以沒有獨立的投影視窗。
+- **第二螢幕**：投影全螢幕使用視窗所在的螢幕，先把視窗移到投影機再按 F。Flutter 3.50 stable 沒有正式的多視窗 API，所以沒有獨立的投影視窗。網頁版（電腦瀏覽器、cookie 登入）另有「在新視窗投影」：以固定名稱的視窗開啟投影頁並切斷 `opener`，主控台留在原視窗；在主控台換小題時，正在投影同一活動的視窗會跟著換，離開投影即關閉該視窗。
 
 **macOS**：App Sandbox，權限只有對外連線、使用者選取的檔案、相機、定位；Debug 另有 JIT 與本機伺服器。鑰匙圈用登入鑰匙圈而不是 data protection keychain，因為後者需要 provisioning profile；改用要先有正式簽章，既有登入會失效一次。
 
@@ -5784,3 +5829,110 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 一併移除：`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET`、`/config` 的 `turnstile_site_key` 與 `password_reset_url`、CSP 對 `challenges.cloudflare.com` 的放行、錯誤代碼 `auth.errTurnstileFailed`。
 
 **部署前提**：UniAuth 的 client `unicou` 要有 redirect URI `https://<站台>/api/v1/auth/sso/callback`。沒有的話，手機與桌面 App 的「用 CycleUni 帳號登入」會失敗。**Cloudflare 上的 Turnstile widget 不能刪**：UniAuth 的登入頁用同一個 site key。
+
+### 22.87 考前確認頁（S-EXAM-01；2026-12-24；不需 migration）
+
+學生進入考試時先看到自己登入的身分與考試資訊，按「開始作答」才讀取題目。目的是避免用錯帳號、開錯考卷或誤觸就開始，不是防作弊機制。所有學生考試都適用，一般瀏覽器、SEB、Take a Test 與 App 相同。
+
+- **API**：`GET /activities/{aid}/exam-entry`（`services/exams/entry.ts`）回 `state`、`run_no`、`title`、`course_title`、`display_name`、`student_no`、`email`、`question_count`、`ends_at`、`monitor`、`monitor_fullscreen`，以及 `timing`、`duration_sec`、`latest_end_at`（22.89）。`state` 為 `ready`（現在可作答且尚未開始）、`started`、`submitted`、`unavailable`（不在這位學生的作答時間內）；不是考卷時只回 `{state: 'not_exam'}`。
+- **不開卷**：讀取時不建立作答紀錄、不抽題。題數為每人實得題數（`paperShape`），標題沿用不引用題目的規則，因此不需 SEB 即可讀。`GET /activities/{aid}` 仍會開卷，舊版 App 行為不變。
+- **計時**：截止時間是全班（或個人延長、補考）的，停在確認頁時照常倒數（`timing = 'personal'` 的考卷從按下開始才起算，22.89）；`started_at` 改為按下開始的時間。
+- **App**（`features/exam/exam_entry.dart`）：`ExamEntryGate` 包在考試頁、考試專用 session 頁與單一活動頁的 `StudentActivityView` 外、`SebGate` 內。只有 `ready` 顯示確認頁，其餘直接顯示原本的畫面。頁首不顯示「考試」（單一活動頁不顯示「題目」）：內容最上方就是考試名稱；載入、錯誤與要求使用 SEB 的畫面也一樣，瀏覽器分頁標題與螢幕閱讀器仍讀得到這個名稱（`UPage.showTitle`；單則公告、單份作業、單一討論主題、分享的題目集、新課程設定、個人頁與「請更新」頁也這樣處理，讀取失敗時在錯誤訊息上方寫出是什麼沒讀到，`ErrorView.subject`）。作答畫面重讀考卷前先問 `ExamEntryScope.admits`：等待中的考試開放、補考開始或開了新一輪時，先回到確認頁，不會直接開卷。查詢之後、即時頻道連上之前才開放的考試也一樣：頻道顯示開放而那次查詢還沒看到時，再問一次（每次開放只問一次）。
+- **監控**：開啟監控的考卷把告知內容放在確認頁，按開始即記下接受並進入全螢幕（22.30）。
+- **讀取失敗**：顯示錯誤與重試，不顯示題目。例外：這台裝置記得這個帳號已開始這一輪（按過開始，或伺服器曾回 `started`／`submitted`；`uc.v1.u.<user>.exam_started.<aid>`）時直接進入考卷；還有未送出的交卷時，錯誤畫面一併顯示。伺服器回 404（沒有這個端點，或考卷還看不到）時顯示原本的畫面。
+
+### 22.88 考場模式（S-EXAM-01；2026-12-24；不需 migration）
+
+考卷要和平時互動一眼分得出來，長考卷也要找得到路（考場的框架、分頁、題目一覽、標記與檢查頁）。設定與 API 在前，App 端在後。
+
+- **設定**：`activities.settings_json.page_size`，與其他考卷設定（`exam`）放在一起。值為 1～50 的整數，或 `null`＝全部題目在同一頁。預設 `null`（新考卷也是），老師沒有改就和原本一樣。
+- **寫入**：`POST /courses/{cid}/activities` 與 `PUT /activities/{aid}` 的 `exam.page_size`；`exam` 整個物件取代，沒帶就是 `null`。其他值（0、51、小數、字串）回 400 `common.errValidation`，欄位碼 `exam.page_size: exam.validation.pageSize`。與其他考卷設定同樣在開放後鎖定。
+- **讀取**：教職員的考卷與學生的考卷（`GET /activities/{aid}` 的 `exam`）都帶 `page_size`；儲存值缺少或不合法時讀作 `null`。複製考卷、複製到其他課程，以及 SEB 設定頁改監控開關，都保留這個值。`GET /activities/{aid}/exam-entry` 不變。
+- **分頁**：伺服器不分頁，只送出設定。App 依學生自己那一份考卷（抽題、亂序之後）的順序切頁。
+- **舊版 App**：忽略這個設定，全部題目顯示在同一頁。
+
+**App**（`features/exam/exam_room.dart` 為框架，`exam_review.dart` 為檢查頁與收據，`exam_answer_view.dart` 為考卷本身）
+
+- **框架**：可作答時才有。頂部固定顯示考試名稱、學生姓名與學號（取自考前確認頁；沒有時用帳號名稱）、剩餘時間與草稿儲存時間；底部是上一頁、題目一覽、下一頁。寬度 900 以上時題目一覽在右側，可以收合；收合後底部列出現「題目一覽」按鈕，按下再展開（只在這次作答有效）。題目以線分隔，不放在卡片裡。返回按鈕在考試名稱左側，作答時頁面不另外顯示標題列（`exam_head.dart`；確認頁與交卷後仍在標題列）；開書考的「課程教材」按鈕也併入，寬度不足 800 時例外，保留標題列。剩餘時間右側可切換深淺色（就是帳號頁的外觀設定，只存在本裝置；考試瀏覽器裡到不了帳號頁）；寬度不足 360 時不顯示。整個寬度都能捲動，不只中間的題目（確認頁也一樣）。考試有防護時，考試名稱旁顯示「考試防護：標準／完整」與說明按鈕，寬度不足時只剩盾牌按鈕（`docs/05-seb-api.md` §7）。監控告知卡顯示時沒有底部列與題目一覽。
+- **分頁**：題號依整份考卷連續編號。不在本頁的題目仍保持掛載，文字、上傳中的圖片與草稿不受換頁影響。全部同一頁時沒有上一頁與下一頁。
+- **題目一覽**：每個題號標示已作答、已標記與是否在本頁，以圖示、框線與文字區分，不只靠顏色；點選後到該題並移動焦點。
+- **標記**：每題可標記「回頭再看」。標記與換頁不是作答：不觸發草稿上傳、不丟棄待送出的交卷，老師結束考試時也不因此交卷。
+- **隱藏時間**：只隱藏數字，倒數、語音提示與時間到自動交卷照常。最後 5 分鐘自動顯示，且不能再隱藏。
+- **檢查頁**：最後一頁的按鈕是「檢查並交卷」，取代原本的確認對話框，修改答案時也一樣。它是考場裡的一個步驟，不是另一個路由：題目、倒數與監控都保持掛載。內容為已作答題數、未作答與已標記的題號（點選即回到該題）、交卷後能否修改，離線時說明交卷會先存在裝置上。未作答只提醒，不阻擋；選了「其他」但沒有填寫時，先帶到該題，不開啟檢查頁。返回時回到原來的頁與捲動位置。交卷按鈕不在「檢查並交卷」的位置，連按兩下不會交卷。
+- **只交一次**：時間到、老師結束、按下交卷，以先發生者為準，送出中與送出後的其他觸發都不再送。已有一份待送出時，再按只會重送同一份（同一個 `Idempotency-Key`）。新一輪、考試關閉、時間到或在其他裝置交卷時，檢查頁自動關閉。
+- **收據**：伺服器收到後，頁面最上方顯示交卷時間、已作答題數、能否再修改與何時公布結果，焦點移到收據並由螢幕閱讀器讀出；下方在同一頁列出全部答案。還在裝置上等待送出的交卷只顯示待送出通知，不顯示收據；若先前已交過一次，待送出通知排在那次的收據之前。從收據按「修改答案」回到考場第 1 頁。下方若含這台裝置尚未交出的修改（另一台裝置已交卷、仍可修改），收據寫明這點與交出的方法，不顯示題數；時間到不會自動交出這些修改。本機草稿記錄自己是不是「修改中」、改的是哪一次交卷（伺服器給的交卷時間，只比對是否相同，不和裝置時鐘比較）：重新整理後，同一次交卷的修改會接續，其他的都算尚未交出的修改。
+- **已交卷且不能再改**：頁面一律顯示伺服器的答案，包括這台裝置原本有一份待送出、後來作廢或被拒絕的情況；被拒絕仍會告知。交卷被接受之前就開始的讀取不套用，改為重讀；新一輪仍優先。另一台裝置交卷後再修改，這裡也會重讀。
+- **送出中與等待送出**：不顯示「未交卷」或「未於作答時間內交卷」，改顯示送出中或待送出通知。
+- **上傳中的圖片**：檢查頁列出圖片尚未上傳完成的題目，只提醒、不阻擋。交卷後才傳完的圖片不更動送出中或等待中的交卷：交卷未成功時自動加入答案；等待送出時可由學生按鈕加入（須再次交卷）；已被接受時不顯示為已交，收據註明未包含。
+- **送出中遇到時間到**：那一次若只是暫時被拒（429、登入失效），結束後再自動交一次；其他拒絕不重送。自動交卷本身遇到 429 時存入待送出，依伺服器要求的時間重送。考試延長或重新開放後，新的結束時間會再自動交卷。
+- **保存位置**：答案、標記與所在頁存在這台裝置的草稿（`uc_exam_draft_<user>_<aid>`）；伺服器草稿與交卷內容只有答案；換裝置時答案由伺服器草稿還原（22.70），標記與所在頁不會跟到其他裝置，老師也看不到。重新整理後回到原來的頁。是否在檢查頁、是否隱藏時間都不保存。待送出的交卷在 outbox（22.47）。
+
+### 22.89 考試規則：交卷即定、考後看到什麼、個人計時、交卷顯示分數（S-EXAM-01、S-EXAM-02；2026-12-25；不需 migration）
+
+設計見 `docs/superpowers/specs/2026-12-25-exam-rules-design.md`。只適用於 `kind = 'exam'`，題組、單題與互評不變。本節與前面各節（22.25、22.28、22.32、22.70、22.88）提到「允許修改的考卷」處不同時，以本節為準。
+
+**設定**：都放在 `activities.settings_json`（API 的 `exam`），開放過就鎖定，複製考卷與複製到其他課程時沿用（`latest_end_at` 除外）。更新時沒帶的這四個欄位保留原值，所以舊版 App 儲存考卷不會改掉它們；儲存值缺少時讀作預設值。
+
+| 欄位 | 值 | 預設（缺少時） | 驗證代碼 |
+| --- | --- | --- | --- |
+| `review` | `full`、`paper`、`score` | `full` | `exam.validation.review` |
+| `timing` | `class`、`personal` | `class` | `exam.validation.timing` |
+| `latest_end_at` | 毫秒或 `null`；只限 `personal` | `null` | `exam.validation.latestEndAt` |
+| `score_on_submit` | boolean | `false` | `exam.validation.scoreOnSubmit` |
+
+**交卷即定**
+
+- 考卷不能修改已交的答案。建立、更新、開放與即時控制仍接受 `allow_revise`，但沒有作用，儲存與回應都是 `false`；以前存成 `true` 的考卷也照 `false` 處理。再交一次回 409 `live.errAlreadyAnswered`。
+- 自動交卷的合併（`from_draft`、`changed`、`merged`，22.70）不變：那是同一次交卷，不是修改。
+
+**考後看到什麼（`review`）**
+
+| | 交卷後、公布前 | 公布後 |
+| --- | --- | --- |
+| `full` | 題目與自己的答案 | 加上分數、正解、詳解 |
+| `paper` | 題目與自己的答案 | 加上總分與各題得分；沒有正解、詳解、對錯 |
+| `score` | 只有收據 | 只有總分 |
+
+- 由伺服器扣住，不靠 App 隱藏。`score` 的考卷在該生交卷或時間到之後，`items` 為空陣列，`my-response` 的 `results` 為空陣列。
+- 涵蓋的途徑：考卷、`my-response`、草稿、即時快照與推播、清單與首頁、統計（請求與推播）、更正紀錄、錯題複習與信心校準、個人統計、檔案下載、個人資料匯出。教職員看到的不變。
+- `paper` 的統計只有各題作答人數。`paper` 與 `score` 的答案不進錯題本，在個人統計中算作沒有正解的題目。
+- 個人資料匯出一律保留自己的答案（不含題目）；`score` 沒有各題分數與更正，`paper` 有分數但沒有對錯。
+- 檔案：`score` 的題目附圖只在作答時可下載；詳解檔在 `paper` 與 `score` 一律不可下載；`full` 的考卷在公布前不會把詳解檔的代號給學生（下載本身不另外檢查是否已公布）。同一個檔案若也用在其他已給學生的教材，仍依那邊的規則。學生自己上傳的答案圖片不受影響。
+
+**個人計時（`timing = 'personal'`）**
+
+- `duration_sec` 從 `submissions.started_at` 起算，也就是伺服器第一次把考卷給學生的時間。讀確認頁不算；重新整理、換裝置、重新連線都不會重新起算。只用伺服器時間。
+- 個人截止時間 = min(開始 + 時長 + 個別延長, 班級結束 + 個別延長)。沒有時長時只看班級結束；兩者都沒有就沒有截止時間。
+- 班級結束（`latest_end_at`）可不設。考卷開放或排定開放時必須是未來的時間；複製、重設時清除；再次開放時若已過就清除，除非該次呼叫另給。過了班級結束（加上自己的延長）就不能開始。活動的 `ends_at` 就是班級結束，不是某位學生的截止時間。
+- 排定結束（`scheduled_close_at`）成為班級結束，兩者都有時取較早者，不改時長。
+- 補考：補考開始前就開始的學生，可寫到補考時段結束；在補考時段內開始的，有完整時長（含延長），最晚到時段結束。
+- 老師結束考試或到了班級結束 E 之後：截止時間為 min(開始 + 時長 + 延長, E + 延長)。自己的時間在 E 之前就到的學生不再有寬限。
+- 加時（`extend_sec`）記在 `settings_json.added_sec`，只屬於這一輪，不寫進 `duration_sec`，複製與重設不沿用。全班的時長都加長，有班級結束時一起延後，沒有則不會產生。每次加時都通知學生。已交或已收的考卷不會重新打開。沒有時長也沒有班級結束時回 400（`extend_sec: exam.validation.extendNoLimit`）。
+- `policies/exam.ts` 的 `examAccess` 仍是唯一判斷「能不能寫、寫到何時」的地方；草稿、交卷、監控缺漏、考試專用 session、補考、公布、清單與首頁都用它的結果。
+
+**到時收卷**
+
+- 學生的截止時間加上交卷寬限（1.5 秒；老師結束時 5 秒）過後，DO 把他的草稿收成考卷，只動這一位。頁面自己的交卷因此先到。之後才到的交卷照 22.70 合併，10 秒從該生的截止時間起算。
+- 只有還有草稿未收的學生才會排 alarm（DO 的 `meta`：`exam_due:<unit>`）。收一次後草稿就刪除，內容全都不能用時也一樣，所以同一時刻不會重複觸發。收卷與刪除草稿在同一個 transaction，重跑或驅逐後重來都不會產生第二份。
+- 開始了但沒有存過草稿的學生：狀態仍是 `in_progress`，顯示時間到、未交卷。沒有人會為此喚醒 DO，所以不會主動推播，下一次讀取或推播時才帶到。
+- 收卷視同在那一刻交卷（監控的 `handed_in_at`），之後的加時不會變成缺漏。
+- 閒置上限不會在班級結束加最長延長之前、或還有人的時間沒到時關閉考卷；沒有班級結束、也沒有人在寫時照舊關閉。加時與延長的 12 小時檢查，不因班級結束很遠而拒絕。
+- 還有人的時間沒到時不能公布：409 `exam.errWindowsPending`（`user_ids`、`latest_end_at`）。
+- 成本（40 人）：存草稿時多讀 2 列（自己的延長、`exam_due`），第一次存草稿才可能重設 alarm。收一次卷約讀「還有草稿的人數 × 4」列，40 人各自不同時間到，整場約 3,300 列、40 次 alarm；同時到期則一次收完。不寫 Postgres，開啟監控的考卷每收一份多 1 個敘述。清單與首頁每門有進行中個人計時考卷的課程多 1 次 DO 呼叫。
+
+**交卷顯示分數（`score_on_submit`）**
+
+- 開啟時，交卷回應與 `my-response` 帶 `early_score: { score, max, pending_items }`：目前已評的總分、滿分、還在等老師評分的已作答題數。沒有各題對錯與正解。由草稿收走、另一台裝置還能補上答案的那一小段時間（§22.70）不給分數，改回 `early_score_wait_ms`，App 過了這段時間再讀一次；否則學生可以看到分數後再改答案。隨之後的批改與更正變動；到時收卷也算交卷。
+- 沒開、還沒交卷，或已公布時沒有這個欄位；公布後以公布的分數為準。公布前不進成績、學生統計與通知。
+
+**給學生的欄位**
+
+- `GET /activities/{aid}/exam-entry` 多 `timing`、`duration_sec`（含這位學生的延長與加時，`null`＝不限）、`latest_end_at`（這位學生最晚能寫到何時：班級結束加上自己的延長，補考時為時段結束；`null`＝沒有，或 `class`）。`ready` 且 `personal` 時 `ends_at` 為 `null`。
+- 考卷、即時狀態與清單的 `my_ends_at` 是自己的截止時間；開始前為 `null`，開始後 `null` 代表不限時，不代表時間到。
+- 即時快照與給該生的 `activity.opened`／`activity.updated`：每份考卷都有 `handed_in`（手動交卷或到時收卷）；`personal` 另有 `timing`、`duration_sec`、`latest_end_at`（同上，都是這位學生的）。快照另有 `review`。
+- 開始作答時推播 `activity.updated` 到該生的其他裝置。時間到之後，快照與推播一律是 `phase: 'closed'`、`ended_reason: 'time_up'`、`results_pending: true`；考卷與清單則是 `status: 'closed'`。
+- `my-response` 有 `review`；`submission` 有 `submission_id`、`rev`、`submitted_at`，`rev` 與交卷回應及 `submission.accepted` 的相同，可用來分辨哪一次交卷算數。
+
+**給教職員的欄位**：考卷的 `exam.timing`、`exam.latest_end_at`；即時狀態的 `timing`、`duration_sec`（含加時）、`latest_end_at`；監控頁最上層的同名欄位與每位學生的 `ends_at`（自己的截止時間）。
+
+**限制**：DO 的資料若遺失而由 Postgres 重建，進行中考卷的開始時間與草稿不在 Postgres，無法還原（22.70 的既有限制）。

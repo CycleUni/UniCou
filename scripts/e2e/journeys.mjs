@@ -220,10 +220,13 @@ async function run(lang) {
       await teacher.button(teacher.t('actPlay'));
       for (const p of [student, student2]) {
         await p.go(C(`/exam/${s.exam}`));
+        // The entry page first: the questions come only after Start.
+        await p.tap(p.t('examEntryStart'), { wait: 15_000 });
         await p.tap(p === student ? x.a : x.b, { exact: false, wait: 15_000 });
         await p.reveal(p.t('liveTextHint'), { exact: false }).catch(() => {});
         await p.type(null, x.written);
-        await p.confirmed(p.t('examSubmit'));
+        await p.button(p.t('examReview'));
+        await p.button(p.t('examSubmit'));
         await until('handed in', async () => (await p.text()).includes(p.t('examSubmittedAt', { time: '' }).trim().split(' ')[0]));
       }
     });

@@ -32,10 +32,13 @@ class UHeadEnd extends InheritedWidget {
 /// Not [large] (full-screen forms, pages that pass a whole `topBar`): the running head alone, small centred
 /// title. Shows a back button when the page can go back (unless [automaticallyImplyLeading] is false or a
 /// [leading] is given).
+/// With a [heading] instead of a [title]: the running head alone, without text; nothing at all when it has no
+/// button to show either.
 class UTopBar extends StatelessWidget implements PreferredSizeWidget {
   const UTopBar({
     super.key,
     this.title,
+    this.heading,
     this.leading,
     this.actions = const [],
     this.automaticallyImplyLeading = true,
@@ -46,6 +49,9 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final Widget? title;
+
+  /// The page's name for screen readers when no [title] is shown (see [UPage.showTitle]).
+  final String? heading;
   final Widget? leading;
   final List<Widget> actions;
   final bool automaticallyImplyLeading;
@@ -75,7 +81,9 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     // Top-level pages only: a page with a way back is not where the account button belongs.
     final end = lead == null ? UHeadEnd.of(context) : null;
     final actions = [...this.actions, ?end];
-    Widget head(double t) => _head(context, lead, actions, large && hasTitle ? t : 1);
+    // Nothing to press and nothing to read: no empty band and no rule, only the name.
+    final bare = !hasTitle && heading != null && lead == null && actions.isEmpty;
+    Widget head(double t) => bare ? _spokenHeading(1) : _head(context, lead, actions, large && hasTitle ? t : 1);
     // The head is chrome, not content: title and actions never join a text selection (actions are
     // buttons and already excluded; this covers the title text and any bottom strip).
     return SelectionContainer.disabled(
@@ -84,9 +92,11 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: backgroundColor ?? c.paper,
-            border: Border(
-              bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
-            ),
+            border: bare
+                ? null
+                : Border(
+                    bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
+                  ),
           ),
           child: SafeArea(
             bottom: false,
@@ -106,6 +116,14 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
   }
+
+  /// [heading], said but not shown. It takes up some room: a screen reader skips what has no size.
+  Widget _spokenHeading(double height) => Semantics(
+    container: true,
+    header: true,
+    label: heading,
+    child: SizedBox(width: double.infinity, height: height),
+  );
 
   /// The head at fold [t]. Open (t = 0) it is one line: back (if any), the big title, the actions. Folded
   /// (t = 1) it is the slim running head: back, a small centred title, the actions. In between the big line
@@ -136,7 +154,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
       data: IconThemeData(color: c.ink),
       child: NavigationToolbar(
         leading: up && leadBox != null ? (t >= 0.99 ? leadBox : fade(2 * t - 1, leadBox)) : null,
-        middle: small,
+        middle: title == null && heading != null ? _spokenHeading(24) : small,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [if (up) t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox), const SizedBox(width: 4)],
@@ -236,11 +254,15 @@ class UCloseButton extends StatelessWidget {
 /// A head built from [title] is [UTopBar.large] (unless [largeTitle] is false or the page opens like a dialog
 /// with a [UCloseButton]): the big serif title folds into the running head as the body scrolls. Main actions
 /// go in [actions] as text buttons (`UButton.quiet` with an icon), not a floating button.
+///
+/// A page about one thing, whose body starts with that thing's own name, sets [showTitle] to false: "Exam" above
+/// "Midterm" says nothing.
 class UPage extends StatefulWidget {
   const UPage({
     super.key,
     required this.body,
     this.title,
+    this.showTitle = true,
     this.leading,
     this.actions = const [],
     this.automaticallyImplyLeading = true,
@@ -252,10 +274,15 @@ class UPage extends StatefulWidget {
     this.backgroundColor,
     this.resizeToAvoidBottomInset,
     this.documentTitle,
+    this.onRefresh,
   });
 
   final Widget body;
   final Widget? title;
+
+  /// False: [title] still names the page (browser tab, screen readers) but is not drawn, whatever the body shows, so
+  /// the head stays the same while the page loads or fails. Needs a text [title] or a [documentTitle].
+  final bool showTitle;
   final Widget? leading;
   final List<Widget> actions;
   final bool automaticallyImplyLeading;
@@ -279,6 +306,9 @@ class UPage extends StatefulWidget {
   /// (or of [topBar]'s title); pages without a text title pass it here.
   final String? documentTitle;
 
+  /// What the desktop refresh command reads again on a page that is not pulled down, see [URefreshable].
+  final Future<void> Function()? onRefresh;
+
   /// Scroll distance over which the big title folds away.
   static const collapseDistance = 56.0;
 
@@ -297,7 +327,7 @@ class _UPageState extends State<UPage> {
     super.dispose();
   }
 
-  bool get _large => widget.largeTitle && widget.title != null && widget.leading is! UCloseButton;
+  bool get _large => widget.largeTitle && widget.showTitle && widget.title != null && widget.leading is! UCloseButton;
 
   bool _onScroll(ScrollNotification n) {
     // The page's own vertical list (directly, or one level in, e.g. under a horizontal pager).
@@ -320,12 +350,16 @@ class _UPageState extends State<UPage> {
   Widget build(BuildContext context) {
     final w = widget;
     final large = _large;
+    final top = w.topBar;
+    final name = w.documentTitle ?? UPage._textOf(w.title) ?? (top is UTopBar ? UPage._textOf(top.title) : null);
+    assert(w.showTitle || name != null, 'A page that does not show its title still needs a name.');
     final bar =
         w.topBar ??
         (w.title == null && w.leading == null && w.actions.isEmpty && w.headerBottom == null
             ? null
             : UTopBar(
-                title: w.title,
+                title: w.showTitle ? w.title : null,
+                heading: w.showTitle ? null : name,
                 leading: w.leading,
                 actions: w.actions,
                 automaticallyImplyLeading: w.automaticallyImplyLeading,
@@ -333,9 +367,10 @@ class _UPageState extends State<UPage> {
                 large: large,
                 collapse: large ? _collapse : null,
               ));
-    final top = w.topBar;
-    final name = w.documentTitle ?? UPage._textOf(w.title) ?? (top is UTopBar ? UPage._textOf(top.title) : null);
-    final body = _clearOfSides(large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body);
+    final body = URefreshable(
+      onRefresh: w.onRefresh,
+      child: _clearOfSides(large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body),
+    );
     return UDocumentTitle(
       title: name,
       child: Scaffold(
@@ -467,6 +502,18 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
       ],
     );
   }
+}
+
+/// Read again by the desktop apps' refresh command (Ctrl+R / ⌘R, F5), for what is not pulled down ([URefresh] is
+/// found by itself). [onRefresh] keeps what the person typed, chose or sorted; null: look further down.
+class URefreshable extends StatelessWidget {
+  const URefreshable({super.key, required this.onRefresh, required this.child});
+
+  final Future<void> Function()? onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// The refresh line: [pull] of it drawn out from the middle; while [run] is set, a short stroke sweeping across

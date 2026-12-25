@@ -3985,9 +3985,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examSubmit => 'Submit';
 
   @override
-  String get examSubmitTitle => 'Submit exam?';
-
-  @override
   String examSubmitAnswered(int answered, int total) {
     String _temp0 = intl.Intl.pluralLogic(total, locale: localeName, other: '$total items', one: '1 item');
     return '$answered of $_temp0 answered';
@@ -6646,7 +6643,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device, the device type (platform and browser family only), clipboard use on the Web and split screen, screenshots and recording in the App are recorded for reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -6675,48 +6672,203 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorGateAccept => 'I understand, start';
 
   @override
-  String get examMonitorGateClipboard => 'Web: how often you paste, copy or cut on the paper (never what)';
+  String get examMonitorGateClipboard =>
+      'Web: how often you paste, copy or cut on the paper (never what); pasting text you copied on this paper is marked as such and not suspicious';
 
   @override
-  String get examMonitorGateBlur => 'Web: how often the browser window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateBlur => 'Web: how often and how long the browser window loses focus (recorded only, not suspicious)';
 
   @override
-  String get examMonitorGateFullscreen => 'Web: leaving the full screen this exam asks for';
+  String get examMonitorGateFullscreen =>
+      'Web: this exam asks for full screen. While you are not in it the questions are covered and the time runs; leaving it and the time outside it are recorded';
 
   @override
-  String get examMonitorGateApp =>
-      'App: split screen or side by side with another app, screenshots, screen recording or mirroring (where the system tells the App)';
-
-  @override
-  String get examMonitorGateDesktop => 'Desktop app: how often the window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateDesktop => 'Desktop app: how often and how long the window loses focus (recorded only, not suspicious)';
 
   @override
   String get examMonitorGatePicker =>
-      'Using UniCou\'s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
+      'How often and how long you use UniCou\'s own camera, photo or file picker for an answer: not leaving and not suspicious; over 2 minutes at a time it is recorded as leaving or as the window losing focus';
 
   @override
   String get examMonitorFullscreenSetting => 'Full screen on the Web';
 
   @override
   String get examMonitorFullscreenSettingHint =>
-      'Off by default. The paper goes full screen when the student starts and leaving full screen is recorded; Safari on iPhone has no full screen.';
+      'Off by default; Web only. While a student is not in full screen the questions are covered; the time runs and answers are kept. Leaving full screen and the time outside it are recorded. If the browser has no full screen (such as Safari on iPhone) or does not enter it twice, the questions show as usual and this is recorded. Does not apply to the apps, Safe Exam Browser or Take a Test.';
 
   @override
   String get sebMonitorTitle => 'Proctoring';
 
   @override
   String get sebMonitorHelp =>
-      'The standard level is UniCou\'s own proctoring on the Web, Android and iOS, the same switch as the exam\'s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
+      'The standard level is UniCou\'s own proctoring, on the Web and in the apps, and the same switch as the exam\'s Proctoring setting. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus but no screenshots. Recorded only: nothing happens automatically.';
 
   @override
   String get sebMonitorLocked =>
       'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
 
   @override
-  String get examFullscreenNeeded => 'This exam is answered in full screen';
+  String get examFullscreenEnter => 'Enter full screen';
 
   @override
-  String get examFullscreenEnter => 'Enter full screen';
+  String get examMonitorGateNoFullscreen =>
+      'Web: this exam asks for full screen, but this browser has none. The questions show as usual, and it is recorded that this browser does not support it';
+
+  @override
+  String get examMonitorGateAndroid =>
+      'Android app: split screen, screenshots (Android 14 and later) and screen recording (Android 15 and later)';
+
+  @override
+  String get examMonitorGateIos => 'iOS app: side by side with another app (iPad), screenshots, screen recording or mirroring';
+
+  @override
+  String get examMonitorGateBeat =>
+      'Whether monitoring keeps running: it reports about once a minute; missing time only shows as missing data, not as suspicious';
+
+  @override
+  String get examMonitorNotRecordedWeb =>
+      'Not recorded: what you paste or copy, screenshots, screen recording, and what you do in other tabs or programs.';
+
+  @override
+  String get examMonitorNotRecordedApp => 'Not recorded: copying and pasting, and what you do in other apps.';
+
+  @override
+  String get examMonitorNotRecordedDesktop =>
+      'Not recorded: copying and pasting, screenshots, screen recording, and what you do in other programs.';
+
+  @override
+  String get examMonitorCaptureAndroid => 'While you answer, the system keeps this page out of screenshots and recordings.';
+
+  @override
+  String get examMonitorCaptureWindows =>
+      'While you answer, UniCou asks Windows to leave this window out of screenshots, recordings, screen sharing and remote help; whether that works depends on the system.';
+
+  @override
+  String get examFullscreenCovered => 'This exam is answered in full screen; the questions show once you enter it';
+
+  @override
+  String get examFullscreenRefused =>
+      'The browser did not enter full screen, so the questions show as usual; the time outside it is recorded';
+
+  @override
+  String get examMonitorSignalPasteInternal => 'Paste of text copied on this paper';
+
+  @override
+  String get examMonitorSignalNoFullscreen => 'Not in full screen';
+
+  @override
+  String get examMonitorSignalOther => 'Other record';
+
+  @override
+  String examMonitorSignalTotal(String duration) {
+    return '$duration in all';
+  }
+
+  @override
+  String examMonitorLeftNoReturn(String duration) {
+    return 'Left the paper for $duration; no return was reported';
+  }
+
+  @override
+  String get examMonitorLeftUnknown => 'Left the paper, for an unknown time';
+
+  @override
+  String get examMonitorAfterSubmit => 'after the hand-in';
+
+  @override
+  String get examMonitorColData => 'Monitoring data';
+
+  @override
+  String examMonitorDataNone(String duration) {
+    return 'No monitoring data ($duration)';
+  }
+
+  @override
+  String examMonitorDataGaps(String duration) {
+    return '$duration of data missing';
+  }
+
+  @override
+  String get examMonitorDataOk => 'Complete';
+
+  @override
+  String get examMonitorDataUnknown => 'Not reported by the App';
+
+  @override
+  String get examMonitorDataHelp =>
+      'No data or missing data does not mean cheating: the network may have been unstable, the device asleep, the browser paused by the system, or the App an older version.';
+
+  @override
+  String examMonitorLastSeen(String time) {
+    return 'Last report $time';
+  }
+
+  @override
+  String examMonitorBlurTotal(String duration) {
+    return 'Window out of focus for $duration';
+  }
+
+  @override
+  String examMonitorNoFullscreenTotal(String duration) {
+    return 'Not in full screen for $duration';
+  }
+
+  @override
+  String get examMonitorFullscreenUnsupported => 'Browser has no full screen';
+
+  @override
+  String get examMonitorWhyLeave =>
+      'The paper was not in front for a while. It can also be a call, a system notice or switching by accident.';
+
+  @override
+  String get examMonitorWhyNoReturn =>
+      'After leaving, this device never reported a return. It can also be an empty battery, a lost connection, a closed tab or a change of device.';
+
+  @override
+  String get examMonitorWhyMultiDevice =>
+      'The same paper was opened on another device or in another browser. It can also be a change of device or cleared browser data.';
+
+  @override
+  String get examMonitorWhyPaste =>
+      'Text that was not copied on this paper was pasted. It can also be the student\'s own draft from elsewhere, or text copied here before the page was reloaded.';
+
+  @override
+  String get examMonitorWhyFullscreenExit =>
+      'The full screen the exam asks for was left. It can also be the Esc key, a system notice or the browser ending it by itself.';
+
+  @override
+  String get examMonitorWhyMultiWindow =>
+      'The paper was shown beside another app. It can also be a system gesture by accident, or a device already in split screen.';
+
+  @override
+  String get examMonitorWhyScreenshot => 'The system reported a screenshot. It can also be keys pressed together by accident.';
+
+  @override
+  String get examMonitorWhyRecording =>
+      'The system reported that the screen was being recorded or mirrored. It can also be a device that was already connected to another screen.';
+
+  @override
+  String get examMonitorSignalPicker => 'Camera, photo or file picker for an answer';
+
+  @override
+  String examMonitorPickerTotal(String duration) {
+    return 'Camera or file picker open for $duration';
+  }
+
+  @override
+  String examMonitorAfterSubmitTotals(String facts) {
+    return 'After the hand-in (while still open to changes): $facts';
+  }
+
+  @override
+  String examMonitorAfterLeaves(int count, String duration) {
+    return 'left the paper $count times, $duration in all';
+  }
+
+  @override
+  String examMonitorAfterSignals(int count) {
+    return '$count other records';
+  }
 
   @override
   String get examMonitorSignalPaste => 'Paste';
@@ -7715,7 +7867,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'UniCou\'s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
+      'UniCou\'s own proctoring on the Web and in the apps; nothing to install. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus. For the teacher to review; nothing happens automatically. It cannot stop a second device or a photo of the screen.';
 
   @override
   String get secLevelFullHelp =>
@@ -7822,7 +7974,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebOptClearCookies => 'Clear cookies on every start';
 
   @override
-  String get sebOptFullscreen => 'Full screen';
+  String get sebAlwaysFullscreen => 'The exam is always in full screen; students cannot minimize it or turn it into a window.';
 
   @override
   String get sebHostsLabel => 'Other sites students may open';
@@ -8076,7 +8228,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tatTitle => 'Take a Test options';
 
   @override
-  String get tatEnforce => 'Lock down the PC';
+  String get tatAlwaysLocked =>
+      'Take a Test always locks down the PC in full screen; students cannot minimize it or switch to other programs.';
 
   @override
   String get tatTextSuggestions => 'Text suggestions';
@@ -9479,6 +9632,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String outboxUnverified(String reason) {
     return 'Could not confirm it arrived: $reason. Check with your teacher.';
   }
+
+  @override
+  String get outboxExamSavedAll => 'Your time is over. The server has your answers saved, and they will be graded.';
+
+  @override
+  String get outboxExamSavedOnly =>
+      'This submission did not go through. The answers already saved or submitted on the server will be graded; changes on this device that did not arrive are not included. If in doubt, contact your teacher.';
 
   @override
   String get outboxExamReopened =>
@@ -11543,6 +11703,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceDark => 'Dark';
 
   @override
+  String get appearanceToLight => 'Switch to light';
+
+  @override
+  String get appearanceToDark => 'Switch to dark';
+
+  @override
   String get appearanceHint => 'This setting is saved on this device only.';
 
   @override
@@ -11945,4 +12111,373 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetNoneMissed => 'No missed questions';
+
+  @override
+  String get examEntryIntro => 'Before you start, check that this is you and the exam you came for.';
+
+  @override
+  String get examEntryName => 'Name';
+
+  @override
+  String get examEntryStudentNo => 'Student number';
+
+  @override
+  String get examEntryStudentNoNone => 'Not set';
+
+  @override
+  String get examEntryAccount => 'Account';
+
+  @override
+  String get examEntryQuestions => 'Questions';
+
+  @override
+  String get examEntryEnds => 'Ends at';
+
+  @override
+  String get examEntryNoLimit => 'No time limit';
+
+  @override
+  String get examEntryClock => 'The time keeps running while you are on this page.';
+
+  @override
+  String get examEntryStart => 'Start';
+
+  @override
+  String get examEntryLeave => 'Not you? Leave the exam';
+
+  @override
+  String get examPageSize => 'Questions per page';
+
+  @override
+  String get examPageSizeAll => 'All on one page';
+
+  @override
+  String get examPageSizeOwn => 'Another number';
+
+  @override
+  String get examPageSizeOwnLabel => 'Questions per page (1 to 50)';
+
+  @override
+  String get examSetTiming => 'How time is counted';
+
+  @override
+  String get examSetTimingPersonal => 'Each student\'s own';
+
+  @override
+  String get examSetTimingClass => 'Class ends together';
+
+  @override
+  String get examSetTimingPersonalHint => 'Time starts when each student presses Start, so a late starter still gets the full length.';
+
+  @override
+  String get examSetTimingClassHint => 'Time starts when the exam opens and everyone ends together, so a late starter gets less.';
+
+  @override
+  String get examSetTimingPersonalNoLimit =>
+      'No time limit: there is no countdown. Students can write until the latest end, or until you end the exam.';
+
+  @override
+  String get examSetTimingClassNoLimit => 'No time limit: there is no countdown. Students can write until you end the exam.';
+
+  @override
+  String get examSetLatestEnd => 'Latest end (optional)';
+
+  @override
+  String get examSetLatestEndNone => 'Not set';
+
+  @override
+  String get examSetLatestEndHint =>
+      'The exam ends at this time, so a late starter gets only the time left. Without it, the exam runs until you end it. Taipei time (UTC+8).';
+
+  @override
+  String get examSetLatestEndPast => 'The latest end must be in the future';
+
+  @override
+  String get examSetReview => 'What students see after the exam';
+
+  @override
+  String get examSetReviewFull => 'Everything, with the key and explanations';
+
+  @override
+  String get examSetReviewPaper => 'The questions and their own answers';
+
+  @override
+  String get examSetReviewScore => 'The total score only';
+
+  @override
+  String get examSetReviewFullHint =>
+      'After handing in: the questions and their own answers. Once results are published: also scores, the key and explanations.';
+
+  @override
+  String get examSetReviewPaperHint =>
+      'After handing in: the questions and their own answers. Once results are published: also the total and each question\'s score. The key and explanations are never shown.';
+
+  @override
+  String get examSetReviewScoreHint =>
+      'After handing in, the questions and answers are no longer shown. Once results are published: the total score only.';
+
+  @override
+  String get examSetScoreOnSubmit => 'Show the score right after handing in';
+
+  @override
+  String get examSetScoreOnSubmitHint =>
+      'Counts only what is marked automatically and says how many questions wait for you. The key stays hidden until results are published.';
+
+  @override
+  String get examTeachClassEndTitle => 'The latest end has passed';
+
+  @override
+  String get examTeachClassEndBody => 'Set a new latest end, or leave it empty to let the exam run until you end it.';
+
+  @override
+  String get examTeachReopenNote => 'Students who already started keep their original start time; their time does not start again.';
+
+  @override
+  String get examTeachScheduleWhole => 'Open for (then the exam ends for everyone)';
+
+  @override
+  String examTeachScheduleEach(String length) {
+    return 'Each student still has $length from their own start.';
+  }
+
+  @override
+  String get examTeachScheduleEarlier => 'If this differs from the latest end, the earlier one counts.';
+
+  @override
+  String get examTeachScheduleEndPast => 'The latest end must be after the opening time';
+
+  @override
+  String examTeachMinutes(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n minutes', one: '1 minute');
+    return '$_temp0';
+  }
+
+  @override
+  String examTeachEach(String length) {
+    return '$length each';
+  }
+
+  @override
+  String examTeachLatestEnd(String time) {
+    return 'Ends $time at the latest';
+  }
+
+  @override
+  String get examTeachOwnTimeNote => 'Counted from each student\'s own start, so students end at different times.';
+
+  @override
+  String examTeachExtend(int n) {
+    return '+$n s for everyone';
+  }
+
+  @override
+  String get examTeachExtendNote =>
+      'Added time lengthens every student\'s time, and the latest end if there is one. Papers already handed in or collected stay closed.';
+
+  @override
+  String get examTeachStopConfirm =>
+      'Students still writing stop at once, even with time of their own left; the answers on screen are handed in. Students who have not started can no longer start.';
+
+  @override
+  String get examTeachStopExtended =>
+      'Everyone else stops at once, even with time of their own left. These students have extra time and can go on until:';
+
+  @override
+  String get examTeachStopKeepExtra => 'End, keep extra time';
+
+  @override
+  String get examTeachRevealRunning =>
+      'Some students still have time left, extra time or a make-up. Results can be published once it is over.';
+
+  @override
+  String get examTeachTimeUp => 'Time up, not handed in';
+
+  @override
+  String get examTeachExtraHint => 'Added to the student\'s own time; the latest end, if there is one, moves by the same amount for them.';
+
+  @override
+  String get examTeachMakeupHint =>
+      'Students get the full length from their own start, but no later than the end of the make-up. To allow a later start, make the period longer than the exam.';
+
+  @override
+  String get examTeachMakeupHintNoLimit => 'Students can write until the make-up period ends.';
+
+  @override
+  String get examTeachMakeupLength => 'Make-up period in minutes (up to 180)';
+
+  @override
+  String get examTeachMakeupOpenHint =>
+      'A make-up is running: extra time lengthens the student\'s time, but not past the end of the make-up.';
+
+  @override
+  String get examPagePrev => 'Previous';
+
+  @override
+  String get examPageNext => 'Next';
+
+  @override
+  String examPageOf(int n, int total) {
+    return 'Page $n of $total';
+  }
+
+  @override
+  String get examQuestionList => 'Questions';
+
+  @override
+  String get examQuestionListHide => 'Hide the question list';
+
+  @override
+  String examQuestionListCount(int answered, int total) {
+    return 'Questions $answered/$total';
+  }
+
+  @override
+  String get examMark => 'Mark';
+
+  @override
+  String get examMarked => 'Marked';
+
+  @override
+  String get examListAnswered => 'Answered';
+
+  @override
+  String get examListUnanswered => 'Not answered';
+
+  @override
+  String get examReview => 'Review and submit';
+
+  @override
+  String get examReviewTitle => 'Review your answers';
+
+  @override
+  String examReviewMarked(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items marked', one: '1 item marked');
+    return '$_temp0';
+  }
+
+  @override
+  String get examReviewClear => 'Every question is answered and none is marked.';
+
+  @override
+  String get examReviewHint => 'Choose a number to go to its question.';
+
+  @override
+  String get examReviewBack => 'Back to questions';
+
+  @override
+  String get examReceiptResults => 'Your score and explanations appear once the teacher reveals them.';
+
+  @override
+  String get examMyDuration => 'Length';
+
+  @override
+  String examMyDurationMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String examMyDurationSeconds(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String get examMyLatestEnd => 'Ends at the latest';
+
+  @override
+  String get examMyClock => 'Your time starts when you start the exam. Staying on this page does not use any of it.';
+
+  @override
+  String examMyShort(int minutes) {
+    return 'About $minutes min are left before the exam ends for everyone, so starting now gives you less than the full time.';
+  }
+
+  @override
+  String get examMyShortLast => 'Less than a minute is left before the exam ends for everyone.';
+
+  @override
+  String get examMyResultsScore => 'Your score appears once the teacher reveals it.';
+
+  @override
+  String get examMyResultsTotal => 'Your total score appears once the teacher reveals it.';
+
+  @override
+  String get examMyNoQuestions => 'This exam does not show its questions or your answers afterwards.';
+
+  @override
+  String examMyEarlyScore(String score, String max) {
+    return 'Score so far: $score / $max';
+  }
+
+  @override
+  String examMyEarlyPending(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers are', one: '1 answer is');
+    return '$_temp0 still to be graded, so your score may change.';
+  }
+
+  @override
+  String examReviewUploading(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n pictures are still uploading and will not be included if you submit now',
+      one: '1 picture is still uploading and will not be included if you submit now',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get examPictureLate =>
+      'This picture finished uploading after you submitted, so it was not included. If the submission does not go through, it is added to your answer automatically.';
+
+  @override
+  String get examPictureLateAdd => 'Add the picture (you must submit again)';
+
+  @override
+  String get examReceiptPictureLeftOut => 'A picture that had not finished uploading when you submitted was not included.';
+
+  @override
+  String get examListOnPage => 'On this page';
+
+  @override
+  String get examTimeHide => 'Hide time';
+
+  @override
+  String get examTimeShow => 'Show time';
+
+  @override
+  String get v_exam_validation_pageSize => 'Questions per page must be a whole number from 1 to 50';
+
+  @override
+  String get v_exam_validation_review => 'Choose what students see after the exam';
+
+  @override
+  String get v_exam_validation_timing => 'Choose how the time is counted';
+
+  @override
+  String get v_exam_validation_latestEndAt =>
+      'The latest end must be after now and after the opening time, and only applies to exams timed from each student’s start';
+
+  @override
+  String get v_exam_validation_scoreOnSubmit => 'The setting for showing the score after hand-in is not valid';
+
+  @override
+  String get v_exam_validation_extendNoLimit => 'This exam has no time limit and no latest end, so there is nothing to extend';
+
+  @override
+  String get actSaveAndNew => 'Save and add another';
+
+  @override
+  String get actSavedNext => 'Saved. You can add the next question';
+
+  @override
+  String get hwGradeOpenFile => 'Open file';
+
+  @override
+  String get hwGradeNothingToOpen => 'No file or link was handed in';
+
+  @override
+  String get liveProjectorNewWindow => 'Project in a new window';
+
+  @override
+  String get liveProjectorNewWindowBlocked => 'The browser blocked the new window. Allow pop-ups for this site and try again';
 }

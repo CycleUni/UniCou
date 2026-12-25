@@ -30,7 +30,7 @@ enum UButtonVariant {
 }
 
 /// The UniCou button. Flat, 6px corners, no ripple: hover and press darken or tint the ground; focus draws a
-/// 2px accent ring. [busy] swaps the icon for a spinner and ignores taps. A handler that returns a Future (an
+/// 2px accent ring, set off from a filled face. [busy] swaps the icon for a spinner and ignores taps. A handler that returns a Future (an
 /// `async` callback) does the same on its own until the Future completes, so a request cannot be started twice.
 class UButton extends StatefulWidget {
   const UButton({
@@ -254,7 +254,9 @@ class _UButtonState extends State<UButton> {
             ),
           ),
         );
-        if (focused) body = UFocusRing(child: body);
+        if (focused) {
+          body = UFocusRing(solid: w.variant == UButtonVariant.primary || w.variant == UButtonVariant.danger, child: body);
+        }
         // Compact buttons keep a full touch-target tap area around the smaller face (56 in projector mode).
         if (w.compact) {
           body = ConstrainedBox(

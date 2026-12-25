@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,17 +76,14 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -7274,12 +7271,6 @@ abstract class AppLocalizations {
   /// **'交卷'**
   String get examSubmit;
 
-  /// No description provided for @examSubmitTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'確定要交卷嗎？'**
-  String get examSubmitTitle;
-
   /// No description provided for @examSubmitAnswered.
   ///
   /// In zh, this message translates to:
@@ -11927,7 +11918,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類）、網頁的複製貼上與 App 的分割畫面、截圖與錄影，只供參考、不自動處置。'**
+  /// **'預設關閉。開啟後，學生作答前會先看到告知。各平台都記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類），以及監控資料是否中斷。網頁另記貼上、複製、剪下（不記內容）與視窗失焦；Android 與 iOS App 另記分割畫面，以及系統有通知時的截圖與螢幕錄影；Windows 與 macOS App 另記視窗失焦。用 UniCou 的相機、相簿或檔案視窗上傳作答會記次數與時間，不算離開。網頁與電腦版 App 都偵測不到截圖。只供參考、不自動處置。'**
   String get examMonitorSettingHint;
 
   /// No description provided for @examMonitorSettingLocked.
@@ -11981,37 +11972,31 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorGateClipboard.
   ///
   /// In zh, this message translates to:
-  /// **'網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）'**
+  /// **'網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）；貼上的是在這份考卷複製的文字時會註明，不算可疑'**
   String get examMonitorGateClipboard;
 
   /// No description provided for @examMonitorGateBlur.
   ///
   /// In zh, this message translates to:
-  /// **'網頁：瀏覽器視窗失去焦點的次數（只記錄，不算可疑）'**
+  /// **'網頁：瀏覽器視窗失去焦點的次數與時間長度（只記錄，不算可疑）'**
   String get examMonitorGateBlur;
 
   /// No description provided for @examMonitorGateFullscreen.
   ///
   /// In zh, this message translates to:
-  /// **'網頁：離開這份考試要求的全螢幕'**
+  /// **'網頁：這份考試要求全螢幕。不在全螢幕時題目會被遮住，時間照走；離開全螢幕與不在全螢幕的時間會記錄'**
   String get examMonitorGateFullscreen;
-
-  /// No description provided for @examMonitorGateApp.
-  ///
-  /// In zh, this message translates to:
-  /// **'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）'**
-  String get examMonitorGateApp;
 
   /// No description provided for @examMonitorGateDesktop.
   ///
   /// In zh, this message translates to:
-  /// **'電腦版 App：視窗失去焦點的次數（只記錄，不列為可疑）'**
+  /// **'電腦版 App：視窗失去焦點的次數與時間長度（只記錄，不列為可疑）'**
   String get examMonitorGateDesktop;
 
   /// No description provided for @examMonitorGatePicker.
   ///
   /// In zh, this message translates to:
-  /// **'用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄'**
+  /// **'用 UniCou 的相機、相簿或檔案視窗上傳作答的次數與時間：不算離開，也不算可疑；一次超過 2 分鐘會記為離開或視窗失焦'**
   String get examMonitorGatePicker;
 
   /// No description provided for @examMonitorFullscreenSetting.
@@ -12023,7 +12008,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorFullscreenSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉。學生按「開始作答」時進入全螢幕，離開全螢幕會記錄；iPhone 的 Safari 不支援全螢幕。'**
+  /// **'預設關閉，只適用網頁。學生不在全螢幕時題目會被遮住，時間照走、答案照存；離開全螢幕與不在全螢幕的時間會記錄。瀏覽器沒有全螢幕功能（例如 iPhone 的 Safari）或兩次沒有進入時，題目照常顯示，並記錄這件事。App、Safe Exam Browser 與 Take a Test 不適用。'**
   String get examMonitorFullscreenSettingHint;
 
   /// No description provided for @sebMonitorTitle.
@@ -12035,7 +12020,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebMonitorHelp.
   ///
   /// In zh, this message translates to:
-  /// **'標準等級就是 UniCou 的作答監控，網頁、Android 與 iOS App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），只記錄、不阻擋作答、不自動處置。'**
+  /// **'標準等級就是 UniCou 的作答監控，網頁與各平台的 App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟與監控資料是否中斷；網頁另記複製貼上與視窗失焦，Android 與 iOS App 另記分割畫面、截圖與錄影（依系統是否提供），電腦版 App 另記視窗失焦，不偵測截圖。只記錄、不自動處置。'**
   String get sebMonitorHelp;
 
   /// No description provided for @sebMonitorLocked.
@@ -12044,17 +12029,257 @@ abstract class AppLocalizations {
   /// **'考卷已開放，作答監控與全螢幕設定不能變更；其他設定仍可儲存。'**
   String get sebMonitorLocked;
 
-  /// No description provided for @examFullscreenNeeded.
-  ///
-  /// In zh, this message translates to:
-  /// **'這份考試要求全螢幕作答'**
-  String get examFullscreenNeeded;
-
   /// No description provided for @examFullscreenEnter.
   ///
   /// In zh, this message translates to:
   /// **'進入全螢幕'**
   String get examFullscreenEnter;
+
+  /// No description provided for @examMonitorGateNoFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'網頁：這份考試要求全螢幕，但這個瀏覽器沒有全螢幕功能。題目照常顯示，並記錄這個瀏覽器不支援'**
+  String get examMonitorGateNoFullscreen;
+
+  /// No description provided for @examMonitorGateAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）'**
+  String get examMonitorGateAndroid;
+
+  /// No description provided for @examMonitorGateIos.
+  ///
+  /// In zh, this message translates to:
+  /// **'iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放'**
+  String get examMonitorGateIos;
+
+  /// No description provided for @examMonitorGateBeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'監控是否持續運作：大約每分鐘回報一次；缺少的時間只會顯示為沒有資料，不算可疑'**
+  String get examMonitorGateBeat;
+
+  /// No description provided for @examMonitorNotRecordedWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會記錄：你貼上或複製的內容、截圖、螢幕錄影，以及你在其他分頁或程式做的事。'**
+  String get examMonitorNotRecordedWeb;
+
+  /// No description provided for @examMonitorNotRecordedApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會記錄：複製貼上，以及你在其他 App 做的事。'**
+  String get examMonitorNotRecordedApp;
+
+  /// No description provided for @examMonitorNotRecordedDesktop.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會記錄：複製貼上、截圖、螢幕錄影，以及你在其他程式做的事。'**
+  String get examMonitorNotRecordedDesktop;
+
+  /// No description provided for @examMonitorCaptureAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答期間系統會擋住這個畫面的截圖與錄影。'**
+  String get examMonitorCaptureAndroid;
+
+  /// No description provided for @examMonitorCaptureWindows.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答期間，UniCou 會請 Windows 不要讓這個視窗出現在截圖、錄影、螢幕分享與遠端協助的畫面中；能否做到依系統而定。'**
+  String get examMonitorCaptureWindows;
+
+  /// No description provided for @examFullscreenCovered.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試在全螢幕作答，進入全螢幕後才會顯示題目'**
+  String get examFullscreenCovered;
+
+  /// No description provided for @examFullscreenRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器沒有進入全螢幕，題目照常顯示；不在全螢幕的時間會記錄'**
+  String get examFullscreenRefused;
+
+  /// No description provided for @examMonitorSignalPasteInternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上在本考卷複製的文字'**
+  String get examMonitorSignalPasteInternal;
+
+  /// No description provided for @examMonitorSignalNoFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在全螢幕'**
+  String get examMonitorSignalNoFullscreen;
+
+  /// No description provided for @examMonitorSignalOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他紀錄'**
+  String get examMonitorSignalOther;
+
+  /// No description provided for @examMonitorSignalTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {duration}'**
+  String examMonitorSignalTotal(String duration);
+
+  /// No description provided for @examMonitorLeftNoReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面 {duration}，沒有收到返回紀錄'**
+  String examMonitorLeftNoReturn(String duration);
+
+  /// No description provided for @examMonitorLeftUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面，時間長度不明'**
+  String get examMonitorLeftUnknown;
+
+  /// No description provided for @examMonitorAfterSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後'**
+  String get examMonitorAfterSubmit;
+
+  /// No description provided for @examMonitorColData.
+  ///
+  /// In zh, this message translates to:
+  /// **'監控資料'**
+  String get examMonitorColData;
+
+  /// No description provided for @examMonitorDataNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有監控資料（{duration}）'**
+  String examMonitorDataNone(String duration);
+
+  /// No description provided for @examMonitorDataGaps.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少 {duration} 的資料'**
+  String examMonitorDataGaps(String duration);
+
+  /// No description provided for @examMonitorDataOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整'**
+  String get examMonitorDataOk;
+
+  /// No description provided for @examMonitorDataUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'App 未回報，無法判斷'**
+  String get examMonitorDataUnknown;
+
+  /// No description provided for @examMonitorDataHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有資料或資料中斷不代表作弊，可能是網路不穩、裝置休眠、系統暫停了瀏覽器，或 App 版本較舊。'**
+  String get examMonitorDataHelp;
+
+  /// No description provided for @examMonitorLastSeen.
+  ///
+  /// In zh, this message translates to:
+  /// **'最後回報 {time}'**
+  String examMonitorLastSeen(String time);
+
+  /// No description provided for @examMonitorBlurTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'視窗失焦共 {duration}'**
+  String examMonitorBlurTotal(String duration);
+
+  /// No description provided for @examMonitorNoFullscreenTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在全螢幕共 {duration}'**
+  String examMonitorNoFullscreenTotal(String duration);
+
+  /// No description provided for @examMonitorFullscreenUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器不支援全螢幕'**
+  String get examMonitorFullscreenUnsupported;
+
+  /// No description provided for @examMonitorWhyLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答畫面有一段時間不在最前面。也可能是來電、系統通知或不小心切換。'**
+  String get examMonitorWhyLeave;
+
+  /// No description provided for @examMonitorWhyNoReturn.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後沒有再收到這台裝置的返回紀錄。也可能是沒電、斷線、關閉分頁或改用其他裝置。'**
+  String get examMonitorWhyNoReturn;
+
+  /// No description provided for @examMonitorWhyMultiDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一份考卷在另一台裝置或瀏覽器開啟過。也可能是換裝置，或清除過瀏覽器資料。'**
+  String get examMonitorWhyMultiDevice;
+
+  /// No description provided for @examMonitorWhyPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上了不是在本考卷複製的文字。也可能是自己寫在別處的草稿，或重新整理前在本考卷複製的內容。'**
+  String get examMonitorWhyPaste;
+
+  /// No description provided for @examMonitorWhyFullscreenExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開了考試要求的全螢幕。也可能是按到 Esc、系統通知，或瀏覽器自己結束全螢幕。'**
+  String get examMonitorWhyFullscreenExit;
+
+  /// No description provided for @examMonitorWhyMultiWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷與其他 App 並排顯示。也可能是不小心用到系統手勢，或裝置原本就在分割畫面。'**
+  String get examMonitorWhyMultiWindow;
+
+  /// No description provided for @examMonitorWhyScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統通知有截圖。也可能是不小心同時按到按鍵。'**
+  String get examMonitorWhyScreenshot;
+
+  /// No description provided for @examMonitorWhyRecording.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統通知畫面正在錄影或投放。也可能是裝置原本就在投放到其他螢幕。'**
+  String get examMonitorWhyRecording;
+
+  /// No description provided for @examMonitorSignalPicker.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟相機、相簿或檔案視窗上傳作答'**
+  String get examMonitorSignalPicker;
+
+  /// No description provided for @examMonitorPickerTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳用的相機或檔案視窗共 {duration}'**
+  String examMonitorPickerTotal(String duration);
+
+  /// No description provided for @examMonitorAfterSubmitTotals.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後（仍可修改時）：{facts}'**
+  String examMonitorAfterSubmitTotals(String facts);
+
+  /// No description provided for @examMonitorAfterLeaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面 {count} 次，共 {duration}'**
+  String examMonitorAfterLeaves(int count, String duration);
+
+  /// No description provided for @examMonitorAfterSignals.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他紀錄 {count} 筆'**
+  String examMonitorAfterSignals(int count);
 
   /// No description provided for @examMonitorSignalPaste.
   ///
@@ -13835,7 +14060,7 @@ abstract class AppLocalizations {
   /// No description provided for @secLevelStandardHelp.
   ///
   /// In zh, this message translates to:
-  /// **'使用 UniCou 自己的作答監控，網頁、Android 與 iOS App 都適用，不需安裝其他程式。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），供教師事後查閱，不阻擋作答，也不自動處置。'**
+  /// **'使用 UniCou 自己的作答監控，網頁與各平台的 App 都適用，不需安裝其他程式。記錄離開作答畫面、多裝置開啟與監控資料是否中斷；網頁另記複製貼上與視窗失焦，Android 與 iOS App 另記分割畫面、截圖與錄影（依系統是否提供），電腦版 App 另記視窗失焦。供教師事後查閱，不自動處置。擋不了第二台裝置或用手機拍螢幕。'**
   String get secLevelStandardHelp;
 
   /// No description provided for @secLevelFullHelp.
@@ -14036,11 +14261,11 @@ abstract class AppLocalizations {
   /// **'每次啟動清除 Cookie'**
   String get sebOptClearCookies;
 
-  /// No description provided for @sebOptFullscreen.
+  /// No description provided for @sebAlwaysFullscreen.
   ///
   /// In zh, this message translates to:
-  /// **'全螢幕'**
-  String get sebOptFullscreen;
+  /// **'考試固定以全螢幕顯示，學生不能縮小或切換成視窗。'**
+  String get sebAlwaysFullscreen;
 
   /// No description provided for @sebHostsLabel.
   ///
@@ -14510,11 +14735,11 @@ abstract class AppLocalizations {
   /// **'Take a Test 選項'**
   String get tatTitle;
 
-  /// No description provided for @tatEnforce.
+  /// No description provided for @tatAlwaysLocked.
   ///
   /// In zh, this message translates to:
-  /// **'鎖定電腦'**
-  String get tatEnforce;
+  /// **'Take a Test 一律鎖定電腦並固定全螢幕，學生不能縮小或切換到其他程式。'**
+  String get tatAlwaysLocked;
 
   /// No description provided for @tatTextSuggestions.
   ///
@@ -16903,6 +17128,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'無法確認是否已送達：{reason}。請向教師確認。'**
   String outboxUnverified(String reason);
+
+  /// No description provided for @outboxExamSavedAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間已到。伺服器已儲存您的答案，並以此計分。'**
+  String get outboxExamSavedAll;
+
+  /// No description provided for @outboxExamSavedOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次交卷沒有送達。計分以伺服器上已儲存或已交出的答案為準，此裝置上未送達的修改不會計入。如有疑問，請聯絡教師。'**
+  String get outboxExamSavedOnly;
 
   /// No description provided for @outboxExamReopened.
   ///
@@ -20450,6 +20687,18 @@ abstract class AppLocalizations {
   /// **'深色'**
   String get appearanceDark;
 
+  /// No description provided for @appearanceToLight.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換為淺色'**
+  String get appearanceToLight;
+
+  /// No description provided for @appearanceToDark.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換為深色'**
+  String get appearanceToDark;
+
   /// No description provided for @appearanceHint.
   ///
   /// In zh, this message translates to:
@@ -21151,6 +21400,642 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'沒有答錯的題目'**
   String get qsetNoneMissed;
+
+  /// No description provided for @examEntryIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始作答前，請確認以下是您本人的資料，以及您要參加的考試。'**
+  String get examEntryIntro;
+
+  /// No description provided for @examEntryName.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名'**
+  String get examEntryName;
+
+  /// No description provided for @examEntryStudentNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號'**
+  String get examEntryStudentNo;
+
+  /// No description provided for @examEntryStudentNoNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未設定'**
+  String get examEntryStudentNoNone;
+
+  /// No description provided for @examEntryAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'帳號'**
+  String get examEntryAccount;
+
+  /// No description provided for @examEntryQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'題數'**
+  String get examEntryQuestions;
+
+  /// No description provided for @examEntryEnds.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止時間'**
+  String get examEntryEnds;
+
+  /// No description provided for @examEntryNoLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'不限時'**
+  String get examEntryNoLimit;
+
+  /// No description provided for @examEntryClock.
+  ///
+  /// In zh, this message translates to:
+  /// **'停留在此頁時，作答時間仍會繼續倒數。'**
+  String get examEntryClock;
+
+  /// No description provided for @examEntryStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始作答'**
+  String get examEntryStart;
+
+  /// No description provided for @examEntryLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'不是您本人？離開考試'**
+  String get examEntryLeave;
+
+  /// No description provided for @examPageSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'每頁題數'**
+  String get examPageSize;
+
+  /// No description provided for @examPageSizeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部同一頁'**
+  String get examPageSizeAll;
+
+  /// No description provided for @examPageSizeOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂題數'**
+  String get examPageSizeOwn;
+
+  /// No description provided for @examPageSizeOwnLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂每頁題數（1 至 50）'**
+  String get examPageSizeOwnLabel;
+
+  /// No description provided for @examSetTiming.
+  ///
+  /// In zh, this message translates to:
+  /// **'計時方式'**
+  String get examSetTiming;
+
+  /// No description provided for @examSetTimingPersonal.
+  ///
+  /// In zh, this message translates to:
+  /// **'各自計時'**
+  String get examSetTimingPersonal;
+
+  /// No description provided for @examSetTimingClass.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班同時結束'**
+  String get examSetTimingClass;
+
+  /// No description provided for @examSetTimingPersonalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從每位學生按下「開始作答」起算，晚開始的學生也有完整的作答時間。'**
+  String get examSetTimingPersonalHint;
+
+  /// No description provided for @examSetTimingClassHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從開放作答起算，全班在同一時間結束，晚開始的學生時間較少。'**
+  String get examSetTimingClassHint;
+
+  /// No description provided for @examSetTimingPersonalNoLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'未限制作答時間：不倒數，學生可作答到最晚結束時間，或教師結束考試為止。'**
+  String get examSetTimingPersonalNoLimit;
+
+  /// No description provided for @examSetTimingClassNoLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'未限制作答時間：不倒數，學生可作答到教師結束考試為止。'**
+  String get examSetTimingClassNoLimit;
+
+  /// No description provided for @examSetLatestEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚結束時間（選填）'**
+  String get examSetLatestEnd;
+
+  /// No description provided for @examSetLatestEndNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未設定'**
+  String get examSetLatestEndNone;
+
+  /// No description provided for @examSetLatestEndHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'到這個時間考試就結束，晚開始的學生只有剩下的時間。未設定時，考試會進行到教師結束為止。以台北時間（UTC+8）計。'**
+  String get examSetLatestEndHint;
+
+  /// No description provided for @examSetLatestEndPast.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚結束時間必須晚於現在'**
+  String get examSetLatestEndPast;
+
+  /// No description provided for @examSetReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試後學生可以看到'**
+  String get examSetReview;
+
+  /// No description provided for @examSetReviewFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目、作答、正確答案與詳解'**
+  String get examSetReviewFull;
+
+  /// No description provided for @examSetReviewPaper.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目與自己的作答'**
+  String get examSetReviewPaper;
+
+  /// No description provided for @examSetReviewScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有總分'**
+  String get examSetReviewScore;
+
+  /// No description provided for @examSetReviewFullHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後可看題目與自己的作答；公布結果後，再加上得分、正確答案與詳解。'**
+  String get examSetReviewFullHint;
+
+  /// No description provided for @examSetReviewPaperHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後可看題目與自己的作答；公布結果後，再加上總分與各題得分。不提供正確答案與詳解。'**
+  String get examSetReviewPaperHint;
+
+  /// No description provided for @examSetReviewScoreHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後看不到題目與自己的作答；公布結果後，只看得到總分。'**
+  String get examSetReviewScoreHint;
+
+  /// No description provided for @examSetScoreOnSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後立即顯示分數'**
+  String get examSetScoreOnSubmit;
+
+  /// No description provided for @examSetScoreOnSubmitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只計自動批改的題目，並註明還有幾題等待教師批改。公布結果前不會顯示正確答案。'**
+  String get examSetScoreOnSubmitHint;
+
+  /// No description provided for @examTeachClassEndTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚結束時間已過'**
+  String get examTeachClassEndTitle;
+
+  /// No description provided for @examTeachClassEndBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定新的最晚結束時間；留空時，考試會進行到教師結束為止。'**
+  String get examTeachClassEndBody;
+
+  /// No description provided for @examTeachReopenNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'已經開始的學生仍從原本的開始時間起算，不會重新計時。'**
+  String get examTeachReopenNote;
+
+  /// No description provided for @examTeachScheduleWhole.
+  ///
+  /// In zh, this message translates to:
+  /// **'整場開放時間（到時全班結束）'**
+  String get examTeachScheduleWhole;
+
+  /// No description provided for @examTeachScheduleEach.
+  ///
+  /// In zh, this message translates to:
+  /// **'每位學生的作答時間仍是 {length}，從各自開始起算。'**
+  String examTeachScheduleEach(String length);
+
+  /// No description provided for @examTeachScheduleEarlier.
+  ///
+  /// In zh, this message translates to:
+  /// **'與最晚結束時間不同時，以較早的為準。'**
+  String get examTeachScheduleEarlier;
+
+  /// No description provided for @examTeachScheduleEndPast.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚結束時間必須晚於開放時間'**
+  String get examTeachScheduleEndPast;
+
+  /// No description provided for @examTeachMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 分鐘'**
+  String examTeachMinutes(int n);
+
+  /// No description provided for @examTeachEach.
+  ///
+  /// In zh, this message translates to:
+  /// **'每人 {length}'**
+  String examTeachEach(String length);
+
+  /// No description provided for @examTeachLatestEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚 {time} 結束'**
+  String examTeachLatestEnd(String time);
+
+  /// No description provided for @examTeachOwnTimeNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'從各自開始作答起算，每位學生的結束時間不同。'**
+  String get examTeachOwnTimeNote;
+
+  /// No description provided for @examTeachExtend.
+  ///
+  /// In zh, this message translates to:
+  /// **'每人加 {n} 秒'**
+  String examTeachExtend(int n);
+
+  /// No description provided for @examTeachExtendNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'加時會延長每位學生的作答時間；有最晚結束時間時，也一起延後。已交卷或已收卷的不會重新開放。'**
+  String get examTeachExtendNote;
+
+  /// No description provided for @examTeachStopConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後，還在作答的學生會立即停止，即使個人的作答時間還沒到；畫面上的答案會自動交卷。尚未開始的學生不能再開始。'**
+  String get examTeachStopConfirm;
+
+  /// No description provided for @examTeachStopExtended.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他學生會立即停止作答，即使個人的作答時間還沒到。以下學生有延長時間，可以繼續作答到：'**
+  String get examTeachStopExtended;
+
+  /// No description provided for @examTeachStopKeepExtra.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束，保留延長時間'**
+  String get examTeachStopKeepExtra;
+
+  /// No description provided for @examTeachRevealRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有學生的作答時間、延時或補考尚未結束，結束後才能公布結果。'**
+  String get examTeachRevealRunning;
+
+  /// No description provided for @examTeachTimeUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間到，未交卷'**
+  String get examTeachTimeUp;
+
+  /// No description provided for @examTeachExtraHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'加在學生自己的作答時間上；有最晚結束時間時，這位學生的也一起延後。'**
+  String get examTeachExtraHint;
+
+  /// No description provided for @examTeachMakeupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從學生開始作答起算，有完整的作答時間，但最晚到補考時段結束。想讓學生晚點開始，請把時段設得比作答時間長。'**
+  String get examTeachMakeupHint;
+
+  /// No description provided for @examTeachMakeupHintNoLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可作答到補考時段結束。'**
+  String get examTeachMakeupHintNoLimit;
+
+  /// No description provided for @examTeachMakeupLength.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考時段長度（分鐘，最多 180）'**
+  String get examTeachMakeupLength;
+
+  /// No description provided for @examTeachMakeupOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考進行中：延長時間會加到學生的作答時間，但不會超過補考時段結束。'**
+  String get examTeachMakeupOpenHint;
+
+  /// No description provided for @examPagePrev.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一頁'**
+  String get examPagePrev;
+
+  /// No description provided for @examPageNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一頁'**
+  String get examPageNext;
+
+  /// No description provided for @examPageOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 頁，共 {total} 頁'**
+  String examPageOf(int n, int total);
+
+  /// No description provided for @examQuestionList.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目一覽'**
+  String get examQuestionList;
+
+  /// No description provided for @examQuestionListHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'收合題目一覽'**
+  String get examQuestionListHide;
+
+  /// No description provided for @examQuestionListCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目一覽 {answered}/{total}'**
+  String examQuestionListCount(int answered, int total);
+
+  /// No description provided for @examMark.
+  ///
+  /// In zh, this message translates to:
+  /// **'標記'**
+  String get examMark;
+
+  /// No description provided for @examMarked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已標記'**
+  String get examMarked;
+
+  /// No description provided for @examListAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答'**
+  String get examListAnswered;
+
+  /// No description provided for @examListUnanswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'未作答'**
+  String get examListUnanswered;
+
+  /// No description provided for @examReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢查並交卷'**
+  String get examReview;
+
+  /// No description provided for @examReviewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢查作答'**
+  String get examReviewTitle;
+
+  /// No description provided for @examReviewMarked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已標記 {n} 題'**
+  String examReviewMarked(int n);
+
+  /// No description provided for @examReviewClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有題目皆已作答，沒有標記的題目。'**
+  String get examReviewClear;
+
+  /// No description provided for @examReviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點選題號可回到該題。'**
+  String get examReviewHint;
+
+  /// No description provided for @examReviewBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到題目'**
+  String get examReviewBack;
+
+  /// No description provided for @examReceiptResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師公布後可查看得分與詳解。'**
+  String get examReceiptResults;
+
+  /// No description provided for @examMyDuration.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間'**
+  String get examMyDuration;
+
+  /// No description provided for @examMyDurationMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘'**
+  String examMyDurationMinutes(int minutes);
+
+  /// No description provided for @examMyDurationSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分 {seconds} 秒'**
+  String examMyDurationSeconds(int minutes, int seconds);
+
+  /// No description provided for @examMyLatestEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚結束時間'**
+  String get examMyLatestEnd;
+
+  /// No description provided for @examMyClock.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始作答後才會計時，停留在此頁不會扣除作答時間。'**
+  String get examMyClock;
+
+  /// No description provided for @examMyShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'距離最晚結束時間剩約 {minutes} 分鐘，現在開始的作答時間會少於原定長度。'**
+  String examMyShort(int minutes);
+
+  /// No description provided for @examMyShortLast.
+  ///
+  /// In zh, this message translates to:
+  /// **'距離最晚結束時間不到 1 分鐘。'**
+  String get examMyShortLast;
+
+  /// No description provided for @examMyResultsScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師公布後可查看得分。'**
+  String get examMyResultsScore;
+
+  /// No description provided for @examMyResultsTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師公布後可查看總分。'**
+  String get examMyResultsTotal;
+
+  /// No description provided for @examMyNoQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試在作答結束後不顯示題目與作答內容。'**
+  String get examMyNoQuestions;
+
+  /// No description provided for @examMyEarlyScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前得分 {score} / {max} 分'**
+  String examMyEarlyScore(String score, String max);
+
+  /// No description provided for @examMyEarlyPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {n} 題等待教師批改，得分可能會改變。'**
+  String examMyEarlyPending(int n);
+
+  /// No description provided for @examReviewUploading.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 張圖片尚未上傳完成，現在交卷不會包含在內'**
+  String examReviewUploading(int n);
+
+  /// No description provided for @examPictureLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'這張圖片在交卷之後才上傳完成，未包含在送出的試卷中。若交卷未成功，會自動加入答案。'**
+  String get examPictureLate;
+
+  /// No description provided for @examPictureLateAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入圖片（須再次交卷）'**
+  String get examPictureLateAdd;
+
+  /// No description provided for @examReceiptPictureLeftOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷時尚未上傳完成的圖片未包含在內。'**
+  String get examReceiptPictureLeftOut;
+
+  /// No description provided for @examListOnPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'在本頁'**
+  String get examListOnPage;
+
+  /// No description provided for @examTimeHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱藏時間'**
+  String get examTimeHide;
+
+  /// No description provided for @examTimeShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示時間'**
+  String get examTimeShow;
+
+  /// No description provided for @v_exam_validation_pageSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'每頁題數須為 1 至 50 的整數'**
+  String get v_exam_validation_pageSize;
+
+  /// No description provided for @v_exam_validation_review.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇學生考後可看的內容'**
+  String get v_exam_validation_review;
+
+  /// No description provided for @v_exam_validation_timing.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇計時方式'**
+  String get v_exam_validation_timing;
+
+  /// No description provided for @v_exam_validation_latestEndAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚結束時間須晚於現在與開放時間，且只適用於各自計時的考試'**
+  String get v_exam_validation_latestEndAt;
+
+  /// No description provided for @v_exam_validation_scoreOnSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後顯示分數的設定不正確'**
+  String get v_exam_validation_scoreOnSubmit;
+
+  /// No description provided for @v_exam_validation_extendNoLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這場考試沒有設定作答時間或最晚結束時間，無法延長'**
+  String get v_exam_validation_extendNoLimit;
+
+  /// No description provided for @actSaveAndNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存並新增下一題'**
+  String get actSaveAndNew;
+
+  /// No description provided for @actSavedNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存，可以繼續新增下一題'**
+  String get actSavedNext;
+
+  /// No description provided for @hwGradeOpenFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟檔案'**
+  String get hwGradeOpenFile;
+
+  /// No description provided for @hwGradeNothingToOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業沒有附檔案或連結'**
+  String get hwGradeNothingToOpen;
+
+  /// No description provided for @liveProjectorNewWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'在新視窗投影'**
+  String get liveProjectorNewWindow;
+
+  /// No description provided for @liveProjectorNewWindowBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次'**
+  String get liveProjectorNewWindowBlocked;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

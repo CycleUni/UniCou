@@ -11,7 +11,7 @@ import { inList, jsonCol, jsonColumnRows, jsonRows, jsonValue } from '../../../l
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import { withStatsBump, type FlushRow, type RunStmt, type Stmt, type UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
-import type { ExamSettings } from '../policies/exam';
+import { playedSettingsJson, type ExamSettings } from '../policies/exam';
 import type { HotspotSpec, ItemType } from '../policies/questionTypes';
 import type { TwoRound } from './learning';
 import { examScores, examScoresForKeys } from './examScores';
@@ -40,6 +40,8 @@ export interface ActivityConfig {
   revealed: boolean;
   show_names: boolean;
   duration_sec: number | null;
+  /** SDD §22.89: time the teacher added in this run of a `personal` exam (seconds); never part of the exam's own length. */
+  added_sec?: number;
   class_session_id: string | null;
   roster_count: number;
   /** SDD §22.49: answers may carry a confidence level. */
@@ -101,6 +103,8 @@ export function activityOpenStmts(
     folderId: string | null;
     allowRevise: boolean;
     durationSec: number | null;
+    /** The exam settings this run is played with (undefined = as stored). */
+    settingsJson?: string;
     reopen: boolean;
     courseId: string;
     /** Group snapshot to persist on a first play of this run (D-14); a re-open keeps the stored one. */
@@ -124,6 +128,7 @@ export function activityOpenStmts(
       folderId: sql`COALESCE(${activities.folderId}, ${f.folderId})`,
       allowRevise: f.allowRevise,
       durationSec: f.durationSec,
+      settingsJson: f.settingsJson,
       // A (re)open starts a new class period for everyone (SDD §22.32.1).
       generalEndedAt: null,
       makeupBaseJson: null,
@@ -326,6 +331,7 @@ export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: 
           allowRevise: c.allow_revise,
           showNames: c.show_names,
           endsAt: unit.ends_at,
+          ...(c.exam?.timing === 'personal' ? { settingsJson: playedSettingsJson(c.exam, unit.ends_at, c.added_sec ?? 0) } : {}),
           // SDD §22.32: the class period ended no later than the close; a reveal while open counts as the first reveal.
           ...(exam
             ? {

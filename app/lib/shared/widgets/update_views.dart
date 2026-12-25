@@ -55,6 +55,7 @@ class UpdateNeededPage extends ConsumerWidget {
     return UPage(
       key: const ValueKey('update-needed'),
       title: Text(l10n.updateNeededTitle),
+      showTitle: false,
       body: EmptyView(
         kind: EmptyKind.notFound,
         icon: web ? AppIcons.refreshCw : AppIcons.download,

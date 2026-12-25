@@ -190,32 +190,43 @@ class AssignmentRoutePage extends ConsumerWidget {
     final course = ref.watch(courseProvider(courseId));
     final role = course.value?.role;
     final list = ref.watch(assignmentsProvider(courseId));
+    // Until the assignment is here to name the page: the same head as the student's page, named but without a title.
+    final name = Text(l10n.tabAssignments);
     if (role == null) {
       // D7: a failed role load is an error with a retry; the top bar keeps the way back.
       return UPage(
-        topBar: const UTopBar(),
+        title: name,
+        showTitle: false,
         body: course.hasError
-            ? ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId)))
+            ? ErrorView(
+                error: course.error!,
+                subject: l10n.tabAssignments,
+                describe: ErrorCodeMapper.describe,
+                onRetry: () => ref.invalidate(courseProvider(courseId)),
+              )
             : const ULoading(),
       );
     }
     return list.when(
       skipLoadingOnRefresh: true,
-      loading: () => const UPage(body: ULoading()),
+      loading: () => UPage(title: name, showTitle: false, body: const ULoading()),
       error: (e, _) => UPage(
-        topBar: const UTopBar(),
+        title: name,
+        showTitle: false,
         body: AsyncView<void>(
           value: AsyncError(e, StackTrace.empty),
           data: (_) => const SizedBox.shrink(),
           onRetry: () => ref.invalidate(assignmentsProvider(courseId)),
           describeError: ErrorCodeMapper.describe,
+          errorSubject: l10n.tabAssignments,
         ),
       ),
       data: (items) {
         final a = items.where((x) => x.id == assignmentId).firstOrNull;
         if (a == null) {
           return UPage(
-            topBar: const UTopBar(),
+            title: name,
+            showTitle: false,
             body: EmptyView(
               key: const ValueKey('hw-missing'),
               icon: AppIcons.clipboardX,

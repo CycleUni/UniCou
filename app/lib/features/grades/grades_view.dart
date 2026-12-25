@@ -160,6 +160,10 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
         Expanded(
           child: StatsStateView<GradeRow>(
             controller: _c,
+            onRefresh: () {
+              ref.invalidate(gradeSchemeProvider(widget.courseId));
+              return _c.refresh();
+            },
             isEmpty: (c) => c.items.isEmpty || !_components.any((k) => k.available),
             empty: EmptyView(
               key: const ValueKey('grades-empty'),

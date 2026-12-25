@@ -12,6 +12,11 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
+// Windows 10 2004 and later; older SDKs do not name it.
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
 namespace {
 
 std::wstring Utf16FromUtf8(const std::string& text) {
@@ -51,6 +56,16 @@ std::vector<uint8_t> ClipboardPng(HWND window) {
   return png;
 }
 
+// Leaves the window out of captures, or shows it in them as a black area where
+// Windows cannot leave it out (before Windows 10 2004). Best effort.
+void ExcludeFromCapture(HWND window, bool on) {
+  if (!on) {
+    ::SetWindowDisplayAffinity(window, WDA_NONE);
+  } else if (!::SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)) {
+    ::SetWindowDisplayAffinity(window, WDA_MONITOR);
+  }
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -76,6 +91,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   RegisterProjectorChannel();
   RegisterDesktopChannel();
+  RegisterExamProtectionChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -153,6 +169,27 @@ void FlutterWindow::RegisterDesktopChannel() {
       });
 }
 
+void FlutterWindow::RegisterExamProtectionChannel() {
+  exam_protection_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.cycleuni.unicou/exam_protection",
+          &flutter::StandardMethodCodec::GetInstance());
+  exam_protection_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "setActive") {
+          const bool* on =
+              call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
+          ExcludeFromCapture(GetHandle(), on != nullptr && *on);
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+}
+
 void FlutterWindow::OnDropFiles(HDROP drop) {
   flutter::EncodableList paths;
   const UINT count = ::DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
@@ -169,6 +206,7 @@ void FlutterWindow::OnDropFiles(HDROP drop) {
 }
 
 void FlutterWindow::OnDestroy() {
+  exam_protection_channel_ = nullptr;
   desktop_channel_ = nullptr;
   projector_channel_ = nullptr;
   if (flutter_controller_) {

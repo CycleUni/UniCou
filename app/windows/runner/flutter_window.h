@@ -34,6 +34,11 @@ class FlutterWindow : public Win32Window {
   void RegisterDesktopChannel();
   void OnDropFiles(HDROP drop);
 
+  // com.cycleuni.unicou/exam_protection
+  // (lib/features/exam/exam_native_protection.dart): leaves the window out of
+  // screenshots, recordings and screen sharing while a monitored exam is open.
+  void RegisterExamProtectionChannel();
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -44,6 +49,8 @@ class FlutterWindow : public Win32Window {
       projector_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       desktop_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      exam_protection_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -65,6 +65,7 @@ import { registerLiveActivity, unregisterLiveActivity } from '../services/notify
 import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
+import { examEntry } from '../services/exams/entry';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const aidParam = z.object({ aid: uuid });
@@ -476,6 +477,12 @@ export const activityRoutes = new Hono<AppEnv>()
       return c.body(null, 204);
     },
   )
+  // The page before an exam: reading it never starts the paper (GET /:aid does).
+  .get('/:aid/exam-entry', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { courseId, studentHistory } = getCourse(c);
+    return c.json(await examEntry(c.env, c.req.valid('param').aid, { courseId, studentHistory, userId: getAuth(c).userId }));
+  })
   .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId));

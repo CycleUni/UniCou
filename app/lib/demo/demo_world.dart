@@ -925,9 +925,36 @@ class DemoWorld {
             'away_ms': i == 4 ? 12000 : 0,
             'device_count': s['submission_id'] == null ? 0 : 1,
             'last_event_at': s['submitted_at'],
+            'data': i == 7 && s['submission_id'] != null ? 'gaps' : 'ok',
+            'gap_ms': i == 7 ? 260000 : 0,
+            'last_seen_at': s['submitted_at'],
+            'blur_ms': i == 2 ? 9000 : 0,
+            'no_fullscreen_ms': 0,
+            'fullscreen_unsupported': false,
+            'picker_ms': i == 3 ? 21000 : 0,
+            'after_submit': {'leave_count': 0, 'away_ms': 0, 'signal_count': 0, 'no_fullscreen_ms': 0},
           },
       ],
       'events': [
+        {
+          'id': 'demo-paste',
+          'kind': 'clipboard',
+          'action': 'paste',
+          ..._who(scores[2]),
+          'received_at': _t0 - 3 * _hour + 60000,
+          'count': 1,
+          'internal': true,
+          'suspicious': false,
+        },
+        {
+          'id': 'demo-blur',
+          'kind': 'blur',
+          ..._who(scores[2]),
+          'received_at': _t0 - 3 * _hour + 30000,
+          'count': 1,
+          'duration_ms': 9000,
+          'suspicious': false,
+        },
         {
           'id': 'demo-event',
           'kind': 'leave',
@@ -1813,7 +1840,10 @@ class DemoWorld {
       },
     ),
     'GET /activities/:id/seb/events': (_) => (200, _none),
+    // The demo's exam is over: there is nothing to start.
+    'GET /activities/:id/exam-entry': (r) => (200, {'state': _activity(r.p[0])?['kind'] == 'exam' ? 'submitted' : 'not_exam'}),
     'GET /activities/:id/my-response': (r) => (200, _myResponse(r.p[0])),
+    'GET /activities/:id/draft': (_) => (200, {'draft': null}),
 
     // Statistics, grades, alerts.
     'GET /courses/:cid/stats/summary': (r) =>

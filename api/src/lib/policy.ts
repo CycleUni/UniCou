@@ -465,6 +465,8 @@ export const POLICY = {
   LIVE_SUBMIT_GRACE_MS: 1500,
   /** The same when the teacher ends an exam: no countdown warned the class, so every paper is sent on hearing of it. */
   EXAM_STOP_GRACE_MS: 5 * SECOND,
+  /** SDD §22.70: a paper taken from the server's draft may be replaced once by the other device's, this long after. */
+  EXAM_DRAFT_REPLACE_MS: 10 * SECOND,
   /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
   LIVE_RECEIVED_TOLERANCE_MS: 250,
   /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
@@ -519,8 +521,14 @@ export const POLICY = {
   EXAM_MONITOR_FEED_LIMIT: 300,
   /** SDD §22.32.5: an event up to this long after the hand-in is still taken (the last leave before handing in). */
   EXAM_MONITOR_POST_SUBMIT_GRACE: 60 * SECOND,
+  /** Longer than this without any report is missing monitoring data (the App sends a beat about every minute). */
+  EXAM_MONITOR_GAP_MS: 3 * MINUTE,
+  /** A paper open for longer than this without a single report has no monitoring data. */
+  EXAM_MONITOR_NO_DATA_MS: 2 * MINUTE,
   /** Per-person item draw (T-EXAM-13, SDD §22.32): max draw groups per exam paper. */
   EXAM_DRAW_GROUPS_MAX: 20,
+  /** Exam room (SDD §22.88): the most questions one page of a paper may be set to show. */
+  EXAM_PAGE_SIZE_MAX: 50,
   /** Individual time extension (T-EXAM-14): max extension seconds and multiplier range (percent, in steps of 5). */
   EXAM_WINDOW_EXTRA_MAX_SEC: 3 * 3600,
   EXAM_WINDOW_MULTIPLIER_MIN: 110,

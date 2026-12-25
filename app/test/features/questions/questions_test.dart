@@ -353,6 +353,185 @@ void main() {
       await tapKey(tester, 'unsaved-discard');
       expect(find.byKey(const ValueKey('qset-items')), findsOneWidget);
     });
+
+    String typed(WidgetTester tester, String key) => tester.widget<UTextField>(find.byKey(ValueKey(key))).controller!.text;
+
+    Future<void> fill(WidgetTester tester, String prompt, [List<String> options = const ['甲', '乙']]) async {
+      await tester.enterText(find.byKey(const ValueKey('qedit-prompt')), prompt);
+      for (final (i, o) in options.indexed) {
+        await tester.enterText(find.byKey(ValueKey('qedit-option-$i')), o);
+      }
+      await tester.pump();
+    }
+
+    Future<void> ctrlS(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    }
+
+    testWidgets('three questions in a row: each its own id, the type and the number of options stay', (tester) async {
+      hideToast();
+      final b = SetBackend(items: []);
+      final api = await signedInApi({...courseRoutes(), ...b.routes()});
+      await bootApp(tester, api, location: '/questions/s1');
+      await tapKey(tester, 'qset-add-question');
+      await tester.tap(find.byKey(const ValueKey('qedit-type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10nZh.actTypeMulti).last);
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'qedit-add-option');
+      await fill(tester, '第一題', ['甲', '乙', '丙']);
+      await tapKey(tester, 'qedit-correct-2');
+      await tapKey(tester, 'qedit-save-next');
+
+      expect(find.text(l10nZh.actSavedNext), findsOneWidget);
+      expect([for (final a in tester.takeAnnouncements()) a.message], contains(l10nZh.actSavedNext));
+      for (final k in ['qedit-prompt', 'qedit-option-0', 'qedit-option-1', 'qedit-option-2']) {
+        expect(typed(tester, k), isEmpty, reason: k);
+      }
+      expect(find.byKey(const ValueKey('qedit-option-3')), findsNothing);
+      // The unfilled fields are not marked as wrong before a save is tried.
+      expect(find.text(l10nZh.v_activities_validation_promptRequired), findsNothing);
+      final prompt = find.descendant(of: find.byKey(const ValueKey('qedit-prompt')), matching: find.byType(EditableText));
+      expect(tester.widget<EditableText>(prompt).focusNode.hasFocus, isTrue);
+      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 0);
+
+      await fill(tester, '第二題', ['1', '2', '3']);
+      await tapKey(tester, 'qedit-save-next');
+      await fill(tester, '第三題', ['4', '5', '6']);
+      await tapKey(tester, 'qedit-save-next');
+      expect([for (final i in b.items) i['prompt']], ['第一題', '第二題', '第三題']);
+      expect({for (final i in b.items) i['id']}, hasLength(3));
+      expect({for (final i in b.items) i['type']}, {'multi'});
+      final options = [for (final i in b.items) ...(i['options']! as List).cast<Map<String, dynamic>>()];
+      expect({for (final o in options) o['id']}, hasLength(9));
+      expect([for (final o in options) o['is_correct']], [false, false, true, for (var i = 0; i < 6; i++) false]);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('unsaved-discard')), findsNothing);
+      expect(find.byKey(const ValueKey('qset-items')), findsOneWidget);
+      for (final p in ['第一題', '第二題', '第三題']) {
+        expect(find.textContaining(p), findsOneWidget);
+      }
+    });
+
+    testWidgets('a text question is followed by a text question, without its answers; typing makes leaving ask', (tester) async {
+      final b = SetBackend();
+      final api = await signedInApi({...courseRoutes(), ...b.routes()});
+      await bootApp(tester, api, location: '/questions/s1');
+      await tapKey(tester, 'qset-add-question');
+      await tester.tap(find.byKey(const ValueKey('qedit-type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10nZh.actTypeText).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('qedit-prompt')), '首都？');
+      await tester.enterText(find.byKey(const ValueKey('qedit-answers')), '台北');
+      await tapKey(tester, 'qedit-save-next');
+      expect(typed(tester, 'qedit-answers'), isEmpty);
+      await tester.enterText(find.byKey(const ValueKey('qedit-prompt')), '下一題');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'unsaved-discard');
+      expect(find.byKey(const ValueKey('qset-items')), findsOneWidget);
+      expect(b.items, hasLength(5));
+    });
+
+    testWidgets('a refused or conflicting save keeps the question, and the next starts without the notice', (tester) async {
+      final b = SetBackend();
+      final routes = b.routes();
+      final patch = routes['PATCH /me/question-sets/s1']!;
+      var fail = true;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        ...routes,
+        'PATCH /me/question-sets/s1': (o) async => fail ? FakeResponse.error(503, 'common.errUnavailable') : patch(o),
+      });
+      await bootApp(tester, api, location: '/questions/s1');
+      await tapKey(tester, 'qset-add-question');
+      await fill(tester, '新題');
+      await tapKey(tester, 'qedit-save-next');
+      expect(find.text(l10nZh.err_common_errUnavailable), findsOneWidget);
+      expect((typed(tester, 'qedit-prompt'), typed(tester, 'qedit-option-1')), ('新題', '乙'));
+      fail = false;
+      b.conflictOnce = true;
+      await tapKey(tester, 'qedit-save-next');
+      expect(find.byKey(const ValueKey('qedit-conflict')), findsOneWidget);
+      expect(typed(tester, 'qedit-prompt'), '新題');
+      await tapKey(tester, 'qedit-save-next');
+      expect(find.byKey(const ValueKey('qedit-conflict')), findsNothing);
+      expect(typed(tester, 'qedit-prompt'), isEmpty);
+      expect([for (final i in b.items.skip(4)) i['prompt']], ['別處新增', '新題']);
+    });
+
+    testWidgets('pressing twice saves once, and nothing typed meanwhile is lost', (tester) async {
+      final b = SetBackend();
+      final routes = b.routes();
+      final patch = routes['PATCH /me/question-sets/s1']!;
+      final hold = Completer<void>();
+      final api = await signedInApi({
+        ...courseRoutes(),
+        ...routes,
+        'PATCH /me/question-sets/s1': (o) async {
+          await hold.future;
+          return patch(o);
+        },
+      });
+      await bootApp(tester, api, location: '/questions/s1');
+      await tapKey(tester, 'qset-add-question');
+      await fill(tester, '新題');
+      final next = find.byKey(const ValueKey('qedit-save-next'));
+      await tester.ensureVisible(next);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
+      await tester.tap(next);
+      await tester.tap(find.byKey(const ValueKey('qedit-save')));
+      await ctrlS(tester);
+      await tester.pump();
+      for (final k in ['qedit-prompt', 'qedit-option-0']) {
+        expect(tester.widget<UTextField>(find.byKey(ValueKey(k))).readOnly, isTrue);
+      }
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(api.calls('PATCH', '/me/question-sets/s1'), hasLength(1));
+      expect(b.items, hasLength(5));
+      expect(typed(tester, 'qedit-prompt'), isEmpty);
+    });
+
+    testWidgets('an existing question, or the last a set can hold, has no next one', (tester) async {
+      final b = SetBackend(items: [for (var i = 0; i < questionSetMaxItems - 2; i++) written('q$i', '第 $i 題')]);
+      final api = await signedInApi({...courseRoutes(), ...b.routes()});
+      final next = find.byKey(const ValueKey('qedit-save-next'));
+      await bootApp(tester, api, location: '/questions/s1/edit?item=q1');
+      expect(find.byKey(const ValueKey('qedit-save')), findsOneWidget);
+      expect(next, findsNothing);
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'qset-add-question');
+      await fill(tester, '倒數第二題');
+      await tapKey(tester, 'qedit-save-next');
+      expect(b.items, hasLength(questionSetMaxItems - 1));
+      expect(find.byKey(const ValueKey('qedit-save')), findsOneWidget);
+      expect(next, findsNothing);
+    });
+
+    testWidgets('Ctrl+S is the save button', (tester) async {
+      final b = SetBackend();
+      final api = await signedInApi({...courseRoutes(), ...b.routes()});
+      await bootApp(tester, api, location: '/questions/s1');
+      await tapKey(tester, 'qset-add-question');
+      await fill(tester, '新題');
+      await ctrlS(tester);
+      await tester.pumpAndSettle();
+      expect(b.items.last['prompt'], '新題');
+      expect(find.byKey(const ValueKey('qset-items')), findsOneWidget);
+    });
   });
 
   group('practice', () {
@@ -713,6 +892,7 @@ void main() {
               '/questions/s1?select=all',
               '/questions/s1/edit?item=q1',
               '/questions/s1/edit?item=q3',
+              '/questions/s1/edit',
               '/questions/s1/practice',
               '/shared-questions?key=$shareA',
               '/shared-questions?key=$shareB',

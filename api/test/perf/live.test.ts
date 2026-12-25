@@ -114,15 +114,19 @@ describe('statements of the live area', () => {
     const leave = (ms: number) => ({ kind: 'leave', id: crypto.randomUUID(), left_at: clock() - ms, returned_at: clock() });
     await budget(
       'exam: first device',
-      7,
+      6,
       200,
       post(`${a}/monitor-events`, { ...device, events: [{ id: 'o1', kind: 'open', at: clock() }] }),
     );
+    // Every student sends one a minute: the session and the data state's row, nothing else.
+    await budget('exam: a beat', 2, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'b1', kind: 'beat', at: clock() }] }));
+    await budget('exam: away', 3, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'a1', kind: 'away', at: clock() }] }));
     await budget('exam: a leave', 3, 200, post(`${a}/monitor-events`, { ...device, events: [leave(1000)] }));
     await budget('exam: monitor (staff)', 2, 200, staff(lc, 'GET', `${a}/monitor`));
     await budget('exam: my-response (live)', 2, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
     const answers = [{ item_id: e.items[0]?.id, answer: { options: [opt(e, 'A')] } }];
-    await budget('exam: hand in', 2, 200, post(`${a}/submission`, { answers }));
+    // The third: a monitored paper's first hand-in, which nothing else in Postgres keeps (exam_monitor_beats).
+    await budget('exam: hand in', 3, 200, post(`${a}/submission`, { answers }));
     await staff(lc, 'POST', `${a}/close`)();
     const { sent } = await counted('exam: settle', () => drainAlarms(lc.stub));
     expect.soft(sent.length, sent.join('\n')).toBe(8);

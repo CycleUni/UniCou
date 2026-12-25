@@ -27,6 +27,8 @@ import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
+import '../exam/exam_open.dart';
+import '../exam/exam_windows.dart' show examClassEndOf, examWindowTime;
 import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -548,6 +550,8 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               courseId: widget.courseId,
               activityId: sel == _newId ? null : sel,
               onSaved: _onSaved,
+              // The editor goes on to the next new question; the list shows the one just made.
+              onSavedNext: (_) => _list.reload(),
               onDirtyChanged: (d) => _editorDirty = d,
               onCancel: _closeEditor,
               onDeleted: () {
@@ -570,6 +574,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
     required this.courseId,
     required this.activityId,
     required this.onSaved,
+    this.onSavedNext,
     required this.onDeleted,
     required this.onDuplicated,
     this.onActivity,
@@ -582,6 +587,9 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
   /// null = new question.
   final String? activityId;
   final ValueChanged<Activity> onSaved;
+
+  /// A new question was saved and the editor stayed for another one ([ActivityEditor.onSavedNext]).
+  final ValueChanged<Activity>? onSavedNext;
   final VoidCallback onDeleted;
   final ValueChanged<Activity> onDuplicated;
 
@@ -639,12 +647,12 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   void _console(String id) => context.go('/courses/${widget.courseId}/live/$id');
 
   Future<void> _play(Activity a) => _run(() async {
-    await ref.read(activitiesRepositoryProvider).open(a.id);
-    if (mounted) _console(a.id);
+    final opened = await openActivityAsking(context, ref, a);
+    if (opened != null && mounted) _console(a.id);
   });
 
   Future<void> _schedule(Activity a) async {
-    final saved = await showScheduleDialog(context, activityId: a.id, initialOpenAt: a.scheduledOpenAt);
+    final saved = await showScheduleDialog(context, activity: a);
     if (saved && mounted) await _refreshAfterSchedule();
   }
 
@@ -745,6 +753,8 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                   if (a.isScheduled) ...[
                     if (a.scheduledOpenAt != null)
                       Text(l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
+                    if (examClassEndOf(a) case final end?)
+                      Text(l10n.examTeachLatestEnd(examWindowTime(end)), key: const ValueKey('act-scheduled-end')),
                     UButton.secondary(
                       key: const ValueKey('act-schedule-edit'),
                       onPressed: _busy ? null : () => _schedule(a),
@@ -857,6 +867,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
         activity: a,
         onCancel: widget.onCancel,
         onDirtyChanged: widget.onDirtyChanged,
+        onSavedNext: widget.onSavedNext,
         onSaved: (saved) {
           setState(() => _activity = saved);
           widget.onSaved(saved);

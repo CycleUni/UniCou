@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../shared/ui/page.dart' show URefresh;
+import '../../shared/ui/page.dart' show URefresh, URefreshable;
 import '../routing/router.dart';
 import '../routing/routes.dart';
 import '../update/last_route.dart' show frontLocation;
@@ -144,14 +144,19 @@ class DesktopShell {
   /// deeper, and are left with Back, which asks about unsaved work.
   static final _leavable = RegExp(r'^/(home|courses|questions|timetable|notifications|me)/?$|^/courses/[^/]+(/[^/]+)?/?$');
 
-  /// What pulling the page down does, for a mouse.
+  /// What pulling the page down does, for a mouse; pages that cannot be pulled say what to read ([URefreshable]).
   static bool _refresh(BuildContext root) {
-    final found = <URefresh>[];
+    final found = <Future<void> Function()>[];
     void visit(Element e) {
       final w = e.widget;
-      if (w is URefresh) {
+      final read = switch (w) {
+        URefresh() => w.onRefresh,
+        URefreshable() => w.onRefresh,
+        _ => null,
+      };
+      if (read != null) {
         // Not a page underneath, nor a tab kept alive behind the one shown.
-        if (TickerMode.valuesOf(e).enabled && (ModalRoute.of(e)?.isCurrent ?? true)) found.add(w);
+        if (TickerMode.valuesOf(e).enabled && Visibility.of(e) && (ModalRoute.of(e)?.isCurrent ?? true)) found.add(read);
         return;
       }
       if (w is Offstage && w.offstage) return;
@@ -159,8 +164,8 @@ class DesktopShell {
     }
 
     root.visitChildElements(visit);
-    for (final r in found) {
-      unawaited(r.onRefresh().then<void>((_) {}, onError: (Object _) {}));
+    for (final read in found) {
+      unawaited(read().then<void>((_) {}, onError: (Object _) {}));
     }
     return found.isNotEmpty;
   }

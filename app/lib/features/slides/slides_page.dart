@@ -11,6 +11,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/pdf/pdf_slides.dart';
+import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
@@ -249,6 +250,12 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
                           icon: AppIcons.presentation,
                           label: Text(l10n.slidesPresent),
                           onPressed: () => context.push('/courses/$_cid/live/slides/${d.id}'),
+                        ),
+                      if (d.ready && ref.watch(projectorWindowAvailableProvider))
+                        ProjectorWindowButton(
+                          key: ValueKey('slides-present-window-${d.id}'),
+                          location: '/courses/$_cid/live/slides/${d.id}',
+                          iconOnly: true,
                         ),
                       const SizedBox(width: 8),
                       UButton.quiet(
