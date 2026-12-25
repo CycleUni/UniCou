@@ -1640,7 +1640,7 @@
   "homeGreetingNamed": "{greeting}, {name}",
   "homeDate": "{weekday} {month}/{day}",
   "homeSummaryLive": "{n} happening now",
-  "homeSummaryClasses": "{n, plural, =1{1 class today} other{{n} classes today}}",
+  "homeSummaryClasses": "{n, plural, =1{1 class} other{{n} classes}}",
   "homeSummaryTodo": "{n, plural, =1{1 to-do} other{{n} to-dos}}",
   "homeSummaryUnread": "{n} unread",
   "homeActionCheckIn": "Check in",

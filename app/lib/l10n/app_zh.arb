@@ -3045,7 +3045,7 @@
       }
     }
   },
-  "homeSummaryClasses": "今天 {n} 堂課",
+  "homeSummaryClasses": "{n} 堂課",
   "@homeSummaryClasses": {
     "placeholders": {
       "n": {

@@ -4984,7 +4984,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String homeSummaryClasses(int n) {
-    return '今天 $n 堂課';
+    return '$n 堂課';
   }
 
   @override
