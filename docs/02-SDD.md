@@ -973,7 +973,7 @@ erDiagram
 | `events` | 最近 N 則推送事件（ring buffer，重連補送用） |
 
 - `lseq` 只在 `open`／`closing` 期間寫入時遞增；`flushing` 開始後資料集已封存不再變動，`flush_cursor` 因此可以安全地「續傳」。
-- DO 重啟後從 `live_units` 的 `phase` 與 `flush_cursor` 繼續，不依賴記憶體；`closed` 且過了 `purge_after` 的單位連同其作答／簽到列一起刪除。
+- DO 重啟後從 `live_units` 的 `phase` 與 `flush_cursor` 繼續，不依賴記憶體；點名單位過了 `purge_after` 即逐列刪除（含簽到座標）。其他單位等到全部單位都到期時一起以 DROP TABLE 清除（幾乎不算寫入列數），最多再等 `LIVE_PURGE_WAIT_MAX`（6 小時），逾時改逐列刪除。
 
 ---
 
@@ -1659,7 +1659,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 
 - `changes = 1` → DO 標 `phase=closed`、`purge_after = now + LIVE_PURGE_AFTER`（24 小時），推送 `activity.settled`。
 - `changes = 0` → 讀回 D1 列：已是 `closed` 且 `flushed_at` 有值（前一次驗證成功但 DO 未記錄就重啟）→ 視為成功；否則為不一致 → 寫 Sentry `live.flushMismatch`、`flush_cursor` 歸零從頭重跑（冪等），計入失敗次數。
-- **清除（purge）**：只有 `phase=closed` 且過了 `purge_after`，DO 才刪除該單位的 `live_answers`、`live_submissions`／`live_checkins` 與相關 `idem` 列。保留 24 小時是為了涵蓋讀取路由的競態窗口（10.6）與排查；`closed` 之後 DO 副本不再被修改，也不作為再次開放的資料來源。
+- **清除（purge）**：只有 `phase=closed` 且過了 `purge_after`，DO 才刪除該單位的 `live_answers`、`live_submissions`／`live_checkins` 與相關 `idem` 列；點名以外的單位最多再等 `LIVE_PURGE_WAIT_MAX`，與同課其他單位一起清除（見 8.4）。保留 24 小時是為了涵蓋讀取路由的競態窗口（10.6）與排查；`closed` 之後 DO 副本不再被修改，也不作為再次開放的資料來源。
 
 #### 10.3.6 重試、status outbox 與 sweeper
 
@@ -1736,7 +1736,7 @@ API 層每次讀取都已為授權載入 `activities`（或 `attendance_sessions
 **競態窗口**
 
 - D1 `status` 由 DO 在轉移時寫回（10.3.6），可能短暫落後 DO，但 `closed` 只在 D1 資料驗證完整後才會出現（10.3.5）。
-- API 讀到 `flushing`、DO 隨即完成 `closed`：DO 在 `purge_after`（24 小時）前仍保有完整副本並照常回答。
+- API 讀到 `flushing`、DO 隨即完成 `closed`：DO 在 `purge_after`（24 小時，點名以外最多 30 小時）前仍保有完整副本並照常回答。
 - API 讀到 `closed`：D1 已完整，直接讀 D1。
 - API 讀到 `open`／`closing` 但 DO 已清除該單位（只可能在 D1 寫回嚴重落後 24 小時以上）：DO 回 `{gone: true}`，API 改讀 D1，並寫 Sentry `live.statusLag`。
 - API 讀到 `ready` 但 DO 正在開放（開放是先 DO 後 D1，10.3.6）：回空結果，數百毫秒內 D1 即為 `open`；前端以 WS `activity.opened` 為準重新查詢。
@@ -1748,6 +1748,7 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 ### 10.7 統計推送節流
 
 - 每筆作答只更新 DO 記憶體計數並標記 dirty；`LIVE_STATS_THROTTLE_MS`（500 ms）內最多推一次 `stats.update`。
+- 作答期間的 `stats.update` 由記憶體計時器推送，不寫入 `events`（`seq` 為 0）；公布答案與結束時的統計由 alarm 推送並寫入。以重播方式重連時補送目前的統計。
 - 推送對象：staff（console／projector）。學生只在 `revealed=1` 後收到分布。
 - 記名題才帶 `answered_user_ids`；匿名題只帶計數（D-05）。投影模式在 `show_names=0` 時不帶姓名（D-21）。
 - hibernation 喚醒後記憶體計數會遺失：喚醒時以 `SELECT item_id, answer_json FROM live_answers WHERE activity_id=?` 重建（300 列，< 5 ms）。
@@ -1762,7 +1763,7 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 - 連線壽命 `LIVE_CONN_MAX_AGE`（2 小時）到期以 4001 關閉，強迫重新取 ticket（因此停權、退選最晚 2 小時生效；`kick()` 可立即生效）。
 - 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會自動重連，使用者回到該頁時才連），所以斷網重連不會被擋，單一帳號也堆不了連線。
 - 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。`hello.device_id` 是每次開啟 App（每個瀏覽器分頁）各自的代號，不是裝置代號：同一瀏覽器的主控台與投影、或開了兩次的考卷都要能同時連線。
-- `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則。
+- `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則；分廣播與個人兩個 ring，滿了就覆寫最舊的一列。
 
 **用戶端（Flutter `LiveSocket`）**
 
@@ -2107,6 +2108,7 @@ stateDiagram-v2
 | `LIVE_FLUSH_FAILED_AFTER` | 封存後 5 分鐘未完成 → `flush_failed` 並告警（持續重試） | 建議 |
 | `LIVE_SWEEP_STUCK_AFTER` | 2 分鐘（sweeper 判定卡住） | 建議 |
 | `LIVE_PURGE_AFTER` | `closed` 後 24 小時清除 DO 本地副本 | 建議 |
+| `LIVE_PURGE_WAIT_MAX` | 點名以外的副本最多再等 6 小時，與同課其他單位一起清除 | 建議 |
 | `LIVE_STATS_THROTTLE_MS` | 500 | 建議 |
 | `LIVE_EVENT_BUFFER` | 200 則 | 建議 |
 | `LIVE_CONN_MAX_AGE` | 2 小時 | 建議 |
@@ -2156,7 +2158,7 @@ stateDiagram-v2
 - **資料列**：所有活動與其題目／選項／作答／交卷／同儕互評／補考視窗／SEB 設定與事件／考試監控／成績更正／學習與決策卡；點名單與點名紀錄、點名排程、課堂；作業、繳交、揭露、附件；公告、已讀；討論與回覆；私訊、學習警示、早期預警；成績設定、匯出版面與匯出紀錄、題庫匯入金鑰；簡報；名單匯入與差異、分組、章節、上課時間、成員（連座號與學號）、已讀標記；該課的檢舉；課程複製紀錄；快取版本。公開作答訪客連同其合成的 `users` 列一併刪除。
 - **帳號不動**：註冊帳號本身（`users`）、其他課程的任何紀錄不受影響。`audit_events` 沒有內容、依 `AUDIT_RETENTION_DAYS` 另行到期，不在此清。
 - **何時才清**：該課還有開放／結算中的活動或點名單時等待（結算照常完成，不丟已收下的作答）；還有課程複製工作讀取它的檔案（`course_copies.result_json IS NULL`）時等待。每次執行最多處理 3 門課，大表（作答、交卷、點名紀錄、監控事件）每 5000 列一批，整次執行有語句預算，沒做完的下次續跑；每一步都可重跑。
-- **不涵蓋**：只刪除活動、作業或公告（課程還在）時的檔案處理不變——公告換掉的附件與作業重繳的舊檔標 `orphaned` 由每日清理刪除；刪除活動本身仍只清上表「活動」列，題目圖片留到課程刪除時一起清，作答圖片依 §12.7 到期。每門課的 Durable Object 本地副本沿用 `LIVE_PURGE_AFTER`（24 小時）清除。
+- **不涵蓋**：只刪除活動、作業或公告（課程還在）時的檔案處理不變——公告換掉的附件與作業重繳的舊檔標 `orphaned` 由每日清理刪除；刪除活動本身仍只清上表「活動」列，題目圖片留到課程刪除時一起清，作答圖片依 §12.7 到期。每門課的 Durable Object 本地副本沿用 `LIVE_PURGE_AFTER`（24 小時，點名以外最多 30 小時）清除。
 - **防漏**：`test/jobs/purgeCourses.test.ts` 以 `information_schema` 檢查每個有 `course_id`／`activity_id` 等欄位的資料表都在清除清單內（`PURGED_TABLES`），新增資料表若沒有加進清單，測試會失敗。
 
 以下沿用 2026-12-10 的決定，**只適用於刪除單一活動**：註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 72 小時後刪除（`GUEST_RETENTION`）。
