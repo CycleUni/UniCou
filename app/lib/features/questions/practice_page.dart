@@ -12,16 +12,21 @@ import '../../shared/math/math_text.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../activities/item_sections.dart';
+import '../activities/media_image.dart';
 import 'question_set_models.dart';
 import 'question_sets_repository.dart';
 
 /// `/questions/{id}/practice` (SDD §22.74): one question at a time with the answer right after each. Everything happens
 /// on this device; the results go to the server once, when the round ends or the page is left.
 class PracticePage extends ConsumerStatefulWidget {
-  const PracticePage({super.key, required this.setId, this.onlyWrong = false, this.shuffle = false});
+  const PracticePage({super.key, required this.setId, this.onlyWrong = false, this.shuffle = false, this.parts = const {}});
   final String setId;
   final bool onlyWrong;
   final bool shuffle;
+
+  /// Only these parts, by their place among [setParts]; empty = all.
+  final Set<int> parts;
 
   @override
   ConsumerState<PracticePage> createState() => _PracticePageState();
@@ -131,6 +136,20 @@ class _PracticePageState extends ConsumerState<PracticePage> {
 
   List<SetItem> _ordered(List<SetItem> items) => widget.shuffle ? ([...items]..shuffle()) : items;
 
+  /// The questions asked for, part by part.
+  List<SetItem> _chosen(QuestionSet s) {
+    final chosen = [
+      for (final (i, p) in setParts(s.items).indexed)
+        if (widget.parts.isEmpty || widget.parts.contains(i)) ...p.items,
+    ];
+    return widget.onlyWrong
+        ? [
+            for (final i in chosen)
+              if (s.progress[i.id]?.lastCorrect == false) i,
+          ]
+        : chosen;
+  }
+
   int _right = 0;
   int _scored = 0;
   List<SetItem> _missed = const [];
@@ -194,7 +213,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       _set = ref.read(questionSetProvider(widget.setId).notifier);
       _all = s.items;
       _progress = s.progress;
-      _round = _ordered(widget.onlyWrong ? s.wrongItems : s.items);
+      _round = _ordered(_chosen(s));
     }
     final round = _round;
     return UPage(
@@ -243,7 +262,15 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       children: [
         Text(l10n.qsetProgress(_index + 1, round.length), key: const ValueKey('qprac-progress'), style: text.bodySmall),
         const SizedBox(height: 8),
+        if (q.part case final part?) PartHeading(part, key: const ValueKey('qprac-part')),
         MathText(q.prompt, style: text.titleMedium),
+        if (q.mediaFileId case final f?) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MediaImage(key: const ValueKey('qprac-media'), fileId: f, label: l10n.actPromptImage),
+          ),
+        ],
         const SizedBox(height: 12),
         if (q.isText)
           UTextField(
@@ -259,13 +286,22 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           )
         else ...[
           if (q.type == 'multi') Text(l10n.studyPickAll, style: text.bodyMedium),
-          for (final o in q.options)
+          for (final (i, o) in q.options.indexed)
             UObjectCard(
               margin: const EdgeInsets.only(bottom: 12),
               selected: _picked.contains(o.id),
               child: UCheckRow(
                 key: ValueKey('qprac-option-${o.id}'),
-                title: MathText(o.label),
+                title: o.mediaFileId == null
+                    ? MathText(o.label)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MathText(o.label),
+                          const SizedBox(height: 4),
+                          MediaImage(fileId: o.mediaFileId!, height: 48, label: l10n.actOption(String.fromCharCode(65 + i))),
+                        ],
+                      ),
                 subtitle: !_answered
                     ? null
                     : o.correct
@@ -303,35 +339,41 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           ],
           const SizedBox(height: 12),
         ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (!_answered) ...[
-              UButton(key: const ValueKey('qprac-check'), onPressed: canCheck ? () => _check(q) : null, label: Text(l10n.studyCheck)),
-              UButton.quiet(key: const ValueKey('qprac-skip'), onPressed: _next, label: Text(l10n.qsetSkip)),
-            ] else if (selfAssess) ...[
-              UButton.secondary(key: const ValueKey('qprac-was-right'), onPressed: () => _assess(q, true), label: Text(l10n.qsetIWasRight)),
-              UButton.secondary(
-                key: const ValueKey('qprac-was-wrong'),
-                onPressed: () => _assess(q, false),
-                label: Text(l10n.qsetIWasWrong),
-              ),
-            ] else ...[
-              UButton(
-                key: const ValueKey('qprac-next'),
-                onPressed: _next,
-                label: Text(_index + 1 >= round.length ? l10n.qsetFinish : l10n.studyNext),
-              ),
-              if (q.isText && right == false)
-                UButton.quiet(
-                  key: const ValueKey('qprac-override'),
-                  onPressed: () => setState(() => _record(q, true)),
+        UKeepClear(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!_answered) ...[
+                UButton(key: const ValueKey('qprac-check'), onPressed: canCheck ? () => _check(q) : null, label: Text(l10n.studyCheck)),
+                UButton.quiet(key: const ValueKey('qprac-skip'), onPressed: _next, label: Text(l10n.qsetSkip)),
+              ] else if (selfAssess) ...[
+                UButton.secondary(
+                  key: const ValueKey('qprac-was-right'),
+                  onPressed: () => _assess(q, true),
                   label: Text(l10n.qsetIWasRight),
                 ),
+                UButton.secondary(
+                  key: const ValueKey('qprac-was-wrong'),
+                  onPressed: () => _assess(q, false),
+                  label: Text(l10n.qsetIWasWrong),
+                ),
+              ] else ...[
+                UButton(
+                  key: const ValueKey('qprac-next'),
+                  onPressed: _next,
+                  label: Text(_index + 1 >= round.length ? l10n.qsetFinish : l10n.studyNext),
+                ),
+                if (q.isText && right == false)
+                  UButton.quiet(
+                    key: const ValueKey('qprac-override'),
+                    onPressed: () => setState(() => _record(q, true)),
+                    label: Text(l10n.qsetIWasRight),
+                  ),
+              ],
+              UButton.quiet(key: const ValueKey('qprac-end'), onPressed: _finish, label: Text(l10n.qsetEndPractice)),
             ],
-            UButton.quiet(key: const ValueKey('qprac-end'), onPressed: _finish, label: Text(l10n.qsetEndPractice)),
-          ],
+          ),
         ),
       ],
     );

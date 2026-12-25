@@ -422,7 +422,13 @@
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
   "memberNotActivated": "邀請中",
-  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importIntro": "請選擇 Excel、CSV 或學校系統匯出的名單。一般表格需有 學號（或 student_no）或 Email 欄，也可只放一欄學號。",
+  "importTemplatesTitle": "範本",
+  "importTemplatesNote": "有 Email 才會新增或邀請學生；只有學號時不會加入任何人，只與加課碼加入的學生比對，也可保留名單給之後加入的學生比對。",
+  "importTemplateFullTitle": "完整名單（學號、姓名、Email、組別）",
+  "importTemplateNumbersTitle": "只有學號",
+  "importTemplateXlsx": "下載 Excel",
+  "importTemplateCsv": "下載 CSV",
   "importPick": "選擇名單檔案",
   "importParsing": "解析中…",
   "importTotal": "共 {n} 列",
@@ -1859,6 +1865,20 @@
   },
   "actAddItem": "新增小題",
   "actRemoveItem": "刪除小題",
+  "sectionStart": "從這題開始新的部分",
+  "sectionTitleLabel": "部分標題",
+  "sectionTitleHint": "例如「第一部分　基礎網路」。以下的題目都屬於這個部分，直到下一個標題",
+  "sectionRemove": "移除這個部分標題",
+  "sectionTitleRequired": "請輸入部分標題，不需要時請移除",
+  "sectionTitleSame": "和前一個部分的標題相同，兩個部分會合在一起。請改用不同的標題",
+  "sectionContinued": "{title}（續）",
+  "@sectionContinued": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "actQuickShort": "快問快答",
   "actGroupShort": "分組",
   "actGroupMode": "分組作答",
@@ -2268,14 +2288,6 @@
     }
   },
   "examSubmitFinal": "交卷後無法再修改答案。",
-  "examSubmittedAt": "已於 {time} 交卷",
-  "@examSubmittedAt": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
   "examDraftRestored": "已恢復上次未交卷的作答",
   "liveDraftSavedAt": "草稿已儲存 {time} · 尚未送出",
   "@liveDraftSavedAt": {
@@ -2314,7 +2326,6 @@
   "examStatusNotStarted": "未作答",
   "examStatusInProgress": "作答中",
   "examStatusSubmitted": "已交卷",
-  "examHandedInNote": "答案已送出，以下是你交出的內容。",
   "examTimeLeft": "剩餘時間",
   "hotspotAnswerAt": "目前的答案在圖片水平 {x}、垂直 {y} 處。",
   "@hotspotAnswerAt": {
@@ -5465,6 +5476,9 @@
     }
   },
   "v_activities_validation_misconceptionTooLong": "迷思概念最多 60 個字",
+  "v_activities_validation_sectionTooLong": "部分標題最多 100 個字",
+  "v_activities_validation_sectionInvalid": "部分標題只能有一行，不能包含換行或控制字元",
+  "v_activities_validation_sectionKind": "只有考卷和題組可以分部分",
   "v_activities_validation_misconceptionInvalid": "迷思概念不能包含換行或控制字元",
   "v_qimport_validation_misconceptionTooLong": "迷思概念最多 60 個字",
   "v_qimport_validation_misconceptionInvalid": "迷思概念不能包含換行或控制字元",
@@ -6278,7 +6292,7 @@
   "v_qset_validation_optionId": "選項資料不正確，請重新整理後再試",
   "v_qset_validation_progress": "練習結果格式不正確",
   "v_qset_validation_title": "名稱需為 1 到 100 個字",
-  "v_qset_validation_tooManyItems": "每份題目集最多 200 題",
+  "v_qset_validation_tooManyItems": "超過每份題目集的題數上限",
   "v_review_validation_examTitle": "請輸入考試名稱（100 字以內）",
   "v_review_validation_examAt": "考試時間不正確",
   "reportTitle": "課後報告",
@@ -7527,15 +7541,18 @@
     }
   },
   "qsetDeleted": "已刪除題目集",
-  "qsetImportLimits": "每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。",
+  "qsetImportLimits": "每個檔案最多 {rows} 題、每份題目集最多 {max} 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。",
   "@qsetImportLimits": {
     "placeholders": {
+      "rows": {
+        "type": "int"
+      },
       "max": {
         "type": "int"
       }
     }
   },
-  "qsetImportQtiHint": "也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。",
+  "qsetImportQtiHint": "也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。",
   "qsetOpen": "開啟題目集",
   "qsetEmptyItems": "此題目集沒有題目",
   "qsetAddQuestion": "新增題目",
@@ -7550,6 +7567,65 @@
   },
   "qsetDeleteQuestion": "刪除題目",
   "qsetDeleteQuestionMessage": "將從題目集刪除此題與其練習結果，無法復原。",
+  "qsetPictureLimit": "題目集的圖片數量超過上限（{max} 張）",
+  "@qsetPictureLimit": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPicturesFull": "題目集圖片的空間已滿，請先移除不用的圖片",
+  "qsetPicturesBusy": "未完成的上傳太多，請稍後再試",
+  "qsetPicturePending": "圖片上傳完成後才能儲存；上傳失敗的請重試或移除。",
+  "qsetPart": "部分／章節",
+  "qsetPartNone": "未分部分",
+  "qsetPartHeading": "{name}（{n} 題）",
+  "@qsetPartHeading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPartJump": "跳到部分",
+  "qsetPartRename": "重新命名這個部分",
+  "qsetPartsAll": "全部",
+  "qsetPracticeParts": "練習所選部分（{n} 題）",
+  "@qsetPracticeParts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetClearNotice": "超過一年沒有開啟，將於 {date} 清除。打開一次就可以保留。",
+  "@qsetClearNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetAddPictures": "會一併複製 {n} 張圖片",
+  "@qsetAddPictures": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAddMax": "一次最多加入 {n} 題",
+  "@qsetAddMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qsetFull": "每份題目集最多 {max} 題",
   "@qsetFull": {
     "placeholders": {
@@ -8105,6 +8181,14 @@
       }
     }
   },
+  "matchTotalNoName": "無姓名待核對 {n}",
+  "@matchTotalNoName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "matchTotalConflicts": "需到名單處理 {n}",
   "@matchTotalConflicts": {
     "placeholders": {
@@ -8131,10 +8215,19 @@
       }
     }
   },
+  "matchStatusNoName": "名單沒有姓名，請核對",
   "matchStatusConflict": "可能有不只一位學生使用這個學號或姓名，請到名單處理",
   "matchStatusNotJoined": "尚未加入課程，或還沒填寫學號",
   "matchSelectDiffers": "全選姓名不同的 {n} 位",
   "@matchSelectDiffers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "matchSelectNoName": "全選無姓名的 {n} 位",
+  "@matchSelectNoName": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -8168,7 +8261,7 @@
     }
   },
   "v_roster_validation_fileMissingColumns": "找不到學號或 Email 欄位，請檢查欄位名稱列",
-  "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。",
+  "importIntroCsv": "請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 學號（或 student_no）或 Email，也可只放一欄學號。",
   "importWebHint": "Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。",
   "v_roster_validation_fileNeedsWeb": "這個檔案不是 UTF-8 文字，請用瀏覽器開啟網頁版 UniCou 匯入",
   "savedRosterTitle": "已保留的名單",
@@ -8447,6 +8540,11 @@
   "examReviewHint": "點選題號可回到該題。",
   "examReviewBack": "回到題目",
   "examReceiptResults": "教師公布後可查看得分與詳解。",
+  "examReceiptSubmittedAt": "交卷時間",
+  "examReceiptAnswered": "已作答",
+  "examReceiptTotalPoints": "總分",
+  "examReceiptEarlyScore": "目前得分",
+  "examReceiptMyAnswers": "我的作答",
   "examMyDuration": "作答時間",
   "examMyDurationMinutes": "{minutes} 分鐘",
   "@examMyDurationMinutes": {
@@ -8481,17 +8579,6 @@
   "examMyResultsScore": "教師公布後可查看得分。",
   "examMyResultsTotal": "教師公布後可查看總分。",
   "examMyNoQuestions": "這份考試在作答結束後不顯示題目與作答內容。",
-  "examMyEarlyScore": "目前得分 {score} / {max} 分",
-  "@examMyEarlyScore": {
-    "placeholders": {
-      "score": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      }
-    }
-  },
   "examMyEarlyPending": "還有 {n} 題等待教師批改，得分可能會改變。",
   "@examMyEarlyPending": {
     "placeholders": {

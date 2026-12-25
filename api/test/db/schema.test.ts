@@ -1,6 +1,7 @@
 import { d1 } from '../pg';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
+import { questionSets } from '../../src/db/questionSets';
 import { allTables } from '../../src/db/schema';
 
 const db = d1;
@@ -64,11 +65,14 @@ async function member(
   );
 }
 
-describe('migration 0001 matches the drizzle schema', () => {
-  it.each(Object.values(allTables).map((t) => [getTableConfig(t).name, t] as const))('%s columns', async (name, table) => {
-    const expected = getTableConfig(table).columns.map((c) => c.name);
-    expect(new Set(await columns(name))).toEqual(new Set(expected));
-  });
+describe('the migrations match the drizzle schema', () => {
+  it.each([...Object.values(allTables), questionSets].map((t) => [getTableConfig(t).name, t] as const))(
+    '%s columns',
+    async (name, table) => {
+      const expected = getTableConfig(table).columns.map((c) => c.name);
+      expect(new Set(await columns(name))).toEqual(new Set(expected));
+    },
+  );
 });
 
 describe('indexes from SDD §8.3 exist', () => {
@@ -98,6 +102,10 @@ describe('indexes from SDD §8.3 exist', () => {
       ['ix_folders_course', false, false],
       ['ux_folders_auto_date', true, true],
     ],
+    files: [
+      ['ix_files_course', false, false],
+      ['ix_files_set_media_committed', false, true],
+    ],
     audit_events: [
       ['ix_audit_course', false, false],
       ['ix_audit_actor', false, false],
@@ -110,6 +118,13 @@ describe('indexes from SDD §8.3 exist', () => {
 });
 
 describe('constraints', () => {
+  it('every CHECK of files has been validated (0025)', async () => {
+    const { results } = await db
+      .prepare(`SELECT conname FROM pg_constraint WHERE conrelid = 'files'::regclass AND contype = 'c' AND NOT convalidated`)
+      .all();
+    expect(results).toEqual([]);
+  });
+
   it('normalised, partial-unique email', async () => {
     await user('u-a', 'a@example.edu');
     await expect(user('u-b', 'A@example.edu')).rejects.toThrow(/check constraint/i);

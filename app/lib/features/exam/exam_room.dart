@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activity_models.dart';
+import '../activities/item_sections.dart';
 import 'draft_controller.dart';
 import 'exam_head.dart';
 
@@ -52,6 +55,7 @@ class ExamRoom extends StatefulWidget {
     this.protection,
     this.draft,
     this.questions,
+    this.sections = const [],
     this.steps = const ExamRoomSteps(paged: false),
     this.onQuestion,
   });
@@ -71,6 +75,9 @@ class ExamRoom extends StatefulWidget {
 
   /// Null: the paper does not show yet, so there is no list and no bar under it.
   final List<ExamRoomQuestion>? questions;
+
+  /// The part each question belongs to (null: none), in the same order; empty: the paper has no parts.
+  final List<String?> sections;
   final ExamRoomSteps steps;
 
   /// Picked in the list (index in the paper).
@@ -158,7 +165,11 @@ class ExamRoomState extends State<ExamRoom> {
         _sheet = context;
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: _QuestionList(questions: widget.questions ?? const [], onQuestion: (i) => Navigator.of(context).pop(i)),
+          child: _QuestionList(
+            questions: widget.questions ?? const [],
+            sections: widget.sections,
+            onQuestion: (i) => Navigator.of(context).pop(i),
+          ),
         );
       },
     );
@@ -214,6 +225,7 @@ class ExamRoomState extends State<ExamRoom> {
                     padding: const EdgeInsets.all(16),
                     child: _QuestionList(
                       questions: questions,
+                      sections: widget.sections,
                       onQuestion: (i) => widget.onQuestion?.call(i),
                       foldFocus: _foldButton,
                       onFold: () => _fold(true),
@@ -261,108 +273,267 @@ class ExamRoomState extends State<ExamRoom> {
         ? const SizedBox.shrink()
         : ValueListenableBuilder<DraftStatus>(valueListenable: widget.draft!, builder: (context, st, _) => _DraftLine(st));
     final protection = tight ? null : widget.protection?.call(width / scale < 800);
-    final Widget body;
+    final startPad = leading == null ? 16.0 : 4.0;
+    const endPad = 16.0;
+    final vPad = tight ? 0.0 : 4.0;
+    final trailing = <Widget>[
+      // On a very narrow window the exam's name needs the room more; the account page has the setting too.
+      if (!tight && fullWidth / scale >= 360) const _AppearanceButton(),
+      if (taken) ...head.actions,
+    ];
+    final Widget barChild;
     if (low && !wide) {
-      body = Row(
-        children: [
-          Expanded(child: draft),
-          ?protection,
-          if (time != null)
-            Flexible(
-              flex: 3,
-              child: Align(alignment: AlignmentDirectional.centerEnd, child: time),
+      barChild = Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(startPad, vPad, endPad, vPad),
+        child: Row(
+          children: [
+            ?leading,
+            Expanded(
+              child: Row(
+                children: [
+                  Expanded(child: Center(child: draft)),
+                  ?protection,
+                  if (time != null)
+                    Flexible(
+                      flex: 3,
+                      child: Align(alignment: AlignmentDirectional.centerEnd, child: time),
+                    ),
+                ],
+              ),
             ),
-        ],
+            ...trailing,
+          ],
+        ),
       );
     } else if (wide) {
-      body = Row(
-        spacing: 16,
+      final titleGroup = Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
         children: [
-          Expanded(
-            flex: 3,
-            child: Row(
-              spacing: 12,
-              children: [
-                if (low) ...[
-                  Flexible(child: title),
-                  Flexible(child: who),
-                ] else
+          if (low) ...[
+            Flexible(child: title),
+            Flexible(child: who),
+          ] else
+            Flexible(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [title, who]),
+            ),
+          ?protection,
+        ],
+      );
+      barChild = Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(startPad, vPad, endPad, vPad),
+        child: _WideBarLayout(
+          startPadding: startPad,
+          endPadding: endPad,
+          children: [
+            leading == null
+                ? titleGroup
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      leading,
+                      Flexible(child: titleGroup),
+                    ],
+                  ),
+            draft,
+            Row(mainAxisSize: MainAxisSize.min, children: [?time, ...trailing]),
+          ],
+        ),
+      );
+    } else {
+      final Widget body;
+      if (width / scale >= 300) {
+        body = Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Row(
+                children: [
                   Flexible(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [title, who]),
                   ),
+                  ?protection,
+                ],
+              ),
+            ),
+            if (time != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width * 0.55),
+                child: time,
+              ),
+          ],
+        );
+      } else {
+        body = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: title),
                 ?protection,
               ],
             ),
-          ),
-          Expanded(flex: 2, child: draft),
-          ?time,
-        ],
-      );
-    } else if (width / scale >= 300) {
-      body = Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [title, who]),
-                    ),
-                    ?protection,
-                  ],
-                ),
-                draft,
-              ],
-            ),
-          ),
-          if (time != null)
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width * 0.55),
-              child: time,
-            ),
-        ],
-      );
-    } else {
-      body = Column(
+            who,
+            if (time != null) Align(alignment: AlignmentDirectional.centerEnd, child: time),
+          ],
+        );
+      }
+      barChild = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: title),
-              ?protection,
-            ],
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(startPad, vPad, endPad, widget.draft == null ? vPad : 0),
+            child: Row(
+              children: [
+                ?leading,
+                Expanded(child: body),
+                ...trailing,
+              ],
+            ),
           ),
-          who,
-          draft,
-          if (time != null) Align(alignment: AlignmentDirectional.centerEnd, child: time),
+          if (widget.draft != null)
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(16, 0, 16, vPad),
+              child: Center(child: draft),
+            ),
         ],
       );
     }
     // Chrome, not content: never part of a text selection.
     return SelectionContainer.disabled(
-      child: _Edge(
-        key: const ValueKey('exam-answer-bar'),
-        edge: AxisDirection.down,
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(leading == null ? 16 : 4, tight ? 0 : 4, 16, tight ? 0 : 4),
-          child: Row(
-            children: [
-              ?leading,
-              Expanded(child: body),
-              // On a very narrow window the exam's name needs the room more; the account page has the setting too.
-              if (!tight && fullWidth / scale >= 360) const _AppearanceButton(),
-              if (taken) ...head.actions,
-            ],
-          ),
-        ),
-      ),
+      child: _Edge(key: const ValueKey('exam-answer-bar'), edge: AxisDirection.down, child: barChild),
     );
   }
+}
+
+/// Three-slot wide top bar that centres the middle child (the draft status) on the whole bar when there is room, and
+/// shifts or ellipsizes rather than overlapping when either side grows into it.
+class _WideBarLayout extends MultiChildRenderObjectWidget {
+  const _WideBarLayout({required this.startPadding, required this.endPadding, required super.children});
+
+  final double startPadding;
+  final double endPadding;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWideBar(startPadding: startPadding, endPadding: endPadding, textDirection: Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWideBar renderObject) {
+    renderObject
+      ..startPadding = startPadding
+      ..endPadding = endPadding
+      ..textDirection = Directionality.of(context);
+  }
+}
+
+class _WideBarParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderWideBar extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _WideBarParentData>, RenderBoxContainerDefaultsMixin<RenderBox, _WideBarParentData> {
+  _RenderWideBar({required this._startPadding, required this._endPadding, required this._textDirection});
+
+  static const _gap = 16.0;
+
+  double _startPadding;
+  set startPadding(double value) {
+    if (_startPadding == value) return;
+    _startPadding = value;
+    markNeedsLayout();
+  }
+
+  double _endPadding;
+  set endPadding(double value) {
+    if (_endPadding == value) return;
+    _endPadding = value;
+    markNeedsLayout();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (_textDirection == value) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _WideBarParentData) child.parentData = _WideBarParentData();
+  }
+
+  @override
+  void performLayout() {
+    final start = firstChild!;
+    final middle = childAfter(start)!;
+    final end = lastChild!;
+
+    final availW = constraints.maxWidth;
+    final maxH = constraints.maxHeight;
+    final fullW = availW + _startPadding + _endPadding;
+    // Centre of the whole bar in directional coordinates from the start edge of this padded box.
+    final centerS = fullW / 2 - _startPadding;
+
+    end.layout(BoxConstraints(maxWidth: availW, maxHeight: maxH), parentUsesSize: true);
+    final endW = end.size.width;
+    final maxMidEnd = availW - endW - (endW > 0 ? _gap : 0);
+
+    middle.layout(BoxConstraints(maxWidth: math.max(0.0, maxMidEnd), maxHeight: maxH), parentUsesSize: true);
+    var midW = middle.size.width;
+    final hasMid = midW > 0;
+
+    final startLimit = math.max(0.0, maxMidEnd - (hasMid ? _gap : 0));
+    start.layout(BoxConstraints(maxWidth: startLimit, maxHeight: maxH), parentUsesSize: true);
+    var startW = start.size.width;
+
+    final double midS;
+    if (!hasMid) {
+      midS = 0;
+    } else {
+      final idealMidStart = centerS - midW / 2;
+      final idealMidEnd = centerS + midW / 2;
+      final minMidStart = startW > 0 ? startW + _gap : 0.0;
+
+      if (idealMidStart >= minMidStart && idealMidEnd <= maxMidEnd) {
+        midS = idealMidStart;
+      } else if (minMidStart + midW <= maxMidEnd) {
+        midS = idealMidStart < minMidStart ? minMidStart : maxMidEnd - midW;
+      } else {
+        final rem = math.max(0.0, maxMidEnd - (startW > 0 ? _gap : 0));
+        final startBudget = math.max(rem * 0.6, rem - midW);
+        if (startW > startBudget) {
+          start.layout(BoxConstraints(maxWidth: startBudget, maxHeight: maxH), parentUsesSize: true);
+          startW = start.size.width;
+        }
+        final midBudget = math.max(0.0, maxMidEnd - (startW > 0 ? startW + _gap : 0));
+        if (midW > midBudget) {
+          middle.layout(BoxConstraints(maxWidth: midBudget, maxHeight: maxH), parentUsesSize: true);
+          midW = middle.size.width;
+        }
+        midS = startW > 0 ? startW + _gap : 0.0;
+      }
+    }
+
+    final barH = math.max(start.size.height, math.max(middle.size.height, end.size.height));
+    size = constraints.constrain(Size(availW, barH));
+
+    void place(RenderBox child, double startOffset) {
+      final x = _textDirection == TextDirection.ltr ? startOffset : availW - startOffset - child.size.width;
+      final y = (size.height - child.size.height) / 2;
+      (child.parentData! as _WideBarParentData).offset = Offset(x, y);
+    }
+
+    place(start, 0);
+    place(middle, midS);
+    place(end, availW - endW);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
 }
 
 /// Light or dark, the App's own setting on this device: an exam browser has no way to the account page.
@@ -559,6 +730,7 @@ class _DraftLine extends StatelessWidget {
         child: Row(
           key: const ValueKey('exam-draft-failed'),
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(AppIcons.circleAlert, size: AppIconSize.xs, color: c.brick),
             const SizedBox(width: 4),
@@ -566,6 +738,7 @@ class _DraftLine extends StatelessWidget {
               child: Text(
                 l10n.examDraftSaveFailed,
                 style: style?.copyWith(color: c.brick),
+                textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -579,6 +752,7 @@ class _DraftLine extends StatelessWidget {
       l10n.examDraftSavedAt(at == null ? '00:00' : _hourMinute(at)),
       key: at == null ? null : const ValueKey('exam-draft-saved'),
       style: style?.copyWith(color: c.inkSoft),
+      textAlign: TextAlign.center,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -611,44 +785,46 @@ class _StepBar extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: width * 0.36),
       child: child,
     );
-    return SelectionContainer.disabled(
-      child: _Edge(
-        key: const ValueKey('exam-step-bar'),
-        edge: AxisDirection.up,
-        child: SafeArea(
-          top: false,
-          left: false,
-          right: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                if (steps.back case final back?)
-                  side(back)
-                else if (steps.paged)
-                  side(step('exam-page-prev', l10n.examPagePrev, AppIcons.chevronLeft, steps.onPrevious)),
-                Expanded(
-                  child: onList == null
-                      ? const SizedBox.shrink()
-                      : Center(
-                          child: UButton.quiet(
-                            key: const ValueKey('exam-list-open'),
-                            focusNode: listFocus,
-                            semanticLabel: roomy ? null : l10n.examQuestionList,
-                            onPressed: onList,
-                            icon: roomy ? AppIcons.list : null,
-                            label: Text(
-                              roomy ? l10n.examQuestionListCount(answered, questions.length) : '$answered/${questions.length}',
-                              key: const ValueKey('exam-answered-count'),
+    return UKeepClear(
+      child: SelectionContainer.disabled(
+        child: _Edge(
+          key: const ValueKey('exam-step-bar'),
+          edge: AxisDirection.up,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  if (steps.back case final back?)
+                    side(back)
+                  else if (steps.paged)
+                    side(step('exam-page-prev', l10n.examPagePrev, AppIcons.chevronLeft, steps.onPrevious)),
+                  Expanded(
+                    child: onList == null
+                        ? const SizedBox.shrink()
+                        : Center(
+                            child: UButton.quiet(
+                              key: const ValueKey('exam-list-open'),
+                              focusNode: listFocus,
+                              semanticLabel: roomy ? null : l10n.examQuestionList,
+                              onPressed: onList,
+                              icon: roomy ? AppIcons.list : null,
+                              label: Text(
+                                roomy ? l10n.examQuestionListCount(answered, questions.length) : '$answered/${questions.length}',
+                                key: const ValueKey('exam-answered-count'),
+                              ),
                             ),
                           ),
-                        ),
-                ),
-                if (steps.finish case final finish?)
-                  side(finish)
-                else if (steps.paged)
-                  side(step('exam-page-next', l10n.examPageNext, AppIcons.chevronRight, steps.onNext)),
-              ],
+                  ),
+                  if (steps.finish case final finish?)
+                    side(finish)
+                  else if (steps.paged)
+                    side(step('exam-page-next', l10n.examPageNext, AppIcons.chevronRight, steps.onNext)),
+                ],
+              ),
             ),
           ),
         ),
@@ -659,8 +835,9 @@ class _StepBar extends StatelessWidget {
 
 /// Every question by number: answered (tick) or not, marked (flag), on this page (heavy frame).
 class _QuestionList extends StatelessWidget {
-  const _QuestionList({required this.questions, required this.onQuestion, this.foldFocus, this.onFold});
+  const _QuestionList({required this.questions, required this.sections, required this.onQuestion, this.foldFocus, this.onFold});
   final List<ExamRoomQuestion> questions;
+  final List<String?> sections;
   final ValueChanged<int> onQuestion;
   final FocusNode? foldFocus;
 
@@ -717,13 +894,11 @@ class _QuestionList extends StatelessWidget {
             style: text.bodyMedium?.copyWith(color: c.inkSoft),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, q) in questions.indexed)
-                ExamQuestionTile(key: ValueKey('exam-list-item-$i'), number: i + 1, question: q, onTap: () => onQuestion(i)),
-            ],
+          ExamQuestionTiles(
+            numbers: [for (final (i, _) in questions.indexed) i],
+            sections: sections,
+            tile: (i) =>
+                ExamQuestionTile(key: ValueKey('exam-list-item-$i'), number: i + 1, question: questions[i], onTap: () => onQuestion(i)),
           ),
           const SizedBox(height: 12),
           // Each number says its state itself.
@@ -741,6 +916,43 @@ class _QuestionList extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The [numbers] (indexes in the paper) of questions, side by side; under the headings of their parts when the paper has
+/// any.
+class ExamQuestionTiles extends StatelessWidget {
+  const ExamQuestionTiles({super.key, required this.numbers, required this.sections, required this.tile});
+  final List<int> numbers;
+
+  /// As [ExamRoom.sections].
+  final List<String?> sections;
+  final Widget Function(int index) tile;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tiles(Iterable<int> of) => Wrap(spacing: 8, runSpacing: 8, children: [for (final i in of) tile(i)]);
+    if (sections.every((s) => s == null)) return tiles(numbers);
+    final asked = numbers.toSet();
+    final parts = [
+      for (final run in sectionRuns(sections))
+        if (run.indexes.where(asked.contains).toList() case final of when of.isNotEmpty) (title: run.title, of: of),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (n, part) in parts.indexed) ...[
+          if (n > 0) const SizedBox(height: 16),
+          if (part.title case final title?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(container: true, header: true, child: Text(title, style: Theme.of(context).textTheme.labelLarge)),
+            ),
+          tiles(part.of),
+        ],
+      ],
     );
   }
 }

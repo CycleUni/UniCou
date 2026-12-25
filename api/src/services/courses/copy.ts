@@ -72,7 +72,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): SQLWr
     stmts.push(
       db.insert(activityItems).select(
         sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, ${jsonLookup(fileJson, sql`i.media_file_id`)},
-                   i.points, i.correct_text, i.require_image, i.max_chars, ${jsonLookup(fileJson, sql`i.explanation_file_id`)}, i.allow_other, i.draw_group, i.ext_type, i.spec_json, NULL, i.ext_kind
+                   i.points, i.correct_text, i.require_image, i.max_chars, ${jsonLookup(fileJson, sql`i.explanation_file_id`)}, i.allow_other, i.draw_group, i.ext_type, i.spec_json, NULL, i.ext_kind, i.section
               FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
       ),
     );

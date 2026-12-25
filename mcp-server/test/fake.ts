@@ -18,6 +18,7 @@ export function classroomApi(answers: Record<string, Answer>) {
     return Promise.resolve(typeof found === 'function' ? found(query) : found);
   };
   const api: ToolApi = {
+    origin: 'https://unicou.app',
     scopes: [],
     get: (path, query) => on('GET', path, undefined, query),
     post: (path, body) => on('POST', path, body),

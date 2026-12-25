@@ -16,6 +16,7 @@ import {
   createDb,
   deviceTokens,
   exportLayouts,
+  files,
   friendships,
   notifications,
   userBlocks,
@@ -48,6 +49,7 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { kickUserLiveIfOpen } from '../live/homePresence';
 import type { DiffEntry } from '../roster/enrolment';
+import { evictFiles } from '../files/uploads';
 import { closePendingApplication } from './teacherApplications';
 
 /**
@@ -122,7 +124,7 @@ export const RETAINED_USER_TABLES: readonly string[] = [
   'exam_monitor_signals',
   'exam_monitor_beats',
   'export_jobs',
-  'files',
+  'files', // but the pictures of their question sets go
   'group_members',
   'guests',
   'learning_alerts',
@@ -158,7 +160,13 @@ export async function deleteAccount(
   const [account] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1);
   const placeholder = defaultDisplayNameText('deleted', 'zh-TW');
   const t = now();
-  await runBatch(db, [
+  const [pictures] = await runBatch(db, [
+    // The pictures of their question sets (SDD §22.95): no new link to them from here, and the cleanup removes the objects.
+    db
+      .update(files)
+      .set({ status: 'orphaned', originalName: null })
+      .where(and(eq(files.ownerId, userId), eq(files.purpose, 'set_media')))
+      .returning({ id: files.id }),
     // The student number goes in EVERY course they were ever in (removed rows included), and those courses' stats / export
     // caches (keyed by stats_rev) move on so no staff view or export shows it again (SDD §22.69).
     db
@@ -231,6 +239,10 @@ export async function deleteAccount(
       })
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
   ]);
+  await evictFiles(
+    env,
+    pictures.map((f) => f.id),
+  );
   await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
   await kickUserLiveIfOpen(env, userId, account?.homeLiveUntil, 4003);
   await bumpVersions(env, [userCoursesNs(userId), ...memberships.map(courseNs)]);

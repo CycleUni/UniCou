@@ -19,6 +19,14 @@ class ErrorCodeMapper {
 
   static bool isKnown(AppLocalizations l10n, String code) => knownMessage(l10n, code) != null;
 
+  /// The message of [error], where its details say more than its code; null when the code says it all or is unknown.
+  static String? detailed(AppLocalizations l10n, AppError error) {
+    if (error.code == 'common.errLimitReached' && error.extra['what'] == 'set_media_files') {
+      return l10n.qsetPictureLimit((error.extra['max'] as num?)?.toInt() ?? 0);
+    }
+    return knownMessage(l10n, error.code);
+  }
+
   static String validationKey(String key) => 'v_${key.replaceAll('.', '_')}';
 
   /// `fields` value (a zod i18n key such as `auth.validation.passwordTooShort`) → message.
@@ -34,7 +42,7 @@ class ErrorCodeMapper {
   /// For ErrorView / AsyncView `describe` callbacks.
   static String describe(BuildContext context, Object error) {
     final l10n = AppLocalizations.of(context);
-    return error is AppError ? message(l10n, error.code) : l10n.errorGeneric;
+    return error is AppError ? detailed(l10n, error) ?? l10n.errorGeneric : l10n.errorGeneric;
   }
 
   /// D53 support detail shown under the message (ErrorBanner / ErrorView / error toast, the D23

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'button.dart';
+import 'keep_clear.dart';
 import 'notice.dart';
 
 /// How a toast is graded (D23): the colours and icon of its card ([UNotice]). [error] stays longer and is never replaced by a
@@ -18,8 +21,7 @@ enum UToastKind { info, success, error }
 
 Duration _defaultDuration(UToastKind kind) => kind == UToastKind.error ? const Duration(seconds: 8) : const Duration(seconds: 4);
 
-/// A short note at the top of the screen, like a line pencilled in the page's header margin: one optional
-/// action. A new info/success toast replaces the one showing; an error toast queues behind a showing error
+/// A short note floating at the bottom of the screen, above the bars there: one optional action. A new info/success toast replaces the one showing; an error toast queues behind a showing error
 /// and ahead of queued info/success toasts, and pre-empts a showing info/success toast. It stays [duration]
 /// (4 seconds, or 8 for [UToastKind.error]), or until the action is tapped.
 void showToast(
@@ -128,7 +130,7 @@ class UToaster {
     Key? key,
   }) {
     final code = error is AppError ? error.code : error.runtimeType.toString();
-    final known = error is AppError ? ErrorCodeMapper.knownMessage(l10n, code) : null;
+    final known = error is AppError ? ErrorCodeMapper.detailed(l10n, error) : null;
     // D53: the request id joins the unknown-code detail (D23); either one is copyable for support.
     final detail = ErrorCodeMapper.supportDetail(l10n, error) ?? (known == null ? l10n.toastErrorCode(code) : null);
     final copyText = error is AppError && error.requestId != null ? error.requestId : (known == null ? code : null);
@@ -328,10 +330,30 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
   bool _copied = false;
   bool _closing = false;
 
+  /// What it must not lie on, as of the last frame.
+  Set<Rect> _clear = const {};
+
   @override
   void initState() {
     super.initState();
     _timer = Timer(widget.duration, _close);
+    _clear = UKeepClear.rects();
+    WidgetsBinding.instance.addPostFrameCallback(_look);
+  }
+
+  Set<Rect> _seen = const {};
+
+  /// After every frame, as the page below may change under it. It moves only once they stand still: not along with a scroll.
+  void _look(Duration _) {
+    if (!mounted) return;
+    final now = UKeepClear.rects();
+    if (!setEquals(now, _seen)) {
+      _seen = now;
+      WidgetsBinding.instance.scheduleFrame();
+    } else if (!setEquals(now, _clear)) {
+      setState(() => _clear = now);
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_look);
   }
 
   @override
@@ -371,48 +393,52 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    // Below the status bar / notch, over the page header: away from the thumb and the bottom navigation.
-    return Positioned(
-      left: 16,
-      right: 16,
-      top: MediaQuery.paddingOf(context).top + 8,
+    final padding = MediaQuery.paddingOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // Clears UNavBar (84 dp above the safe area: 12 bottom + 64 capsule + 8 top); buttons of the page itself are in [_clear].
+    const clearance = 92.0;
+    final bottom = keyboard > 0 ? math.max(keyboard, padding.bottom) + 8 : padding.bottom + clearance;
+    return Positioned.fill(
       child: SafeArea(
         top: false,
         bottom: false,
-        child: Center(
+        child: CustomSingleChildLayout(
+          delegate: _ToastPlace(top: padding.top + 8, bottom: bottom, side: MediaQuery.paddingOf(context).left, clear: _clear),
           child: FadeTransition(
             opacity: _in,
             child: SafeSlideTransition(
-              position: Tween<Offset>(begin: const Offset(0, -0.3), end: Offset.zero).animate(_in),
+              position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: UNotice(
-                  liveRegion: true,
-                  kind: switch (widget.kind) {
-                    UToastKind.info => UNoticeKind.info,
-                    UToastKind.success => UNoticeKind.success,
-                    UToastKind.error => UNoticeKind.danger,
-                  },
-                  message: Text(widget.message),
-                  detail: widget.detail == null ? null : Text(widget.detail!),
-                  actions: [
-                    if (widget.copyText != null && widget.copyLabel != null)
-                      UButton.quiet(
-                        compact: true,
-                        icon: _copied ? AppIcons.check : AppIcons.copy,
-                        onPressed: _copy,
-                        label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
-                      ),
-                    if (widget.actionLabel != null)
-                      UButton.quiet(
-                        compact: true,
-                        onPressed: () {
-                          widget.onAction?.call();
-                          _close().ignore();
-                        },
-                        label: Text(widget.actionLabel!),
-                      ),
-                  ],
+                child: SingleChildScrollView(
+                  child: UNotice(
+                    liveRegion: true,
+                    kind: switch (widget.kind) {
+                      UToastKind.info => UNoticeKind.info,
+                      UToastKind.success => UNoticeKind.success,
+                      UToastKind.error => UNoticeKind.danger,
+                    },
+                    message: Text(widget.message),
+                    detail: widget.detail == null ? null : Text(widget.detail!),
+                    actions: [
+                      if (widget.copyText != null && widget.copyLabel != null)
+                        UButton.quiet(
+                          compact: true,
+                          icon: _copied ? AppIcons.check : AppIcons.copy,
+                          onPressed: _copy,
+                          label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
+                        ),
+                      if (widget.actionLabel != null)
+                        UButton.quiet(
+                          compact: true,
+                          onPressed: () {
+                            widget.onAction?.call();
+                            _close().ignore();
+                          },
+                          label: Text(widget.actionLabel!),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -421,4 +447,39 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// In the middle, [bottom] above the edge, or higher where buttons are ([clear], in screen coordinates; [side] is the inset at the
+/// left of this layout). Never off the screen: with no room above them it stays where it was.
+class _ToastPlace extends SingleChildLayoutDelegate {
+  const _ToastPlace({required this.top, required this.bottom, required this.side, required this.clear});
+
+  final double top;
+  final double bottom;
+  final double side;
+  final Set<Rect> clear;
+
+  static const _gap = 8.0;
+
+  /// The height it may take, always some: a keyboard on a very low window leaves next to none.
+  double _room(double height) => math.max(math.min(48, height), height - bottom - top);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(maxWidth: math.max(0, constraints.maxWidth - 32), maxHeight: _room(constraints.maxHeight));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final base = math.max(0.0, size.height - bottom - childSize.height);
+    final x = (size.width - childSize.width) / 2;
+    var y = base;
+    // From the lowest up: getting out of one's way may put it on the next.
+    for (final r in clear.toList()..sort((a, b) => b.bottom.compareTo(a.bottom))) {
+      if (r.inflate(_gap).overlaps(Offset(x + side, y) & childSize)) y = r.top - _gap - childSize.height;
+    }
+    return Offset(x, y < top ? base : y);
+  }
+
+  @override
+  bool shouldRelayout(_ToastPlace old) => old.top != top || old.bottom != bottom || old.side != side || !setEquals(old.clear, clear);
 }

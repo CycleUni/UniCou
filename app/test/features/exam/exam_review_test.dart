@@ -503,22 +503,143 @@ void main() {
       await tester.enterText(keyed('exam-text'), '答');
       await _toReview(tester);
       await tapKey(tester, 'exam-hand-in');
-      expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
       final card = keyed('submitted-receipt');
-      expect(find.descendant(of: card, matching: find.text('已作答 1 / 5 題')), findsOneWidget);
+      expect(find.descendant(of: card, matching: keyed('exam-submitted')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('已交卷')), findsOneWidget);
+      // Exam title appears inside the receipt and is not repeated below it.
+      expect(find.text('期中考'), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('期中考')), findsOneWidget);
+      expect(keyed('exam-chip'), findsNothing);
+      expect(find.descendant(of: card, matching: find.text('10:05:00')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('1 / 5')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('25 分')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('教師公布後可查看得分與詳解。')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('交卷後無法再修改答案。')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.textContaining('仍可修改')), findsNothing);
-      expect(tester.getTopLeft(card).dy, lessThan(tester.getTopLeft(find.text('期中考')).dy));
-      expect(tester.getTopLeft(card).dy, lessThan(tester.getTopLeft(keyed('exam-chip')).dy));
+      expect(tester.getTopLeft(keyed('exam-submitted')).dy, lessThan(tester.getTopLeft(find.text('期中考')).dy));
+      expect(tester.getTopLeft(find.text('期中考')).dy, lessThan(tester.getTopLeft(find.text('10:05:00')).dy));
+      expect(tester.getTopLeft(find.text('10:05:00')).dy, lessThan(tester.getTopLeft(find.text('教師公布後可查看得分與詳解。')).dy));
+      expect(find.text('我的作答'), findsOneWidget);
+      expect(tester.getTopLeft(card).dy, lessThan(tester.getTopLeft(find.text('我的作答')).dy));
       for (final q in ['題 A', '題 B', '題 C', '題 D', '題 E']) {
         expect(find.text(q), findsOneWidget);
+        expect(tester.getTopLeft(find.text('我的作答')).dy, lessThan(tester.getTopLeft(find.text(q)).dy));
       }
       final node = tester.getSemantics(keyed('exam-submitted'));
-      expect(node.label, contains('已於 10:05:00 交卷'));
+      expect(node.label, contains('已交卷'));
+      expect(node.label, contains('期中考'));
+      expect(node.label, contains('10:05:00'));
+      expect(node.label, contains('1 / 5'));
+      expect(node.label, contains('教師公布後可查看得分與詳解。'));
       expect(node.flagsCollection.isFocused, Tristate.isTrue);
       expect(node.flagsCollection.isLiveRegion, isTrue);
       await leaveRoom(tester);
       semantics.dispose();
+    });
+
+    testWidgets('after the exam closed: shows closed results notice, keeps rows and my answers, no duplicate title', (tester) async {
+      final at = DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch;
+      final api = await studentApi(
+        {
+          'GET /activities/q1/my-response': (o) async => json({
+            ...mine([
+              {
+                'item_id': 'i4',
+                'answer': {'text': '答'},
+                'rev': 1,
+                'submitted_at': at,
+              },
+            ], submission: submissionJson(status: 'submitted', submittedAt: at)),
+            'source': 'd1',
+            'phase': 'closed',
+          }),
+        },
+        exam: {
+          ...roomExam(status: 'closed'),
+          'my_submission': submissionJson(status: 'submitted', submittedAt: at),
+        },
+      );
+      await bootApp(tester, api, location: '/courses/c1/activities/q1', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, api);
+      final card = keyed('submitted-receipt');
+      expect(card, findsOneWidget);
+      expect(find.text('期中考'), findsOneWidget);
+      expect(keyed('exam-chip'), findsNothing);
+      expect(find.descendant(of: card, matching: find.text('10:05:00')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('1 / 5')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('25 分')), findsOneWidget);
+      expect(find.descendant(of: card, matching: keyed('exam-closed')), findsOneWidget);
+      expect(find.text('交卷後無法再修改答案。'), findsNothing);
+      expect(find.text('我的作答'), findsOneWidget);
+      await leaveRoom(tester);
+    });
+
+    testWidgets('with an early score: shows the score and pending note inside the receipt', (tester) async {
+      final api = await studentApi({
+        'POST $_submit': (o) async => json({
+          ...receipt(),
+          'early_score': {'score': 10, 'max': 25, 'pending_items': 2},
+        }),
+      }, exam: roomExam());
+      await openRoom(tester, api);
+      await tester.enterText(keyed('exam-text'), '答');
+      await _toReview(tester);
+      await tapKey(tester, 'exam-hand-in');
+      final card = keyed('submitted-receipt');
+      expect(find.descendant(of: card, matching: find.text('目前得分')), findsOneWidget);
+      expect(find.descendant(of: card, matching: keyed('exam-early-score')), findsOneWidget);
+      expect(find.text('10 / 25 分'), findsOneWidget);
+      expect(find.descendant(of: card, matching: keyed('exam-early-pending')), findsOneWidget);
+      expect(find.text('還有 2 題等待教師批改，得分可能會改變。'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('10:05:00')).dy, lessThan(tester.getTopLeft(keyed('exam-early-score')).dy));
+      expect(tester.getTopLeft(keyed('exam-early-score')).dy, lessThan(tester.getTopLeft(find.text('教師公布後可查看得分與詳解。')).dy));
+      await leaveRoom(tester);
+    });
+
+    testWidgets('review == "score": withholds answered count, questions, and section heading', (tester) async {
+      final exam = roomExam();
+      (exam['exam']! as Map<String, Object?>)['review'] = 'score';
+      final api = await studentApi({'POST $_submit': (o) async => json(receipt())}, exam: exam);
+      await openRoom(tester, api);
+      await tester.enterText(keyed('exam-text'), '答');
+      await _toReview(tester);
+      await tapKey(tester, 'exam-hand-in');
+      final card = keyed('submitted-receipt');
+      expect(card, findsOneWidget);
+      expect(find.text('期中考'), findsOneWidget);
+      expect(keyed('exam-chip'), findsNothing);
+      expect(find.text('已作答'), findsNothing);
+      expect(find.descendant(of: card, matching: find.text('題數')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('5')), findsOneWidget);
+      expect(find.descendant(of: card, matching: keyed('exam-no-questions')), findsOneWidget);
+      expect(find.text('我的作答'), findsNothing);
+      expect(find.text('題 A'), findsNothing);
+      await leaveRoom(tester);
+
+      // Revealed with review == 'score': shows total score sibling card, still no questions or heading.
+      final at = DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch;
+      final closed = roomExam(status: 'closed');
+      (closed['exam']! as Map<String, Object?>)['review'] = 'score';
+      closed['revealed'] = true;
+      closed['my_submission'] = submissionJson(status: 'graded', submittedAt: at, total: 15);
+      final revealedApi = await studentApi({
+        'GET /activities/q1/my-response': (o) async => json({
+          ...mine(
+            const [],
+            submission: submissionJson(status: 'graded', submittedAt: at, total: 15),
+          ),
+          'source': 'd1',
+          'phase': 'closed',
+        }),
+      }, exam: closed);
+      await bootApp(tester, revealedApi, location: '/courses/c1/activities/q1', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, revealedApi);
+      expect(keyed('submitted-receipt'), findsOneWidget);
+      expect(keyed('exam-result'), findsOneWidget);
+      expect(tester.widget<Text>(keyed('exam-total-score')).data, '15 / 25 分');
+      expect(find.textContaining('自動'), findsNothing);
+      expect(find.text('我的作答'), findsNothing);
+      await leaveRoom(tester);
     });
 
     testWidgets('my answers could not be read: no count is made up', (tester) async {
@@ -531,7 +652,9 @@ void main() {
       );
       await openRoom(tester, api);
       expect(keyed('exam-submitted'), findsOneWidget);
+      expect(find.text('已作答'), findsNothing);
       expect(find.textContaining('已作答 0'), findsNothing);
+      expect(find.text('題數'), findsOneWidget);
       await leaveRoom(tester);
     });
   });
@@ -549,7 +672,16 @@ void main() {
         message: const SizedBox.shrink(),
         handIn: UButton(onPressed: () {}, label: const Text('交卷')),
       ),
-      ExamReceipt(focus: focus, title: '已於 10:05:00 交卷', facts: const [Text('已作答 20 / 40 題'), Text('交卷後無法再修改答案。')]),
+      ExamReceipt(
+        focus: focus,
+        heading: '已交卷',
+        examTitle: '期中評量與綜合測驗（甲班）',
+        rows: const [(label: '交卷時間', value: '10:05:00'), (label: '已作答', value: '20 / 40'), (label: '總分', value: '100 分')],
+        earlyLabel: '目前得分',
+        earlyScore: '60 / 100 分',
+        earlyPending: '還有 5 題等待教師批改，得分可能會改變。',
+        footer: const [Text('教師公布後可查看得分與詳解。'), Text('交卷後無法再修改答案。')],
+      ),
     ]) {
       await tester.pumpWidget(
         MaterialApp(
@@ -596,6 +728,8 @@ void main() {
       await _online(tester, api);
       await tapKey(tester, 'exam-hand-in');
       expect(keyed('exam-submitted'), findsOneWidget);
+      expect(find.text('期中考'), findsOneWidget);
+      expect(keyed('exam-chip'), findsNothing);
       expect(tester.takeException(), isNull);
       await leaveRoom(tester);
     });

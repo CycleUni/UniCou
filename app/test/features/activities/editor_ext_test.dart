@@ -71,9 +71,10 @@ void main() {
           {'label': '對', 'is_correct': true},
           {'label': '錯', 'is_correct': false},
         ],
+        'section': null,
       },
-      {'type': 'image', 'prompt': '畫出電路', 'options': <Object>[]},
-      {'type': 'text', 'prompt': '心得', 'options': <Object>[], 'require_image': true},
+      {'type': 'image', 'prompt': '畫出電路', 'options': <Object>[], 'section': null},
+      {'type': 'text', 'prompt': '心得', 'options': <Object>[], 'require_image': true, 'section': null},
     ]);
   });
 

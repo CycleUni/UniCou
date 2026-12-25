@@ -15,7 +15,7 @@ function fakeApi(answer: (path: string) => Row) {
       return Promise.resolve({ ok: true, data: { status: 200, body: answer(input.path) } });
     },
   } as unknown as McpGatewayRpc;
-  const api = apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined);
+  const api = apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app');
   const tool = (name: string) => {
     const found = TOOLS.find((t) => t.name === name);
     if (!found) throw new Error(`no tool ${name}`);

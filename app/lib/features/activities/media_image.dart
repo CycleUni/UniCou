@@ -97,9 +97,45 @@ final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>(
   return data;
 }, retry: (_, _) => null);
 
+/// A picture of a shared question set, which only its link opens. Kept like the others: the server limits how often a
+/// picture is asked for, and a long list builds its rows again while scrolling.
+final sharedMediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, ({String token, String fileId})>((ref, at) async {
+  final cache = ref.watch(_mediaMemoryCacheProvider);
+  final cached = cache.getBytes(at.fileId);
+  if (cached != null) return cached;
+  final repo = ref.watch(uploadRepositoryProvider);
+  // The address is kept too: a picture too big for the cache is read again without asking the link for another.
+  Uint8List? data;
+  final hint = cache.urlHintFor(at.fileId);
+  if (hint != null) {
+    try {
+      data = await repo.fetchUrl(hint);
+    } on AppError catch (e) {
+      if (e.status != 401 && e.status != 403) rethrow;
+      cache.dropUrlHint(at.fileId);
+    }
+  }
+  if (data == null) {
+    final url = await repo.sharedPictureUrl(at.token, at.fileId);
+    cache.registerUrlHint(at.fileId, url);
+    data = await repo.fetchUrl(url);
+  }
+  cache.putBytes(at.fileId, data);
+  return data;
+}, retry: (_, _) => null);
+
 /// An uploaded image (question / option media, image answers), loaded through the authorised download path.
 class MediaImage extends ConsumerWidget {
-  const MediaImage({super.key, required this.fileId, this.url, this.height = 160, this.onTap, this.label, this.expired = false});
+  const MediaImage({
+    super.key,
+    required this.fileId,
+    this.url,
+    this.height = 160,
+    this.onTap,
+    this.label,
+    this.expired = false,
+    this.shareToken,
+  });
 
   final String fileId;
   final String? url;
@@ -113,6 +149,9 @@ class MediaImage extends ConsumerWidget {
 
   /// A photo answer past its retention period (SDD §12.6): says so instead of asking the server for it.
   final bool expired;
+
+  /// Set for a picture of somebody else's shared question set.
+  final String? shareToken;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -131,7 +170,8 @@ class MediaImage extends ConsumerWidget {
       );
     }
     ref.read(_mediaMemoryCacheProvider).registerUrlHint(fileId, url);
-    final bytes = ref.watch(mediaBytesProvider(fileId));
+    final token = shareToken;
+    final bytes = ref.watch(token == null ? mediaBytesProvider(fileId) : sharedMediaBytesProvider((token: token, fileId: fileId)));
     final scheme = Theme.of(context).colorScheme;
     final placeholder = Container(
       height: height,

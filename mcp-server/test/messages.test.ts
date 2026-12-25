@@ -15,7 +15,7 @@ function fakeApi(answer: (input: McpCallInput) => unknown) {
       return Promise.resolve({ ok: true, data: { status: 200, body: answer(input) } });
     },
   } as unknown as McpGatewayRpc;
-  return { calls, api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined) };
+  return { calls, api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app') };
 }
 const run = (name: string, args: Row, api: ReturnType<typeof fakeApi>['api']) => {
   const tool = TOOLS.find((t) => t.name === name);

@@ -19,6 +19,7 @@ import { consistencyCheck } from './consistency';
 import { archiveEndedTerms, archiveEndedTermsWithDueWork, archiveInactiveCourses } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { assignmentDueReminders, notificationCleanup } from './notifications';
+import { questionSetExpiry } from './questionSetExpiry';
 import { liveSweeper } from './liveSweeper';
 import { nextDueAt } from './nextDue';
 import { scheduledActivityPlay } from './scheduledActivities';
@@ -72,7 +73,11 @@ export const CRON_JOBS: Record<string, Job[]> = {
     },
   ],
   // Daily at 07:00 Taipei: learning alerts, so the staff's push arrives in the morning (SDD §22.23).
-  '0 23 * * *': [{ name: 'learning-alerts', run: learningAlerts }],
+  '0 23 * * *': [
+    { name: 'learning-alerts', run: learningAlerts },
+    // Students' question sets nobody has used for a year (SDD §22.97): here and not at 03:00, because the notice is a push.
+    { name: 'question-set-expiry', run: questionSetExpiry },
+  ],
 };
 
 export type CronOutcome = { name: string; ran: boolean }[];

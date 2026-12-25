@@ -4,6 +4,7 @@
  * session. The codes behind it are short-lived, single-use, and a newer one retires older ones.
  */
 import { describe, expect, it } from 'vitest';
+import { d1 } from '../pg';
 import { API, call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { advance, liveCourse, playQuestion, uploadFile, type LiveCourse, type Question } from '../helpers/live';
@@ -162,11 +163,36 @@ describe('the exam-only session', () => {
       ['POST', `/me/question-sets/${other}/share`, {}],
       ['POST', '/shared-question-sets/open', { token: 'x' }],
       ['POST', '/shared-question-sets/save', { token: 'x' }],
+      ['POST', '/shared-question-sets/picture', { token: 'x', file_id: other }],
+      ['POST', `/me/question-sets/${other}/items`, { items: [{ type: 'text', prompt: 'Q' }] }],
+      ['DELETE', `/me/question-sets/${other}/items`, { item_ids: [other] }],
     ] as const) {
       const res = await call(method, path, { headers: h, ...(body === undefined ? {} : { body }) });
       expect([method, path, res.status]).toEqual([method, path, 403]);
       expect(await errCode(res)).toBe('auth.errExamSessionScope');
     }
+  });
+
+  it('neither stores nor loads pictures of question sets (SDD §22.95), and does not tell that somebody has one', async () => {
+    const x = await setup();
+    const { h } = await signIn(x);
+    const upload = { purpose: 'set_media', content_type: 'image/png', size: 10 };
+    expect(await errCode(await call('POST', '/uploads', { headers: h, body: upload }))).toBe('auth.errExamSessionScope');
+    // Uploaded before the exam, outside it.
+    const mine = async (who: Record<string, string>) => {
+      const { file_id } = await (await call('POST', '/uploads', { headers: who, body: upload })).json<{ file_id: string }>();
+      await d1.prepare(`UPDATE files SET status = 'committed', committed_at = 1 WHERE id = ?`).bind(file_id).run();
+      return file_id;
+    };
+    const own = await mine(x.student);
+    const others = await mine(await bearer(x.lc.students[1] as { id: string }));
+    const load = async (id: string) => {
+      const res = await call('POST', `/uploads/${id}/download-url`, { headers: h });
+      return [res.status, await errCode(res)];
+    };
+    expect(await load(own)).toEqual([403, 'auth.errExamSessionScope']);
+    expect(await load(others)).toEqual([404, 'upload.errNotAvailable']);
+    expect(await load(crypto.randomUUID())).toEqual([404, 'upload.errNotAvailable']);
   });
 
   it('signs out', async () => {

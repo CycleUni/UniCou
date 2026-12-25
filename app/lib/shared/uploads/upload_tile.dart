@@ -13,8 +13,12 @@ import 'upload_controller.dart';
 import 'upload_policy.dart';
 
 /// Message for an upload failure: a front-end rejection, a field of `common.errValidation`, or a code.
-String describeUploadError(BuildContext context, Object error) {
+String describeUploadError(BuildContext context, Object error, {UploadPurpose? purpose}) {
   final l10n = AppLocalizations.of(context);
+  // The size of one picture is checked before asking, so here it is the room for all of them (SDD §22.95).
+  if (purpose == UploadPurpose.setMedia && error is AppError && error.code == 'common.errPayloadTooLarge') {
+    return error.extra['max_bytes'] == 0 ? l10n.qsetPicturesBusy : l10n.qsetPicturesFull;
+  }
   if (error is UploadRejected) {
     return switch (error.reason) {
       RejectReason.empty => l10n.uploadEmpty,
@@ -117,7 +121,7 @@ class UploadTile extends StatelessWidget {
           UploadPhase.preparing => (AppIcons.fileUp, null, l10n.uploadPreparing),
           UploadPhase.uploading => (AppIcons.fileUp, null, l10n.uploadProgress(pct)),
           UploadPhase.done => (AppIcons.circleCheck, theme.colorScheme.primary, l10n.uploadDone),
-          UploadPhase.failed => (AppIcons.circleAlert, theme.colorScheme.error, describeUploadError(context, c.error!)),
+          UploadPhase.failed => (AppIcons.circleAlert, theme.colorScheme.error, describeUploadError(context, c.error!, purpose: c.purpose)),
           UploadPhase.cancelled => (AppIcons.circleX, theme.colorScheme.outline, l10n.uploadCancelled),
           UploadPhase.idle => (AppIcons.file, null, ''),
         };

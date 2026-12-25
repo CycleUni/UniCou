@@ -904,6 +904,8 @@ export const activityItems = pgTable('activity_items', {
   fullCreditRun: integer('full_credit_run'),
   /** (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
   extKind: text('ext_kind', { enum: ['ordering'] }),
+  /** 0026 (SDD §22.96): heading of the part of an exam or set the item belongs to (NULL = outside any part). */
+  section: text('section'),
 });
 
 export const itemOptions = pgTable('item_options', {
@@ -1098,6 +1100,7 @@ export const FILE_PURPOSES = [
   'assignment_submission',
   'assignment_brief',
   'explanation',
+  'set_media',
 ] as const;
 
 export const files = pgTable(
@@ -1117,7 +1120,12 @@ export const files = pgTable(
     createdAt: integer('created_at').notNull(),
     committedAt: integer('committed_at'),
   },
-  (t) => [index('ix_files_course').on(t.courseId, t.status)],
+  (t) => [
+    index('ix_files_course').on(t.courseId, t.status),
+    index('ix_files_set_media_committed')
+      .on(t.committedAt)
+      .where(sql`${t.purpose} = 'set_media' AND ${t.status} = 'committed'`),
+  ],
 );
 
 export const attachments = pgTable(

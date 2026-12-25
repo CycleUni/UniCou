@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiPage, localPage } from './api';
 import { person } from './common';
 import { activityId, courseId, defineTool, moment, paging, toMs, uuid, type Tool } from './define';
+import { importing, pictureId, section } from './questions';
 import { omit, pick, row, rows, type Row } from './shape';
 
 const DRAFT_NOTE = 'Saved as a draft. Students cannot see it. The teacher reviews and opens it in UniCou.';
@@ -16,9 +17,16 @@ const activity = (a: Row): Row =>
   );
 
 const question = (i: Row): Row => ({
-  ...omit(i, 'media_file_id', 'explanation_file_id', 'options'),
+  ...omit(i, 'explanation_file_id', 'options'),
   has_image: Boolean(i.media_file_id),
-  ...(Array.isArray(i.options) ? { options: rows(i.options).map((o) => pick(o, 'id', 'label', 'is_correct', 'misconception')) } : {}),
+  ...(Array.isArray(i.options)
+    ? {
+        options: rows(i.options).map((o) => ({
+          ...pick(o, 'id', 'label', 'is_correct', 'misconception'),
+          ...(o.media_file_id ? { media_file_id: o.media_file_id } : {}),
+        })),
+      }
+    : {}),
 });
 
 const response = (r: Row): Row => {
@@ -36,6 +44,8 @@ const questionInput = z
       .enum(['single', 'multi', 'text'])
       .describe('single: choose one option. multi: choose any number of options. text: a written answer, without options.'),
     prompt: z.string().trim().min(1).max(5000).describe('The question, in plain text.'),
+    media_file_id: pictureId.optional(),
+    section: section.optional(),
     options: z
       .array(
         z.object({
@@ -47,6 +57,7 @@ const questionInput = z
             .max(60)
             .optional()
             .describe('For a wrong option: the misunderstanding it reveals. Only teachers see it.'),
+          media_file_id: pictureId.optional(),
         }),
       )
       .max(20)
@@ -98,7 +109,8 @@ export const teacherTools: Tool[] = [
   }),
   defineTool('teacher:read', 'get_activity', {
     title: ['活動內容', 'Activity'],
-    description: 'Get one activity with its questions, options and correct answers. Its results are in get_activity_stats.',
+    description:
+      'Get one activity with its questions, options and correct answers, the part (section) and picture (media_file_id) of those that have one. Its results are in get_activity_stats.',
     input: z.object({ activity_id: activityId }),
     async run({ activity_id }, api) {
       const a = await api.get(`/activities/${activity_id}`);
@@ -281,8 +293,7 @@ export const teacherTools: Tool[] = [
   }),
   defineTool('teacher:draft', 'create_question_draft', {
     title: ['建立題目草稿', 'Create a question draft'],
-    description:
-      'Create a draft activity with one or more questions in a course. Students do not see it until the teacher opens it in UniCou. Several questions make one question set. Cannot create exams. Each call creates a new draft.',
+    description: `Create a draft activity with one or more questions in a course. Students do not see it until the teacher opens it in UniCou. Several questions make one question set, of at most 64 KB in all. Cannot create exams. Each call creates a new draft. ${importing('section')}`,
     input: z.object({
       course_id: courseId,
       title: z.string().trim().min(1).max(200).optional().describe('Name of the activity. Omit to use the first question.'),
@@ -293,12 +304,14 @@ export const teacherTools: Tool[] = [
     }),
     effect: 'create',
     async run({ course_id, questions, ...rest }, api) {
+      // Only a set has parts.
+      const set = questions.length > 1 || questions.some((q) => q.section);
       const made = await api.post(`/courses/${course_id}/activities`, {
         ...rest,
-        kind: questions.length === 1 ? 'question' : 'set',
+        kind: set ? 'set' : 'question',
         // The API's own default is `ready`, which a teacher can open with one tap.
         status: 'draft',
-        items: questions,
+        items: questions.map(({ section: part, ...q }) => ({ ...q, ...(set ? { section: part ?? null } : {}) })),
       });
       return { ...pick(made, 'id', 'kind', 'title', 'status'), note: DRAFT_NOTE };
     },

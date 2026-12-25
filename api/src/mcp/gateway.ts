@@ -31,8 +31,8 @@ import { callApi, type Caller } from './internal';
 import { mcpCallFor, mcpEnabled, mcpQueryAllowed, mcpScopesOf } from './scope';
 import { readTicket, type Ticket } from './ticket';
 
-/** What is read of an answer. Lists are paged well below it; the MCP server shows about 50 KB of it. */
-const MAX_ANSWER_BYTES = 512 * 1024;
+/** What is read of an answer. The largest is a full question set (512 KB) with its practice results; the MCP server shows about 50 KB of it. */
+const MAX_ANSWER_BYTES = 768 * 1024;
 
 const clientIp = z.union([z.ipv4(), z.ipv6()]).optional();
 const scopes = z.array(z.string().max(64)).min(1).max(MCP_ALL_SCOPES.length);

@@ -36,6 +36,7 @@ import 'activity_defaults.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
 import 'image_upload_field.dart';
+import 'item_sections.dart';
 import 'quality_hints.dart';
 import 'question_quality.dart';
 
@@ -58,6 +59,14 @@ class _OptionEdit {
 
 /// Longest misconception tag (POLICY.MISCONCEPTION_MAX_CHARS).
 const misconceptionMaxChars = 60;
+
+/// A part being edited (SDD §22.96). Its items hold it, so it goes with them when others are added or removed.
+class _SectionEdit {
+  _SectionEdit([String title = '']) : title = TextEditingController(text: title);
+  final TextEditingController title;
+
+  String get text => title.text.trim();
+}
 
 /// One item being edited (a question has one, a set 1…100).
 class _ItemEdit {
@@ -103,6 +112,9 @@ class _ItemEdit {
   /// T-EXAM-13: the draw group (a key of the exam's groups); null = every student gets it.
   String? drawGroup;
 
+  /// The part it belongs to; consecutive items share one.
+  _SectionEdit? section;
+
   /// P1-5: the correct regions of a hotspot item.
   HotspotSpec hotspot;
 
@@ -116,6 +128,7 @@ class _ItemEdit {
   final Key key = UniqueKey();
 
   ActivityItem toItem({bool exam = false}) => ActivityItem(
+    section: (section?.text.isEmpty ?? true) ? null : section!.text,
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
     drawGroup: exam ? drawGroup : null,
@@ -232,6 +245,12 @@ class ActivityEditor extends ConsumerStatefulWidget {
 class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   final _title = TextEditingController();
   final List<_ItemEdit> _items = [];
+
+  /// Every part made since the form was loaded, for their disposal: a removed one may still be on screen for a frame.
+  final List<_SectionEdit> _sections = [];
+
+  /// A save was tried with a part without a heading.
+  bool _sectionMissing = false;
   String _kind = 'question';
   String _answerMode = 'individual';
   String? _folderId;
@@ -317,6 +336,15 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _items
       ..clear()
       ..addAll(a == null || a.items.isEmpty ? [_ItemEdit()] : [for (final i in a.items) _ItemEdit(i)]);
+    _disposeSections();
+    _sectionMissing = false;
+    for (final (:title, :indexes) in sectionRuns([for (final i in a?.items ?? const <ActivityItem>[]) i.section])) {
+      if (title == null) continue;
+      final part = _newSection(title);
+      for (final i in indexes) {
+        _items[i].section = part;
+      }
+    }
     _folderId = a?.folderId;
     _anonymous = a?.anonymous ?? false;
     _allowRevise = a?.allowRevise ?? false;
@@ -325,6 +353,44 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _rev = a?.rev ?? 0;
     _baseline = _snapshot();
   }
+
+  _SectionEdit _newSection([String title = '']) {
+    final part = _SectionEdit(title);
+    _sections.add(part);
+    return part;
+  }
+
+  void _disposeSections() {
+    for (final s in _sections) {
+      s.title.dispose();
+    }
+    _sections.clear();
+  }
+
+  /// Whether item [i] is the first of a part, so that its heading stands above it.
+  bool _startsSection(int i) => _items[i].section != null && (i == 0 || _items[i - 1].section != _items[i].section);
+
+  /// Item [i] and those after it up to the next heading go to [part].
+  void _setSection(int i, _SectionEdit? part) {
+    final old = _items[i].section;
+    for (var k = i; k < _items.length && _items[k].section == old; k++) {
+      _items[k].section = part;
+    }
+  }
+
+  /// What is wrong with the heading above item [i]: two parts in a row with the same one would be read as one part.
+  String? _sectionError(AppLocalizations l10n, int i) {
+    final title = _items[i].section!.text;
+    if (title.isEmpty) return _sectionMissing ? l10n.sectionTitleRequired : null;
+    if (i > 0 && _items[i - 1].section?.text == title) return l10n.sectionTitleSame;
+    return ErrorCodeMapper.fieldError(l10n, _error, 'items.$i.section');
+  }
+
+  /// A part without a heading, or with the one of the part before.
+  bool get _sectionsWrong => [
+    for (var i = 0; i < _items.length; i++)
+      if (_startsSection(i)) i,
+  ].any((i) => _items[i].section!.text.isEmpty || (i > 0 && _items[i - 1].section?.text == _items[i].section!.text));
 
   /// An empty editor for the next question, with what a series shares. Only a single question has one: a set or an exam holds
   /// its questions together and has "add a question" for them, and a peer review is one piece of work.
@@ -363,6 +429,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       i.correctText,
       for (final o in i.options) ...[o.text, o.misconception],
     ],
+    for (final s in _sections) s.title,
     ..._groupTitles.values,
   ]);
 
@@ -392,6 +459,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     for (final i in _items) {
       i.dispose();
     }
+    _disposeSections();
     super.dispose();
   }
 
@@ -509,6 +577,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
     if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return _pointToError();
     if (_contentEditable && !_drawGroupsOk) return _pointToError();
+    if (_multiItem && _contentEditable && !_itemsFrozen && _sectionsWrong) {
+      setState(() => _sectionMissing = true);
+      return _pointToError();
+    }
     if (_isExam && !ExamSettings.validPageSize(_exam.pageSize)) return _pointToError();
     if (_isExam && _contentEditable && _exam.isPersonal) {
       final end = _exam.latestEndAt;
@@ -634,9 +706,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     setState(() {
+      // They come without a part of their own and go on with the last one here.
+      final part = _items.last.section;
       if (blank) _items.removeAt(0).dispose();
       // SDD §22.32.8: questions brought in from elsewhere are fixed items.
-      _items.addAll([for (final i in picked) _ItemEdit(i)..drawGroup = null]);
+      _items.addAll([
+        for (final i in picked)
+          _ItemEdit(i)
+            ..drawGroup = null
+            ..section = part,
+      ]);
     });
   }
 
@@ -1029,25 +1108,27 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final cancel = widget.onCancel == null
         ? null
         : UButton.quiet(key: const ValueKey('act-cancel'), onPressed: _busy ? null : _cancel, label: Text(l10n.cancel));
-    final saves = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-          UButton.secondary(
-            key: const ValueKey('act-save-draft'),
-            onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
-            label: Text(l10n.actSaveDraft),
-          ),
-        if (_saved == null && _kind == 'question')
-          UButton.secondary(
-            key: const ValueKey('act-save-next'),
-            onPressed: _busy ? null : () => _save('ready', next: true),
-            label: Text(l10n.actSaveAndNew),
-          ),
-        SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: save),
-      ],
+    final saves = UKeepClear(
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+            UButton.secondary(
+              key: const ValueKey('act-save-draft'),
+              onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
+              label: Text(l10n.actSaveDraft),
+            ),
+          if (_saved == null && _kind == 'question')
+            UButton.secondary(
+              key: const ValueKey('act-save-next'),
+              onPressed: _busy ? null : () => _save('ready', next: true),
+              label: Text(l10n.actSaveAndNew),
+            ),
+          SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: save),
+        ],
+      ),
     );
     final form = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -1090,7 +1171,18 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     key: const ValueKey('items-error'),
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
-                for (var i = 0; i < _items.length; i++)
+                for (var i = 0; i < _items.length; i++) ...[
+                  if (_startsSection(i))
+                    SectionTitleField(
+                      key: ObjectKey(_items[i].section),
+                      index: i,
+                      controller: _items[i].section!.title,
+                      enabled: editable && !_itemsFrozen,
+                      error: _sectionError(l10n, i),
+                      onChanged: () => setState(() {}),
+                      // Its questions go on with the part before, if there is one.
+                      onRemove: () => setState(() => _setSection(i, i == 0 ? null : _items[i - 1].section)),
+                    ),
                   UObjectCard(
                     key: ValueKey('set-item-$i'),
                     margin: const EdgeInsets.only(bottom: 12),
@@ -1101,6 +1193,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                         Row(
                           children: [
                             Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
+                            if (!_startsSection(i))
+                              UIconButton(
+                                key: ValueKey('section-start-$i'),
+                                tooltip: l10n.sectionStart,
+                                onPressed: editable && !_itemsFrozen ? () => setState(() => _setSection(i, _newSection())) : null,
+                                icon: AppIcons.rows2,
+                              ),
                             UIconButton(
                               key: ValueKey('item-del-$i'),
                               tooltip: l10n.actRemoveItem,
@@ -1115,6 +1214,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                       ],
                     ),
                   ),
+                ],
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -1122,7 +1222,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     UButton.secondary(
                       key: const ValueKey('item-add'),
                       onPressed: editable && !_itemsFrozen && _items.length < maxSetItems
-                          ? () => setState(() => _items.add(_ItemEdit()))
+                          ? () => setState(() => _items.add(_ItemEdit()..section = _items.last.section))
                           : null,
                       icon: AppIcons.plus,
                       label: Text(l10n.actAddItem),

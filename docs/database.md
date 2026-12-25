@@ -18,6 +18,8 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - **SQLite 寫法對照**：`INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`；`UPDATE OR IGNORE` → `NOT EXISTS`；`IS`／`IS NOT`（比值）→ `IS [NOT] DISTINCT FROM`；`MIN(a, b)` → `LEAST`；`json_extract`／`json_each` → `jsonb`；`COLLATE NOCASE` → `lower()`；`rowid` → `ctid`／identity；`GROUP BY` 要列出所有非聚合欄位；`ROUND(x, n)` 要 `numeric`；`SUM(布林)` 要 `CASE`；bind 的數字在 `SELECT $1`／`LEAST` 這類位置要 `::bigint`。
 - **Hyperdrive 每一句都算額度**（免費方案每天 100,000 句，BEGIN、COMMIT 也算，UTC 00:00 重算）。同一個請求要讀好幾樣東西時，放進同一個 `runBatch` 只算 1 句；分開 await 是一樣一句。`test/perf-budget.test.ts` 釘住 App 開啟、開課程與簽到每個請求送出的句數。
 - **同一個請求的查詢一次一句**：`createDb` 給 drizzle 的 client 會讓查詢排隊，前一句結束才送下一句，所以 `Promise.all` 不會卡住（一起送出、又不在交易裡的查詢經 Hyperdrive 會一直等不到回應）。`runBatch` 整批佔一個順位。只有 `withDb` 開的 client（每個請求自己的）會排隊；測試裡 `withDb` 以外共用的那一個不排，因為它跨好幾個 I/O context（測試、Durable Object 的 alarm），一個 context 結束後，排在它後面的查詢會永遠等下去。
+- **`insert().select(sql…)` 依欄位位置寫入**：drizzle 列出資料表的每一欄，SELECT 必須照 `schema.ts` 的順序給滿。替 `activity_items` 加欄位（例如 0026 的 `section`）時，新欄放在 schema 該表的最後，並一起改三處：`services/activities/activities.ts`（`itemStmts`）、`services/courses/copy.ts`、`services/activities/questionImport.ts`。
+- **`question_sets.last_viewed_at` 會決定刪除**（SDD 22.97）：新增會用到題目集的功能時要記錄使用。寫入該列的 `UPDATE` 加上 `viewedNow()`，只讀取的呼叫 `recordView()`（`services/questionSets/views.ts`）；新的 `INSERT` 要給 `last_viewed_at`。
 - 唯一衝突用 `isUniqueViolation(e, needle?)`（SQLSTATE 23505；needle 是 `表名.`、欄名或限制名）。
 
 ## Migration 要向下相容（expand / contract）
@@ -26,6 +28,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 
 - **expand（先發）**：只加東西。新欄位要可為 NULL 或有 DEFAULT；新表、新索引（大表用 `CREATE INDEX CONCURRENTLY` 要單獨成檔，因為每檔在交易內，目前不支援，需要時另議）。程式碼同時相容新舊。
 - **migrate data**：回填用小批次，不要長時間鎖表。
+- **放寬 CHECK**：大表用 `DROP CONSTRAINT`＋`ADD CONSTRAINT … NOT VALID`，`VALIDATE CONSTRAINT` 放在**下一個檔案**。每個檔案是一個交易，鎖到交易結束才放；同一個檔案裡驗證，等於整段掃描都擋住讀寫。同一個檔案另外要建索引時寫在 `ALTER TABLE` 之前。範例：`0024_question_set_pictures.sql`、`0025_question_set_pictures_validate.sql`。
 - **contract（下一個 release）**：確認舊程式碼已完全下線後，才在**之後的** migration 刪欄位／表、加 NOT NULL、改名。改名一律拆成：加新欄 → 雙寫 → 回填 → 讀新欄 → 刪舊欄（跨多個 release）。
 - 已套用的檔案**不可修改**（checksum 不符會讓 migrate 失敗）；要改就加新檔。
 - 一個檔案一個交易：失敗整檔回滾，可直接修正後重跑。

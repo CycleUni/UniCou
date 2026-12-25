@@ -9,22 +9,23 @@ int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 
 /// Limits of a set and of one question, as the API checks them (SDD §22.72, `POLICY`).
 const questionSetTitleMax = 100;
-const questionSetMaxItems = 200;
 const questionPromptMax = 5000;
 const questionOptionsMax = 20;
 const questionOptionMax = 500;
 const questionTextKeyMax = 2000;
 const questionTextKeyAnswersMax = 20;
+const questionChapterMax = 50;
 
 /// One option of a question. [misconception] is not shown while practising; it is kept for the course bank.
 class SetOption {
-  const SetOption({required this.id, required this.label, this.correct = false, this.misconception});
+  const SetOption({required this.id, required this.label, this.correct = false, this.misconception, this.mediaFileId});
 
   factory SetOption.fromJson(Map<String, dynamic> j) => SetOption(
     id: j['id'] as String? ?? '',
     label: j['label'] as String? ?? '',
     correct: j['is_correct'] == true,
     misconception: j['misconception'] as String?,
+    mediaFileId: j['media_file_id'] as String?,
   );
 
   /// A new option.
@@ -35,10 +36,28 @@ class SetOption {
   final bool correct;
   final String? misconception;
 
-  SetOption copyWith({String? label, bool? correct}) =>
-      SetOption(id: id, label: label ?? this.label, correct: correct ?? this.correct, misconception: misconception);
+  /// The picture (a `set_media` file of the person's own).
+  final String? mediaFileId;
 
-  Map<String, Object?> toJson() => {'id': id, 'label': label, 'is_correct': correct, 'misconception': misconception};
+  SetOption copyWith({String? label, bool? correct}) => SetOption(
+    id: id,
+    label: label ?? this.label,
+    correct: correct ?? this.correct,
+    misconception: misconception,
+    mediaFileId: mediaFileId,
+  );
+
+  /// With another picture, or none.
+  SetOption withMedia(String? fileId) =>
+      SetOption(id: id, label: label, correct: correct, misconception: misconception, mediaFileId: fileId);
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'is_correct': correct,
+    'misconception': misconception,
+    'media_file_id': mediaFileId,
+  };
 }
 
 /// One question of a set (SDD §22.72). Every field is sent back on an edit: `items` replaces the whole set.
@@ -52,6 +71,7 @@ class SetItem {
     this.correctText,
     this.tags = const [],
     this.chapter,
+    this.mediaFileId,
   });
 
   factory SetItem.fromJson(Map<String, dynamic> j) => SetItem(
@@ -63,6 +83,7 @@ class SetItem {
     correctText: j['correct_text'] as String?,
     tags: [for (final t in (j['tags'] as List<dynamic>? ?? const [])) '$t'],
     chapter: j['chapter'] as String?,
+    mediaFileId: j['media_file_id'] as String?,
   );
 
   final String id;
@@ -76,7 +97,32 @@ class SetItem {
   /// Accepted answers of a text question, one per line; null = the person marks it themselves.
   final String? correctText;
   final List<String> tags;
+
+  /// The part of the set it belongs to.
   final String? chapter;
+  final String? mediaFileId;
+
+  /// [chapter], with none and an empty one the same.
+  String? get part => chapter == null || chapter!.isEmpty ? null : chapter;
+
+  /// The pictures a copy into a course makes: one for each file as a question picture and one as an option picture.
+  Set<(bool, String)> get pictures => {
+    if (mediaFileId case final f?) (false, f),
+    for (final o in options)
+      if (o.mediaFileId case final f?) (true, f),
+  };
+
+  SetItem inChapter(String? name) => SetItem(
+    id: id,
+    type: type,
+    prompt: prompt,
+    options: options,
+    allowOther: allowOther,
+    correctText: correctText,
+    tags: tags,
+    chapter: name,
+    mediaFileId: mediaFileId,
+  );
 
   bool get isText => type == 'text';
 
@@ -117,8 +163,25 @@ class SetItem {
     'correct_text': correctText,
     'tags': tags,
     'chapter': chapter,
+    'media_file_id': mediaFileId,
   };
 }
+
+/// One part of a set: the questions with the same chapter, [name] null for those with none.
+typedef SetPart = ({String? name, List<SetItem> items});
+
+/// The parts of a set in the order they first appear; a set without chapters is one part. Questions of a part stand
+/// together even when others were added between them.
+List<SetPart> setParts(List<SetItem> items) {
+  final parts = <String?, List<SetItem>>{};
+  for (final i in items) {
+    (parts[i.part] ??= []).add(i);
+  }
+  return [for (final e in parts.entries) (name: e.key, items: e.value)];
+}
+
+/// The order the questions are numbered and practised in.
+List<SetItem> partOrder(List<SetItem> items) => [for (final p in setParts(items)) ...p.items];
 
 /// The latest result of one question.
 class ItemProgress {
@@ -155,7 +218,7 @@ SetProgress mergeProgress(SetProgress loaded, Map<String, bool> outcomes, {requi
 
 /// A row of `GET /me/question-sets`.
 class QuestionSetSummary {
-  const QuestionSetSummary({required this.id, required this.title, this.itemCount = 0, this.rev = 0, this.updatedAt = 0});
+  const QuestionSetSummary({required this.id, required this.title, this.itemCount = 0, this.rev = 0, this.updatedAt = 0, this.clearAt});
 
   factory QuestionSetSummary.fromJson(Map<String, dynamic> j) => QuestionSetSummary(
     id: j['id'] as String,
@@ -163,6 +226,7 @@ class QuestionSetSummary {
     itemCount: _int(j['item_count']),
     rev: _int(j['rev']),
     updatedAt: _int(j['updated_at']),
+    clearAt: (j['clear_at'] as num?)?.toInt(),
   );
 
   final String id;
@@ -170,6 +234,9 @@ class QuestionSetSummary {
   final int itemCount;
   final int rev;
   final int updatedAt;
+
+  /// When the set is removed for not having been opened (epoch ms); null while it is not about to be.
+  final int? clearAt;
 }
 
 /// `GET /me/question-sets/{id}`.
@@ -194,12 +261,6 @@ class QuestionSet {
 
   /// The secret of the share link (SDD §22.82); null while the set is not shared.
   final String? shareToken;
-
-  /// Questions whose latest result was wrong.
-  List<SetItem> get wrongItems => [
-    for (final i in items)
-      if (progress[i.id]?.lastCorrect == false) i,
-  ];
 
   QuestionSet copyWith({QuestionSetSummary? meta, List<SetItem>? items, SetProgress? progress}) =>
       QuestionSet(meta: meta ?? this.meta, items: items ?? this.items, progress: progress ?? this.progress, shareToken: shareToken);

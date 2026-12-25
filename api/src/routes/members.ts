@@ -22,6 +22,7 @@ import {
   restoreMemberBody,
   rosterImportBody,
   rosterImportQuery,
+  rosterTemplateQuery,
   saveRosterBody,
   settleStudentNoBody,
   updateGroupBody,
@@ -39,7 +40,7 @@ import {
   setGroupMembers,
   updateGroup,
 } from '../services/roster/groups';
-import type { ImportSource } from '../services/roster/importParse';
+import { type ImportSource, rosterTemplate } from '../services/roster/importParse';
 import { commitMatch } from '../services/roster/matchImport';
 import { rosterImportCourseId } from '../services/courses/membership';
 import { renewCourseInvites } from '../services/roster/invites';
@@ -268,6 +269,22 @@ export const memberRoutes = new Hono<AppEnv>()
     async (c) => {
       await leaveCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
+    },
+  )
+
+  .get(
+    '/:cid/roster-imports/template',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    validate('query', rosterTemplateQuery),
+    (c) => {
+      const q = c.req.valid('query');
+      const t = rosterTemplate(q.format, q.kind, q.lang);
+      c.header('Content-Type', t.type);
+      c.header('Content-Disposition', `attachment; filename="${t.name}"`);
+      c.header('Cache-Control', 'private, max-age=3600');
+      return c.body(typeof t.body === 'string' ? t.body : (t.body.buffer as ArrayBuffer));
     },
   )
 

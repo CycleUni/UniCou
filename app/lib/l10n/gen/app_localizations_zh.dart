@@ -1076,7 +1076,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberNotActivated => '邀請中';
 
   @override
-  String get importIntro => '請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+  String get importIntro => '請選擇 Excel、CSV 或學校系統匯出的名單。一般表格需有 學號（或 student_no）或 Email 欄，也可只放一欄學號。';
+
+  @override
+  String get importTemplatesTitle => '範本';
+
+  @override
+  String get importTemplatesNote => '有 Email 才會新增或邀請學生；只有學號時不會加入任何人，只與加課碼加入的學生比對，也可保留名單給之後加入的學生比對。';
+
+  @override
+  String get importTemplateFullTitle => '完整名單（學號、姓名、Email、組別）';
+
+  @override
+  String get importTemplateNumbersTitle => '只有學號';
+
+  @override
+  String get importTemplateXlsx => '下載 Excel';
+
+  @override
+  String get importTemplateCsv => '下載 CSV';
 
   @override
   String get importPick => '選擇名單檔案';
@@ -3304,6 +3322,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actRemoveItem => '刪除小題';
 
   @override
+  String get sectionStart => '從這題開始新的部分';
+
+  @override
+  String get sectionTitleLabel => '部分標題';
+
+  @override
+  String get sectionTitleHint => '例如「第一部分　基礎網路」。以下的題目都屬於這個部分，直到下一個標題';
+
+  @override
+  String get sectionRemove => '移除這個部分標題';
+
+  @override
+  String get sectionTitleRequired => '請輸入部分標題，不需要時請移除';
+
+  @override
+  String get sectionTitleSame => '和前一個部分的標題相同，兩個部分會合在一起。請改用不同的標題';
+
+  @override
+  String sectionContinued(String title) {
+    return '$title（續）';
+  }
+
+  @override
   String get actQuickShort => '快問快答';
 
   @override
@@ -3899,11 +3940,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examSubmitFinal => '交卷後無法再修改答案。';
 
   @override
-  String examSubmittedAt(String time) {
-    return '已於 $time 交卷';
-  }
-
-  @override
   String get examDraftRestored => '已恢復上次未交卷的作答';
 
   @override
@@ -3941,9 +3977,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examStatusSubmitted => '已交卷';
-
-  @override
-  String get examHandedInNote => '答案已送出，以下是你交出的內容。';
 
   @override
   String get examTimeLeft => '剩餘時間';
@@ -8665,6 +8698,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_activities_validation_misconceptionTooLong => '迷思概念最多 60 個字';
 
   @override
+  String get v_activities_validation_sectionTooLong => '部分標題最多 100 個字';
+
+  @override
+  String get v_activities_validation_sectionInvalid => '部分標題只能有一行，不能包含換行或控制字元';
+
+  @override
+  String get v_activities_validation_sectionKind => '只有考卷和題組可以分部分';
+
+  @override
   String get v_activities_validation_misconceptionInvalid => '迷思概念不能包含換行或控制字元';
 
   @override
@@ -9828,7 +9870,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_qset_validation_title => '名稱需為 1 到 100 個字';
 
   @override
-  String get v_qset_validation_tooManyItems => '每份題目集最多 200 題';
+  String get v_qset_validation_tooManyItems => '超過每份題目集的題數上限';
 
   @override
   String get v_review_validation_examTitle => '請輸入考試名稱（100 字以內）';
@@ -11390,12 +11432,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetDeleted => '已刪除題目集';
 
   @override
-  String qsetImportLimits(int max) {
-    return '每份題目集最多 $max 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。';
+  String qsetImportLimits(int rows, int max) {
+    return '每個檔案最多 $rows 題、每份題目集最多 $max 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。';
   }
 
   @override
-  String get qsetImportQtiHint => '也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。';
+  String get qsetImportQtiHint => '也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。';
 
   @override
   String get qsetOpen => '開啟題目集';
@@ -11419,6 +11461,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetDeleteQuestionMessage => '將從題目集刪除此題與其練習結果，無法復原。';
+
+  @override
+  String qsetPictureLimit(int max) {
+    return '題目集的圖片數量超過上限（$max 張）';
+  }
+
+  @override
+  String get qsetPicturesFull => '題目集圖片的空間已滿，請先移除不用的圖片';
+
+  @override
+  String get qsetPicturesBusy => '未完成的上傳太多，請稍後再試';
+
+  @override
+  String get qsetPicturePending => '圖片上傳完成後才能儲存；上傳失敗的請重試或移除。';
+
+  @override
+  String get qsetPart => '部分／章節';
+
+  @override
+  String get qsetPartNone => '未分部分';
+
+  @override
+  String qsetPartHeading(String name, int n) {
+    return '$name（$n 題）';
+  }
+
+  @override
+  String get qsetPartJump => '跳到部分';
+
+  @override
+  String get qsetPartRename => '重新命名這個部分';
+
+  @override
+  String get qsetPartsAll => '全部';
+
+  @override
+  String qsetPracticeParts(int n) {
+    return '練習所選部分（$n 題）';
+  }
+
+  @override
+  String qsetClearNotice(String date) {
+    return '超過一年沒有開啟，將於 $date 清除。打開一次就可以保留。';
+  }
+
+  @override
+  String qsetAddPictures(int n) {
+    return '會一併複製 $n 張圖片';
+  }
+
+  @override
+  String qsetAddMax(int n) {
+    return '一次最多加入 $n 題';
+  }
 
   @override
   String qsetFull(int max) {
@@ -12302,6 +12398,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String matchTotalNoName(int n) {
+    return '無姓名待核對 $n';
+  }
+
+  @override
   String matchTotalConflicts(int n) {
     return '需到名單處理 $n';
   }
@@ -12323,6 +12424,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get matchStatusNoName => '名單沒有姓名，請核對';
+
+  @override
   String get matchStatusConflict => '可能有不只一位學生使用這個學號或姓名，請到名單處理';
 
   @override
@@ -12331,6 +12435,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String matchSelectDiffers(int n) {
     return '全選姓名不同的 $n 位';
+  }
+
+  @override
+  String matchSelectNoName(int n) {
+    return '全選無姓名的 $n 位';
   }
 
   @override
@@ -12358,7 +12467,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_roster_validation_fileMissingColumns => '找不到學號或 Email 欄位，請檢查欄位名稱列';
 
   @override
-  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。';
+  String get importIntroCsv => '請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 學號（或 student_no）或 Email，也可只放一欄學號。';
 
   @override
   String get importWebHint => 'Excel、Word、RTF，以及致理與 Zuvio 的檔案，請用瀏覽器開啟網頁版 UniCou 匯入。';
@@ -12805,6 +12914,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examReceiptResults => '教師公布後可查看得分與詳解。';
 
   @override
+  String get examReceiptSubmittedAt => '交卷時間';
+
+  @override
+  String get examReceiptAnswered => '已作答';
+
+  @override
+  String get examReceiptTotalPoints => '總分';
+
+  @override
+  String get examReceiptEarlyScore => '目前得分';
+
+  @override
+  String get examReceiptMyAnswers => '我的作答';
+
+  @override
   String get examMyDuration => '作答時間';
 
   @override
@@ -12839,11 +12963,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMyNoQuestions => '這份考試在作答結束後不顯示題目與作答內容。';
-
-  @override
-  String examMyEarlyScore(String score, String max) {
-    return '目前得分 $score / $max 分';
-  }
 
   @override
   String examMyEarlyPending(int n) {

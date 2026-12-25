@@ -13,6 +13,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activity_labels.dart';
+import '../activities/media_image.dart';
 import '../safety/safety_repository.dart';
 import '../safety/safety_widgets.dart';
 import 'question_set_models.dart';
@@ -175,6 +176,11 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MathText('${index + 1}. ${item.prompt}', style: text.titleSmall),
+          if (item.mediaFileId case final f?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: MediaImage(fileId: f, shareToken: widget.token, label: l10n.actPromptImage),
+            ),
           const SizedBox(height: 4),
           Text(
             [
@@ -184,8 +190,14 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
             ].join(' · '),
             style: text.bodyMedium?.copyWith(color: context.appColors.muted),
           ),
-          for (final (i, o) in item.options.indexed)
+          for (final (i, o) in item.options.indexed) ...[
             Padding(padding: const EdgeInsets.only(top: 6), child: MathText('${String.fromCharCode(65 + i)}. ${o.label}')),
+            if (o.mediaFileId case final f?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: MediaImage(fileId: f, shareToken: widget.token, height: 48, label: l10n.actOption(String.fromCharCode(65 + i))),
+              ),
+          ],
         ],
       ),
     );

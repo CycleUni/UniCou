@@ -75,6 +75,13 @@ const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
 const canonical = (v: unknown): string =>
   JSON.stringify(v ?? null, (_k, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
 
+/** Changes written down before question sets had pictures (SDD §22.95) lack the field; a read now answers null. */
+const withoutNoPicture = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(withoutNoPicture);
+  if (!isRow(v)) return v;
+  return Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (k === 'media_file_id' && x === null ? [] : [[k, withoutNoPicture(x)]])));
+};
+
 const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v ?? null)).byteLength;
 
 /**
@@ -133,11 +140,12 @@ async function record(
   // Nothing is different: nothing to tell.
   if (write.action === 'edit' && c.before !== null && same(c.before, read)) return;
   const after = write.told === undefined ? read : { ...read, ...write.told(c) };
-  const change: Change = { ...c, course, after, read: async (path) => (await readApi(by, path)) ?? {} };
+  const before = write.was === undefined ? c.before : { ...c.before, ...write.was(c) };
+  const change: Change = { ...c, before, course, after, read: async (path) => (await readApi(by, path)) ?? {} };
   const undo = (await write.undo?.(change)) ?? null;
-  const shown = after ?? c.before ?? {};
+  const shown = after ?? before ?? {};
   const title = (await write.title?.(shown, change)) ?? (typeof shown.title === 'string' ? shown.title : '');
-  const tooBig = byteLength(c.before) + byteLength(after) + byteLength(undo) > POLICY.AI_CHANGE_MAX_BYTES;
+  const tooBig = byteLength(before) + byteLength(after) + byteLength(undo) > POLICY.AI_CHANGE_MAX_BYTES;
   await createDb(by.env.UNICOU_DB)
     .insert(aiChanges)
     .values({
@@ -149,7 +157,7 @@ async function record(
       parentId: !path.startsWith('/courses/') && c.ids.length > 1 ? c.ids[0] : null,
       action: write.action,
       title: title.slice(0, 200),
-      before: tooBig ? null : c.before,
+      before: tooBig ? null : before,
       after: tooBig ? null : after,
       undo: tooBig ? null : undo,
       check: tooBig ? null : check,
@@ -267,7 +275,8 @@ export async function undoAiChange(by: Caller, id: string): Promise<void> {
     const fields = Object.keys(change.after ?? change.before ?? {});
     const row = await readRow(by, change.check);
     const current = fieldsOf(row, change.check, fields);
-    if (!same(current, change.after === null ? null : only(change.after, fields))) throw new AppError('aiChanges.errChangedSince');
+    const left = change.after === null ? null : only(change.after, fields);
+    if (!same(withoutNoPicture(current), withoutNoPicture(left))) throw new AppError('aiChanges.errChangedSince');
     // Every save counts it up, also one that changed something else. Whoever saves after this read makes the request fail.
     if (undo.body?.rev !== undefined && row?.rev !== undefined) undo = { ...undo, body: { ...undo.body, rev: row.rev } };
   }

@@ -157,9 +157,10 @@ describe('shared question sets: behind the link', () => {
           id: items[0]?.id,
           type: 'single',
           prompt: 'Tallest?',
+          media_file_id: null,
           options: [
-            { id: '1', label: 'Yushan' },
-            { id: '2', label: 'Xueshan' },
+            { id: '1', label: 'Yushan', media_file_id: null },
+            { id: '2', label: 'Xueshan', media_file_id: null },
           ],
           allow_other: true,
           tags: ['geo'],
@@ -170,9 +171,10 @@ describe('shared question sets: behind the link', () => {
           id: items[1]?.id,
           type: 'multi',
           prompt: 'Poll?',
+          media_file_id: null,
           options: [
-            { id: '1', label: 'a' },
-            { id: '2', label: 'b' },
+            { id: '1', label: 'a', media_file_id: null },
+            { id: '2', label: 'b', media_file_id: null },
           ],
           allow_other: false,
           tags: [],
@@ -183,6 +185,7 @@ describe('shared question sets: behind the link', () => {
           id: items[2]?.id,
           type: 'text',
           prompt: 'Capital?',
+          media_file_id: null,
           options: [],
           allow_other: false,
           tags: [],
@@ -268,6 +271,7 @@ describe('shared question sets: saving a copy', () => {
       rev: 0,
       created_at: expect.any(Number) as number,
       updated_at: expect.any(Number) as number,
+      clear_at: null,
     });
     const copy = await get(other.h, made.id);
     expect(copy).toEqual({ ...made, items: original.items, progress: {}, share: null });

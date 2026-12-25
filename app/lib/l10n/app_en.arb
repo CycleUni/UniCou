@@ -363,7 +363,13 @@
   "memberRemove": "Remove",
   "memberRemoveConfirm": "Remove \"{name}\" from the course? Their answers and attendance are kept.",
   "memberNotActivated": "Invited",
-  "importIntro": "Choose an Excel or CSV file, or a roster exported from your school system. In an ordinary table, the row of column names needs name (or 姓名), and student_no (or 學號) or email.",
+  "importIntro": "Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no (or 學號) or email column, or a single column of student IDs.",
+  "importTemplatesTitle": "Templates",
+  "importTemplatesNote": "Only lists with email addresses add or invite students; without emails nobody is added—student IDs are compared with students who joined by code, and the list can be kept for those who join later.",
+  "importTemplateFullTitle": "Full roster (student ID, name, email, group)",
+  "importTemplateNumbersTitle": "Student IDs only",
+  "importTemplateXlsx": "Download Excel",
+  "importTemplateCsv": "Download CSV",
   "importPick": "Choose roster file",
   "importParsing": "Reading…",
   "importTotal": "{n, plural, =1{1 row} other{{n} rows}}",
@@ -1092,6 +1098,13 @@
   "actItemNo": "Item {n}",
   "actAddItem": "Add item",
   "actRemoveItem": "Remove item",
+  "sectionStart": "Start a new part here",
+  "sectionTitleLabel": "Part heading",
+  "sectionTitleHint": "For example “Part 1: Networking basics”. The questions below belong to it, up to the next heading",
+  "sectionRemove": "Remove this part heading",
+  "sectionTitleRequired": "Enter a heading, or remove it",
+  "sectionTitleSame": "Same heading as the part before, so the two would become one. Use a different heading",
+  "sectionContinued": "{title} (continued)",
   "actQuickShort": "Quick",
   "actGroupShort": "Group",
   "actGroupMode": "Answer as groups",
@@ -1271,7 +1284,6 @@
   "examSubmitAnswered": "{answered} of {total, plural, =1{1 item} other{{total} items}} answered",
   "examSubmitMissing": "{n, plural, =1{1 item is still unanswered} other{{n} items are still unanswered}}",
   "examSubmitFinal": "You cannot change your answers after handing in.",
-  "examSubmittedAt": "Submitted at {time}",
   "examDraftRestored": "Restored your unsubmitted answers",
   "liveDraftSavedAt": "Draft saved {time} · not sent yet",
   "@liveDraftSavedAt": {
@@ -1290,7 +1302,6 @@
   "examStatusNotStarted": "Not started",
   "examStatusInProgress": "In progress",
   "examStatusSubmitted": "Submitted",
-  "examHandedInNote": "Your answers were sent. This is what you submitted.",
   "examTimeLeft": "Time left",
   "hotspotAnswerAt": "Your answer is at {x} across and {y} down the picture.",
   "hotspotNoAnswer": "No answer yet.",
@@ -2779,6 +2790,9 @@
   "misconNobody": "Nobody chose an answer tagged with a misconception.",
   "itemOptionMisconception": "Misconception: {label}",
   "v_activities_validation_misconceptionTooLong": "A misconception can be at most 60 characters",
+  "v_activities_validation_sectionTooLong": "A part heading can be at most 100 characters",
+  "v_activities_validation_sectionInvalid": "A part heading is one line, without line breaks or control characters",
+  "v_activities_validation_sectionKind": "Only exams and question sets can have parts",
   "v_activities_validation_misconceptionInvalid": "A misconception cannot contain line breaks or control characters",
   "v_qimport_validation_misconceptionTooLong": "A misconception can be at most 60 characters",
   "v_qimport_validation_misconceptionInvalid": "A misconception cannot contain line breaks or control characters",
@@ -3144,7 +3158,7 @@
   "v_qset_validation_optionId": "Invalid option data. Refresh and try again",
   "v_qset_validation_progress": "Invalid practice results",
   "v_qset_validation_title": "The name must be 1 to 100 characters",
-  "v_qset_validation_tooManyItems": "At most 200 questions per set",
+  "v_qset_validation_tooManyItems": "Too many questions for one set",
   "v_review_validation_examTitle": "Enter an exam name (up to 100 characters)",
   "v_review_validation_examAt": "Invalid exam time",
   "reportTitle": "Class report",
@@ -3940,8 +3954,8 @@
   "qsetDeleteTitle": "Delete the set",
   "qsetDeleteMessage": "“{title}” and its practice results will be deleted. This cannot be undone. Questions already added to a course stay there.",
   "qsetDeleted": "Set deleted",
-  "qsetImportLimits": "Up to {max} questions per set and 1 MB per file; save CSV files as UTF-8.",
-  "qsetImportQtiHint": "QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are not kept.",
+  "qsetImportLimits": "Up to {rows} questions a file and {max} a set. Spreadsheets up to 1 MB (save CSV as UTF-8), QTI or .zip up to 20 MB.",
+  "qsetImportQtiHint": "QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are imported too.",
   "qsetOpen": "Open the set",
   "qsetEmptyItems": "This set has no questions",
   "qsetAddQuestion": "Add a question",
@@ -3949,6 +3963,65 @@
   "qsetEditQuestionAt": "Edit question {n}",
   "qsetDeleteQuestion": "Delete the question",
   "qsetDeleteQuestionMessage": "This question and its practice result will be deleted from the set. This cannot be undone.",
+  "qsetPictureLimit": "Too many pictures for question sets (limit: {max})",
+  "@qsetPictureLimit": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPicturesFull": "No room left for question set pictures. Remove some you no longer use first.",
+  "qsetPicturesBusy": "Too many unfinished uploads. Try again later.",
+  "qsetPicturePending": "You can save once the pictures are uploaded. Retry or remove any that failed.",
+  "qsetPart": "Part or chapter",
+  "qsetPartNone": "No part",
+  "qsetPartHeading": "{name} ({n})",
+  "@qsetPartHeading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPartJump": "Jump to a part",
+  "qsetPartRename": "Rename this part",
+  "qsetPartsAll": "All",
+  "qsetPracticeParts": "Practise chosen parts ({n})",
+  "@qsetPracticeParts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetClearNotice": "Not opened for over a year: it will be removed on {date}. Open it to keep it.",
+  "@qsetClearNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetAddPictures": "Pictures copied along: {n}",
+  "@qsetAddPictures": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAddMax": "Add at most {n} questions at a time",
+  "@qsetAddMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qsetFull": "A set holds at most {max} questions",
   "qsetConflict": "This set was changed somewhere else. The latest version is now loaded; check your change and save again.",
   "qsetReload": "Reload",
@@ -4369,21 +4442,24 @@
   "matchTotalMatched": "Confirmed {n}",
   "matchTotalConfirm": "ID and name match {n}",
   "matchTotalNameDiffers": "Different name {n}",
+  "matchTotalNoName": "No name to check {n}",
   "matchTotalConflicts": "Settle on the roster {n}",
   "matchTotalNotJoined": "Not joined {n}",
   "matchStatusMatched": "ID already confirmed",
   "matchStatusConfirm": "ID and name match",
   "matchStatusNameDiffers": "Different name: the account shows \"{name}\". Select it only if this is the same person.",
+  "matchStatusNoName": "No name on the list; please verify",
   "matchStatusConflict": "More than one student may be using this ID or name. Settle it on the roster",
   "matchStatusNotJoined": "Has not joined the course, or has not entered a student ID",
   "matchSelectDiffers": "Select all {n} with a different name",
+  "matchSelectNoName": "Select all {n} without a name",
   "matchConfirmButton": "{n, plural, =1{Confirm 1 ID} other{Confirm {n} IDs}}",
   "matchGroupsButton": "Apply groups",
   "matchMissingNote": "They may have entered no ID or a wrong one, or may not be on this list. Nobody is removed.",
   "matchDone": "{n, plural, =1{Confirmed 1 student's ID} other{Confirmed {n} students' IDs}}",
   "matchChanged": "{n, plural, =1{1 student} other{{n} students}} changed after the preview and were not confirmed. Import the file again to see the latest state.",
   "v_roster_validation_fileMissingColumns": "No student ID or email column was found. Check the row of column names",
-  "importIntroCsv": "Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.",
+  "importIntroCsv": "Choose a CSV file (UTF-8). The row of column names needs student_no (or 學號) or email, or a single column of student IDs.",
   "importWebHint": "To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.",
   "v_roster_validation_fileNeedsWeb": "This file is not UTF-8 text. Open UniCou in a web browser to import it",
   "savedRosterTitle": "Saved class list",
@@ -4518,6 +4594,11 @@
   "examReviewHint": "Choose a number to go to its question.",
   "examReviewBack": "Back to questions",
   "examReceiptResults": "Your score and explanations appear once the teacher reveals them.",
+  "examReceiptSubmittedAt": "Submitted at",
+  "examReceiptAnswered": "Answered",
+  "examReceiptTotalPoints": "Total points",
+  "examReceiptEarlyScore": "Score so far",
+  "examReceiptMyAnswers": "My answers",
   "examMyDuration": "Length",
   "examMyDurationMinutes": "{minutes} min",
   "examMyDurationSeconds": "{minutes} min {seconds} s",
@@ -4528,7 +4609,6 @@
   "examMyResultsScore": "Your score appears once the teacher reveals it.",
   "examMyResultsTotal": "Your total score appears once the teacher reveals it.",
   "examMyNoQuestions": "This exam does not show its questions or your answers afterwards.",
-  "examMyEarlyScore": "Score so far: {score} / {max}",
   "examMyEarlyPending": "{n, plural, =1{1 answer is} other{{n} answers are}} still to be graded, so your score may change.",
   "examReviewUploading": "{n, plural, =1{1 picture is still uploading and will not be included if you submit now} other{{n} pictures are still uploading and will not be included if you submit now}}",
   "examPictureLate": "This picture finished uploading after you submitted, so it was not included. If the submission does not go through, it is added to your answer automatically.",

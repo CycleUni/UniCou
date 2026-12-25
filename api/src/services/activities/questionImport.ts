@@ -726,9 +726,9 @@ export function questionInserts(
                    1, NULL, 0, ${to.actorId}, ${capped('activities', to.t, to.courseId, { extra: acts.length })}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
               FROM ${jsonRows(JSON.stringify(acts), 'j', ['id', 'f', 'title', 'tags'])}`,
     ),
-    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind, section
     db.insert(activityItems).select(
-      sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL
+      sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL, NULL
               FROM ${jsonRows(JSON.stringify(items), 'j', ['id', 'a', 'type', 'prompt', 'm', 'other'])}`,
     ),
   ];

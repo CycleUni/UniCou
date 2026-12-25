@@ -1090,7 +1090,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose an Excel or CSV file, or a roster exported from your school system. In an ordinary table, the row of column names needs name (or 姓名), and student_no (or 學號) or email.';
+      'Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no (or 學號) or email column, or a single column of student IDs.';
+
+  @override
+  String get importTemplatesTitle => 'Templates';
+
+  @override
+  String get importTemplatesNote =>
+      'Only lists with email addresses add or invite students; without emails nobody is added—student IDs are compared with students who joined by code, and the list can be kept for those who join later.';
+
+  @override
+  String get importTemplateFullTitle => 'Full roster (student ID, name, email, group)';
+
+  @override
+  String get importTemplateNumbersTitle => 'Student IDs only';
+
+  @override
+  String get importTemplateXlsx => 'Download Excel';
+
+  @override
+  String get importTemplateCsv => 'Download CSV';
 
   @override
   String get importPick => 'Choose roster file';
@@ -3388,6 +3407,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actRemoveItem => 'Remove item';
 
   @override
+  String get sectionStart => 'Start a new part here';
+
+  @override
+  String get sectionTitleLabel => 'Part heading';
+
+  @override
+  String get sectionTitleHint => 'For example “Part 1: Networking basics”. The questions below belong to it, up to the next heading';
+
+  @override
+  String get sectionRemove => 'Remove this part heading';
+
+  @override
+  String get sectionTitleRequired => 'Enter a heading, or remove it';
+
+  @override
+  String get sectionTitleSame => 'Same heading as the part before, so the two would become one. Use a different heading';
+
+  @override
+  String sectionContinued(String title) {
+    return '$title (continued)';
+  }
+
+  @override
   String get actQuickShort => 'Quick';
 
   @override
@@ -3994,11 +4036,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examSubmitFinal => 'You cannot change your answers after handing in.';
 
   @override
-  String examSubmittedAt(String time) {
-    return 'Submitted at $time';
-  }
-
-  @override
   String get examDraftRestored => 'Restored your unsubmitted answers';
 
   @override
@@ -4036,9 +4073,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examStatusSubmitted => 'Submitted';
-
-  @override
-  String get examHandedInNote => 'Your answers were sent. This is what you submitted.';
 
   @override
   String get examTimeLeft => 'Time left';
@@ -8914,6 +8948,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
 
   @override
+  String get v_activities_validation_sectionTooLong => 'A part heading can be at most 100 characters';
+
+  @override
+  String get v_activities_validation_sectionInvalid => 'A part heading is one line, without line breaks or control characters';
+
+  @override
+  String get v_activities_validation_sectionKind => 'Only exams and question sets can have parts';
+
+  @override
   String get v_activities_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
 
   @override
@@ -10104,7 +10147,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_qset_validation_title => 'The name must be 1 to 100 characters';
 
   @override
-  String get v_qset_validation_tooManyItems => 'At most 200 questions per set';
+  String get v_qset_validation_tooManyItems => 'Too many questions for one set';
 
   @override
   String get v_review_validation_examTitle => 'Enter an exam name (up to 100 characters)';
@@ -11704,13 +11747,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetDeleted => 'Set deleted';
 
   @override
-  String qsetImportLimits(int max) {
-    return 'Up to $max questions per set and 1 MB per file; save CSV files as UTF-8.';
+  String qsetImportLimits(int rows, int max) {
+    return 'Up to $rows questions a file and $max a set. Spreadsheets up to 1 MB (save CSV as UTF-8), QTI or .zip up to 20 MB.';
   }
 
   @override
   String get qsetImportQtiHint =>
-      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are not kept.';
+      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are imported too.';
 
   @override
   String get qsetOpen => 'Open the set';
@@ -11734,6 +11777,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetDeleteQuestionMessage => 'This question and its practice result will be deleted from the set. This cannot be undone.';
+
+  @override
+  String qsetPictureLimit(int max) {
+    return 'Too many pictures for question sets (limit: $max)';
+  }
+
+  @override
+  String get qsetPicturesFull => 'No room left for question set pictures. Remove some you no longer use first.';
+
+  @override
+  String get qsetPicturesBusy => 'Too many unfinished uploads. Try again later.';
+
+  @override
+  String get qsetPicturePending => 'You can save once the pictures are uploaded. Retry or remove any that failed.';
+
+  @override
+  String get qsetPart => 'Part or chapter';
+
+  @override
+  String get qsetPartNone => 'No part';
+
+  @override
+  String qsetPartHeading(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get qsetPartJump => 'Jump to a part';
+
+  @override
+  String get qsetPartRename => 'Rename this part';
+
+  @override
+  String get qsetPartsAll => 'All';
+
+  @override
+  String qsetPracticeParts(int n) {
+    return 'Practise chosen parts ($n)';
+  }
+
+  @override
+  String qsetClearNotice(String date) {
+    return 'Not opened for over a year: it will be removed on $date. Open it to keep it.';
+  }
+
+  @override
+  String qsetAddPictures(int n) {
+    return 'Pictures copied along: $n';
+  }
+
+  @override
+  String qsetAddMax(int n) {
+    return 'Add at most $n questions at a time';
+  }
 
   @override
   String qsetFull(int max) {
@@ -12641,6 +12738,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String matchTotalNoName(int n) {
+    return 'No name to check $n';
+  }
+
+  @override
   String matchTotalConflicts(int n) {
     return 'Settle on the roster $n';
   }
@@ -12662,6 +12764,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get matchStatusNoName => 'No name on the list; please verify';
+
+  @override
   String get matchStatusConflict => 'More than one student may be using this ID or name. Settle it on the roster';
 
   @override
@@ -12670,6 +12775,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String matchSelectDiffers(int n) {
     return 'Select all $n with a different name';
+  }
+
+  @override
+  String matchSelectNoName(int n) {
+    return 'Select all $n without a name';
   }
 
   @override
@@ -12700,7 +12810,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_roster_validation_fileMissingColumns => 'No student ID or email column was found. Check the row of column names';
 
   @override
-  String get importIntroCsv => 'Choose a CSV file (UTF-8). The row of column names needs name (or 姓名), and student_no (or 學號) or email.';
+  String get importIntroCsv =>
+      'Choose a CSV file (UTF-8). The row of column names needs student_no (or 學號) or email, or a single column of student IDs.';
 
   @override
   String get importWebHint => 'To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.';
@@ -13182,6 +13293,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examReceiptResults => 'Your score and explanations appear once the teacher reveals them.';
 
   @override
+  String get examReceiptSubmittedAt => 'Submitted at';
+
+  @override
+  String get examReceiptAnswered => 'Answered';
+
+  @override
+  String get examReceiptTotalPoints => 'Total points';
+
+  @override
+  String get examReceiptEarlyScore => 'Score so far';
+
+  @override
+  String get examReceiptMyAnswers => 'My answers';
+
+  @override
   String get examMyDuration => 'Length';
 
   @override
@@ -13216,11 +13342,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMyNoQuestions => 'This exam does not show its questions or your answers afterwards.';
-
-  @override
-  String examMyEarlyScore(String score, String max) {
-    return 'Score so far: $score / $max';
-  }
 
   @override
   String examMyEarlyPending(int n) {

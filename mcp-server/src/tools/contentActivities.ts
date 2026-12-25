@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { ToolError, type ToolApi } from './api';
 import { activityId, courseId, defineTool, moment, toMs, uuid, type Tool } from './define';
-import { asInput, assertEditable, editedItems, newItem, questionChange, questionInput, replacing } from './questions';
+import { assertEditable, editedItems, importing, joining, newItem, questionChange, questionInput, replacing, section } from './questions';
 import { pick, row, rows, type Row } from './shape';
 
 const DRAFT = 'Saved as a draft. Students cannot see it until the teacher opens it in UniCou.';
 export const UNDO = 'It can be taken back in UniCou for 30 days.';
+/** The API takes 64 KB for an activity, all its questions together. */
+const SIZE = 'One activity holds at most 100 questions and 64 KB in all: about 50 ordinary ones are safe, more go into another activity.';
 const title = z.string().trim().min(1).max(200);
 const folder = uuid('Folder id, from list_folders.');
 const tags = z.array(z.string().trim().min(1).max(30)).max(10).describe('Labels for finding the questions again. Replaces those it has.');
@@ -45,7 +47,7 @@ const peerMode = z.enum(['inter', 'intra']).describe('inter: groups rate the pre
 
 const saved = (a: Row): Row => ({
   ...pick(a, 'id', 'kind', 'title', 'status', 'folder_id', 'tags', 'duration_sec', 'total_points', 'exam'),
-  ...(Array.isArray(a.items) ? { questions: rows(a.items).map((i) => pick(i, 'id', 'type', 'prompt', 'points')) } : {}),
+  ...(Array.isArray(a.items) ? { questions: rows(a.items).map((i) => pick(i, 'id', 'section', 'type', 'prompt', 'points')) } : {}),
 });
 const get = (api: ToolApi, id: string) => api.get(`/activities/${id}`);
 /** What will be deleted or changed, by name: an id says nothing to the user. */
@@ -55,8 +57,7 @@ const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
 export const activityTools: Tool[] = [
   defineTool('teacher:content', 'create_exam', {
     title: ['建立考卷草稿', 'Create an exam draft'],
-    description:
-      'Create an exam as a draft in a course. Every question needs points. Students see nothing until the teacher opens or schedules it. Each call creates a new exam.',
+    description: `Create an exam as a draft in a course. Every question needs points. Students see nothing until the teacher opens or schedules it. Each call creates a new exam. ${SIZE} ${importing('section')}`,
     input: z.object({
       course_id: courseId,
       title: title.describe('Name of the exam, as students will see it.'),
@@ -74,7 +75,7 @@ export const activityTools: Tool[] = [
         status: 'draft',
         ...(duration_minutes === undefined ? {} : { duration_sec: duration_minutes * 60 }),
         ...(settings === undefined ? {} : { exam: settings }),
-        items: questions.map(newItem),
+        items: questions.map((q) => newItem(q)),
       });
       return { ...saved(made), note: DRAFT };
     },
@@ -129,12 +130,17 @@ export const activityTools: Tool[] = [
   defineTool('teacher:content', 'edit_questions', {
     title: ['修改題目', 'Change the questions'],
     description:
-      'Change, add, remove or reorder the questions of an activity that has not been opened yet. In change only the given fields differ; pictures stay. Once students were given the questions they cannot be edited.',
+      'Change, add, remove or reorder the questions of an activity that has not been opened yet. In change only the given fields differ; pictures and parts stay. Once students were given the questions they cannot be edited. ' +
+      `${SIZE} ${importing('section')}`,
     input: z.object({
       activity_id: activityId,
       change: z.array(questionChange).max(100).default([]),
       remove: z.array(z.uuid()).max(100).default([]).describe('Ids of questions to remove.'),
-      add: z.array(questionInput).max(100).default([]).describe('New questions, put at the end.'),
+      add: z
+        .array(questionInput)
+        .max(100)
+        .default([])
+        .describe('New questions, put at the end. One without section joins the part of the question before it; null: in none.'),
       order: z.array(z.uuid()).max(100).optional().describe('Ids of all questions that stay, in the new order.'),
     }),
     effect: 'change',
@@ -168,6 +174,7 @@ export const activityTools: Tool[] = [
       source_course_id: uuid('Course id, from list_question_sources.'),
       question_ids: z.array(z.uuid()).min(1).max(100).describe('Question ids, from get_activity.'),
       points: z.number().min(0).max(1000).multipleOf(0.01).optional().describe('For exams: points of each question that had none.'),
+      section: section.optional().describe('Heading of the part they go into. Omitted: the last part; null: none.'),
     }),
     effect: 'change',
     async confirm({ activity_id, source_course_id, question_ids }, api) {
@@ -178,14 +185,11 @@ export const activityTools: Tool[] = [
         ...{ from: source.title, activity: now.title, status: now.status, questions_now: rows(now.items).length },
       };
     },
-    async run({ course_id, activity_id, source_course_id, question_ids, points }, api) {
+    async run({ course_id, activity_id, source_course_id, question_ids, points, section }, api) {
       const picked = await api.post(`/courses/${course_id}/question-picks`, { source_course_id, item_ids: question_ids });
       const now = await get(api, activity_id);
-      const added = rows(picked.items).map((i) => {
-        const item = asInput(i);
-        return now.kind !== 'exam' ? item : { ...(points === undefined ? {} : { points }), ...item };
-      });
-      return saved(await api.put(`/activities/${activity_id}`, { rev: now.rev, items: [...rows(now.items).map(asInput), ...added] }));
+      const added = rows(picked.items).map((i) => (now.kind === 'exam' && points !== undefined ? { ...i, points: i.points ?? points } : i));
+      return saved(await api.put(`/activities/${activity_id}`, { rev: now.rev, items: joining(now, added, section) }));
     },
   }),
   defineTool('teacher:content', 'duplicate_activity', {

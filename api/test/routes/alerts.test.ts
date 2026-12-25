@@ -383,7 +383,7 @@ describe('daily evaluation', () => {
   });
 
   it('the cron job runs daily and pushes one count to staff with a device', async () => {
-    expect(CRON_JOBS['0 23 * * *']?.map((j) => j.name)).toEqual(['learning-alerts']);
+    expect(CRON_JOBS['0 23 * * *']?.map((j) => j.name)).toEqual(['learning-alerts', 'question-set-expiry']);
     const lc = await liveCourse(2);
     await backdate(lc);
     await only(lc, { consecutive_absence: { enabled: true, count: 2 } });

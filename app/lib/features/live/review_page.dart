@@ -13,6 +13,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
+import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/ordering_results.dart';
@@ -178,7 +179,8 @@ class _ReviewBody extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 24),
-            for (var i = 0; i < a.items.length; i++)
+            for (var i = 0; i < a.items.length; i++) ...[
+              ?PartHeading.above(a.items, i),
               _ReviewItem(
                 key: ValueKey('review-item-$i'),
                 index: a.isSet ? i : null,
@@ -187,6 +189,7 @@ class _ReviewBody extends StatelessWidget {
                 // T-QST-13: the answer list holds the current run only.
                 activityId: r.runNo == r.currentRunNo ? a.id : null,
               ),
+            ],
             const SizedBox(height: 12),
             if (r.students == null)
               Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))

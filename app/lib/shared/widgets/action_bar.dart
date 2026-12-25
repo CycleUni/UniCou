@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../ui/keep_clear.dart';
 
 /// A page's action buttons. Wide windows: one wrapping row, as before. Phones: the [primary] action full width
 /// and the [secondary] ones sharing the next row in equal parts (wrapping left a ragged second line); more than three go
@@ -13,7 +14,9 @@ class ActionBar extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UKeepClear(child: _buttons(context));
+
+  Widget _buttons(BuildContext context) {
     final compact = WindowSize.of(context).isCompact;
     final primary = this.primary;
     if (!compact) {

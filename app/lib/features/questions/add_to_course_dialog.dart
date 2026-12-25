@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -13,15 +14,17 @@ import 'question_set_models.dart';
 import 'question_sets_repository.dart';
 
 /// Copies questions of a set into the bank of a course the person teaches. Resolves to true once they are there.
-Future<bool> showAddToCourseDialog(BuildContext context, {required String setId, required List<String> itemIds}) async =>
+/// [pictures]: how many are copied along.
+Future<bool> showAddToCourseDialog(BuildContext context, {required String setId, required List<String> itemIds, int pictures = 0}) async =>
     await showUDialog<bool>(
       context: context,
-      builder: (_) => _AddToCourseDialog(setId: setId, itemIds: itemIds),
+      builder: (_) => _AddToCourseDialog(setId: setId, itemIds: itemIds, pictures: pictures),
     ) ??
     false;
 
 class _AddToCourseDialog extends ConsumerStatefulWidget {
-  const _AddToCourseDialog({required this.setId, required this.itemIds});
+  const _AddToCourseDialog({required this.setId, required this.itemIds, required this.pictures});
+  final int pictures;
   final String setId;
   final List<String> itemIds;
 
@@ -119,7 +122,14 @@ class _AddToCourseDialogState extends ConsumerState<_AddToCourseDialog> {
             options: [USelectOption('ready', l10n.qimpStatusReady), USelectOption('draft', l10n.qimpStatusDraft)],
             onChanged: _busy ? null : (v) => setState(() => _status = v),
           ),
+          if (widget.pictures > 0) ...[
+            const SizedBox(height: 12),
+            Text(l10n.qsetAddPictures(widget.pictures), key: const ValueKey('qadd-pictures')),
+          ],
           if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+          // Too many pictures to copy at once is said of the chosen questions.
+          if (ErrorCodeMapper.fieldError(l10n, _error, 'item_ids') case final problem?)
+            Text(problem, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
         ],
       ),
       actions: [

@@ -284,13 +284,33 @@ export function shuffle<T>(xs: readonly T[], seed: number): T[] {
   return out;
 }
 
+/** The runs of consecutive items with the same `section` (SDD §22.96); items outside any part form runs of their own. */
+function partsOf<I extends { section?: string | null | undefined }>(items: readonly I[]): I[][] {
+  const parts: I[][] = [];
+  for (const i of items) {
+    const last = parts.at(-1);
+    if (last !== undefined && (last[0]?.section ?? null) === (i.section ?? null)) last.push(i);
+    else parts.push([i]);
+  }
+  return parts;
+}
+
+/**
+ * Items in random order. On a paper with parts (SDD §22.96) they move only within their own part, each part with a seed of its
+ * own. Without any part the seed is used as it is: the order must stay what it was, also for an exam that is running.
+ */
+function shuffleItems<I extends { section?: string | null | undefined }>(items: readonly I[], seed: number): I[] {
+  if (items.every((i) => (i.section ?? null) === null)) return shuffle(items, seed);
+  return partsOf(items).flatMap((part, k) => shuffle(part, (seed ^ fnv1a(`part:${k}`)) >>> 0));
+}
+
 /** T-EXAM-02: the student's order of items and of each item's options. */
-export function examOrder<I extends { id: string; options: readonly unknown[] }>(
+export function examOrder<I extends { id: string; section?: string | null | undefined; options: readonly unknown[] }>(
   items: readonly I[],
   seed: number,
   s: Pick<ExamSettings, 'shuffle_items' | 'shuffle_options'>,
 ): I[] {
-  const ordered = s.shuffle_items ? shuffle(items, seed) : [...items];
+  const ordered = s.shuffle_items ? shuffleItems(items, seed) : [...items];
   if (!s.shuffle_options) return ordered;
   return ordered.map((i) => ({ ...i, options: shuffle(i.options, (seed ^ fnv1a(i.id)) >>> 0) }));
 }

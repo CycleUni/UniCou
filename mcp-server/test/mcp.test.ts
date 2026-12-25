@@ -46,6 +46,37 @@ describe('the transport', () => {
     expect((await post(JSON.stringify('x'.repeat(300_000)))).status).toBe(413);
   });
 
+  it('takes 100 ordinary questions at once, also from a client that escapes Chinese', async () => {
+    const { userId, tokens } = await connect(['me'], ['me:library']);
+    await env.API.testRoute(userId, `POST /me/question-sets/${COURSE}/items`, 201, { id: COURSE, item_count: 100 });
+    const option = { label: '在交換器上設定虛擬區域網路並啟用樹狀協定', is_correct: false };
+    const question = {
+      type: 'single',
+      chapter: '第一部分',
+      prompt: '下列敘述何者正確？'.repeat(8),
+      options: [option, option, option, option],
+    };
+    const args = { set_id: COURSE, questions: Array.from({ length: 100 }, () => question) };
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_questions_to_set', arguments: args } });
+    const escaped = body.replace(/[^\0-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    expect(new TextEncoder().encode(body).length).toBeGreaterThan(60_000);
+    for (const sent of [body, escaped]) {
+      const response = await send(RESOURCE, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokens.access_token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: sent,
+      });
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(await message(response))).toContain('added');
+    }
+    const calls = (await env.API.testLog(userId)).filter((e) => e.rpc === 'call');
+    expect(calls.map((c) => (c.input.body?.questions ?? c.input.body?.items) as unknown[]).map((q) => q.length)).toEqual([100, 100]);
+  });
+
   it('initializes clients of the older protocol, with the warning about texts from other people', async () => {
     const { tokens } = await connect(['teacher']);
     const result = await message<{ instructions: string; serverInfo: { name: string } }>(

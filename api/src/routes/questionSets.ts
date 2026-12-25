@@ -1,19 +1,22 @@
 /**
- * /api/v1/me/question-sets (SDD §22.72): the caller's own question sets; somebody else's is 404.
+ * /api/v1/me/question-sets (SDD §22.72, §22.95): the caller's own question sets; somebody else's is 404.
  *  - GET    /                      metadata of every set
  *  - GET    /template              the import template (the course import's, without needing a course)
  *  - POST   /preview               check a file; writes nothing
  *  - POST   /                      create from a file, or from JSON {title, items}
  *  - GET/PATCH/DELETE /{iid}       one set with its answers and results / edit (rev) / delete
  *  - PUT    /{iid}                 the whole set as given, under this id: taking back an AI tool's change or deletion (docs/11 §8)
+ *  - POST   /{iid}/items           append 1–200 items atomically without sending the whole set (idempotent)
+ *  - DELETE /{iid}/items           remove exact items by id (the undo of append)
  *  - PUT    /{iid}/progress        the results, once per practice session
  *  - GET     /{iid}/share          title and whether it is shared, never the link
  *  - POST/DELETE /{iid}/share      the share link: on (`renew`: a new one) / off (SDD §22.82)
- *  - POST   /{iid}/add-to-course   staff of an active course: copy questions into its bank
+ *  - POST   /{iid}/add-to-course   staff of an active course: copy questions (and pictures) into its bank
  *
- * /api/v1/shared-question-sets (SDD §22.82): somebody's set behind its share link. The token is in the body, never in the address.
+ * /api/v1/shared-question-sets (SDD §22.82, §22.95): somebody's set behind its share link. The token is in the body, never in the address.
  *  - POST   /open                  the questions without the answers; the owner is told it is their own
- *  - POST   /save                  a copy among the caller's own sets
+ *  - POST   /picture               download URL for a picture referenced by the shared set
+ *  - POST   /save                  a copy among the caller's own sets (with its own copies of any pictures)
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { z } from 'zod';
@@ -30,21 +33,26 @@ import { questionTemplateQuery } from '../schemas/activities';
 import { params } from '../schemas/common';
 import {
   addToCourseBody,
+  questionSetAppendItemsBody,
   questionSetCreateBody,
   questionSetCsvBody,
+  questionSetDeleteItemsBody,
   questionSetImportQuery,
   questionSetPatchBody,
   questionSetProgressBody,
   questionSetPutBody,
   questionSetShareBody,
   sharedSetBody,
+  sharedSetPictureBody,
   type SetItemInput,
 } from '../schemas/questionSets';
 import {
   addSetToCourse,
+  appendQuestionSetItems,
   createQuestionSet,
+  createQuestionSetFromFile,
   deleteQuestionSet,
-  itemsOfFile,
+  deleteQuestionSetItems,
   previewSetFile,
   putQuestionSet,
   questionSetRead,
@@ -52,12 +60,13 @@ import {
   saveProgress,
   updateQuestionSet,
 } from '../services/questionSets/questionSets';
-import { openSharedSet, saveSharedSet, shareQuestionSet, unshareQuestionSet } from '../services/questionSets/sharing';
+import { openSharedSet, saveSharedSet, sharedSetPicture, shareQuestionSet, unshareQuestionSet } from '../services/questionSets/sharing';
+import { recordView } from '../services/questionSets/views';
 import { requestMeta } from './helpers';
 import { rawFile, readQuestionFile, readUpload, sendTemplate, type QuestionFile } from './questionFile';
 
-/** A set takes 1 MB whatever the format: QTI pictures are not kept. */
-const MAX = { sheet: BODY_LIMITS.questionImport, qti: BODY_LIMITS.questionImport };
+/** Sheets stay 1 MB; QTI packages carry pictures, so they share the course import's cap (SDD §22.95). */
+const MAX = { sheet: BODY_LIMITS.questionImport, qti: BODY_LIMITS.qtiImport };
 
 type CreateInput = { title: string; items: SetItemInput[] } | { title: string; file: QuestionFile; skipInvalid: boolean };
 type SetsEnv = AppEnv & { Variables: { setInput?: CreateInput } };
@@ -119,22 +128,25 @@ export const questionSetRoutes = new Hono<SetsEnv>()
   )
   .post('/', requireAuth(), platformRateLimit('question-import', '30/min'), checksBody(createInput), idempotentCreate(), async (c) => {
     const input = c.get('setInput') as CreateInput;
-    const { items, skipped } =
-      'file' in input
-        ? itemsOfFile(input.file.bytes, input.file.format, getAuth(c).locale, input.skipInvalid)
-        : { items: input.items, skipped: 0 };
-    return c.json({ ...(await createQuestionSet(c.env, getAuth(c).userId, input.title, items)), skipped }, 201);
+    if ('file' in input)
+      return c.json(
+        await createQuestionSetFromFile(c.env, getAuth(c).userId, input.title, input.file, getAuth(c).locale, input.skipInvalid),
+        201,
+      );
+    return c.json({ ...(await createQuestionSet(c.env, getAuth(c).userId, input.title, input.items)), skipped: 0 }, 201);
   })
-  .get('/:iid', signedInSet.guard, validate('param', params.iid), (c) => {
-    const set = signedInSet.of(c);
-    if (set === undefined) throw new AppError('common.errNotFound');
+  .get('/:iid', signedInSet.guard, validate('param', params.iid), async (c) => {
+    const found = signedInSet.of(c);
+    // Opening it is a view, which ends a pending notice (SDD §22.97).
+    if (found === undefined || !(await recordView(c.env, found.seen))) throw new AppError('common.errNotFound');
+    const set = { ...found.set, clear_at: null };
     // The link's token is a secret an AI tool never gets (docs/11 §3).
     if (getAuth(c).mcp !== null) return c.json({ ...set, share: null, shared: set.share !== null });
     return c.json(set);
   })
   // Whether it is shared, without the link: what the record of turning sharing off reads (docs/11 §8).
   .get('/:iid/share', signedInSet.guard, validate('param', params.iid), (c) => {
-    const set = signedInSet.of(c);
+    const set = signedInSet.of(c)?.set;
     if (set === undefined) throw new AppError('common.errNotFound');
     c.header('Cache-Control', 'private, no-store');
     return c.json({ title: set.title, shared: set.share !== null });
@@ -163,6 +175,23 @@ export const questionSetRoutes = new Hono<SetsEnv>()
     await deleteQuestionSet(c.env, getAuth(c).userId, c.req.valid('param').iid);
     return c.body(null, 204);
   })
+  .post(
+    '/:iid/items',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    validate('json', questionSetAppendItemsBody, { limit: 'questionImport' }),
+    idempotentCreate(),
+    async (c) => c.json(await appendQuestionSetItems(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').items), 201),
+  )
+  .delete(
+    '/:iid/items',
+    requireAuth(),
+    platformRateLimit('question-sets', '60/min'),
+    validate('param', params.iid),
+    validate('json', questionSetDeleteItemsBody),
+    async (c) => c.json(await deleteQuestionSetItems(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').item_ids)),
+  )
   .put(
     '/:iid/progress',
     requireAuth(),
@@ -222,6 +251,8 @@ export const questionSetRoutes = new Hono<SetsEnv>()
 
 /** Counted before the link is looked up, so wrong and malformed links count as well. */
 const linkLimit = platformRateLimit('shared-question-sets', '30/min');
+/** One request per picture, so opening a set full of them must not use up the looks and saves. */
+const pictureLimit = platformRateLimit('shared-set-picture', '120/min');
 
 export const sharedQuestionSetRoutes = new Hono<AppEnv>()
   .use('*', async (c, next) => {
@@ -231,6 +262,10 @@ export const sharedQuestionSetRoutes = new Hono<AppEnv>()
   .post('/open', requireAuth(), linkLimit, validate('json', sharedSetBody), async (c) =>
     c.json(await openSharedSet(c.env, getAuth(c).userId, c.req.valid('json').token)),
   )
+  .post('/picture', requireAuth(), pictureLimit, validate('json', sharedSetPictureBody), async (c) => {
+    const { token, file_id } = c.req.valid('json');
+    return c.json(await sharedSetPicture(c.env, getAuth(c).userId, token, file_id));
+  })
   .post('/save', requireAuth(), linkLimit, validate('json', sharedSetBody), idempotentCreate(), async (c) =>
     c.json(await saveSharedSet(c.env, getAuth(c).userId, c.req.valid('json').token), 201),
   );

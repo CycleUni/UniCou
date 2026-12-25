@@ -87,6 +87,8 @@ export interface ActivityConfig {
     full_credit?: boolean;
     /** T-EXAM-13: draw group key (absent / null = fixed item). */
     draw_group?: string | null;
+    /** SDD §22.96: heading of the item's part (absent / null = outside any part). */
+    section?: string | null;
     options: { id: string; label: string; is_correct: boolean; media_file_id?: string | null }[];
   }[];
 }

@@ -1,21 +1,24 @@
 /**
- * Personal question sets (SDD §22.72): a person's own questions, outside any course. A student practises them (graded in
- * the App, one progress write per session), a teacher adds some of them to a course's question bank. Every statement is
- * scoped by owner_id, so somebody else's set is simply not found. No Durable Object and no R2 is involved: pictures belong
- * to a course and are not stored here.
+ * Personal question sets (SDD §22.72, §22.95): a person's own questions, outside any course. A student practises them
+ * (graded in the App, one progress write per session), a teacher adds some of them to a course's question bank. Every
+ * statement is scoped by owner_id, so somebody else's set is simply not found. Pictures are stored as `set_media`
+ * uploads owned by the user (R2 key `u/{userId}/set_media/{id}`).
  */
 import { and, desc, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
-import { createDb, folders, raw, runBatch, writtenRows, type Database } from '../../db';
+import { courses, createDb, folders, raw, runBatch, writtenRows, type Database } from '../../db';
 import { aiChanges } from '../../db/aiChanges';
 import { read, type Read } from '../../db/read';
 import { questionSets } from '../../db/questionSets';
 import type { Env } from '../../env';
+import { assertCap, capCount } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import type { UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
+import { inList } from '../../lib/sql';
 import { now, toIso } from '../../lib/time';
 import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../../schemas/questionSets';
+import { copySetMediaToCourse } from '../courses/mediaCopy';
 import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { checkImport } from '../activities/importChecks';
@@ -23,10 +26,14 @@ import {
   parseUpload,
   questionInserts,
   skipsInvalid,
-  type ImportedQuestion,
   type ImportFormat,
   type ImportPreview,
+  type Parsed,
 } from '../activities/questionImport';
+import type { QtiImage } from '../activities/qti/read';
+import { allSetMediaValid, distinctFileIds, lockSets, mediaRefsOf, mediaValidationError, normalizeSetItems, touchSetMedia } from './media';
+import { recordView, viewedNow } from './views';
+import { insertWithPictures, picturesReady, setMediaKey, withPictures, type NewPicture } from './pictures';
 
 const metaCols = {
   id: questionSets.id,
@@ -36,6 +43,7 @@ const metaCols = {
   rev: questionSets.rev,
   created_at: questionSets.createdAt,
   updated_at: questionSets.updatedAt,
+  clear_notified_at: questionSets.clearNotifiedAt,
 };
 interface MetaRow {
   id: string;
@@ -45,8 +53,15 @@ interface MetaRow {
   rev: number;
   created_at: Date;
   updated_at: Date;
+  clear_notified_at: Date | null;
 }
-const metaJson = (r: MetaRow) => ({ ...r, created_at: r.created_at.getTime(), updated_at: r.updated_at.getTime() });
+const metaJson = ({ clear_notified_at, ...r }: MetaRow) => ({
+  ...r,
+  created_at: r.created_at.getTime(),
+  updated_at: r.updated_at.getTime(),
+  /** From when on the set may be deleted because nobody uses it (SDD §22.97); null while no notice is pending. */
+  clear_at: clear_notified_at === null ? null : clear_notified_at.getTime() + POLICY.QUESTION_SET_CLEAR_GRACE,
+});
 export type QuestionSetMeta = ReturnType<typeof metaJson>;
 
 export const owned = (userId: string, id: string) => and(eq(questionSets.id, id), eq(questionSets.ownerId, userId));
@@ -69,7 +84,7 @@ export function questionSetsRead(db: Database, userId: string): Read<{ sets: Que
   return read([sets], ([rows]) => ({ sets: rows.map(metaJson) }));
 }
 
-/** One set with its answers and results; undefined when it is not theirs. */
+/** One set with its answers and results, and what `recordView` needs; undefined when it is not theirs. */
 export function questionSetRead(db: Database, userId: string, id: string) {
   const set = db
     .select({
@@ -78,11 +93,16 @@ export function questionSetRead(db: Database, userId: string, id: string) {
       progress: questionSets.progressJson,
       token: questionSets.shareToken,
       shared_at: questionSets.sharedAt,
+      last_viewed_at: questionSets.lastViewedAt,
     })
     .from(questionSets)
     .where(owned(userId, id))
     .limit(1);
-  return read([set], ([[row]]) => row && setJson(row));
+  return read([set], ([[row]]) => {
+    if (row === undefined) return undefined;
+    const { last_viewed_at, ...rest } = row;
+    return { set: setJson(rest), seen: { id: row.id, last_viewed_at, clear_notified_at: row.clear_notified_at } };
+  });
 }
 
 type SetRow = MetaRow & {
@@ -93,7 +113,8 @@ type SetRow = MetaRow & {
 };
 
 function setJson(row: SetRow) {
-  const { items, progress, token, shared_at, ...meta } = row;
+  const { items: rawItems, progress, token, shared_at, ...meta } = row;
+  const items = normalizeSetItems(rawItems);
   // Results of questions edited out since the last practice are left out here instead of read and checked on every write.
   const kept: ProgressMap = {};
   for (const it of items) {
@@ -116,9 +137,11 @@ function withIds(items: readonly SetItemInput[]): SetItem[] {
     return {
       ...it,
       id: it.id ?? uuidv7(),
+      media_file_id: it.media_file_id ?? null,
       options: it.options.map((o) => ({
         id: o.id ?? freeId(),
         label: o.label,
+        media_file_id: o.media_file_id ?? null,
         is_correct: o.is_correct,
         misconception: o.misconception ?? null,
       })),
@@ -126,7 +149,7 @@ function withIds(items: readonly SetItemInput[]): SetItem[] {
   });
 }
 
-function encode(items: readonly SetItem[]): { json: string; bytes: number } {
+export function encode(items: readonly SetItem[]): { json: string; bytes: number } {
   // Text from a file has not been through the request schema.
   const json = JSON.stringify(items, (_k, v: unknown) => (typeof v === 'string' ? storable(v) : v));
   const bytes = new TextEncoder().encode(json).byteLength;
@@ -134,12 +157,6 @@ function encode(items: readonly SetItem[]): { json: string; bytes: number } {
     throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: POLICY.QUESTION_SET_MAX_BYTES } });
   return { json, bytes };
 }
-
-/**
- * First statement of a batch that adds questions: such writes of one person take turns, and each statement after the lock sees
- * what the one before committed, so the counts and sums below are exact.
- */
-export const lockSets = (userId: string) => raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`question-sets:${userId}`}::text, 0))`);
 
 export const usedBytes = (userId: string) =>
   sql<number>`(SELECT COALESCE(SUM(o.bytes), 0) FROM question_sets o WHERE o.owner_id = ${userId})`;
@@ -165,6 +182,16 @@ export async function noRoom(db: Database, userId: string): Promise<AppError> {
     : storageFull(cur?.used ?? 0);
 }
 
+/** Refuses a set that cannot fit before its pictures are stored; the INSERT checks again. */
+export async function assertSetRoom(db: Database, userId: string, bytes: number): Promise<void> {
+  const [cur] = await db
+    .select({ n: sql<number>`COUNT(*)`, used: sql<number>`COALESCE(SUM(${questionSets.bytes}), 0)` })
+    .from(questionSets)
+    .where(eq(questionSets.ownerId, userId));
+  if ((cur?.n ?? 0) >= POLICY.QUESTION_SETS_MAX || (cur?.used ?? 0) + bytes > POLICY.QUESTION_SETS_TOTAL_MAX_BYTES)
+    throw await noRoom(db, userId);
+}
+
 export async function createQuestionSet(
   env: Env,
   userId: string,
@@ -174,17 +201,31 @@ export async function createQuestionSet(
 ): Promise<QuestionSetMeta> {
   const items = withIds(input);
   const { json, bytes } = encode(items);
+  const refs = mediaRefsOf(items);
+  const uniqueIds = distinctFileIds(refs);
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const [, res] = await runBatch(db, [
-    lockSets(userId),
-    raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
-      SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
-       WHERE ${hasRoom(userId, sql`${bytes}::int`)}
-      ON CONFLICT (id) DO NOTHING`),
-  ]);
-  if (writtenRows(res) === 0) throw await noRoom(db, userId);
-  return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t };
+  const mediaGuard = uniqueIds.length === 0 ? sql`TRUE` : allSetMediaValid(userId, uniqueIds);
+  const insert =
+    raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at, last_viewed_at)
+    SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int,
+           ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
+     WHERE ${hasRoom(userId, sql`${bytes}::int`)} AND ${mediaGuard}
+    ON CONFLICT (id) DO NOTHING`);
+  let res: unknown;
+  let usable: { id: string }[] = [];
+  if (uniqueIds.length === 0) {
+    [, res] = await runBatch(db, [lockSets(userId), insert]);
+  } else {
+    const [, rows, writeRes] = await runBatch(db, [lockSets(userId), touchSetMedia(userId, uniqueIds, t), insert]);
+    usable = rows as { id: string }[];
+    res = writeRes;
+  }
+  if (writtenRows(res) === 0) {
+    if (usable.length < uniqueIds.length) throw mediaValidationError(refs, usable);
+    throw await noRoom(db, userId);
+  }
+  return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t, clear_at: null };
 }
 
 /** The set as given under this id: replaced, or made again within the time a deletion can be taken back. Else not found. */
@@ -232,6 +273,8 @@ export async function updateQuestionSet(
 ): Promise<QuestionSetMeta & { items?: SetItem[] }> {
   const items = input.items === undefined ? undefined : withIds(input.items);
   const stored = items === undefined ? undefined : encode(items);
+  const refs = items === undefined ? [] : mediaRefsOf(items);
+  const uniqueIds = distinctFileIds(refs);
   const db = createDb(env.UNICOU_DB);
   const update = db
     .update(questionSets)
@@ -240,6 +283,7 @@ export async function updateQuestionSet(
       ...(stored === undefined ? {} : { itemsJson: sql`${stored.json}::jsonb`, bytes: stored.bytes, itemCount: items?.length ?? 0 }),
       rev: sql`${questionSets.rev} + 1`,
       updatedAt: new Date(now()),
+      ...viewedNow(),
     })
     .where(
       and(
@@ -249,11 +293,22 @@ export async function updateQuestionSet(
         stored === undefined
           ? undefined
           : sql`(${stored.bytes}::int <= ${questionSets.bytes} OR ${usedBytes(userId)} - ${questionSets.bytes} + ${stored.bytes}::int <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES})`,
+        uniqueIds.length === 0 ? undefined : allSetMediaValid(userId, uniqueIds),
       ),
     )
     .returning(metaCols);
-  // A new title alone adds nothing: one statement, no lock.
-  const [row] = stored === undefined ? await update : (await runBatch(db, [lockSets(userId), update]))[1];
+  let row: MetaRow | undefined;
+  let usable: { id: string }[] = [];
+  if (stored === undefined) {
+    // A new title alone adds nothing: one statement, no lock.
+    [row] = await update;
+  } else if (uniqueIds.length === 0) {
+    [row] = (await runBatch(db, [lockSets(userId), update]))[1];
+  } else {
+    const [, rows, updated] = await runBatch(db, [lockSets(userId), touchSetMedia(userId, uniqueIds, now()), update]);
+    usable = rows as { id: string }[];
+    [row] = updated;
+  }
   if (row === undefined) {
     const [cur] = await db
       .select({ rev: questionSets.rev, used: usedBytes(userId) })
@@ -261,10 +316,112 @@ export async function updateQuestionSet(
       .where(owned(userId, id))
       .limit(1);
     if (cur === undefined) throw new AppError('common.errNotFound');
+    if (cur.rev === input.rev && usable.length < uniqueIds.length) throw mediaValidationError(refs, usable);
     if (cur.rev === input.rev && stored !== undefined) throw storageFull(cur.used);
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
   return { ...metaJson(row), ...(items === undefined ? {} : { items }) };
+}
+
+/** Times an append or its undo is tried again after another write got in between. */
+const RACE_RETRIES = 3;
+
+/**
+ * Adds questions at the end without the caller sending the rest. The database joins the two lists itself, so an edit made at the same
+ * time is never overwritten and no `rev` is asked for.
+ */
+export async function appendQuestionSetItems(
+  env: Env,
+  userId: string,
+  id: string,
+  input: readonly SetItemInput[],
+): Promise<QuestionSetMeta & { item_ids: string[] }> {
+  const added = withIds(input);
+  const { json, bytes } = encode(added);
+  const refs = mediaRefsOf(added);
+  const uniqueIds = distinctFileIds(refs);
+  const givenIds = input.flatMap((i) => (i.id === undefined ? [] : [i.id]));
+  const db = createDb(env.UNICOU_DB);
+  // The size of the joined list as `encode` would count it: `[a]` and `[b]` become `[a,b]`, one byte less than both.
+  const nextBytes = sql<number>`(CASE WHEN ${questionSets.itemCount} = 0 THEN ${bytes}::int ELSE ${questionSets.bytes} + ${bytes - 1}::int END)`;
+  const t = now();
+  for (let attempt = 0; attempt <= RACE_RETRIES; attempt++) {
+    const [, usable, [row]] = await runBatch(db, [
+      lockSets(userId),
+      touchSetMedia(userId, uniqueIds, t),
+      db
+        .update(questionSets)
+        .set({
+          itemsJson: sql`${questionSets.itemsJson} || ${json}::jsonb`,
+          itemCount: sql`${questionSets.itemCount} + ${added.length}::int`,
+          bytes: nextBytes,
+          rev: sql`${questionSets.rev} + 1`,
+          updatedAt: new Date(t),
+          ...viewedNow(),
+        })
+        .where(
+          and(
+            owned(userId, id),
+            sql`${questionSets.itemCount} + ${added.length}::int <= ${POLICY.QUESTION_SET_ITEMS_MAX}`,
+            sql`${nextBytes} <= ${POLICY.QUESTION_SET_MAX_BYTES}`,
+            sql`${usedBytes(userId)} - ${questionSets.bytes} + ${nextBytes} <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES}`,
+            uniqueIds.length === 0 ? undefined : allSetMediaValid(userId, uniqueIds),
+            sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements(${questionSets.itemsJson}) AS e WHERE ${inList(sql`(e ->> 'id')`, givenIds)})`,
+          ),
+        )
+        .returning(metaCols),
+    ]);
+    if (row !== undefined) return { ...metaJson(row), item_ids: added.map((it) => it.id) };
+
+    const [cur] = await db
+      .select({ count: questionSets.itemCount, bytes: questionSets.bytes, items: questionSets.itemsJson, used: usedBytes(userId) })
+      .from(questionSets)
+      .where(owned(userId, id))
+      .limit(1);
+    if (cur === undefined) throw new AppError('common.errNotFound');
+    const found = usable as { id: string }[];
+    if (found.length < uniqueIds.length) throw mediaValidationError(refs, found);
+    const refused = (message: string) => new AppError('common.errValidation', { extra: { fields: { items: message } } });
+    if (cur.items.some((it) => givenIds.includes(it.id))) throw refused('qset.validation.duplicateItem');
+    if (cur.count + added.length > POLICY.QUESTION_SET_ITEMS_MAX) throw refused('qset.validation.tooManyItems');
+    const next = cur.count === 0 ? bytes : cur.bytes + bytes - 1;
+    if (next > POLICY.QUESTION_SET_MAX_BYTES)
+      throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: POLICY.QUESTION_SET_MAX_BYTES } });
+    if (cur.used - cur.bytes + next > POLICY.QUESTION_SETS_TOTAL_MAX_BYTES) throw storageFull(cur.used);
+    // What refused it is gone again: another write made room in between.
+  }
+  throw new AppError('common.errConflict');
+}
+
+/** Removes these questions and no others; not found when none of them is there. The results of the others stay. */
+export async function deleteQuestionSetItems(env: Env, userId: string, id: string, itemIds: readonly string[]): Promise<QuestionSetMeta> {
+  const db = createDb(env.UNICOU_DB);
+  const drop = new Set(itemIds);
+  for (let attempt = 0; attempt <= RACE_RETRIES; attempt++) {
+    const [cur] = await db
+      .select({ items: questionSets.itemsJson, rev: questionSets.rev })
+      .from(questionSets)
+      .where(owned(userId, id))
+      .limit(1);
+    const kept = cur?.items.filter((it) => !drop.has(it.id));
+    if (cur === undefined || kept === undefined || kept.length === cur.items.length) throw new AppError('common.errNotFound');
+    const { json, bytes } = encode(kept);
+    // Nothing is added: one statement, no lock. `rev` stands for the questions that were read.
+    const [row] = await db
+      .update(questionSets)
+      .set({
+        itemsJson: sql`${json}::jsonb`,
+        itemCount: kept.length,
+        bytes,
+        rev: sql`${questionSets.rev} + 1`,
+        updatedAt: new Date(now()),
+        ...viewedNow(),
+      })
+      .where(and(owned(userId, id), eq(questionSets.rev, cur.rev)))
+      .returning(metaCols);
+    if (row !== undefined) return metaJson(row);
+  }
+  throw new AppError('common.errConflict');
 }
 
 export async function deleteQuestionSet(env: Env, userId: string, id: string): Promise<void> {
@@ -276,76 +433,107 @@ export async function deleteQuestionSet(env: Env, userId: string, id: string): P
 export async function saveProgress(env: Env, userId: string, id: string, items: ProgressMap): Promise<void> {
   const res = await createDb(env.UNICOU_DB)
     .update(questionSets)
-    .set({ progressJson: sql`${JSON.stringify(items)}::jsonb` })
+    .set({ progressJson: sql`${JSON.stringify(items)}::jsonb`, ...viewedNow() })
     .where(owned(userId, id));
   if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
 }
 
 // ── file import ─────────────────────────────────────────
-/**
- * The course import's parser and row checks. Chapters stay a label on the question (a set has no folders to create), and
- * pictures are left out with the `imageDropped` note; a question whose option was nothing but a picture is an error.
- */
-export function parseSetFile(bytes: Uint8Array, format: ImportFormat, locale: UiLocale): ImportPreview {
-  const { preview, media } = parseUpload(bytes, format, new Set(), locale);
-  const rows = preview.rows.map((q): ImportedQuestion => {
-    const m = media.get(q.row);
-    const pictures = m === undefined ? [] : [m.image, ...m.options.map((o) => o.image)].filter((p) => p !== null);
-    if (pictures.length === 0) return q;
-    const noted = q.warnings ?? [];
-    const bare = m?.options.some((o) => o.image !== null && noted.some((w) => w.code === 'optionLabelAdded' && w.detail === o.label));
-    return {
-      ...q,
-      has_image: false,
-      options: q.options.map((o) => ({ ...o, has_image: false })),
-      warnings: [...noted, ...[...new Set(pictures)].map((p) => ({ code: 'imageDropped', detail: p.slice(p.lastIndexOf('/') + 1) }))],
-      errors: bare ? [...q.errors, { field: 'options', message: 'qimport.validation.qtiEmptyOption' }] : q.errors,
-    };
-  });
-  const errorCount = rows.filter((r) => r.errors.length > 0).length;
-  return { ...preview, rows, new_folders: [], error_count: errorCount, valid_count: rows.length - errorCount };
+/** The course import's parser and row checks. Chapters stay a label on the question: a set has no folders to create. */
+function parseSetFile(bytes: Uint8Array, format: ImportFormat, locale: UiLocale): Parsed {
+  const parsed = parseUpload(bytes, format, new Set(), locale);
+  return { ...parsed, preview: { ...parsed.preview, new_folders: [] } };
 }
 
 /**
- * The rows without errors as questions of a set. A file's chapter and tags are cut to what an edit accepts (QTI's come from
- * package metadata the row checks do not cover), so a set that was imported can always be sent back.
+ * The rows without errors as questions of a set; `pictureId` gives the id for a picture in the file. A file's chapter and tags are cut
+ * to what an edit accepts (QTI's come from package metadata the row checks do not cover), so a set that was imported can always be
+ * sent back.
  */
-function validItems(preview: ImportPreview): SetItemInput[] {
+function validItems({ preview, media, images }: Parsed, pictureId: (path: string) => string): SetItemInput[] {
+  const idOf = (path: string | null | undefined) => (path != null && images.has(path) ? pictureId(path) : null);
   return preview.rows
     .filter((q) => q.errors.length === 0)
-    .map((q) => ({
-      type: q.type ?? 'text',
-      prompt: q.prompt,
-      options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: o.misconception })),
-      allow_other: q.allow_other,
-      correct_text: null,
-      tags: [...new Set(q.tags.map((t) => t.slice(0, POLICY.TAG_MAX_CHARS).trim()))].slice(0, POLICY.TAGS_MAX),
-      chapter: q.folder?.slice(0, 50).trim() ?? null,
-    }));
+    .map((q) => {
+      const pictures = media.get(q.row);
+      return {
+        type: q.type ?? 'text',
+        prompt: q.prompt,
+        media_file_id: idOf(pictures?.image),
+        options: q.options.map((o, i) => ({
+          label: o.label,
+          media_file_id: idOf(pictures?.options[i]?.image),
+          is_correct: o.is_correct,
+          misconception: o.misconception,
+        })),
+        allow_other: q.allow_other,
+        correct_text: null,
+        tags: [...new Set(q.tags.map((t) => t.slice(0, POLICY.TAG_MAX_CHARS).trim()))].slice(0, POLICY.TAGS_MAX),
+        chapter: q.folder?.slice(0, 50).trim() ?? null,
+      };
+    });
 }
 
+/** Writes nothing. */
 export function previewSetFile(bytes: Uint8Array, format: ImportFormat, locale: UiLocale): ImportPreview {
-  const preview = parseSetFile(bytes, format, locale);
-  // The size a create would refuse is refused here too.
-  encode(withIds(validItems(preview)));
+  const parsed = parseSetFile(bytes, format, locale);
+  const { preview } = parsed;
+  // The size a create would refuse is refused here too: any id is as long as the real one.
+  encode(withIds(validItems(parsed, () => uuidv7())));
   const checks = checkImport(preview.rows, []);
   return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
 
-/** The questions of a file, or 422 with every bad row as in the course import (only a QTI package or bundle may skip them). */
-export function itemsOfFile(
-  bytes: Uint8Array,
-  format: ImportFormat,
+/**
+ * A new set from a file, its pictures with it, or 422 with every bad row as in the course import (only a QTI package or bundle may
+ * skip them).
+ */
+export async function createQuestionSetFromFile(
+  env: Env,
+  userId: string,
+  title: string,
+  file: { bytes: Uint8Array; format: ImportFormat },
   locale: UiLocale,
   skipInvalid: boolean,
-): { items: SetItemInput[]; skipped: number } {
-  const preview = parseSetFile(bytes, format, locale);
-  const skip = skipsInvalid(format) && skipInvalid && preview.valid_count > 0;
+): Promise<QuestionSetMeta & { skipped: number }> {
+  const parsed = parseSetFile(file.bytes, file.format, locale);
+  const { preview, images } = parsed;
+  const skip = skipsInvalid(file.format) && skipInvalid && preview.valid_count > 0;
   if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
     });
-  return { items: validItems(preview), skipped: preview.error_count };
+  // One file for a picture however many questions show it.
+  const pictures = new Map<string, NewPicture>();
+  const input = validItems(parsed, (path) => {
+    const known = pictures.get(path);
+    if (known !== undefined) return known.id;
+    const image = images.get(path) as QtiImage;
+    const id = uuidv7();
+    const name = path.slice(path.lastIndexOf('/') + 1).slice(0, 200);
+    const body = () => Promise.resolve(image.bytes);
+    pictures.set(path, { id, key: setMediaKey(userId, id), ct: image.type, size: image.bytes.byteLength, name, body });
+    return id;
+  });
+  const skipped = preview.error_count;
+  if (pictures.size === 0) return { ...(await createQuestionSet(env, userId, title, input)), skipped };
+
+  const items = withIds(input);
+  const { json, bytes } = encode(items);
+  const db = createDb(env.UNICOU_DB);
+  await assertSetRoom(db, userId, bytes);
+  const id = uuidv7();
+  return withPictures(env, userId, [...pictures.values()], async (arrived) => {
+    const t = now();
+    const at = toIso(t);
+    const insert =
+      raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at, last_viewed_at)
+      SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int,
+             ${at}::timestamptz, ${at}::timestamptz, ${at}::timestamptz
+       WHERE ${hasRoom(userId, sql`${bytes}::int`)} AND ${picturesReady(arrived)}`);
+    if (writtenRows(await insertWithPictures(db, userId, id, insert, arrived)) === 0) throw await noRoom(db, userId);
+    return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t, clear_at: null, skipped };
+  });
 }
 
 // ── into a course ───────────────────────────────────────
@@ -370,7 +558,15 @@ export async function addSetToCourse(
   const db = createDb(env.UNICOU_DB);
   const folderId = input.folder_id ?? null;
   const [[set], folder] = await runBatch(db, [
-    db.select({ items: questionSets.itemsJson }).from(questionSets).where(owned(userId, id)),
+    db
+      .select({
+        items: questionSets.itemsJson,
+        id: questionSets.id,
+        last_viewed_at: questionSets.lastViewedAt,
+        clear_notified_at: questionSets.clearNotifiedAt,
+      })
+      .from(questionSets)
+      .where(owned(userId, id)),
     db
       .select({ id: folders.id })
       .from(folders)
@@ -379,10 +575,35 @@ export async function addSetToCourse(
   if (set === undefined) throw new AppError('common.errNotFound');
   const fields: Record<string, string> = {};
   const wanted = new Set(input.item_ids);
-  const items = set.items.filter((it) => wanted.has(it.id));
+  const items = normalizeSetItems(set.items).filter((it) => wanted.has(it.id));
   if (items.length !== wanted.size) fields['item_ids'] = 'qset.validation.itemIds';
   if (folderId !== null && folder.length === 0) fields['folder_id'] = 'activities.validation.folderNotFound';
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
+
+  const mediaRefs: { id: string; purpose: 'item_media' | 'option_media' }[] = [];
+  for (const it of items) {
+    if (it.media_file_id !== null) mediaRefs.push({ id: it.media_file_id, purpose: 'item_media' });
+    for (const o of it.options) {
+      if (o.media_file_id !== null) mediaRefs.push({ id: o.media_file_id, purpose: 'option_media' });
+    }
+  }
+  if (mediaRefs.length > 0) {
+    // Refused before any picture is copied; the INSERTs check again.
+    const [target] = await db
+      .select({ have: capCount('activities', courseId) })
+      .from(courses)
+      .where(eq(courses.id, courseId));
+    assertCap('activities', target?.have ?? 0, items.length);
+  }
+  const media = await copySetMediaToCourse(env, {
+    ownerId: userId,
+    targetCid: courseId,
+    actorId: userId,
+    refs: mediaRefs,
+    field: 'item_ids',
+  });
+  const mapped = (purpose: 'item_media' | 'option_media', fid: string | null) =>
+    fid === null ? null : (media.map.get(`${purpose}:${fid}`) ?? null);
 
   const written = questionInserts(
     db,
@@ -393,22 +614,36 @@ export async function addSetToCourse(
       folderId,
       tags: it.tags,
       allow_other: it.allow_other,
-      mediaId: null,
-      options: it.options.map((o) => ({ ...o, mediaId: null })),
+      mediaId: mapped('item_media', it.media_file_id),
+      options: it.options.map((o) => ({ ...o, mediaId: mapped('option_media', o.media_file_id) })),
     })),
   );
-  await oneWrite(db, [
-    ...written.stmts,
-    auditInsert(db, {
-      actorId: userId,
-      courseId,
-      action: 'activity.import',
-      targetType: 'course',
-      targetId: courseId,
-      details: { count: items.length, status: input.status, folders_created: 0, format: 'question_set' },
-      ...meta,
-    }),
-  ]);
+  const commit = media.commit(db);
+  try {
+    await oneWrite(db, [
+      ...written.stmts,
+      ...(commit === null ? [] : [commit]),
+      auditInsert(db, {
+        actorId: userId,
+        courseId,
+        action: 'activity.import',
+        targetType: 'course',
+        targetId: courseId,
+        details: {
+          count: items.length,
+          status: input.status,
+          folders_created: 0,
+          format: 'question_set',
+          ...(media.map.size > 0 ? { files: media.map.size } : {}),
+        },
+        ...meta,
+      }),
+    ]);
+  } catch (err) {
+    await media.rollback();
+    throw err;
+  }
+  await recordView(env, set);
   return {
     created: items.length,
     activity_ids: written.ids,

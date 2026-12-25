@@ -408,7 +408,8 @@ void main() {
     await _some(tester);
     expect(keyed('submitted-receipt'), findsNothing);
     expect(find.text('新的'), findsOneWidget);
-    expect(find.text('已作答 1 / 5 題', skipOffstage: false), findsNothing);
+    expect(find.text('已作答', skipOffstage: false), findsNothing);
+    expect(find.text('1 / 5', skipOffstage: false), findsNothing);
     expect(keyed('exam-submit'), findsOneWidget);
     later.complete();
     await _some(tester);

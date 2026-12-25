@@ -161,7 +161,9 @@ export const questionsWithheld = (settings: ExamSettings, paper: Pick<MyPaper, '
  * T-EXAM-14 (SDD §22.32.3, student-side display): the student's own status — a live exam whose time is over for them reads `closed`,
  * `ended_reason: 'time_up'`, `results_pending: true` — and `my_window` / `my_ends_at`.
  */
-export async function examStudentView<J extends { status: string; revealed: boolean; items: { id: string; options: unknown[] }[] }>(
+export async function examStudentView<
+  J extends { status: string; revealed: boolean; items: { id: string; section?: string; options: unknown[] }[] },
+>(
   env: Env,
   a: FullActivity,
   json: J,

@@ -1,4 +1,4 @@
-/** Drizzle table of migrations 0014_question_sets.sql and 0018_question_set_sharing.sql (SDD §22.72, §22.82), kept out of schema.ts like the other independent modules. */
+/** Drizzle table of migrations 0014_question_sets.sql, 0018_question_set_sharing.sql and 0024_question_set_pictures.sql (SDD §22.72, §22.82, §22.95), kept out of schema.ts like the other independent modules. */
 import { sql } from 'drizzle-orm';
 import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { ProgressMap, SetItem } from '../schemas/questionSets';
@@ -23,6 +23,10 @@ export const questionSets = pgTable(
     sharedAt: timestamp('shared_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull(),
+    /** When somebody last looked at it or worked with it (SDD §22.97), to the day; listing the sets does not count. */
+    lastViewedAt: timestamp('last_viewed_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    /** When the owner was told that it will be cleared; null = no notice pending. Any view clears it. */
+    clearNotifiedAt: timestamp('clear_notified_at', { withTimezone: true, mode: 'date' }),
   },
   (t) => [
     index('ix_question_sets_owner').on(t.ownerId, t.updatedAt.desc()),

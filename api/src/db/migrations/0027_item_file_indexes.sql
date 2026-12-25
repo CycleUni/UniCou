@@ -1,4 +1,4 @@
--- Indexes only (0024 to 0027): nothing the previous release does not work with. A file is one transaction, and each holds the locks of
+-- Indexes only (0027 to 0030): nothing the previous release does not work with. A file is one transaction, and each holds the locks of
 -- one part of the schema only, so none can deadlock with somebody saving; one that has to wait too long fails and is run again.
 SET LOCAL lock_timeout = '5s';
 -- Every download link looks for the questions that show the file, by picture, by explanation and by option picture.

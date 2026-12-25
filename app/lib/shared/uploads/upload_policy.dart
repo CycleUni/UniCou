@@ -13,12 +13,15 @@ enum UploadPurpose {
   explanation('explanation'),
   announcement('announcement'),
   assignmentBrief('assignment_brief'),
-  assignmentSubmission('assignment_submission');
+  assignmentSubmission('assignment_submission'),
+
+  /// Pictures of a personal question set: the person's own, in no course (SDD §22.95).
+  setMedia('set_media');
 
   const UploadPurpose(this.wire);
   final String wire;
 
-  bool get imagesOnly => this == itemMedia || this == optionMedia || this == answerImage;
+  bool get imagesOnly => this == itemMedia || this == optionMedia || this == answerImage || this == setMedia;
   bool get imagesOrPdf => this == explanation || this == announcement;
 
   /// Any type, never sniffed, always downloaded as an attachment.

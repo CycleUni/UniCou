@@ -30,6 +30,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/image_upload_field.dart';
+import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
@@ -1107,6 +1108,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
               const SizedBox(height: 16),
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const RuleDivider(height: 32),
+                if (isSet) ?PartHeading.above(items, i),
                 _itemView(
                   context,
                   index: i,

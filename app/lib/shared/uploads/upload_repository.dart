@@ -57,7 +57,7 @@ class UploadRepository {
 
   Future<UploadTicket> ticket({
     required UploadPurpose purpose,
-    required String courseId,
+    String? courseId,
     required String contentType,
     required int size,
     required String name,
@@ -66,7 +66,7 @@ class UploadRepository {
       '/uploads',
       data: {
         'purpose': purpose.wire,
-        'course_id': courseId,
+        'course_id': ?courseId,
         'content_type': contentType,
         'size': size,
         'name': name.length > 200 ? name.substring(0, 200) : name,
@@ -97,6 +97,13 @@ class UploadRepository {
   /// A 5-minute `GET /files/{fid}?t=` URL (origin-relative path as the backend returns it).
   Future<String> downloadUrl(String fileId) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/uploads/$fileId/download-url');
+    return res.data!['url'] as String;
+  });
+
+  /// Like [downloadUrl], for a picture of somebody's question set behind its share link (SDD §22.95). The token goes
+  /// in the body, so no address holds it.
+  Future<String> sharedPictureUrl(String token, String fileId) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/shared-question-sets/picture', data: {'token': token, 'file_id': fileId});
     return res.data!['url'] as String;
   });
 

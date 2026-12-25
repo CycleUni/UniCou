@@ -137,8 +137,9 @@ void main() {
         ],
         'points': 2.5,
         'explanation_file_id': 'x1',
+        'section': null,
       },
-      {'type': 'text', 'prompt': '說明理由', 'options': <Object>[], 'points': 7.5},
+      {'type': 'text', 'prompt': '說明理由', 'options': <Object>[], 'points': 7.5, 'section': null},
     ]);
   });
 

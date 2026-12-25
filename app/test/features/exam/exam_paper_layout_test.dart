@@ -90,7 +90,8 @@ void main() {
     await _open(tester, api);
     final receipt = find.byKey(const ValueKey('submitted-receipt'));
     expect(receipt, findsOneWidget);
-    expect(find.descendant(of: receipt, matching: find.text('已於 10:05:00 交卷')), findsOneWidget);
+    expect(find.descendant(of: receipt, matching: find.text('已交卷')), findsOneWidget);
+    expect(find.descendant(of: receipt, matching: find.text('10:05:00')), findsOneWidget);
     expect(tester.getTopLeft(receipt).dy, lessThan(tester.getTopLeft(find.byKey(const ValueKey('exam-item-0'))).dy));
     expect(find.byType(UTextField), findsNothing);
     expect(find.descendant(of: find.byType(ReadOnlyAnswer).first, matching: find.text('我交出的答案')), findsOneWidget);

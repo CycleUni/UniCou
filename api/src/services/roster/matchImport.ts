@@ -47,6 +47,8 @@ export interface MatchRow {
   group: string | null;
   status: MatchStatus;
   name_unclear?: true;
+  /** The file had no name for this student, so staff must check who holds the number before confirming. */
+  no_name?: true;
   /** The member who holds the number. */
   user_id?: string;
   display_name?: string;
@@ -98,11 +100,12 @@ function matchRow(p: RawRow, holders: ReadonlyMap<string, Student[]>, unnumbered
   if (member === undefined) return { ...row, status: 'not_joined' };
   const who = { user_id: member.user_id, display_name: member.display_name, email: member.email };
   if (member.state === 'confirmed' && others.length === 0) return { ...row, ...who, status: 'matched' };
-  const rival = unnumbered.some(
-    (s) => numberKey(s.typed_no ?? '') === key || (p.name !== '' && nameKey(s.display_name) === nameKey(p.name)),
-  );
+  const hasName = nameKey(p.name) !== '';
+  const rival = unnumbered.some((s) => numberKey(s.typed_no ?? '') === key || (hasName && nameKey(s.display_name) === nameKey(p.name)));
   if (others.length > 0 || rival || member.state !== 'claimed') return { ...row, status: 'conflict' };
-  const same = p.name !== '' && nameKey(p.name) === nameKey(member.display_name);
+  // Not `confirm`: Apps that do not know `no_name` select those rows by themselves.
+  if (!hasName) return { ...row, ...who, status: 'name_differs', no_name: true };
+  const same = nameKey(p.name) === nameKey(member.display_name);
   return { ...row, ...who, status: same ? 'confirm' : 'name_differs' };
 }
 
@@ -121,12 +124,14 @@ export async function previewMatch(env: Env, cid: string, actorId: string, parse
   const [students, groupNames] = await runBatch(db, [activeStudentsStmt(db, cid), groupNamesStmt(db, cid)]);
   const { rows, seen } = compareRows(parsed.rows, students);
   const count = (status: MatchStatus) => rows.filter((r) => r.status === status).length;
+  const noName = rows.filter((r) => r.no_name === true).length;
   const summary = {
     mode: MATCH_MODE,
     total: rows.length,
     matched: count('matched'),
     confirm: count('confirm'),
-    name_differs: count('name_differs'),
+    name_differs: count('name_differs') - noName,
+    no_name: noName,
     conflicts: count('conflict'),
     not_joined: count('not_joined'),
     errors: count('error'),

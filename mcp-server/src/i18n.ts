@@ -30,8 +30,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
     label: { 'zh-TW': '題庫、複習與讀書計畫', en: 'Question sets, review and study plan' },
     detail: {
       'zh-TW':
-        '讀取和編輯你自己的題庫、複習進度、考試日期與提醒。修改會標示在 App 裡，大多可以在 30 天內還原；不能還原的會要求 AI 工具先列出內容再執行。',
-      en: 'Read and edit your own question sets, review progress, exam dates and reminders. Changes are marked in the app, and most can be taken back for 30 days; for the rest the app has to list what it will do first.',
+        '讀取和編輯你自己的題庫（包含上傳題目的圖片）、複習進度、考試日期與提醒。修改會標示在 App 裡，大多可以在 30 天內還原；不能還原的會要求 AI 工具先列出內容再執行。',
+      en: 'Read and edit your own question sets, including uploading pictures for them, review progress, exam dates and reminders. Changes are marked in the app, and most can be taken back for 30 days; for the rest the app has to list what it will do first.',
     },
   },
   'me:settings': {
@@ -103,8 +103,8 @@ export const SCOPES: Record<McpScope, { label: Text; detail: Text; students?: tr
   'teacher:draft': {
     label: { 'zh-TW': '建立題目與作業草稿', en: 'Create question and assignment drafts' },
     detail: {
-      'zh-TW': '只建立草稿，學生看不到，由你在 UniCou 檢查後開放。',
-      en: 'Drafts only. Students see nothing until you review and open them in UniCou.',
+      'zh-TW': '只建立草稿（可以上傳題目的圖片），學生看不到，由你在 UniCou 檢查後開放。',
+      en: 'Drafts only, with pictures for the questions. Students see nothing until you review and open them in UniCou.',
     },
   },
   'teacher:content': {

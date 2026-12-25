@@ -16,7 +16,7 @@ function fakeApi(answer: (input: McpCallInput) => unknown, status = 200) {
     },
   } as unknown as McpGatewayRpc;
   const writes = () => calls.filter((c) => c.method !== 'GET');
-  return { calls, writes, api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined) };
+  return { calls, writes, api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app') };
 }
 
 async function run(name: string, args: Row, api: ReturnType<typeof fakeApi>['api']) {

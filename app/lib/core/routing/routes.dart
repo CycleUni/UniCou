@@ -56,8 +56,9 @@ class Routes {
   static String questionSet(String id, {bool select = false}) => '/questions/$id${select ? '?select=all' : ''}';
 
   /// Practice of a set: every question, or only the ones missed last time.
-  static String questionPractice(String id, {bool wrong = false, bool shuffle = false}) {
-    final q = [if (wrong) 'only=wrong', if (shuffle) 'shuffle=1'].join('&');
+  /// [parts]: only these parts of the set, by their place among them.
+  static String questionPractice(String id, {bool wrong = false, bool shuffle = false, List<int> parts = const []}) {
+    final q = [if (wrong) 'only=wrong', if (shuffle) 'shuffle=1', if (parts.isNotEmpty) 'parts=${parts.join(',')}'].join('&');
     return '/questions/$id/practice${q.isEmpty ? '' : '?$q'}';
   }
 

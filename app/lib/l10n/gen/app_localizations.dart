@@ -2180,8 +2180,44 @@ abstract class AppLocalizations {
   /// No description provided for @importIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格的欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
+  /// **'請選擇 Excel、CSV 或學校系統匯出的名單。一般表格需有 學號（或 student_no）或 Email 欄，也可只放一欄學號。'**
   String get importIntro;
+
+  /// No description provided for @importTemplatesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'範本'**
+  String get importTemplatesTitle;
+
+  /// No description provided for @importTemplatesNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 Email 才會新增或邀請學生；只有學號時不會加入任何人，只與加課碼加入的學生比對，也可保留名單給之後加入的學生比對。'**
+  String get importTemplatesNote;
+
+  /// No description provided for @importTemplateFullTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整名單（學號、姓名、Email、組別）'**
+  String get importTemplateFullTitle;
+
+  /// No description provided for @importTemplateNumbersTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號'**
+  String get importTemplateNumbersTitle;
+
+  /// No description provided for @importTemplateXlsx.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 Excel'**
+  String get importTemplateXlsx;
+
+  /// No description provided for @importTemplateCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 CSV'**
+  String get importTemplateCsv;
 
   /// No description provided for @importPick.
   ///
@@ -6203,6 +6239,48 @@ abstract class AppLocalizations {
   /// **'刪除小題'**
   String get actRemoveItem;
 
+  /// No description provided for @sectionStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'從這題開始新的部分'**
+  String get sectionStart;
+
+  /// No description provided for @sectionTitleLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分標題'**
+  String get sectionTitleLabel;
+
+  /// No description provided for @sectionTitleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如「第一部分　基礎網路」。以下的題目都屬於這個部分，直到下一個標題'**
+  String get sectionTitleHint;
+
+  /// No description provided for @sectionRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除這個部分標題'**
+  String get sectionRemove;
+
+  /// No description provided for @sectionTitleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入部分標題，不需要時請移除'**
+  String get sectionTitleRequired;
+
+  /// No description provided for @sectionTitleSame.
+  ///
+  /// In zh, this message translates to:
+  /// **'和前一個部分的標題相同，兩個部分會合在一起。請改用不同的標題'**
+  String get sectionTitleSame;
+
+  /// No description provided for @sectionContinued.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title}（續）'**
+  String sectionContinued(String title);
+
   /// No description provided for @actQuickShort.
   ///
   /// In zh, this message translates to:
@@ -7277,12 +7355,6 @@ abstract class AppLocalizations {
   /// **'交卷後無法再修改答案。'**
   String get examSubmitFinal;
 
-  /// No description provided for @examSubmittedAt.
-  ///
-  /// In zh, this message translates to:
-  /// **'已於 {time} 交卷'**
-  String examSubmittedAt(String time);
-
   /// No description provided for @examDraftRestored.
   ///
   /// In zh, this message translates to:
@@ -7348,12 +7420,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已交卷'**
   String get examStatusSubmitted;
-
-  /// No description provided for @examHandedInNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'答案已送出，以下是你交出的內容。'**
-  String get examHandedInNote;
 
   /// No description provided for @examTimeLeft.
   ///
@@ -15887,6 +15953,24 @@ abstract class AppLocalizations {
   /// **'迷思概念最多 60 個字'**
   String get v_activities_validation_misconceptionTooLong;
 
+  /// No description provided for @v_activities_validation_sectionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分標題最多 100 個字'**
+  String get v_activities_validation_sectionTooLong;
+
+  /// No description provided for @v_activities_validation_sectionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分標題只能有一行，不能包含換行或控制字元'**
+  String get v_activities_validation_sectionInvalid;
+
+  /// No description provided for @v_activities_validation_sectionKind.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有考卷和題組可以分部分'**
+  String get v_activities_validation_sectionKind;
+
   /// No description provided for @v_activities_validation_misconceptionInvalid.
   ///
   /// In zh, this message translates to:
@@ -17996,7 +18080,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_qset_validation_tooManyItems.
   ///
   /// In zh, this message translates to:
-  /// **'每份題目集最多 200 題'**
+  /// **'超過每份題目集的題數上限'**
   String get v_qset_validation_tooManyItems;
 
   /// No description provided for @v_review_validation_examTitle.
@@ -20726,13 +20810,13 @@ abstract class AppLocalizations {
   /// No description provided for @qsetImportLimits.
   ///
   /// In zh, this message translates to:
-  /// **'每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。'**
-  String qsetImportLimits(int max);
+  /// **'每個檔案最多 {rows} 題、每份題目集最多 {max} 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。'**
+  String qsetImportLimits(int rows, int max);
 
   /// No description provided for @qsetImportQtiHint.
   ///
   /// In zh, this message translates to:
-  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。'**
+  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。'**
   String get qsetImportQtiHint;
 
   /// No description provided for @qsetOpen.
@@ -20776,6 +20860,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'將從題目集刪除此題與其練習結果，無法復原。'**
   String get qsetDeleteQuestionMessage;
+
+  /// No description provided for @qsetPictureLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集的圖片數量超過上限（{max} 張）'**
+  String qsetPictureLimit(int max);
+
+  /// No description provided for @qsetPicturesFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集圖片的空間已滿，請先移除不用的圖片'**
+  String get qsetPicturesFull;
+
+  /// No description provided for @qsetPicturesBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'未完成的上傳太多，請稍後再試'**
+  String get qsetPicturesBusy;
+
+  /// No description provided for @qsetPicturePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片上傳完成後才能儲存；上傳失敗的請重試或移除。'**
+  String get qsetPicturePending;
+
+  /// No description provided for @qsetPart.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分／章節'**
+  String get qsetPart;
+
+  /// No description provided for @qsetPartNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分部分'**
+  String get qsetPartNone;
+
+  /// No description provided for @qsetPartHeading.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}（{n} 題）'**
+  String qsetPartHeading(String name, int n);
+
+  /// No description provided for @qsetPartJump.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳到部分'**
+  String get qsetPartJump;
+
+  /// No description provided for @qsetPartRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新命名這個部分'**
+  String get qsetPartRename;
+
+  /// No description provided for @qsetPartsAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get qsetPartsAll;
+
+  /// No description provided for @qsetPracticeParts.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習所選部分（{n} 題）'**
+  String qsetPracticeParts(int n);
+
+  /// No description provided for @qsetClearNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'超過一年沒有開啟，將於 {date} 清除。打開一次就可以保留。'**
+  String qsetClearNotice(String date);
+
+  /// No description provided for @qsetAddPictures.
+  ///
+  /// In zh, this message translates to:
+  /// **'會一併複製 {n} 張圖片'**
+  String qsetAddPictures(int n);
+
+  /// No description provided for @qsetAddMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多加入 {n} 題'**
+  String qsetAddMax(int n);
 
   /// No description provided for @qsetFull.
   ///
@@ -22391,6 +22559,12 @@ abstract class AppLocalizations {
   /// **'姓名不同 {n}'**
   String matchTotalNameDiffers(int n);
 
+  /// No description provided for @matchTotalNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'無姓名待核對 {n}'**
+  String matchTotalNoName(int n);
+
   /// No description provided for @matchTotalConflicts.
   ///
   /// In zh, this message translates to:
@@ -22421,6 +22595,12 @@ abstract class AppLocalizations {
   /// **'姓名不同，帳號顯示為「{name}」。請確認是同一人再勾選。'**
   String matchStatusNameDiffers(String name);
 
+  /// No description provided for @matchStatusNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單沒有姓名，請核對'**
+  String get matchStatusNoName;
+
   /// No description provided for @matchStatusConflict.
   ///
   /// In zh, this message translates to:
@@ -22438,6 +22618,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'全選姓名不同的 {n} 位'**
   String matchSelectDiffers(int n);
+
+  /// No description provided for @matchSelectNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選無姓名的 {n} 位'**
+  String matchSelectNoName(int n);
 
   /// No description provided for @matchConfirmButton.
   ///
@@ -22478,7 +22664,7 @@ abstract class AppLocalizations {
   /// No description provided for @importIntroCsv.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 姓名（或 name），以及 學號（或 student_no）或 Email。'**
+  /// **'請選擇 CSV 檔案（UTF-8）。欄位名稱列需有 學號（或 student_no）或 Email，也可只放一欄學號。'**
   String get importIntroCsv;
 
   /// No description provided for @importWebHint.
@@ -23285,6 +23471,36 @@ abstract class AppLocalizations {
   /// **'教師公布後可查看得分與詳解。'**
   String get examReceiptResults;
 
+  /// No description provided for @examReceiptSubmittedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷時間'**
+  String get examReceiptSubmittedAt;
+
+  /// No description provided for @examReceiptAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答'**
+  String get examReceiptAnswered;
+
+  /// No description provided for @examReceiptTotalPoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'總分'**
+  String get examReceiptTotalPoints;
+
+  /// No description provided for @examReceiptEarlyScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前得分'**
+  String get examReceiptEarlyScore;
+
+  /// No description provided for @examReceiptMyAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的作答'**
+  String get examReceiptMyAnswers;
+
   /// No description provided for @examMyDuration.
   ///
   /// In zh, this message translates to:
@@ -23344,12 +23560,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這份考試在作答結束後不顯示題目與作答內容。'**
   String get examMyNoQuestions;
-
-  /// No description provided for @examMyEarlyScore.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前得分 {score} / {max} 分'**
-  String examMyEarlyScore(String score, String max);
 
   /// No description provided for @examMyEarlyPending.
   ///

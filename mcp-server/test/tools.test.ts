@@ -20,7 +20,7 @@ function fakeApi(answer: Answer = () => ({ status: 200, body: {} }), scopes: rea
       return Promise.resolve({ ok: true, data: answer(input) });
     },
   } as unknown as McpGatewayRpc;
-  return { calls, api: apiFor(gateway, 'ticket', scopes, undefined) };
+  return { calls, api: apiFor(gateway, 'ticket', scopes, undefined, 'https://unicou.app') };
 }
 
 function tool(name: string) {
@@ -147,6 +147,9 @@ const ARGS: Row = {
   end_date: '2026-09-21',
   weekdays: ['Monday'],
   time_of_day: '08:10',
+  purpose: 'course_question',
+  content_type: 'image/png',
+  size: 1,
 };
 
 /** The `| tool | scope | API |` rows of docs/11 §4. A tool for two roles names a scope of each. */

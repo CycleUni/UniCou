@@ -7,6 +7,7 @@ import { liveTools } from './live';
 import { manageTools } from './manage';
 import { meTools } from './me';
 import { messageTools } from './messages';
+import { pictureTools } from './pictures';
 import { rosterTools } from './roster';
 import { studentTools } from './student';
 import { teacherTools } from './teacher';
@@ -17,6 +18,7 @@ import { workTools } from './work';
 export const TOOLS: readonly Tool[] = [
   ...timetableTools,
   ...meTools,
+  ...pictureTools,
   ...courseTools,
   ...studentTools,
   ...workTools,

@@ -16,7 +16,11 @@ function fakeApi(answer: (input: McpCallInput) => unknown, status: (input: McpCa
       return Promise.resolve({ ok: true, data: { status: status(input), body: answer(input) } });
     },
   } as unknown as McpGatewayRpc;
-  return { calls, writes: () => calls.filter((c) => c.method !== 'GET'), api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined) };
+  return {
+    calls,
+    writes: () => calls.filter((c) => c.method !== 'GET'),
+    api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app'),
+  };
 }
 type Api = ReturnType<typeof fakeApi>['api'];
 const tool = (name: string) => {
@@ -104,9 +108,9 @@ describe('activities', () => {
     expect(writes()[0]?.body).toEqual({
       rev: 7,
       items: [
-        { type: 'text', prompt: 'Two', max_chars: 100, points: 3, correct_text: 'x', options: [] },
+        { type: 'text', prompt: 'Two', max_chars: 100, points: 3, correct_text: 'x', section: null, options: [] },
         {
-          ...{ type: 'single', prompt: 'First', points: 2, media_file_id: FILE },
+          ...{ type: 'single', prompt: 'First', points: 2, media_file_id: FILE, section: null },
           options: [
             { label: 'no', is_correct: false, media_file_id: null, misconception: 'mixes up' },
             { label: 'yes', is_correct: true, media_file_id: FILE, misconception: null },
@@ -116,6 +120,7 @@ describe('activities', () => {
         {
           type: 'single',
           prompt: 'Is it?',
+          section: null,
           options: [
             { label: 'yes', is_correct: true },
             { label: 'no', is_correct: false },
@@ -159,7 +164,67 @@ describe('activities', () => {
     expect(writes().map((c) => c.method)).toEqual(['POST', 'PUT']);
     const items = writes()[1]?.body?.items as Row[];
     expect(items).toHaveLength(4);
-    expect(items[3]).toEqual({ type: 'text', prompt: 'Taken', points: 4, media_file_id: FILE, options: [] });
+    expect(items[3]).toEqual({ type: 'text', prompt: 'Taken', points: 4, media_file_id: FILE, section: null, options: [] });
+  });
+
+  it('the part is said of every question of an exam or a set, and a picture is given, kept or taken away', async () => {
+    const heading = (items: unknown) => (items as Row[]).map((i) => i.section);
+    const headed = { ...stored, items: stored.items.map((i, n) => (n === 0 ? i : { ...i, section: '第二部分' })) };
+    const sent = async (args: Row, name = 'edit_questions') => {
+      const { api, writes } = teaching(headed);
+      const { will } = await agreed(name, { activity_id: ID, ...args }, api);
+      return { will, items: writes().at(-1)?.body?.items as Row[] };
+    };
+    const add = [single, { ...single, section: null }, { ...single, section: '第三部分', media_file_id: FILE }];
+    const added = await sent({ add });
+    expect(heading(added.items)).toEqual([null, '第二部分', '第二部分', '第二部分', null, '第三部分']);
+    expect(added.items[5]).toMatchObject({ media_file_id: FILE });
+    expect((added.will.new_or_changed as Row[]).at(-1)).toMatchObject({ section: '第三部分', has_image: true });
+    const next = await sent({ add: [{ ...single, section: '第三部分' }, single] });
+    expect(heading(next.items)).toEqual([null, '第二部分', '第二部分', '第三部分', '第三部分']);
+    const change = [B, C].map((question_id) => ({ question_id, section: null }));
+    expect(heading((await sent({ change })).items)).toEqual([null, null, null]);
+
+    const options = [
+      { label: 'yes', is_correct: true, media_file_id: null },
+      { label: 'no', media_file_id: FILE },
+    ];
+    const { items, will } = await sent({ change: [{ question_id: A, media_file_id: null, options }] });
+    expect(items[0]).toMatchObject({ media_file_id: null, options: [{ media_file_id: null }, { media_file_id: FILE }] });
+    expect(will.pictures_removed).toBe(1);
+
+    const picks = { course_id: ID, source_course_id: A, question_ids: [B] };
+    const from = async (args: Row) => {
+      const { api, writes } = fakeApi(({ path }) => (path.endsWith('/question-picks') ? { items: [stored.items[1]] } : headed));
+      await agreed('add_questions_from_course', { activity_id: ID, ...picks, ...args }, api);
+      return heading(writes().at(-1)?.body?.items).at(-1);
+    };
+    expect([await from({}), await from({ section: null }), await from({ section: 'X' })]).toEqual(['第二部分', null, 'X']);
+
+    // A single question has no parts, unless one is asked for.
+    const plain = teaching({ ...stored, kind: 'question', items: [stored.items[1]] });
+    await agreed('edit_questions', { activity_id: ID, change: [{ question_id: B, prompt: 'x' }] }, plain.api);
+    expect((plain.writes()[0]?.body?.items as Row[])[0]).not.toHaveProperty('section');
+    const draft = async (questions: Row[]) => {
+      const { api, writes } = teaching();
+      await run('create_question_draft', { course_id: ID, questions }, api);
+      return [writes()[0]?.body?.kind, heading(writes()[0]?.body?.items)];
+    };
+    expect(await draft([single])).toEqual(['question', [undefined]]);
+    expect(await draft([{ ...single, section: 'P' }])).toEqual(['set', ['P']]);
+    expect(await draft([{ ...single, section: 'P' }, single])).toEqual(['set', ['P', null]]);
+  });
+
+  it('reading shows the picture and the part of a question', async () => {
+    const { items } = await run(
+      'get_activity',
+      { activity_id: ID },
+      teaching({ ...stored, items: [{ ...stored.items[0], section: 'P' }] }).api,
+    );
+    expect(items).toMatchObject([
+      { section: 'P', has_image: true, media_file_id: FILE, options: [{ media_file_id: FILE }, { label: 'no' }] },
+    ]);
+    expect((items as { options: Row[] }[])[0]?.options[1]).not.toHaveProperty('media_file_id');
   });
 
   it('a schedule is set or removed after asking, and says when the class hears of it', async () => {
