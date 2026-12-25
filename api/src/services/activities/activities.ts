@@ -29,6 +29,7 @@ import {
 } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
+import type { ExamTimeFor } from '../../durable-objects/live/CourseLive';
 import { peerConfigOf, peerCriteriaStmt } from '../../durable-objects/live/units/peer';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
@@ -56,16 +57,28 @@ import {
   type UpdateActivityInput,
 } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { viewerTitle, withStudentTitles } from './titles';
+import { promptCols, studentTitles, viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
-import { liveExamTimes, makeupToOpen, myWindowRead, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
+import {
+  liveExamTimes,
+  makeupToOpen,
+  myWindowRead,
+  myWindowRows,
+  myWindowsSelect,
+  startMakeup,
+  studentExamStatus,
+  windowsOfRuns,
+  type WindowRecord,
+} from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
 import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
 import { nothing } from '../../db/read';
 import { myPeerGroup, peerAsInput, peerCriteriaInsert, peerSettingsJson, replacePeer, type PeerConfig } from '../peer/peer';
 
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
+/** What a student may see of an activity's life: from its opening on. */
+const SHOWN = [...LIVE, 'closed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
 
@@ -892,24 +905,14 @@ export async function assertReleasedToAi(env: Env, id: string, studentHistory: b
   if (row === undefined) throw new AppError('common.errNotFound');
 }
 
-export async function listActivities(
-  env: Env,
-  courseId: string,
-  /** `released`: the list is for an AI tool, so a student gets only what `releasedToAi` allows. */
-  view: { staff: boolean; studentHistory: boolean; userId?: string; released?: boolean },
-  q: {
-    folder?: string | undefined;
-    status?: string | undefined;
-    kind?: string | undefined;
-    opened_since?: number | undefined;
-    cursor?: Cursor | undefined;
-    limit: number;
-  },
-): Promise<Page<Record<string, unknown>>> {
+/** `released`: the list is for an AI tool, so a student gets only what `releasedToAi` allows. */
+type ListView = { staff: boolean; studentHistory: boolean; userId?: string; released?: boolean };
+
+/** An activity list's rows, newest first. */
+function listSelect(db: Database, where: SQL | undefined, limit: number) {
   const a = activities;
   const i = activityItems;
-  const db = createDb(env.UNICOU_DB);
-  const results = await db
+  return db
     .select({
       ...activityRowCols,
       item_type: sql<
@@ -920,41 +923,95 @@ export async function listActivities(
       item_count: sql<number>`(SELECT COUNT(*) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)})`.as('item_count'),
     })
     .from(a)
-    .where(
-      and(
-        eq(a.courseId, courseId),
-        isNull(a.deletedAt),
-        view.staff
-          ? undefined
-          : or(
-              inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
-              // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
-              view.userId === undefined
-                ? undefined
-                : and(
-                    eq(a.kind, 'exam'),
-                    eq(a.status, 'closed'),
-                    exists(
-                      db
-                        .select({ x: sql`1` })
-                        .from(examWindows)
-                        .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
-                    ),
-                  ),
-            ),
-        view.staff || view.released !== true ? undefined : view.studentHistory ? releasedToAi() : sql`false`,
-        q.folder ? eq(a.folderId, q.folder) : undefined,
-        q.status ? sql`${a.status} = ${q.status}` : undefined,
-        q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
-        q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
-        // The cursor key is bound as decoded (string or number), as before.
-        q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
-      ),
-    )
+    .where(where)
     .orderBy(desc(a.createdAt), desc(a.id))
-    .limit(q.limit + 1);
-  // T-EXAM-14 (SDD §22.32.3): students see each exam as it is for them.
-  const t = now();
+    .limit(limit);
+}
+type ListRow = Awaited<ReturnType<typeof listSelect>>[number];
+
+/**
+ * The JSON of a list row; students see each exam as it is for them (T-EXAM-14, SDD §22.32.3): `windows` theirs, `own` what
+ * liveExamTimes says of their time.
+ */
+const listJson =
+  (view: ListView, windows: ReadonlyMap<string, WindowRecord>, own: ReadonlyMap<string, ExamTimeFor> | undefined, t: number) =>
+  (r: ListRow) => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    status: r.status,
+    ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t, own?.get(r.id)) ?? {})),
+    answer_mode: r.answer_mode,
+    folder_id: r.folder_id,
+    item_type: r.item_type,
+    item_count: r.item_count,
+    anonymous: r.anonymous === 1,
+    opened_at: r.opened_at,
+    closed_at: r.closed_at,
+    run_no: r.run_no,
+    created_at: r.created_at,
+    ...(view.staff
+      ? {
+          response_count: r.response_count,
+          submission_count: r.submission_count,
+          rev: r.rev,
+          scheduled_open_at: r.scheduled_open_at,
+          scheduled_close_at: r.scheduled_close_at,
+          tags: tagsOf(r.tags_json),
+          // T-EXAM-11: the bank shows the proctoring log of a settled exam only when proctoring was on.
+          ...(r.kind === 'exam' ? { exam: examSettingsOf(r.settings_json) } : {}),
+        }
+      : {}),
+  });
+
+export async function listActivities(
+  env: Env,
+  courseId: string,
+  view: ListView,
+  q: {
+    folder?: string | undefined;
+    status?: string | undefined;
+    kind?: string | undefined;
+    opened_since?: number | undefined;
+    cursor?: Cursor | undefined;
+    limit: number;
+  },
+): Promise<Page<Record<string, unknown>>> {
+  const a = activities;
+  const db = createDb(env.UNICOU_DB);
+  const results = await listSelect(
+    db,
+    and(
+      eq(a.courseId, courseId),
+      isNull(a.deletedAt),
+      view.staff
+        ? undefined
+        : or(
+            inArray(a.status, view.studentHistory ? [...SHOWN] : [...LIVE]),
+            // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
+            view.userId === undefined
+              ? undefined
+              : and(
+                  eq(a.kind, 'exam'),
+                  eq(a.status, 'closed'),
+                  exists(
+                    db
+                      .select({ x: sql`1` })
+                      .from(examWindows)
+                      .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
+                  ),
+                ),
+          ),
+      view.staff || view.released !== true ? undefined : view.studentHistory ? releasedToAi() : sql`false`,
+      q.folder ? eq(a.folderId, q.folder) : undefined,
+      q.status ? sql`${a.status} = ${q.status}` : undefined,
+      q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
+      q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
+      // The cursor key is bound as decoded (string or number), as before.
+      q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
+    ),
+    q.limit + 1,
+  );
   const windows =
     view.staff || view.userId === undefined
       ? new Map<string, never>()
@@ -971,34 +1028,44 @@ export async function listActivities(
       : await withStudentTitles(db, results, viewerLocale),
     q.limit,
     (r) => r.created_at,
-    (r) => ({
-      id: r.id,
-      kind: r.kind,
-      title: r.title,
-      status: r.status,
-      ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t, own?.get(r.id)) ?? {})),
-      answer_mode: r.answer_mode,
-      folder_id: r.folder_id,
-      item_type: r.item_type,
-      item_count: r.item_count,
-      anonymous: r.anonymous === 1,
-      opened_at: r.opened_at,
-      closed_at: r.closed_at,
-      run_no: r.run_no,
-      created_at: r.created_at,
-      ...(view.staff
-        ? {
-            response_count: r.response_count,
-            submission_count: r.submission_count,
-            rev: r.rev,
-            scheduled_open_at: r.scheduled_open_at,
-            scheduled_close_at: r.scheduled_close_at,
-            tags: tagsOf(r.tags_json),
-            // T-EXAM-11: the bank shows the proctoring log of a settled exam only when proctoring was on.
-            ...(r.kind === 'exam' ? { exam: examSettingsOf(r.settings_json) } : {}),
-          }
-        : {}),
-    }),
+    listJson(view, windows, own, now()),
+  );
+}
+
+/**
+ * The student's exams opened since a time, as `listActivities` with `kind=exam&opened_since=` gives them on its first page, for a read
+ * that goes out before the course role and settings are known (the course page opening): the answer is made for a student whose
+ * course shows its history or not.
+ */
+export function studentExamsRead(
+  db: Database,
+  courseId: string,
+  userId: string,
+  since: number,
+): Read<(env: Env, studentHistory: boolean, locale: UiLocale) => Promise<Record<string, unknown>[]>> {
+  const a = activities;
+  const exams = and(
+    eq(a.courseId, courseId),
+    isNull(a.deletedAt),
+    eq(a.kind, 'exam'),
+    inArray(a.status, [...SHOWN]),
+    gte(a.openedAt, since),
+  );
+  const ids = db.select({ id: a.id }).from(a).where(exams);
+  return read(
+    [
+      listSelect(db, exams, POLICY.PAGE_LIMIT_DEFAULT),
+      myWindowsSelect(db, userId, ids),
+      db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, ids)),
+    ],
+    ([rows, found, prompts]) =>
+      async (env, studentHistory, locale) => {
+        const windows = windowsOfRuns(rows, found);
+        const seen = rows.filter((r) => studentHistory || r.status !== 'closed' || windows.has(r.id));
+        // Asks the course's object only while an exam whose time counts from the student's start is live.
+        const own = await liveExamTimes(env, seen, userId);
+        return studentTitles(seen, prompts, locale).map(listJson({ staff: false, studentHistory, userId }, windows, own, now()));
+      },
   );
 }
 

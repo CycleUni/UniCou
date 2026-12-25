@@ -118,6 +118,10 @@ describe('the exam-only session', () => {
     expect((await call('GET', `/activities/${x.aid}`, { headers: await withKey(x, h, key) })).status).toBe(200);
     expect((await call('GET', `/activities/${x.aid}/seb/status`, { headers: await withKey(x, h, key, '/seb/status') })).status).toBe(200);
     expect((await call('GET', `/courses/${x.lc.cid}`, { headers: h })).status).toBe(200);
+    // The exam list is not this session's to read, so the course page brings none along either.
+    const opened = await call('GET', `/courses/${x.lc.cid}?open=true&exams_since=0`, { headers: h });
+    expect(opened.status).toBe(200);
+    expect(await opened.json()).not.toHaveProperty('exams_today');
     expect((await call('GET', `/courses/${x.lc.cid}/live`, { headers: h })).status).toBe(200);
     expect((await call('POST', `/courses/${x.lc.cid}/live/ticket`, { headers: h })).status).toBe(200);
     // The exam monitor's one endpoint (this exam has no monitor on, so it answers 409, not the scope error).

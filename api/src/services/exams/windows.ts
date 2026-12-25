@@ -4,7 +4,7 @@
  * judgement, policies/exam.ts). A make-up of a closed exam starts as a restricted reopen (`openMakeup`): from the per-minute
  * cron, or at once when the student opens the paper inside their period. Only students still active in the course count.
  */
-import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { activities, courseMembers, courses, createDb, examWindows, submissions, users, type Database, runBatch } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
@@ -868,18 +868,29 @@ export async function myWindowRows(
   userId: string,
 ): Promise<Map<string, WindowRecord>> {
   if (rows.length === 0) return new Map();
-  const found = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  return windowsOfRuns(
+    rows,
+    await myWindowsSelect(
+      db,
+      userId,
+      rows.map((r) => r.id),
+    ),
+  );
+}
+
+/** One student's windows of any run; `activityIds`: the ids, or a select of them. */
+export const myWindowsSelect = (db: Database, userId: string, activityIds: string[] | SQLWrapper) =>
+  db
     .select(windowCols)
     .from(w)
-    .where(
-      and(
-        eq(w.userId, userId),
-        inArray(
-          w.activityId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    );
+    .where(and(eq(w.userId, userId), inArray(w.activityId, activityIds)));
+
+/** The windows that belong to the current run of their activity, by activity. */
+export function windowsOfRuns(
+  rows: readonly Pick<ActivityRow, 'id' | 'run_no'>[],
+  found: readonly WindowRecord[],
+): Map<string, WindowRecord> {
   const runs = new Map(rows.map((r) => [r.id, r.run_no]));
   return new Map(found.filter((r) => runs.get(r.activity_id) === r.run_no).map((r) => [r.activity_id, r]));
 }

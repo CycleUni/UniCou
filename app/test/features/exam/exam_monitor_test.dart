@@ -657,6 +657,50 @@ void main() {
     expect(bodies, isEmpty);
   });
 
+  testWidgets('dashboard: a class leaving and coming back for a minute is a read each 10 s, and one after the last', (tester) async {
+    final api = await signedInApi({...activityRoutes(), 'GET /activities/q1/monitor': (o) async => json(viewJson())});
+    int reads() => api.calls('GET', '/activities/q1/monitor').length;
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/monitor', settle: false, size: const Size(1280, 1600));
+    await connectLive(tester, api);
+    final opened = reads();
+    for (var i = 0; i < 40; i++) {
+      final data = {'activity_id': 'q1', 'user_id': 's2', 'display_name': '學生乙', 'away': i.isEven};
+      api.live.last.push('monitor.away', seq: 2 + i, ts: 0, data: data);
+      await tester.pump(const Duration(milliseconds: 1500));
+    }
+    expect(reads() - opened, inInclusiveRange(5, 7));
+    await tester.pump(const Duration(seconds: 15));
+    final settled = reads();
+    await tester.pump(const Duration(seconds: 30));
+    expect(reads(), settled);
+
+    // The last event of a burst is always followed by a read.
+    api.live.last.push(
+      'monitor.event',
+      seq: 50,
+      ts: 0,
+      data: {
+        'activity_id': 'q1',
+        'event': eventJson('e8', user: 's2'),
+      },
+    );
+    await tester.pump(const Duration(seconds: 2));
+    api.live.last.push(
+      'monitor.event',
+      seq: 51,
+      ts: 0,
+      data: {
+        'activity_id': 'q1',
+        'event': eventJson('e9', user: 's2'),
+      },
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(reads(), settled + 1);
+    await tester.pump(const Duration(seconds: 10));
+    expect(reads(), settled + 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('dashboard: counts, class states and device types, away now in red, only suspicious, alerts (T-EXAM-12)', (tester) async {
     var reads = 0;
     final api = await signedInApi({

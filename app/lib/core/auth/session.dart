@@ -25,6 +25,33 @@ class SessionNoticeController extends Notifier<SessionNotice?> {
   void clear() => state = null;
 }
 
+/// The site notice as the account's own answers say it (`site_notice` of `GET /me` and a refresh), so a signed-in start asks for
+/// no `GET /status`. Null = nothing heard yet; `said` false = it has to be asked for: the server could not be reached, or
+/// what it said is old.
+typedef AccountNotice = ({bool said, Map<String, dynamic>? notice});
+
+final accountNoticeProvider = NotifierProvider<AccountNoticeController, AccountNotice?>(AccountNoticeController.new);
+
+class AccountNoticeController extends Notifier<AccountNotice?> {
+  @override
+  AccountNotice? build() {
+    // The next account hears its own.
+    ref.listen(authStateProvider, (_, a) {
+      if (a is SignedOut) state = null;
+    });
+    return null;
+  }
+
+  /// An answer without the key (an older server, another endpoint) says nothing.
+  void heard(Map<String, dynamic> account) {
+    if (!account.containsKey('site_notice')) return;
+    final n = account['site_notice'];
+    state = (said: true, notice: n is Map ? Map<String, dynamic>.from(n) : null);
+  }
+
+  void unsaid() => state = (said: false, notice: null);
+}
+
 /// The one-time sign-in code an exam's start URL carries inside Safe Exam Browser or Take a Test (`?exam_login=`,
 /// docs/05-seb-api.md §4). Read from the address the app was opened at, before the router rewrites it.
 final examLoginCodeProvider = Provider<String?>((ref) => null);
@@ -62,13 +89,28 @@ class SessionService {
   ///  - native / bearer without a usable access token → refresh, whose answer carries the account: no `/me`;
   ///  - otherwise `GET /me`, with one refresh when the access token has already expired or been revoked.
   Future<void> bootstrap() async {
+    try {
+      await _bootstrap();
+    } on Object {
+      _ref.read(accountNoticeProvider.notifier).unsaid();
+      rethrow;
+    }
+  }
+
+  /// The account of a `GET /me` or refresh answer, and the site notice it says.
+  SignedIn _account(Map<String, dynamic> j) {
+    _ref.read(accountNoticeProvider.notifier).heard(j);
+    return SignedIn.fromJson(j);
+  }
+
+  Future<void> _bootstrap() async {
     if (await _examLogin()) return;
     if (!await _store.mayHaveSession()) return _signedOut();
     var refreshed = false;
     if (_store.clientKind != ClientKind.web && _store.accessToken == null) {
       final t = await _api.refreshSession();
       if (t == null) return _signedOut();
-      if (t.user != null) return _auth.set(SignedIn.fromJson(t.user!));
+      if (t.user != null) return _auth.set(_account(t.user!));
       refreshed = true;
     }
     while (true) {
@@ -80,7 +122,7 @@ class SessionService {
         if (_store.clientKind == ClientKind.web && _store.accessExpiresAt == null) {
           await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
         }
-        final me = SignedIn.fromJson(res.data!);
+        final me = _account(res.data!);
         // The documents changed since this account last accepted them: still signed in, the router shows /consent.
         _auth.set(me);
         return;
@@ -90,7 +132,7 @@ class SessionService {
         if (refreshed || err.status == 403) return _signedOut();
         final t = await _api.refreshSession();
         if (t == null) return _signedOut();
-        if (t.user != null) return _auth.set(SignedIn.fromJson(t.user!));
+        if (t.user != null) return _auth.set(_account(t.user!));
         refreshed = true;
       }
     }
@@ -212,7 +254,7 @@ class SessionService {
     final before = _ref.read(authStateProvider);
     if (before is! SignedIn) return;
     try {
-      final me = SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+      final me = _account((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
       final now = _ref.read(authStateProvider);
       if (now is SignedIn && now.userId == me.userId) _auth.set(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student));
     } on DioException {
@@ -280,7 +322,7 @@ class SessionService {
         final err = ApiClient.errorOf(e);
         if (err.code != 'auth.errTermsOutdated' || attempt > 0) throw err;
         try {
-          me = SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+          me = _account((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
         } on DioException {
           throw err;
         }
@@ -302,7 +344,7 @@ class SessionService {
       final err = ApiClient.errorOf(e);
       if (err.code == 'auth.errTermsOutdated') {
         try {
-          _auth.set(SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!));
+          _auth.set(_account((await _api.dio.get<Map<String, dynamic>>('/me')).data!));
         } on DioException {
           // The page keeps the old version; the next try answers 409 again and re-reads.
         }
@@ -318,7 +360,7 @@ class SessionService {
     if (current is! SignedIn || !current.termsAccepted) return;
     SignedIn me;
     try {
-      me = SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+      me = _account((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
     } on DioException {
       me = current;
     }
