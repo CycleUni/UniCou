@@ -6,6 +6,7 @@
  */
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -20,9 +21,9 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { accessStmt, loadVisibleCourseAccess, visibleAccess, type CourseRole } from '../courses/membership';
-import { fileDrawnFor } from '../exams/exams';
-import { assertSebFileAccess } from '../seb/access';
+import { accessStmt, visibleAccess, type CourseRole } from '../courses/membership';
+import { fileDrawnFor, fileItemsStmt } from '../exams/exams';
+import { assertSebFileAccess, sebFileActivitiesStmt } from '../seb/access';
 import { examCourseOnly, type ExamScope } from '../seb/examScope';
 import type { SebRequest } from '../seb/gate';
 
@@ -89,8 +90,10 @@ const fileCols = {
   committed_at: files.committedAt,
 };
 
+const fileStmt = (db: Database, id: string) => db.select(fileCols).from(files).where(eq(files.id, id)).limit(1);
+
 export async function getFile(env: Env, id: string): Promise<FileRow | null> {
-  const [f] = await createDb(env.UNICOU_DB).select(fileCols).from(files).where(eq(files.id, id)).limit(1);
+  const [f] = await fileStmt(createDb(env.UNICOU_DB), id);
   return f ?? null;
 }
 
@@ -310,23 +313,42 @@ interface DownloadExtra {
   fid: string;
 }
 
-export async function createDownloadUrl(env: Env, userId: string, fid: string, req: SebRequest, exam: ExamScope | null = null) {
-  const file = await getFile(env, fid);
+/** What the checks of `createDownloadUrl` need of the file, the viewer's place in its course, and the exams that use it. */
+export const downloadRead = (db: Database, fid: string, userId: string) =>
+  read(
+    [
+      fileStmt(db, fid),
+      accessStmt(db, 'courses', sql`(SELECT ${files.courseId} FROM ${files} WHERE ${files.id} = ${fid})`, userId),
+      fileItemsStmt(db, fid),
+      sebFileActivitiesStmt(db, fid),
+    ],
+    ([[file], [member], items, sebActivities]) => ({ file: file ?? null, access: visibleAccess(member, userId), items, sebActivities }),
+  );
+
+/** `found`: read with the sign-in check; every check on it is made here, in this order. */
+export async function createDownloadUrl(
+  env: Env,
+  userId: string,
+  fid: string,
+  found: ReturnType<ReturnType<typeof downloadRead>['of']>,
+  req: SebRequest,
+  exam: ExamScope | null = null,
+) {
+  const { file, access } = found;
   if (file === null || file.status !== 'committed' || file.course_id === null) throw new AppError('upload.errNotAvailable');
   // An exam-only session (docs/05-seb-api.md §4.2) reaches its exam's course's files only.
   examCourseOnly(exam, file.course_id);
-  const access = await loadVisibleCourseAccess(env, file.course_id, userId);
   if (access === null) throw new AppError('upload.errNotAvailable');
   const staff = access.role !== 'student';
   // Personal uploads (answers, homework) are visible to their owner and staff only.
   if ((file.purpose === 'answer_image' || file.purpose === 'assignment_submission') && !staff && file.owner_id !== userId)
     throw new AppError('upload.errNotAvailable');
   // T-EXAM-13: pictures and explanations of items drawn for other students only.
-  if (!staff && DRAWN_PURPOSES.includes(file.purpose) && !(await fileDrawnFor(env, fid, userId)))
+  if (!staff && DRAWN_PURPOSES.includes(file.purpose) && !(await fileDrawnFor(env, found.items, userId)))
     throw new AppError('upload.errNotAvailable');
   // SDD §22.45: pictures of a running exam that requires SEB are only handed out inside it. The signed URL that
   // follows is not checked again (image loaders send no SEB keys).
-  if (!staff && DRAWN_PURPOSES.includes(file.purpose)) await assertSebFileAccess(env, fid, userId, file.course_id, req);
+  if (!staff && DRAWN_PURPOSES.includes(file.purpose)) await assertSebFileAccess(env, found.sebActivities, userId, file.course_id, req);
   // A drawn item's picture is only needed while its question is on screen: the link is short-lived.
   return downloadUrlFor(
     env,

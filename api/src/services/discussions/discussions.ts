@@ -34,7 +34,7 @@ import { isStaffOf } from '../courses/membership';
 import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { discussionData, homeSpec, notifyContent, sized, toMembers } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
-import { notify } from '../notify/inbox';
+import { notify, recipientsStmt } from '../notify/inbox';
 
 export interface Viewer {
   userId: string;
@@ -305,24 +305,27 @@ export function topicRead(db: Database, id: string, userId: string) {
   });
 }
 
-/** What a reply needs of its topic, and the writer as the reply shows them. Rides the sign-in check (POST …/replies). */
+/** What a reply needs of its topic, the writer as the reply shows them, and the topic's author for the inbox. Rides the sign-in check (POST …/replies). */
 export function replyToRead(db: Database, topicId: string, userId: string) {
   const row = db
     .select({
       course_id: t.courseId,
       title: t.title,
       author_id: t.authorId,
+      course_title: courses.title,
       replies_open: t.repliesOpen,
       my_name: users.displayName,
       my_role: courseMembers.courseRole,
       my_student_no: courseMembers.studentNo,
     })
     .from(t)
+    .innerJoin(courses, eq(courses.id, t.courseId))
     .leftJoin(users, eq(users.id, userId))
     .leftJoin(courseMembers, and(eq(courseMembers.courseId, t.courseId), eq(courseMembers.userId, userId)))
     .where(and(eq(t.id, topicId), isNull(t.deletedAt)))
     .limit(1);
-  return read([row], ([[found]]) => found);
+  const author = recipientsStmt(db, (id) => inArray(id, db.select({ id: t.authorId }).from(t).where(eq(t.id, topicId))));
+  return read([row, author], ([[found], people]) => found && { ...found, author: people });
 }
 
 export async function addReply(
@@ -375,6 +378,8 @@ export async function addReply(
       text: { template: 'discussion_reply', topic: topic.title, body },
       dedupeKey: `discussion_reply:${id}`,
       actorId: viewer.userId,
+      courseTitle: topic.course_title,
+      people: topic.author,
     });
   const reply = replyJson(row, viewer);
   return reply;

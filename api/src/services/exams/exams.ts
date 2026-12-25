@@ -3,7 +3,7 @@
  * that the paper was opened (in_progress, started_at, order_seed) and returns items and options in the
  * student's own stable order. Answers carry option ids, so scoring never depends on that order.
  */
-import { and, eq, exists, or, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { activityItems, createDb, itemOptions, submissions, type Database } from '../../db';
 import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
@@ -178,28 +178,27 @@ export async function examStudentView<J extends { status: string; revealed: bool
   };
 }
 
-/**
- * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
- * when one of those items was drawn for them. Files used by any other item (or none) follow the usual course rule.
- */
-export async function fileDrawnFor(env: Env, fileId: string, userId: string): Promise<boolean> {
-  const db = createDb(env.UNICOU_DB);
+/** The items that show the file (as their picture, their explanation or an option's picture): three index lookups, not one scan. */
+export const fileItemsStmt = (db: Database, fileId: string) => {
   const i = activityItems;
-  const refs = await db
+  const using = db
+    .select({ id: i.id })
+    .from(i)
+    .where(eq(i.mediaFileId, fileId))
+    .unionAll(db.select({ id: i.id }).from(i).where(eq(i.explanationFileId, fileId)))
+    .unionAll(db.select({ id: itemOptions.itemId }).from(itemOptions).where(eq(itemOptions.mediaFileId, fileId)));
+  return db
     .select({ item_id: i.id, activity_id: i.activityId, draw_group: i.drawGroup })
     .from(i)
-    .where(
-      or(
-        eq(i.mediaFileId, fileId),
-        eq(i.explanationFileId, fileId),
-        exists(
-          db
-            .select({ x: sql`1` })
-            .from(itemOptions)
-            .where(and(eq(itemOptions.itemId, i.id), eq(itemOptions.mediaFileId, fileId))),
-        ),
-      ),
-    );
+    .where(sql`${i.id} = ANY(ARRAY(${using}))`);
+};
+
+/**
+ * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
+ * when one of those items was drawn for them. Files used by any other item (or none) follow the usual course rule. `refs`: the
+ * file's items (`fileItemsStmt`).
+ */
+export async function fileDrawnFor(env: Env, refs: Awaited<ReturnType<typeof fileItemsStmt>>, userId: string): Promise<boolean> {
   if (refs.length === 0 || refs.some((r) => r.draw_group === null)) return true;
   for (const aid of new Set(refs.map((r) => r.activity_id))) {
     // Only "this activity is gone" is skipped; a database or live-store failure must surface, not read as "no access".

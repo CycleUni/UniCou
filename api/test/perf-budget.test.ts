@@ -118,8 +118,8 @@ describe('statements per request', () => {
       // The activity and the student's own window come in one read.
       ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 2],
       ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 2],
-      ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 2],
-      ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 2],
+      ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 1],
+      ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 1],
     ];
     for (const [name, send, budget] of runs) {
       const n = await counted(name, send);

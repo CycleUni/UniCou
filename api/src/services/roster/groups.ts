@@ -7,6 +7,7 @@
 import { and, eq, exists, isNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users, runBatch } from '../../db';
+import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -17,6 +18,7 @@ import { inList, jsonCol, jsonRows, jsonValue, notInList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyGroupsChanged } from '../live/liveClient';
+import { isStaffOf } from '../courses/membership';
 import { oneWrite, type OneWriteOptions } from '../courses/oneWrite';
 import { capacityCheck, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
@@ -118,23 +120,21 @@ function groupedMembers(db: Database, where: SQL | undefined) {
 }
 
 // ── read (T-ROS-08, S-ROS-01) ───────────────────────────
-export async function listGroups(
-  env: Env,
-  cid: string,
-  viewer: { userId: string; staff: boolean },
-): Promise<{ groups: GroupJson[]; ungrouped: GroupMemberJson[] | null }> {
-  const db = createDb(env.UNICOU_DB);
-  /** Group ids the (student) viewer belongs to. */
-  const mine = sql`(SELECT ${groupMembers.groupId} FROM ${groupMembers} WHERE ${groupMembers.courseId} = ${cid} AND ${groupMembers.userId} = ${viewer.userId})`;
+/**
+ * The course's groups as `userId` may see them: staff all of them and who is in none, a student only their own. Sent before the
+ * role is known (with the sign-in check), so the statement itself holds back what is for staff (`isStaffOf`); `listGroups` makes
+ * the answer once the role was checked.
+ */
+export function groupsRead(db: Database, cid: string, userId: string): Read<{ g: GroupRow[]; m: MemberRow[]; u: MemberRow[] }> {
+  const staff = isStaffOf(cid, userId);
+  /** Group ids the viewer belongs to. */
+  const mine = sql`(SELECT ${groupMembers.groupId} FROM ${groupMembers} WHERE ${groupMembers.courseId} = ${cid} AND ${groupMembers.userId} = ${userId})`;
   const gQuery = db
     .select(groupCols)
     .from(groups)
-    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), viewer.staff ? undefined : sql`${groups.id} IN ${mine}`))
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), sql`(${staff} OR ${groups.id} IN ${mine})`))
     .orderBy(groups.sort, groups.createdAt, groups.id);
-  const mQuery = groupedMembers(
-    db,
-    and(eq(groupMembers.courseId, cid), viewer.staff ? undefined : sql`${groupMembers.groupId} IN ${mine}`),
-  );
+  const mQuery = groupedMembers(db, and(eq(groupMembers.courseId, cid), sql`(${staff} OR ${groupMembers.groupId} IN ${mine})`));
   const gm = alias(groupMembers, 'gm');
   const uQuery = db
     .select({
@@ -149,6 +149,7 @@ export async function listGroups(
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(
       and(
+        staff,
         eq(courseMembers.courseId, cid),
         eq(courseMembers.status, 'active'),
         eq(courseMembers.courseRole, 'student'),
@@ -161,20 +162,22 @@ export async function listGroups(
       ),
     )
     .orderBy(...seatOrder);
-  let g: GroupRow[];
-  let m: MemberRow[];
-  let u: MemberRow[] | null = null;
-  if (viewer.staff) [g, m, u] = await runBatch(db, [gQuery, mQuery, uQuery]);
-  else [g, m] = await runBatch(db, [gQuery, mQuery]);
-  const locale = await localeOf(env, viewer.userId);
+  return read([gQuery, mQuery, uQuery], ([g, m, u]) => ({ g, m, u }));
+}
+
+export function listGroups(
+  { g, m, u }: { g: GroupRow[]; m: MemberRow[]; u: MemberRow[] },
+  viewer: { staff: boolean; locale: UiLocale },
+): { groups: GroupJson[]; ungrouped: GroupMemberJson[] | null } {
+  const { staff, locale } = viewer;
   const groupsOut = g.map((row) => ({
     id: row.id,
     name: renderGroupName(row.name, row.default_number, locale),
     sort: row.sort,
     created_at: row.created_at,
-    members: m.filter((x) => x.group_id === row.id).map((x) => toMember(x, viewer.staff, locale)),
+    members: m.filter((x) => x.group_id === row.id).map((x) => toMember(x, staff, locale)),
   }));
-  return { groups: groupsOut, ungrouped: u !== null ? u.map((x) => toMember(x, true, locale)) : null };
+  return { groups: groupsOut, ungrouped: staff ? u.map((x) => toMember(x, true, locale)) : null };
 }
 
 async function getGroup(env: Env, gid: string, locale: UiLocale = 'zh-TW'): Promise<GroupJson> {
@@ -466,7 +469,7 @@ export async function autoGroups(
   // of its own so that a second tap retires the groups the first one made, instead of colliding with their names.
   await writeGroups(db, writes, { first: [lockCourse(cid), retireGroups(db, cid, t)] });
   await notifyGroupsChanged(env, cid);
-  return listGroups(env, cid, { userId: actorId, staff: true });
+  return listGroups(await runRead(db, groupsRead(db, cid, actorId)), { staff: true, locale: await localeOf(env, actorId) });
 }
 
 // ── import (T-ROS-10) ───────────────────────────────────

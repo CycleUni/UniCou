@@ -16,6 +16,7 @@ import {
   users,
   runBatch,
 } from '../../db';
+import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
@@ -116,7 +117,9 @@ export async function getAttendance(env: Env, id: string): Promise<AttendanceRow
   return r ? toRow(r) : null;
 }
 
-async function mustGet(env: Env, id: string): Promise<AttendanceRow> {
+/** `known`: the row the sign-in check already read for this path (middleware/firstRead.ts). */
+async function mustGet(env: Env, id: string, known?: AttendanceRow): Promise<AttendanceRow> {
+  if (known?.id === id) return known;
   const row = await getAttendance(env, id);
   if (row === null) throw new AppError('common.errNotFound');
   return row;
@@ -180,24 +183,37 @@ export interface CreateInput {
   show_on_home: boolean;
 }
 
-export async function createAttendance(env: Env, courseId: string, actorId: string, input: CreateInput, meta: RequestMeta) {
+/** What opening a new sheet needs to know of the course: another live sheet, the current class session, the roster's size. */
+export const openStateRead = (db: Database, courseId: string) =>
+  read([liveSessionStmt(db, courseId), classSessionFind(db, courseId), rosterCountStmt(db, courseId)], ([live, session, roster]) => ({
+    live: live.length > 0,
+    classSessionId: session[0]?.id,
+    roster: roster[0]?.n ?? 0,
+  }));
+type OpenState = ReturnType<ReturnType<typeof openStateRead>['of']>;
+
+export async function createAttendance(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  input: CreateInput,
+  meta: RequestMeta,
+  /** Read with the sign-in check by the route. */
+  known?: OpenState,
+) {
   const openNow = input.mode !== 'manual' && input.open;
   const id = uuidv7();
   const t = now();
   const manual = input.mode === 'manual';
   const db = createDb(env.UNICOU_DB);
-  // Create+open in as few round trips as the semantics allow: the three independent reads the open needs
-  // (another live sheet?, current class session, roster size) merge into one, the sheet, its records and a missing
-  // class session are written in one, and openAttendance is handed the row as written instead of reading it.
+  // Create+open in as few round trips as the semantics allow: what the open needs comes in one read (the route's own
+  // rides the sign-in check), the sheet, its records and a missing class session are written in one, and openAttendance
+  // is handed the row as written instead of reading it.
   let pre: { classSessionId: string | undefined; roster: number } | undefined;
   if (openNow) {
-    const [live, session, roster] = await runBatch(db, [
-      liveSessionStmt(db, courseId),
-      classSessionFind(db, courseId),
-      rosterCountStmt(db, courseId),
-    ]);
-    if (live.length > 0) throw new AppError('attendance.errAnotherOpen');
-    pre = { classSessionId: session[0]?.id, roster: roster[0]?.n ?? 0 };
+    const { live, ...rest } = known ?? (await runRead(db, openStateRead(db, courseId)));
+    if (live) throw new AppError('attendance.errAnotherOpen');
+    pre = rest;
   }
   const audit = auditInsert(db, {
     actorId,
@@ -360,16 +376,16 @@ export async function openAttendance(
   });
 }
 
-export async function closeAttendance(env: Env, id: string): Promise<{ status: string; closed_at: number | null }> {
-  const row = await mustGet(env, id);
+export async function closeAttendance(env: Env, id: string, known?: AttendanceRow): Promise<{ status: string; closed_at: number | null }> {
+  const row = await mustGet(env, id, known);
   if (row.status === 'scheduled' || row.status === 'cancelled') throw new AppError('attendance.errNotStarted');
   if (row.status === 'closed') return { status: 'closed', closed_at: row.closed_at };
   // open → DO starts closing; closing or later → DO reports its current phase (idempotent; SDD §9.2).
   return unwrap(await liveStub(env, row.course_id).closeAttendance({ courseId: row.course_id, attendanceId: id, reason: 'manual' }));
 }
 
-export async function readAttendance(env: Env, id: string) {
-  return toAttendanceJson(await mustGet(env, id));
+export async function readAttendance(env: Env, id: string, known?: AttendanceRow) {
+  return toAttendanceJson(await mustGet(env, id, known));
 }
 
 /**
@@ -389,8 +405,9 @@ export async function updateAttendance(
     radius_m?: number | undefined;
     show_on_home?: boolean | undefined;
   },
+  known?: AttendanceRow,
 ) {
-  const row = await mustGet(env, id);
+  const row = await mustGet(env, id, known);
   const settings =
     input.title !== undefined ||
     input.on_time_min !== undefined ||
@@ -407,13 +424,14 @@ export async function updateAttendance(
   const [updatedRow] = await createDb(env.UNICOU_DB)
     .update(s)
     .set({
-      title: input.title ?? row.title,
-      onTimeMin: onTime,
-      lateMin: late,
-      recordLate: input.record_late ?? row.record_late === 1,
-      codeRequired: input.code_required ?? row.code_required === 1,
-      radiusM: input.radius_m ?? row.radius_m,
-      showOnHome: input.show_on_home ?? row.show_on_home === 1,
+      // Only what the body gave: a plain switch (no `rev`) must not write back a value read before someone else's edit.
+      title: input.title,
+      onTimeMin: input.on_time_min,
+      lateMin: input.late_min,
+      recordLate: input.record_late,
+      codeRequired: input.code_required,
+      radiusM: input.radius_m,
+      showOnHome: input.show_on_home,
       rev: sql`${s.rev} + 1`,
     })
     .where(
@@ -435,8 +453,8 @@ export async function updateAttendance(
   return toAttendanceJson(updated);
 }
 
-export async function deleteAttendance(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const row = await mustGet(env, id);
+export async function deleteAttendance(env: Env, id: string, actorId: string, meta: RequestMeta, known?: AttendanceRow): Promise<void> {
+  const row = await mustGet(env, id, known);
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
     // Live in D1: the DO decides. Settling (or closed there while D1 lags) records/applies a delete intent
     // behind the verify and answers now; still `open` there is refused with the same errSettling as before.
@@ -487,18 +505,18 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
  * `recent`: sorted by when each sheet opened or will open, newest first, with only the scheduled sheets of the next day:
  * one schedule makes a term's sheets at once, which would bury today's. `upcoming`: every sheet still to open, the next first.
  */
-export async function listAttendance(
-  env: Env,
+export function attendanceListRead(
+  db: Database,
   courseId: string,
   q: { cursor?: Cursor | undefined; limit: number; view?: 'recent' | 'upcoming' | undefined },
-): Promise<Page<ReturnType<typeof toAttendanceJson>>> {
+): Read<Page<ReturnType<typeof toAttendanceJson>>> {
   const s = attendanceSessions;
   const c = q.cursor;
   const upcoming = q.view === 'upcoming';
   const at = (r: AttendanceRow) => (q.view === undefined ? r.created_at : (r.opened_at ?? r.scheduled_open_at ?? r.created_at));
   const key = q.view === undefined ? sql`${s.createdAt}` : sql`coalesce(${s.openedAt}, ${s.scheduledOpenAt}, ${s.createdAt})`;
   const after = upcoming ? sql`>` : sql`<`;
-  const rows = await createDb(env.UNICOU_DB)
+  const rows = db
     .select()
     .from(s)
     .where(
@@ -512,7 +530,7 @@ export async function listAttendance(
     )
     .orderBy(...(upcoming ? [asc(key), asc(s.id)] : [desc(key), desc(s.id)]))
     .limit(q.limit + 1);
-  return toPage(rows.map(toRow), q.limit, at, toAttendanceJson);
+  return read([rows], ([found]) => toPage(found.map(toRow), q.limit, at, toAttendanceJson));
 }
 
 // ── records (T-ATT-02, T-ATT-05, T-ATT-06) ──────────────
@@ -569,9 +587,10 @@ export function toRecordJson(r: RecordRow) {
 const seatKey = sql<number>`COALESCE(${courseMembers.seatNo}, 1000000000)`;
 
 /** Records of one sheet joined with names and seats (course_members LEFT JOIN: students who left keep their row). */
-function recordsQuery(db: Database, courseId: string, attendanceId: string, cursor?: Cursor) {
+function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor) {
   const ar = attendanceRecords;
   const cm = courseMembers;
+  const courseId = db.select({ id: attendanceSessions.courseId }).from(attendanceSessions).where(eq(attendanceSessions.id, attendanceId));
   return db
     .select({
       // Aliased: two unnamed result columns both called user_id would collapse in D1 raw().
@@ -608,10 +627,14 @@ function recordsQuery(db: Database, courseId: string, attendanceId: string, curs
     .orderBy(seatKey, asc(ar.userId));
 }
 
-export async function listRecords(env: Env, courseId: string, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
-  // Order by seat (NULL seats last via 1e9), user id tiebreak.
-  const { row, results } = await sheetWithRecords(env, courseId, id, q.cursor, q.limit + 1);
+/** The records of a sheet: one page and the row after it, or all of them. Rides the sign-in check, which reads the sheet itself. */
+export function recordsRead(db: Database, id: string, q?: { cursor?: Cursor | undefined; limit: number }): Read<RecordRow[]> {
+  const records = recordsQuery(db, id, q?.cursor);
+  return read([q === undefined ? records : records.limit(q.limit + 1)], ([rows]) => rows);
+}
 
+export async function listRecords(env: Env, id: string, results: RecordRow[], q: { limit: number }, known?: AttendanceRow) {
+  const row = await mustGet(env, id, known);
   let phase: string = row.status;
   let counts: Record<string, number> | null = null;
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
@@ -654,21 +677,6 @@ export async function listRecords(env: Env, courseId: string, id: string, q: { c
   };
 }
 
-/** A sheet and its records (all, or `limit` after the cursor), in one statement. */
-async function sheetWithRecords(
-  env: Env,
-  courseId: string,
-  id: string,
-  cursor?: Cursor,
-  limit?: number,
-): Promise<{ row: AttendanceRow; results: RecordRow[] }> {
-  const db = createDb(env.UNICOU_DB);
-  const records = recordsQuery(db, courseId, id, cursor);
-  const [[sheet], results] = await runBatch(db, [attendanceStmt(db, id), limit === undefined ? records : records.limit(limit)]);
-  if (sheet === undefined) throw new AppError('common.errNotFound');
-  return { row: toRow(sheet), results };
-}
-
 /**
  * A staff override of one record: the other staff (records page, summary) and that student (my attendance) re-read once. Two
  * targets, one RPC; students never hear about each other's records.
@@ -700,8 +708,9 @@ export async function patchRecord(
     gps_flag?: 'confirmed' | undefined;
   },
   meta: RequestMeta,
+  known?: AttendanceRow,
 ) {
-  const row = await mustGet(env, id);
+  const row = await mustGet(env, id, known);
   if (row.status === 'scheduled' || row.status === 'cancelled') throw new AppError('attendance.errNotStarted');
   if (SETTLING.includes(row.status)) throw new AppError('attendance.errSettling');
   if (row.status === 'open') {
@@ -788,7 +797,7 @@ export async function checkIn(
   /** Epoch ms the Worker received the request; the DO's deadline check never counts time before it. */
   receivedAt: number = now(),
 ) {
-  const row = known?.id === id ? known : await mustGet(env, id);
+  const row = await mustGet(env, id, known);
   if (row.code_required === 1) {
     const guard = outcomeGuard(env, 'attend-code-fail', POLICY.ATTEND_CODE_FAIL_LIMIT, actor.userId);
     await guard.check();
@@ -828,14 +837,15 @@ export async function checkIn(
 
 /**
  * The projector's codes (SDD §10.11): the current one and the next few, with the server clock, so the screen
- * switches on time by itself and fetches again only when the batch runs low. Stateless: one D1 read, no write
- * and no DO call.
+ * switches on time by itself and fetches again only when the batch runs low. Stateless: no write and no DO call, and
+ * the sheet comes with the sign-in check.
  */
 export async function currentCode(
   env: Env,
   id: string,
+  known?: AttendanceRow,
 ): Promise<{ server_now: number; step_ms: number; grace_ms: number; codes: CodeSlot[] }> {
-  const row = await mustGet(env, id);
+  const row = await mustGet(env, id, known);
   if (row.code_required !== 1 || row.status !== 'open') throw new AppError('attendance.errCodeNotEnabled');
   const t = now();
   return {
@@ -852,8 +862,8 @@ export async function currentCode(
  * Live sheets overlay the DO's records like listRecords(). After ATT_GPS_RETENTION_DAYS the coordinates are
  * purged and `purged` is true.
  */
-export async function listLocations(env: Env, courseId: string, id: string) {
-  const { row, results } = await sheetWithRecords(env, courseId, id);
+export async function listLocations(env: Env, id: string, results: RecordRow[], known?: AttendanceRow) {
+  const row = await mustGet(env, id, known);
   let phase: string = row.status;
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
     const live = unwrap(await liveStub(env, row.course_id).readAttendance({ courseId: row.course_id, attendanceId: id }));

@@ -46,8 +46,8 @@ const RESOURCES = {
 } as const;
 export type CourseResource = 'courses' | keyof typeof RESOURCES;
 
-/** The user's membership of the course that `id` is, or belongs to (one statement either way). */
-export function accessStmt(db: Database, resource: CourseResource, id: string, userId: string) {
+/** The user's membership of the course that `id` is (a value or a subquery), or belongs to (one statement either way). */
+export function accessStmt(db: Database, resource: CourseResource, id: string | SQL, userId: string) {
   const table = resource === 'courses' ? null : RESOURCES[resource];
   const courseId =
     table === null

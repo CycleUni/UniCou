@@ -19,21 +19,21 @@ import {
   writtenRows,
   type Statement,
 } from '../../db';
-import { nothing, read, readTogether, runRead } from '../../db/read';
+import { nothing, read, readTogether, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { renderDisplayName } from '../../lib/defaultNames';
 import { AppError } from '../../lib/errors';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import { type UiLocale } from '../../lib/localeText';
 import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { normaliseEmail, localeOf } from '../accounts/users';
+import { normaliseEmail } from '../accounts/users';
 import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, type ParsedImport, parseImportSource } from './importParse';
 import { MATCH_MODE, previewMatch } from './matchImport';
@@ -95,8 +95,8 @@ const toMemberJson = (r: MemberRow, locale: UiLocale = 'zh-TW') => ({
   joined_at: r.created_at,
 });
 
-export async function listMembers(
-  env: Env,
+export function membersRead(
+  db: Database,
   cid: string,
   q: {
     role: 'student' | 'staff' | 'withdrawn';
@@ -104,14 +104,11 @@ export async function listMembers(
     limit: number;
     student_no_state?: 'claimed' | 'conflict' | undefined;
   },
-  viewerId?: string,
-): Promise<Page<MemberJson> & { invites: InviteSummary; student_no_conflicts: number }> {
-  const locale = viewerId === undefined ? uiLocale(undefined) : await localeOf(env, viewerId);
+): Read<(locale: UiLocale) => Page<MemberJson> & { invites: InviteSummary; student_no_conflicts: number }> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';
   const key = q.role === 'staff' ? courseMembers.createdAt : courseMembers.seatNo;
-  const db = createDb(env.UNICOU_DB);
   const rows = db
     .select({
       id: courseMembers.userId,
@@ -146,34 +143,37 @@ export async function listMembers(
     .select({ n: sql<number>`COUNT(*)` })
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
-  const found = await runRead(
-    db,
-    readTogether({
-      page: read([rows], ([r]): MemberRow[] => r),
-      refusals: mergeRefusals(db, cid),
-      invites: inviteSummary(db, cid),
-      // Matched across the whole course, so a twin on another page still shows.
-      duplicates: isStudent ? suspectedDuplicates(db, cid) : nothing(new Map<string, Duplicate[]>()),
-      // Read once per listing (the first page); later pages carry 0.
-      conflicts: isStudent && q.cursor === undefined ? read([conflicts], ([[r]]) => r?.n ?? 0) : nothing(0),
-    }),
-  );
-  const page = toPage(
-    found.page,
-    q.limit,
-    (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)),
-    (r) => toMemberJson(r, locale),
-  );
+  const all = readTogether({
+    page: read([rows], ([r]): MemberRow[] => r),
+    refusals: mergeRefusals(db, cid),
+    invites: inviteSummary(db, cid),
+    // Matched across the whole course, so a twin on another page still shows.
+    duplicates: isStudent ? suspectedDuplicates(db, cid) : nothing(new Map<string, Duplicate[]>()),
+    // Read once per listing (the first page); later pages carry 0.
+    conflicts: isStudent && q.cursor === undefined ? read([conflicts], ([[r]]) => r?.n ?? 0) : nothing(0),
+  });
   return {
-    ...page,
-    results: page.results.map((m) => ({
-      ...m,
-      duplicates: found.duplicates.get(m.user_id) ?? [],
-      merge_refused: found.refusals.get(m.user_id) ?? null,
-    })),
-    invites: found.invites,
-    /** Active students whose number is in conflict (SDD §22.69), the whole course: staff settle each. */
-    student_no_conflicts: found.conflicts,
+    statements: all.statements,
+    of: (sent) => (locale) => {
+      const found = all.of(sent);
+      const page = toPage(
+        found.page,
+        q.limit,
+        (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)),
+        (r) => toMemberJson(r, locale),
+      );
+      return {
+        ...page,
+        results: page.results.map((m) => ({
+          ...m,
+          duplicates: found.duplicates.get(m.user_id) ?? [],
+          merge_refused: found.refusals.get(m.user_id) ?? null,
+        })),
+        invites: found.invites,
+        /** Active students whose number is in conflict (SDD §22.69), the whole course: staff settle each. */
+        student_no_conflicts: found.conflicts,
+      };
+    },
   };
 }
 

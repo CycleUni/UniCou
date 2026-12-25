@@ -14,7 +14,10 @@ export interface FirstRead {
 }
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const RESOURCE = new RegExp(`^/api/v1/(courses|activities|attendance|announcements|assignments|discussions)/(${UUID})(?:/|$)`, 'i');
+const RESOURCE = new RegExp(
+  `^/api/v1/(courses|activities|attendance|attendance-schedules|announcements|assignments|discussions|groups)/(${UUID})(?:/|$)`,
+  'i',
+);
 
 /** What a student reads or writes in an activity: its content, answers, hand-in and own response. */
 const PROTECTED = new RegExp(`/activities/(${UUID})(/responses|/submission|/my-response)?$`, 'i');

@@ -8,7 +8,8 @@
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { courseMembers, createDb, rosterDiffs, rosterFreezes, users, runBatch } from '../../db';
+import { courseMembers, createDb, rosterDiffs, rosterFreezes, users, runBatch, type Database } from '../../db';
+import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -36,12 +37,11 @@ export interface Freeze {
 const FREEZES_SHOWN = 50;
 
 /** The open freeze first (if any), then the earlier ones, newest first; `truncated` = older freezes than the newest 50 exist. */
-export async function freezeState(env: Env, cid: string): Promise<{ frozen: Freeze | null; history: Freeze[]; truncated: boolean }> {
-  const db = createDb(env.UNICOU_DB);
+export function freezeStateRead(db: Database, cid: string): Read<{ frozen: Freeze | null; history: Freeze[]; truncated: boolean }> {
   const by = alias(users, 'frozen_by_user');
   const lifter = alias(users, 'unfrozen_by_user');
   // student_ids_json (the whole class) stays in the database.
-  const fetched = await db
+  const freezes = db
     .select({
       id: rosterFreezes.id,
       frozenAt: rosterFreezes.frozenAt,
@@ -58,18 +58,20 @@ export async function freezeState(env: Env, cid: string): Promise<{ frozen: Free
     .where(eq(rosterFreezes.courseId, cid))
     .orderBy(desc(rosterFreezes.frozenAt))
     .limit(FREEZES_SHOWN + 1);
-  const rows = fetched.slice(0, FREEZES_SHOWN);
-  const history = rows.map((r): Freeze => ({
-    id: r.id,
-    frozen_at: r.frozenAt,
-    frozen_by: r.frozenBy,
-    frozen_by_name: r.frozenByName,
-    student_count: r.studentCount,
-    unfrozen_at: r.unfrozenAt,
-    unfrozen_by: r.unfrozenBy,
-    unfrozen_by_name: r.unfrozenByName,
-  }));
-  return { frozen: history.find((f) => f.unfrozen_at === null) ?? null, history, truncated: fetched.length > FREEZES_SHOWN };
+  return read([freezes], ([fetched]) => {
+    const rows = fetched.slice(0, FREEZES_SHOWN);
+    const history = rows.map((r): Freeze => ({
+      id: r.id,
+      frozen_at: r.frozenAt,
+      frozen_by: r.frozenBy,
+      frozen_by_name: r.frozenByName,
+      student_count: r.studentCount,
+      unfrozen_at: r.unfrozenAt,
+      unfrozen_by: r.unfrozenBy,
+      unfrozen_by_name: r.unfrozenByName,
+    }));
+    return { frozen: history.find((f) => f.unfrozen_at === null) ?? null, history, truncated: fetched.length > FREEZES_SHOWN };
+  });
 }
 
 export async function isRosterFrozen(env: Env, cid: string): Promise<boolean> {
@@ -106,7 +108,7 @@ export async function freezeRoster(env: Env, cid: string, actorId: string, meta:
     });
     await notifyRosterChanged(env, cid);
   }
-  return freezeState(env, cid);
+  return runRead(db, freezeStateRead(db, cid));
 }
 
 /** Idempotent. The freeze row stays, with when and by whom it was lifted. */
@@ -129,7 +131,7 @@ export async function unfreezeRoster(env: Env, cid: string, actorId: string, met
     });
     await notifyRosterChanged(env, cid);
   }
-  return freezeState(env, cid);
+  return runRead(db, freezeStateRead(db, cid));
 }
 
 export async function setAuditing(env: Env, cid: string, actorId: string, userId: string, auditing: boolean, meta: RequestMeta) {
@@ -183,15 +185,23 @@ export function insertRosterDiff(env: Env, cid: string, actorId: string, d: Rost
             ${JSON.stringify(d.missing)}, ${actorId}, ${now()})`);
 }
 
-/** The latest reports, newest first, each entry with the account's current name, e-mail and student number. */
-export async function listRosterDiffs(env: Env, cid: string) {
+/** The latest reports as stored, newest first (`listRosterDiffs` adds who is meant). */
+export const rosterDiffsRead = (db: Database, cid: string) =>
+  read(
+    [
+      db
+        .select()
+        .from(rosterDiffs)
+        .where(eq(rosterDiffs.courseId, cid))
+        .orderBy(desc(rosterDiffs.createdAt), desc(rosterDiffs.id))
+        .limit(POLICY.ROSTER_DIFFS_KEEP),
+    ],
+    ([rows]) => rows,
+  );
+
+/** The reports, each entry with the account's current name, e-mail and student number. */
+export async function listRosterDiffs(env: Env, cid: string, rows: ReturnType<ReturnType<typeof rosterDiffsRead>['of']>) {
   const db = createDb(env.UNICOU_DB);
-  const rows = await db
-    .select()
-    .from(rosterDiffs)
-    .where(eq(rosterDiffs.courseId, cid))
-    .orderBy(desc(rosterDiffs.createdAt), desc(rosterDiffs.id))
-    .limit(POLICY.ROSTER_DIFFS_KEEP);
   const parsed = rows.map((r) => ({
     r,
     added: JSON.parse(r.addedJson) as DiffEntry[],
