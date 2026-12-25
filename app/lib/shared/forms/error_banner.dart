@@ -70,25 +70,22 @@ class _ErrorBannerState extends State<ErrorBanner> {
     } else {
       message = ErrorCodeMapper.describe(context, e);
     }
-    final scheme = Theme.of(context).colorScheme;
     return Semantics(
       liveRegion: true,
-      child: Container(
+      child: UNotice(
         key: const ValueKey('error-banner'),
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(8)),
-        child: Column(
+        kind: UNoticeKind.danger,
+        message: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(message, style: TextStyle(color: scheme.onErrorContainer)),
-            if (_left > 0) Text(l10n.retryInSeconds(_left), style: TextStyle(color: scheme.onErrorContainer)),
+            Text(message),
+            if (_left > 0) Text(l10n.retryInSeconds(_left)),
             // D53: unknown-code / request-id detail for support, selectable so it can be copied.
             if (ErrorCodeMapper.supportDetail(l10n, e) case final detail?)
               SelectableText(
                 detail,
                 key: const ValueKey('error-banner-detail'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.onDangerContainer),
               ),
             if (widget.onRetry != null)
               Padding(

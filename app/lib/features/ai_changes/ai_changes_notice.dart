@@ -60,8 +60,6 @@ class _AiChangesNoticeState extends ConsumerState<AiChangesNotice> {
     ];
     if (standing.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
-    final text = Theme.of(context).textTheme;
     final last = standing.first;
     final time = dateTime(last.createdAt);
     final meta = last.byId == _myId(ref) || last.byName.isEmpty
@@ -69,70 +67,27 @@ class _AiChangesNoticeState extends ConsumerState<AiChangesNotice> {
         : l10n.aiNoticeMetaBy(standing.length, last.byName, time);
     // A window with little height keeps it for the page.
     final low = MediaQuery.sizeOf(context).height / MediaQuery.textScalerOf(context).scale(1) < 480;
-    return Semantics(
-      container: true,
-      child: ColoredBox(
-        key: const ValueKey('ai-notice'),
-        color: c.infoContainer,
-        child: Row(
-          children: [
-            Expanded(
-              child: UTappable(
-                key: const ValueKey('ai-notice-open'),
-                tooltip: l10n.aiNoticeShow,
-                semanticLabel: '${l10n.aiNoticeTitle}, $meta, ${l10n.aiNoticeShow}',
-                excludeChildSemantics: true,
-                onTap: () => showUSheet<void>(
-                  context: context,
-                  builder: (_) => _ChangesSheet(courseId: widget.courseId, pages: widget.pages),
-                ),
-                builder: (context, _) => ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: context.ui.minTarget),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
-                    child: Row(
-                      children: [
-                        Icon(AppIcons.sparkles, size: AppIconSize.md, color: c.onInfoContainer),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.aiNoticeTitle,
-                                maxLines: low ? 1 : 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodyMedium!.copyWith(color: c.onInfoContainer, fontWeight: FontWeight.w600),
-                              ),
-                              if (!low)
-                                Text(
-                                  meta,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodySmall!.copyWith(color: c.onInfoContainer),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(AppIcons.chevronDown, size: AppIconSize.md, color: c.onInfoContainer),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            UIconButton(
-              key: const ValueKey('ai-notice-close'),
-              tooltip: l10n.aiNoticeClose,
-              icon: AppIcons.x,
-              onPressed: () => _dismiss(context, ref, widget.courseId, all),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
+    return UNotice(
+      key: const ValueKey('ai-notice'),
+      atPageTop: true,
+      icon: AppIcons.sparkles,
+      message: Text(
+        l10n.aiNoticeTitle,
+        maxLines: low ? 1 : 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
       ),
+      detail: low ? null : Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis),
+      tapKey: const ValueKey('ai-notice-open'),
+      tapTooltip: l10n.aiNoticeShow,
+      tapLabel: '${l10n.aiNoticeTitle}, $meta, ${l10n.aiNoticeShow}',
+      onTap: () => showUSheet<void>(
+        context: context,
+        builder: (_) => _ChangesSheet(courseId: widget.courseId, pages: widget.pages),
+      ),
+      closeKey: const ValueKey('ai-notice-close'),
+      closeTooltip: l10n.aiNoticeClose,
+      onClose: () => _dismiss(context, ref, widget.courseId, all),
     );
   }
 }

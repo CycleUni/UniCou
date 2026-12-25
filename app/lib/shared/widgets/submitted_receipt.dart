@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
 /// "Handed in / answered" receipt at the top of a paper that can no longer be changed: success-coloured ground,
 /// a check mark and the time, so it reads as done rather than as one more line of text.
@@ -18,44 +16,20 @@ class SubmittedReceipt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.appColors;
     final theme = Theme.of(context);
+    final ink = context.appColors.onSuccessContainer;
     return Semantics(
       container: true,
       liveRegion: true,
-      child: DecoratedBox(
+      child: UNotice(
         key: const ValueKey('submitted-receipt'),
-        decoration: BoxDecoration(
-          color: c.successContainer,
-          borderRadius: BorderRadius.circular(AppRadius.object),
-          border: Border.all(color: c.success),
+        kind: UNoticeKind.success,
+        message: Text(
+          title,
+          key: titleKey,
+          style: theme.textTheme.titleMedium?.copyWith(color: ink),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(AppIcons.circleCheckBig, size: 22, color: c.success),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      key: titleKey,
-                      style: theme.textTheme.titleMedium?.copyWith(color: c.onSuccessContainer),
-                    ),
-                    if (note != null) ...[
-                      const SizedBox(height: 2),
-                      Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: c.onSuccessContainer)),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        detail: note == null ? null : Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
       ),
     );
   }
