@@ -114,6 +114,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
     final menu = desktop ? userMenu : null;
     final contents = size.isCompact && contentsOnCompact && destinations.length >= 2;
     if (size.isCompact || destinations.length < 2) {
+      final bar = destinations.length >= 2 && !contents;
       return UPage(
         documentTitle: widget.documentTitle,
         title: title,
@@ -123,10 +124,10 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
         headerBottom: contents
             ? UContents(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected)
             : null,
-        body: SafeArea(top: title == null, child: body),
-        bottomBar: destinations.length < 2 || contents
-            ? null
-            : UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected),
+        // Under the bar the pages reach the screen's edge; how much of it the bar covers is their bottom padding.
+        body: SafeArea(top: title == null, bottom: !bar, child: body),
+        floatingBar: bar,
+        bottomBar: bar ? UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected) : null,
       );
     }
     final large = size == WindowSize.large;
@@ -306,9 +307,9 @@ class SidebarItem extends StatelessWidget {
 /// bar; the rail and sidebar keep the flat Handout treatment). The capsule sits on the raised surface with a
 /// hairline border and a soft shadow so it reads as floating over the page in both themes. Small icon over
 /// the label; the selected destination gets an ink-blue tint pill behind it, bold ink-blue text and the
-/// filled icon, so selection never rests on color alone. The bar lives in the scaffold's
-/// bottomNavigationBar slot, which reserves its full height (capsule plus margins plus safe area), so page
-/// content is never hidden underneath it.
+/// filled icon, so selection never rests on color alone. Pages scroll on behind the capsule ([UPage.floatingBar]):
+/// its full height (capsule plus margins plus safe area) is the bottom of their `MediaQuery` padding, which each
+/// scrolling page adds after its last item, so nothing ends up hidden underneath it.
 class UNavBar extends StatelessWidget {
   const UNavBar({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 

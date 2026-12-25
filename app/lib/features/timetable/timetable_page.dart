@@ -599,7 +599,7 @@ class _DayList extends StatelessWidget {
     return ListView(
       key: const ValueKey('timetable-day-list'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -827,14 +827,15 @@ class _WeekGridState extends State<_WeekGrid> {
           child: LayoutBuilder(
             builder: (context, viewport) {
               // Few hours leave the page half empty: stretch the hours to fill the height (capped), else scroll.
-              final hourHeight = math.min(math.max(_hourHeight, (viewport.maxHeight - _topPad - 24) / hours), _hourHeight * 1.5);
+              final below = 24 + MediaQuery.paddingOf(context).bottom;
+              final hourHeight = math.min(math.max(_hourHeight, (viewport.maxHeight - _topPad - below) / hours), _hourHeight * 1.5);
               final minuteHeight = hourHeight / 60;
               double yOf(int minute) => (minute - rangeStartMin) * minuteHeight;
               return SingleChildScrollView(
                 key: const ValueKey('timetable-week-scroll'),
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(side, _topPad, side, 24),
+                padding: EdgeInsets.fromLTRB(side, _topPad, side, below),
                 child: SizedBox(
                   height: hours * hourHeight,
                   child: LayoutBuilder(

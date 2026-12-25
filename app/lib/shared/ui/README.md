@@ -10,7 +10,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 
 | Instead of | Use | Notes |
 | --- | --- | --- |
-| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, bottomBar:, headerBottom:)` | big serif title that folds into a slim running head on scroll; `largeTitle: false` for the slim head only; `topBar:` takes a whole `UTopBar` |
+| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, bottomBar:, headerBottom:)` | big serif title that folds into a slim running head on scroll; `largeTitle: false` for the slim head only; `topBar:` takes a whole `UTopBar`; pages of the bottom bar scroll on behind it, so their scroll views add `MediaQuery.paddingOf(context).bottom` after the last item |
 | `AppBar` alone | `UTopBar(title:, actions:, leading:, automaticallyImplyLeading:)` | back button is automatic when the route can pop |
 | `BackButton` / `CloseButton` | `UBackButton` / `UCloseButton` | |
 | `FilledButton` | `UButton(onPressed:, label: Text(..), icon:, busy:, expand:)` | `label:` is a widget; `.icon` constructors → `icon:` |
