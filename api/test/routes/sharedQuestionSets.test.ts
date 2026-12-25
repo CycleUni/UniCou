@@ -271,6 +271,7 @@ describe('shared question sets: saving a copy', () => {
       rev: 0,
       created_at: expect.any(Number) as number,
       updated_at: expect.any(Number) as number,
+      clear_at: null,
     });
     const copy = await get(other.h, made.id);
     expect(copy).toEqual({ ...made, items: original.items, progress: {}, share: null });

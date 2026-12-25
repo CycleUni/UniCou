@@ -185,7 +185,7 @@ flowchart LR
 | Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。沒有事要做的那一小時不碰資料庫（22.77）；其他工作都是每日 |
 | Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
 | Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
-| Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
+| Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教；學生一年沒用的個人題目集：通知與清除（22.97） |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
 | Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
 
@@ -929,7 +929,7 @@ erDiagram
 
 **question_import_keys**（migration 0001_init.sql，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
-**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()` 與 `clear_notified_at NULL`，目前沒有程式讀寫。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
+**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()`（最後使用時間）與 `clear_notified_at NULL`（已通知即將清除的時間），用途見 22.97。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
 
 **course_copies**（migration 0001_init.sql，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
@@ -5447,7 +5447,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 | 端點（皆為本人；別人的題目集一律 404） | 說明 |
 |---|---|
-| `GET /me/question-sets` | `{sets: [{id, title, item_count, bytes, rev, created_at, updated_at}]}`，依更新時間新到舊 |
+| `GET /me/question-sets` | `{sets: [{id, title, item_count, bytes, rev, created_at, updated_at, clear_at}]}`，依更新時間新到舊；`clear_at` 見 22.97 |
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
 | `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
@@ -6126,3 +6126,38 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **編輯**：題目列的按鈕「從這題開始新的部分」在該題上方加一個標題欄，之後的題目都屬於它，直到下一個標題。新增與挑進來的題目接在最後一個部分；刪掉一個部分的第一題，標題留給其餘題目；移除標題，題目併入前一個部分。標題空白，或與前一個部分相同（會合成一個部分）時不能儲存，欄位下方說明原因。後者只有 App 檢查：伺服器收到的兩段本來就分不開。
 - **顯示**：標題在該部分第一題上方，對螢幕閱讀器是標題：作答中與交卷後的考卷、題組作答、老師的即時頁（只看一題時也顯示它屬於哪個部分）、投影、檢討頁。考卷分頁時，從部分中間開始的頁再顯示一次並加上「（續）」。題號在整份考卷連續。考卷的題目一覽與交卷前檢查依部分分組；沒有分部分的考卷與以前相同。
 - **段落**：題目文字的換行與空行原樣保存與顯示。
+
+### 22.97 一年沒用的個人題目集：先通知，30 天後清除（2026-12-25；不需 migration）
+
+學生的個人題目集（22.72）超過 `QUESTION_SET_UNUSED_AFTER`（365 天）沒有人使用，就通知本人；再過 `QUESTION_SET_CLEAR_GRACE`（30 天）仍沒有人使用才刪除。用的是 migration 0024 已加的 `last_viewed_at` 與 `clear_notified_at`；0024 套用前就有的題目集從套用那天起算。
+
+**什麼算使用**
+
+- 本人：打開一份（`GET /me/question-sets/{id}`，AI 工具讀取也算）、儲存練習結果、修改（標題、題目、加上、移除、放回）、匯入題目、加入課程、開啟分享。
+- 別人：用分享連結打開或儲存副本。
+- 不算：列出題目集、`GET …/share`、關閉分享、被拒絕的請求。
+
+**怎麼記錄**（`services/questionSets/views.ts`）
+
+- 本來就會寫入該列的動作，在同一句一起更新，並清除待處理的通知。存副本（沒有圖片）也在同一句。
+- 只讀取的動作（打開、別人打開、加入課程、存有圖片的副本）每份一天最多寫一次，用 `waitUntil` 在回應之後寫，使用自己的資料庫連線（請求的連線隨回應關閉）。寫入失敗只記 `question_sets.view_failed`，不影響請求。
+- **例外：有待處理的通知時，先寫入再回應**（多一句 SQL，只發生在這 30 天內的第一次）。這次使用與刪除誰先誰後由這句決定：寫到了就不會被刪；題目集剛好已被刪除則回 404，不會顯示一份已經不存在的題目集。
+- 使用不是編輯：不動 `rev` 與 `updated_at`。
+
+**每日工作**（`jobs/questionSetExpiry.ts`，台北 07:00）：通知會推播，所以不放在凌晨 3 點的清理。分批執行，做不完的隔天繼續，重複執行不會重複通知。依序：
+
+1. **取消通知**：擁有者不是學生（`users.role`），或已停用、停權、刪除時，清掉 `clear_notified_at`。之後又符合條件，會重新通知並重新計算 30 天。
+2. **刪除**：通知滿 30 天、通知後沒有使用、已 365 天沒有使用，而且擁有者是可以登入的學生。`DELETE` 對要刪除的那一列再檢查一次所有條件，等待另一個交易的鎖之後也會重新檢查。
+3. **通知**：每人每天最多一則（`question_set_expiring`），一份寫名稱，多份寫數量；依收件人語言，一併推播。`clear_notified_at` 與收件匣的通知在同一句寫入（`notifyWith`）：通知寫不進去，就不會有日期，也就不會刪除。
+
+教師、助教與管理者的題目集不會通知也不會清除。合併帳號時，被併入帳號的收件匣會刪除，所以移過來的題目集也取消通知。
+
+**圖片**：題目集刪除後，沒有其他題目集使用的圖片由既有的 `orphanSetMedia`（22.95）清掉，最晚約再過 `UNREFERENCED_FILE_TTL`（7 天）。
+
+**API**：題目集的中繼資料多了 `clear_at`（毫秒；最早的刪除時間，沒有待處理的通知時是 `null`）。實際刪除在這之後的第一次每日工作。下載我的資料多了 `last_viewed_at`、`clear_notified_at`。
+
+**推播的頁面**：收件匣的連結是 `/questions?tab=sets`；推播則開 `/notifications`，因為目前的 App 收到不在清單上的推播頁面（`pushRoute`）會顯示「請更新 App」。App 支援後才能改。
+
+**紀錄**：`question_sets.expiry` 只有數量，沒有名稱。
+
+**測試**：`api/test/jobs/questionSetExpiry.test.ts`。

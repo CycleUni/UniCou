@@ -468,6 +468,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       title: questionSets.title,
       created_at: questionSets.createdAt,
       updated_at: questionSets.updatedAt,
+      last_viewed_at: questionSets.lastViewedAt,
+      clear_notified_at: questionSets.clearNotifiedAt,
       questions: questionSets.itemsJson,
       progress: questionSets.progressJson,
       // Whether it is shared; the link itself is a secret and stays out of files.
@@ -600,6 +602,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       shared: Boolean(q.shared),
       created_at: q.created_at.getTime(),
       updated_at: q.updated_at.getTime(),
+      last_viewed_at: q.last_viewed_at.getTime(),
+      clear_notified_at: q.clear_notified_at?.getTime() ?? null,
     })),
     question_set_pictures: setPictures,
     terms_accepted: consents,

@@ -20,6 +20,7 @@ import { downloadUrlFor } from '../files/uploads';
 import { reachable } from '../friends/friends';
 import { distinctFileIds, lockSets, mediaRefsOf, normalizeSetItems, setHasMedia, setReferencesFile } from './media';
 import { insertWithPictures, picturesReady, setMediaKey, withPictures, type NewPicture } from './pictures';
+import { recordView, viewDue, viewedNow } from './views';
 import { assertSetRoom, encode, hasRoom, noRoom, owned, shareJson, type QuestionSetMeta, type ShareState } from './questionSets';
 
 /** 32 random bytes as base64url. */
@@ -35,14 +36,15 @@ export async function shareQuestionSet(env: Env, userId: string, id: string, ren
   const at = toIso(now());
   const [row] = await createDb(env.UNICOU_DB)
     .update(questionSets)
-    .set(
-      renew
+    .set({
+      ...(renew
         ? { shareToken: token, sharedAt: sql`${at}::timestamptz` }
         : {
             shareToken: sql`COALESCE(${questionSets.shareToken}, ${token})`,
             sharedAt: sql`CASE WHEN ${questionSets.shareToken} IS NULL THEN ${at}::timestamptz ELSE ${questionSets.sharedAt} END`,
-          },
-    )
+          }),
+      ...viewedNow(),
+    })
     .where(owned(userId, id))
     .returning({ token: questionSets.shareToken, at: questionSets.sharedAt });
   const share = row && shareJson(row.token, row.at);
@@ -90,12 +92,14 @@ export async function openSharedSet(env: Env, viewer: string, token: string) {
       items: questionSets.itemsJson,
       owner_id: users.id,
       owner_name: users.displayName,
+      last_viewed_at: questionSets.lastViewedAt,
+      clear_notified_at: questionSets.clearNotifiedAt,
     })
     .from(questionSets)
     .innerJoin(users, eq(users.id, questionSets.ownerId))
     .where(openTo(viewer, token))
     .limit(1);
-  if (row === undefined) throw new AppError('qset.errShareNotFound');
+  if (row === undefined || !(await recordView(env, row))) throw new AppError('qset.errShareNotFound');
   // Their own link: the App goes to the set itself.
   if (row.owner_id === viewer) return { mine: true as const, id: row.id };
   return {
@@ -147,15 +151,21 @@ export async function saveSharedSet(env: Env, viewer: string, token: string): Pr
   const open = sql`${openTo(viewer, token)} AND ${questionSets.ownerId} <> ${viewer}`;
   const [, res] = await runBatch(db, [
     lockSets(viewer),
-    raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
-      SELECT ${id}, ${viewer}, question_sets.title, question_sets.items_json, question_sets.item_count, question_sets.bytes,
-             ${at}::timestamptz, ${at}::timestamptz
-        FROM question_sets JOIN users ON users.id = question_sets.owner_id
-       WHERE ${open} AND NOT ${setHasMedia(questionSets.itemsJson)} AND ${hasRoom(viewer, sql`question_sets.bytes`)}
-      RETURNING title, item_count, bytes`),
+    // `seen`: the original was viewed if there is a copy now. In the same statement, because this path never reads it.
+    raw(sql`WITH copy AS (
+        INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at, last_viewed_at)
+        SELECT ${id}, ${viewer}, question_sets.title, question_sets.items_json, question_sets.item_count, question_sets.bytes,
+               ${at}::timestamptz, ${at}::timestamptz, ${at}::timestamptz
+          FROM question_sets JOIN users ON users.id = question_sets.owner_id
+         WHERE ${open} AND NOT ${setHasMedia(questionSets.itemsJson)} AND ${hasRoom(viewer, sql`question_sets.bytes`)}
+        RETURNING title, item_count, bytes),
+      seen AS (
+        UPDATE question_sets SET last_viewed_at = ${at}::timestamptz, clear_notified_at = NULL
+         WHERE share_token = ${token} AND ${viewDue(t)} AND EXISTS (SELECT 1 FROM copy))
+      SELECT title, item_count, bytes FROM copy`),
   ]);
   const [copy] = res as { title: string; item_count: number; bytes: number }[];
-  if (copy !== undefined) return { id, ...copy, rev: 0, created_at: t, updated_at: t };
+  if (copy !== undefined) return { id, ...copy, rev: 0, created_at: t, updated_at: t, clear_at: null };
 
   const [source] = await db
     .select({
@@ -165,6 +175,8 @@ export async function saveSharedSet(env: Env, viewer: string, token: string): Pr
       items: questionSets.itemsJson,
       bytes: questionSets.bytes,
       rev: questionSets.rev,
+      last_viewed_at: questionSets.lastViewedAt,
+      clear_notified_at: questionSets.clearNotifiedAt,
     })
     .from(questionSets)
     .innerJoin(users, eq(users.id, questionSets.ownerId))
@@ -206,13 +218,17 @@ export async function saveSharedSet(env: Env, viewer: string, token: string): Pr
     }));
     const { json, bytes } = encode(items);
     // Still the set that was read: not edited (`rev`), and the link still open.
-    const insert = raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
-      SELECT ${id}, ${viewer}, question_sets.title, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${at}::timestamptz, ${at}::timestamptz
+    const insert =
+      raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at, last_viewed_at)
+      SELECT ${id}, ${viewer}, question_sets.title, ${json}::jsonb, ${items.length}::int, ${bytes}::int,
+             ${at}::timestamptz, ${at}::timestamptz, ${at}::timestamptz
         FROM question_sets JOIN users ON users.id = question_sets.owner_id
        WHERE ${open} AND question_sets.id = ${source.id} AND question_sets.rev = ${source.rev}
          AND ${hasRoom(viewer, sql`${bytes}::int`)} AND ${picturesReady(arrived)}`);
-    if (writtenRows(await insertWithPictures(db, viewer, id, insert, arrived)) > 0)
-      return { id, title: source.title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t };
+    if (writtenRows(await insertWithPictures(db, viewer, id, insert, arrived)) > 0) {
+      await recordView(env, source);
+      return { id, title: source.title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t, clear_at: null };
+    }
     const [cur] = await db
       .select({ id: questionSets.id, rev: questionSets.rev })
       .from(questionSets)

@@ -114,7 +114,16 @@ describe('question sets: create, read, edit, delete', () => {
     expect(full.items[2]?.correct_text).toBe('Taipei\nTaipei City');
     expect(full.progress).toEqual({});
     expect(await list(h)).toEqual([
-      { id: made.id, title: 'Set', item_count: 3, bytes: made.bytes, rev: 0, created_at: made.created_at, updated_at: made.updated_at },
+      {
+        id: made.id,
+        title: 'Set',
+        item_count: 3,
+        bytes: made.bytes,
+        rev: 0,
+        created_at: made.created_at,
+        updated_at: made.updated_at,
+        clear_at: null,
+      },
     ]);
     // An empty set can be filled in later.
     expect((await call('POST', SETS, { body: { title: 'Empty' }, headers: h })).status).toBe(201);
@@ -571,7 +580,16 @@ describe('question sets: account', () => {
     await call('PUT', `${SETS}/${made.id}/progress`, { body: { items: progress }, headers: me.h });
     const text = await (await call('POST', '/me/data-export', { headers: me.h })).text();
     expect((JSON.parse(text) as { question_sets: unknown }).question_sets).toEqual([
-      { title: 'Set', created_at: made.created_at, updated_at: made.updated_at, questions: full.items, progress, shared: false },
+      {
+        title: 'Set',
+        created_at: made.created_at,
+        updated_at: made.updated_at,
+        last_viewed_at: expect.any(Number) as number,
+        clear_notified_at: null,
+        questions: full.items,
+        progress,
+        shared: false,
+      },
     ]);
     expect(text).not.toContain('NOT MINE');
     expect((await call('DELETE', '/me', { headers: me.h })).status).toBe(204);

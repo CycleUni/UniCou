@@ -400,6 +400,12 @@ export const POLICY = {
   QUESTION_SET_MEDIA_TOTAL_MAX_BYTES: 100 * MB,
   QUESTION_SET_MEDIA_FILES_MAX: 500,
   /**
+   * A student's question set nobody has viewed for QUESTION_SET_UNUSED_AFTER gets a notice, and is deleted when it is still not viewed
+   * QUESTION_SET_CLEAR_GRACE after that (SDD §22.97).
+   */
+  QUESTION_SET_UNUSED_AFTER: 365 * DAY,
+  QUESTION_SET_CLEAR_GRACE: 30 * DAY,
+  /**
    * QTI packages (SDD §22.56): the upload, zip entries, one XML part / all of them, everything inflated (all held in
    * memory), and pictures per package.
    */

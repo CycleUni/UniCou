@@ -19,7 +19,7 @@
  *    those events simply have no producer here (D-18 stands).
  *  - `dedupeKey` makes a producer idempotent per recipient (cron retries, queue redeliveries).
  */
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
 import {
   activities,
@@ -28,6 +28,7 @@ import {
   createDb,
   notifications,
   refreshTokens,
+  rowsOf,
   submissions,
   userNotificationPrefs,
   users,
@@ -63,6 +64,7 @@ export const NOTIFICATION_KINDS = [
   'peer_assigned',
   'export_done',
   'learning_alert',
+  'question_set_expiring',
   'site_notice',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -84,6 +86,7 @@ export const MUST_PUSH_KINDS: ReadonlySet<NotificationKind> = new Set([
   'peer_assigned',
   'export_done',
   'learning_alert',
+  'question_set_expiring',
   'site_notice',
 ]);
 
@@ -103,6 +106,8 @@ export interface NotifyInput {
   text: NotifyText;
   /** App-internal deep link (go_router path). Defaults from kind/course/ref (linkFor). */
   link?: string;
+  /** Where the push opens, when that is not `link`: installed Apps answer a push to a page they do not list with "please update". */
+  pushLink?: string;
   /** Idempotency per recipient; the same key may fan out to many recipients. */
   dedupeKey?: string;
   /** Override the must-deliver default (false when another push path already covers the event). */
@@ -136,6 +141,8 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
       return `/courses/${courseId}/roster`;
     case 'export_done':
       return `/courses/${courseId}/stats/exports`;
+    case 'question_set_expiring':
+      return '/questions?tab=sets';
     case 'site_notice':
       return '/notifications';
   }
@@ -204,6 +211,23 @@ interface RecipientInfo {
 /** A recipient's rendered title/body snapshot, already sliced to the stored limits. */
 type RenderedText = ReturnType<typeof renderNotifyText>;
 
+type NewRow = typeof notifications.$inferInsert;
+/** Writes the rows; answers the ones that went in. */
+type InsertRows = (db: Database, rows: NewRow[]) => Promise<{ id: string; user_id: string }[]>;
+
+const insertDeduped: InsertRows = async (db, rows) => {
+  const inserted: { id: string; user_id: string }[] = [];
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK)
+    inserted.push(
+      ...(await db
+        .insert(notifications)
+        .values(rows.slice(i, i + INSERT_CHUNK))
+        .onConflictDoNothing()
+        .returning({ id: notifications.id, user_id: notifications.userId })),
+    );
+  return inserted;
+};
+
 /**
  * Write `input` into every recipient's inbox (batch insert, dedupe-safe), then push the
  * must-deliver ones. Returns the rows actually inserted (a deduped recipient gets no second row
@@ -211,99 +235,124 @@ type RenderedText = ReturnType<typeof renderNotifyText>;
  */
 export async function notifyMany(env: Env, userIds: readonly string[], input: NotifyInput): Promise<{ id: string; user_id: string }[]> {
   try {
-    const recipients = [...new Set(userIds)].filter((id) => id !== '' && id !== input.actorId);
-    if (recipients.length === 0) return [];
-    const t = now();
-    const courseId = input.courseId ?? null;
-    const refId = input.refId ?? null;
-    const link = input.link ?? linkFor(input.kind, courseId, refId);
-    const db = createDb(env.UNICOU_DB);
-    const pushes = shouldPush(input.kind, input.push);
-    // One lookup for everything about the recipients, before the insert: rendering needs each locale, and the
-    // same map then serves the live gate and push eligibility below. A recipient with no user row
-    // renders in the zh-TW default and is inserted all the same (but never goes live or pushes).
-    const peopleStmt = db
-      .select({
-        id: users.id,
-        locale: users.locale,
-        homeLiveUntil: users.homeLiveUntil,
-        deletedAt: users.deletedAt,
-        isActive: users.isActive,
-        isBanned: users.isBanned,
-        pushEnabled: userNotificationPrefs.pushEnabled,
-      })
-      .from(users)
-      .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, users.id))
-      .where(inList(users.id, recipients));
-    const titleStmt = db
-      .select({ title: courses.title })
-      .from(courses)
-      .where(eq(courses.id, courseId ?? ''))
-      .limit(1);
-    const {
-      people,
-      suppressed,
-      title: courseTitle,
-    } = await runRead(
-      db,
-      readTogether({
-        people: read([peopleStmt], ([rows]) => rows),
-        suppressed: pushes ? examSuppressedRead(db, recipients, t) : read([], () => new Set<string>()),
-        title:
-          input.courseTitle === undefined && courseId !== null
-            ? read([titleStmt], ([[row]]) => row?.title ?? null)
-            : read([], () => input.courseTitle ?? null),
-      }),
-    );
-    const person = new Map<string, RecipientInfo>(people.map((p) => [p.id, p]));
-    const prepared = recipients.map((userId) => {
-      const locale: NotifyLocale = person.get(userId)?.locale === 'en' ? 'en' : 'zh-TW';
-      const text = renderNotifyText(input.text, locale);
-      return {
-        userId,
-        title: text.title.slice(0, 200),
-        body: text.body ? text.body.slice(0, 500) : null,
-      };
-    });
-    const rendered = new Map<string, RenderedText>(prepared.map((p) => [p.userId, { title: p.title, body: p.body }]));
-    const inserted: { id: string; user_id: string }[] = [];
-    for (let i = 0; i < prepared.length; i += INSERT_CHUNK) {
-      const rows = await db
-        .insert(notifications)
-        .values(
-          prepared.slice(i, i + INSERT_CHUNK).map((recipient) => ({
-            id: uuidv7(t),
-            userId: recipient.userId,
-            kind: input.kind,
-            courseId,
-            refId,
-            title: recipient.title,
-            body: recipient.body,
-            link,
-            dedupeKey: input.dedupeKey ?? null,
-            createdAt: t,
-          })),
-        )
-        .onConflictDoNothing()
-        .returning({ id: notifications.id, user_id: notifications.userId });
-      inserted.push(...rows);
-    }
-    if (inserted.length > 0) {
-      // Enqueue must-deliver FCM pushes BEFORE the live DO fan-out so free-plan subrequest budgets never starve pushes.
-      if (pushes) await pushInserted(env, inserted, input, link, person, rendered, suppressed, courseTitle);
-      const liveWork = liveInserted(env, inserted, input, courseId, refId, link, t, person, rendered, courseTitle);
-      try {
-        getContext<AppEnv>().executionCtx.waitUntil(liveWork);
-      } catch {
-        // Outside a Worker request context (tests, cron jobs): await synchronously so assertions see live frames.
-        await liveWork;
-      }
-    }
-    return inserted;
+    return await send(env, userIds, input, insertDeduped);
   } catch (e) {
     log('warn', { msg: 'notify.failed', kind: input.kind, err: e instanceof Error ? e.name : 'unknown' });
     return [];
   }
+}
+
+/**
+ * One person's notification in one statement with the write it is about: `write` is an UPDATE … RETURNING (`at`: the notification's own time), and there is a row in the
+ * inbox if and only if it changed something. Unlike `notifyMany` this throws when the statement fails, and then neither is there;
+ * a `dedupeKey` used before fails it too. Whether both were written.
+ */
+export async function notifyWith(env: Env, userId: string, input: NotifyInput, write: (at: number) => SQL): Promise<boolean> {
+  const inserted = await send(env, [userId], input, async (db, [row]) =>
+    row === undefined
+      ? []
+      : await rowsOf<{ id: string; user_id: string }>(
+          db,
+          sql`WITH changed AS (${write(row.createdAt)})
+              INSERT INTO notifications (id, user_id, kind, course_id, ref_id, title, body, link, dedupe_key, created_at)
+              SELECT ${row.id}, ${row.userId}, ${row.kind}, ${row.courseId ?? null}, ${row.refId ?? null}, ${row.title}, ${row.body ?? null},
+                     ${row.link}, ${row.dedupeKey ?? null}, ${row.createdAt}::bigint
+               WHERE EXISTS (SELECT 1 FROM changed)
+              RETURNING id, user_id`,
+        ),
+  );
+  return inserted.length > 0;
+}
+
+/** Renders, writes with `insert`, then pushes and goes live (both best-effort). Throws when a read or `insert` fails. */
+async function send(
+  env: Env,
+  userIds: readonly string[],
+  input: NotifyInput,
+  insert: InsertRows,
+): Promise<{ id: string; user_id: string }[]> {
+  const recipients = [...new Set(userIds)].filter((id) => id !== '' && id !== input.actorId);
+  if (recipients.length === 0) return [];
+  const t = now();
+  const courseId = input.courseId ?? null;
+  const refId = input.refId ?? null;
+  const link = input.link ?? linkFor(input.kind, courseId, refId);
+  const db = createDb(env.UNICOU_DB);
+  const pushes = shouldPush(input.kind, input.push);
+  // One lookup for everything about the recipients, before the insert: rendering needs each locale, and the
+  // same map then serves the live gate and push eligibility below. A recipient with no user row
+  // renders in the zh-TW default and is inserted all the same (but never goes live or pushes).
+  const peopleStmt = db
+    .select({
+      id: users.id,
+      locale: users.locale,
+      homeLiveUntil: users.homeLiveUntil,
+      deletedAt: users.deletedAt,
+      isActive: users.isActive,
+      isBanned: users.isBanned,
+      pushEnabled: userNotificationPrefs.pushEnabled,
+    })
+    .from(users)
+    .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, users.id))
+    .where(inList(users.id, recipients));
+  const titleStmt = db
+    .select({ title: courses.title })
+    .from(courses)
+    .where(eq(courses.id, courseId ?? ''))
+    .limit(1);
+  const {
+    people,
+    suppressed,
+    title: courseTitle,
+  } = await runRead(
+    db,
+    readTogether({
+      people: read([peopleStmt], ([rows]) => rows),
+      suppressed: pushes ? examSuppressedRead(db, recipients, t) : read([], () => new Set<string>()),
+      title:
+        input.courseTitle === undefined && courseId !== null
+          ? read([titleStmt], ([[row]]) => row?.title ?? null)
+          : read([], () => input.courseTitle ?? null),
+    }),
+  );
+  const person = new Map<string, RecipientInfo>(people.map((p) => [p.id, p]));
+  const prepared = recipients.map((userId) => {
+    const locale: NotifyLocale = person.get(userId)?.locale === 'en' ? 'en' : 'zh-TW';
+    const text = renderNotifyText(input.text, locale);
+    return {
+      userId,
+      title: text.title.slice(0, 200),
+      body: text.body ? text.body.slice(0, 500) : null,
+    };
+  });
+  const rendered = new Map<string, RenderedText>(prepared.map((p) => [p.userId, { title: p.title, body: p.body }]));
+  const inserted = await insert(
+    db,
+    prepared.map((recipient) => ({
+      id: uuidv7(t),
+      userId: recipient.userId,
+      kind: input.kind,
+      courseId,
+      refId,
+      title: recipient.title,
+      body: recipient.body,
+      link,
+      dedupeKey: input.dedupeKey ?? null,
+      createdAt: t,
+    })),
+  );
+  if (inserted.length > 0) {
+    // Enqueue must-deliver FCM pushes BEFORE the live DO fan-out so free-plan subrequest budgets never starve pushes.
+    if (pushes) await pushInserted(env, inserted, input, input.pushLink ?? link, person, rendered, suppressed, courseTitle);
+    const liveWork = liveInserted(env, inserted, input, courseId, refId, link, t, person, rendered, courseTitle);
+    try {
+      getContext<AppEnv>().executionCtx.waitUntil(liveWork);
+    } catch {
+      // Outside a Worker request context (tests, cron jobs): await synchronously so assertions see live frames.
+      await liveWork;
+    }
+  }
+  return inserted;
 }
 
 export async function notify(env: Env, userId: string, input: NotifyInput): Promise<{ id: string; user_id: string }[]> {
