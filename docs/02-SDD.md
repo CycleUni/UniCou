@@ -808,14 +808,14 @@ erDiagram
 | rev | INTEGER | |
 | created_by, created_at, updated_at, deleted_at | | |
 
-索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status='scheduled'`（cron）。
+索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status IN ('scheduled','ready') AND scheduled_open_at IS NOT NULL`（cron、找下一個排程開放時間；migration 0024 起含 `ready`）。
 約束：`CHECK (status <> 'closed' OR flushed_at IS NOT NULL)`。
 
 **公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
 
-**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
+**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`；`ix_items_media_file (media_file_id)`、`ix_items_explanation_file (explanation_file_id)`，都只含非 NULL（migration 0024：每次取檔案連結都要找用到該檔的題目）。
 
-**item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
+**item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`；`ix_opts_media_file (media_file_id) WHERE media_file_id IS NOT NULL`（migration 0024）。快問快答直接產生 A～D 四個選項列（T-QST-07）。
 
 **activity_group_snapshots**（D-14）：`activity_id`、`run_no`、`group_id`、`group_name`、`user_id`；PK `(activity_id, run_no, user_id)`。播放時由 `group_members` 複製，之後分組異動不影響。
 
@@ -907,7 +907,7 @@ erDiagram
 
 **assignments**（v1.1 T-HW-01）：`id PK`、`course_id`、`title`、`body`、`due_at NULL`（NULL＝無期限）、`status CHECK IN ('draft','published','closed')`、`created_by`、`created_at`、`updated_at`、`deleted_at`；`max_score REAL NULL`（滿分，NULL＝不評分）、`scores_released`（0／1，22.26）。索引：`ix_hw_course (course_id, due_at)`。
 
-**assignment_submissions**（S-HW-01）：`assignment_id`、`user_id`（PK 複合）、`file_id`、`submitted_at`、`version INTEGER`（重傳 +1，只保留最後一筆；舊檔標 `orphaned` 由 cron 刪除）；`score REAL NULL`、`feedback`（最多 2000 字）、`graded_by`、`graded_at`（22.26，重傳時保留）。
+**assignment_submissions**（S-HW-01）：`assignment_id`、`user_id`（PK 複合）、`file_id`、`submitted_at`、`version INTEGER`（重傳 +1，只保留最後一筆；舊檔標 `orphaned` 由 cron 刪除）；`score REAL NULL`、`feedback`（最多 2000 字）、`graded_by`、`graded_at`（22.26，重傳時保留）。索引（migration 0024，刪除檔案與帳號時的外鍵檢查）：`ix_as_user (user_id)`、`ix_as_file (file_id)`、`ix_as_graded_by (graded_by) WHERE graded_by IS NOT NULL`。
 
 #### 同儕互評（v1.1）
 
@@ -946,7 +946,7 @@ erDiagram
 
 **exam_monitor_signals**（migration 0001_init.sql，22.68）：離開以外的監控訊號。`id INTEGER PK`（rowid，不另建索引）、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('clipboard','fullscreen_exit','blur','multi_window','screenshot','recording')`、`action NULL CHECK IN ('paste','copy','cut')`（只有 `clipboard` 有）、`client_id`（用戶端事件 id）、`device_id NULL`、`client NULL`、`at`（第一次發生的裝置時間，僅供參考）、`count CHECK 1～1000`（App 合併的次數）、`suspicious CHECK IN (0,1)`、`received_at`。唯一索引 `ux_ems_client (activity_id, run_no, user_id, client_id)`（去重，也是依輪次讀取的前綴）。每則寫入兩列（表＋索引）。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。0154 另給 `exam_monitor_events` 加 `picker NULL CHECK = 1`（在 UniCou 自己的選取視窗開始、且超過 2 分鐘的離開），並刪除 `seb_settings.browser_json`（SEB 頁舊的瀏覽器行為記錄設定，22.68）。migration 0023 給本表加 `duration_ms NULL`（失焦、不在全螢幕、使用選取視窗的總長）、`internal NULL CHECK = 1`（貼上的是本卷內複製的內容）、`after_submit NULL CHECK = 1`，`kind` 加 `no_fullscreen` 與 `picker`，`action` 加 `unsupported`。
 
-**exam_monitor_beats**（migration 0023，22.28「監控資料是否完整」）：每位學生每輪一列。PK `(activity_id, run_no, user_id)`、`first_seen_at`／`last_seen_at NULL`（第一次與最近一次收到回報）、`gap_ms`（已確定的缺漏總長）、`beats CHECK IN (0,1)`（這個 App 是否送過心跳）、`handed_in_at NULL`（第一次交卷），全為伺服器時間。兩個外鍵為 `ON DELETE CASCADE`：前一版的課程清除不認得這張表，退版後仍要能刪除考卷與課程；本版仍自行刪除。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。
+**exam_monitor_beats**（migration 0023，22.28「監控資料是否完整」）：每位學生每輪一列。PK `(activity_id, run_no, user_id)`、`first_seen_at`／`last_seen_at NULL`（第一次與最近一次收到回報）、`gap_ms`（已確定的缺漏總長）、`beats CHECK IN (0,1)`（這個 App 是否送過心跳）、`handed_in_at NULL`（第一次交卷），全為伺服器時間。索引：`ix_emb_user (user_id)`（migration 0024，刪除帳號時的外鍵檢查）。兩個外鍵為 `ON DELETE CASCADE`：前一版的課程清除不認得這張表，退版後仍要能刪除考卷與課程；本版仍自行刪除。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。
 
 **exam_windows**（migration 0001_init.sql，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
 

@@ -38,7 +38,7 @@ import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, type ParsedImport, parseImportSource } from './importParse';
 import { MATCH_MODE, previewMatch } from './matchImport';
 import { savedRows } from './savedRoster';
-import { courseNs, userCoursesNs } from '../courses/courses';
+import { userCoursesNs } from '../courses/courses';
 import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
@@ -220,7 +220,7 @@ export async function invalidateCourse(
   o: { groups?: boolean; removed?: readonly string[] } = {},
 ): Promise<void> {
   await Promise.all([
-    bumpVersions(env, [courseNs(cid), ...userIds.map(userCoursesNs)]),
+    bumpVersions(env, userIds.map(userCoursesNs)),
     notifyRosterChanged(env, cid, {
       ...(o.groups === true ? { groups: true } : {}),
       ...(o.removed === undefined ? {} : { users: o.removed, kick: o.removed }),
@@ -286,7 +286,7 @@ export async function addMember(
     await oneWrite(db, writes, {
       first: lockCourse(cid),
       checks: [capacityCheck(cid, 'roster', 1)],
-      bump: [courseNs(cid), userCoursesNs(user.id)],
+      bump: [userCoursesNs(user.id)],
     });
   } catch (e) {
     if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
@@ -346,7 +346,7 @@ async function markRemoved(
     bumpStatsRev(db, cid),
     auditInsert(db, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
   ];
-  await oneWrite(db, writes, { bump: [courseNs(cid), userCoursesNs(userId)] });
+  await oneWrite(db, writes, { bump: [userCoursesNs(userId)] });
   await notifyRosterChanged(env, cid, { groups: true, users: [userId], kick: [userId] });
 }
 
@@ -908,7 +908,7 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
       ...meta,
     }),
   ];
-  await oneWrite(db, writes, { first: shift, bump: [courseNs(cid)] });
+  await oneWrite(db, writes, { first: shift });
   await notifyRosterChanged(env, cid);
   return { students: order.map((user_id, i) => ({ user_id, seat_no: i + 1 })) };
 }
