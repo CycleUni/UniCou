@@ -15,9 +15,12 @@ because there was no production domain; `unicou.app` is live now.
 | `/courses/join?code=…` | App, code filled in; the student still taps Join | Web App, as today |
 | `/courses/{cid}/attendance/check-in?sheet=…&code=…&exp=…` | App, checks in by itself | Web App, as today |
 | `/shared-questions?key=…` | App, the shared set | Web App, as today |
-| Anything else (exams, sign-in, `/admin`, `/about`, `/api`, `/mcp`, `/@name`) | Browser, as today | Browser, as today |
+| `/@name?pass=…` (friend pass) and `/@name` (profile) | App, the profile; adding the friend stays a tap | Web App, as today |
+| Anything else (exams, sign-in, `/admin`, `/about`, `/api`, `/mcp`) | Browser, as today | Browser, as today |
 
 - Signed out in the App: sign in first, then the link's page, as on the web.
+- Profile links come along with the friend pass: Android before 15 cannot tell them apart by `?pass=`, and both systems should
+  behave alike.
 - The page is already open and a newer QR is scanned: the new code is used. An expired code is still never sent.
 - iPhone and iPad Safari show the system's App Store banner. Not when the address loaded is a check-in or exam page, and
   not in the demo.
@@ -38,13 +41,13 @@ Unchanged: what the QR codes contain, the rules against checking in for others, 
 - `/.well-known/apple-app-site-association` (`B77T3HT7Y9.com.cycleuni.unicou`) and `/.well-known/assetlinks.json`
   (`com.cycleuni.unicou`), static files kept in `site/well-known/` and copied by `scripts/build-site.sh`. The Worker does not
   run for them. The Apple file has no extension, so `_headers` names its type, `application/json`.
-- They list the three paths above and nothing else. `webcredentials` stays on `cycleuni.com`.
+- They list the four paths above and nothing else. `webcredentials` stays on `cycleuni.com`.
 - The banner's tag is added by a small script, because every address is served the same `index.html` and the CSP allows no
   inline script.
 
 ## App
 
-- iOS: `applinks:unicou.app` in the entitlements. Android: one verified intent filter with the three paths.
+- iOS: `applinks:unicou.app` in the entitlements. Android: one verified intent filter with the four paths.
 - **The router must accept a full address.** The system hands over `https://unicou.app/courses/…`, and go_router keeps the
   host. Today's rule for remembering the target takes only local paths, so a cold start would drop the link and open Home or
   sign-in. The redirect turns a full address into its path first.
