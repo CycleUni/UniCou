@@ -37,7 +37,7 @@ class HomeFrame extends StatelessWidget {
         final side = math.max(gutter, (c.maxWidth - limit) / 2);
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 16, side, 32),
+          padding: EdgeInsets.fromLTRB(side, 16, side, 32 + MediaQuery.paddingOf(context).bottom),
           children: children,
         );
       },
