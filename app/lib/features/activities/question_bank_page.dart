@@ -23,10 +23,14 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
+import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
+import '../exam/exam_open.dart';
+import '../exam/exam_windows.dart' show examClassEndOf, examWindowTime;
 import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -235,6 +239,11 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final settlements = ref.watch(liveProvider(widget.courseId).select((s) => s.settlements));
     final settled = ref.watch(liveProvider(widget.courseId).select((s) => s.settled));
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
+    listenAiUndone(ref, widget.courseId, const {'activity', 'folder', 'live'}, () {
+      // The open editor may show what is no longer there; one with edits keeps them, and saving says so.
+      if (!_editorDirty && _selected != _newId) _closeEditor();
+      _list.reload();
+    });
     // Another teacher added, edited or deleted a question or a folder (docs/02-SDD.md 9.4.6): the list and the folders are read once.
     listenCourseChanged(
       ref,
@@ -429,109 +438,110 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         );
       },
     );
-    final list = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        toolbar,
-        Expanded(
-          child: PagedListView<Activity>(
-            controller: _list,
-            // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-            filter: _search.text.trim().isEmpty ? null : _matches,
-            empty: EmptyView(
-              key: const ValueKey('activities-empty'),
-              icon: filtering ? AppIcons.searchX : AppIcons.fileQuestionMark,
-              kind: filtering ? EmptyKind.notFound : EmptyKind.empty,
-              message: filtering ? l10n.actSearchEmpty : l10n.actEmpty,
-              // D22: no match offers clearing the filters; a truly empty bank offers creating the first
-              // question or chapter folder. An archived course offers neither.
-              action: filtering
-                  ? UButton.secondary(
-                      key: const ValueKey('activities-clear-filters'),
-                      onPressed: () {
-                        _search.clear();
-                        setState(() {
-                          _kind = null;
-                          _folder = null;
-                        });
-                        _list.setFetcher(_fetch);
-                      },
-                      label: Text(l10n.emptyClearFilters),
-                    )
-                  : archived
-                  ? null
-                  : Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        UButton(
-                          key: const ValueKey('activities-empty-new'),
-                          onPressed: () => _open(_newId),
-                          icon: AppIcons.plus,
-                          label: Text(l10n.actNew),
-                        ),
-                        UButton.secondary(
-                          key: const ValueKey('activities-empty-folder'),
-                          onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
-                          icon: AppIcons.folderPlus,
-                          label: Text(l10n.folderAdd),
-                        ),
-                      ],
+    // The toolbar scrolls where a short window (large text, the AI notice above) has no room for all of it.
+    final list = UHeadBody(
+      head: toolbar,
+      body: PagedListView<Activity>(
+        controller: _list,
+        // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        filter: _search.text.trim().isEmpty ? null : _matches,
+        empty: EmptyView(
+          key: const ValueKey('activities-empty'),
+          icon: filtering ? AppIcons.searchX : AppIcons.fileQuestionMark,
+          kind: filtering ? EmptyKind.notFound : EmptyKind.empty,
+          message: filtering ? l10n.actSearchEmpty : l10n.actEmpty,
+          // D22: no match offers clearing the filters; a truly empty bank offers creating the first
+          // question or chapter folder. An archived course offers neither.
+          action: filtering
+              ? UButton.secondary(
+                  key: const ValueKey('activities-clear-filters'),
+                  onPressed: () {
+                    _search.clear();
+                    setState(() {
+                      _kind = null;
+                      _folder = null;
+                    });
+                    _list.setFetcher(_fetch);
+                  },
+                  label: Text(l10n.emptyClearFilters),
+                )
+              : archived
+              ? null
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    UButton(
+                      key: const ValueKey('activities-empty-new'),
+                      onPressed: () => _open(_newId),
+                      icon: AppIcons.plus,
+                      label: Text(l10n.actNew),
                     ),
-            ),
-            itemBuilder: (context, a) {
-              final settlement = settlements[EntitySettlement.settlementKey('activity', a.id)];
-              final failed = settlement?.failed == true || a.status == 'flush_failed';
-              final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
-              final justSettled = settled[a.id];
-              final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
-              final count = settledCount ?? a.submissionCount ?? a.responseCount;
-              final status = failed
-                  ? l10n.actStatusSettleFailed
-                  : pending
-                  ? l10n.actStatusSettling
-                  : justSettled != null && a.status != 'closed'
-                  ? l10n.actStatusClosed
-                  : actStatusLabel(l10n, a.status);
-              final error = settlement?.error;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('activity-${a.id}'),
-                  selected: a.id == _selected,
-                  leading: Icon(actIcon(a)),
-                  title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    [
-                      actKindLabel(l10n, a),
-                      status,
-                      if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
-                      if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
-                      if (a.anonymous) l10n.actAnonymousShort,
-                    ].join(' · '),
-                  ),
-                  // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
-                  // the row's one action. Other rows are unaffected either way.
-                  pendingLabel: pending ? l10n.actStatusSettling : null,
-                  trailing: failed
-                      ? UButton.secondary(
-                          key: ValueKey('retry-settle-${a.id}'),
-                          onPressed: () => _retrySettlement(a.id),
-                          icon: AppIcons.refreshCw,
-                          label: Text(l10n.retry),
-                        )
-                      : count == null
-                      ? null
-                      : Text(l10n.actResponseCount(count)),
-                  onTap: pending || failed ? null : () => _open(a.id),
+                    UButton.secondary(
+                      key: const ValueKey('activities-empty-folder'),
+                      onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
+                      icon: AppIcons.folderPlus,
+                      label: Text(l10n.folderAdd),
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
         ),
-      ],
+        itemBuilder: (context, a) {
+          final settlement = settlements[EntitySettlement.settlementKey('activity', a.id)];
+          final failed = settlement?.failed == true || a.status == 'flush_failed';
+          final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
+          final justSettled = settled[a.id];
+          final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
+          final count = settledCount ?? a.submissionCount ?? a.responseCount;
+          final status = failed
+              ? l10n.actStatusSettleFailed
+              : pending
+              ? l10n.actStatusSettling
+              : justSettled != null && a.status != 'closed'
+              ? l10n.actStatusClosed
+              : actStatusLabel(l10n, a.status);
+          final error = settlement?.error;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: UObjectRow(
+              key: ValueKey('activity-${a.id}'),
+              selected: a.id == _selected,
+              leading: Icon(actIcon(a)),
+              title: AiMarked(
+                courseId: widget.courseId,
+                target: 'activity',
+                id: a.id,
+                child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
+              subtitle: Text(
+                [
+                  actKindLabel(l10n, a),
+                  status,
+                  if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
+                  if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
+                  if (a.anonymous) l10n.actAnonymousShort,
+                ].join(' · '),
+              ),
+              // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
+              // the row's one action. Other rows are unaffected either way.
+              pendingLabel: pending ? l10n.actStatusSettling : null,
+              trailing: failed
+                  ? UButton.secondary(
+                      key: ValueKey('retry-settle-${a.id}'),
+                      onPressed: () => _retrySettlement(a.id),
+                      icon: AppIcons.refreshCw,
+                      label: Text(l10n.retry),
+                    )
+                  : count == null
+                  ? null
+                  : Text(l10n.actResponseCount(count)),
+              onTap: pending || failed ? null : () => _open(a.id),
+            ),
+          );
+        },
+      ),
     );
     final sel = _selected;
     return ListDetail(
@@ -548,6 +558,8 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               courseId: widget.courseId,
               activityId: sel == _newId ? null : sel,
               onSaved: _onSaved,
+              // The editor goes on to the next new question; the list shows the one just made.
+              onSavedNext: (_) => _list.reload(),
               onDirtyChanged: (d) => _editorDirty = d,
               onCancel: _closeEditor,
               onDeleted: () {
@@ -570,6 +582,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
     required this.courseId,
     required this.activityId,
     required this.onSaved,
+    this.onSavedNext,
     required this.onDeleted,
     required this.onDuplicated,
     this.onActivity,
@@ -582,6 +595,9 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
   /// null = new question.
   final String? activityId;
   final ValueChanged<Activity> onSaved;
+
+  /// A new question was saved and the editor stayed for another one ([ActivityEditor.onSavedNext]).
+  final ValueChanged<Activity>? onSavedNext;
   final VoidCallback onDeleted;
   final ValueChanged<Activity> onDuplicated;
 
@@ -639,12 +655,12 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   void _console(String id) => context.go('/courses/${widget.courseId}/live/$id');
 
   Future<void> _play(Activity a) => _run(() async {
-    await ref.read(activitiesRepositoryProvider).open(a.id);
-    if (mounted) _console(a.id);
+    final opened = await openActivityAsking(context, ref, a);
+    if (opened != null && mounted) _console(a.id);
   });
 
   Future<void> _schedule(Activity a) async {
-    final saved = await showScheduleDialog(context, activityId: a.id, initialOpenAt: a.scheduledOpenAt);
+    final saved = await showScheduleDialog(context, activity: a);
     if (saved && mounted) await _refreshAfterSchedule();
   }
 
@@ -745,6 +761,8 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                   if (a.isScheduled) ...[
                     if (a.scheduledOpenAt != null)
                       Text(l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
+                    if (examClassEndOf(a) case final end?)
+                      Text(l10n.examTeachLatestEnd(examWindowTime(end)), key: const ValueKey('act-scheduled-end')),
                     UButton.secondary(
                       key: const ValueKey('act-schedule-edit'),
                       onPressed: _busy ? null : () => _schedule(a),
@@ -857,6 +875,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
         activity: a,
         onCancel: widget.onCancel,
         onDirtyChanged: widget.onDirtyChanged,
+        onSavedNext: widget.onSavedNext,
         onSaved: (saved) {
           setState(() => _activity = saved);
           widget.onSaved(saved);
@@ -884,7 +903,14 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
     final l10n = AppLocalizations.of(context);
     final a = _activity;
     return UPage(
-      title: a == null ? Text(widget.activityId == null ? l10n.actNew : l10n.actEdit) : ActivityTitle(activity: a),
+      title: a == null
+          ? Text(widget.activityId == null ? l10n.actNew : l10n.actEdit)
+          : AiMarked(
+              courseId: widget.courseId,
+              target: 'activity',
+              id: a.id,
+              child: ActivityTitle(activity: a),
+            ),
       body: _EditorPageBody(courseId: widget.courseId, activityId: widget.activityId, onActivity: (a) => setState(() => _activity = a)),
     );
   }

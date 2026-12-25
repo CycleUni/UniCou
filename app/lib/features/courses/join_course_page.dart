@@ -87,7 +87,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
       title: Text(l10n.courseJoin),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: claim != null

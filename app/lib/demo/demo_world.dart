@@ -193,6 +193,12 @@ class DemoWorld {
   late List<DemoJson> _friends;
   late List<DemoJson> _incoming;
   late List<DemoJson> _entries;
+
+  /// Classes as they were before an edit or a deletion, newest first.
+  late List<DemoJson> _versions;
+
+  /// What the person's AI tool changed (`course_id` is the demo's own, to tell them apart).
+  late List<DemoJson> _aiChanges;
   late List<DemoJson> _alerts;
   late List<DemoJson> _groups;
   late List<DemoJson> _blocks;
@@ -490,6 +496,137 @@ class DemoWorld {
     ];
     _buildActivities();
     _buildSets();
+    _buildAiChanges();
+  }
+
+  static const _aiQuestionId = '01a28be0-9b63-72cd-b9d4-6e2a7075b7b7';
+
+  /// An AI tool moved one class and deleted another; the teacher's also reworded an announcement and wrote a question. Each can be
+  /// taken back, for real.
+  void _buildAiChanges() {
+    final deletedAt = _t0 - 2 * _hour;
+    _versions = [
+      _version(
+        'demo-version-1',
+        {..._meeting('demo-e0', 5, 2, 3, null), 'title': t('系學會會議', 'Student union meeting'), 'teacher': null},
+        'delete',
+        deletedAt,
+      ),
+    ];
+    DemoJson change(String id, String target, Object? of, String action, Object? title, int at, List<DemoJson> fields, {String? course}) =>
+        {
+          'id': id,
+          'course_id': course,
+          'target': target,
+          'target_id': of,
+          'action': action,
+          'title': title,
+          'by': {'id': me['id'], 'display_name': me['display_name']},
+          'fields': fields,
+          'can_undo': true,
+          'undone_at': null,
+          'created_at': at,
+          'dismissed': false,
+        };
+    final e = _entries.first, a = _announcements.first, q = _activities[_aiQuestionId]!;
+    _aiChanges = [
+      change('demo-ai-1', 'timetable', e['id'], 'edit', e['title'], _t0 - _hour, [
+        {'field': 'period_from', 'before': 5, 'after': e['period_from']},
+        {'field': 'period_to', 'before': 6, 'after': e['period_to']},
+      ]),
+      change('demo-ai-2', 'timetable', 'demo-e0', 'delete', _versions.first['title'], deletedAt, [
+        for (final f in const ['title', 'weekday', 'period_from', 'period_to']) {'field': f, 'before': _versions.first[f]},
+      ]),
+      if (!student) ...[
+        change('demo-ai-3', 'announcement', a['id'], 'edit', a['title'], _t0 - 3 * _hour, [
+          {'field': 'title', 'before': t('課程公告', 'Course notice'), 'after': a['title']},
+        ], course: cid),
+        change('demo-ai-4', 'activity', q['id'], 'create', q['title'], _t0 - 4 * _hour, [
+          {'field': 'title', 'after': q['title']},
+          {'field': 'kind', 'after': q['kind']},
+          {'field': 'status', 'after': q['status']},
+        ], course: cid),
+      ],
+    ];
+  }
+
+  DemoAnswer _undoAiChange(String id) {
+    final c = _aiChanges.where((x) => x['id'] == id).firstOrNull;
+    if (c == null) return _missing;
+    if (c['undone_at'] != null) return _refusal(409, 'aiChanges.errAlreadyUndone');
+    final before = {for (final f in c['fields'] as List) (f as Map)['field'] as String: f['before']};
+    final (status, _) = switch (id) {
+      'demo-ai-1' => _undoEntry(c['target_id'] as String, before),
+      'demo-ai-2' => _restoreVersion('demo-version-1'),
+      'demo-ai-3' => answer('PATCH', '/announcements/${c['target_id']}', const {}, before)!,
+      _ => answer('DELETE', '/activities/${c['target_id']}', const {}, const {})!,
+    };
+    // The class was changed or put back by hand since.
+    if (status >= 400) return _refusal(409, 'aiChanges.errChangedSince');
+    c
+      ..['undone_at'] = now()
+      ..['can_undo'] = false;
+    return _gone;
+  }
+
+  DemoAnswer _undoEntry(String id, DemoJson before) {
+    final e = _entries.where((x) => x['id'] == id).firstOrNull;
+    return e == null ? _missing : answer('PUT', '/me/timetable/entries/$id', const {}, {...e, ...before})!;
+  }
+
+  static DemoAnswer _refusal(int status, String code, [Map<String, String>? fields]) => (
+    status,
+    {
+      'error': {'code': code, 'fields': ?fields},
+    },
+  );
+
+  DemoJson _entry(String id, DemoJson body) => {
+    ..._meeting(id, body['weekday'] as int, body['period_from'] as int, body['period_to'] as int, _filled(body['location'])),
+    'title': body['title'],
+    'teacher': _filled(body['teacher']),
+  };
+
+  static String? _filled(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+
+  /// Two classes of one's own cannot meet at the same time.
+  DemoAnswer? _entryRefused(DemoJson e, String? self) =>
+      _entries.any(
+        (o) =>
+            o['id'] != self &&
+            o['weekday'] == e['weekday'] &&
+            (o['period_from'] as int) <= (e['period_to'] as int) &&
+            (o['period_to'] as int) >= (e['period_from'] as int),
+      )
+      ? _refusal(400, 'common.errValidation', {'period_from': 'courses.validation.meetingsOverlap'})
+      : null;
+
+  DemoJson _version(String id, DemoJson e, String action, int at) => {
+    ...e,
+    'id': id,
+    'entry_id': e['id'],
+    'action': action,
+    'removed_at': at,
+    'restorable_until': at + 30 * _day,
+  };
+
+  void _remember(DemoJson e, String action) => _versions.insert(0, _version(_id('version'), e, action, now()));
+
+  DemoAnswer _restoreVersion(String id) {
+    final v = _versions.where((x) => x['id'] == id).firstOrNull;
+    if (v == null) return _missing;
+    final entryId = v['entry_id'] as String;
+    if (_entryRefused(v, entryId) case final no?) return no;
+    _versions.remove(v);
+    final at = _entries.indexWhere((e) => e['id'] == entryId);
+    final back = _entry(entryId, v);
+    if (at < 0) {
+      _entries.add(back);
+    } else {
+      _remember(_entries[at], 'edit');
+      _entries[at] = back;
+    }
+    return (200, back);
   }
 
   static String _date(int ms) => DateTime.fromMillisecondsSinceEpoch(ms + _taipei, isUtc: true).toIso8601String().substring(0, 10);
@@ -925,9 +1062,36 @@ class DemoWorld {
             'away_ms': i == 4 ? 12000 : 0,
             'device_count': s['submission_id'] == null ? 0 : 1,
             'last_event_at': s['submitted_at'],
+            'data': i == 7 && s['submission_id'] != null ? 'gaps' : 'ok',
+            'gap_ms': i == 7 ? 260000 : 0,
+            'last_seen_at': s['submitted_at'],
+            'blur_ms': i == 2 ? 9000 : 0,
+            'no_fullscreen_ms': 0,
+            'fullscreen_unsupported': false,
+            'picker_ms': i == 3 ? 21000 : 0,
+            'after_submit': {'leave_count': 0, 'away_ms': 0, 'signal_count': 0, 'no_fullscreen_ms': 0},
           },
       ],
       'events': [
+        {
+          'id': 'demo-paste',
+          'kind': 'clipboard',
+          'action': 'paste',
+          ..._who(scores[2]),
+          'received_at': _t0 - 3 * _hour + 60000,
+          'count': 1,
+          'internal': true,
+          'suspicious': false,
+        },
+        {
+          'id': 'demo-blur',
+          'kind': 'blur',
+          ..._who(scores[2]),
+          'received_at': _t0 - 3 * _hour + 30000,
+          'count': 1,
+          'duration_ms': 9000,
+          'suspicious': false,
+        },
         {
           'id': 'demo-event',
           'kind': 'leave',
@@ -1178,21 +1342,47 @@ class DemoWorld {
     },
     'GET /me/timetable': (r) =>
         (200, {'periods': me['periods'], 'entries': _entries, if (r.q['friends'] == '1') 'friends': _friendsState()}),
-    'PUT /me/timetable': (r) {
-      final p = _periods['periods'] as List;
-      _entries = [
-        for (final e in _rows(r.body, 'entries'))
-          {
-            'id': _id('entry'),
-            'from_label': e['period_from'] is int ? (p[e['period_from'] as int] as Map)['label'] : null,
-            'to_label': e['period_to'] is int ? (p[e['period_to'] as int] as Map)['label'] : null,
-            'start_time': e['period_from'] is int ? (p[e['period_from'] as int] as Map)['start_time'] : null,
-            'end_time': e['period_to'] is int ? (p[e['period_to'] as int] as Map)['end_time'] : null,
-            ...e,
-          },
-      ];
-      return (200, {'periods': me['periods'], 'entries': _entries});
+    'POST /me/timetable/entries': (r) {
+      if (_entryRefused(r.body, null) case final no?) return no;
+      _entries.add(_entry(_id('entry'), r.body));
+      return (201, _entries.last);
     },
+    'PUT /me/timetable/entries/:id': (r) {
+      final at = _entries.indexWhere((e) => e['id'] == r.p[0]);
+      if (at < 0) return _missing;
+      if (_entryRefused(r.body, r.p[0]) case final no?) return no;
+      _remember(_entries[at], 'edit');
+      return (200, _entries[at] = _entry(r.p[0], r.body));
+    },
+    'DELETE /me/timetable/entries/:id': (r) {
+      final e = _entries.where((x) => x['id'] == r.p[0]).firstOrNull;
+      if (e == null) return _missing;
+      _remember(e, 'delete');
+      _entries.remove(e);
+      return _gone;
+    },
+    'GET /me/timetable/history': (_) => (200, {'versions': _versions}),
+    'POST /me/timetable/history/:id/restore': (r) => _restoreVersion(r.p[0]),
+    'GET /ai-changes': (r) => (
+      200,
+      {
+        'results': [
+          for (final c in _aiChanges)
+            if (c['course_id'] == r.q['course_id']) c,
+        ],
+      },
+    ),
+    'PUT /ai-changes/dismissals': (r) {
+      for (final c in _aiChanges) {
+        if (c['course_id'] == r.body['course_id'] &&
+            c['target'] == r.body['target'] &&
+            (c['created_at'] as int) <= (r.body['until'] as num)) {
+          c['dismissed'] = true;
+        }
+      }
+      return _gone;
+    },
+    'POST /ai-changes/:id/undo': (r) => _undoAiChange(r.p[0]),
     'GET /me/friends': (_) => (200, _friendsState()),
     'GET /me/friends/pass': (_) => (200, {'token': 'demo-pass', 'step_seconds': 30, 'expires_in_ms': 30000, 'username': me['username']}),
     'POST /me/friends/:id/accept': (r) {
@@ -1814,7 +2004,10 @@ class DemoWorld {
       },
     ),
     'GET /activities/:id/seb/events': (_) => (200, _none),
+    // The demo's exam is over: there is nothing to start.
+    'GET /activities/:id/exam-entry': (r) => (200, {'state': _activity(r.p[0])?['kind'] == 'exam' ? 'submitted' : 'not_exam'}),
     'GET /activities/:id/my-response': (r) => (200, _myResponse(r.p[0])),
+    'GET /activities/:id/draft': (_) => (200, {'draft': null}),
 
     // Statistics, grades, alerts.
     'GET /courses/:cid/stats/summary': (r) =>

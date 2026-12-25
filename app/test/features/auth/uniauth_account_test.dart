@@ -1,9 +1,12 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/auth/account_pages.dart';
+import 'package:unicou_app/shared/brand/apple_mark.dart';
+import 'package:unicou_app/shared/brand/cycleuni_mark.dart';
+import 'package:unicou_app/shared/brand/google_mark.dart';
 import 'package:unicou_app/shared/school_sso/school_sso.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -43,19 +46,17 @@ void main() {
     expect(opened, [uniauth.registerUrl]);
   });
 
-  testWidgets('phones: Apple or Google of our own, the CycleUni account in the browser, no password form', (tester) async {
+  testWidgets('phones: every button opens CycleUni in the browser, like the web; no sheet of our own', (tester) async {
     final methods = <String?>[];
-    // The iOS app needs a client id of its own for Google.
-    final own = defaultTargetPlatform == TargetPlatform.iOS ? 'apple' : 'google';
-    final api = FakeApi({'POST /auth/$own': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials')});
-    await bootApp(
+    final api = FakeApi({});
+    final c = await bootApp(
       tester,
       api,
       location: '/login',
       config: const AppConfig(
         webAuthMode: 'cookie',
         accountCenterUrl: 'https://cycleuni.com/account/',
-        googleClientId: 'gid',
+        googleEnabled: true,
         appleEnabled: true,
       ),
       extra: [
@@ -66,16 +67,33 @@ void main() {
       ],
     );
     expect(find.byKey(const ValueKey('login-password')), findsNothing);
-    await tester.tap(find.byKey(ValueKey('$own-button')));
+    // Why the person is here is still said.
+    c.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
     await tester.pumpAndSettle();
-    expect(api.calls('POST', '/auth/$own'), hasLength(1));
-    expect(methods, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('account-center-button')));
-    await tester.pumpAndSettle();
-    expect(methods, [null]);
-    // Closed there: said so, and the page works.
-    expect(find.byKey(const ValueKey('sign-in-cancelled')), findsOneWidget);
-    expect(tester.widget<UButton>(find.byKey(const ValueKey('account-center-button'))).onPressed, isNotNull);
+    expect(find.byKey(const ValueKey('session-notice')), findsOneWidget);
+    // Google first, Apple right below it and as large.
+    Rect rect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    expect(rect('google-button').bottom, lessThan(rect('apple-button').top));
+    expect(rect('apple-button').bottom, lessThan(rect('account-center-button').top));
+    expect(rect('apple-button').size, rect('google-button').size);
+    // The marks stand under one another; the words are in the middle of the buttons.
+    Rect inside(String key, Finder what) => tester.getRect(find.descendant(of: find.byKey(ValueKey(key)), matching: what));
+    final left = inside('google-button', find.byType(GoogleMark)).left;
+    expect(inside('apple-button', find.byType(AppleMark)).left, left);
+    expect(inside('account-center-button', find.byType(CycleUniMark)).left, left);
+    for (final key in ['google-button', 'apple-button', 'account-center-button']) {
+      expect(inside(key, find.byType(Text)).center.dx, moreOrLessEquals(rect(key).center.dx, epsilon: 0.5));
+    }
+    for (final (button, method) in [('apple-button', 'apple'), ('google-button', 'google'), ('account-center-button', null)]) {
+      await tester.tap(find.byKey(ValueKey(button)));
+      await tester.pumpAndSettle();
+      expect(methods.last, method);
+      // Closed there: said so, and the page works.
+      expect(find.byKey(const ValueKey('sign-in-cancelled')), findsOneWidget);
+      expect(tester.widget<UButton>(find.byKey(ValueKey(button))).onPressed, isNotNull);
+    }
+    expect(methods, hasLength(3));
+    expect([...api.calls('POST', '/auth/google'), ...api.calls('POST', '/auth/apple')], isEmpty);
   }, variant: TargetPlatformVariant.mobile());
 
   testWidgets('local accounts: the password form, and no sign-up', (tester) async {
@@ -107,7 +125,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('account-center-manage')));
     await tester.tap(find.byKey(const ValueKey('account-center-delete')));
     await tester.pumpAndSettle();
-    expect(opened, [uniauth.accountCenterUrl, uniauth.accountCenterUrl]);
+    // The delete row opens the deletion section itself (App Store 5.1.1(v): a direct link).
+    expect(opened, [uniauth.accountCenterUrl, '${uniauth.accountCenterUrl}#danger']);
   });
 
   testWidgets('profile: the name is changed in the account center; the student number is still saved here', (tester) async {

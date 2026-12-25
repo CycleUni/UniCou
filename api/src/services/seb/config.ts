@@ -35,6 +35,7 @@ export const sebOptions = z.object({
   allow_reload: z.boolean(V).optional(),
   show_taskbar: z.boolean(V).optional(),
   audio_control: z.boolean(V).optional(),
+  /** Ignored: an exam is always in full screen ({@link buildConfig}). Older Apps still send it. */
   view_mode: z.enum(['window', 'fullscreen'], V).optional(),
   clear_cookies: z.boolean(V).optional(),
   use_template_as_is: z.boolean(V).optional(),
@@ -166,6 +167,8 @@ export function buildConfig(i: ConfigInput): PDict {
     URLFilterEnableContentFilter: false,
     urlFilterRules: rules,
     examSessionClearCookiesOnStart: o.clear_cookies ?? true,
+    // Full screen, whatever the template says: SEB's own default is a window, which can be minimised and made smaller.
+    browserViewMode: 1,
   };
   if (o.allow_quit !== undefined) out.allowQuit = o.allow_quit;
   if (o.allow_spellcheck !== undefined) out.allowSpellCheck = o.allow_spellcheck;
@@ -176,7 +179,6 @@ export function buildConfig(i: ConfigInput): PDict {
   }
   if (o.show_taskbar !== undefined) out.showTaskBar = o.show_taskbar;
   if (o.audio_control !== undefined) out.enableAudioControl = o.audio_control;
-  if (o.view_mode !== undefined) out.browserViewMode = o.view_mode === 'fullscreen' ? 1 : 0;
   if (o.prohibited_processes !== undefined && o.prohibited_processes.length > 0)
     out.prohibitedProcesses = withPrograms(base.prohibitedProcesses, o.prohibited_processes, prohibitedEntry);
   if (o.permitted_processes !== undefined && o.permitted_processes.length > 0)

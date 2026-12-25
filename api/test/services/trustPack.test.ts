@@ -29,8 +29,8 @@ const enabled = (e: Env) =>
 
 describe('review pack', () => {
   it('lists only what this deployment turns on', () => {
-    // Cloudflare hosts everything; the Web App always loads Google's sign-in script.
-    expect(enabled(withVars({}))).toEqual(['Cloudflare', 'Neon', 'Google Identity Services 腳本']);
+    // Cloudflare hosts everything.
+    expect(enabled(withVars({}))).toEqual(['Cloudflare', 'Neon']);
     const on = enabled(
       withVars({
         AUTH_BACKEND: 'uniauth',

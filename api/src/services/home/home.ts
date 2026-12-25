@@ -20,7 +20,7 @@ import { studentTitle, withStudentTitles } from '../activities/titles';
 import { latestAcross, unreadAcross, unreadByCourse } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
-import { myWindowRows, studentExamStatus } from '../exams/windows';
+import { liveExamTimes, myWindowRows, studentExamStatus } from '../exams/windows';
 import { listMyCourses, type MyCourse, userCoursesNs } from '../courses/courses';
 import { onTimetable } from '../courses/terms';
 import { taipeiWeekday } from '../courses/meetings';
@@ -202,12 +202,13 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
   // during the extension phase or a make-up the rest of the class no longer sees it here.
   const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
   const myWindows = await myWindowRows(env, studentExams, userId);
+  const examTimes = await liveExamTimes(env, studentExams, userId);
   const masked = new Map((await withStudentTitles(db, studentExams, viewerLocale)).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
     if (isStaff(role(r.course_id))) return [r];
     // Same title as the live channel sends a student (placeholders quoted, P1-6), so a nudged row and a re-read agree.
     if (r.kind !== 'exam') return [{ ...r, title: studentTitle(r.kind, r.title, [], viewerLocale) }];
-    const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t);
+    const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t, examTimes.get(r.id));
     return v === null || v.status !== 'open' ? [] : [{ ...r, title: masked.get(r.id) ?? r.title, ends_at: v.my_ends_at ?? r.ends_at }];
   });
 

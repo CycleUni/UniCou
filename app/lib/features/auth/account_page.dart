@@ -19,6 +19,8 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/language_menu.dart';
+import '../ai_changes/ai_change_pages.dart';
+import '../ai_changes/ai_changes_notice.dart';
 import '../periods/personal_periods.dart';
 import '../schools/school_settings.dart';
 import '../timetable/calendar_feed.dart';
@@ -180,18 +182,30 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     return UPage(
       leading: single ? null : UBackButton(key: const ValueKey('account-back'), onPressed: () => _leave(context)),
       title: Text(single ? section!.label(l10n) : l10n.accountTitle),
-      body: ListDetail(
-        listWidth: 320,
-        list: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: twoPanes ? double.infinity : 560),
-            child: menu,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Beside the menu (or on it) every section's; on a phone's own page, that section's.
+          AiChangesNotice(
+            courseId: null,
+            pages: single ? AiChangePage.account.where((p) => p.name == section!.name).toSet() : AiChangePage.account,
           ),
-        ),
-        detail: section == null && !_besideMenu
-            ? null
-            : _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me, showTitle: !single),
-        compactShowsDetail: section != null,
+          Expanded(
+            child: ListDetail(
+              listWidth: 320,
+              list: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: twoPanes ? double.infinity : 560),
+                  child: menu,
+                ),
+              ),
+              detail: section == null && !_besideMenu
+                  ? null
+                  : _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me, showTitle: !single),
+              compactShowsDetail: section != null,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -487,6 +501,10 @@ class _AccountCenter extends ConsumerWidget {
   }
 }
 
+/// The account center's deletion section (`#danger`, UniAuth web/src/pages/account/index.astro), which it keeps
+/// through its sign-in. The App Store asks for a link straight to the deletion, not to a page it is somewhere on.
+String deleteAccountUrl(String center) => Uri.parse(center).replace(fragment: 'danger').toString();
+
 /// The account center asks for its own confirmation; UniCou then anonymises its side (`account.deleted`).
 class _DeleteInAccountCenter extends ConsumerWidget {
   const _DeleteInAccountCenter({required this.url});
@@ -503,7 +521,7 @@ class _DeleteInAccountCenter extends ConsumerWidget {
         leading: Icon(AppIcons.trash2, color: danger),
         title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
         subtitle: Text(l10n.accountCenterDeleteHint),
-        onTap: () => openAccountPage(context, ref, url),
+        onTap: () => openAccountPage(context, ref, deleteAccountUrl(url)),
       ),
     );
   }

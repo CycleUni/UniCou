@@ -26,6 +26,7 @@ import {
   contentReports,
   deviceTokens,
   examItemAssignments,
+  examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
   examWindows,
@@ -36,6 +37,7 @@ import {
   notifications,
   peerReviews,
   personalTimetableEntries,
+  personalTimetableHistory,
   refreshTokens,
   responses,
   rosterImports,
@@ -52,6 +54,7 @@ import { read } from '../../db/read';
 import { scoreCorrectionChanges } from '../../db/regrade';
 import { assignmentRevealReplies } from '../../db/reveal';
 import { questionSets } from '../../db/questionSets';
+import { aiChangeDismissals, aiChanges } from '../../db/aiChanges';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
@@ -223,6 +226,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(assignmentRevealReplies).set({ userId: me }).where(eq(assignmentRevealReplies.userId, other)),
     db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
     db.update(examMonitorSignals).set({ userId: me }).where(eq(examMonitorSignals.userId, other)),
+    db.update(examMonitorBeats).set({ userId: me }).where(eq(examMonitorBeats.userId, other)),
     // T-EXAM-13 / 14: drawn items and windows follow the paper (`submissions.assigned_json` moves with its row).
     db.update(examItemAssignments).set({ userId: me }).where(eq(examItemAssignments.userId, other)),
     db.update(examWindows).set({ userId: me }).where(eq(examWindows.userId, other)),
@@ -242,6 +246,9 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(rosterImports).set({ createdBy: me }).where(eq(rosterImports.createdBy, other)),
     db.update(exportJobs).set({ requestedBy: me }).where(eq(exportJobs.requestedBy, other)),
     db.update(personalTimetableEntries).set({ userId: me }).where(eq(personalTimetableEntries.userId, other)),
+    db.update(personalTimetableHistory).set({ userId: me }).where(eq(personalTimetableHistory.userId, other)),
+    db.update(aiChanges).set({ actorId: me }).where(eq(aiChanges.actorId, other)),
+    db.delete(aiChangeDismissals).where(eq(aiChangeDismissals.userId, other)),
     // Own question sets with their results (§22.72); together they may pass the caps, which only stops additions.
     // Their share links keep working, and reports of them follow the owner (§22.82).
     db.update(questionSets).set({ ownerId: me }).where(eq(questionSets.ownerId, other)),

@@ -7,7 +7,7 @@
  * question qualifies only when the student could read both on the activity's own page right now, without any device
  * proof. Add a new reason to withhold a question there.
  */
-import { countedAnswer, inClosedActivities } from '../stats/scope';
+import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
@@ -57,6 +57,7 @@ const answerCols = {
  * The student's own choice answers that may be shown back with the key:
  *  - the activity's current run, closed and with the answer revealed (so never an exam or question being played, nor
  *    a make-up, which reopens the activity);
+ *  - never of an exam that keeps its key or its questions after it (`exam.review`, SDD §22.94);
  *  - answered individually and not anonymously (an anonymous answer is never turned into a per-person list, D-05);
  *  - never from an activity that requires Safe Exam Browser or Take a Test: its page refuses a normal browser even
  *    after it closed (§22.45), and the review must not be a way around that;
@@ -85,6 +86,7 @@ function eligibleAnswers(db: Database, cols: typeof answerCols, userId: string, 
         sql`${responses.isCorrect} IS NOT NULL`,
         eq(activities.status, 'closed'),
         eq(activities.revealed, true),
+        keyShown,
         eq(activities.anonymous, false),
         eq(activities.answerMode, 'individual'),
         isNull(activities.deletedAt),

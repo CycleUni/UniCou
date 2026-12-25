@@ -89,10 +89,22 @@ class ActivitiesRepository {
   });
 
   /// T-LIVE-01/03: first play from `ready`, replay from `closed`. Settling answers 409 `live.errSettling`.
-  Future<Map<String, dynamic>> open(String aid, {int? durationSec, bool clearDuration = false, bool? allowRevise}) => apiCall(() async {
+  /// [latestEndAt]: a class end instead of the stored one, for an exam whose time counts from the start; it may answer null
+  /// (none). Left out, the stored one counts, and one that is over is refused (`fields.latest_end_at`).
+  Future<Map<String, dynamic>> open(
+    String aid, {
+    int? durationSec,
+    bool clearDuration = false,
+    bool? allowRevise,
+    int? Function()? latestEndAt,
+  }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/activities/$aid/open',
-      data: {if (durationSec != null || clearDuration) 'duration_sec': durationSec, 'allow_revise': ?allowRevise},
+      data: {
+        if (durationSec != null || clearDuration) 'duration_sec': durationSec,
+        'allow_revise': ?allowRevise,
+        if (latestEndAt != null) 'latest_end_at': latestEndAt(),
+      },
     );
     return res.data!;
   });
@@ -209,19 +221,28 @@ class ActivitiesRepository {
   });
 
   /// T-QST-11: the whole question set at once (items left out keep their earlier answer).
-  Future<SubmissionReceipt> submitSet(String aid, {required Map<String, Answer> answers, required String idempotencyKey}) =>
-      apiCall(() async {
-        final res = await _api.dio.post<Map<String, dynamic>>(
-          '/activities/$aid/submission',
-          data: {
-            'answers': [
-              for (final e in answers.entries) {'item_id': e.key, 'answer': e.value.toJson()},
-            ],
-          },
-          options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
-        );
-        return SubmissionReceipt.fromJson(res.data!);
-      });
+  /// [fromDraft] (exams, SDD §22.70): the server's own draft counts, [answers] only when it has none. [changed]: only these
+  /// items count from [answers] (left out there: emptied), the others as the server has them.
+  Future<SubmissionReceipt> submitSet(
+    String aid, {
+    required Map<String, Answer> answers,
+    required String idempotencyKey,
+    bool fromDraft = false,
+    List<String>? changed,
+  }) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/activities/$aid/submission',
+      data: {
+        'answers': [
+          for (final e in answers.entries) {'item_id': e.key, 'answer': e.value.toJson()},
+        ],
+        if (fromDraft) 'from_draft': true,
+        'changed': ?changed,
+      },
+      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+    );
+    return SubmissionReceipt.fromJson(res.data!);
+  });
 
   /// T-LIVE-11: settled results of [runNo] (default the current run); 409 while it is still open / settling.
   Future<ActivityReview> review(String aid, {int? runNo}) => apiCall(() async {

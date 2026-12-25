@@ -18,6 +18,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
+import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
+import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
@@ -219,6 +221,7 @@ class _TopicListState extends ConsumerState<_TopicList> {
         _paged.reload();
       });
     });
+    listenAiUndone(ref, widget.courseId, const {'discussion'}, _paged.reload);
     final news = _incoming.length + (_stale ? 1 : 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,7 +264,12 @@ class _TopicListState extends ConsumerState<_TopicList> {
                 child: UObjectRow(
                   key: ValueKey('disc-${t.id}'),
                   leading: const Icon(AppIcons.messageSquareText),
-                  title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  title: AiMarked(
+                    courseId: widget.courseId,
+                    target: 'discussion',
+                    id: t.id,
+                    child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ),
                   subtitle: Text(
                     [
                       if (t.authorName != null && t.authorName!.isNotEmpty) t.authorName!,

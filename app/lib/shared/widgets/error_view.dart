@@ -18,11 +18,14 @@ import '../ui/ui.dart';
 /// session held it ends it (the app goes to sign-in, as after any ended session); without one it opens sign-in.
 /// "Not allowed" (`common.errForbidden`) gets no retry either: asking again answers the same.
 class ErrorView extends ConsumerWidget {
-  const ErrorView({super.key, required this.error, this.onRetry, this.describe});
+  const ErrorView({super.key, required this.error, this.onRetry, this.describe, this.subject});
 
   final Object error;
   final VoidCallback? onRetry;
   final String Function(BuildContext, Object)? describe;
+
+  /// What could not be read, above the message: for a page that shows no title of its own (`UPage.showTitle`).
+  final String? subject;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,6 +42,10 @@ class ErrorView extends ConsumerWidget {
           children: [
             Icon(needsSignIn ? AppIcons.lock : AppIcons.circleAlert, size: 48, color: needsSignIn ? null : theme.colorScheme.error),
             const SizedBox(height: 12),
+            if (subject case final s?) ...[
+              Text(s, key: const ValueKey('error-subject'), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              const SizedBox(height: 4),
+            ],
             Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             // D53: unknown-code / request-id detail for support, selectable so it can be copied.
             if (ErrorCodeMapper.supportDetail(l10n, error) case final detail?) ...[

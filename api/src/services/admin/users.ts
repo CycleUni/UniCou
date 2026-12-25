@@ -101,10 +101,19 @@ export async function listUsers(
   );
 }
 
+/** GET /admin/users/{id}; an account outside a school admin's school is 404 like a missing one. */
+export async function getAdminUser(env: Env, userId: string, schoolId: string | null) {
+  const [row] = await adminUserQuery(createDb(env.UNICOU_DB))
+    .where(and(eq(users.id, userId), isNull(users.deletedAt), schoolId === null ? undefined : eq(users.schoolId, schoolId)))
+    .limit(1);
+  if (!row) throw new AppError('common.errNotFound');
+  return toAdminUser(toUserRow(row), false);
+}
+
 export async function updateUser(
   env: Env,
   /** `schoolId`: the school a school admin is confined to (null for platform admins, who reach every school). */
-  actor: { id: string; scope: AdminScope; schoolId: string | null },
+  actor: { id: string; scope: AdminScope; schoolId: string | null; noAdmins?: boolean },
   userId: string,
   input: {
     expected_updated_at: number;
@@ -122,6 +131,7 @@ export async function updateUser(
   // A school admin sees nobody outside their school, so those accounts are 404 like missing ones (docs/04-admin.md §2).
   const confined = actor.scope === 'school' ? (actor.schoolId ?? '') : null;
   if (before === null || (confined !== null && before.school_id !== confined)) throw new AppError('common.errNotFound');
+  if (actor.noAdmins === true && before.role === 'admin') throw new AppError('admin.errForbiddenTarget');
   // School admins manage ordinary accounts only: never other admins, never admin grants or scopes (docs/04-admin.md §2).
   if (actor.scope === 'school') {
     if (before.role === 'admin' || input.role === 'admin' || input.admin_scope !== undefined || input.school_id !== undefined)

@@ -54,6 +54,10 @@ async function monitorEvent(q: Question, userId: string) {
     .bind(q.id, userId, crypto.randomUUID(), Date.now())
     .run();
   await db
+    .prepare(`INSERT INTO exam_monitor_beats (activity_id, run_no, user_id, last_seen_at, beats) VALUES (?, 1, ?, ?, 1)`)
+    .bind(q.id, userId, Date.now())
+    .run();
+  await db
     .prepare(`INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, created_at) VALUES (?, ?, ?, 'browser.clipboard', 0, ?)`)
     .bind(crypto.randomUUID(), q.id, userId, Date.now())
     .run();
@@ -83,7 +87,7 @@ const count = async (sql: string, ...args: string[]) =>
       .first<{ n: number }>()
   )?.n;
 
-/** Row counts of one activity: [guest users, guests, guest answers, guest submissions, student answers, student submissions, events, signals, SEB events]. */
+/** Row counts of one activity: [guest users, guests, guest answers, guest submissions, student answers, student submissions, events, signals, data state, SEB events]. */
 async function activityRows(p: { q: Question; guest: string; student: string }) {
   return [
     await count(`users WHERE id = ?`, p.guest),
@@ -94,11 +98,12 @@ async function activityRows(p: { q: Question; guest: string; student: string }) 
     await count(`submissions WHERE activity_id = ? AND user_id = ?`, p.q.id, p.student),
     await count(`exam_monitor_events WHERE activity_id = ?`, p.q.id),
     await count(`exam_monitor_signals WHERE activity_id = ?`, p.q.id),
+    await count(`exam_monitor_beats WHERE activity_id = ?`, p.q.id),
     await count(`seb_events WHERE activity_id = ?`, p.q.id),
   ];
 }
-const UNTOUCHED = [1, 1, 1, 1, 1, 1, 1, 1, 1];
-const PURGED = [0, 0, 0, 0, 1, 1, 0, 0, 0];
+const UNTOUCHED = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+const PURGED = [0, 0, 0, 0, 1, 1, 0, 0, 0, 0];
 
 const courseRows = async (cid: string) => [
   await count(`learning_alerts WHERE course_id = ?`, cid),
@@ -108,6 +113,7 @@ const courseRows = async (cid: string) => [
 const nothing = {
   monitorEventsDeleted: 0,
   monitorSignalsDeleted: 0,
+  monitorBeatsDeleted: 0,
   sebEventsDeleted: 0,
   deletedActivityGuests: 0,
   courseAlertsDeleted: 0,
@@ -133,6 +139,7 @@ describe('cleanup: deleted activities', () => {
       ...nothing,
       monitorEventsDeleted: 1,
       monitorSignalsDeleted: 1,
+      monitorBeatsDeleted: 1,
       sebEventsDeleted: 1,
       deletedActivityGuests: 1,
     });
@@ -165,7 +172,7 @@ describe('cleanup: deleted activities', () => {
       .run();
     expect((await call('DELETE', `/activities/${gone.q.id}`, { headers: lc.staffHeaders })).status).toBe(204);
     expect(await cleanup(env)).toMatchObject(nothing);
-    expect(await activityRows(gone)).toEqual([1, 1, 1, 1, 1, 1, 0, 0, 0]);
+    expect(await activityRows(gone)).toEqual([1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
   });
 });
 
@@ -194,12 +201,13 @@ describe('cleanup: deleted courses', () => {
       ...nothing,
       monitorEventsDeleted: 1,
       monitorSignalsDeleted: 1,
+      monitorBeatsDeleted: 1,
       sebEventsDeleted: 1,
       deletedActivityGuests: 1,
       coursesPurged: 1,
     });
     // Everything of the course is gone, the student's answers and attendance included (SDD §12.5, 2026-12-18).
-    expect(await activityRows(p)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(await activityRows(p)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await courseRows(lc.cid)).toEqual([0, 0]);
     expect(await count(`attendance_records WHERE attendance_id = ?`, sheet.id)).toBe(0);
     expect(await count(`course_members WHERE course_id = ?`, lc.cid)).toBe(0);

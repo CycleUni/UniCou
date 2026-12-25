@@ -12,7 +12,6 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../home/home_repository.dart';
-import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -159,12 +158,10 @@ class _ArchivedCourseBannerState extends ConsumerState<ArchivedCourseBanner> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final owner = widget.course.role == CourseRole.owner;
-    return CourseBanner(
+    return UNotice(
       key: const ValueKey('archived-banner'),
-      background: scheme.secondaryContainer,
-      foreground: scheme.onSecondaryContainer,
+      atPageTop: true,
       icon: AppIcons.archive,
       message: Text(l10n.courseArchivedBanner),
       actions: [

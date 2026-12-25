@@ -71,7 +71,7 @@
     // Apps below this version are asked to update at start-up (SDD §22.79). "0.0.0" = nobody.
     "MIN_APP_VERSION": "0.0.0",
     // The iOS app's page in the App Store ("https://apps.apple.com/app/id…"), for its update button. Only the Flutter build reads it.
-    "APP_STORE_URL": "",
+    "APP_STORE_URL": "https://apps.apple.com/app/id6848711651",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
     // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
     "EXAM_MIN_APP_VERSION": "",
@@ -82,10 +82,9 @@
     // account settings and merging, and its register / forgot-password pages are derived from it (sign-up is off
     // without it). Only served with AUTH_BACKEND "uniauth". Empty = no links.
     "ACCOUNT_CENTER_URL": "https://cycleuni.com/account/",
-    // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
-    // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
-    // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
-    "GOOGLE_CLIENT_ID": "357464662760-0hmus4jd5htv2f0q84kjr2i4ra6hsofh.apps.googleusercontent.com",
+    // Google sign-in made by UniCou itself: the OAuth *Web* client id (public, not a secret). Only for local accounts. With an account
+    // center every Google button leads to CycleUni's page, which has a client of its own, so this stays empty.
+    "GOOGLE_CLIENT_ID": "",
     // Sign in with Apple (SDD §22.15; public identifiers, not secrets). APPLE_CLIENT_IDS: the iOS bundle id
     // ("com.cycleuni.unicou") once the App ID has the Sign in with Apple capability. APPLE_SERVICES_ID: the web
     // Services ID (Apple JS on the Web App; also an accepted audience); its Return URLs must list the site origin
@@ -115,8 +114,6 @@
     "MCP_ENABLED": "1",
     // "1" opens dynamic client registration: anonymous writes, deprecated in MCP 2026-07-28 (docs/11 §6). Local development only.
     "MCP_DCR_ENABLED": "0",
-    // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
-    "GOOGLE_IOS_CLIENT_ID": "357464662760-3t6quh8pseaglvhkju42m4mbaqvb9266.apps.googleusercontent.com",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
     // passes them to the build, and the App's CSP then allows the tags): Google Analytics 4 measurement id (G-…) and
     // Microsoft Clarity project id. Empty = no tag is loaded.

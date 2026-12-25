@@ -151,6 +151,10 @@ class _ClassReportPageState extends ConsumerState<ClassReportPage> {
     final sessions = ref.watch(classSessionsProvider(widget.courseId));
     return UPage(
       title: Text(l10n.reportTitle),
+      onRefresh: () {
+        ref.invalidate(classReportProvider);
+        return ref.refresh(classSessionsProvider(widget.courseId).future);
+      },
       body: sessions.when(
         loading: () => const ULoading(),
         error: (e, _) =>

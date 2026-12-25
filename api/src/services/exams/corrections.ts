@@ -422,6 +422,8 @@ export async function myCorrections(env: Env, activityId: string, userId: string
   const a = await loadActivity(env, activityId);
   const r = a.row;
   if (r.kind !== 'exam' || r.revealed !== 1 || r.status !== 'closed') return { results: [] };
+  // SDD §22.94: such an exam shows its total only, and this is a list by question.
+  if (examSettingsOf(r.settings_json).review === 'score') return { results: [] };
   const c = scoreCorrectionChanges;
   const h = scoreCorrections;
   const rows = await createDb(env.UNICOU_DB)

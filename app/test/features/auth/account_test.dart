@@ -196,7 +196,7 @@ void main() {
         api,
         config: const AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/'),
       );
-      expect(find.descendant(of: find.byKey(const ValueKey('reauth-dialog')), matching: find.text('CycleUni 帳號登入')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('reauth-dialog')), matching: find.text('使用 CycleUni 帳號登入')), findsOneWidget);
       expect(find.byKey(const ValueKey('reauth-password')), findsOneWidget);
     });
 
@@ -212,7 +212,7 @@ void main() {
       );
       final c = await tapLogoutAll(tester, api, config: const AppConfig(webAuthMode: 'cookie', appleEnabled: true));
       expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
-      expect(find.text('透過 Apple 登入'), findsOneWidget);
+      expect(find.text('使用 Apple 登入'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('apple-button')));
       await tester.pumpAndSettle();
       expect(c.read(authStateProvider), isA<SignedOut>());

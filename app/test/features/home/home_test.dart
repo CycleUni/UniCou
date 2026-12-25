@@ -96,7 +96,7 @@ void main() {
       final l = AppLocalizationsZh();
       HomeSummary s(Map<String, dynamic> j) => HomeSummary.fromJson(j, receivedAt: 0);
       expect(homeSummaryLine(l, s(homeJson())), '', reason: 'nothing to count: the all-clear card says it');
-      expect(homeSummaryLine(l, s(busyHome(mondayMorning))), '1 項進行中 · 今天 4 堂課 · 3 項待辦 · 2 則未讀公告');
+      expect(homeSummaryLine(l, s(busyHome(mondayMorning))), '1 項進行中 · 4 堂課 · 3 項待辦 · 2 則未讀公告');
       expect(
         homeSummaryLine(l, s(homeJson(live: [live('q1', done: true)], todo: [todo('h1')]))),
         '1 項待辦',
@@ -108,7 +108,7 @@ void main() {
     testWidgets('shows the summary under the greeting; the page title is announced', (tester) async {
       final handle = tester.ensureSemantics();
       await bootAt(tester, mondayMorning, () => busyHome(mondayMorning));
-      expect(find.text('1 項進行中 · 今天 4 堂課 · 3 項待辦 · 2 則未讀公告'), findsOneWidget);
+      expect(find.text('1 項進行中 · 4 堂課 · 3 項待辦 · 2 則未讀公告'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^首頁')), findsWidgets);
       expect(find.byType(UTopBar), findsNothing);
       handle.dispose();

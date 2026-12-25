@@ -111,6 +111,7 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
           label: Text(l10n.alertsSettings),
         ),
       ],
+      onRefresh: () => ref.refresh(alertListProvider(widget.courseId).future),
       body: UHeadBody(
         head: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

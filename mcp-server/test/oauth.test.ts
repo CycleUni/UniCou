@@ -241,10 +241,10 @@ describe('the consent page', () => {
   const box = (html: string, scope: string) => new RegExp(`<input[^>]*value="${scope}"[^>]*>`).exec(html)?.[0] ?? '';
 
   const PERSONAS = [
-    [['student'], 3],
-    [['teacher'], 4],
-    [['student', 'teacher'], 7],
-    [['student', 'teacher', 'admin'], 10],
+    [['me', 'student'], 9],
+    [['me', 'teacher'], 13],
+    [['me', 'student', 'teacher'], 18],
+    [['me', 'student', 'teacher', 'admin'], 22],
   ] as const;
   it.each(PERSONAS)('offers %s exactly the permissions of those roles, and names the account', async (kinds, count) => {
     const { html } = await openConsent([...kinds], { scope: MCP_ALL_SCOPES.join(' ') });
@@ -265,6 +265,15 @@ describe('the consent page', () => {
     expect(html.match(/The app asked for this/g)).toHaveLength(3);
     expect(html).toContain('personal data');
     expect(html).toContain('at most 8 hours');
+  });
+
+  it('what changes something of the person is offered, asked for or not, and never ticked beforehand', async () => {
+    const { html } = await openConsent(['me', 'teacher'], { scope: 'me:timetable teacher:content teacher:grades' });
+    for (const scope of ['me:timetable', 'me:settings', 'teacher:content', 'teacher:grades', 'teacher:roster']) {
+      expect(box(html, scope), scope).not.toBe('');
+      expect(box(html, scope), scope).not.toMatch(/checked|disabled/);
+    }
+    expect(html.match(/The app asked for this/g)).toHaveLength(3);
   });
 
   it('works for a client that names no scope, as most will', async () => {

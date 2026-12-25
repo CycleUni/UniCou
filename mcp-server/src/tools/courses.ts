@@ -23,7 +23,7 @@ const assignment =
     };
   };
 
-/** For courses taken and courses taught alike. */
+/** For courses taken and courses taught alike, and the week of either. */
 export const courseTools: Tool[] = [
   defineTool(EITHER, 'list_my_courses', {
     title: ['我的課程', 'My courses'],

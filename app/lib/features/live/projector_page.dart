@@ -427,6 +427,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final item = _current;
     final itemStats = stats?.item(item?.id);
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
+    // Time from each student's own start: no countdown is everybody's.
+    final ownTime = phase == 'open' && (liveAct?.isPersonal ?? a?.exam?.isPersonal ?? false)
+        ? examOwnTimeText(l10n, durationSec: liveAct?.durationSec ?? a?.durationSec, latestEndAt: endsAt)
+        : null;
     final examOpen = (a?.isExam ?? false) && phase == 'open';
     // T-EXAM-14: results stay hidden while any student still has extra time or a make-up to come.
     final windowsPending =
@@ -468,7 +472,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
             // The answer wall, and a long list of options, scroll: the keys page them.
             pager: _currentNeedsWall || (_current?.options.length ?? 0) > 6 ? _wallScroll : null,
             // The time left (or the phase) on the right of the top strip.
-            trailing: phase == 'open' && endsAt != null
+            trailing: ownTime != null
+                ? Text(ownTime, key: const ValueKey('projector-own-time'), style: theme.textTheme.titleLarge)
+                : phase == 'open' && endsAt != null
                 ? ProjectorCountdown(
                     key: ValueKey('cd-$endsAt'),
                     endsAt: endsAt,

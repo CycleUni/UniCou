@@ -15,7 +15,6 @@ import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/projected_code.dart';
 import '../friends/site_base.dart';
-import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -278,12 +277,10 @@ class EmptyCourseBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final code = course.joinCodeEnabled ? course.joinCode : null;
-    return CourseBanner(
+    return UNotice(
       key: const ValueKey('empty-course-banner'),
-      background: scheme.primaryContainer,
-      foreground: scheme.onPrimaryContainer,
+      atPageTop: true,
       icon: AppIcons.megaphone,
       message: Text(
         code == null ? l10n.emptyCourseBannerDisabled : l10n.emptyCourseBanner(code),

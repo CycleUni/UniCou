@@ -206,8 +206,8 @@ describe('automatic scoring of keyed text (T-EXAM-07)', () => {
   });
 
   it('changing the key after the exam rescores automatic scores only; refused while open; rev-locked', async () => {
-    const lc = await liveCourse(3);
-    const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher] = lc.students;
+    const lc = await liveCourse(4);
+    const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher, s4 = lc.teacher] = lc.students;
     const q = await createExam(lc, [{ type: 'text', prompt: 'Fill in', points: 2 }]);
     await playQuestion(lc, q as unknown as Question);
     // While open the key cannot change (the running paper's key lives in the DO).
@@ -247,13 +247,15 @@ describe('automatic scoring of keyed text (T-EXAM-07)', () => {
     expect(await sub(q.id, s1.id)).toMatchObject({ status: 'submitted', total_score: 0 });
     expect(await sub(q.id, s3.id)).toMatchObject({ status: 'graded', total_score: 0.5 });
 
-    // Re-open the same run: an unchanged answer keeps its D1 score; a changed one is scored with the new key.
+    // Re-open the same run: what was handed in keeps its D1 score; a paper handed in only now is scored with the new key.
     expect((await putKey(lc, q, rev + 2, 'apple')).status).toBe(200);
     await playQuestion(lc, q as unknown as Question, { allow_revise: true });
-    await handIn(s2, q, 'apple');
+    expect(await errCode(await handIn(s2, q, 'apple'))).toBe('live.errAlreadyAnswered');
+    await handIn(s4, q, 'apple');
     await settle(lc, q);
     expect(await resp(q.id, s1.id, item)).toMatchObject({ score: 2, is_correct: 1 });
-    expect(await resp(q.id, s2.id, item)).toMatchObject({ score: 2, is_correct: 1, graded_at: null });
+    expect(await resp(q.id, s2.id, item)).toMatchObject({ score: 0, is_correct: 0 });
+    expect(await resp(q.id, s4.id, item)).toMatchObject({ score: 2, is_correct: 1, graded_at: null });
 
     // After a reset the key is still editable (ready, run 2); earlier runs are not rescored.
     expect((await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders })).status).toBe(200);

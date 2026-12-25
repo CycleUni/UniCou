@@ -96,6 +96,7 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
     listenCourseChanged(ref, widget.courseId, 'alerts', () => ref.invalidate(earlyWarningProvider(widget.courseId)), active: () => mounted);
     return UPage(
       title: Text(l10n.ewTitle),
+      onRefresh: () => ref.refresh(earlyWarningProvider(widget.courseId).future),
       body: AsyncView(
         value: draft,
         loading: const SkeletonList(count: 4, itemHeight: 96),
