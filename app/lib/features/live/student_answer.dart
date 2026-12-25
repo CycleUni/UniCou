@@ -13,6 +13,7 @@ import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/platform/keep_awake.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -37,6 +38,8 @@ import '../courses/courses_repository.dart' show courseProvider;
 import '../exam/draft_controller.dart';
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
+import '../exam/exam_entry.dart';
+import '../exam/exam_head.dart';
 import '../exam/exam_list.dart';
 import '../learning/calibration_dialog.dart';
 import '../learning/student_rounds.dart';
@@ -368,6 +371,16 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     _reason.dispose();
     super.dispose();
+  }
+
+  /// An exam that shows no question any more: nothing read of it here stays either.
+  void _forgetPaper() {
+    _rest = null;
+    _mineRead = null;
+    _mine.clear();
+    for (final i in _inputs.values) {
+      i.clear();
+    }
   }
 
   Future<void> _fetchRest() async {
@@ -940,7 +953,14 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
     if (_isExam) {
-      return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid, paper: rest, mine: _mineRead);
+      return ExamAnswerView(
+        key: ValueKey('exam-$_aid'),
+        courseId: widget.courseId,
+        activityId: _aid,
+        paper: rest,
+        mine: _mineRead,
+        onWithheld: _forgetPaper,
+      );
     }
     final kind = live?.kind ?? rest?.kind;
     if (kind != null && !knownActivityKinds.contains(kind)) {
@@ -963,6 +983,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       return ErrorView(
         key: const ValueKey('activity-load-failed'),
         error: StateError('activity'),
+        subject: l10n.tabActivities,
         onRetry: () {
           setState(() => _restFailed = false);
           _fetchRest();
@@ -977,7 +998,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       for (final i in isSet ? allItems : allItems.take(1))
         if (i.id != null) i,
     ];
-    if (items.isEmpty) return const SizedBox.shrink();
+    if (items.isEmpty) return EmptyView(key: const ValueKey('activity-no-items'), message: l10n.itemAnalysisNoItems);
     final phase = live?.phase ?? rest!.status;
     final title = live?.title ?? rest!.title;
     final anonymous = live?.anonymous ?? rest!.anonymous;
@@ -1324,8 +1345,8 @@ class StudentActivityPage extends StatelessWidget {
   final String activityId;
 
   @override
-  Widget build(BuildContext context) => UPage(
-    title: Text(AppLocalizations.of(context).tabActivities),
+  Widget build(BuildContext context) => ExamHeadPage(
+    name: AppLocalizations.of(context).tabActivities,
     // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
     body: SebGate(
       activityId: activityId,
@@ -1338,7 +1359,12 @@ class StudentActivityPage extends StatelessWidget {
                 : OutboxNotices(targetId: activityId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
           ),
           Expanded(
-            child: StudentActivityView(courseId: courseId, activityId: activityId),
+            child: ExamEntryGate(
+              courseId: courseId,
+              activityId: activityId,
+              onLeave: () => context.canPop() ? context.pop() : context.go(Routes.courseTab(courseId, 'activities')),
+              child: StudentActivityView(courseId: courseId, activityId: activityId),
+            ),
           ),
         ],
       ),

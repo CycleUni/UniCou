@@ -253,7 +253,7 @@ describe('minimum App version (SDD §22.32.5 #4)', () => {
 });
 
 describe('monitor after the hand-in (SDD §22.32.5 #3)', () => {
-  it('takes events for 60 s after the hand-in, then refuses; a revisable paper takes them while open', async () => {
+  it('takes events for 60 s after the hand-in, then refuses, also with allow_revise', async () => {
     const lc = await liveCourse(1);
     const [s = lc.teacher] = lc.students;
     for (const allow of [false, true]) {
@@ -270,8 +270,7 @@ describe('monitor after the hand-in (SDD §22.32.5 #3)', () => {
       expect((await send()).status).toBe(200);
       advance(61_000);
       const late = await send();
-      if (allow) expect(late.status).toBe(200);
-      else expect(await errCode(late)).toBe('exam.errMonitorSubmitted');
+      expect(await errCode(late)).toBe('exam.errMonitorSubmitted');
     }
   });
 });

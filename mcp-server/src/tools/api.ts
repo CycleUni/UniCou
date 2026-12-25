@@ -1,4 +1,5 @@
-import type { McpErrorCode, McpGatewayRpc } from '../../../api/src/mcp/contract';
+import type { McpErrorCode, McpGatewayRpc, McpMethod } from '../../../api/src/mcp/contract';
+import type { Person } from './person';
 import { ask } from '../gateway';
 import { fitting, row, rows, type Row } from './shape';
 
@@ -27,7 +28,15 @@ export interface ToolApi {
   /** The scopes of the token, for answers that hold more than the tool's own scope covers. */
   scopes: readonly string[];
   get(path: string, query?: Query): Promise<Row>;
-  post(path: string, body: Row): Promise<Row>;
+  /** With an idempotency key of its own, unless a later call has to continue this one: then `key` (a UUID) is the same for both. */
+  post(path: string, body?: Row, key?: string): Promise<Row>;
+  put(path: string, body?: Row): Promise<Row>;
+  patch(path: string, body: Row): Promise<Row>;
+  delete(path: string): Promise<Row>;
+  /** Set when the app can ask the person itself; then a model's confirm code counts for nothing. */
+  person?: Person | undefined;
+  /** A short code only this connection can get for this text (define.ts, confirmed). */
+  seal(text: string): Promise<string>;
 }
 
 const CONNECTION: Record<McpErrorCode, string> = {
@@ -44,6 +53,8 @@ const CONNECTION: Record<McpErrorCode, string> = {
 
 /** Refusals worth explaining; the API's codes are the same ones the App translates. */
 const REASONS: Record<string, string> = {
+  'auth.errRecentSignInRequired':
+    'UniCou asks for a recent sign-in for this. The user can reconnect UniCou in the AI app and try again within 15 minutes, or do it in UniCou.',
   'grades.errHidden': 'The teacher has not made grades visible to students in this course.',
   'courses.errHistoryDisabled': 'The teacher has not made past records visible to students in this course.',
   'review.errTooManyExams': 'The study plan already holds the maximum number of exams. The user can remove old ones in UniCou.',
@@ -77,11 +88,7 @@ export function failure(status: number, body: unknown): ToolError {
 }
 
 export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly string[], clientIp: string | undefined): ToolApi {
-  const call = async (
-    method: 'GET' | 'POST',
-    path: string,
-    extra: { query?: Record<string, string>; body?: Row; idempotencyKey?: string },
-  ) => {
+  const call = async (method: McpMethod, path: string, extra: { query?: Record<string, string>; body?: Row; idempotencyKey?: string }) => {
     const answer = await ask(gateway.call(ticket, { scopes: [...scopes], method, path, clientIp, ...extra }));
     if (!answer.ok) throw new ToolError(CONNECTION[answer.code], answer.code);
     const { status, body } = answer.data;
@@ -95,7 +102,14 @@ export function apiFor(gateway: McpGatewayRpc, ticket: string, scopes: readonly 
       const set = Object.entries(query).filter(([, v]) => v !== undefined);
       return call('GET', path, set.length ? { query: Object.fromEntries(set.map(([k, v]) => [k, String(v)])) } : {});
     },
-    post: (path, body) => call('POST', path, { body, idempotencyKey: crypto.randomUUID() }),
+    post: (path, body, key = crypto.randomUUID()) => call('POST', path, { ...(body === undefined ? {} : { body }), idempotencyKey: key }),
+    put: (path, body) => call('PUT', path, body === undefined ? {} : { body }),
+    patch: (path, body) => call('PATCH', path, { body }),
+    delete: (path) => call('DELETE', path, {}),
+    async seal(text) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ticket}\n${text}`));
+      return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    },
   };
 }
 

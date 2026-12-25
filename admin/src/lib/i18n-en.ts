@@ -93,8 +93,6 @@ export const EN = {
   或: 'or',
   '此帳號沒有後台權限。': 'This account has no access to the admin console.',
   '為了安全，請重新登入以繼續。': 'For your security, sign in again to continue.',
-  '無法載入 Google 登入，請改用其他方式，或重新整理頁面。': 'Google sign-in could not load. Use another way to sign in, or reload the page.',
-  'Google 登入失敗。': 'Google sign-in failed.',
   '無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。':
     'Cannot reach the backend service ({url}). Check your network and that the API is running, then reload the page.',
   '登入失敗。': 'Sign-in failed.',

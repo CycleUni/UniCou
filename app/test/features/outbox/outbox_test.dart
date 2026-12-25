@@ -92,7 +92,7 @@ Future<void> _handInOffline(WidgetTester tester, _Server server) async {
   await tester.ensureVisible(find.byKey(const ValueKey('exam-submit')));
   await tester.tap(find.byKey(const ValueKey('exam-submit')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+  await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
   await tester.pump();
   await _exhaust(tester);
 }
@@ -100,7 +100,14 @@ Future<void> _handInOffline(WidgetTester tester, _Server server) async {
 Future<String?> _stored(String key) async => (await SharedPreferences.getInstance()).getString(key);
 
 /// A hand-in left on the device by an earlier run of the app.
-Map<String, Object> _left({String user = 's1', int runNo = 1, int? endsAt, bool auto = false}) {
+Map<String, Object> _left({
+  String user = 's1',
+  int runNo = 1,
+  int? endsAt,
+  bool auto = false,
+  bool fromDraft = false,
+  List<String>? changed,
+}) {
   final now = DateTime.now().millisecondsSinceEpoch;
   return {
     'uc_outbox_q1': jsonEncode({
@@ -118,6 +125,8 @@ Map<String, Object> _left({String user = 's1', int runNo = 1, int? endsAt, bool 
         'saved_at': now - 30000,
         'ends_at': endsAt,
         'auto': auto,
+        if (fromDraft) 'from_draft': true,
+        'changed': ?changed,
       },
       'state': 'waiting',
     }),
@@ -225,6 +234,8 @@ void main() {
     final api = await server.api();
     await _openExam(tester, api, server);
     await _handInOffline(tester, server);
+    await tester.tap(find.byKey(const ValueKey('exam-review-back')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '改過的答案');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('outbox-waiting')), findsNothing);
@@ -266,6 +277,134 @@ void main() {
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
     expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     await _close(tester);
+  });
+
+  group('the paper is at the server without this hand-in (SDD §22.70)', () {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    Map<String, Object?> paper(String text, {int ago = 600000}) => _mine(
+      submission: submissionJson(status: 'submitted', submittedAt: now - ago),
+      results: [
+        {
+          'item_id': 'i2',
+          'answer': {'text': text},
+          'rev': 1,
+          'submitted_at': now - ago,
+        },
+      ],
+    );
+
+    Future<(FakeApi, String?)> boot(WidgetTester tester, _Server server, Map<String, Object> left) async {
+      SharedPreferences.setMockInitialValues(left);
+      final api = await server.api();
+      await _bootHome(tester, api);
+      return (api, await _stored('uc.v1.u.s1.outbox.q1'));
+    }
+
+    int posts(FakeApi api) => api.calls('POST', '/activities/q1/submission').length;
+
+    testWidgets('by itself with nothing unsent, settled from a draft saved long before: that is it', (tester) async {
+      final server = _Server()
+        ..status = 'closed'
+        ..mine = paper('另一台');
+      final (api, stored) = await boot(tester, server, _left(auto: true, fromDraft: true));
+      expect(posts(api), 0);
+      expect(stored, isNull);
+      await _close(tester);
+    });
+
+    testWidgets('by itself, only what was changed is looked for: emptied here and not in it, whatever else is', (tester) async {
+      final server = _Server()
+        ..status = 'closed'
+        ..mine = paper('另一台');
+      final (api, stored) = await boot(tester, server, _left(auto: true, changed: ['i1']));
+      expect(posts(api), 0);
+      expect(stored, isNull);
+      await _close(tester);
+    });
+
+    testWidgets('by itself with a change that is in it: that is it', (tester) async {
+      final server = _Server()
+        ..status = 'closed'
+        ..mine = paper('我的答案');
+      final (api, stored) = await boot(tester, server, _left(auto: true, changed: ['i2', 'i1']));
+      expect(posts(api), 0);
+      expect(stored, isNull);
+      await _close(tester);
+    });
+
+    for (final left in [
+      _left(auto: true, changed: ['i2']),
+      _left(),
+    ]) {
+      final pressed = !jsonEncode(left).contains('changed');
+      testWidgets('${pressed ? 'pressed' : 'by itself'}, not in it: the server is asked, and refused, the student is told what counts', (
+        tester,
+      ) async {
+        // Handed in by the other device after this one.
+        final server = _Server()
+          ..mine = paper('另一台', ago: 1000)
+          ..onSubmit = () => FakeResponse.error(409, 'live.errAlreadyAnswered');
+        final (api, stored) = await boot(tester, server, left);
+        expect(posts(api), 1);
+        expect(stored, contains(outboxSavedOnly));
+        await _close(tester);
+      });
+
+      testWidgets('${pressed ? 'pressed' : 'by itself'}, not in it, and the server takes it: no word of loss', (tester) async {
+        final server = _Server()..mine = paper('另一台', ago: 1000);
+        final (api, stored) = await boot(tester, server, left);
+        expect(posts(api), 1);
+        expect((bodyOf(api.calls('POST', '/activities/q1/submission').single))['changed'], pressed ? isNull : ['i2']);
+        expect(stored, isNull);
+        await _close(tester);
+      });
+
+      testWidgets('${pressed ? 'pressed' : 'by itself'}, an older server that allows revising: it decides all the same', (tester) async {
+        final server = _Server()..mine = paper('另一台', ago: 1000);
+        SharedPreferences.setMockInitialValues(left);
+        final api = await server.api({
+          'GET /activities/q1': (o) async =>
+              json(examJson(student: true, items: _items, endsAt: server.endsAt, allowRevise: true, mySubmission: submissionJson())),
+        });
+        await _bootHome(tester, api);
+        expect(posts(api), 1);
+        expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
+        await _close(tester);
+      });
+    }
+
+    for (final (left, code) in [
+      (_left(auto: true, fromDraft: true), outboxSavedAll),
+      (_left(auto: true, changed: ['i2']), outboxSavedOnly),
+      (_left(), outboxSavedOnly),
+    ]) {
+      testWidgets('my time is over, the class still writes: the saved answers count ($code, ${jsonEncode(left).length})', (tester) async {
+        final server = _Server()
+          ..mine = _mine(submission: submissionJson())
+          ..onSubmit = () => FakeResponse.error(409, 'live.errTimeUp');
+        final (_, stored) = await boot(tester, server, left);
+        expect(stored, contains('"$code"'));
+        await _close(tester);
+      });
+    }
+
+    testWidgets('turned away for another reason while nothing is handed in: said as before', (tester) async {
+      final server = _Server()
+        ..mine = _mine(submission: submissionJson())
+        ..onSubmit = () => FakeResponse.error(409, 'exam.errItemNotAssigned');
+      final (_, stored) = await boot(tester, server, _left());
+      expect(stored, contains('exam.errItemNotAssigned'));
+      await _close(tester);
+    });
+
+    test('what is written down keeps how it was sent', () {
+      const send = PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's1', key: 'k', auto: true, fromDraft: true);
+      expect(PendingSend.fromJson(jsonDecode(jsonEncode(send.toJson())) as Map<String, dynamic>).fromDraft, isTrue);
+      const other = PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's1', key: 'k', auto: true, changed: ['i1']);
+      final back = PendingSend.fromJson(jsonDecode(jsonEncode(other.toJson())) as Map<String, dynamic>);
+      expect(back.fromDraft, isFalse);
+      expect(back.changed, ['i1']);
+    });
   });
 
   testWidgets('a second vote equal to the first is still sent, with how sure the student was', (tester) async {

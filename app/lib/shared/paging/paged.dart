@@ -99,6 +99,41 @@ class PagedController<T> extends ChangeNotifier {
     return (added: after.difference(before).length, removed: before.difference(after).length);
   }
 
+  /// The refresh command: like [refresh], and a failure shows in the list (the old rows stay, with the retry row).
+  Future<void> reread() {
+    if (!_started || error != null) return reload();
+    _generation++;
+    loading = true;
+    // Whoever asks for more meanwhile (a search pulling every page) waits for this read.
+    return _inFlight = _reread(_generation);
+  }
+
+  Future<void> _reread(int gen) async {
+    final want = items.length;
+    final fresh = <T>[];
+    String? cursor;
+    try {
+      do {
+        final page = await _fetch(cursor);
+        if (gen != _generation) return;
+        fresh.addAll(page.items);
+        cursor = page.nextCursor;
+      } while (cursor != null && fresh.length < want);
+      items
+        ..clear()
+        ..addAll(fresh);
+      _cursor = cursor;
+      _replaceNext = false;
+    } on Object catch (e) {
+      if (gen != _generation) return;
+      error = e;
+      _cursor = null;
+      _replaceNext = true;
+    }
+    loading = false;
+    notifyListeners();
+  }
+
   /// The page being fetched: a second caller waits for it (a loop such as [loadAll] would otherwise spin).
   Future<void>? _inFlight;
 
@@ -289,21 +324,28 @@ class PagedListView<T> extends StatelessWidget {
         hasRowsInHand: hasRowsInHand,
       );
     }
-    return ListenableBuilder(
-      listenable: c,
-      builder: (context, _) => _list(
-        context,
-        rows: filter == null ? c.items : c.items.where(filter!).toList(),
-        done: c.done,
-        loading: c.loading,
-        initialLoading: c.isInitialLoad,
-        error: c.error,
-        loadMore: c.loadMore,
-        retry: c.reload,
-        tailRetry: c.loadMore,
-        // The full error view is for a first page that never landed; a controller with rows
-        // in hand keeps them and offers the retry row instead.
-        hasRowsInHand: c.items.isNotEmpty,
+    return URefreshable(
+      onRefresh: () async {
+        await c.reread();
+        // A filter over the loaded rows needs them all.
+        if (filter != null) await c.loadAll();
+      },
+      child: ListenableBuilder(
+        listenable: c,
+        builder: (context, _) => _list(
+          context,
+          rows: filter == null ? c.items : c.items.where(filter!).toList(),
+          done: c.done,
+          loading: c.loading,
+          initialLoading: c.isInitialLoad,
+          error: c.error,
+          loadMore: c.loadMore,
+          retry: c.reload,
+          tailRetry: c.loadMore,
+          // The full error view is for a first page that never landed; a controller with rows
+          // in hand keeps them and offers the retry row instead.
+          hasRowsInHand: c.items.isNotEmpty,
+        ),
       ),
     );
   }

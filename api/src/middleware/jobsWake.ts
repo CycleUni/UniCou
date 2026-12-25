@@ -29,6 +29,7 @@ export const JOB_WAKE_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DE
 export const HOURLY_WORK_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DELETE', string])[] = [
   ['POST', '/courses/:cid/assignments'],
   ['PATCH', '/assignments/:hid'],
+  ['POST', '/assignments/:hid/restore'],
   ['POST', '/courses/join'],
   ['PUT', '/me/study-reminder'],
   ['PATCH', '/me'],

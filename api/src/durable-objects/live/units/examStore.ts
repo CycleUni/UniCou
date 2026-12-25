@@ -8,6 +8,8 @@ const COLUMNS: { table: string; column: string; type: string }[] = [
   { table: 'live_submissions', column: 'order_seed', type: 'INTEGER' },
   // T-EXAM-13 (SDD §22.32.2): the drawn paper.
   { table: 'live_submissions', column: 'assigned_json', type: 'TEXT' },
+  // SDD §22.70: 1 = taken from the server's draft at the page's request; the other device may still replace it.
+  { table: 'live_submissions', column: 'from_draft', type: 'INTEGER' },
 ];
 
 /** Part of the storage schema version: adding a column here changes it. */

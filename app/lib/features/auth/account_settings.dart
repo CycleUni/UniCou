@@ -47,6 +47,18 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
 
   bool get _showStudentNo => widget.me.canJoinCourses;
 
+  /// The account changed underneath (an AI tool's change taken back): a field nobody typed in follows.
+  @override
+  void didUpdateWidget(ProfileSettings old) {
+    super.didUpdateWidget(old);
+    void follow(TextEditingController c, String was, String now) {
+      if (was != now && c.text == was) c.text = now;
+    }
+
+    follow(_name, old.me.displayName, widget.me.displayName);
+    follow(_studentNo, old.me.defaultStudentNo ?? '', widget.me.defaultStudentNo ?? '');
+  }
+
   @override
   void dispose() {
     _name.dispose();

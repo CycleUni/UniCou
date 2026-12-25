@@ -16,15 +16,21 @@ export interface FirstRead {
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const RESOURCE = new RegExp(`^/api/v1/(courses|activities|attendance|announcements|assignments|discussions)/(${UUID})(?:/|$)`, 'i');
 
-/** What a student reads or writes in an activity: its content, answers, hand-in and own response. */
-const PROTECTED = new RegExp(`/activities/(${UUID})(/responses|/submission|/my-response)?$`, 'i');
-const METHOD_OF: Record<string, string> = { '': 'GET', '/responses': 'POST', '/submission': 'POST', '/my-response': 'GET' };
+/** What a student reads or writes in an activity: its content, answers, draft (saving one starts the paper), hand-in and own response. */
+const PROTECTED = new RegExp(`/activities/(${UUID})(/responses|/draft|/submission|/my-response)?$`, 'i');
+const METHODS_OF: Record<string, readonly string[]> = {
+  '': ['GET'],
+  '/responses': ['POST'],
+  '/draft': ['GET', 'PUT'],
+  '/submission': ['POST'],
+  '/my-response': ['GET'],
+};
 
 /** The activity a request reaches the content of (docs/05-seb-api.md §3), or null. */
 export function protectedActivity(method: string, path: string): string | null {
   const m = PROTECTED.exec(path);
   // HEAD is answered by the GET handlers, so it is checked like GET.
-  if (m?.[1] === undefined || METHOD_OF[m[2] ?? ''] !== (method === 'HEAD' ? 'GET' : method)) return null;
+  if (m?.[1] === undefined || METHODS_OF[m[2] ?? '']?.includes(method === 'HEAD' ? 'GET' : method) !== true) return null;
   return m[1];
 }
 

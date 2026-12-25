@@ -29,7 +29,7 @@ class SkeletonList extends StatelessWidget {
   Widget build(BuildContext context) => SelectionContainer.disabled(
     child: ListView.separated(
       key: const ValueKey('skeleton'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       itemCount: count,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, _) => UObjectCard(

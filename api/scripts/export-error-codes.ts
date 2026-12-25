@@ -7,9 +7,10 @@
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ERROR_CODES } from '../src/lib/errors.ts';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url).href);
 const outFile = join(root, 'error-codes.json');
 
 export function render(): string {

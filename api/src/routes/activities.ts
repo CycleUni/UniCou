@@ -1,5 +1,5 @@
 /** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2, questions and activities). v1.1 grading, peer and draws come later. */
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
@@ -40,8 +40,10 @@ import {
   createActivity,
   deleteActivity,
   duplicateActivity,
+  restoreActivity,
   getActivityFor,
   listActivities,
+  assertReleasedToAi,
   setMisconceptions,
   updateActivity,
 } from '../services/activities/activities';
@@ -58,6 +60,7 @@ import {
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { commitQuestionImport, importRead, previewQuestionImport } from '../services/activities/questionImport';
+import { courseOfDeleted } from '../services/courses/membership';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 import { readQuestionFile, sendTemplate } from './questionFile';
@@ -65,6 +68,7 @@ import { registerLiveActivity, unregisterLiveActivity } from '../services/notify
 import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
+import { examEntry } from '../services/exams/entry';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const aidParam = z.object({ aid: uuid });
@@ -92,6 +96,12 @@ const viewOf = (c: Context<AppEnv>) => {
     itemTypes: c.req.header(ITEM_TYPES_HEADER) ?? null,
   };
 };
+/** A student's AI tool reads only what has been released (docs/11-mcp-server.md §4.2); anything else is not there for it. */
+const releasedForAi: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const course = getCourse(c);
+  if (getAuth(c).mcp !== null && !isStaff(course.role)) await assertReleasedToAi(c.env, c.req.param('aid') ?? '', course.studentHistory);
+  await next();
+};
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
 /** T-QST-14 import body: a sheet is capped at QUESTION_IMPORT_BODY_MAX, a QTI package (SDD §22.56) at QTI_IMPORT_BODY_MAX. */
@@ -115,7 +125,8 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     validate('query', listActivitiesQuery),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await listActivities(c.env, getCourse(c).courseId, viewOf(c), c.req.valid('query')));
+      const view = { ...viewOf(c), released: getAuth(c).mcp !== null };
+      return c.json(await listActivities(c.env, getCourse(c).courseId, view, c.req.valid('query')));
     },
   )
   .post(
@@ -254,7 +265,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   );
 
 export const activityRoutes = new Hono<AppEnv>()
-  .get('/:aid', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
+  .get('/:aid', requireAuth(), validate('param', aidParam), byActivity(MEMBER), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getActivityFor(c.env, c.req.valid('param').aid, viewOf(c)));
   })
@@ -289,6 +300,15 @@ export const activityRoutes = new Hono<AppEnv>()
       await deleteActivity(c.env, activityRowOf(c), getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  .post(
+    '/:aid/restore',
+    requireAuth(),
+    validate('param', aidParam),
+    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'activities', c.req.param('aid') ?? '')),
+    platformRateLimit('activities', '60/min'),
+    noBody(),
+    async (c) => c.json(await restoreActivity(c.env, c.req.valid('param').aid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
   )
   .post(
     '/:aid/keep-images',
@@ -476,7 +496,13 @@ export const activityRoutes = new Hono<AppEnv>()
       return c.body(null, 204);
     },
   )
-  .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
+  // The page before an exam: reading it never starts the paper (GET /:aid does).
+  .get('/:aid/exam-entry', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { courseId, studentHistory } = getCourse(c);
+    return c.json(await examEntry(c.env, c.req.valid('param').aid, { courseId, studentHistory, userId: getAuth(c).userId }));
+  })
+  .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId));
   })

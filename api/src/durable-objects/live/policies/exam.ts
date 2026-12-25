@@ -8,6 +8,11 @@ import { POLICY } from '../../../lib/policy';
 
 export type MultiScoring = 'all_or_nothing' | 'per_option';
 
+/** What a student sees of an exam once it is over for them (SDD §22.94): everything, no key, or the total score only. */
+export type ExamReview = 'full' | 'paper' | 'score';
+/** `class`: one end for everybody; `personal`: the length counts from each student's own start (SDD §22.94). */
+export type ExamTimingRule = 'personal' | 'class';
+
 export interface ExamSettings {
   shuffle_items: boolean;
   shuffle_options: boolean;
@@ -19,6 +24,15 @@ export interface ExamSettings {
   monitor_fullscreen: boolean;
   /** T-EXAM-13 per-student item draw (SDD §22.32.2): each student draws `pick` items of every group; [] = everyone gets every item. */
   draw_groups: DrawGroup[];
+  /** S-EXAM-01 (SDD §22.93): questions on one page of the paper; null = all on one page. */
+  page_size: number | null;
+  /** SDD §22.94: what a student sees after the exam. */
+  review: ExamReview;
+  timing: ExamTimingRule;
+  /** The class end of a `personal` exam (epoch ms; null = none). */
+  latest_end_at: number | null;
+  /** A student who handed in gets the score marked so far with the receipt. */
+  score_on_submit: boolean;
 }
 
 /** One draw group: items whose `draw_group` is `key`; `title` is for staff only. */
@@ -35,6 +49,11 @@ export const DEFAULT_EXAM_SETTINGS: ExamSettings = {
   monitor: false,
   monitor_fullscreen: false,
   draw_groups: [],
+  page_size: null,
+  review: 'full',
+  timing: 'class',
+  latest_end_at: null,
+  score_on_submit: false,
 };
 
 const DRAW_KEY = /^[a-z0-9_-]{1,16}$/;
@@ -50,6 +69,11 @@ function drawGroupsOf(raw: unknown): DrawGroup[] {
   });
 }
 
+/** The stored page size; anything that is not an integer the write schema takes reads as null. */
+function pageSizeOf(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= POLICY.EXAM_PAGE_SIZE_MAX ? raw : null;
+}
+
 /** Exam settings out of activities.settings_json (unknown / missing keys → defaults). */
 export function examSettingsOf(settingsJson: string | null | undefined): ExamSettings {
   let raw: Partial<ExamSettings>;
@@ -58,6 +82,7 @@ export function examSettingsOf(settingsJson: string | null | undefined): ExamSet
   } catch {
     raw = {};
   }
+  const timing = raw.timing === 'personal' ? 'personal' : 'class';
   return {
     shuffle_items: raw.shuffle_items === true,
     shuffle_options: raw.shuffle_options === true,
@@ -65,7 +90,36 @@ export function examSettingsOf(settingsJson: string | null | undefined): ExamSet
     monitor: raw.monitor === true,
     monitor_fullscreen: raw.monitor_fullscreen === true,
     draw_groups: drawGroupsOf((raw as { draw_groups?: unknown }).draw_groups),
+    page_size: pageSizeOf(raw.page_size),
+    review: raw.review === 'paper' || raw.review === 'score' ? raw.review : 'full',
+    timing,
+    latest_end_at: timing === 'personal' && typeof raw.latest_end_at === 'number' ? raw.latest_end_at : null,
+    score_on_submit: raw.score_on_submit === true,
   };
+}
+
+/** Seconds the teacher added in the current run of a `personal` exam (kept beside its settings, never one of them). */
+export function addedSecOf(settingsJson: string | null | undefined): number {
+  try {
+    const raw = settingsJson ? (JSON.parse(settingsJson) as { added_sec?: unknown }).added_sec : 0;
+    return typeof raw === 'number' && raw > 0 ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** settings_json of a `personal` exam being played: with the run's class end and added time (SDD §22.94). */
+export const playedSettingsJson = (s: ExamSettings, classEnd: number | null, addedSec: number): string =>
+  JSON.stringify({ ...s, latest_end_at: classEnd, ...(addedSec > 0 ? { added_sec: addedSec } : {}) });
+
+/** The student's own time on an exam as stored (`ExamTiming.own`); undefined = the class's time counts. */
+export function ownTimeOf(
+  row: { settings_json?: string | null | undefined; duration_sec: number | null },
+  startedAt: number | null,
+): ExamTiming['own'] {
+  if (examSettingsOf(row.settings_json).timing !== 'personal') return undefined;
+  const length = row.duration_sec === null ? null : (row.duration_sec + addedSecOf(row.settings_json)) * 1000;
+  return { started_at: startedAt, duration_ms: length };
 }
 
 /** The draw-group key format (`exam.validation.drawGroups` otherwise). */
@@ -289,6 +343,32 @@ export function scoreAnswerJson(
   return Array.isArray(a.options) ? scoreChoice(item, a.options, rule) : null;
 }
 
+/** What a student who handed in may know before the results are published (`exam.score_on_submit`, SDD §22.94). */
+export interface EarlyScore {
+  /** The total of what is marked so far. */
+  score: number;
+  max: number;
+  /** Answered questions that still wait for the teacher. */
+  pending_items: number;
+}
+
+/** `items`: the student's own; `answers`: theirs. A question with full points for everyone counts without an answer too. */
+export function earlyScoreOf(
+  items: readonly { id: string; points?: number | null | undefined; full_credit?: boolean | undefined }[],
+  answers: readonly { item_id: string; score?: number | null | undefined }[],
+): EarlyScore {
+  const byItem = new Map(answers.map((a) => [a.item_id, a.score ?? null]));
+  const out = { score: 0, max: 0, pending_items: 0 };
+  for (const i of items) {
+    out.max += i.points ?? 0;
+    const score = byItem.get(i.id);
+    if (i.full_credit === true && score == null) out.score += i.points ?? 0;
+    else if (score === null) out.pending_items++;
+    else out.score += score ?? 0;
+  }
+  return { ...out, score: roundScore(out.score), max: roundScore(out.max) };
+}
+
 /** A student's individual window as the policy sees it (SDD §22.32.3): extra time in ms and / or a make-up. */
 export interface PersonalWindow {
   extra_ms: number | null;
@@ -307,7 +387,7 @@ export function extraMsOf(w: { extra_sec: number | null; multiplier_pct: number 
 export interface ExamTiming {
   phase: string;
   now: number;
-  /** Class countdown end (null = untimed). */
+  /** The end for the class (null = none): the countdown, or with `own` the class end. */
   endsAt: number | null;
   effectiveEndAt: number | null;
   closeReason: string | null;
@@ -317,22 +397,126 @@ export interface ExamTiming {
   generalEndedAt: number | null;
   /** A restricted make-up reopen: only make-up windows count. */
   makeup: boolean;
+  /**
+   * Set when the time counts from the student's own start (`exam.timing = 'personal'`): when the server first gave them
+   * the paper (null = not yet) and the exam's length, added time included and their own extra not (null = no limit).
+   */
+  own?: { started_at: number | null; duration_ms: number | null } | undefined;
 }
 
 /** What the student is in: the class period, an extension, a make-up, a make-up still ahead, or nothing. */
 export type ExamWindowState = 'class' | 'extended' | 'makeup' | 'pending' | 'ended';
+
+type AccessTiming = Pick<ExamTiming, 'phase' | 'now' | 'endsAt' | 'generalEndedAt' | 'makeup' | 'own'>;
+
+const earlier = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b));
+const later = (a: number | null, b: number | null) => (a === null || b === null ? null : Math.max(a, b));
+const plus = (a: number | null, ms: number) => (a === null ? null : a + ms);
+
+/**
+ * The periods of a `personal` exam a student has, each with its end for them (null = no limit): the class period with
+ * their extra, and a make-up that has begun. Before they start, the end is the last moment to start.
+ */
+function ownPeriods(t: AccessTiming, own: NonNullable<ExamTiming['own']>, personal: PersonalWindow | null) {
+  const extra = personal?.extra_ms ?? 0;
+  const full = own.started_at === null ? null : plus(own.duration_ms, own.started_at);
+  const classEnd = t.generalEndedAt ?? t.endsAt;
+  const out: { makeup: boolean; end: number | null; withoutExtra: number | null }[] = [];
+  if (!t.makeup)
+    out.push({
+      makeup: false,
+      end: earlier(plus(full, extra), plus(classEnd, extra)),
+      withoutExtra: earlier(full, classEnd),
+    });
+  const from = personal?.makeup_starts_at ?? null;
+  const to = personal?.makeup_ends_at ?? null;
+  if (from !== null && to !== null && t.now >= from)
+    // A start before the make-up began does not count: they have the whole window.
+    out.push({
+      makeup: true,
+      end: own.started_at !== null && own.started_at >= from ? earlier(plus(full, extra), to) : to,
+      withoutExtra: null,
+    });
+  return out;
+}
+
+function ownAccess(t: AccessTiming, own: NonNullable<ExamTiming['own']>, personal: PersonalWindow | null) {
+  const live = t.phase === 'open' || t.phase === 'closing';
+  const started = own.started_at !== null;
+  // The grace is for a paper on its way, so nobody starts in it.
+  const grace = started ? POLICY.LIVE_SUBMIT_GRACE_MS : 0;
+  // The class period ended: only an extension goes on (papers on their way: examWindow).
+  const over = t.generalEndedAt !== null && (personal?.extra_ms ?? null) === null;
+  const running = live ? ownPeriods(t, own, personal).filter((p) => (p.makeup || !over) && (p.end === null || t.now <= p.end + grace)) : [];
+  const [first] = running;
+  if (first === undefined) {
+    const pending = personal?.makeup_starts_at != null && personal.makeup_ends_at !== null && t.now < personal.makeup_starts_at;
+    // Once they started, null always means "no limit": a deadline that has passed is still told.
+    return {
+      open: false,
+      ends_at: pending ? null : studentDeadline(t, personal),
+      state: pending ? ('pending' as const) : ('ended' as const),
+    };
+  }
+  const onExtra = t.generalEndedAt !== null || (first.withoutExtra !== null && t.now > first.withoutExtra + grace);
+  return {
+    open: true,
+    ends_at: started ? running.reduce<number | null>((end, p) => later(end, p.end), Number.NEGATIVE_INFINITY) : null,
+    state: first.makeup ? ('makeup' as const) : onExtra ? ('extended' as const) : ('class' as const),
+  };
+}
+
+/**
+ * The last moment this student may write (or, on a `personal` exam they have not started, begin), whether or not it has
+ * passed: null = no limit, undefined = no time at all in this run. A make-up counts once it has begun.
+ */
+export function lastMoment(t: AccessTiming, personal: PersonalWindow | null): number | null | undefined {
+  const makeupEnd =
+    personal !== null && personal.makeup_starts_at !== null && personal.makeup_ends_at !== null && t.now >= personal.makeup_starts_at
+      ? personal.makeup_ends_at
+      : undefined;
+  const ends =
+    t.own !== undefined
+      ? ownPeriods(t, t.own, personal).map((p) => p.end)
+      : [
+          ...(t.makeup ? [] : [plus(t.generalEndedAt ?? t.endsAt, personal?.extra_ms ?? 0)]),
+          ...(makeupEnd === undefined ? [] : [makeupEnd]),
+        ];
+  return ends.length === 0 ? undefined : ends.reduce<number | null>(later, Number.NEGATIVE_INFINITY);
+}
+
+/**
+ * `personal`: the latest end for this student whenever they start (SDD §22.94): the class end plus their extra, in a make-up
+ * the end of its period. null = none.
+ */
+export function latestEndFor(
+  t: Pick<AccessTiming, 'endsAt' | 'generalEndedAt'>,
+  personal: PersonalWindow | null,
+  inMakeup: boolean,
+): number | null {
+  if (inMakeup) return personal?.makeup_ends_at ?? null;
+  return plus(t.generalEndedAt ?? t.endsAt, personal?.extra_ms ?? 0);
+}
+
+/** The student's own deadline, also once it has passed; null = none: no limit, no time in this run, or not started yet. */
+export function studentDeadline(t: AccessTiming, personal: PersonalWindow | null): number | null {
+  return t.own !== undefined && t.own.started_at === null ? null : (lastMoment(t, personal) ?? null);
+}
 
 /**
  * openFor(X, t) (SDD §22.32.1) — the one place that decides whether a student may write now, and until when.
  *  1. class period running: no general end, not a make-up, and (untimed or t ≤ ends_at + grace);
  *  2. an extension: t ≤ (general end ?? ends_at) + extra + grace (no deadline yet while an untimed class runs);
  *  3. a make-up window: starts ≤ t ≤ ends + grace.
- * `ends_at` is the student's deadline (null = none yet). `phase` is the unit's (DO) or D1 status.
+ * With `own` (time from the student's start, SDD §22.94) the same three periods end at the student's own deadline:
+ * the earlier of start + length + extra and class end + extra, or of start + length + extra and the end of the make-up.
+ * `ends_at` is the student's deadline (null = none, or not started yet). `phase` is the unit's (DO) or D1 status.
  */
 export function examAccess(
-  t: Pick<ExamTiming, 'phase' | 'now' | 'endsAt' | 'generalEndedAt' | 'makeup'>,
+  t: AccessTiming,
   personal: PersonalWindow | null,
 ): { open: boolean; ends_at: number | null; state: ExamWindowState } {
+  if (t.own !== undefined) return ownAccess(t, t.own, personal);
   const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
   const live = t.phase === 'open' || t.phase === 'closing';
   const ends: (number | null)[] = [];
@@ -365,6 +549,19 @@ export function examCloseGrace(reason: string | null): number {
   return reason === 'manual' || reason === 'session_end' ? POLICY.EXAM_STOP_GRACE_MS : POLICY.LIVE_SUBMIT_GRACE_MS;
 }
 
+/** The class period was ended while others still write: the class gets the same moment to send its papers. */
+const classJustEnded = (t: ExamTiming) =>
+  !t.makeup && t.generalEndedAt !== null && t.now <= t.generalEndedAt + examCloseGrace(t.generalEndReason ?? 'timer');
+
+/** The same for time from the start: only for a student who was still writing when the exam ended. */
+function ownJustEnded(t: ExamTiming, personal: PersonalWindow | null): boolean {
+  const closing = t.phase === 'closing';
+  const end = closing ? t.effectiveEndAt : t.makeup ? null : t.generalEndedAt;
+  if (end === null || t.now > end + examCloseGrace(closing ? t.closeReason : (t.generalEndReason ?? 'timer'))) return false;
+  const last = lastMoment({ ...t, now: end, generalEndedAt: t.generalEndedAt === end ? null : t.generalEndedAt }, personal);
+  return last === null || (last !== undefined && last >= end);
+}
+
 /**
  * Hand-in window (SDD §10.4 rules 1, 2 and 5 for a whole paper, with the individual windows of §22.32.1).
  * Returns the rejection code or null. `personal` absent = no window.
@@ -375,9 +572,7 @@ export function examWindow(
   if (input.phase !== 'open' && input.phase !== 'closing') return 'live.errClosed';
   if (input.phase === 'closing' && (input.effectiveEndAt === null || input.now > input.effectiveEndAt + examCloseGrace(input.closeReason)))
     return input.closeReason === 'timer' ? 'live.errTimeUp' : 'live.errClosed';
-  // The class period was ended while others still write: the class gets the same moment to send its papers.
-  const justEnded =
-    !input.makeup && input.generalEndedAt !== null && input.now <= input.generalEndedAt + examCloseGrace(input.generalEndReason ?? 'timer');
+  const justEnded = input.own === undefined ? classJustEnded(input) : ownJustEnded(input, input.personal ?? null);
   if (!justEnded && !examAccess(input, input.personal ?? null).open) return 'live.errTimeUp';
   if (input.handedIn && !input.allowRevise) return 'live.errAlreadyAnswered';
   return null;

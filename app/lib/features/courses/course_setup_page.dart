@@ -46,7 +46,10 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
     }
 
     return UPage(
-      title: Text(l10n.courseSetupTitle),
+      // The course's own name heads the page and stays in the running head on the way down the steps.
+      title: Text(course.value?.title ?? l10n.courseSetupTitle),
+      showTitle: course.hasValue,
+      documentTitle: l10n.courseSetupTitle,
       automaticallyImplyLeading: false,
       actions: [UButton.quiet(key: const ValueKey('setup-skip'), onPressed: done, label: Text(l10n.courseSetupSkip))],
       body: AsyncView(
@@ -54,6 +57,7 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
         loading: const SkeletonList(count: 2),
         onRetry: () => ref.invalidate(courseProvider(courseId)),
         describeError: ErrorCodeMapper.describe,
+        errorSubject: l10n.courseSetupTitle,
         data: (c) => ListView(
           key: const ValueKey('course-setup'),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -64,8 +68,6 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(c.title, style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: 4),
                     Text(l10n.courseSetupIntro, style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 20),
                     _Step(number: 1, title: l10n.courseSetupStepTimes, hint: l10n.courseSetupStepTimesHint),

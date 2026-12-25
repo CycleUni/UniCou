@@ -13,6 +13,8 @@ import '../courses/courses_repository.dart';
 import '../live/student_answer.dart' show StudentActivityView;
 import '../seb/seb_gate.dart';
 import '../seb/seb_lock.dart';
+import 'exam_entry.dart';
+import 'exam_head.dart';
 
 /// An exam on its own full-screen page (no course frame), behind the exam-security gate. Opened from the Live
 /// page, Home or the activity list; Safe Exam Browser and Take a Test start here. Staff get the activity itself.
@@ -35,26 +37,30 @@ class ExamPage extends ConsumerWidget {
       return UPage(
         key: const ValueKey('exam-role-gate'),
         title: Text(l10n.examPageTitle),
+        showTitle: false,
         leading: UBackButton(key: const ValueKey('exam-back'), onPressed: () => context.go(Routes.courseTab(courseId, backTab))),
         body: course.hasError
-            ? ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId)))
+            ? ErrorView(
+                subject: l10n.examPageTitle,
+                error: course.error!,
+                describe: ErrorCodeMapper.describe,
+                onRetry: () => ref.invalidate(courseProvider(courseId)),
+              )
             : const Center(child: USpinner()),
       );
     }
     if (role.isStaff) return ActivityEditorPage(key: ValueKey(activityId), courseId: courseId, activityId: activityId);
     // Inside Safe Exam Browser the App stays on this exam: back means leaving SEB (seb_lock.dart).
     final lock = ref.watch(sebLockProvider);
+    void back() => lock != null ? confirmLeaveSeb(context, ref) : context.go(Routes.courseTab(courseId, backTab));
     // Exam in progress: question text is not selectable/copyable (root SelectionArea in app.dart
     // is opted out here). Staff above keep selection in the editor.
     return SelectionContainer.disabled(
-      child: UPage(
+      child: ExamHeadPage(
         key: const ValueKey('exam-page'),
-        title: Text(l10n.examPageTitle),
+        name: l10n.examPageTitle,
         // Opened with `go` (the address is the exam's, so a reload stays here): back goes to the tab it came from (live or exams).
-        leading: UBackButton(
-          key: const ValueKey('exam-back'),
-          onPressed: () => lock != null ? confirmLeaveSeb(context, ref) : context.go(Routes.courseTab(courseId, backTab)),
-        ),
+        leading: UBackButton(key: const ValueKey('exam-back'), onPressed: back),
         actions: [
           if (lock != null && lock.openBook && lock.activityId == activityId)
             UButton.quiet(
@@ -65,7 +71,13 @@ class ExamPage extends ConsumerWidget {
         ],
         body: SebGate(
           activityId: activityId,
-          child: StudentActivityView(key: ValueKey(activityId), courseId: courseId, activityId: activityId),
+          child: ExamEntryGate(
+            key: ValueKey(activityId),
+            courseId: courseId,
+            activityId: activityId,
+            onLeave: back,
+            child: StudentActivityView(courseId: courseId, activityId: activityId),
+          ),
         ),
       ),
     );

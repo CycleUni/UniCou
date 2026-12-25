@@ -62,7 +62,9 @@ export function configDocument(env: Env) {
     environment: env.ENVIRONMENT,
     /** The e-mail / password form (local development only). */
     password_sign_in: passwordSignInEnabled(env),
-    /** Google sign-in client id (public); "" = Google sign-in is off and clients hide the button. */
+    /** The sign-in pages show a Google button: with an account center it leads there, else it needs a client id of our own. */
+    google_enabled: pages.account_center_url !== '' || !!env.GOOGLE_CLIENT_ID?.trim(),
+    /** Client id for a Google sign-in made here (public; local accounts only); "" = none. App 1.0.0 shows its button only with one. */
     google_client_id: env.GOOGLE_CLIENT_ID?.trim() ?? '',
     /** SDD §22.15: Sign in with Apple is configured (clients show the button). */
     apple_enabled: appleAudiences(env).length > 0,

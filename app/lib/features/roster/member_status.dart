@@ -7,7 +7,6 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
-import '../courses/course_banner.dart';
 import 'roster_repository.dart';
 
 String _date(AppLocalizations l10n, int ms) => dateText(l10n, DateTime.fromMillisecondsSinceEpoch(ms));
@@ -125,13 +124,12 @@ class MyStudentNoBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     if (state != 'claimed' && state != 'conflict') return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final conflict = state == 'conflict';
     final no = studentNo ?? '';
-    return CourseBanner(
+    return UNotice(
       key: ValueKey(conflict ? 'my-student-no-conflict' : 'my-student-no-claimed'),
-      background: conflict ? scheme.errorContainer : scheme.secondaryContainer,
-      foreground: conflict ? scheme.onErrorContainer : scheme.onSecondaryContainer,
+      kind: conflict ? UNoticeKind.danger : UNoticeKind.info,
+      atPageTop: true,
       icon: AppIcons.circleAlert,
       message: Text(conflict ? l10n.studentNoMineConflict(no) : l10n.studentNoMineClaimed(no)),
     );

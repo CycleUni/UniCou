@@ -55,18 +55,21 @@ class LegalNotice extends ConsumerWidget {
     InlineSpan link(LegalDocument d) => WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,
-      child: Semantics(
-        link: true,
-        // Focusable and activated by Enter / Space as well as by pointer, unlike a bare GestureDetector.
-        child: UTappable(
-          key: ValueKey('legal-${d.name}'),
-          button: false,
-          onTap: () => open(context, d.url(context, config), d.label(l10n)),
-          builder: (context, states) => Text(
-            d.label(l10n),
-            style: states.contains(WidgetState.focused) || states.contains(WidgetState.hovered)
-                ? linkStyle?.copyWith(decorationThickness: 2.5)
-                : linkStyle,
+      // One node: a screen reader stops on something that is both a link and can be opened.
+      child: MergeSemantics(
+        child: Semantics(
+          link: true,
+          // Focusable and activated by Enter / Space as well as by pointer, unlike a bare GestureDetector.
+          child: UTappable(
+            key: ValueKey('legal-${d.name}'),
+            button: false,
+            onTap: () => open(context, d.url(context, config), d.label(l10n)),
+            builder: (context, states) => Text(
+              d.label(l10n),
+              style: states.contains(WidgetState.focused) || states.contains(WidgetState.hovered)
+                  ? linkStyle?.copyWith(decorationThickness: 2.5)
+                  : linkStyle,
+            ),
           ),
         ),
       ),

@@ -71,6 +71,13 @@ describe('Config Key', () => {
     expect(await configKeyOf({ b: 1, a: { d: 1, c: 2 } })).toBe(await configKeyOf({ a: { c: 2, d: 1 }, b: 1 }));
   });
 
+  // SEB sorts with StringComparer.InvariantCulture, not by character code: `allowQuit` comes before `URLFilterEnable`.
+  it('orders keys the way SEB does, whatever their case', () => {
+    expect(sebJson({ URLFilterEnable: true, urlFilterRules: [], startURL: 'x', allowWLAN: 1, allowWlan: 2, allowQuit: true })).toBe(
+      '{"allowQuit":true,"allowWlan":2,"allowWLAN":1,"startURL":"x","URLFilterEnable":true,"urlFilterRules":[]}',
+    );
+  });
+
   it('changes when a setting changes', async () => {
     expect(await configKeyOf({ a: true })).not.toBe(await configKeyOf({ a: false }));
   });
@@ -138,6 +145,15 @@ describe('generated settings', () => {
       examSessionClearCookiesOnStart: true,
     });
     expect((c.urlFilterRules as PDict[]).map((r) => r.expression)).toEqual(['https://x.edu/*', 'accounts.google.com']);
+  });
+
+  it('is always in full screen, whatever an older App or the template says', () => {
+    const windowed = `<plist version="1.0"><dict><key>browserViewMode</key><integer>0</integer></dict></plist>`;
+    expect(buildConfig({ ...base, options: {} }).browserViewMode).toBe(1);
+    expect(buildConfig({ ...base, options: { view_mode: 'window' } }).browserViewMode).toBe(1);
+    expect(buildConfig({ ...base, templateXml: windowed, options: {} }).browserViewMode).toBe(1);
+    // The teacher's own file, unchanged on request.
+    expect(buildConfig({ ...base, templateXml: windowed, options: { use_template_as_is: true } }).browserViewMode).toBe(0);
   });
 
   it('keeps what the template sets unless an option overrides it, and can use the template as is', () => {

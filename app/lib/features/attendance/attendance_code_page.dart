@@ -11,6 +11,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/projector/projector_qr.dart';
 import '../../shared/projector/projector_shell.dart';
+import '../../shared/projector/projector_window_scope.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projected_code.dart';
 import '../../shared/widgets/projector_chrome.dart';
@@ -93,6 +94,12 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
     if (_closed || !mounted) return;
     _closed = true;
     _tick?.cancel();
+    if (inProjectorWindow(context, ref)) {
+      // A window of its own: gone with the sheet; should the browser keep it, it says that the sheet ended.
+      setState(() {});
+      ref.read(projectorWindowProvider).close();
+      return;
+    }
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       // Direct pop: the shell's PopScope would hold a maybePop and route it to its own leave,

@@ -11,7 +11,7 @@ import { parseAnswer } from '../../durable-objects/live/units/learning';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonField } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
-import { countedAnswer, inClosedActivities } from '../stats/scope';
+import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
 import { confidenceSummary } from './analysis';
 import { reviewEntriesRead } from './review';
 
@@ -39,7 +39,9 @@ function answersRead(db: Database, courseId: string, own: string | null) {
         eq(activities.answerMode, 'individual'),
         isNotNull(jsonField(responses.answerJson, 'confidence')),
         countedAnswer(courseId, responses.groupId, responses.userId),
-        own === null ? inClosedActivities(responses.activityId, courseId) : and(eq(responses.userId, own), eq(activities.revealed, true)),
+        own === null
+          ? inClosedActivities(responses.activityId, courseId)
+          : and(eq(responses.userId, own), eq(activities.revealed, true), keyShown),
       ),
     )
     .orderBy(asc(activities.closedAt), asc(responses.activityId), asc(responses.id));
