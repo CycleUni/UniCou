@@ -122,6 +122,16 @@ export interface UniAuthRpc {
     expiresAt?: number | undefined;
   }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean; expiresAt?: number | null }>>;
   /**
+   * `createInvite` for up to 200 people at once; `data` holds what it answers for each, in input order. All or nothing in the
+   * answer: one refused is the whole call refused. A UniAuth deployed before it has no such method (services/accounts/uniauth.ts
+   * inviteIdsFor then asks one by one).
+   */
+  createInvites(input: {
+    invites: { email: string; displayName?: string | undefined }[];
+    expiresAt?: number | undefined;
+    locale?: 'zh-TW' | 'zh-HK' | 'en' | undefined;
+  }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean; expiresAt?: number | null }[]>>;
+  /**
    * Extend up to 500 pending invites of this product. Ids in neither list are unknown to UniAuth. An `expiresAt` that is
    * not in the future extends nothing: the invitation cleanup calls it that way to learn who has activated.
    */

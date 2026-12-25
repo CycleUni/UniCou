@@ -29,6 +29,7 @@ import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import type { UniAuthSessionCheck } from '../../lib/uniauth';
 import { deleteAccountOfUniauth } from './uniauthDeletion';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
+import { noticeRead, type SiteNotice } from '../system/notice';
 import { accountRead, findUserById, type Me, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
 import { examSessionScope } from '../seb/examSession';
@@ -267,7 +268,8 @@ async function refreshRow(db: Database, jti: string): Promise<RefreshRow | null>
 
 /** A rotation also hands back the profile it read, so the route answers without reading it again. */
 export interface RotatedSession extends IssuedSession {
-  me: Me;
+  /** With the site notice, like GET /me: an App that starts with a refresh need not ask GET /status for it. */
+  me: Me & { site_notice: SiteNotice | null };
 }
 
 export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): Promise<RotatedSession> {
@@ -286,6 +288,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
       readTogether({
         row: read([refreshRowStmt(db, claims.jti)], ([[r]]): RefreshRow | null => r ?? null),
         account: accountRead(db, claims.sub),
+        notice: noticeRead(db),
       }),
     ),
   );
@@ -323,7 +326,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     if (confirmed.changed) user = (await d1(() => findUserById(env, row.user_id))) ?? user;
   }
 
-  const me = found.account.profile(user);
+  const me = { ...found.account.profile(user), site_notice: found.notice };
   const t = now();
   const extraBase = {
     fam: row.family_id,

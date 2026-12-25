@@ -21,7 +21,7 @@ import {
 } from '../../db';
 import { nothing, read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
-import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
+import { activateInvited, inviteId, inviteIdsFor } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { renderDisplayName } from '../../lib/defaultNames';
@@ -180,20 +180,12 @@ export async function listMembers(
 type MemberJson = ReturnType<typeof toMemberJson> & { duplicates: Duplicate[]; merge_refused: MergeRefusal | null };
 
 // ── shared account creation ─────────────────────────────
-/** An id per import row: UniAuth's for a new account when it is on (a few at a time), else a new one. */
+/** An id per import row: UniAuth's for a new account when it is on (asked for together), else a new one. */
 async function inviteIds(env: Env, rows: readonly PreviewRow[], activated: Set<string>): Promise<string[]> {
-  const ids: string[] = rows.map(() => uuidv7());
-  if (!uniauthEnabled(env)) return ids;
-  const fresh = rows.flatMap((r, i) => (r.status === 'new_account' ? [i] : []));
-  for (let k = 0; k < fresh.length; k += 10) {
-    await Promise.all(
-      fresh.slice(k, k + 10).map(async (i) => {
-        const r = rows[i];
-        if (r) ids[i] = await inviteId(env, r.email, r.name || placeholderName(r.email), activated);
-      }),
-    );
-  }
-  return ids;
+  const fresh = rows.filter((r) => r.status === 'new_account');
+  const people = fresh.map((r) => ({ email: r.email, displayName: r.name || placeholderName(r.email) }));
+  const invited = new Map((await inviteIdsFor(env, people, activated)).map((id, i) => [fresh[i], id]));
+  return rows.map((r) => invited.get(r) ?? uuidv7());
 }
 
 function placeholderName(email: string): string {

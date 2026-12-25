@@ -70,7 +70,10 @@ describe('statements per request', () => {
     await within('GET members', 2, () => call('GET', `${url}/members`, { headers }));
     await within('POST members', 6, () => call('POST', `${url}/members`, { headers, body: { email: newcomer.email } }), 201);
     await within('DELETE members/{uid}', 3, () => call('DELETE', `${url}/members/${newcomer.id}`, { headers }), 204);
+    await call('GET', `${url}?open=true`, { headers });
     await within('POST join', 6, () => call('POST', '/courses/join', { headers: joinerHeaders, body: { code } }), 201);
+    // Nothing in the cached detail depends on who is in the course, so somebody joining leaves it in place.
+    await within('GET /courses/{cid}?open=true (after a join)', 1, () => call('GET', `${url}?open=true`, { headers }));
     await within('POST leave', 3, () => call('POST', `${url}/leave`, { headers: joinerHeaders }), 204);
     await within('POST tas', 6, () => call('POST', `${url}/tas`, { headers, body: { email: ta.email } }), 201);
     await within('DELETE tas/{uid}', 3, () => call('DELETE', `${url}/tas/${ta.id}`, { headers }), 204);

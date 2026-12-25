@@ -4,6 +4,7 @@ import { d1 } from '../pg';
  * without a reviewer, and the school sign-in going through CycleUni.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { setQueryProbe } from '../../src/db';
 import type { UniAuthRpc, UniAuthSchool, UniAuthUser } from '../../src/lib/uniauth';
 import { bumpVersions } from '../../src/lib/cache';
 import { POLICY } from '../../src/lib/policy';
@@ -496,6 +497,34 @@ describe('school sign-in goes through CycleUni', () => {
     const down = uniauth([], { listSsoSchools: () => Promise.reject(new Error('down')) });
     await bumpVersions(down.env, ['sso-schools']);
     expect(await (await call('GET', '/auth/sso/schools', { env: down.env })).json()).toEqual({ results: [] });
+  });
+
+  it('reads all the listed schools at once, in the order of UniAuth, and fetches one no sync has brought yet', async () => {
+    const [a, b, c, missing, closed] = [record(), record(), record(), record(), record({ isActive: false })];
+    const known = uniauth([a, b, c]);
+    await syncSchoolRegistry(known.env, { full: true });
+    const list = async (listed: UniAuthSchool[]) => {
+      const u = uniauth(listed);
+      await bumpVersions(u.env, ['sso-schools']);
+      const sent: string[] = [];
+      setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+      try {
+        const res = await call('GET', '/auth/sso/schools', { env: u.env });
+        const { results } = await res.json<{ results: { id: string; name: string }[] }>();
+        return { ids: results.map((r) => r.id), statements: sent.length, rpc: u.rpc };
+      } finally {
+        setQueryProbe(undefined);
+      }
+    };
+    // The version of the cached list, then the schools.
+    const three = await list([c, a, b]);
+    expect(three.ids).toEqual([await localId(c.id), await localId(a.id), await localId(b.id)]);
+    expect(three.statements).toBe(2);
+    expect(three.rpc.getSchool).not.toHaveBeenCalled();
+
+    const five = await list([b, missing, closed, a]);
+    expect(five.ids).toEqual([await localId(b.id), await localId(missing.id), await localId(a.id)]);
+    expect(five.rpc.getSchool).toHaveBeenCalledTimes(2);
   });
 
   it('web: start sends the browser to CycleUni, the callback signs in with its code', async () => {
