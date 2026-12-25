@@ -1046,7 +1046,7 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses?archived=` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10；`owner_name`，22.12；`archived_at`，預設只列使用中課程，`archived=true` 只列封存課程，22.11） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
-| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12）。`?open=true`（App 開啟課程頁時）另回 `badges`（同 `/courses/{cid}/badges`）與 `live_ticket`（同 `POST /courses/{cid}/live/ticket`），進課程一個請求即可，`Cache-Control: private, no-store` |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12）。`?open=true`（App 開啟課程頁時）另回 `badges`（同 `/courses/{cid}/badges`）與 `live_ticket`（同 `POST /courses/{cid}/live/ticket`），進課程一個請求即可，`Cache-Control: private, no-store`。再加 `&exams_since=<ms>`：學生另回 `exams_today`（同 `GET /courses/{cid}/activities?kind=exam&opened_since=` 的 `results`，最多 20 筆）；教職員與考試專用工作階段不回 |
 | PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，節次範圍，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
 | PUT | `/courses/{cid}/periods` | S（body `{periods, meetings?}`） | 60/min | 天然冪等（PUT 覆蓋） | 課程節次表（22.10） |
 | DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
@@ -3671,7 +3671,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
    - 舊版 App 不認得錯誤碼，只會顯示一般錯誤，但仍拿不到題目。上線時建議一併調高 `MIN_APP_VERSION`。
    - 標頭可偽造，只供相容性判斷（D-07 的前提不變）。
 5. **教師監控頁防抖動**：
-   - `monitor.event`、`monitor.away`、`exam.window` 觸發的重讀：尾端防抖 1 秒，最長等待 3 秒。
+   - `monitor.event`、`monitor.away`、`exam.window` 觸發的重讀：事件後 1 秒（最多 3 秒）重讀，之後兩次重讀至少間隔 10 秒，最後一個事件後必定再讀一次；時段或時間變更不受 10 秒限制。
    - 同一時間只有一個請求，期間又有新事件時，結束後再讀一次。
    - 「離開中」的紅字仍即時套用。
 
