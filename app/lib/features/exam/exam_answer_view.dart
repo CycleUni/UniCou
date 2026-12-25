@@ -1324,6 +1324,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   }) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final c = context.appColors;
     final input = _input(item.id!);
     final mine = _mine[item.id];
     final fieldError = _fieldError(l10n, item.id!);
@@ -1335,7 +1336,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const RuleDivider(strong: true),
+          RuleDivider(strong: canEdit),
           const SizedBox(height: 8),
           Wrap(
             key: head.key,
@@ -1345,7 +1346,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             children: [
               ExamLanding(
                 focus: head.focus,
-                child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
+                child: Text(
+                  [l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '),
+                  style: canEdit ? theme.textTheme.labelLarge : theme.textTheme.labelLarge?.copyWith(color: c.inkSoft),
+                ),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1356,7 +1360,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                           ? examScoreOf(l10n, mine!.score, item.points)
                           : l10n.examPointsValue(formatScore(item.points)),
                       key: ValueKey(_k(index, 'exam-item-score')),
-                      style: theme.textTheme.labelLarge?.copyWith(color: showScore ? theme.colorScheme.primary : null),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: showScore ? theme.colorScheme.primary : (canEdit ? null : c.muted),
+                      ),
                     ),
                   ),
                   if (canEdit) ...[
@@ -1757,7 +1763,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                         NativeExamGuard(active: monitoring),
                         // Waiting on this device comes before a receipt: that one is of another device's hand-in.
                         if (pending) outbox,
-                        if (handedIn) ...[
+                        if (handedIn)
                           _receipt(
                             context,
                             review: review,
@@ -1765,31 +1771,30 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                             results: !showResult && !endedForMe && !pendingMakeup,
                             early: !showResult || sub?.totalScore == null,
                           ),
-                          const SizedBox(height: 24),
-                        ],
-                        if (!answering) ...[
+                        if (!answering && !handedIn) ...[
                           Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
                           const SizedBox(height: 8),
                         ],
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            // Turning pages it would only be read again.
-                            if (!reviewing && (!paged || page == 0))
-                              PaperTag(
-                                [
-                                  // How many there were, also where none is shown any more.
-                                  if (a.itemsPerStudent ?? a.itemCount ?? items.length case final n when n > 0) l10n.examKindCount(n),
-                                  l10n.examTotalPoints(formatScore(a.totalPoints)),
-                                ].join(' · '),
-                                key: const ValueKey('exam-chip'),
-                              ),
-                            if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
-                          ],
-                        ),
+                        if (!handedIn)
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              // Turning pages it would only be read again.
+                              if (!reviewing && (!paged || page == 0))
+                                PaperTag(
+                                  [
+                                    // How many there were, also where none is shown any more.
+                                    if (a.itemsPerStudent ?? a.itemCount ?? items.length case final n when n > 0) l10n.examKindCount(n),
+                                    l10n.examTotalPoints(formatScore(a.totalPoints)),
+                                  ].join(' · '),
+                                  key: const ValueKey('exam-chip'),
+                                ),
+                              if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
+                            ],
+                          ),
                         // T-EXAM-14: the extension-included note, or on an untimed exam how long I may go on after the teacher ends it.
                         if (open && !handedIn && extraSec != null && extraSec > 0 && (myState == 'class' || myState == 'extended'))
                           Padding(
@@ -1825,37 +1830,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                             ),
                           ),
                         if (showResult && sub?.totalScore != null)
-                          UCard(
-                            key: const ValueKey('exam-result'),
-                            color: context.appColors.accentSoft,
-                            margin: const EdgeInsets.only(top: 12),
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(l10n.examMyScore, textAlign: TextAlign.center, style: theme.textTheme.labelLarge),
-                                Text(
-                                  examScoreOf(l10n, sub!.totalScore, a.totalPoints),
-                                  key: const ValueKey('exam-total-score'),
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.headlineMedium,
-                                ),
-                                if (review != 'score')
-                                  Text(
-                                    l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodyMedium,
-                                  ),
-                              ],
-                            ),
-                          ),
+                          _resultCard(context, a: a, sub: sub!, review: review, handedIn: handedIn),
                         // SDD §22.58: what a correction did to my score, question by question.
                         if (showResult && review != 'score')
                           MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
                         if (gate)
                           _monitorGate(context, runNo, fullscreen: fullscreen)
                         else ...[
-                          const SizedBox(height: 16),
+                          if (!withheld) const SizedBox(height: 16),
                           if (paged && !reviewing)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
@@ -1872,7 +1854,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                             // The receipt says so itself.
                             if (!handedIn)
                               Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.only(top: 16, bottom: 12),
                                 child: Text(
                                   l10n.examMyNoQuestions,
                                   key: const ValueKey('exam-no-questions'),
@@ -1880,7 +1862,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                                   style: theme.textTheme.bodyMedium,
                                 ),
                               ),
-                          ] else
+                          ] else ...[
+                            if (!canEdit && handedIn && items.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              SectionHeading(l10n.examReceiptMyAnswers),
+                              const SizedBox(height: 12),
+                            ],
                             for (var i = 0; i < items.length; i++)
                               _item(
                                 context,
@@ -1891,6 +1878,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                                 showScore: showResult,
                                 showKey: showKey,
                               ),
+                          ],
                           // On its way, or waiting here: what is said at the top holds, not "not handed in".
                           if (_busy || pending)
                             const SizedBox.shrink()
@@ -1947,34 +1935,71 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// published score is not there yet.
   Widget _receipt(BuildContext context, {required String review, required bool open, required bool results, required bool early}) {
     final l10n = AppLocalizations.of(context);
+    final a = _exam!;
     final at = _submission?.submittedAt;
     final items = _paperItems;
     final score = early ? _early : null;
+    final showCount = review != 'score' && _mineRead && !_dirty;
+    final answered = items.where((i) => _mine.containsKey(i.id)).length;
+    final totalQuestions = a.itemsPerStudent ?? a.itemCount ?? items.length;
     return ExamReceipt(
       focus: _receiptFocus,
-      title: at != null ? l10n.examSubmittedAt(clockTime(at)) : l10n.examStatusSubmitted,
-      facts: [
-        if (score != null) ...[
-          Text(
-            l10n.examMyEarlyScore(formatScore(score.score), formatScore(score.max)),
-            key: const ValueKey('exam-early-score'),
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(color: context.appColors.onSuccessContainer),
-          ),
-          if (score.pendingItems > 0) Text(l10n.examMyEarlyPending(score.pendingItems), key: const ValueKey('exam-early-pending')),
-        ],
-        if (review == 'score')
-          Text(l10n.examMyNoQuestions, key: const ValueKey('exam-no-questions'))
-        else if (_mineRead && !_dirty) ...[
-          Text(l10n.examSubmitAnswered(items.where((i) => _mine.containsKey(i.id)).length, items.length)),
-          Text(l10n.examHandedInNote),
-        ],
+      heading: l10n.examStatusSubmitted,
+      examTitle: a.title,
+      rows: [
+        if (at != null) (label: l10n.examReceiptSubmittedAt, value: clockTime(at)),
+        if (showCount) (label: l10n.examReceiptAnswered, value: '$answered / ${items.length}'),
+        if (!showCount && totalQuestions > 0) (label: l10n.examEntryQuestions, value: '$totalQuestions'),
+        if (a.totalPoints != null)
+          (label: l10n.examReceiptTotalPoints, value: l10n.examPointsValue(formatScore(a.totalPoints)))
+        else if (showCount && totalQuestions > 0)
+          (label: l10n.examEntryQuestions, value: '$totalQuestions'),
+      ],
+      earlyLabel: score == null ? null : l10n.examReceiptEarlyScore,
+      earlyScore: score == null ? null : examScoreOf(l10n, score.score, score.max),
+      earlyPending: score != null && score.pendingItems > 0 ? l10n.examMyEarlyPending(score.pendingItems) : null,
+      footer: [
+        if (review == 'score') Text(l10n.examMyNoQuestions, key: const ValueKey('exam-no-questions')),
         if (_leftOut) Text(l10n.examReceiptPictureLeftOut, key: const ValueKey('exam-receipt-left-out')),
-        if (open) Text(l10n.examSubmitFinal),
         if (results)
           open
               ? Text(_resultsLater(l10n, review, l10n.examReceiptResults))
               : Text(_resultsLater(l10n, review, l10n.examAwaitReveal), key: const ValueKey('exam-closed')),
+        if (open) Text(l10n.examSubmitFinal),
       ],
+    );
+  }
+
+  /// Published score card: same paper surface as the receipt so the two never compete.
+  Widget _resultCard(
+    BuildContext context, {
+    required Activity a,
+    required MySubmission sub,
+    required String review,
+    required bool handedIn,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final c = context.appColors;
+    final text = Theme.of(context).textTheme;
+    return UCard(
+      key: const ValueKey('exam-result'),
+      margin: EdgeInsets.only(top: handedIn ? AppSpacing.md : AppSpacing.lg),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.examMyScore, style: text.labelLarge?.copyWith(color: c.muted)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(examScoreOf(l10n, sub.totalScore, a.totalPoints), key: const ValueKey('exam-total-score'), style: text.headlineMedium),
+          if (review != 'score') ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
+              style: text.bodyMedium?.copyWith(color: c.inkSoft),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -2044,23 +2069,27 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// T-EXAM-14: my time is over (not an error): others may still be writing; results come later.
   Widget _timeUpCard(BuildContext context, {required bool handedIn, required String review}) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final c = context.appColors;
+    final text = Theme.of(context).textTheme;
     return UCard(
       key: const ValueKey('exam-time-up-card'),
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.all(16),
+      margin: EdgeInsets.only(top: handedIn ? AppSpacing.md : AppSpacing.lg),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(AppIcons.clock, size: 20, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
-              Expanded(child: Text(l10n.examTimeUpTitle, style: theme.textTheme.titleMedium)),
+              Icon(AppIcons.clock, size: AppIconSize.md, color: c.inkSoft),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(l10n.examTimeUpTitle, style: text.titleMedium)),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(handedIn ? _resultsLater(l10n, review, l10n.examAwaitReveal) : l10n.examTimeUpNotHandedIn),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            handedIn ? _resultsLater(l10n, review, l10n.examAwaitReveal) : l10n.examTimeUpNotHandedIn,
+            style: text.bodyMedium?.copyWith(color: c.inkSoft),
+          ),
         ],
       ),
     );
@@ -2124,33 +2153,43 @@ class _ExamOptionTile extends StatelessWidget {
     final correct = showCorrect && option.isCorrect == true;
     // Handed in / closed: only the choice made keeps its mark; the others recede, so nothing looks tappable.
     final readOnly = onTap == null && !selected;
+    final row = URow(
+      onTap: onTap,
+      dense: onTap == null,
+      leading: Icon(
+        multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
+        color: selected ? c.accent : (readOnly ? c.muted : null),
+      ),
+      title: DefaultTextStyle.merge(
+        style: TextStyle(color: readOnly && !correct ? c.inkSoft : null),
+        child: option.mediaFileId == null
+            ? MathText(caption)
+            : Row(
+                children: [
+                  Flexible(child: MathText(caption)),
+                  const SizedBox(width: 8),
+                  MediaImage(fileId: option.mediaFileId!, height: 48),
+                ],
+              ),
+      ),
+      trailing: correct ? Icon(AppIcons.circleCheck, color: c.success) : null,
+    );
     // One node for a screen reader: the text, and whether it is chosen (as in a live question).
     return MergeSemantics(
       child: Semantics(
         container: true,
         inMutuallyExclusiveGroup: multi ? null : true,
         checked: selected,
-        child: UCard(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          color: selected ? c.accentSoft : (onTap == null ? c.paper : null),
-          child: URow(
-            onTap: onTap,
-            leading: Icon(
-              multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
-              color: selected ? c.accent : (readOnly ? c.muted : null),
-            ),
-            title: option.mediaFileId == null
-                ? MathText(caption)
-                : Row(
-                    children: [
-                      Flexible(child: MathText(caption)),
-                      const SizedBox(width: 8),
-                      MediaImage(fileId: option.mediaFileId!, height: 48),
-                    ],
-                  ),
-            trailing: correct ? Icon(AppIcons.circleCheck, color: c.success) : null,
-          ),
-        ),
+        child: onTap == null && !selected && !correct
+            ? Padding(
+                padding: EdgeInsets.symmetric(horizontal: context.ui.lineWidth, vertical: 2),
+                child: row,
+              )
+            : UCard(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                color: selected ? c.accentSoft : (onTap == null ? c.paper : null),
+                child: row,
+              ),
       ),
     );
   }

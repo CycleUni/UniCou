@@ -2268,14 +2268,6 @@
     }
   },
   "examSubmitFinal": "交卷後無法再修改答案。",
-  "examSubmittedAt": "已於 {time} 交卷",
-  "@examSubmittedAt": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
   "examDraftRestored": "已恢復上次未交卷的作答",
   "liveDraftSavedAt": "草稿已儲存 {time} · 尚未送出",
   "@liveDraftSavedAt": {
@@ -2314,7 +2306,6 @@
   "examStatusNotStarted": "未作答",
   "examStatusInProgress": "作答中",
   "examStatusSubmitted": "已交卷",
-  "examHandedInNote": "答案已送出，以下是你交出的內容。",
   "examTimeLeft": "剩餘時間",
   "hotspotAnswerAt": "目前的答案在圖片水平 {x}、垂直 {y} 處。",
   "@hotspotAnswerAt": {
@@ -8447,6 +8438,11 @@
   "examReviewHint": "點選題號可回到該題。",
   "examReviewBack": "回到題目",
   "examReceiptResults": "教師公布後可查看得分與詳解。",
+  "examReceiptSubmittedAt": "交卷時間",
+  "examReceiptAnswered": "已作答",
+  "examReceiptTotalPoints": "總分",
+  "examReceiptEarlyScore": "目前得分",
+  "examReceiptMyAnswers": "我的作答",
   "examMyDuration": "作答時間",
   "examMyDurationMinutes": "{minutes} 分鐘",
   "@examMyDurationMinutes": {
@@ -8481,17 +8477,6 @@
   "examMyResultsScore": "教師公布後可查看得分。",
   "examMyResultsTotal": "教師公布後可查看總分。",
   "examMyNoQuestions": "這份考試在作答結束後不顯示題目與作答內容。",
-  "examMyEarlyScore": "目前得分 {score} / {max} 分",
-  "@examMyEarlyScore": {
-    "placeholders": {
-      "score": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      }
-    }
-  },
   "examMyEarlyPending": "還有 {n} 題等待教師批改，得分可能會改變。",
   "@examMyEarlyPending": {
     "placeholders": {

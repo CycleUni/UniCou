@@ -7277,12 +7277,6 @@ abstract class AppLocalizations {
   /// **'交卷後無法再修改答案。'**
   String get examSubmitFinal;
 
-  /// No description provided for @examSubmittedAt.
-  ///
-  /// In zh, this message translates to:
-  /// **'已於 {time} 交卷'**
-  String examSubmittedAt(String time);
-
   /// No description provided for @examDraftRestored.
   ///
   /// In zh, this message translates to:
@@ -7348,12 +7342,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已交卷'**
   String get examStatusSubmitted;
-
-  /// No description provided for @examHandedInNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'答案已送出，以下是你交出的內容。'**
-  String get examHandedInNote;
 
   /// No description provided for @examTimeLeft.
   ///
@@ -23285,6 +23273,36 @@ abstract class AppLocalizations {
   /// **'教師公布後可查看得分與詳解。'**
   String get examReceiptResults;
 
+  /// No description provided for @examReceiptSubmittedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷時間'**
+  String get examReceiptSubmittedAt;
+
+  /// No description provided for @examReceiptAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答'**
+  String get examReceiptAnswered;
+
+  /// No description provided for @examReceiptTotalPoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'總分'**
+  String get examReceiptTotalPoints;
+
+  /// No description provided for @examReceiptEarlyScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前得分'**
+  String get examReceiptEarlyScore;
+
+  /// No description provided for @examReceiptMyAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的作答'**
+  String get examReceiptMyAnswers;
+
   /// No description provided for @examMyDuration.
   ///
   /// In zh, this message translates to:
@@ -23344,12 +23362,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這份考試在作答結束後不顯示題目與作答內容。'**
   String get examMyNoQuestions;
-
-  /// No description provided for @examMyEarlyScore.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前得分 {score} / {max} 分'**
-  String examMyEarlyScore(String score, String max);
 
   /// No description provided for @examMyEarlyPending.
   ///

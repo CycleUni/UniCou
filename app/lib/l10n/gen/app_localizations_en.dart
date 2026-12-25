@@ -3994,11 +3994,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examSubmitFinal => 'You cannot change your answers after handing in.';
 
   @override
-  String examSubmittedAt(String time) {
-    return 'Submitted at $time';
-  }
-
-  @override
   String get examDraftRestored => 'Restored your unsubmitted answers';
 
   @override
@@ -4036,9 +4031,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examStatusSubmitted => 'Submitted';
-
-  @override
-  String get examHandedInNote => 'Your answers were sent. This is what you submitted.';
 
   @override
   String get examTimeLeft => 'Time left';
@@ -13182,6 +13174,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examReceiptResults => 'Your score and explanations appear once the teacher reveals them.';
 
   @override
+  String get examReceiptSubmittedAt => 'Submitted at';
+
+  @override
+  String get examReceiptAnswered => 'Answered';
+
+  @override
+  String get examReceiptTotalPoints => 'Total points';
+
+  @override
+  String get examReceiptEarlyScore => 'Score so far';
+
+  @override
+  String get examReceiptMyAnswers => 'My answers';
+
+  @override
   String get examMyDuration => 'Length';
 
   @override
@@ -13216,11 +13223,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMyNoQuestions => 'This exam does not show its questions or your answers afterwards.';
-
-  @override
-  String examMyEarlyScore(String score, String max) {
-    return 'Score so far: $score / $max';
-  }
 
   @override
   String examMyEarlyPending(int n) {
