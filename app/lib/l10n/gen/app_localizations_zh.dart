@@ -656,6 +656,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signedOutNotice => '已登出';
 
   @override
+  String get signOutOwedNotice => '已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出';
+
+  @override
   String get fieldEmail => 'Email';
 
   @override

@@ -221,6 +221,7 @@
   "ssoFormTitle": "Account sign-in",
   "sessionEnded": "You were signed out on another device or your session ended. Please sign in again.",
   "signedOutNotice": "Signed out",
+  "signOutOwedNotice": "Signed out here, but the server could not be reached. The sign-out finishes by itself once you are online.",
   "fieldEmail": "Email",
   "fieldPassword": "Password",
   "fieldDisplayName": "Name",

@@ -227,6 +227,7 @@
   "ssoFormTitle": "帳號密碼登入",
   "sessionEnded": "已在其他裝置登出或工作階段失效，請重新登入",
   "signedOutNotice": "已登出",
+  "signOutOwedNotice": "已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出",
   "fieldEmail": "Email",
   "fieldPassword": "密碼",
   "fieldDisplayName": "姓名",

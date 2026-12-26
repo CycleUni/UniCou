@@ -422,6 +422,57 @@ void main() {
     });
   });
 
+  group('the clock takes no time from an old event', () {
+    /// An open socket whose clock was set by four live frames; what [frames] pushes must not move it.
+    void keepsTheClock(void Function(FakeLiveConnection c) frames, {required List<String> applied}) {
+      fakeAsync((t) {
+        final h = Harness()..socket.start();
+        t.flushMicrotasks();
+        h.connector.last.open();
+        t.flushMicrotasks();
+        h.connector.last.push('snapshot', seq: 10, ts: 1000000);
+        for (var k = 0; k < 3; k++) {
+          h.connector.last.push('attendance.code', ts: 1000000);
+        }
+        t.flushMicrotasks();
+        final before = h.socket.clockOffsetMs;
+        h.events.clear();
+        frames(h.connector.last);
+        t.flushMicrotasks();
+        expect(h.socket.clockOffsetMs, before);
+        expect(h.events.map((e) => e.type), applied);
+      });
+    }
+
+    test('replayed after a reconnect: applied, with the time it was stored at', () {
+      keepsTheClock((c) {
+        for (var k = 0; k < 5; k++) {
+          c.push('activity.updated', seq: 11 + k, ts: 1000000 - 240000, replay: true);
+        }
+      }, applied: List.filled(5, 'activity.updated'));
+    });
+
+    test('a duplicate that is dropped, from a server that does not mark its replay', () {
+      keepsTheClock((c) {
+        for (var k = 0; k < 5; k++) {
+          c.push('activity.updated', seq: 6 + k, ts: 1000000 - 240000);
+        }
+      }, applied: const []);
+    });
+  });
+
+  test('a live stored event sets the clock', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.push('activity.updated', seq: 1, ts: 5000);
+      t.flushMicrotasks();
+      expect(h.socket.clockOffsetMs, 4000);
+    });
+  });
+
   test('suspend drops the socket and keeps last_seq; reconnectNow resumes', () {
     fakeAsync((t) {
       final h = Harness()..socket.start();

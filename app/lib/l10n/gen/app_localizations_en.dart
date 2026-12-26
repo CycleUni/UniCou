@@ -665,6 +665,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signedOutNotice => 'Signed out';
 
   @override
+  String get signOutOwedNotice =>
+      'Signed out here, but the server could not be reached. The sign-out finishes by itself once you are online.';
+
+  @override
   String get fieldEmail => 'Email';
 
   @override
