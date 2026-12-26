@@ -741,7 +741,7 @@ erDiagram
 | settings_json | TEXT | 其他非索引設定（例如投影預設不顯示姓名 D-21） |
 | periods_json | TEXT | NULL＝沿用學校預設→內建；課程自己的節次表（JSON `[{label, start_time, end_time}]`，migration 0001，22.10） |
 | archived_at | INTEGER | NULL＝使用中；非 NULL＝封存時間（migration 0001，22.11）。封存課程不出現在預設的「我的課程」、首頁與課表，且為唯讀 |
-| stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
+| stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、已結束考卷的公布與收回、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
 | rev | INTEGER | 樂觀並發（與 `stats_rev` 無關，`stats_rev` 遞增不檢查 `rev`） |
 | created_at, updated_at, deleted_at | INTEGER | 刪除＝軟刪除（T-CRS-05） |
 
@@ -1994,7 +1994,7 @@ stateDiagram-v2
    - student 視角：鍵**必含** `u/<user_id>`，每位學生一份，絕不共用。
    - 只有回應內容真的與觀看者無關時才可省略 user id；新增端點預設必須帶 user id，例外要在程式碼註解與測試中列出。
    - 匿名題（D-05）的去識別在產生回應時完成，快取的是已去識別內容。
-3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
+3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、已結束考卷的公布與收回（22.94）、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
 4. **TTL**：寫入 Cache API 的回應帶 `Cache-Control: public, max-age=STATS_CACHE_TTL`（600 秒；只對 Cache API 生效，因為版本鍵已保證新鮮度，TTL 只負責回收空間）。
 5. **對瀏覽器**：實際回應一律 `Cache-Control: private, no-store` 與 `Vary: Cookie, Authorization`（W 階段另有 `Vary: Origin`），瀏覽器與任何中間層都不得保存。
 6. **大型課程**：`STATS_SYNC_MAX_ROWS` 以上改 Queue 背景計算（A-12），計算結果以相同鍵 `put` 進 Cache API；前端收到 202 後輪詢。因 per-colo，背景結果只預熱 consumer 所在 colo，其他 colo 第一次讀取仍會同步計算（有上限保護：同一鍵正在計算時回 202）。
@@ -2972,7 +2972,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 寫 audit `grade.scheme`；封存課程不可改（`courses.errArchived`）。
 - **各項得分率**（0～1，與其他統計相同只計 `closed` 且未刪除的單位，匿名活動不歸屬個人）：
   - 出席：Σ 計分 ／ 有紀錄的點名單數。學生加入前的點名單沒有紀錄，不列入。
-  - 作答率、答對率：同 `/stats/students`。
+  - 作答率：同 `/stats/students`。
+  - 答對率：答對數 ／（作答數 − 無正解的作答數），但考卷的作答要等到已結束、**已公布**且 `review = full`（22.94）才計入對錯，在那之前算作沒有正解；其他活動同 `/stats/students`。教職員的總表、匯出與學生自己看到的用同一個規則（`stats.ts` 的 `shownTally`），所以同一位學生的得分率與平時成績相同；「有正解的作答」是否存在（`available`）也依此判斷。教職員的統計頁（`/stats/*`、`grade_summary`）不變，仍計入所有已結束的考卷。
   - 考卷：各份已結束、**已公布**、非匿名、滿分大於 0 的考卷 `total_score ／ 滿分` 的平均（每份同權）；沒交卷以 0 計。公布後才計入（與作業相同，22.32 Q8），所以待補考的學生不會先被算 0；抽題考卷的滿分為每人滿分（22.32.2）。
   - 作業：各份已發布或已截止、未刪除的作業得分率的平均（每份同權）。有滿分的作業為 `score ／ max_score`（未繳或未評分以 0 計），**公布成績後才計入**；沒有滿分的作業為已繳 1、未繳 0（22.26）。沒有任何計入的作業時此項 `available: false`。
   - 互評：各份已結束互評中，該生收到的分數 ／ 項目滿分的平均（組間模式取所屬快照組別的分數，組內模式取個人分數；只計啟用評分的項目）。
@@ -3847,7 +3848,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 5. **學習預警 `answer_rate`**：抽題考卷以整個單位計入（`items_per_student`，不拆開）；一般單位仍逐題計入，與既有行為相容，不改為設計寫的「全部以單位累加」。
 6. **`exam_scores` 匯出**：「作答時段」欄只在有任何時段時出現，「抽到的題目」欄只在有抽題組時出現；沒有這些功能的考卷匯出不變。
 7. **平時成績不需要「待補考」欄**：公布要等所有待結時段結束（Q5），且考卷公布後才計入平時成績（Q8），所以計入時不會有人待補考。`weighted_grades` 不加這一格。
-8. **`correct_rate` 在公布前就包含考卷作答**：這是既有行為，本次不改。
+8. **考卷作答在公布後才計入 `correct_rate`**：學生自己的統計與平時成績的答對率項，只計入已結束、已公布且 `review = full` 的考卷（22.94、22.19）；在那之前 `answered` 照計，`correct` 與 `correct_rate` 不含。教職員的統計不受影響。
 9. **`EXAM_MIN_APP_VERSION` 預設關閉**：上線 App 支援本功能後再設定。
 
 **測試**：`api/test/routes/examMakeup.test.ts`（22.32.10 第一批：補考主流程與只推給補考學生、學生開卷即時開啟、`openActivity` 對照組、補考期間各操作 409、延時流程、待結時段時拒絕公布與曾公布後拒絕新增、驗證與權限）、`api/test/routes/examDraw.test.ts`（編輯驗證、SQL 與 `paperShape` 一致、抽題完整流程與統計分母、複製、426、監控交卷後 60 秒規則），以及授權矩陣、CORS、`grades.test.ts`（Q8）。
@@ -4754,7 +4755,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **題目**：`items[].type = 'numeric'`，題幹用 `{{a}}` 代入變數；`items[].numeric = {variables:[{name, min, max, step, decimals}], formula, tolerance:{mode:'abs'|'rel', value}}`。變數最多 8 個，名稱英文字母開頭、不可與函式或常數同名；每個變數最多 100,000 種取值。儲存同熱點題（`ext_type` / `spec_json`）。
 - **公式**：伺服器自寫的解析器（不使用 eval）：`+ - * / ^`、括號、`pi`、`e`、`sqrt abs ln log exp sin cos tan asin acos atan round floor ceil min max`；最長 200 字、有巢狀深度上限。存檔時任一組數值算不出有限結果就拒絕（`activities.validation.numericNotFinite`）：組合數 5,000 以內全部檢查，超過則檢查兩端極值與 300 組抽樣；抽樣漏掉的情況在作答時一律判錯。
-- **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解取 12 位有效數字。
+- **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解是整數（2^53 以內）時原樣保留，其他取 12 位有效數字（若會因此把非整數變成整數，例如 10^12 / 3，則不取位）。連續加減後只剩二進位小數的捨入（不超過過程中最大數的 1e-14，例如 0.1 + 0.2 − 0.3）視為 0，全為整數的加減除外；`sin`、`cos`、`tan`、`ln`、`log`、`acos` 在零點附近亦同（例如 `sin(pi)`）。誤差為 0 時的「相等」：正解是整數時為 1e-9 × min(1, |正解|)；其他為 1e-9 × max(1, |正解|)，但不超過 |正解| 的百萬分之一（所以 0 不等於 4.8e-19）；誤差範圍含兩端。
 - **每人的數值**：由 `活動 id : run_no : 作答者（u:使用者 或 g:小組）: 題目 id : 變數名` 的雜湊決定，不需另存即可重現；重新開放（新 run）會換一組。題目開始後內容鎖定，所以不會中途改變。
 - **稽核與重算**：接受作答時把當時的數值寫進 `answer_json = {number, vars}`；判分只看這份紀錄與題目公式，任何時候重算結果相同。學生送出的 `vars` 會被拒絕。
 - **學生端看得到什麼**：只有代入自己數值的題幹（`GET /activities/{aid}`，沿用 SEB 與考卷的所有限制）；公布後多一個 `expected`（自己這組的正解）。變數範圍、公式、容許誤差永遠不送到學生端。即時推播與快照送到每位學生的那一份，也已代入他（分組作答時是他那組）自己的數值，鑰匙到他手上時同樣多一個 `expected`，所以全班開題不必再走 REST；只有分組作答但還沒有組的學生仍拿到樣板與 `pending_values: true`，App 看到後改走 REST。教職員的推播仍是樣板。活動標題裡的 `{{…}}` 對學生顯示為 `?`。
@@ -4858,7 +4859,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - 試算只讀不寫。回傳 `digest`，涵蓋活動版本、輪次、題目、更正內容、所有作答的版本與批改版本、各卷總分、名單是否凍結。
 - 套用需帶 `Idempotency-Key`、`digest`、`reason`（1～200 字）。`digest` 不符回 409 `exam.errCorrectionStale`；同一 key 重送回原結果（`replayed: true`，標頭 `Idempotent-Replayed`），同一 key 換內容回 `common.errIdempotencyMismatch`。
-- 寫入是一個 D1 batch：第一句帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
+- 寫入是一個 D1 batch：先鎖住考卷，再依 id 順序鎖住本輪所有作答（同時進行的批改先完成，之後的批改要等這個 batch 結束；整班批改也依 id 順序上鎖，不會互相等待），接著是帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
 - **人工分數**：預設保留。試算列出「更正後分數會不同」的人工批改作答，只有列在 `override_manual` 的才取代（並清掉批改人與時間，紀錄保留原分與原批改人）。
 - **名單凍結（§22.43）**：凍結只固定名單、不固定成績，所以允許更正，但必須帶 `acknowledge_frozen: true`，否則 409 `exam.errCorrectionRosterFrozen`；紀錄標記 `roster_frozen`。
 - 已下載的匯出檔不會改變；之後產生的匯出用新分數（送分的空白作答也會出現在題目欄）。
@@ -6043,7 +6044,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 由伺服器扣住，不靠 App 隱藏。`score` 的考卷在該生交卷或時間到之後，`items` 為空陣列，`my-response` 的 `results` 為空陣列。
 - 涵蓋的途徑：考卷、`my-response`、草稿、即時快照與推播、清單與首頁、統計（請求與推播）、更正紀錄、錯題複習與信心校準、個人統計、檔案下載、個人資料匯出。教職員看到的不變。
 - 結算完成前就公布的考卷，學生在結算完成後才看得到「公布後」那一欄（22.25）。
-- `paper` 的統計只有各題作答人數。`paper` 與 `score` 的答案不進錯題本，在個人統計中算作沒有正解的題目。
+- `paper` 的統計只有各題作答人數。`paper` 與 `score` 的答案不進錯題本，在個人統計與平時成績的答對率中算作沒有正解的題目；`full` 的考卷在公布前（或收回公布後）也是如此。
 - 個人資料匯出一律保留自己的答案（不含題目）；`score` 沒有各題分數與更正，`paper` 有分數但沒有對錯。
 - 檔案：`score` 的題目附圖只在作答時可下載；詳解檔在 `paper` 與 `score` 一律不可下載；`full` 的考卷在公布前不會把詳解檔的代號給學生（下載本身不另外檢查是否已公布）。同一個檔案若也用在其他已給學生的教材，仍依那邊的規則。學生自己上傳的答案圖片不受影響。
 

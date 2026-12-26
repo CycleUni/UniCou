@@ -1,5 +1,7 @@
 import { d1 } from '../pg';
 /** SDD §12.2 #3: every write that changes grade statistics bumps courses.stats_rev. */
+import { env } from 'cloudflare:workers';
+import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
@@ -52,6 +54,43 @@ describe('stats_rev audit', () => {
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
     expect(await bumps(lc, () => call('DELETE', `/activities/${q.id}`, { headers: lc.staffHeaders }))).toBe(1);
+  });
+
+  it('an exam published while its settle is being written', async () => {
+    const lc = await liveCourse(1);
+    const q = await createQuestion(lc, { kind: 'exam' }, { points: 1 });
+    await playQuestion(lc, q);
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 100; i++) {
+        const row = await d1
+          .prepare(`SELECT COUNT(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+          .first<{ n: number }>();
+        if ((row?.n ?? 0) >= n) return;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error(`fewer than ${n} waited`);
+    };
+    // The settle has written `closed`, unpublished, and waits for the course row; the publishing waits for the settle.
+    const other = postgres(env.UNICOU_DB.connectionString, { max: 1, fetch_types: false });
+    await other.unsafe('BEGIN');
+    await other.unsafe(`SELECT 1 FROM courses WHERE id = $1 FOR NO KEY UPDATE`, [lc.cid]);
+    const bumped = await bumps(lc, async () => {
+      const settled = drainAlarms(lc.stub);
+      await waiting(1);
+      const published = call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
+      await waiting(2);
+      await other.unsafe('COMMIT');
+      await other.end();
+      await settled;
+      expect((await published).status).toBe(200);
+    });
+    expect(await d1.prepare(`SELECT status, revealed FROM activities WHERE id = ?`).bind(q.id).first()).toEqual({
+      status: 'closed',
+      revealed: 1,
+    });
+    // Once for the settle, once more for what it did not know.
+    expect(bumped).toBe(2);
   });
 
   it('roster: add, remove, join by code, import', async () => {

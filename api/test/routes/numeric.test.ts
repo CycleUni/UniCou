@@ -126,6 +126,137 @@ describe('formula (pure)', () => {
   });
 });
 
+describe('how close counts as right (pure)', () => {
+  const EXACT = { mode: 'abs', value: 0 } as const;
+  const expected = (formula: string) => expectedAnswer({ ...SPEC, variables: [], formula }, {}) ?? Number.NaN;
+  /** Whether `answer` to `formula` is right. */
+  const right = (formula: string, answer: number, tolerance: Parameters<typeof isWithin>[2] = EXACT) =>
+    isWithin(answer, expected(formula), tolerance);
+
+  it('a very small answer is told from 0 and from its neighbours', () => {
+    expect(expected('3 * 1.6e-19')).toBe(4.8e-19);
+    expect(right('3 * 1.6e-19', 4.8e-19)).toBe(true);
+    for (const wrong of [0, 1e-10, -4.8e-19, 4.81e-19, 4.8e-18]) expect(right('3 * 1.6e-19', wrong)).toBe(false);
+    expect(right('3 * 1.6e-19', 4.85e-19, { mode: 'rel', value: 0.02 })).toBe(true);
+    expect(right('3 * 1.6e-19', 0, { mode: 'rel', value: 0.02 })).toBe(false);
+  });
+
+  it('a very large whole answer is exact', () => {
+    expect(right('10 ^ 12', 1e12)).toBe(true);
+    for (const wrong of [1e12 + 1, 1e12 - 1, 1e12 + 1000]) expect(right('10 ^ 12', wrong)).toBe(false);
+    // More than 12 digits: not rounded.
+    expect(expected('123456789012345')).toBe(123456789012345);
+    expect(right('123456789012345', 123456789012345)).toBe(true);
+    expect(right('123456789012345', 123456789012000)).toBe(false);
+    expect(right('6.02214076e23 * 2', 1.204428152e24)).toBe(true);
+    expect(right('6.02214076e23 * 2', 1.2045e24)).toBe(false);
+  });
+
+  it('what is left of a difference that should be 0 is 0', () => {
+    for (const f of [
+      '0.1 + 0.2 - 0.3',
+      '0.3 - (0.1 + 0.2)',
+      '-0.3 + 0.1 + 0.2',
+      '3 * 0.1 - 0.3',
+      '(0.1 + 0.2 - 0.3) * 10 ^ 20',
+      '-(0.5 - 0.5)',
+    ])
+      expect(Object.is(expected(f), 0), f).toBe(true);
+    for (const f of [
+      'sin(pi)',
+      'sin(-pi)',
+      'sin(100 * pi)',
+      'cos(pi / 2)',
+      'cos(3 * pi / 2)',
+      'tan(pi)',
+      'ln(0.1 * 3 / 0.3)',
+      'acos(0.3 / (0.1 * 3))',
+    ])
+      expect(Object.is(expected(f), 0), f).toBe(true);
+    expect(right('0.1 + 0.2 - 0.3', 0)).toBe(true);
+    expect(expected('1 / 0 + 1')).toBeNaN();
+    for (const wrong of [1e-9, -1e-9, 1e-15]) expect(right('0.1 + 0.2 - 0.3', wrong)).toBe(false);
+    // Small, but no remainder of anything.
+    expect(expected('sin(1e-15)')).toBe(1e-15);
+    expect(expected('tan(1e-15) + 0')).toBe(1e-15);
+    expect(expected('1.6e-19 - 1.5e-19')).toBe(1e-20);
+    expect(expected('sin(10 ^ 12)')).toBeCloseTo(Math.sin(1e12), 9);
+    expect(expected('sin(3.14)')).toBeCloseTo(0.00159265, 8);
+    expect(expected('ln(1.000001)')).toBeCloseTo(9.999995e-7, 12);
+    expect(expected('ln(10 ^ 15)')).toBeCloseTo(34.5387763949, 9);
+    expect(expected('acos(0.99999)')).toBeCloseTo(0.00447214, 7);
+  });
+
+  it('negative answers and repeating decimals', () => {
+    expect(right('-7.5 * 2', -15)).toBe(true);
+    expect(right('-7.5 * 2', 15)).toBe(false);
+    expect(right('1 / 3', 0.333333333)).toBe(true);
+    expect(right('-1 / 3', -0.333333333)).toBe(true);
+    expect(right('1 / 3', 0.33333333)).toBe(false);
+    expect(right('2 / 3', 0.666666667)).toBe(true);
+    expect(right('100 / 3', 33.333333333)).toBe(true);
+    expect(right('100 / 3', 33.33)).toBe(false);
+    expect(right('100 / 3', 33.33, { mode: 'abs', value: 0.01 })).toBe(true);
+  });
+
+  it('decimals written out as far as people do are right, whatever the size', () => {
+    for (const [f, ...answers] of [
+      ['1 / 7', 0.142857143],
+      ['1 / 6', 0.166666667],
+      ['1 / 14', 0.071428571],
+      ['1 / 700', 0.001428571],
+      ['1000 / 3', 333.333333333, 333.3333333],
+      ['10000 / 7', 1428.571429],
+      ['10 ^ 12 / 3', 333333333333.33, 333333333333.3333],
+      ['123456789 + 0.0001', 123456789.0001],
+      ['1234567890123 + 0.1', 1234567890123.1],
+    ] as const)
+      for (const a of answers) expect(right(f, a), `${f} = ${a}`).toBe(true);
+    expect(right('1 / 7', 0.1428571)).toBe(false);
+    expect(right('10000 / 7', 1428.57)).toBe(false);
+    expect(right('10 ^ 12 / 3', 333333330000)).toBe(false);
+  });
+
+  it('whole numbers are subtracted as they are, and a sum forgets the rounding of all its parts', () => {
+    expect(expected('1000000000001 - 1000000000000')).toBe(1);
+    expect(right('1000000000001 - 1000000000000', 0)).toBe(false);
+    expect(expected('9007199254740991 - 9007199254740990')).toBe(1);
+    expect(expected('1000000000000.5 - 1000000000000')).toBe(0.5);
+    expect(expected('1000000 + 0.1 - 1000000 - 0.1')).toBe(0);
+    expect(expected('10 ^ 12 * (0.1 + 0.2)')).toBe(3e11);
+    expect(expected('1.1 * 1.1 * 1.1 - 1.331')).toBe(0);
+  });
+
+  it('the ends of the allowance are inside it', () => {
+    const abs = (value: number) => ({ mode: 'abs', value }) as const;
+    const rel = (value: number) => ({ mode: 'rel', value }) as const;
+    for (const [e, value, low, high] of [
+      [0.3, 0.1, 0.2, 0.4],
+      [0, 0.1, -0.1, 0.1],
+      [5, 0.05, 4.95, 5.05],
+      [-0.3, 0.1, -0.4, -0.2],
+      [1e9, 0.1, 999999999.9, 1000000000.1],
+      [1e-6, 100, -99.999999, 100.000001],
+      [4.8e-19, 1e-20, 4.7e-19, 4.9e-19],
+    ] as const) {
+      expect(isWithin(low, e, abs(value)), `${e} - ${value}`).toBe(true);
+      expect(isWithin(high, e, abs(value)), `${e} + ${value}`).toBe(true);
+      expect(isWithin(low - value / 100, e, abs(value)), `below ${low}`).toBe(false);
+      expect(isWithin(high + value / 100, e, abs(value)), `above ${high}`).toBe(false);
+    }
+    for (const [e, value, low, high] of [
+      [100, 0.07, 93, 107],
+      [0.3, 0.1, 0.27, 0.33],
+      [1e12, 0.29, 7.1e11, 1.29e12],
+      [-4.8e-19, 0.5, -7.2e-19, -2.4e-19],
+    ] as const) {
+      expect(isWithin(low, e, rel(value)), `${e} - ${value}`).toBe(true);
+      expect(isWithin(high, e, rel(value)), `${e} + ${value}`).toBe(true);
+      expect(isWithin(high + Math.abs(e) * 0.001, e, rel(value)), `above ${high}`).toBe(false);
+    }
+  });
+});
+
 describe('the editor', () => {
   it('checks the definition', async () => {
     const lc = await liveCourse(0);

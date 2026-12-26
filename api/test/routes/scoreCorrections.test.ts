@@ -5,6 +5,7 @@ import { d1 } from '../pg';
  * named; a frozen roster needs an explicit yes; a student sees only their own, only once revealed.
  */
 import { env } from 'cloudflare:workers';
+import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
@@ -295,6 +296,109 @@ describe('apply', () => {
     expect(await totalOf(q, a)).toBe(7);
     await correct(lc, q, 0, change);
     expect(await totalOf(q, a)).toBe(11);
+  });
+});
+
+/** Another request's transaction, held open. */
+async function transaction() {
+  const sql = postgres(env.UNICOU_DB.connectionString, { max: 1, fetch_types: false });
+  await sql.unsafe('BEGIN');
+  return {
+    run: (query: string, params: (string | number)[] = []) => sql.unsafe(query, params),
+    commit: async () => {
+      await sql.unsafe('COMMIT');
+      await sql.end();
+    },
+  };
+}
+/** Until some statement waits for a lock another transaction holds. */
+async function blocked() {
+  for (let i = 0; i < 100; i++) {
+    const row = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+      .first<{ n: number }>();
+    if ((row?.n ?? 0) > 0) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('nothing waited');
+}
+
+describe('a grade given at the same moment', () => {
+  it('is waited for, and kept: the correction is out of date', async () => {
+    const lc = await liveCourse(1);
+    const [a] = lc.students as [TestUser];
+    const q = await createExam(lc, [TEXT]);
+    await sit(lc, q, [[write(q, 0, 'Tainan')]]);
+    const change = { op: 'add_accepted', correct_text: 'Tainan' };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    const r = await responseOf(q, a, 0);
+    // PATCH /responses/{rid}/grade, stopped before its COMMIT.
+    const other = await transaction();
+    await other.run(`UPDATE responses SET score = 1, graded_by = $1, graded_at = $2, grade_rev = grade_rev + 1 WHERE id = $3`, [
+      lc.teacher.id,
+      1_790_000_000_000,
+      r?.id ?? '',
+    ]);
+    const sent = send(lc, q, 0, { change, reason: 'late', digest });
+    await blocked();
+    await other.commit();
+    expect(await errCode(await sent)).toBe('exam.errCorrectionStale');
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 1, graded_by: lc.teacher.id, grade_rev: (r?.grade_rev ?? 0) + 1 });
+    const { n } =
+      (await d1.prepare(`SELECT COUNT(*) AS n FROM score_corrections WHERE activity_id = ?`).bind(q.id).first<{ n: number }>()) ?? {};
+    expect(n).toBe(0);
+  });
+
+  it('of the whole class and a correction never wait for each other', async () => {
+    const lc = await liveCourse(2);
+    const q = await createExam(lc, [SINGLE, ESSAY]);
+    await sit(
+      lc,
+      q,
+      lc.students.map(() => [choose(q, 0, 'B'), write(q, 1, 'because')]),
+    );
+    const change = { op: 'full_credit' };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    const { results } = await d1
+      .prepare(`SELECT id, grade_rev FROM responses WHERE item_id = ? ORDER BY id`)
+      .bind(item(q, 1))
+      .all<{ id: string; grade_rev: number }>();
+    const [first = { id: '' }, last = { id: '' }] = results;
+    // Last answer first in the request and (rewritten until it lies behind) in the table: neither may be the order they are taken in.
+    const behind = async () =>
+      (await d1.prepare(`SELECT id FROM responses WHERE id IN (?, ?) ORDER BY ctid`).bind(first.id, last.id).first<string>('id')) ===
+      last.id;
+    for (let i = 0; i < 50 && !(await behind()); i++) await d1.prepare(`UPDATE responses SET rev = rev WHERE id = ?`).bind(first.id).run();
+    expect(await behind()).toBe(true);
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM responses WHERE id = $1 FOR UPDATE`, [first.id]);
+    const grades = [...results].reverse().map((r) => ({ response_id: r.id, score: 5, rev: r.grade_rev }));
+    const graded = call('POST', `/activities/${q.id}/grades:bulk`, { body: { item_id: item(q, 1), grades }, headers: lc.staffHeaders });
+    await blocked();
+    const free = await d1.prepare(`SELECT id FROM responses WHERE id = ? FOR UPDATE SKIP LOCKED`).bind(last.id).all();
+    const sent = send(lc, q, 0, { change, reason: 'same time', digest });
+    await other.commit();
+    expect((await graded).status).toBe(200);
+    expect([200, 409]).toContain((await sent).status);
+    expect(free.results).toHaveLength(1);
+  });
+
+  it('a new text key, which takes the exam first, does not end in a deadlock either', async () => {
+    const lc = await liveCourse(1);
+    const [a] = lc.students as [TestUser];
+    const q = await createExam(lc, [TEXT]);
+    await sit(lc, q, [[write(q, 0, 'Tainan')]]);
+    const change = { op: 'add_accepted', correct_text: 'Tainan' };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    const r = await responseOf(q, a, 0);
+    // PUT …/text-key (answerKey.ts) between its first statement and the one on the answers.
+    const other = await transaction();
+    await other.run(`UPDATE activities SET rev = rev + 1 WHERE id = $1`, [q.id]);
+    const sent = send(lc, q, 0, { change, reason: 'same time', digest });
+    await blocked();
+    await other.run(`UPDATE responses SET grade_rev = grade_rev + 1 WHERE id = $1`, [r?.id ?? '']);
+    await other.commit();
+    expect(await errCode(await sent)).toBe('exam.errCorrectionStale');
   });
 });
 

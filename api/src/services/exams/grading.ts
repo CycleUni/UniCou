@@ -183,24 +183,35 @@ function gradeUpdate(
     ok: v.isCorrect ?? null,
   }));
   const c = (key: string) => jsonCol('g', key);
-  return db
-    .update(responses)
-    .set({
-      score: c('score'),
-      gradedBy: c('by'),
-      gradedAt: c('at'),
-      ...(grades.some((g) => g.v.isCorrect !== undefined) ? { isCorrect: c('ok') } : {}),
-      gradeRev: sql`${responses.gradeRev} + 1`,
-    })
-    .from(jsonRows(JSON.stringify(rows), 'g', ['id:text', 'rev:bigint', 'score:double precision', 'by:text', 'at:bigint', 'ok:bigint']))
-    .where(and(eq(responses.id, c('id')), eq(responses.gradeRev, c('rev')), closedActivity(db, activityId)))
-    .returning({
-      id: responses.id,
-      score: responses.score,
-      graded_by: responses.gradedBy,
-      graded_at: responses.gradedAt,
-      grade_rev: responses.gradeRev,
-    });
+  const sent = jsonRows(JSON.stringify(rows), 'g', [
+    'id:text',
+    'rev:bigint',
+    'score:double precision',
+    'by:text',
+    'at:bigint',
+    'ok:bigint',
+  ]);
+  return (
+    db
+      .update(responses)
+      .set({
+        score: c('score'),
+        gradedBy: c('by'),
+        gradedAt: c('at'),
+        ...(grades.some((g) => g.v.isCorrect !== undefined) ? { isCorrect: c('ok') } : {}),
+        gradeRev: sql`${responses.gradeRev} + 1`,
+      })
+      // Locked by id first, as a correction takes the whole run (corrections.ts): in any other order the two could wait for each other.
+      .from(sql`(SELECT g.* FROM ${sent} JOIN responses gl ON gl.id = ${c('id')} ORDER BY gl.id FOR NO KEY UPDATE OF gl) AS g`)
+      .where(and(eq(responses.id, c('id')), eq(responses.gradeRev, c('rev')), closedActivity(db, activityId)))
+      .returning({
+        id: responses.id,
+        score: responses.score,
+        graded_by: responses.gradedBy,
+        graded_at: responses.gradedAt,
+        grade_rev: responses.gradeRev,
+      })
+  );
 }
 
 /**
