@@ -25,17 +25,26 @@ export interface NumericSpec {
 export type Values = Record<string, number>;
 
 // ── formula (own parser: nothing is ever eval'ed) ───────
+/**
+ * `result`, or 0 when it is no more than the rounding of binary fractions of `size` (0.1 + 0.2 − 0.3 leaves 5.6e-17). Only where a
+ * result can cancel out: a product or a quotient as small as 4.8e-19 is meant.
+ */
+const cancelled = (result: number, size: number) => (Number.isFinite(result) && Math.abs(result) <= 1e-14 * Math.abs(size) ? 0 : result);
+/** A function that is 0 where its argument is not (sin at pi): the argument is what was rounded. Capped, or sin(1e12) would be 0. */
+const byArgument = (fn: (x: number) => number) => (x: number) => cancelled(fn(x), Math.min(Math.abs(x), 1000));
+
 const FUNCTIONS: Record<string, { args: number; fn: (...a: number[]) => number }> = {
   sqrt: { args: 1, fn: Math.sqrt },
   abs: { args: 1, fn: Math.abs },
-  ln: { args: 1, fn: Math.log },
-  log: { args: 1, fn: Math.log10 },
+  ln: { args: 1, fn: (x) => cancelled(Math.log(x), 1) },
+  log: { args: 1, fn: (x) => cancelled(Math.log10(x), 1) },
   exp: { args: 1, fn: Math.exp },
-  sin: { args: 1, fn: Math.sin },
-  cos: { args: 1, fn: Math.cos },
-  tan: { args: 1, fn: Math.tan },
+  sin: { args: 1, fn: byArgument(Math.sin) },
+  cos: { args: 1, fn: byArgument(Math.cos) },
+  tan: { args: 1, fn: byArgument(Math.tan) },
   asin: { args: 1, fn: Math.asin },
-  acos: { args: 1, fn: Math.acos },
+  // Next to its zero it is as the root of the distance: 1 − 1.1e-16 would give 1.5e-8.
+  acos: { args: 1, fn: (x) => (cancelled(1 - x, 1) === 0 ? 0 : Math.acos(x)) },
   atan: { args: 1, fn: Math.atan },
   round: { args: 1, fn: Math.round },
   floor: { args: 1, fn: Math.floor },
@@ -68,19 +77,29 @@ export function parseFormula(text: string, names: ReadonlySet<string>): Expr | n
 
   const sum = (): Expr => {
     if (++depth > MAX_DEPTH) fail();
-    let left = product();
+    const first = product();
+    const rest: { sign: 1 | -1; term: Expr }[] = [];
     for (;;) {
-      const l = left;
-      if (eat('+')) {
-        const r = product();
-        left = (v) => l(v) + r(v);
-      } else if (eat('-')) {
-        const r = product();
-        left = (v) => l(v) - r(v);
-      } else break;
+      if (eat('+')) rest.push({ sign: 1, term: product() });
+      else if (eat('-')) rest.push({ sign: -1, term: product() });
+      else break;
     }
     depth--;
-    return left;
+    if (rest.length === 0) return first;
+    return (v) => {
+      let total = first(v);
+      // Against the largest number on the way: 1000000 + 0.1 - 1000000 - 0.1 leaves the rounding of the million.
+      let size = Math.abs(total);
+      let whole = Number.isSafeInteger(total);
+      for (const { sign, term } of rest) {
+        const x = sign * term(v);
+        total += x;
+        size = Math.max(size, Math.abs(x), Math.abs(total));
+        whole &&= Number.isSafeInteger(x) && Number.isSafeInteger(total);
+      }
+      // Whole numbers are never rounded: what is left of them is meant.
+      return whole ? total : cancelled(total, size);
+    };
   };
   const product = (): Expr => {
     let left = signed();
@@ -194,15 +213,24 @@ export const maskPlaceholders = (text: string) => text.replace(PLACEHOLDER, '?')
 export function expectedAnswer(spec: NumericSpec, values: Values): number | null {
   const expr = parseFormula(spec.formula, new Set(spec.variables.map((v) => v.name)));
   if (expr === null) return null;
-  const n = expr(values);
-  // 12 significant digits: 0.1 + 0.2 reads 0.3.
-  return Number.isFinite(n) ? Number(n.toPrecision(12)) : null;
+  const n = expr(values) + 0; // never -0
+  if (!Number.isFinite(n)) return null;
+  // 12 significant digits: 0.1 + 0.2 reads 0.3. As it is when it is whole, and when that would make it whole although it is not
+  // (10^12 / 3): `isWithin` takes a whole number literally. 1e-13 is far more than binary rounding leaves.
+  const short = Number(n.toPrecision(12));
+  const madeWhole = Number.isInteger(short) && Math.abs(short - n) > 1e-13 * Math.abs(n);
+  return Number.isSafeInteger(n) || madeWhole ? n : short;
 }
 
 export function isWithin(answer: number, expected: number, tolerance: NumericSpec['tolerance']): boolean {
-  const allowed = tolerance.mode === 'abs' ? tolerance.value : tolerance.value * Math.abs(expected);
-  // Slack for binary fractions; also what "exactly" means when the allowance is 0.
-  return Math.abs(answer - expected) <= allowed + 1e-9 * Math.max(1, Math.abs(expected));
+  const size = Math.abs(expected);
+  const allowed = tolerance.mode === 'abs' ? tolerance.value : tolerance.value * size;
+  // What "exactly" means. A whole number can be typed as it is. Of any other, nine decimals (nine digits when it is large) are
+  // enough, but never more than a millionth of the answer: 0 is not 4.8e-19.
+  const slack = Number.isSafeInteger(expected) ? 1e-9 * Math.min(1, size) : Math.min(1e-9 * Math.max(1, size), 1e-6 * size);
+  // The ends of an allowance belong to it, although 0.4 − 0.3 is a little more than 0.1.
+  const ends = allowed > 0 ? Number.EPSILON * (Math.abs(answer) + size + allowed) : 0;
+  return Math.abs(answer - expected) <= allowed + slack + ends;
 }
 
 /** Value sets checked one by one when there are no more than this; above it, a sample. */

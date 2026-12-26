@@ -9,11 +9,14 @@ import { POLICY } from '../../src/lib/policy';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
   advance,
+  answer,
   clock,
   connect,
+  createQuestion,
   drainAlarms,
   hello,
   liveCourse,
+  opt,
   playQuestion,
   uploadFile,
   type LiveCourse,
@@ -246,6 +249,83 @@ describe("review: 'paper'", () => {
     await settle(lc, open);
     await publish(lc, open);
     expect(await get('/me/review/book', s)).toMatchObject({ total: 1 });
+  });
+});
+
+describe('how many answers were right', () => {
+  const weights = { attendance: 0, answer_rate: 0, correct_rate: 100, exam: 0, homework: 0, peer: 0 };
+  const showGrade = async (lc: LiveCourse) =>
+    json(
+      await staff(lc, 'PUT', `/courses/${lc.cid}/grade-scheme`, {
+        rev: 0,
+        weights,
+        attendance: { late_credit: 100, leave_credit: 0 },
+        visible_to_students: true,
+      }),
+    );
+  /** The student's own rate, their grade as they and as the staff see it, and the staff's statistics. */
+  const numbers = async (lc: LiveCourse, s: TestUser) => {
+    const own = await get(`/courses/${lc.cid}/me/stats`, s);
+    const mine = await get(`/courses/${lc.cid}/me/grade`, s);
+    const page = await json(await staff(lc, 'GET', `/courses/${lc.cid}/grades`));
+    const [row = {}] = page.results as Json[];
+    const { results } = await json(await staff(lc, 'GET', `/courses/${lc.cid}/stats/students`));
+    const [counted = {}] = results as Json[];
+    expect(row.total).toBe(mine.total);
+    expect(row.scores).toEqual(mine.scores);
+    expect(page.components).toEqual(mine.components);
+    const [part = {}] = mine.components as Json[];
+    return {
+      answered: own.answered,
+      correct: own.correct,
+      rate: own.correct_rate,
+      available: part.available,
+      total: mine.total,
+      staff: counted.correct_rate,
+    };
+  };
+
+  it.each([
+    ['full', { correct: 1, rate: 0.5, total: 50 }],
+    ['paper', { correct: 1, rate: 1, total: 100 }],
+    ['score', { correct: 1, rate: 1, total: 100 }],
+  ])('review %s: an exam’s marks are in the student’s rate and grade only once published', async (review, published) => {
+    const lc = await liveCourse(1);
+    const [s = lc.teacher] = lc.students;
+    await showGrade(lc);
+    const other = await createQuestion(lc);
+    await playQuestion(lc, other);
+    await answer(s, other, { options: [opt(other, 'B')] });
+    await settle(lc, other);
+    const q = await create(lc, { review });
+    await playQuestion(lc, q);
+    await handIn(q, s, answers(q));
+    await settle(lc, q);
+
+    const held = { answered: 3, correct: 1, rate: 1, available: true, total: 100, staff: 0.5 };
+    expect(await numbers(lc, s)).toEqual(held);
+    await publish(lc, q);
+    expect(await numbers(lc, s)).toEqual({ ...held, ...published });
+    // Taken back: what was read while it was out is not served again.
+    await json(await staff(lc, 'PATCH', `/activities/${q.id}/live`, { revealed: false }));
+    expect(await numbers(lc, s)).toEqual(held);
+  });
+
+  it('the grade has no correct rate while the only marks are of an unpublished exam', async () => {
+    const lc = await liveCourse(1);
+    const [s = lc.teacher] = lc.students;
+    await showGrade(lc);
+    const q = await create(lc, {});
+    await playQuestion(lc, q);
+    await handIn(q, s, answers(q, 'OPTION-RIGHT'));
+    // Published early: nothing counts before the run settled.
+    await publish(lc, q);
+    await json(await staff(lc, 'POST', `/activities/${q.id}/close`));
+    expect(await numbers(lc, s)).toMatchObject({ answered: 0, correct: 0, rate: null, available: false, total: null });
+    await drainAlarms(lc.stub);
+    expect(await numbers(lc, s)).toMatchObject({ answered: 2, correct: 1, rate: 1, available: true, total: 100 });
+    await json(await staff(lc, 'PATCH', `/activities/${q.id}/live`, { revealed: false }));
+    expect(await numbers(lc, s)).toEqual({ answered: 2, correct: 0, rate: null, available: false, total: null, staff: 1 });
   });
 });
 
