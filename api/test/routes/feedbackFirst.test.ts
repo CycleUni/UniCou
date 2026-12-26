@@ -1,6 +1,8 @@
 import { d1 } from '../pg';
 /** Feedback-first reveal and one revision resubmission (P1-26, SDD §22.61): the score must not leave by any student path before it is revealed. */
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { cleanupFiles } from '../../src/services/files/uploads';
 import { scoreVisible } from '../../src/services/assignments/reveal';
 import { call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -282,6 +284,48 @@ describe('feedback-first', () => {
     expect(await status(originals[0])).toBe('committed');
     expect(await status(revision)).toBe('committed');
     expect(await status(originals[1])).toBe('orphaned');
+  });
+
+  it('the daily cleanup keeps the original and the revision, also after the response deadline and a resubmission', async () => {
+    const { lc, hid, rev, originals } = await graded(1);
+    await enable(lc, hid, { allow_revision: true });
+    const revision = await uploadFile(lc, student(lc, 0), 'assignment_submission');
+    expect((await respond(lc, hid, 0, { point: 'Thesis is clear', file_id: revision })).status).toBe(200);
+    const original = originals[0] ?? '';
+    const stored = async (id: string) => {
+      const row = await d1.prepare('SELECT status, r2_key FROM files WHERE id = ?').bind(id).first<{ status: string; r2_key: string }>();
+      return row && { status: row.status, object: (await env.UNICOU_R2_FILES.head(row.r2_key)) !== null };
+    };
+
+    advance(8 * DAY);
+    await cleanupFiles(env);
+    expect(await stored(original), 'original').toEqual({ status: 'committed', object: true });
+    expect(await stored(revision), 'revision').toEqual({ status: 'committed', object: true });
+
+    // The deadline has passed: re-opened, the work is replaced, and only the response still points at the original.
+    const staff = await bearer(lc.teacher);
+    await call('PATCH', `/assignments/${hid}`, { body: { rev, due_at: clock() + DAY }, headers: staff });
+    expect((await submit(lc, hid, 0)).res.status).toBe(200);
+    advance(8 * DAY);
+    await cleanupFiles(env);
+    expect(await stored(original), 'original after a resubmission').toEqual({ status: 'committed', object: true });
+    expect(await stored(revision), 'revision after a resubmission').toEqual({ status: 'committed', object: true });
+  });
+
+  it('a file is a revision or work handed in elsewhere, never both', async () => {
+    const { lc, hid } = await graded(1);
+    await enable(lc, hid, { allow_revision: true });
+    const other = await (
+      await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'Next', status: 'published' }, headers: lc.staffHeaders })
+    ).json<{ id: string }>();
+    const elsewhere = await submit(lc, other.id, 0);
+    expect(elsewhere.res.status).toBe(200);
+    const point = 'Thesis is clear';
+    expect(await errCode(await respond(lc, hid, 0, { point, file_id: elsewhere.file }))).toBe('hw.errFileInvalid');
+    const revision = await uploadFile(lc, student(lc, 0), 'assignment_submission');
+    expect((await respond(lc, hid, 0, { point, file_id: revision })).status).toBe(200);
+    const handIn = await call('PUT', `/assignments/${other.id}/my-submission`, { body: { file_id: revision }, headers: await as(lc, 0) });
+    expect(await errCode(handIn)).toBe('hw.errFileInvalid');
   });
 
   it('a revised file needs the teacher to allow it', async () => {

@@ -25,7 +25,7 @@ import { isStaffOf } from '../courses/membership';
 import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { retentionJson, retentionMap, retentionRows } from './fileRetention';
 import { countedStudents } from '../roster/counted';
-import { among, type AssignmentIds, gateMap, gateRows, myReveals, notKeptByReply, replyRows } from './reveal';
+import { among, type AssignmentIds, gateMap, gateRows, myReveals, notInOtherAssignment, notKeptByReply, replyRows } from './reveal';
 import { changedTargets, homeSpec, notifyContent, notifyCourseChanged, sized } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -701,7 +701,8 @@ export function mySubmissionRead(db: Database, id: string, userId: string) {
 
 /**
  * S-HW-01: PUT semantics — the same files again change nothing; a different set replaces the old one (a file left out
- * is dropped). One to MAX_SUBMISSION_FILES files, each the student's own, committed, for this course.
+ * is dropped). One to MAX_SUBMISSION_FILES files, each the student's own, committed, for this course, and not in use for
+ * another assignment.
  */
 export async function submitAssignment(
   env: Env,
@@ -719,15 +720,17 @@ export async function submitAssignment(
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
   const db = createDb(env.UNICOU_DB);
+  const prevIds = a.file_id === null ? [] : submissionFileIds({ fileId: a.file_id, fileIdsJson: a.file_ids_json ?? '[]' });
   // Checked by the write itself; the two answers below that write nothing ask for it first.
+  // A file already in this submission may be shared with another assignment (handed in before that was refused): it can stay.
   const usable = sql<number>`(SELECT COUNT(*) FROM files f WHERE ${inList(sql`f.id`, ids)} AND f.owner_id = ${userId}
-    AND f.course_id = ${a.course_id} AND f.purpose = 'assignment_submission' AND f.status = 'committed') = ${ids.length}`;
+    AND f.course_id = ${a.course_id} AND f.purpose = 'assignment_submission' AND f.status = 'committed'
+    AND (${inList(sql`f.id`, prevIds)} OR ${notInOtherAssignment(id, userId, sql`f.id`)})) = ${ids.length}`;
   const assertUsable = async () => {
     const [row] = (await db.execute(sql`SELECT 1 AS ok WHERE ${usable}`)) as unknown as unknown[];
     if (row === undefined) throw new AppError('hw.errFileInvalid');
   };
   const prev = a.file_id === null || a.version === null ? undefined : { version: a.version };
-  const prevIds = a.file_id === null ? [] : submissionFileIds({ fileId: a.file_id, fileIdsJson: a.file_ids_json ?? '[]' });
   if (prev && prevIds.length === ids.length && prevIds.every((x, i) => x === ids[i])) {
     await assertUsable();
     return { file_id: first, file_ids: ids, version: prev.version, replaced: false };
@@ -751,7 +754,15 @@ export async function submitAssignment(
             db
               .update(files)
               .set({ status: 'orphaned' })
-              .where(and(inList(files.id, dropped), eq(files.status, 'committed'), notKeptByReply(db, userId, files.id), wrote(0))),
+              .where(
+                and(
+                  inList(files.id, dropped),
+                  eq(files.status, 'committed'),
+                  notKeptByReply(db, userId, files.id),
+                  notInOtherAssignment(id, userId, files.id),
+                  wrote(0),
+                ),
+              ),
           ]
         : []),
       auditWhen(
@@ -836,6 +847,7 @@ export async function readSubmissionGrade(env: Env, id: string, userId: string) 
  * assignment's full marks (409 hw.errNoMaxScore) and must be within 0..max_score; a student without a
  * submission cannot be graded (409 hw.errNotSubmitted), nor a removed one (404). Scores are kept to 2 decimals.
  * Neither a score nor feedback clears the grade (graded_at null: ungraded again).
+ * `version`: the hand-in the grade is for; 409 common.errConflict with current_version when the student has replaced it since.
  */
 export async function gradeSubmission(
   env: Env,
@@ -843,7 +855,7 @@ export async function gradeSubmission(
   userId: string,
   a: ReturnType<ReturnType<typeof gradeRead>['of']>,
   actorId: string,
-  input: { score: number | null; feedback: string },
+  input: { score: number | null; feedback: string; version?: number | undefined },
   meta: RequestMeta,
 ) {
   if (a === undefined) throw new AppError('common.errNotFound');
@@ -858,24 +870,36 @@ export async function gradeSubmission(
   if (a.version === null) throw new AppError('hw.errNotSubmitted');
   // A removed student is off the submissions list: not gradable either.
   if (a.status !== 'active' || a.role !== 'student') throw new AppError('common.errNotFound');
+  if (input.version !== undefined && input.version !== a.version)
+    throw new AppError('common.errConflict', { extra: { current_version: a.version } });
   // Neither a score nor feedback: the submission goes back to not graded.
   const cleared = score === null && input.feedback === '';
   const gradedAt = cleared ? null : t;
-  await oneWrite(db, [
+  const mine = and(eq(s.assignmentId, id), eq(s.userId, userId));
+  const [written] = await oneWrite(db, [
     db
       .update(s)
       .set({ score, feedback: input.feedback, gradedBy: cleared ? null : actorId, gradedAt })
-      .where(and(eq(s.assignmentId, id), eq(s.userId, userId))),
-    auditInsert(db, {
-      actorId,
-      courseId: a.course_id,
-      action: 'assignment.grade',
-      targetType: 'assignment',
-      targetId: id,
-      details: { user_id: userId, score },
-      ...meta,
-    }),
+      .where(and(mine, input.version === undefined ? undefined : eq(s.version, input.version))),
+    auditWhen(
+      {
+        actorId,
+        courseId: a.course_id,
+        action: 'assignment.grade',
+        targetType: 'assignment',
+        targetId: id,
+        details: { user_id: userId, score },
+        ...meta,
+      },
+      wrote(0),
+    ),
   ]);
+  if (written === 0 && input.version !== undefined) {
+    // Handed in again since the sign-in check read it.
+    const current = await db.select({ version: s.version }).from(s).where(mine).limit(1).then(firstRow);
+    if (current === undefined) throw new AppError('hw.errNotSubmitted');
+    throw new AppError('common.errConflict', { extra: { current_version: current.version } });
+  }
   // Other staff see the grade at once. The student is told only when the server would show them the grade (scores released, or
   // feedback-first revealing it): a hint, so what they read goes through the same rules as the list; an unreleased grade stays unsaid.
   const row = { user_id: userId, submitted: true, score, feedback: input.feedback, graded_at: gradedAt };
