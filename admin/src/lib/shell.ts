@@ -1,6 +1,7 @@
 /** Page bootstrap: session guard + role-aware navigation. Every protected page awaits `bootstrap()`. */
 import { api, ApiError, BASE, cachedGet, loginUrl, remember, type Me, type Overview } from './api';
 import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguagePref } from './i18n';
+import { finishOwedSignOut, signOut } from './signOut';
 import { h, showOffline } from './ui';
 
 /**
@@ -95,6 +96,11 @@ function labelCells(): void {
 export async function bootstrap({ counts = true } = {}): Promise<Me> {
   let me: Me;
   try {
+    // Nobody may come back in on the cookies of someone who signed out, here or in the App: before anything of that session is shown.
+    if (await finishOwedSignOut()) {
+      location.assign(loginUrl());
+      return new Promise<Me>(() => undefined);
+    }
     // Cached for a few minutes (see cachedGet): moving between console pages does not ask again.
     me = await cachedGet<Me>('/me');
   } catch (e) {
@@ -103,7 +109,7 @@ export async function bootstrap({ counts = true } = {}): Promise<Me> {
     throw e;
   }
   if (me.role !== 'admin') {
-    await api('POST', '/auth/logout').catch(() => undefined);
+    await signOut().catch(() => undefined);
     location.assign(loginUrl('?denied=1'));
     return new Promise<Me>(() => undefined);
   }

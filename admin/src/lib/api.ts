@@ -150,7 +150,11 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   }
   const err = await toError(res);
   if (err.status === 401 || err.status === 403) forgetAll();
-  const expired = err.code === 'auth.errTokenExpired' || (err.code === 'common.errUnauthorized' && mayHaveSession());
+  const expired =
+    err.code === 'auth.errTokenExpired' ||
+    (err.code === 'common.errUnauthorized' && mayHaveSession()) ||
+    // Whatever the hint says: a sign-out counts as done only when the refresh cookie brings no session back either (signOut.ts).
+    (err.status === 401 && path === '/auth/logout');
   if (expired && !retried) {
     const refreshed = await refreshSession();
     if (refreshed === 'ok') return api<T>(method, path, body, true);

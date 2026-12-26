@@ -92,6 +92,8 @@ export const EN = {
   密碼: 'Password',
   或: 'or',
   '此帳號沒有後台權限。': 'This account has no access to the admin console.',
+  '已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出。':
+    'Signed out here, but the server could not be reached. The sign-out finishes by itself once you are online.',
   '為了安全，請重新登入以繼續。': 'For your security, sign in again to continue.',
   '無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。':
     'Cannot reach the backend service ({url}). Check your network and that the API is running, then reload the page.',
