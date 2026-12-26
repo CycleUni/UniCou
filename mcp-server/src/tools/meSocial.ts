@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { ToolError, type ToolApi } from './api';
+import { ifReadable, ToolError, type ToolApi } from './api';
 import { courseId, defineTool, empty, uuid, type Tool } from './define';
-import { pick, row, rows, type Row } from './shape';
+import { pick, row, rows, start, type Row } from './shape';
 
 const username = z
   .string()
@@ -20,6 +20,51 @@ const week = (t: unknown): Row => ({
 });
 
 const profile = (api: ToolApi, name: string) => api.get(`/users/@${nameOf(name)}`);
+
+const claimedUsername = username
+  .optional()
+  .describe('Their username, if known: only used to show the user who this is, and only if it belongs to user_id.');
+
+/** Who an account id is, as far as this connection can tell: a friend, a request, someone blocked, or the profile of `name`. */
+async function whoIs(api: ToolApi, id: string, name?: string): Promise<Row | string> {
+  const known =
+    (await ifReadable(() => inList(api, undefined, id))) ??
+    (await ifReadable(async () => rows((await api.get('/me/blocks')).results).find((b) => b.user_id === id)));
+  if (known !== undefined) return person(known);
+  // A username the model gave counts only if the profile under it is this very account.
+  const found = name === undefined ? undefined : await ifReadable(() => profile(api, name));
+  return found?.user_id === id ? person(found) : `id ${id}`;
+}
+
+interface Reported {
+  target_kind: 'reply' | 'question' | 'user' | 'question_set';
+  target_id: string;
+  course_id?: string | undefined;
+  discussion_id?: string | undefined;
+  username?: string | undefined;
+}
+
+/** What a report is about, in words; the id where this connection cannot read it. */
+async function reported({ target_kind, target_id, course_id, discussion_id, username: name }: Reported, api: ToolApi): Promise<Row> {
+  const unread = { target: `id ${target_id}` };
+  if (target_kind === 'user') return { target: await whoIs(api, target_id, name) };
+  if (target_kind === 'reply' && discussion_id !== undefined) {
+    const topic = await ifReadable(() => api.get(`/discussions/${discussion_id}`));
+    const reply = rows(topic?.replies).find((r) => r.id === target_id);
+    if (reply === undefined) return unread;
+    return { target: { topic: topic?.title, reply_by: row(reply.author).display_name, reply: start(reply.body) } };
+  }
+  if (target_kind === 'question' && course_id !== undefined) {
+    const course = await ifReadable(() => api.get(`/courses/${course_id}`));
+    const live = await ifReadable(() => api.get(`/courses/${course_id}/live`));
+    const asked = rows(row(live?.qa).questions).find((q) => q.id === target_id);
+    return {
+      ...(course === undefined ? {} : { course: course.title }),
+      target: asked === undefined ? unread.target : start(asked.text),
+    };
+  }
+  return unread;
+}
 
 /** Someone in one of the lists of GET /me/friends. */
 async function inList(api: ToolApi, list: 'friends' | 'incoming' | 'outgoing' | undefined, id: string): Promise<Row | undefined> {
@@ -132,13 +177,13 @@ export const socialTools: Tool[] = [
     title: ['封鎖使用者', 'Block someone'],
     description:
       'Block a person: any friendship ends, they cannot send requests or see the profile, and their discussion replies are hidden. They are not told. It asks the user to confirm first.',
-    input: z.object({ user_id: userId }),
+    input: z.object({ user_id: userId, username: claimedUsername }),
     effect: 'change',
-    async confirm({ user_id }, api) {
-      const known = await inList(api, undefined, user_id);
+    untrusted: true,
+    async confirm({ user_id, username: name }, api) {
       return {
         action: 'Block this person. A friendship with them ends and does not come back when unblocked.',
-        who: known === undefined ? { user_id } : person(known),
+        who: await whoIs(api, user_id, name),
       };
     },
     async run({ user_id }, api) {
@@ -169,19 +214,22 @@ export const socialTools: Tool[] = [
       target_kind: z.enum(['reply', 'question', 'user', 'question_set']),
       target_id: uuid('Id of the reply, question, person or set.'),
       course_id: courseId.optional().describe('Required for a question.'),
+      discussion_id: uuid('For a reply: its topic, so that the user is shown what they report.').optional(),
+      username: claimedUsername,
       reason: z.enum(['spam', 'harassment', 'inappropriate', 'other']),
       note: z.string().trim().max(500).optional(),
     }),
     effect: 'publish',
-    confirm: (args) =>
-      Promise.resolve({
-        action: `Send a report to ${
-          args.target_kind === 'reply' || args.target_kind === 'question'
-            ? 'the course staff and administrators'
-            : 'the platform administrators'
-        }. It cannot be taken back.`,
-        ...pick(args, 'target_kind', 'target_id', 'reason', 'note'),
-      }),
+    untrusted: true,
+    confirm: async (args, api) => ({
+      action: `Send a report to ${
+        args.target_kind === 'reply' || args.target_kind === 'question'
+          ? 'the course staff and administrators'
+          : 'the platform administrators'
+      }. It cannot be taken back.`,
+      ...pick(args, 'target_kind', 'reason', 'note'),
+      ...(await reported(args, api)),
+    }),
     async run(args, api) {
       await api.post('/reports', { kind: args.target_kind, ...pick(args, 'target_id', 'course_id', 'reason', 'note') });
       return { reported: true };

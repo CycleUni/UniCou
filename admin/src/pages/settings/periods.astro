@@ -10,7 +10,11 @@ import Layout from '../../layouts/Layout.astro';
       <label class="f" id="pick-row">管理對象<select id="target"></select></label>
       <div id="own-school" class="muted" hidden></div>
     </div>
-    <div id="src" class="muted mb-8"></div>
+    <div id="src" class="muted mb-8" aria-live="polite"></div>
+    <div id="load-failed" class="alert bad row" hidden>
+      <span>無法載入節次表。</span>
+      <button id="retry" class="btn small" type="button">重試</button>
+    </div>
     <div class="table-wrap">
       <table class="periods">
         <caption class="sr-only">節次清單</caption>
@@ -30,6 +34,7 @@ import Layout from '../../layouts/Layout.astro';
 <script>
   import { api, cachedGet, type AdminSchool } from '../../lib/api';
   import { t } from '../../lib/i18n';
+  import { schoolView } from '../../lib/perSchool';
   import { bootstrap, isPlatform, isSuper } from '../../lib/shell';
   import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
 
@@ -41,6 +46,8 @@ import Layout from '../../layouts/Layout.astro';
   const rows = $('#rows');
   const select = $<HTMLSelectElement>('#target');
   const resetBtn = $<HTMLButtonElement>('#reset');
+  const saveBtn = $<HTMLButtonElement>('#save');
+  const addBtn = $<HTMLButtonElement>('#add');
 
   let schools: AdminSchool[] = [];
   try {
@@ -53,10 +60,10 @@ import Layout from '../../layouts/Layout.astro';
     ? t('平台預設是「沒有自訂節次的學校」與未選學校者共用的上課節次；各校可以在這裡改成自己的。課程與個人若另外自訂節次，仍優先使用自己的。修改後所有沿用該表的課程會立即套用新時間。')
     : t('這是你所屬學校的上課節次。課程與個人若另外自訂節次，會優先使用自己的。修改後所有沿用學校表的課程會立即套用新時間。');
 
-  /** '' = the platform default (platform admins only); otherwise a school id. */
+  /** The choice in the picker: '' = the platform default (platform admins only); otherwise a school id. */
   let target = '';
   const schoolName = (id: string) => schools.find((s) => s.id === id)?.name ?? '';
-  const path = () => (target === '' ? '/admin/settings/periods' : `/admin/schools/${target}/periods`);
+  const path = (id: string) => (id === '' ? '/admin/settings/periods' : `/admin/schools/${id}/periods`);
 
   function addRow(p: Period = { label: '', start_time: '', end_time: '' }) {
     const inp = (name: keyof Period, type: string, extra: Record<string, string> = {}) => h('input', { type, 'data-k': name, value: p[name], ...extra }) as HTMLInputElement;
@@ -69,16 +76,16 @@ import Layout from '../../layouts/Layout.astro';
       return { label: v('label'), start_time: v('start_time'), end_time: v('end_time') };
     });
 
-  function render(table: Table) {
+  function render(table: Table, id: string) {
     clear(rows);
     table.periods.forEach((p) => addRow(p));
     const when = fmtTime(table.updated_at);
-    if (target === '') {
+    if (id === '') {
       $('#src').textContent = table.own ? t('平台預設：自訂節次（更新於 {when}）', { when }) : t('平台預設：使用系統內建節次');
       resetBtn.textContent = t('還原內建節次');
       resetBtn.hidden = !table.own;
     } else {
-      const name = schoolName(target);
+      const name = schoolName(id);
       $('#src').textContent = table.own
         ? t('「{name}」使用自訂節次（更新於 {when}）', { name, when })
         : table.source === 'school'
@@ -89,13 +96,27 @@ import Layout from '../../layouts/Layout.astro';
     }
   }
 
-  async function load() {
-    try {
-      render(await api<Table>('GET', path()));
-    } catch (e) {
+  const view = schoolView<Table>({
+    read: (id) => api<Table>('GET', path(id)),
+    blank() {
+      clear(rows);
+      $('#src').textContent = t('載入中…');
+      $('#load-failed').hidden = true;
+      resetBtn.textContent = '';
+      resetBtn.hidden = true;
+    },
+    show: render,
+    failed(e) {
+      $('#src').textContent = '';
+      $('#load-failed').hidden = false;
       toast(errText(e), 'error');
-    }
-  }
+    },
+    enable(on) {
+      for (const b of [saveBtn, resetBtn, addBtn]) b.disabled = !on;
+    },
+  });
+  const load = () => view.load(target);
+  $('#retry').addEventListener('click', () => void load());
 
   // Who can pick what: platform admins the default or any school, school admins just their own school.
   if (platform) {
@@ -124,19 +145,21 @@ import Layout from '../../layouts/Layout.astro';
     $('#noschool').hidden = false;
   }
 
-  $('#add').addEventListener('click', () => addRow());
-  $<HTMLButtonElement>('#save').addEventListener('click', (e) =>
-    guarded(e.currentTarget as HTMLButtonElement, async () => {
-      render(await api<Table>('PUT', path(), { periods: collect() }));
-      toast(t('已儲存'));
-    }),
-  );
-  resetBtn.addEventListener('click', async () => {
-    const message = target === '' ? t('還原為系統內建節次表？') : t('「{name}」改用平台預設節次表？學校自訂的節次會被刪除。', { name: schoolName(target) });
-    if (!(await confirmDialog(message, t(target === '' ? '還原' : '改用')))) return;
-    await guarded(resetBtn, async () => {
-      render(await api<Table>('DELETE', path()));
-      toast(t(target === '' ? '已還原' : '已改用平台預設'));
+  addBtn.addEventListener('click', () => addRow());
+  saveBtn.addEventListener('click', async () => {
+    await guarded(saveBtn, async () => {
+      if (await view.write((id) => api<Table>('PUT', path(id), { periods: collect() }))) toast(t('已儲存'));
     });
+    view.sync();
+  });
+  resetBtn.addEventListener('click', async () => {
+    const id = view.shown;
+    if (id === null) return;
+    const message = id === '' ? t('還原為系統內建節次表？') : t('「{name}」改用平台預設節次表？學校自訂的節次會被刪除。', { name: schoolName(id) });
+    if (!(await confirmDialog(message, t(id === '' ? '還原' : '改用')))) return;
+    await guarded(resetBtn, async () => {
+      if (await view.write((shown) => api<Table>('DELETE', path(shown)))) toast(t(id === '' ? '已還原' : '已改用平台預設'));
+    });
+    view.sync();
   });
 </script>

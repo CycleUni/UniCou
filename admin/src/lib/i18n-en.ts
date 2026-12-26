@@ -426,8 +426,13 @@ export const EN = {
   '讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。': 'Read {courses} courses, {rows} rows; {bad} rows have problems and will not be sent.',
   '第 {line} 列': 'Row {line}',
   '同步中… {done}／{total} 批': 'Syncing… batch {done} of {total}',
-  '完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。':
-    'Done: {courses} courses ({created} new), {added} added, {removed} removed.',
+  '「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。':
+    '{name} done: {courses} courses ({created} new), {added} added, {removed} removed.',
+  '要把 {courses} 門課、{rows} 列選課資料同步到「{name}」的學期「{term}」嗎？這些課程裡由校務資料帶入、但檔案中沒有的學生會被移出。':
+    'Sync {courses} courses ({rows} rows) to “{name}”, term “{term}”? Students of these courses who were added from school data but are not in the file are removed.',
+  '無法載入節次表。': 'Could not load the class periods.',
+  '無法載入這間學校的部分資料，載入失敗的區塊暫時不能修改。': 'Some of this school’s settings could not be loaded. Those sections cannot be changed for now.',
+  '無法載入學校清單，請重新整理頁面後再改派。': 'Could not load the list of schools. Reload the page to assign a school.',
   '同步進行中，會在下一個整點繼續。': 'Sync in progress; it continues at the top of the next hour.',
   '上次完成：{when}': 'Last completed: {when}',
   尚未同步: 'Not synced yet',
