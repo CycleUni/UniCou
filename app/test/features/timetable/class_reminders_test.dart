@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/notifications/local_notifier.dart';
 import 'package:unicou_app/core/notifications/plugin_local_notifier.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
@@ -296,6 +297,26 @@ void main() {
         courseUpdatesChannelId: const NotificationChannelSpec(id: 'course_updates', name: '課程通知', description: '公告、題目開放作答等課程消息'),
         classReminderChannelId: const NotificationChannelSpec(id: 'class_reminders', name: '上課提醒', description: '每堂課開始前的提醒'),
       });
+    });
+
+    testWidgets('phone App: a new system language renames the channels and rewrites the scheduled reminders', (tester) async {
+      systemLanguageOnly = true;
+      tester.platformDispatcher.localesTestValue = const [Locale('zh', 'TW')];
+      addTearDown(() {
+        systemLanguageOnly = false;
+        tester.platformDispatcher.clearLocalesTestValue();
+      });
+      final local = FakeLocalNotifier();
+      await boot(tester, local, saved: const ClassReminderSettings(enabled: true));
+      await tester.pumpAndSettle();
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(local.created[classReminderChannelId]?.name, zh.reminderChannelName);
+      final before = local.scheduled[reminderIdBase]!.body;
+      tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+      await tester.pumpAndSettle();
+      expect(local.created[classReminderChannelId]?.name, en.reminderChannelName);
+      expect(local.channels, contains(en.reminderChannelName));
+      expect(local.scheduled[reminderIdBase]!.body, isNot(before));
     });
 
     testWidgets('tapping a reminder opens its page; other routes are ignored', (tester) async {
