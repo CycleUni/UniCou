@@ -3,9 +3,10 @@ import { d1 } from '../pg';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { chunkRows } from '../../src/durable-objects/live/policies/chunk';
+import type { ActivityConfig } from '../../src/durable-objects/live/units/activity';
 import { backoffDelay, flushJitter } from '../../src/durable-objects/live/policies/backoff';
 import { POLICY } from '../../src/lib/policy';
-import { call } from '../helpers/app';
+import { call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import {
   advance,
@@ -484,6 +485,56 @@ describe('settling intents (delete/reset asked for while closing)', () => {
     const after = await rowOf(q);
     expect([after?.status, after?.run_no, Boolean(after?.deleted)]).toEqual(what === 'reset' ? ['ready', 2, false] : ['closed', 1, true]);
     expect(await d1Answers(q)).toEqual(expected);
+  });
+
+  it.each(['reset', 'delete'] as const)('a %s still owed is done before the activity opens again, never to the next run', async (what) => {
+    const { lc, q, expected } = await answered(1);
+    await closeQuestion(lc, q);
+    expect((await ask(lc, q, what)).ok).toBe(true);
+    const only = (_op: string, sql: string) => (what === 'reset' ? sql.includes(`- 'latest_end_at'`) : /set .*"deleted_at" = /i.test(sql));
+    failD1(only);
+    await drainAlarms(lc.stub, { max: 1 });
+    const open = () => call('POST', `/activities/${q.id}/open`, { body: {}, headers: lc.staffHeaders });
+    // Not possible yet: nothing opens, and the request is still owed.
+    const refused = await open();
+    expect([refused.status, await errCode(refused)]).toEqual([409, 'live.errSettling']);
+    expect((await rowOf(q))?.status).toBe('closed');
+    healD1();
+    // Possible again: it is done now, not at its next turn, and the one after opens what is left.
+    expect((await open()).status).toBe(409);
+    const next = await open();
+    expect(next.status).toBe(what === 'reset' ? 200 : 404);
+    const [st = lc.teacher] = lc.students;
+    if (what === 'reset') {
+      expect(await next.json()).toMatchObject({ run_no: 2 });
+      expect((await answer(st, q, { options: [opt(q, 'D')] })).status).toBe(200);
+      await closeQuestion(lc, q);
+    }
+    await drainAlarms(lc.stub);
+    const row = await rowOf(q);
+    expect([row?.status, row?.run_no, Boolean(row?.deleted)]).toEqual(what === 'reset' ? ['closed', 2, false] : ['closed', 1, true]);
+    expect(await d1Answers(q)).toEqual(expected);
+  });
+
+  it('a reset still owed is done before a make-up reopens the exam', async () => {
+    const lc = await liveCourse(1);
+    const [st = lc.teacher] = lc.students;
+    const q = await createQuestion(lc, { kind: 'exam' }, { points: 1 });
+    await playQuestion(lc, q);
+    await closeQuestion(lc, q);
+    expect((await ask(lc, q, 'reset')).ok).toBe(true);
+    failD1((_op, sql) => sql.includes(`- 'latest_end_at'`));
+    await drainAlarms(lc.stub, { max: 1 });
+    const t = clock();
+    const makeup = {
+      ...{ courseId: lc.cid, activityId: q.id, runNo: 1, config: {} as ActivityConfig, userIds: [st.id], windows: [] },
+      ...{ generalEndedAt: t, openedAt: t, endsAt: t + 60_000 },
+    };
+    expect(await lc.stub.openMakeup(makeup)).toMatchObject({ ok: false, code: 'live.errSettling' });
+    healD1();
+    expect(await lc.stub.openMakeup(makeup)).toMatchObject({ ok: false, code: 'live.errSettling' });
+    const row = await rowOf(q);
+    expect([row?.status, row?.run_no]).toEqual(['ready', 2]);
   });
 
   it.each([

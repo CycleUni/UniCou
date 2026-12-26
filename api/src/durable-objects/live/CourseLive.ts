@@ -1892,6 +1892,9 @@ export class CourseLive extends DurableObject<Env> {
     if (existing !== null) {
       if (existing.phase === 'open' && existing.run_no === input.runNo) return ok(this.activityState(existing));
       if (existing.phase !== 'closed') return fail('live.errSettling');
+    }
+    if (await this.finishIntent(input.activityId, input.runNo)) return fail('live.errSettling');
+    if (existing !== null) {
       // A closed local copy is never a data source for a re-open: discard it, hydrate from D1 (SDD §10.3.5).
       this.store.deleteUnit(input.activityId);
     }
@@ -2690,6 +2693,24 @@ export class CourseLive extends DurableObject<Env> {
     }
     const attempts = intent.attempts + 1;
     this.store.setMeta(intentKey(unitId), JSON.stringify({ ...intent, attempts, next_at: t + backoffDelay(attempts) }));
+  }
+
+  /**
+   * Before a run opens again: a reset or delete of it that its close could not carry out is done now, in the order the teacher asked.
+   * Left waiting, it would hit the answers given after the reopening. True = there was one, so what the caller read of
+   * the activity is out of date (or it is still owed): the caller refuses, and the next try sees what is left.
+   */
+  private async finishIntent(activityId: string, runNo: number): Promise<boolean> {
+    const intent = this.intentOf(activityId);
+    if (intent === null) return false;
+    if (intent.type === 'reset' && intent.run_no !== runNo) {
+      // That run was reset by another path: nothing is owed.
+      this.store.deleteMeta(intentKey(activityId));
+      return false;
+    }
+    await this.applyIntent(activityId, intent, clockNow());
+    await this.scheduleAlarm();
+    return true;
   }
 
   /** Reset behind the verify. True when applied or already superseded (reset/deleted by another path). */
@@ -4740,6 +4761,7 @@ export class CourseLive extends DurableObject<Env> {
     if (this.openRun(input.activityId, input.runNo) !== null) return this.joinMakeup(input);
     const existing = this.store.unit(input.activityId);
     if (existing !== null && existing.phase !== 'closed') return fail('live.errSettling');
+    if (await this.finishIntent(input.activityId, input.runNo)) return fail('live.errSettling');
     if (existing !== null) this.store.deleteUnit(input.activityId);
     const t = clockNow();
     const hydrated = await hydrateRows(this.db, input.activityId, input.runNo, input.userIds);

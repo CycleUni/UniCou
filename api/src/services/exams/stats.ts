@@ -28,7 +28,8 @@ export function distribution(scores: readonly number[], total: number): { from: 
   const width = total / BUCKETS;
   const out = Array.from({ length: BUCKETS }, (_, k) => ({ from: roundScore(k * width), to: roundScore((k + 1) * width), count: 0 }));
   for (const s of scores) {
-    const k = Math.min(BUCKETS - 1, Math.max(0, Math.floor(s / width)));
+    // 0.3 / 0.1 is just below 3 in binary: a score on a boundary belongs to the bucket that starts there.
+    const k = Math.min(BUCKETS - 1, Math.max(0, Math.floor(s / width + 1e-9)));
     const b = out[k];
     if (b) b.count++;
   }

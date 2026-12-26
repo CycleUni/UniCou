@@ -131,9 +131,14 @@ describe('renaming and removing a local passkey', () => {
       .bind('pk-kept', me.id, 'Mine', 'AQID')
       .run();
     const left = async () => (await d1.prepare('SELECT id FROM user_passkeys WHERE user_id = ?').bind(me.id).all()).results;
+    const recorded = async () =>
+      (await d1.prepare(`SELECT actor_id FROM audit_events WHERE action = 'auth.passkey_remove' AND target_id = 'pk-kept'`).all()).results;
     await call('DELETE', '/me/passkeys/pk-kept', { headers: await bearer(other) });
     expect(await left()).toEqual([{ id: 'pk-kept' }]);
+    // Nothing was removed, so nothing is recorded as removed.
+    expect(await recorded()).toEqual([]);
     expect((await call('DELETE', '/me/passkeys/pk-kept', { headers: await bearer(me) })).status).toBe(204);
     expect(await left()).toEqual([]);
+    expect(await recorded()).toEqual([{ actor_id: me.id }]);
   });
 });
