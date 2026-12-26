@@ -1,5 +1,7 @@
 # Staging
 
+> Status (2026-12-27): the configuration is ready; the cloud resources have not been created yet (`api/staging.json` has no ids).
+
 One shared copy of UniCou and UniAuth for trying a branch before it is merged. There is **one** of everything, however many branches
 there are: deploying a branch replaces what was there. Nothing is created per branch or per pull request.
 
@@ -52,7 +54,11 @@ npm run staging:reset
 It empties the database, applies this checkout's migrations and puts the test data back. Reset **both** projects when accounts are
 involved: they share the accounts' ids. It refuses any host but `database_host` of `staging.json`.
 
-Only one branch with a new migration can be tried at a time.
+Only one branch with a new migration can be tried at a time. The same goes for a new Durable Object `migrations` tag in `wrangler.jsonc`:
+deploying a branch without the tag afterwards may be refused, and a database reset does not undo it.
+
+A reset empties Postgres only. Durable Objects, KV and R2 keep what they had, and the test course has a fixed id, so its live state may
+be older than the database.
 
 ## Setting it up (once)
 
@@ -65,7 +71,8 @@ With wrangler signed in to the Cloudflare account that has `unicou.app` and `cyc
 3. **Resources** in the table: `wrangler hyperdrive create <name> --connection-string=<direct URL of the staging branch> --caching-disabled`,
    `wrangler kv namespace create`, `wrangler r2 bucket create`, `wrangler queues create`.
 4. **`api/staging.json`** in both: `account_id`, `hyperdrive_id`, `kv_id`, and `database_host` (the branch's direct host, without
-   `-pooler`). None is a secret.
+   `-pooler`). None is a secret. Take the host from the new branch's own page: it is the only thing that keeps `staging:reset` away from
+   production, whose database has the same name.
 5. **`api/.dev.vars.staging`** in both (not committed): `DATABASE_URL` (direct). In UniAuth also `STAGING_PASSWORD`, 16 characters or more.
 6. `npm run staging:reset` in both, then `npm run deploy:staging`, UniAuth first.
 7. **Secrets**, with `-c wrangler.staging.json`: a new `SECRET_KEY` for each, and in UniAuth `TURNSTILE_SECRET` with Cloudflare's test
