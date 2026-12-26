@@ -1,8 +1,8 @@
 {
-  "account_id": "",
-  "hyperdrive_id": "",
-  "kv_id": "",
-  "database_host": "",
+  "account_id": "b74f839e7706a8d8e249168846802c14",
+  "hyperdrive_id": "f7a41c237d0f4282ae25aebe6b77ff89",
+  "kv_id": "1c57eb4f4b764560b43c90110f24b7a3",
+  "database_host": "ep-spring-boat-bi2355bp.c-5.ap-southeast-1.aws.neon.tech",
   "host": "staging.unicou.app",
   "auth_service": "uniauth-staging",
   "vars": {
