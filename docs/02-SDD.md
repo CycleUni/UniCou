@@ -1480,7 +1480,7 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 |---|---|---|
 | `grade.changed`（內容事件） | 只有老師 | `{course_id, id（考卷）, op: grade, updated_at, author_id, rows: [{response_id, item_id, user_id, score, graded_by, graded_at, grade_rev, total_score}]}`：與 `GET /activities/{aid}/responses` 的批改欄位相同，**沒有作答內容**。每次 `PATCH /responses/{rid}/grade` 成功後送一個。 |
 | `course.changed exam_grading` `id=考卷` | 老師 | 整批批改（`grades:bulk`，只在至少一列套用時）、改文字題答案、成績更正之後。一次呼叫、不論幾列，一個提示。 |
-| `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，學生收 `grades`、老師收 `exams`。 |
+| `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，老師與學生都收 `grades`（同一個合併窗口裡，同一受眾不能混不同範圍）。學生的考卷頁只在考卷已結束時才因此重讀，作答中不讀。 |
 | `course.changed exams` `id=考卷` | 老師；學生（考卷是開放中、結算中或已結束時） | 建立、編輯、排程、取消排程、刪除、複製考卷。草稿與「待命」只給老師；刪除、取消公開會送給刪除前看得到它的學生。學生自己的延長／補考視窗沿用既有的 `exam.window`（不另送提示）。 |
 | `course.changed grades` | 老師與學生 | 儲存成績設定（權重、「學生看得到成績」）。 |
 
