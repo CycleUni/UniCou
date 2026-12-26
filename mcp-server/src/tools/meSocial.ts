@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ifReadable, ToolError, type ToolApi } from './api';
 import { courseId, defineTool, empty, uuid, type Tool } from './define';
+import { unread } from './names';
 import { pick, row, rows, start, type Row } from './shape';
 
 const username = z
@@ -33,7 +34,7 @@ async function whoIs(api: ToolApi, id: string, name?: string): Promise<Row | str
   if (known !== undefined) return person(known);
   // A username the model gave counts only if the profile under it is this very account.
   const found = name === undefined ? undefined : await ifReadable(() => profile(api, name));
-  return found?.user_id === id ? person(found) : `id ${id}`;
+  return found?.user_id === id ? person(found) : unread(id, 'their name');
 }
 
 interface Reported {
@@ -46,12 +47,13 @@ interface Reported {
 
 /** What a report is about, in words; the id where this connection cannot read it. */
 async function reported({ target_kind, target_id, course_id, discussion_id, username: name }: Reported, api: ToolApi): Promise<Row> {
-  const unread = { target: `id ${target_id}` };
+  const unknown = { target: unread(target_id, 'what it is') };
   if (target_kind === 'user') return { target: await whoIs(api, target_id, name) };
   if (target_kind === 'reply' && discussion_id !== undefined) {
     const topic = await ifReadable(() => api.get(`/discussions/${discussion_id}`));
     const reply = rows(topic?.replies).find((r) => r.id === target_id);
-    if (reply === undefined) return unread;
+    if (reply === undefined)
+      return topic === undefined ? unknown : { target: `id ${target_id} (not found among the replies of that topic)` };
     return { target: { topic: topic?.title, reply_by: row(reply.author).display_name, reply: start(reply.body) } };
   }
   if (target_kind === 'question' && course_id !== undefined) {
@@ -60,10 +62,15 @@ async function reported({ target_kind, target_id, course_id, discussion_id, user
     const asked = rows(row(live?.qa).questions).find((q) => q.id === target_id);
     return {
       ...(course === undefined ? {} : { course: course.title }),
-      target: asked === undefined ? unread.target : start(asked.text),
+      target:
+        asked !== undefined
+          ? start(asked.text)
+          : live === undefined
+            ? unknown.target
+            : `id ${target_id} (not found among the questions of that course)`,
     };
   }
-  return unread;
+  return unknown;
 }
 
 /** Someone in one of the lists of GET /me/friends. */

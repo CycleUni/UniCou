@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { apiPage, ifReadable, localPage, ToolError, type ToolApi } from './api';
+import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { announcement } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
+import { tryRead, unread } from './names';
 import { pick, row, rows, type Row } from './shape';
 
 const BOTH = ['student:messages', 'teacher:messages'] as const;
@@ -133,7 +134,7 @@ export const messageTools: Tool[] = [
     effect: 'change',
     // A deleted topic cannot be read, so only its id is there to show.
     confirm: ({ discussion_id }) =>
-      Promise.resolve({ action: 'Put this deleted topic back; the class sees it again.', topic: `id ${discussion_id}` }),
+      Promise.resolve({ action: 'Put this deleted topic back; the class sees it again.', topic: unread(discussion_id, 'its title') }),
     run: async ({ discussion_id }, api) => topic(await api.post(`/discussions/${discussion_id}/restore`)),
   }),
   defineTool(BOTH, 'delete_reply', {
@@ -159,11 +160,11 @@ export const messageTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ discussion_id, reply_id }, api) {
-      const found = await ifReadable(() => topicNow(api, discussion_id));
+      const found = await tryRead(() => topicNow(api, discussion_id));
       return {
         action: 'Put this deleted reply back; everyone sees it again.',
-        topic: found?.title ?? `id ${discussion_id}`,
-        reply: `id ${reply_id}`,
+        topic: found?.title ?? unread(discussion_id, 'its title'),
+        reply: unread(reply_id, 'its text'),
       };
     },
     run: async ({ discussion_id, reply_id }, api) => reply(await api.post(`/discussions/${discussion_id}/replies/${reply_id}/restore`)),
@@ -303,7 +304,7 @@ export const messageTools: Tool[] = [
     confirm: ({ announcement_id }) =>
       Promise.resolve({
         action: 'Put this deleted announcement back; the class sees it again.',
-        announcement: `id ${announcement_id}`,
+        announcement: unread(announcement_id, 'its title'),
       }),
     run: async ({ announcement_id }, api) => announcement(await api.post(`/announcements/${announcement_id}/restore`)),
   }),
