@@ -378,6 +378,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
    - **web 登出時連不上伺服器**：HttpOnly cookie 只有伺服器能清除，所以 App 在瀏覽器留下「尚欠一次登出」的記號（`sign_out_owed`，整個瀏覽器共用，不含個人資料），送達後才移除。記號還在時，啟動一律先送登出、不呼叫 `/me`，送不出去也維持登出；恢復連線或回到頁面時再送，其他分頁也在這時登出。access cookie 已過期時先 refresh 再送，refresh 也被拒絕（401）才算工作階段已不存在。
    - 有新的登入時，先送出欠的登出再登入，新的工作階段建立後移除記號；同一分頁的登入與登出依序進行，遲到的登出不會結束新的工作階段。學校登入（整頁轉址，由伺服器設定 cookie）必須等欠的登出送達才離開頁面。瀏覽器不能儲存資料時沒有記號，只在本機登出。
+   - **管理後台共用同一個記號**：後台與 App 同源、共用 cookie，所以讀寫同一個記號（localStorage `flutter.uc.v1.g.sign_out_owed`，值為 JSON `true`；`admin/src/lib/signOut.ts`）。後台登出先寫記號再送，伺服器確認（成功，或 refresh 也被拒絕後的 401）才移除；沒送達時登入頁會說明，並在載入、恢復連線或回到頁面時再送。記號還在時，後台每頁先送登出，不讀 `/me` 也不用它的快取：送達後回登入頁，送不出去顯示離線畫面。在後台登入（CycleUni 或密碼）必須等欠的登出送達，否則以「服務暫時無法使用」拒絕；從 CycleUni 帶回的授權碼這時不兌換也不清除，重新整理即可再試。例外是前一個帳號已停用（登出回 403 `auth.errAccountDisabled`）：它的工作階段本來就不能用，登入照常進行。登入成功後移除記號。瀏覽器不能儲存資料且伺服器也連不上時，後台帳號頁顯示登出失敗。
 7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
 
 ### 6.3 Token 類型（HKDF 分型）
