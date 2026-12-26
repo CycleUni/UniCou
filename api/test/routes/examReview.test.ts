@@ -12,6 +12,7 @@ import {
   clock,
   connect,
   drainAlarms,
+  hello,
   liveCourse,
   playQuestion,
   uploadFile,
@@ -96,6 +97,7 @@ describe("review: 'score'", () => {
     const [s = lc.teacher, writing = lc.teacher] = lc.students;
     const q = await create(lc, { review: 'score' });
     const socket = (await connect(lc, s)).socket;
+    await hello(socket);
     if (!socket) throw new Error('socket');
     await playQuestion(lc, q);
     expect(JSON.stringify(await get(`/activities/${q.id}`, s))).toContain('PROMPT-ONE');
@@ -260,6 +262,7 @@ describe('handed in', () => {
       await get(`/activities/${q.id}`, s);
       expect(await state(s)).toBe(false);
       const socket = (await connect(lc, s)).socket;
+      await hello(socket);
       const { submission_id, rev } = await handIn(q, s, answers(q));
       expect(await state(s)).toBe(true);
       expect(await state(other)).toBe(false);
@@ -281,6 +284,7 @@ describe('handed in', () => {
     await get(`/activities/${q.id}`, s);
     await json(await call('PUT', `/activities/${q.id}/draft`, { body: { seq: 1, answers: answers(q) }, headers: await bearer(s) }));
     const socket = (await connect(lc, s)).socket;
+    await hello(socket);
     await drainAlarms(lc.stub, { until: clock() + 31 * 60_000 });
     expect((await socket?.next('activity.updated'))?.data).toMatchObject({ phase: 'closed', ended_reason: 'time_up', handed_in: true });
     socket?.ws.close();

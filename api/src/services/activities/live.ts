@@ -5,6 +5,7 @@
  */
 import { notifyExamReveal } from '../exams/liveExams';
 import { assertOrderingEnabled } from './ordering';
+import { keyHeld } from '../../durable-objects/live/policies/keyLock';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
@@ -715,8 +716,8 @@ export async function activityStats(
   const review = viewer.staff ? 'full' : (examSettingsOfRow(r)?.review ?? 'full');
   if (review === 'score') return { source: 'none', phase: r.status, stats: null };
   const shown = (stats: ActivityStats) => (review === 'full' ? stats : statsWithoutKey(stats));
-  // Revealed while still open: only students who have answered see the class's answers (CourseLive.keyLocked).
-  if (!viewer.staff && r.status === 'open') {
+  // Revealed before it settled: only students who have answered see the class's answers (CourseLive.keyLocked).
+  if (!viewer.staff && isLive(r.status)) {
     // Exams: nothing of the class's results while the paper is still being written (CourseLive.keyLocked).
     if (r.kind === 'exam') throw new AppError('live.errNotRevealed');
     const mine = unwrap(
@@ -976,8 +977,9 @@ export async function myResponse(
     assigned = paper?.assigned ?? null;
     source = 'd1';
   } else if (r.kind === 'exam') ({ submission, assigned, replaceable_ms: replaceableMs = 0 } = await myPaperUnopened(env, a, userId, null));
-  // Exams: no marks while the paper is still being written, even revealed (SDD §22.25, CourseLive.keyLocked).
-  const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
+  // Exams: no marks before the run settled, even revealed (SDD §22.25, CourseLive.keyLocked). In any other kind a
+  // row is an answer given.
+  const revealed = r.revealed === 1 && !keyHeld(r.kind, r.status, true);
   const exam = r.kind === 'exam';
   const settings = examSettingsOfRow(r);
   // SDD §22.94: until the results are out, what is marked so far; then the published score takes its place.

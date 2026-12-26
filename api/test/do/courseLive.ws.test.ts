@@ -1,9 +1,20 @@
 /** SDD §6.2 #5, §9.4, §10.8: ticket handshake, Origin, hello/snapshot/replay, close codes. */
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
-import { advance, connect, liveCourse, openSheet } from '../helpers/live';
+import {
+  advance,
+  connect,
+  connectGuest,
+  createQuestion,
+  liveCourse,
+  openSheet,
+  playQuestion,
+  type LiveCourse,
+  type TestSocket,
+} from '../helpers/live';
 
 describe('WebSocket handshake', () => {
   it('upgrades with a valid ticket and selects unicou.v1', async () => {
@@ -122,5 +133,166 @@ describe('events, replay and close codes', () => {
     const s = (await connect(lc, lc.teacher)).socket;
     s?.ws.send('{not json');
     expect((await s?.next('error'))?.data).toEqual({ code: 'live.errBadMessage' });
+  });
+
+  it('refuses a message over 2048 without reading it, text or bytes', async () => {
+    const lc = await liveCourse(1);
+    const s = (await connect(lc, lc.teacher)).socket;
+    // A hello that would be answered if it were read.
+    const hello = (pad: number) => JSON.stringify({ type: 'hello', data: { pad: 'x'.repeat(pad) } });
+    const fits = 2048 - hello(0).length;
+    s?.ws.send(hello(fits));
+    await s?.next('snapshot');
+    s?.ws.send(hello(fits + 1));
+    expect((await s?.next('error'))?.data).toEqual({ code: 'live.errBadMessage' });
+    s?.ws.send(new TextEncoder().encode(hello(fits + 1)));
+    expect((await s?.next('error'))?.data).toEqual({ code: 'live.errBadMessage' });
+    expect(s?.messages.filter((m) => m.type === 'snapshot')).toHaveLength(1);
+  });
+});
+
+describe('stored events wait for the hello', () => {
+  const must = (s: TestSocket | null): TestSocket => {
+    if (s === null) throw new Error('socket');
+    return s;
+  };
+  const stored = (s: TestSocket) => s.messages.filter((m) => m.type !== 'snapshot' && m.seq > 0);
+
+  /** A socket that said hello, and the seq its snapshot ended at (what a client that then dropped holds as last_seq). */
+  async function ready(lc: LiveCourse, user: { id: string }) {
+    const socket = must((await connect(lc, user)).socket);
+    socket.send('hello', {});
+    const snap = await socket.next('snapshot');
+    return { socket, seq: snap.seq };
+  }
+
+  /** A frame without a seq to everyone: it goes out as ever, so whatever was pushed before it has arrived with it. */
+  async function barrier(lc: LiveCourse, sockets: TestSocket[]) {
+    const data = { course_id: lc.cid, op: 'create', title: 'Barrier' };
+    await lc.stub.contentEvent({
+      courseId: lc.cid,
+      type: 'announcement.changed',
+      targets: [
+        { to: 'staff', data },
+        { to: 'students', data },
+      ],
+    });
+    for (const s of sockets) await s.next('announcement.changed');
+  }
+
+  it('what is pushed between the connect and the hello arrives with the replay, in order and once', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0] ?? lc.teacher;
+    const { seq } = await ready(lc, lc.teacher);
+    const staff = must((await connect(lc, lc.teacher)).socket);
+    const pupil = must((await connect(lc, student)).socket);
+
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    await openSheet(lc);
+    await barrier(lc, [staff, pupil]);
+    expect(stored(staff)).toEqual([]);
+    expect(stored(pupil)).toEqual([]);
+
+    for (const s of [staff, pupil]) {
+      s.send('hello', { last_seq: seq });
+      await s.next('attendance.opened');
+      await barrier(lc, [s]);
+      const got = stored(s);
+      expect(got.map((m) => m.type).filter((t) => t.endsWith('.opened'))).toEqual(['activity.opened', 'attendance.opened']);
+      const seqs = got.map((m) => m.seq);
+      expect(seqs).toEqual([...new Set(seqs)].sort((a, b) => a - b));
+    }
+    // From here on it is a socket like any other.
+    const close = await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    expect(close.status).toBe(200);
+    await staff.next('activity.closed');
+    await pupil.next('activity.closed');
+  });
+
+  it('a hello without last_seq gets a snapshot that holds what was pushed before it, and the next event after it', async () => {
+    const lc = await liveCourse(1);
+    const pupil = must((await connect(lc, lc.students[0] ?? lc.teacher)).socket);
+    const first = await openSheet(lc);
+    await barrier(lc, [pupil]);
+    expect(stored(pupil)).toEqual([]);
+    pupil.send('hello', {});
+    const snap = await pupil.next('snapshot');
+    expect(JSON.stringify(snap.data)).toContain(first.id);
+    await call('POST', `/attendance/${first.id}/close`, { headers: lc.staffHeaders });
+    expect((await pupil.next('attendance.closed')).seq).toBeGreaterThan(snap.seq);
+  });
+
+  it('a guest waits for its hello too', async () => {
+    const lc = await liveCourse(1);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    const on = await call('PATCH', `/activities/${q.id}/public`, { body: { enabled: true }, headers: lc.staffHeaders });
+    const { public_code: code } = await on.json<{ public_code: string }>();
+    const { guest_token } = await (await call('POST', '/public/join', { body: { code } })).json<{ guest_token: string }>();
+    const guest = must((await connectGuest(q.id, guest_token)).socket);
+    const { socket: staff } = await ready(lc, lc.teacher);
+    const live = await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
+    expect(live.status).toBe(200);
+    await staff.next('activity.updated');
+    guest.send('hello', {});
+    await guest.next('snapshot');
+    expect(guest.messages[0]?.type).toBe('snapshot');
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    await guest.next('activity.closed');
+  });
+
+  it('waits across an eviction, and is an ordinary socket after the hello', async () => {
+    const lc = await liveCourse(1);
+    const { seq } = await ready(lc, lc.teacher);
+    const pupil = must((await connect(lc, lc.students[0] ?? lc.teacher)).socket);
+    await evictDurableObject(lc.stub, { webSockets: 'hibernate' });
+    const first = await openSheet(lc);
+    await barrier(lc, [pupil]);
+    expect(stored(pupil)).toEqual([]);
+
+    await evictDurableObject(lc.stub, { webSockets: 'hibernate' });
+    pupil.send('hello', { last_seq: seq });
+    expect((await pupil.next('attendance.opened')).data).toMatchObject({ attendance_id: first.id });
+    expect(stored(pupil)).toHaveLength(1);
+    await call('POST', `/attendance/${first.id}/close`, { headers: lc.staffHeaders });
+    await pupil.next('attendance.closed');
+
+    // Ready stays ready once the object has slept again.
+    await evictDurableObject(lc.stub, { webSockets: 'hibernate' });
+    await playQuestion(lc, await createQuestion(lc));
+    await pupil.next('activity.opened');
+  });
+
+  it('a view sent right after the hello is kept', async () => {
+    const lc = await liveCourse(1);
+    const staff = must((await connect(lc, lc.teacher)).socket);
+    staff.send('hello', {});
+    staff.send('view', { mode: 'projector' });
+    await staff.next('snapshot');
+    staff.send('hello', {});
+    await staff.next('snapshot');
+    const views = await runInDurableObject(lc.stub, (_i, state) =>
+      state.getWebSockets().map((ws) => (ws.deserializeAttachment() as { view: string }).view),
+    );
+    expect(views).toEqual(['projector']);
+  });
+
+  it('a course archived before the hello still says so before the close', async () => {
+    const lc = await liveCourse(1);
+    const pupil = must((await connect(lc, lc.students[0] ?? lc.teacher)).socket);
+    await lc.stub.teardown({ courseId: lc.cid, reason: 'course_archived' });
+    expect((await pupil.closed).code).toBe(4010);
+    expect(pupil.messages.map((m) => [m.type, m.seq])).toEqual([['course.archived', 0]]);
+  });
+
+  it('a hello that cannot be answered closes the socket with a code the client redials on', async () => {
+    const lc = await liveCourse(1);
+    const pupil = must((await connect(lc, lc.students[0] ?? lc.teacher)).socket);
+    await runInDurableObject(lc.stub, (instance) => {
+      (instance as unknown as { ensureSeb: () => Promise<void> }).ensureSeb = () => Promise.reject(new Error('database away'));
+    });
+    pupil.send('hello', {});
+    expect((await pupil.closed).code).toBe(1011);
   });
 });

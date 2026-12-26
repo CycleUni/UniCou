@@ -189,6 +189,8 @@ export async function submitSet(
   actor: Actor,
   input: SubmissionInput,
   idemKey: string,
+  /** Epoch ms the Worker received the request; a set's deadline check never counts time before it. */
+  receivedAt: number = now(),
 ): Promise<SubmitSetResult> {
   if (act === undefined) throw new AppError('common.errNotFound');
   const courseId = act.course_id;
@@ -219,6 +221,7 @@ export async function submitSet(
         actor.userId,
         input.answers.map((a) => a.answer),
       ),
+      ...(exam ? {} : { receivedAt }),
     }),
   );
   if (exam && examSettingsOf(act.settings_json).monitor) await noteHandIn(env, id, act.run_no, actor.userId, result.accepted_at);

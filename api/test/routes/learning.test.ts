@@ -11,6 +11,7 @@ import {
   createQuestion,
   drainAlarms,
   evictDurableObject,
+  hello,
   liveCourse,
   opt,
   playQuestion,
@@ -71,6 +72,7 @@ describe('peer instruction', () => {
     await playQuestion(lc, q, { duration_sec: 60 });
     const [s1, s2, s3, s4, s5, s6] = lc.students as [TestUser, TestUser, TestUser, TestUser, TestUser, TestUser];
     const w = (await connect(lc, s6)).socket;
+    await hello(w);
     if (!w) throw new Error('socket');
     // Round 1: B is right. One right, four wrong; s6 stays silent.
     for (const [s, label, c] of [

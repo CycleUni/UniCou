@@ -8,7 +8,7 @@ import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { connect, drainAlarms, evictDurableObject, failD1, healD1, liveCourse, unitPhase, type LiveCourse } from '../helpers/live';
+import { connect, drainAlarms, evictDurableObject, failD1, healD1, hello, liveCourse, unitPhase, type LiveCourse } from '../helpers/live';
 
 interface Group {
   id: string;
@@ -221,6 +221,7 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
 
     // Re-open with revising: the earlier review is there (hydrated), a revision raises its rev.
     const { socket } = await connect(lc, s(0));
+    await hello(socket);
     await open(lc, a, { duration_sec: 30, allow_revise: true });
     const opened = await socket?.next('activity.opened');
     expect((opened?.data as { peer: { targets: { group_id: string }[] } }).peer.targets.map((t) => t.group_id).sort()).toEqual(

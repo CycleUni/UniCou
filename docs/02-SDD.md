@@ -1336,6 +1336,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 |---|---|---|
 | 1000 | 正常關閉 | 不重連 |
 | 1001 / 1006 | 伺服器重啟、網路中斷 | 退避重連 |
+| 1011 | `hello` 答覆失敗（例如資料庫暫時讀不到） | 退避重連 |
 | 4001 | ticket／連線壽命到期 | 重新取 ticket 後重連 |
 | 4003 | 無權限（被移出課程、停權） | 不重連，導回課程列表 |
 | 4008 | 訊息頻率超限 | 退避重連（最少 10 秒） |
@@ -1764,6 +1765,8 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 - 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會自動重連，使用者回到該頁時才連），所以斷網重連不會被擋，單一帳號也堆不了連線。
 - 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。`hello.device_id` 是每次開啟 App（每個瀏覽器分頁）各自的代號，不是裝置代號：同一瀏覽器的主控台與投影、或開了兩次的考卷都要能同時連線。
 - `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則；分廣播與個人兩個 ring，滿了就覆寫最舊的一列。
+- 連線接受後、`hello` 答覆完成前，不送任何有 `seq` 的事件（`attachment.waiting`）：否則用戶端會把它當成最新進度，漏掉的事件不再補送。這段期間的事件由 `hello` 的補送或 snapshot 帶到；`seq` 為 0 的訊框照送。`hello` 答覆失敗時以 1011 關閉，由用戶端重連。
+- 用戶端訊息超過 2048（字元或位元組）不解析，回 `error` `live.errBadMessage`（首頁頻道同樣的上限，直接忽略）。
 
 **用戶端（Flutter `LiveSocket`）**
 
@@ -3091,7 +3094,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 原本投影模式只顯示題組與考卷的第一題（22.9 的待處理項目），現在教師可在控制台與投影模式逐題切換。
 
 - **後端資料**：不需要新增事件。DO 的 `stats.update`（節流 `LIVE_STATS_THROTTLE_MS`，10.7）與 `GET /activities/{aid}/stats` 本來就帶每一題的 `items[]`（`option_counts`、`answered_count`、`correct_count`；記名題才有 `answered_user_ids`，匿名題沒有，D-05）。問答題的答案卡片與文字雲以 `GET /activities/{aid}/responses?item={item_id}&view=projector` 只讀目前這一題，`show_names=0` 時不帶姓名（D-21）。
-- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中（`open`）投影只顯示題目、全體作答數與「本題 n 份作答」，加一行「結束後顯示結果」：不顯示正解、各選項的作答分布、「其他」的文字，也不顯示問答題的答案卡片或文字雲。考卷結束（結算中或已結束）後才依原樣顯示。
+- **考卷作答中不給學生任何全班結果**：考卷在結算完成（`closed`）之前，也就是 `open` 與結算中（`closing`／`flushing`／`flush_failed`），即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結算完成後依公布狀態開放（S-EXAM-02）。題組與單題在結算完成前公布，只有已作答的學生（或組）看得到正解與全班結果；結束後的寬限內仍收作答，所以其他人要等結算完成，由 `activity.settled` 直接帶到，不必重新讀取。兩邊共用 `policies/keyLock.ts` 的 `keyHeld`。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中（`open`）投影只顯示題目、全體作答數與「本題 n 份作答」，加一行「結束後顯示結果」：不顯示正解、各選項的作答分布、「其他」的文字，也不顯示問答題的答案卡片或文字雲。考卷結束（結算中或已結束）後才依原樣顯示。
 - **控制台**：題組與考卷上方有題號列（「全部」與 1…N）與上一題／下一題按鈕，鍵盤 ← → 也可切換；預設「全部」（逐題列出，與先前相同），選一題時只顯示該題的題目、統計圖、正解標示、作答名單與文字雲。投影按鈕帶 `?item=` 讓投影從同一題開始。
 - **投影模式**：一次一題，大字顯示「第 n / N 題」、上一題／下一題（大按鈕）與可橫向捲動的題號列，← → 切換；每題顯示自己的統計圖（公布後標示正解）、全體作答數與「本題 n 份作答」、問答題的答案卡片／文字雲切換，沿用單題的元件。
 - **前端**：`app/lib/features/live/item_nav.dart`（`ItemNavigator`、`ItemKeys`），`projector_page.dart`、`live_console.dart`；`ActivityStats.item()` 在多題時找不到該題就回 `null`，不再借用第一題的數字。
@@ -3488,7 +3491,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - `activities.first_revealed_at INTEGER NULL`：這一輪第一次公布的時間。公布時以 `COALESCE` 寫入，取消公布不清除，重設（新一輪）時清除。
 - `activities.makeup_base_json TEXT NULL`：限定重新開放時，非補考學生在 D1 的筆數與 rev 總和（verify 用，見下）。只在限定重新開放期間有值。
 - 不新增 `status`、`close_reason` 的列舉值（兩者都是 CHECK，改動要重建表）。D1 `status = 'open'` 且 `general_ended_at IS NOT NULL`，就表示「班級已結束、個人時段中」。
-- **DO**：`live_exam_windows`，存該單位本輪的時段，由 Worker 在時段異動時以 RPC 同步，開放時從 D1 載入。
+- **DO**：`live_exam_windows`，存該單位本輪的時段，開放時從資料庫載入。時段異動時 Worker 以 RPC 通知，DO 自己從資料庫重讀整份再套用，同一活動一次一個，所以同時的兩次異動不論誰先到都以資料庫為準；讀不到時才用 RPC 帶來的內容。開始補考與中途加入補考學生也排在同一個佇列。
 
 **延長的計算**
 
@@ -3580,7 +3583,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 1 | `startExam` 建立作答紀錄、抽題 | 只在 `openFor(X)` 成立時 |
 | 2 | `submitExam`、`acceptAnswer` | `examWindow(..., personal)`，寬限套在個人截止時間 |
 | 3 | 倒數、自動交卷 | `my_ends_at`；DO 鬧鐘見「關閉觸發」 |
-| 4 | `keyLocked`（22.25） | 單位 `open`（含延時階段與限定重新開放）照舊鎖定；`closed` 但有待結時段時，對學生也鎖定 |
+| 4 | `keyLocked`（22.25） | 單位 `open`（含延時階段與限定重新開放）與結算中照舊鎖定；`closed` 但有待結時段時，對學生也鎖定 |
 | 5 | `my-response` 的 `is_correct`／`score` | 條件改為「未 `closed`，或有待結時段，或從未公布」 |
 | 6 | 投影只顯示作答數 | 單位 `open`，或有待結時段 |
 | 7 | 控制台 | 延時中、待補考、補考中的名單與時間 |
@@ -6034,6 +6037,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - 由伺服器扣住，不靠 App 隱藏。`score` 的考卷在該生交卷或時間到之後，`items` 為空陣列，`my-response` 的 `results` 為空陣列。
 - 涵蓋的途徑：考卷、`my-response`、草稿、即時快照與推播、清單與首頁、統計（請求與推播）、更正紀錄、錯題複習與信心校準、個人統計、檔案下載、個人資料匯出。教職員看到的不變。
+- 結算完成前就公布的考卷，學生在結算完成後才看得到「公布後」那一欄（22.25）。
 - `paper` 的統計只有各題作答人數。`paper` 與 `score` 的答案不進錯題本，在個人統計中算作沒有正解的題目。
 - 個人資料匯出一律保留自己的答案（不含題目）；`score` 沒有各題分數與更正，`paper` 有分數但沒有對錯。
 - 檔案：`score` 的題目附圖只在作答時可下載；詳解檔在 `paper` 與 `score` 一律不可下載；`full` 的考卷在公布前不會把詳解檔的代號給學生（下載本身不另外檢查是否已公布）。同一個檔案若也用在其他已給學生的教材，仍依那邊的規則。學生自己上傳的答案圖片不受影響。

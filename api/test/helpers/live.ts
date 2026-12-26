@@ -277,6 +277,13 @@ export async function openSocket(
   return { res, socket };
 }
 
+/** Say hello and wait for its answer, as every client does on open: stored events reach a socket only from then on. */
+export async function hello(socket: TestSocket | null): Promise<void> {
+  if (socket === null) throw new Error('no socket');
+  socket.send('hello', {});
+  await socket.next('snapshot');
+}
+
 export interface Question {
   id: string;
   status: string;
