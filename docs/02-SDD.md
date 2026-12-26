@@ -461,7 +461,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 - 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0001）＝現在＋`POLICY.INVITE_TTL`（**90 天**，寒假匯入的名單開學時仍可認領）；再次邀請、教職員手動續期、課程有在上課都會延長期限，且只延後不提前（22.36）。
 - 受邀者以 **Google 或 Apple 登入**，且供應商回報的 Email 已驗證（Google `email_verified=true`）並與待啟用帳號相同 → 認領該帳號：連結登入方式、設定 `activated_at`、清除 `invite_expires_at`，登入的就是這個帳號（不會另建一個）。已過期的邀請不認領：先比照清理工作刪除，再當作新 Email 處理。
-- 過期邀請由每日的清理工作（cron `0 19 * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
+- 過期邀請由每日的清理工作（cron `0 19 * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。有其他帳號併入的待啟用帳號不再到期（合併時清掉 `invite_expires_at`），因為裡面已有真人的紀錄；本人仍可登入認領。
 - 待啟用帳號沒有密碼也無法取得密碼，只能用 Google／Apple 登入；`POST /auth/login` 對它回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉）。
 
 ### 6.8 兩個部署階段的認證與 CORS（A-08、A-20）
@@ -4864,7 +4864,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 試算只讀不寫。回傳 `digest`，涵蓋活動版本、輪次、題目、更正內容、所有作答的版本與批改版本、各卷總分、名單是否凍結。
 - 套用需帶 `Idempotency-Key`、`digest`、`reason`（1～200 字）。`digest` 不符回 409 `exam.errCorrectionStale`；同一 key 重送回原結果（`replayed: true`，標頭 `Idempotent-Replayed`），同一 key 換內容回 `common.errIdempotencyMismatch`。
 - 寫入是一個 D1 batch：先鎖住考卷，再依 id 順序鎖住本輪所有作答（同時進行的批改先完成，之後的批改要等這個 batch 結束；整班批改也依 id 順序上鎖，不會互相等待），接著是帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
-- **上鎖順序**：所有會改分數的寫入（單筆批改、整班批改 T-EXAM-05、改正解 T-EXAM-07、成績更正）都依同一個順序取鎖：考卷 → 作答（依 id）→ 作答紀錄 `submissions`（依 id）→ 課程；用不到的一層略過，但不可倒過來，否則兩個請求可能互相等待而有一個失敗。作答紀錄要先用**單獨一句**鎖住，再用下一句重算總分（`examScoresForSubmissions` 一次給這兩句）：READ COMMITTED 下每一句的快照在該句開始時決定，若由重算的 UPDATE 自己等鎖，等到之後加總的仍是對方提交前的分數，同時批改同一份考卷不同題的人就會有一方的分數沒算進總分。改正解也因此先鎖住該題本輪所有作答（含人工批改的），才重算自動分。
+- **上鎖順序**：所有會改分數的寫入（單筆批改、整班批改 T-EXAM-05、改正解 T-EXAM-07、成績更正）都依同一個順序取鎖：考卷 → 作答（依 id）→ 作答紀錄 `submissions`（依 id）→ 課程；用不到的一層略過，但不可倒過來，否則兩個請求可能互相等待而有一個失敗。為了別的事改到同樣這些列的寫入也照這個順序先鎖住再改：帳號合併（課程排在最後才鎖，因為點名等寫入也是先鎖紀錄、最後才鎖課程）、清除過期邀請、快問快答結束後改正解。作答紀錄要先用**單獨一句**鎖住，再用下一句重算總分（`examScoresForSubmissions` 一次給這兩句）：READ COMMITTED 下每一句的快照在該句開始時決定，若由重算的 UPDATE 自己等鎖，等到之後加總的仍是對方提交前的分數，同時批改同一份考卷不同題的人就會有一方的分數沒算進總分。改正解也因此先鎖住該題本輪所有作答（含人工批改的），才重算自動分。
 - **人工分數**：預設保留。試算列出「更正後分數會不同」的人工批改作答，只有列在 `override_manual` 的才取代（並清掉批改人與時間，紀錄保留原分與原批改人）。
 - **名單凍結（§22.43）**：凍結只固定名單、不固定成績，所以允許更正，但必須帶 `acknowledge_frozen: true`，否則 409 `exam.errCorrectionRosterFrozen`；紀錄標記 `roster_frozen`。
 - 已下載的匯出檔不會改變；之後產生的匯出用新分數（送分的空白作答也會出現在題目欄）。
