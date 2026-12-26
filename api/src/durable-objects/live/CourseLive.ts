@@ -15,7 +15,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -2733,6 +2733,7 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Soft-delete behind the verify, with the statistics bump only when this statement is the one that
    * deletes. True when deleted or already deleted/gone; false while D1 has not reached `closed` yet.
+   * An activity that was reset before the request arrived is `ready`, and is deleted all the same.
    */
   private async applyDeleteIntent(unitId: string, intent: Extract<PendingIntent, { type: 'delete' }>): Promise<boolean> {
     const t = clockNow();
@@ -2765,7 +2766,7 @@ export class CourseLive extends DurableObject<Env> {
         db
           .update(a)
           .set({ deletedAt: t, updatedAt: t })
-          .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt)))
+          .where(and(eq(a.id, unitId), notInArray(a.status, [...LIVE]), isNull(a.deletedAt)))
           .returning({ id: a.id }),
         intent.course_id,
       ),

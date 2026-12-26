@@ -516,6 +516,19 @@ describe('settling intents (delete/reset asked for while closing)', () => {
     expect(await d1Answers(q)).toEqual(expected);
   });
 
+  it('a delete that arrives just after the question was cleared deletes it: it is not owed for ever', async () => {
+    const { lc, q } = await answered(1);
+    await closeQuestion(lc, q);
+    await drainAlarms(lc.stub);
+    expect((await ask(lc, q, 'reset')).ok).toBe(true);
+    expect((await rowOf(q))?.status).toBe('ready');
+    // The request read the activity while it was still settling.
+    expect((await lc.stub.requestDeleteUnit({ courseId: lc.cid, unitId: q.id, kind: 'activity' })).ok).toBe(true);
+    await drainAlarms(lc.stub);
+    const row = await rowOf(q);
+    expect([row?.status, row?.run_no, Boolean(row?.deleted)]).toEqual(['ready', 2, true]);
+  });
+
   it('a reset still owed is done before a make-up reopens the exam', async () => {
     const lc = await liveCourse(1);
     const [st = lc.teacher] = lc.students;

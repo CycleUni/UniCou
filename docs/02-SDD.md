@@ -1619,7 +1619,7 @@ interface CourseLiveRpc {
 | 閒置上限（`hard_close_at`：最後一次作答或教師操作後 `LIVE_IDLE_CLOSE`，12 小時；`close_reason = hard_cap`） | DO alarm（sweeper 備援） | `hard_close_at` | **全部活動，含不限時**。算作「動作」的：學生送出／修改答案、題組與測驗作答（含開始作答）、互評評分與設定評分對象、教師的即時控制（公布、延長、開放修改、顯示姓名、設定正解）。只開著畫面不算。延長本身也是動作，延長後的 `ends_at` 不得超過 `now + LIVE_IDLE_CLOSE`（否則 422 `live.errExtendBeyondCap`）。用意是忘了關的活動會自動結束，不是限制使用時間。點名單的上限仍為 `ATT_WINDOW_MAX` |
 | 課堂結束（`POST /class-sessions/current/end`，或課堂開始滿 12 小時由 sweeper 結束） | DO `endClassSession` | 呼叫時間 | 該課堂中 `question`、`quick` 類活動（含不限時）；`set`／`exam`／`peer` 可跨課堂，只受教師停止、倒數與閒置上限約束 |
 | 課程刪除（T-CRS-05） | DO `teardown` | 呼叫時間 | 全部 live 單位；結算照常完成（軟刪除保留資料），之後 kick 4010 |
-| 活動刪除、清除紀錄（T-LIVE-13） | — | — | 不是觸發：`open`～`flush_failed` 期間一律 409，需先停止並等結算完成 |
+| 活動刪除、清除紀錄（T-LIVE-13） | — | — | 不是觸發：`open` 時 409，需先停止；`closing`～`flush_failed` 時先記下要求，結算驗證完成（`closed`）後立即執行，失敗則退避重試。還沒執行完之前不能再次開放：開放（含補考）時先完成它並回 409 `live.errSettling`，所以絕不會套用到下一輪 |
 
 **不限時活動的規則**：一定會在「教師停止、課堂結束（僅 question／quick）、閒置上限」三者最早者結束；閒置上限保證忘了關的活動在最後一次作答或教師操作 12 小時後結束。WebSocket 全部斷線、教師離線都不是結束條件，也不算動作。
 
@@ -1922,7 +1922,7 @@ stateDiagram-v2
 - `open` 進入時：決定 `class_session_id`（無進行中課堂則建立）、快照分組（D-14）、若無 folder 則歸入當日自動資料夾。
 - 狀態轉移一律條件式 UPDATE：`UPDATE activities SET status='open', ... WHERE id=? AND status IN ('ready','closed','scheduled')`。
 - `open` 之後的所有轉移（含 `closed → open`）只由 CourseLive DO 寫 D1（10.3.6）；API 與 cron 不直接改這些狀態。`closed` 只能由驗證語句寫入（10.3.5）。
-- `closing`／`flushing`／`flush_failed` 期間：拒絕編輯、刪除、清除紀錄、再次開放、批改（409 `live.errSettling`）；讀取由 DO 回答（10.6）。
+- `closing`／`flushing`／`flush_failed` 期間：拒絕編輯、再次開放、批改（409 `live.errSettling`）；刪除與清除紀錄先記下，結算完成後執行（10.3.2）；讀取由 DO 回答（10.6）。
 - 結算時間的目標：單題 < 5 秒、300 人 × 50 題考卷 < 30 秒（10.9）。
 
 **交卷（submission）子狀態**（exam／set）
@@ -2693,7 +2693,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | R-14 | 個人資料保護（學號、姓名、座標、作答） | 中／高 | 最小化日誌；座標保留期限；匿名去識別；R2 全私有；audit 匯出行為；保存期限政策需與學校確認 |
 | R-15 | 匿名承諾被誤解（後端仍保留 user_id） | 中／中 | D-05 預設寫入使用者說明；admin 也無查詢介面；資料庫直接存取權限限縮 |
 | R-16 | UniBooks 設計搬移時沿用了舊 HKDF info 或 cookie 名稱，造成跨專案 token 互通 | 低／高 | info 與 cookie 名稱寫入測試斷言（`unicou/v1/`、`uc_`）；兩專案禁止共用 `SECRET_KEY` |
-| R-17 | 結算流程的邊界錯誤：DO 在轉存中重啟、cursor 與 D1 不一致、重複關閉、結算中再次開放、DO 儲存遺失 | 中／高 | 轉存冪等（rev 條件 upsert、batch 交易、cursor 只在成功後前進）；驗證語句同時比對筆數與 rev 總和；`closeActivity` 冪等；結算中拒絕再次開放、刪除、清除紀錄；`closed` 後再次開放一律從 D1 hydrate；sweeper 收養孤兒單位；以 `runDurableObjectAlarm` 注入每一步重啟的測試（17.1）；DO 儲存遺失屬平台級殘餘風險 |
+| R-17 | 結算流程的邊界錯誤：DO 在轉存中重啟、cursor 與 D1 不一致、重複關閉、結算中再次開放、DO 儲存遺失 | 中／高 | 轉存冪等（rev 條件 upsert、batch 交易、cursor 只在成功後前進）；驗證語句同時比對筆數與 rev 總和；`closeActivity` 冪等；結算中拒絕再次開放，刪除與清除紀錄則記下、驗證完成後才執行；`closed` 後再次開放一律從 D1 hydrate；sweeper 收養孤兒單位；以 `runDurableObjectAlarm` 注入每一步重啟的測試（17.1）；DO 儲存遺失屬平台級殘餘風險 |
 | R-18 | W 階段 same-site 假設不成立（`workers.dev` 的 PSL 列法與預期不同，或瀏覽器政策改變），cookie 在跨 origin `fetch` 中不送出 | 中／中 | M0-B12 在三種瀏覽器引擎執行 smoke；失敗即切 `WEB_AUTH_MODE=bearer`（A-20），代價是重新整理需重新登入與較大的 XSS 影響；D 階段同源不受影響 |
 | R-19 | Cache API 為 per-colo 且無全域清除，舊統計在其他 colo 殘留 | 中／低 | 不依賴清除：版本鍵含 D1 `stats_rev`，版本一變舊鍵即不可達；TTL 只回收空間；讀取前一律先讀 `stats_rev` 與授權 |
 | R-20 | W 階段同帳號下的其他 `*.<acct>.workers.dev` Worker（例如 UniBooks）與 UniCou 同 site：可發 same-site 請求或以 `Domain=<acct>.workers.dev` 植入 cookie | 低／中 | sameOriginGuard 對 `same-site` 只接受 `APP_ORIGINS`；CORS 精確白名單；access cookie 用 `__Host-`（不能被覆寫）；收到多個 `uc_rt` 即拒絕；同帳號 workers.dev 不部署不受信任的程式；D 階段改為同源後消失 |
