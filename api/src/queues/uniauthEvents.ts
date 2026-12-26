@@ -10,6 +10,7 @@
  *                     account.locked (dead letter) is healed by the next sanction instead of relying on refresh.
  *   account.merged  : move the data like the in-app merge, then ackMerge (a refusal is acked as failed with its reason).
  *   consent.changed : a new version of the CycleUni or UniCou terms → everybody is asked to accept again.
+ *   profile.changed : who may see the person's picture changed → copy their profile again now.
  *   school.changed  : fetch what changed in the shared school registry (SDD §22.42).
  */
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
@@ -23,7 +24,7 @@ import { captureError } from '../lib/sentry';
 import { processOnce } from './dedupe';
 import { revokeAllForUser } from '../services/accounts/sessions';
 import { recordTermsVersion } from '../services/accounts/termsVersion';
-import { mergeFromEvent, uniauthEnabled } from '../services/accounts/uniauth';
+import { mergeFromEvent, syncProfileOnEvent, uniauthEnabled } from '../services/accounts/uniauth';
 import { deleteAccountOfUniauth } from '../services/accounts/uniauthDeletion';
 import { findUserById } from '../services/accounts/users';
 import { kickUserLiveIfOpen } from '../services/live/homePresence';
@@ -45,6 +46,7 @@ const handledEvent = z.discriminatedUnion('type', [
   z.object({ ...envelope, type: z.literal('account.locked'), userId: id, standing }),
   z.object({ ...envelope, type: z.literal('sanction.created'), userId: id, standing }),
   z.object({ ...envelope, type: z.literal('account.signed_out'), userId: id, scope: z.literal('all') }),
+  z.object({ ...envelope, type: z.literal('profile.changed'), userId: id }),
   z.object({ ...envelope, type: z.literal('school.changed'), version: z.number().int() }),
   z.object({ ...envelope, type: z.literal('consent.changed'), document: id, version: z.string().min(1).max(100) }),
 ]);
@@ -194,6 +196,9 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
       return;
     case 'consent.changed':
       await recordTermsVersion(env, event.document, event.version);
+      return;
+    case 'profile.changed':
+      await syncProfileOnEvent(env, event.userId);
       return;
     case 'school.changed':
       if (uniauthEnabled(env)) await syncSchoolRegistry(env, { announced: event.version });

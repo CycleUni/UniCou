@@ -13,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/person_photo.dart';
 import '../friends/friend_actions.dart';
 import '../friends/friend_pass.dart';
 import '../friends/friend_scanner.dart';
@@ -24,11 +25,12 @@ import 'course_colors.dart';
 
 export '../friends/friends_repository.dart';
 
-/// Round initial for a person; the colour is stable per user (the course palette).
+/// Round picture of a person, or their initial without one; the colour is stable per user (the course palette).
 class PersonAvatar extends StatelessWidget {
-  const PersonAvatar({super.key, required this.id, required this.name, this.radius = 24, this.selected = false});
+  const PersonAvatar({super.key, required this.id, required this.name, this.photo, this.radius = 24, this.selected = false});
   final String id;
   final String name;
+  final String? photo;
   final double radius;
   final bool selected;
 
@@ -44,17 +46,21 @@ class PersonAvatar extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(2),
-        child: CircleAvatar(
-          radius: radius,
-          backgroundColor: hue.spineOf(Theme.of(context).brightness),
-          // Avatar initial is chrome, not content: never selectable, never I-beam.
-          child: SelectionContainer.disabled(
-            child: Text(
-              initial,
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark ? context.appColors.paper : Colors.white,
-                fontSize: radius * 0.8,
-                fontWeight: FontWeight.w600,
+        child: PersonPhoto(
+          url: photo,
+          size: radius * 2,
+          initial: CircleAvatar(
+            radius: radius,
+            backgroundColor: hue.spineOf(Theme.of(context).brightness),
+            // Avatar initial is chrome, not content: never selectable, never I-beam.
+            child: SelectionContainer.disabled(
+              child: Text(
+                initial,
+                style: TextStyle(
+                  color: Theme.of(context).brightness == Brightness.dark ? context.appColors.paper : Colors.white,
+                  fontSize: radius * 0.8,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -110,7 +116,7 @@ class FriendsBar extends ConsumerWidget {
       ),
     );
     // While a friend's week is shown, everyone else steps back so the one being viewed stands out (still tappable).
-    Widget person(String? id, String name, String label) => UTappable(
+    Widget person(String? id, String name, String? photo, String label) => UTappable(
       key: ValueKey('friend-chip-${id ?? 'me'}'),
       onTap: () => onSelect(id),
       selected: selected == id,
@@ -127,7 +133,13 @@ class FriendsBar extends ConsumerWidget {
           // that box, so selecting a person never shifts the row.
           child: slot(
             label: label,
-            faceChild: PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 20, selected: selected == id),
+            faceChild: PersonAvatar(
+              id: id ?? (me is SignedIn ? me.userId : 'me'),
+              name: name,
+              photo: photo,
+              radius: 20,
+              selected: selected == id,
+            ),
           ),
         ),
       ),
@@ -179,8 +191,8 @@ class FriendsBar extends ConsumerWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
         children: [
-          person(null, me is SignedIn ? me.displayName : '', l10n.friendsMe),
-          for (final f in friends) person(f.userId, f.displayName, f.displayName),
+          person(null, me is SignedIn ? me.displayName : '', me is SignedIn ? me.avatarUrl : null, l10n.friendsMe),
+          for (final f in friends) person(f.userId, f.displayName, f.avatarUrl, f.displayName),
           friendsButton(),
         ],
       ),
@@ -473,7 +485,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: UObjectRow(
                   key: ValueKey('friend-incoming-${f.userId}'),
-                  leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
+                  leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
                   title: Text(f.displayName),
                   subtitle: f.username == null ? null : subtitleOf(f),
                   trailing: Wrap(
@@ -503,7 +515,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: UObjectRow(
                   key: ValueKey('friend-outgoing-${f.userId}'),
-                  leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
+                  leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
                   title: Text(f.displayName),
                   subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
                   trailing: UButton.quiet(
@@ -528,7 +540,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               padding: const EdgeInsets.only(bottom: 12),
               child: UObjectRow(
                 key: ValueKey('friend-row-${f.userId}'),
-                leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
+                leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
                 title: Text(f.displayName),
                 subtitle: f.username == null ? null : subtitleOf(f),
                 trailing: UIconButton(

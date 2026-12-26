@@ -7,7 +7,7 @@
  *     that sign-in is refused (common.errConflict) until invitations are created through UniAuth's createInvite.
  *   - An account whose e-mail was never confirmed is refused (auth.errEmailNotVerified): UniAuth lets it sign in, but
  *     anyone can register somebody else's address, and the mirror would give them that person's courses.
- *   - Name, e-mail and language are UniAuth's: they are copied here on sign-in and refresh, and edits go there first.
+ *   - Name, picture, e-mail and language are UniAuth's: they are copied here on sign-in and refresh, and edits go there first.
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
@@ -23,7 +23,7 @@ import { currentTermsVersion } from './termsVersion';
 import { ask } from './uniauthSession';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData } from './linking';
-import { findUserById, findUserByIdOrEmail, normaliseEmail, type UserRow } from './users';
+import { findUserById, findUserByIdOrEmail, normaliseEmail, type AvatarVisibility, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
@@ -58,17 +58,34 @@ export function assertEmailVerified(au: UniAuthUser): void {
   if (!au.emailVerified) throw new AppError('auth.errEmailNotVerified');
 }
 
-/** True when it wrote (the name, address, language or username changed). */
+/** The picture and who may see it. An older UniAuth sends only one that is for everyone; a value not known here is for nobody else. */
+function avatarOf(au: UniAuthUser): { avatarUrl: string | null; avatarVisibility: AvatarVisibility } {
+  if (au.avatarVisibility === undefined) return { avatarUrl: au.avatarUrl, avatarVisibility: au.avatarUrl === null ? 'self' : 'everyone' };
+  const known = users.avatarVisibility.enumValues.includes(au.avatarVisibility);
+  return { avatarUrl: au.picture ?? null, avatarVisibility: known ? au.avatarVisibility : 'self' };
+}
+
+/** True when it wrote (the name, picture, address, language or username changed). */
 export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<boolean> {
   const email = normaliseEmail(au.email);
   const locale = localeHere(au.locale);
   const username = au.username ?? null;
-  const baseSame = existing.email === email && existing.display_name === au.displayName && existing.locale === locale;
+  const avatar = avatarOf(au);
+  const baseSame =
+    existing.email === email &&
+    existing.display_name === au.displayName &&
+    existing.locale === locale &&
+    existing.avatar_url === avatar.avatarUrl &&
+    existing.avatar_visibility === avatar.avatarVisibility;
   const nameSame = existing.username === username;
   if (baseSame && nameSame) return false;
   const db = createDb(env.UNICOU_DB);
   try {
-    if (!baseSame) await db.update(users).set({ email, displayName: au.displayName, locale, updatedAt: now() }).where(eq(users.id, au.id));
+    if (!baseSame)
+      await db
+        .update(users)
+        .set({ email, displayName: au.displayName, locale, ...avatar, updatedAt: now() })
+        .where(eq(users.id, au.id));
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     throw new AppError('common.errConflict');
@@ -87,7 +104,7 @@ export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser
 }
 
 /**
- * Pull what the account center holds now (name, address, language, username) into this account, without waiting for the
+ * Pull what the account center holds now (name, picture, address, language, username) into this account, without waiting for the
  * next sign-in or token rotation. Best effort: UniAuth being slow or unreachable, or an account it does not have, leaves
  * the local copy as it was. Does nothing without AUTH_BACKEND=uniauth. True when [existing] may be out of date now.
  */
@@ -103,7 +120,20 @@ export async function syncFromAccountCenter(env: Env, existing: UserRow): Promis
   }
 }
 
-/** The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, address, locale) after. */
+/**
+ * UniAuth said this person's profile changed (`profile.changed`): the same pull, but it has to happen, since a picture that is no longer
+ * for everyone is shown to others until it does. Throws when UniAuth gives no answer, so that the queue tries again.
+ */
+export async function syncProfileOnEvent(env: Env, userId: string): Promise<void> {
+  if (!uniauthEnabled(env)) return;
+  const existing = await findUserById(env, userId);
+  if (existing === null) return;
+  const check = await ask(env, userId);
+  if (check === 'unreachable' || check === 'refused') throw new Error(`uniauth ${check}`);
+  if (check.status === 'ok' && check.user !== undefined) await refreshMirror(env, existing, check.user);
+}
+
+/** The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, picture, address, locale) after. */
 export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: UserRow; created: boolean }> {
   assertEmailVerified(au); // before anything is written: this also claims invitations
   const db = createDb(env.UNICOU_DB);
@@ -128,6 +158,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: Use
       passwordParams: null,
       displayName: au.displayName,
       username: au.username ?? null,
+      ...avatarOf(au),
       locale: localeHere(au.locale),
       role: 'student',
       emailVerifiedAt: t,

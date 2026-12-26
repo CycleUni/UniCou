@@ -58,7 +58,7 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(withExam(c, { ...me, site_notice: notice }));
   })
 
-  // Opening the account page: pull the name, address, language and username as the account center holds them now (they
+  // Opening the account page: pull the name, picture, address, language and username as the account center holds them now (they
   // are changed there only, and would otherwise arrive with the next sign-in or token rotation); answers like GET /me.
   .post('/sync', signedInAccount.guard, platformRateLimit('me-sync', '10/min'), noBody(), async (c) => {
     const { user, profile } = signedInAccount.of(c);

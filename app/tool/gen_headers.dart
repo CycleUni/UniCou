@@ -4,7 +4,8 @@
 // build turns on (read from build/dart-defines.json, written by tool/defines.dart):
 //   GOOGLE_CLIENT_ID    Google Identity Services (sign-in button)
 //   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
-//   ACCOUNT_CENTER_URL  CycleUni's sign-in in the browser's account chooser (FedCM; the browser holds it to connect-src)
+//   ACCOUNT_CENTER_URL  CycleUni's sign-in in the browser's account chooser (FedCM; the browser holds it to connect-src), and
+//                       the accounts' pictures: from Google, or from UniBooks for accounts brought over from there
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
 //   CF_WEB_ANALYTICS    Cloudflare Web Analytics: the edge adds the script; it reports to /cdn-cgi/rum on this origin
@@ -31,6 +32,8 @@ List<String> cspFor(Map<String, Object?> defines) {
   final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
   final aboutUri = about.isEmpty ? null : Uri.tryParse(about);
   final aboutOrigin = aboutUri != null && aboutUri.hasScheme && aboutUri.host.isNotEmpty ? aboutUri.origin : null;
+  // Flutter reads a picture with a request (connect-src) and falls back to an <img> (img-src).
+  const pictures = 'https://*.googleusercontent.com https://assets.unibooks.app';
   String join(List<String> parts) => parts.join(' ');
   return [
     "default-src 'self'",
@@ -51,6 +54,7 @@ List<String> cspFor(Map<String, Object?> defines) {
     ]),
     join([
       "img-src 'self' blob: data:",
+      if (center.isNotEmpty) pictures,
       if (ga) 'https://*.google-analytics.com https://*.googletagmanager.com',
       if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),
@@ -61,7 +65,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       // Web push: the self-hosted Firebase SDK (web/firebase/) talks to these two to get an FCM token.
       if (fcmWeb) 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com',
       if (google) 'https://accounts.google.com/gsi/',
-      if (center.isNotEmpty) Uri.parse(center).origin,
+      if (center.isNotEmpty) ...[Uri.parse(center).origin, pictures],
       if (ga) 'https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com',
       if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),

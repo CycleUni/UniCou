@@ -226,6 +226,7 @@ export async function deleteAccount(
         email: `deleted+${userId}@invalid.unicou`,
         displayName: placeholder,
         displayNameKind: 'deleted',
+        avatarUrl: null,
         defaultStudentNo: null,
         passwordHash: null,
         passwordParams: null,
