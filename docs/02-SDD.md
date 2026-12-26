@@ -2170,7 +2170,7 @@ stateDiagram-v2
 使用者決定（2026-12-18）：學生繳交的作業檔**保存一年**，到期後只刪檔案，成績、評語與繳交紀錄保留。
 
 - **起算**：作業截止日起 `HW_FILE_RETENTION_DAYS`（365 天）；沒有截止日的作業從建立日起算（不從上傳日，否則老師延長截止會讓檔案提早到期）。
-- **到期**：每日清理（`services/assignments/fileRetention.ts` 的 `expireSubmissionFiles`，接在 `cleanup()` 裡，每次最多 50 份作業，超過回報 `backlog`）刪除該作業每份繳交的**所有**檔案（`file_id` 與 `file_ids_json`），以及回饋先行回應記下的原繳交檔與修訂檔（22.61）的 R2 物件，並把 `files` 列標為 `expired`。列不刪：`assignment_submissions.file_id` 是外鍵，且檔名留作紀錄。R2 每次最多刪 1000 個物件，超過的分批刪；任何一批失敗時整份作業留待下次重試，不會先標記，其他作業照常處理，最後才回報失敗。已刪除（軟刪除）的作業照同一個日期到期。`expired` 的檔案不再可下載（`upload.errNotAvailable`），列表中不再出現。
+- **到期**：每日清理（`services/assignments/fileRetention.ts` 的 `expireSubmissionFiles`，接在 `cleanup()` 裡，每次最多 50 份作業，超過回報 `backlog`）刪除該作業每份繳交的**所有**檔案（`file_id` 與 `file_ids_json`），以及回饋先行回應記下的所有原繳交檔與修訂檔（22.61）的 R2 物件，並把 `files` 列標為 `expired`。列不刪：`assignment_submissions.file_id` 是外鍵，且檔名留作紀錄。R2 每次最多刪 1000 個物件，超過的分批刪；任何一批失敗時整份作業留待下次重試，不會先標記，其他作業照常處理，最後才回報失敗。已刪除（軟刪除）的作業照同一個日期到期。`expired` 的檔案不再可下載（`upload.errNotAvailable`），列表中不再出現。
 - **通知**：到期前 `HW_FILE_NOTICE_DAYS`（30 天），課程的老師與助教（有裝置者）收到一次推播（`hwfiles`，只含作業標題；不需開關）。每份作業只通知一次，延長後重新計算；已刪除的作業不通知。
 - **延長**：老師或助教可在作業頁「延長保存一年」（`POST /assignments/:hid/keep-files`），**最多到截止日後 `HW_FILE_MAX_KEEP_DAYS`（730 天）**；超過回 409 `hw.errKeepMax`，已刪除回 409 `hw.errFilesExpired`。每次都寫稽核 `assignment.keep_files`。
 - **狀態**：`assignment_file_retention`（`keep_until`、`notified_at`、`expired_at`），有事發生才有列；課程刪除時隨課程一併清除（見 12.5）。作業列表 JSON 帶 `files_expire_at`、`files_expired`，App 在作業頁顯示保存期限。
@@ -5090,7 +5090,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`api/test/routes/earlyWarning.test.ts`、權限矩陣、`mergeShared.test.ts`；App `test/features/alerts/early_warning_test.dart`。
 
-### 22.61 回饋先行揭曉門檻與一次修訂重繳（P1-26 試點版；migration 0001_init.sql）
+### 22.61 回饋先行揭曉門檻與一次修訂重繳（P1-26 試點版；migration 0001_init.sql、0031_reveal_original_files.sql）
 
 **範圍**：只做作業（`assignments`），不含考卷。每份作業各自開關，預設關閉，沒有全域旗標：沒開啟的作業行為和 §22.26 完全一樣。
 
@@ -5099,13 +5099,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **開啟條件**（`setReveal`）：作業有滿分；成績還沒公布（否則 `hw.errRevealReleased`）；已不收件（截止或關閉，否則 `hw.errRevealStillOpen`）；每份繳交都有分數**和**文字評語，且至少一份（否則 `hw.errRevealUngraded`，`extra.count`）。期限 `until` 要晚於現在、最多 60 天（`hw.validation.revealUntil`）。開啟後、期限到之前可以再改期限與是否收修訂版；期限過了就不能再改或關閉（`hw.errRevealClosed`），因為這時分數已經顯示給所有人，改了會再藏起來；要結束請直接公布成績。
 - **誰看得到分數**：所有學生端讀作業分數的地方都經過 `services/assignments/reveal.ts` 的 `scoreVisible(released, gate, reply, at)`：已公布 → 看得到；沒開啟 → 看不到（同 §22.26）；開啟中 → 本人已回應，或已過期限，才看得到。本人回應過的，之後就算教師關閉也照樣看得到（看過的分數不會收回）。不需要排程，讀取時判斷。用到的地方：作業列表（`my_submission.grade`）、`my-feedback/*`、個人資料下載（§22.50.1）。平時成績（`countsInGrade`）不變，仍只在公布後計入；教師端總表、匯出照舊。
 - **學生流程**：作業列表多 `feedback_first: {until, allow_revision}`，學生的 `my_submission` 多 `feedback_first: {graded, opened, responded}`。按「查看評語」→ `PUT …/my-feedback/open`（第一次記錄開啟時間，作為開啟率）→ 看到評語與逐行拆開的要點（`points`，評語的每一非空行）。選一點，寫 20～200 字（以 Unicode 字元計，App 與伺服器同樣數法）說明；老師允許時可改成上傳一個修訂版（說明可不填）→ `PUT …/my-feedback/response`，回應立刻帶分數。每人每份作業一次；同樣內容重送回原結果，不同內容 409 `hw.errRevealResponded`；過期 `hw.errRevealClosed`。修訂檔要是本人、本課、`assignment_submission` 用途、已上傳完成，且不是原繳交檔（否則 `hw.errFileInvalid`）。
-- **原作業不被取代**：回應期限內，已繳過的學生 `PUT my-submission` 換檔回 409 `hw.errRevealLocked`（作業重新開放也一樣；同一個檔案重送是重試，照常回 200；從沒繳過的學生仍可補繳）；回應時記下原繳交檔 id，修訂檔另存。修訂版只能在期限內透過那一次回應上傳（一次修訂）。過了回應期限，回饋先行就結束了（分數已全部顯示），教師重新開放作業時，已繳過的學生可以照一般作業重新繳交；作業沒有另外的「允許重複繳交」設定，一般作業截止前本來就可以重傳（S-HW-01）。回應記下的原繳交檔與修訂檔在重傳後仍保留，和該作業的繳交檔一起到期（§12.6）。已在別份作業使用的檔案不能當修訂檔（`hw.errFileInvalid`）。卡片遇到 `hw.errRevealClosed`／`hw.errRevealResponded`／`hw.errRevealOff` 會重新讀取，不會停在只能再被拒的表單。
+- **原作業不被取代**：回應期限內，已繳過的學生 `PUT my-submission` 換檔回 409 `hw.errRevealLocked`（作業重新開放也一樣；同一個檔案重送是重試，照常回 200；從沒繳過的學生仍可補繳）；回應時記下原繳交的**所有**檔案 id（一份最多 10 個），修訂檔另存。修訂版只能在期限內透過那一次回應上傳（一次修訂）。過了回應期限，回饋先行就結束了（分數已全部顯示），教師重新開放作業時，已繳過的學生可以照一般作業重新繳交；作業沒有另外的「允許重複繳交」設定，一般作業截止前本來就可以重傳（S-HW-01）。回應記下的所有原繳交檔與修訂檔在重傳後仍保留，和該作業的繳交檔一起到期（§12.6）。已在別份作業使用的檔案不能當修訂檔（`hw.errFileInvalid`）。卡片遇到 `hw.errRevealClosed`／`hw.errRevealResponded`／`hw.errRevealOff` 會重新讀取，不會停在只能再被拒的表單。
 - **教師流程**：`GET …/feedback-first` 名單只列已評分或已開啟的學生，狀態 `not_opened`／`opened`／`responded`，加總 `counts`（含待確認數）。提醒（`POST …/remind`）推給已評分、還沒回應的學生，事件 `feedback`、依 `score_change` 偏好，每份作業六小時一次（`hw.errRevealRemindedRecently`），過期或已公布時 `hw.errRevealClosed`；課程對學生隱藏時不推播（`pushed: false`），也不佔用這次提醒。採納／不採納（`PUT …/replies/{uid}`）只記錄決定與誰、何時，不改分數；要改分照一般評分（§22.26）。關閉（`DELETE`，期限前）回到一般公布方式：還沒回應的學生看不到分數，已回應的照樣看得到，回應保留。教師隨時可以照常「公布成績」，公布後所有人都看得到。
 
 #### 22.61.2 資料
 
 - `assignment_reveals`：一列＝已開啟。`assignment_id`、`until_at`、`allow_revision`、`reminded_at`、`enabled_by`、`created_at`。
-- `assignment_reveal_replies`：每位開過評語的學生一列。`opened_at`、`responded_at`（只寫一次）、`point`（當時選的那行字）、`note`、`original_file_id`、`revision_file_id`、`result`（accepted／rejected）、`resolved_by`、`resolved_at`。關閉時保留。
+- `assignment_reveal_replies`：每位開過評語的學生一列。`opened_at`、`responded_at`（只寫一次）、`point`（當時選的那行字）、`note`、`original_file_id`（原繳交的第一個檔案）、`original_file_ids_json`（原繳交的所有檔案 id，格式同 `assignment_submissions.file_ids_json`；NULL＝只有 `original_file_id`）、`revision_file_id`、`result`（accepted／rejected）、`resolved_by`、`resolved_at`。關閉時保留。
 - 稽核：`assignment.reveal_on`、`assignment.reveal_off`、`assignment.reveal_remind`、`assignment.reveal_respond`、`assignment.reveal_result`。
 - 帳號合併：回應跟著繳交走（同一作業兩個帳號都有繳交時，和繳交一起取捨）；`enabled_by`、`resolved_by` 改掛。帳號連結一併改掛學生的回應；過期未認領的邀請帳號刪除時一併刪除。個人資料下載含本人的回應（`feedback_response`）。
 
@@ -5125,7 +5125,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **和 06 P1-26 的差異**：沒有「系統標示差異段落」（繳交是檔案，不做文件比對），教師看修訂檔自行比較；「量規逐項評語與扣分點」以文字評語逐行代替（目前作業沒有量規）；回補分不做（列 P2-26）。
 
-**上線**：先套 migration 0001_init.sql（兩張新表，只新增），再部署 Worker，最後 App。舊版 App 不認得 `feedback_first`：學生端只會看到「尚未公布成績」（分數本來就不會送出，不會外洩），要更新 App 才能回應；教師端看不到回饋先行入口，但照常可以公布成績。
+**上線**：先套 migration 0001_init.sql（兩張新表，只新增），再部署 Worker，最後 App。`original_file_ids_json` 由 0031_reveal_original_files.sql 加入，同樣要先套 migration 再部署（新版 Worker 收作業時就會讀這一欄）；繳交還是原來那一份的舊回應會一併補上，其餘維持 NULL。舊版 App 不認得 `feedback_first`：學生端只會看到「尚未公布成績」（分數本來就不會送出，不會外洩），要更新 App 才能回應；教師端看不到回饋先行入口，但照常可以公布成績。
 
 **測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。
 

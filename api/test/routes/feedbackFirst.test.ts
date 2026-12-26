@@ -312,6 +312,70 @@ describe('feedback-first', () => {
     expect(await stored(revision), 'revision after a resubmission').toEqual({ status: 'committed', object: true });
   });
 
+  /** One graded student who handed in three files, answered the feedback, and may hand in again: the response deadline has passed. */
+  async function threeFilesAnswered() {
+    const lc = await liveCourse(1);
+    const staff = async () => bearer(lc.teacher);
+    const created = await call('POST', `/courses/${lc.cid}/assignments`, {
+      body: { title: 'Report', status: 'published', max_score: 10, due_at: clock() + 60_000 },
+      headers: lc.staffHeaders,
+    });
+    const { id: hid, rev } = await created.json<{ id: string; rev: number }>();
+    const originals: string[] = [];
+    for (let i = 0; i < 3; i++) originals.push(await uploadFile(lc, student(lc, 0), 'assignment_submission'));
+    const handIn = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: originals }, headers: await as(lc, 0) });
+    expect(handIn.status).toBe(200);
+    advance(120_000);
+    expect((await grade(lc, hid, 0, { score: SCORE, feedback: FEEDBACK })).status).toBe(200);
+    expect((await enable(lc, hid, { allow_revision: true })).status).toBe(200);
+    for (const file_id of originals)
+      expect(await errCode(await respond(lc, hid, 0, { point: 'Thesis is clear', file_id })), 'an original is no revision').toBe(
+        'hw.errFileInvalid',
+      );
+    expect((await respond(lc, hid, 0, { point: 'Thesis is clear', note: NOTE })).status).toBe(200);
+    advance(8 * DAY);
+    await call('PATCH', `/assignments/${hid}`, { body: { rev, due_at: clock() + DAY }, headers: await staff() });
+    const stored = async () =>
+      Promise.all(
+        originals.map(async (id) => {
+          const row = await d1
+            .prepare('SELECT status, r2_key FROM files WHERE id = ?')
+            .bind(id)
+            .first<{ status: string; r2_key: string }>();
+          return row && { status: row.status, object: (await env.UNICOU_R2_FILES.head(row.r2_key)) !== null };
+        }),
+      );
+    return { lc, hid, originals, staff, stored };
+  }
+  const KEPT = { status: 'committed', object: true };
+
+  it('every file of the original is kept, not only the first, and none can be handed in elsewhere', async () => {
+    const { lc, hid, originals, staff, stored } = await threeFilesAnswered();
+    expect((await submit(lc, hid, 0)).res.status).toBe(200);
+    // Before the cleanup, which would put back a file orphaned by mistake.
+    expect(await stored(), 'after a resubmission').toEqual([KEPT, KEPT, KEPT]);
+    advance(8 * DAY);
+    await cleanupFiles(env);
+    expect(await stored(), 'after the cleanup').toEqual([KEPT, KEPT, KEPT]);
+
+    const other = await (
+      await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'Next', status: 'published' }, headers: await staff() })
+    ).json<{ id: string }>();
+    for (const file_id of originals) {
+      const res = await call('PUT', `/assignments/${other.id}/my-submission`, { body: { file_id }, headers: await as(lc, 0) });
+      expect(await errCode(res)).toBe('hw.errFileInvalid');
+    }
+  });
+
+  it('a response recorded without the list keeps the one original it names', async () => {
+    const { lc, hid, stored } = await threeFilesAnswered();
+    await d1.prepare('UPDATE assignment_reveal_replies SET original_file_ids_json = NULL WHERE assignment_id = ?').bind(hid).run();
+    expect((await submit(lc, hid, 0)).res.status).toBe(200);
+    expect((await stored()).map((f) => f?.status)).toEqual(['committed', 'orphaned', 'orphaned']);
+    await cleanupFiles(env);
+    expect(await stored()).toEqual([KEPT, null, null]);
+  });
+
   it('a file is a revision or work handed in elsewhere, never both', async () => {
     const { lc, hid } = await graded(1);
     await enable(lc, hid, { allow_revision: true });

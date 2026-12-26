@@ -515,15 +515,16 @@ export async function serveFile(
 const REFERENCED_PURPOSES = ['assignment_submission', 'assignment_brief', 'announcement'] as const;
 
 /**
- * SQL condition: an attachment, a submission or a feedback-first response (its original and its revision, SDD §22.61) points at the file.
+ * SQL condition: an attachment, a submission or a feedback-first response (its originals and its revision, SDD §22.61) points at the file.
  * One set of every id in use, joined once: searching each submission's list for each file took minutes on a large school.
- * The list is cut into words, not parsed as JSON, so ids in a damaged list still count and it cannot fail the run.
+ * The lists are cut into words, not parsed as JSON, so ids in a damaged list still count and it cannot fail the run.
  */
 const inUse = sql`EXISTS (SELECT 1 FROM (
   SELECT a.file_id FROM ${attachments} a
   UNION ALL SELECT s.file_id FROM ${assignmentSubmissions} s
   UNION ALL SELECT w.id FROM ${assignmentSubmissions} s, regexp_split_to_table(s.file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
   UNION ALL SELECT r.original_file_id FROM ${assignmentRevealReplies} r WHERE r.original_file_id IS NOT NULL
+  UNION ALL SELECT w.id FROM ${assignmentRevealReplies} r, regexp_split_to_table(r.original_file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
   UNION ALL SELECT r.revision_file_id FROM ${assignmentRevealReplies} r WHERE r.revision_file_id IS NOT NULL
 ) used WHERE used.file_id = ${files.id})`;
 
