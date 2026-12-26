@@ -376,6 +376,8 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
    - 兩個 header 都沒有則放行（承襲：非瀏覽器、不帶 cookie）。Bearer 請求即使來自瀏覽器也安全，因為第三方頁面拿不到 token。
 5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 20 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
 6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
+   - **web 登出時連不上伺服器**：HttpOnly cookie 只有伺服器能清除，所以 App 在瀏覽器留下「尚欠一次登出」的記號（`sign_out_owed`，整個瀏覽器共用，不含個人資料），送達後才移除。記號還在時，啟動一律先送登出、不呼叫 `/me`，送不出去也維持登出；恢復連線或回到頁面時再送，其他分頁也在這時登出。access cookie 已過期時先 refresh 再送，refresh 也被拒絕（401）才算工作階段已不存在。
+   - 有新的登入時，先送出欠的登出再登入，新的工作階段建立後移除記號；同一分頁的登入與登出依序進行，遲到的登出不會結束新的工作階段。學校登入（整頁轉址，由伺服器設定 cookie）必須等欠的登出送達才離開頁面。瀏覽器不能儲存資料時沒有記號，只在本機登出。
 7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
 
 ### 6.3 Token 類型（HKDF 分型）
@@ -1293,6 +1295,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 
 - `seq`：該課程 DO 單調遞增的事件序號；用戶端記錄最後收到的 seq。
 - `ts`：伺服器時間；用戶端以此估算時鐘偏移（C-SYS-03）。
+- `replay`：只在重連補送的已儲存事件出現，值為 `true`；這時 `ts` 是事件當初發生的時間，用戶端不可用來估算時鐘偏移。
 
 **用戶端 → 伺服器**
 
@@ -1772,7 +1775,7 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 
 ```
 connect → 送 hello{last_seq}
-  ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件
+  ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件（帶 `replay: true`，不用來校正時鐘）
   └─ DO：超出範圍或 DO 重啟（buffer 起點 > last_seq） → 送 snapshot
 斷線 → 退避：App 為 2s、4s、8s… 上限 30s，全範圍隨機、最短 1s，連續 8 次後等回到前景或手動重連（§22.78）
 只在介面活躍時重撥：畫面可見（App 前景／分頁可見）、有網路、10 分鐘內有操作；否則這次重連「欠著」，等使用者回來（可見、恢復網路、視窗取得焦點、閒置後第一次操作）才在 0～3s 內隨機重撥
@@ -2437,7 +2440,7 @@ dio
 - `LiveSocket(courseId)`：狀態 `idle → connecting → open → reconnecting → closed`，以 `StreamController<LiveEvent>` 對外。
 - 連線：先 `POST /api/v1/courses/{cid}/live/ticket`，再以 `WebSocketChannel.connect(uri, protocols: ['unicou.v1', 'ticket.$jwt'])`（Web 與原生同一 API）；`uri` 由 `API_BASE` 推導（16.1），永遠在 `/api/v1` 下。
 - 重連策略、seq 補送、輪詢後援見 10.8；`AppLifecycleState.resumed` 與 `connectivity_plus` 連線恢復時立即重連並送 `hello{last_seq}`。
-- 時鐘偏移：每則訊息 `ts` 與本機時間差取中位數，倒數顯示用 `server_now = local_now + offset`（C-SYS-03）。
+- 時鐘偏移：每則訊息 `ts` 與本機時間差取中位數（補送的事件 `replay: true` 與重複而丟棄的事件不算），倒數顯示用 `server_now = local_now + offset`（C-SYS-03）。
 - 原生 App 進入背景超過 30 秒主動斷線（省電，iOS 也會中斷），回前景時重連並取 snapshot。
 
 ### 16.8 離線與錯誤處理

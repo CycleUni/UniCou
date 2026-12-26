@@ -210,6 +210,36 @@ describe('stored events wait for the hello', () => {
     await pupil.next('activity.closed');
   });
 
+  it('marks the replayed events, which keep the time they happened at, and nothing else', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0] ?? lc.teacher;
+    const { socket: teacher, seq } = await ready(lc, lc.teacher);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    const live = await teacher.next('activity.opened');
+    expect(live).not.toHaveProperty('replay');
+    const on = await call('PATCH', `/activities/${q.id}/public`, { body: { enabled: true }, headers: lc.staffHeaders });
+    const { public_code: code } = await on.json<{ public_code: string }>();
+    const { guest_token } = await (await call('POST', '/public/join', { body: { code } })).json<{ guest_token: string }>();
+    advance(5_000);
+
+    const staff = must((await connect(lc, lc.teacher)).socket);
+    const pupil = must((await connect(lc, student)).socket);
+    const guest = must((await connectGuest(q.id, guest_token)).socket);
+    for (const s of [staff, pupil, guest]) {
+      s.send('hello', { last_seq: seq });
+      expect(await s.next('activity.opened')).toMatchObject({ seq: live.seq, ts: live.ts, replay: true });
+    }
+    await barrier(lc, [staff, pupil]);
+    await openSheet(lc);
+    for (const s of [staff, pupil]) {
+      expect((await s.next('attendance.opened')).ts).toBeGreaterThan(live.ts);
+      for (const m of s.messages.filter((f) => f.seq === 0 || f.type === 'attendance.opened')) expect(m).not.toHaveProperty('replay');
+    }
+    const { socket: fresh } = await ready(lc, student);
+    expect(fresh.messages[0]).not.toHaveProperty('replay');
+  });
+
   it('a hello without last_seq gets a snapshot that holds what was pushed before it, and the next event after it', async () => {
     const lc = await liveCourse(1);
     const pupil = must((await connect(lc, lc.students[0] ?? lc.teacher)).socket);

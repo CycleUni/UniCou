@@ -1312,9 +1312,12 @@ export class CourseLive extends DurableObject<Env> {
     return locked;
   }
 
-  /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
-  private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
-    if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
+  /**
+   * Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). `replay` marks a stored
+   * event sent again: its `ts` is when it happened, so a client must not set its clock by it. Left out otherwise.
+   */
+  private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown, replay?: true): string {
+    if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, replay, data: { activity_id: att.guestOf } });
     let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
     if (type === 'activity.opened') d = this.titleFrame(d, att.locale);
     if (KEY_EVENTS.has(type) && !att.staff) {
@@ -1326,7 +1329,7 @@ export class CourseLive extends DurableObject<Env> {
       d = this.numbersFrame(d, att.uid);
       d = this.marksFrame(type, d, att.uid);
     }
-    return JSON.stringify({ v: 1, type, seq, ts, data: d });
+    return JSON.stringify({ v: 1, type, seq, ts, replay, data: d });
   }
 
   /**
@@ -5744,7 +5747,7 @@ export class CourseLive extends DurableObject<Env> {
             if (e.type === 'activity.closed') this.sendOwnAnswers(ws, att, this.store.unit(activity_id));
             else if (discussion_started === true) this.sendOwnAnswers(ws, att, this.store.unit(activity_id), true);
           }
-          if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
+          if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data, true));
         }
         if (!att.staff) for (const u of this.store.units()) if (takesAnswers(u)) this.sendOwnAnswers(ws, att, u);
         this.sendStats(ws, att);

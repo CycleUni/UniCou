@@ -1373,6 +1373,12 @@ abstract class AppLocalizations {
   /// **'已登出'**
   String get signedOutNotice;
 
+  /// No description provided for @signOutOwedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出'**
+  String get signOutOwedNotice;
+
   /// No description provided for @fieldEmail.
   ///
   /// In zh, this message translates to:

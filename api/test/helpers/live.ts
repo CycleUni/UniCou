@@ -185,10 +185,10 @@ export { evictDurableObject } from 'cloudflare:test';
 
 export interface TestSocket {
   ws: WebSocket;
-  messages: { type: string; seq: number; data: Record<string, unknown> }[];
+  messages: { type: string; seq: number; ts: number; data: Record<string, unknown> }[];
   closed: Promise<{ code: number }>;
   send: (type: string, data?: Record<string, unknown>) => void;
-  next: (type: string, timeoutMs?: number) => Promise<{ type: string; seq: number; data: Record<string, unknown> }>;
+  next: (type: string, timeoutMs?: number) => Promise<{ type: string; seq: number; ts: number; data: Record<string, unknown> }>;
 }
 
 /** Open a live WebSocket through the real app (ticket → upgrade), as a browser on the App origin by default. */
