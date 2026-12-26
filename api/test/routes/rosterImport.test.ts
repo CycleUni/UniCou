@@ -2,6 +2,7 @@ import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { parseCsv } from '../../src/lib/csv';
+import { runAlone } from '../../src/lib/jobLock';
 import { API, APP_ORIGIN, call, errCode, testEnv } from '../helpers/app';
 import { app } from '../../src/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -118,6 +119,28 @@ describe('roster import (T-ROS-02)', () => {
       status: 'preview',
     });
     expect(await d1.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`).bind(a).first()).toEqual({ n: 0 });
+  });
+
+  it('waits its turn: while another import of the course is being written it is refused, and can be sent again', async () => {
+    const { cid, h } = await setup();
+    const p = await (await preview(cid, h, `name,email\nA,lock-${crypto.randomUUID()}@school.edu`)).json<Preview>();
+    const commit = () => call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
+    const students = async () =>
+      (
+        await d1
+          .prepare(`SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`)
+          .bind(cid)
+          .first<{ n: number }>()
+      )?.n;
+    const other = await runAlone(testEnv(), `roster-import:${cid}`, async () => {
+      const res = await commit();
+      expect(res.status).toBe(409);
+      expect(await errCode(res)).toBe('roster.errImportInProgress');
+      expect(await students()).toBe(0);
+    });
+    expect(other.ran).toBe(true);
+    expect((await commit()).status).toBe(200);
+    expect(await students()).toBe(1);
   });
 
   it('accepts a raw text/csv upload', async () => {

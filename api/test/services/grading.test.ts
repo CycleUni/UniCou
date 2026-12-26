@@ -1,6 +1,7 @@
 /** Pure exam scoring and ordering (T-EXAM-02～04, D-06) and exam statistics helpers (T-EXAM-06). */
 import { describe, expect, it } from 'vitest';
 import {
+  earlyScoreOf,
   examOrder,
   examSettingsOf,
   examAccess,
@@ -62,6 +63,28 @@ describe('scoreChoice (D-06)', () => {
     expect(scoreChoice({ ...single, points: null }, ['x'], 'all_or_nothing')).toBeNull();
     expect(scoreAnswerJson(single, JSON.stringify({ text: 'hi' }), 'all_or_nothing')).toBeNull();
     expect(scoreAnswerJson(single, JSON.stringify({ options: ['x'] }), 'all_or_nothing')).toBe(2.5);
+  });
+});
+
+describe('the score shown at hand-in (SDD §22.94)', () => {
+  const items = [
+    { id: 'right', points: 2 },
+    { id: 'wrong', points: 3 },
+    { id: 'blank', points: 4 },
+    { id: 'essay', points: 5 },
+    { id: 'given', points: 6, full_credit: true },
+  ];
+
+  it('an unmarked answer is pending, a blank one is worth nothing, and full points for everyone need no answer', () => {
+    const answers = [
+      { item_id: 'right', score: 2 },
+      { item_id: 'wrong', score: 0 },
+      { item_id: 'essay', score: null },
+    ];
+    expect(earlyScoreOf(items, answers)).toEqual({ score: 8, max: 20, pending_items: 1 });
+    // Answered, the points are on the answer already and are not added a second time.
+    expect(earlyScoreOf(items, [...answers, { item_id: 'given', score: 6 }])).toEqual({ score: 8, max: 20, pending_items: 1 });
+    expect(earlyScoreOf(items, [])).toEqual({ score: 6, max: 20, pending_items: 0 });
   });
 });
 

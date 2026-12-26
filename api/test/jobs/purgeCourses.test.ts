@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
 import { PURGED_TABLES } from '../../src/jobs/purgeCourses';
 import { call } from '../helpers/app';
-import { createUser } from '../helpers/fixtures';
+import { createCourse, createUser } from '../helpers/fixtures';
 import { createQuestion, drainAlarms, liveCourse, openSheet, opt, playQuestion, answer, type LiveCourse } from '../helpers/live';
 
 const db = d1;
@@ -300,6 +300,40 @@ describe('cleanup: a deleted course is purged whole', () => {
     await db.prepare(`UPDATE course_copies SET result_json = '{}' WHERE source_course_id = ?`).bind(lc.cid).run();
     expect((await cleanup(env)).coursesPurged).toBe(1);
     expect(await exists(f.key)).toBe(false);
+  });
+
+  it.each(['closing', 'flushing', 'flush_failed'])(
+    'waits for an attendance sheet that is %s: its records are still on their way',
+    async (status) => {
+      const lc = await liveCourse(1);
+      const sheet = await openSheet(lc);
+      await db.prepare(`UPDATE courses SET deleted_at = ? WHERE id = ?`).bind(now(), lc.cid).run();
+      await db.prepare(`UPDATE attendance_sessions SET status = ? WHERE id = ?`).bind(status, sheet.id).run();
+      expect((await cleanup(env)).coursesPurged).toBe(0);
+      expect(await courseRow(lc.cid)).toBe(1);
+      await db.prepare(`UPDATE attendance_sessions SET status = 'closed', flushed_at = ? WHERE id = ?`).bind(now(), sheet.id).run();
+      expect((await cleanup(env)).coursesPurged).toBe(1);
+      expect(await courseRow(lc.cid)).toBe(0);
+    },
+  );
+
+  it('more deleted courses than one run takes: the rest are reported and go in the next', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cids: string[] = [];
+    for (let i = 0; i < 5; i++) cids.push(await createCourse(teacher));
+    for (const [i, cid] of cids.entries())
+      await db
+        .prepare(`UPDATE courses SET deleted_at = ? WHERE id = ?`)
+        .bind(now() + i, cid)
+        .run();
+    const left = async () => {
+      const rows = await Promise.all(cids.map(courseRow));
+      return cids.filter((_, i) => rows[i] === 1);
+    };
+    expect(await cleanup(env)).toMatchObject({ coursesPurged: 3, backlog: true });
+    expect(await left()).toEqual(cids.slice(3)); // the longest deleted first
+    expect(await cleanup(env)).toMatchObject({ coursesPurged: 2, backlog: false });
+    expect(await left()).toEqual([]);
   });
 
   it('leaves a live or archived course alone', async () => {

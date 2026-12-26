@@ -1,10 +1,25 @@
 /** SDD §10.3.7 / §17.1: evict the DO after every step; the unit must still converge to `closed`. */
+import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { rawLiveStub } from '../../src/services/live/liveClient';
 import { call } from '../helpers/app';
-import { advance, bulkStudents, checkIn, clock, d1Sheet, drainAlarms, evictDurableObject, liveCourse, openSheet } from '../helpers/live';
+import {
+  advance,
+  answer,
+  bulkStudents,
+  checkIn,
+  clock,
+  createQuestion,
+  d1Sheet,
+  drainAlarms,
+  evictDurableObject,
+  liveCourse,
+  openSheet,
+  opt,
+  playQuestion,
+} from '../helpers/live';
 
 async function evict(cid: string) {
   try {
@@ -83,5 +98,27 @@ describe('restart injection', () => {
       await runDurableObjectAlarm(stub);
     }
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 300 });
+  });
+
+  it('an answer sent again after a restart, or after the class closed, is the one already taken', async () => {
+    const lc = await liveCourse(1);
+    const [st = lc.teacher] = lc.students;
+    // With revising on, taking it twice would show: the second would be a new version.
+    const q = await createQuestion(lc, { allow_revise: true });
+    await playQuestion(lc, q);
+    const key = crypto.randomUUID();
+    const send = () => answer(st, q, { options: [opt(q, 'B')] }, key);
+    const first = await (await send()).json<{ response_id: string; rev: number }>();
+    expect(first.rev).toBe(1);
+    await evict(lc.cid);
+    const again = await send();
+    expect(again.headers.get('Idempotent-Replayed')).toBe('true');
+    expect(await again.json()).toEqual(first);
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    await drainAlarms(lc.stub);
+    const late = await send();
+    expect([late.status, await late.json()]).toEqual([200, first]);
+    const { results } = await d1.prepare(`SELECT id, rev FROM responses WHERE activity_id = ?`).bind(q.id).all();
+    expect(results).toEqual([{ id: first.response_id, rev: 1 }]);
   });
 });
