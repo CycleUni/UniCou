@@ -4,7 +4,7 @@ import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguageP
 import { h, showOffline } from './ui';
 
 /**
- * C-AUTH-05, as the App's locale_sync.dart: a console that follows the browser language takes the account's language
+ * C-AUTH-05, as the web App's locale_sync.dart: a console that follows the browser language takes the account's language
  * (and keeps it, like a choice made here); a language chosen here is saved to the account (`PATCH /me` `locale`).
  * Resolves false when the page reloads into the account's language. Failures are silent.
  */

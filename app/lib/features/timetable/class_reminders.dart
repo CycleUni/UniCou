@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/l10n/locale.dart';
+import '../../core/l10n/locale_sync.dart';
 import '../../core/network/api_client.dart' show noRetry;
 import '../../core/notifications/local_notifier.dart';
 import '../../core/push/push_service.dart';
@@ -238,7 +238,7 @@ final classReminderPlanProvider = FutureProvider<List<WeeklyNotification>>((ref)
   await ref.read(classReminderSettingsProvider.notifier).loaded;
   final settings = ref.read(classReminderSettingsProvider);
   if (!settings.enabled) return const [];
-  final locale = ref.watch(languageProvider).locale ?? resolveLocale(PlatformDispatcher.instance.locales);
+  final locale = ref.watch(languageProvider).locale ?? resolveLocale(ref.watch(deviceLocalesProvider));
   final courses = await ref.watch(coursesProvider.future);
   List<PersonalEntry> personal;
   try {
@@ -296,6 +296,7 @@ class ClassReminderService {
     _taps = _local.onTap.listen(_open);
     // Android channels (course notifications for pushes, class reminders) exist from the first start, named in the app's language.
     _ref.listen<LanguagePref>(languageProvider, (_, _) => unawaited(_ensureChannels()));
+    _ref.listen<List<Locale>>(deviceLocalesProvider, (_, _) => unawaited(_ensureChannels()));
     unawaited(_ensureChannels());
     _ref.listen<AuthState>(authStateProvider, (prev, next) {
       if (prev is AuthUnknown && next is! AuthUnknown) _flushPending();
@@ -312,13 +313,13 @@ class ClassReminderService {
 
   Future<void> _ensureChannels() async {
     if (_disposed) return;
-    final l10n = lookupAppLocalizations(_ref.read(languageProvider).locale ?? resolveLocale(PlatformDispatcher.instance.locales));
+    final l10n = lookupAppLocalizations(_ref.read(languageProvider).locale ?? resolveLocale(_ref.read(deviceLocalesProvider)));
     await _local.ensureChannels(notificationChannels(l10n));
   }
 
   Future<void> _apply(List<WeeklyNotification> plan) async {
     if (_disposed || listEquals(plan, _applied)) return;
-    final l10n = lookupAppLocalizations(_ref.read(languageProvider).locale ?? resolveLocale(PlatformDispatcher.instance.locales));
+    final l10n = lookupAppLocalizations(_ref.read(languageProvider).locale ?? resolveLocale(_ref.read(deviceLocalesProvider)));
     try {
       for (final id in await _local.pendingIds()) {
         if (id >= reminderIdBase && id < reminderIdBase + reminderMax) await _local.cancel(id);

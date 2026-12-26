@@ -100,4 +100,80 @@ void main() {
     expect(c.read(languageProvider), LanguagePref.en);
     expect(find.byType(UToast), findsNothing);
   });
+
+  group('phone App: the system setting decides, never the account', () {
+    void phone(WidgetTester tester, Locale system) {
+      systemLanguageOnly = true;
+      tester.platformDispatcher.localesTestValue = [system];
+      addTearDown(() {
+        systemLanguageOnly = false;
+        tester.platformDispatcher.clearLocalesTestValue();
+      });
+    }
+
+    Finder title(String text) => find.descendant(of: find.byType(UTopBar), matching: find.text(text));
+
+    testWidgets('another account language is not taken over; the account gets the phone\'s', (tester) async {
+      phone(tester, const Locale('en', 'US'));
+      final me = {...meJson(), 'locale': 'zh-TW'};
+      final api = await signedInApi({'PATCH /me': patchMe(me)}, me: me)
+        ..language = LanguagePref.system;
+      final c = await bootApp(tester, api, location: '/me');
+      expect(title('Account'), findsOneWidget);
+      expect(c.read(languageProvider), LanguagePref.system);
+      expect(api.languageStore.value, LanguagePref.system);
+      expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
+    });
+
+    testWidgets('the same language as the account: nothing is saved', (tester) async {
+      phone(tester, const Locale('en', 'US'));
+      final api = await signedInApi({}, me: {...meJson(), 'locale': 'en'})
+        ..language = LanguagePref.system;
+      await bootApp(tester, api, location: '/me');
+      expect(title('Account'), findsOneWidget);
+      expect(api.calls('PATCH', '/me'), isEmpty);
+    });
+
+    testWidgets('a new system language while signed in applies at once and is saved to the account', (tester) async {
+      phone(tester, const Locale('zh', 'TW'));
+      final me = {...meJson(), 'locale': 'zh-TW'};
+      final api = await signedInApi({'PATCH /me': patchMe(me)}, me: me)
+        ..language = LanguagePref.system;
+      final c = await bootApp(tester, api, location: '/me');
+      expect(title('Account'), findsNothing);
+      expect(api.calls('PATCH', '/me'), isEmpty);
+      tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+      await tester.pumpAndSettle();
+      expect(title('Account'), findsOneWidget);
+      expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
+      // And back again: the observer outlives a change.
+      tester.platformDispatcher.localesTestValue = const [Locale('zh', 'TW')];
+      await tester.pumpAndSettle();
+      expect(title('Account'), findsNothing);
+      expect(bodyOf(api.calls('PATCH', '/me').last), {'locale': 'zh-TW'});
+      expect(api.calls('PATCH', '/me'), hasLength(2));
+      expect(c.read(languageProvider), LanguagePref.system);
+    });
+
+    testWidgets('a new system language while signed out: nothing to save', (tester) async {
+      phone(tester, const Locale('zh', 'TW'));
+      final api = FakeApi({})..language = LanguagePref.system;
+      await bootApp(tester, api, location: '/login');
+      tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(UButton, 'Sign in'), findsOneWidget);
+      expect(api.calls('PATCH', '/me'), isEmpty);
+    });
+  });
+
+  testWidgets('web: a new browser language is not saved to the account', (tester) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('zh', 'TW')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final api = await signedInApi({}, me: {...meJson(), 'locale': 'zh-TW'})
+      ..language = LanguagePref.system;
+    await bootApp(tester, api, location: '/me');
+    tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+    await tester.pumpAndSettle();
+    expect(api.calls('PATCH', '/me'), isEmpty);
+  });
 }
