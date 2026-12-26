@@ -83,6 +83,7 @@ async function newOrder(api: ToolApi, course_id: string, ids: readonly string[],
 }
 const seat = (m: Row, i: number): Row => ({ ...pick(m, 'user_id', 'display_name'), seat_now: m.seat_no, new_seat: i + 1 });
 
+const courseName = async (api: ToolApi, id: string): Promise<unknown> => (await api.get(`/courses/${id}`)).title;
 const joinCode = (c: Row) => pick(c, 'join_code_enabled', 'join_code');
 const freeze = (f: unknown) => pick(f, 'frozen_at', 'frozen_by_name', 'student_count', 'unfrozen_at', 'unfrozen_by_name');
 
@@ -280,6 +281,7 @@ export const rosterTools: Tool[] = [
     async confirm({ course_id }, api) {
       const { invites } = await api.get(`/courses/${course_id}/members`, { limit: 1 });
       return {
+        course: await courseName(api, course_id),
         invitations: pick(invites, 'pending', 'expiring_soon', 'earliest_expires_at'),
         note: 'Their time to sign in starts again. Nobody is notified. This cannot be taken back.',
       };
@@ -368,8 +370,10 @@ export const rosterTools: Tool[] = [
     input: z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
-      const now = joinCode(await api.get(`/courses/${course_id}`));
+      const course = await api.get(`/courses/${course_id}`);
+      const now = joinCode(course);
       return {
+        course: course.title,
         now,
         note:
           now.join_code_enabled === true
@@ -384,10 +388,14 @@ export const rosterTools: Tool[] = [
     description: 'Turn joining by code off. Members stay. The code is gone for good; turning it on again makes a new one.',
     input: z.object({ course_id: courseId }),
     effect: 'change',
-    confirm: async ({ course_id }, api) => ({
-      now: joinCode(await api.get(`/courses/${course_id}`)),
-      note: 'Nobody can join with this code any more. It cannot be brought back, only replaced by a new one.',
-    }),
+    async confirm({ course_id }, api) {
+      const course = await api.get(`/courses/${course_id}`);
+      return {
+        course: course.title,
+        now: joinCode(course),
+        note: 'Nobody can join with this code any more. It cannot be brought back, only replaced by a new one.',
+      };
+    },
     async run({ course_id }, api) {
       await api.delete(`/courses/${course_id}/join-code`);
       return { join_code_enabled: false };
@@ -412,7 +420,7 @@ export const rosterTools: Tool[] = [
     async confirm({ course_id }, api) {
       const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
       if (frozen) throw new ToolError('The roster is frozen already.', 409);
-      return { note: `From now on no graded student can join or be added. ${UNDO}` };
+      return { course: await courseName(api, course_id), note: `From now on no graded student can join or be added. ${UNDO}` };
     },
     run: async ({ course_id }, api) => ({ frozen: freeze((await api.post(`/courses/${course_id}/roster-freeze`)).frozen) }),
   }),
@@ -424,6 +432,7 @@ export const rosterTools: Tool[] = [
     async confirm({ course_id }, api) {
       const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
       return {
+        course: await courseName(api, course_id),
         frozen: freeze(frozen),
         note: `Graded students can join again. Taking it back freezes the roster as it is by then. ${UNDO}`,
       };
@@ -455,7 +464,12 @@ export const rosterTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id, name, user_ids }, api) {
       const all = await groupsOf(api, course_id);
-      return { name: name ?? 'the next number', members: moving(all, user_ids), note: noticed(all) };
+      return {
+        course: await courseName(api, course_id),
+        name: name ?? 'the next number',
+        members: moving(all, user_ids),
+        note: noticed(all),
+      };
     },
     run: async ({ course_id, name, user_ids }, api) =>
       inGroup(await api.post(`/courses/${course_id}/groups`, { user_ids, ...(name === undefined ? {} : { name }) })),
@@ -469,7 +483,13 @@ export const rosterTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id, group_count }, api) {
       const all = await groupsOf(api, course_id);
-      return { new_groups: group_count, students: classSize(all), replaces: all.groups.map(inGroup), note: noticed(all) };
+      return {
+        course: await courseName(api, course_id),
+        new_groups: group_count,
+        students: classSize(all),
+        replaces: all.groups.map(inGroup),
+        note: noticed(all),
+      };
     },
     run: async ({ course_id, group_count }, api) => ({
       groups: rows((await api.post(`/courses/${course_id}/groups/auto`, { group_count })).groups).map(inGroup),
@@ -530,7 +550,12 @@ export const rosterTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id }, api) {
       const all = await groupsOf(api, course_id);
-      return { delete: all.groups.map(inGroup), count: all.groups.length, note: noticed(all) };
+      return {
+        course: await courseName(api, course_id),
+        delete: all.groups.map(inGroup),
+        count: all.groups.length,
+        note: noticed(all),
+      };
     },
     async run({ course_id }, api) {
       await api.delete(`/courses/${course_id}/groups`);

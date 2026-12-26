@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiPage, localPage, ToolError, type ToolApi } from './api';
+import { apiPage, ifReadable, localPage, ToolError, type ToolApi } from './api';
 import { announcement } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
 import { pick, row, rows, type Row } from './shape';
@@ -100,11 +100,15 @@ export const messageTools: Tool[] = [
     }),
     effect: 'change',
     untrusted: true,
-    confirm: async ({ discussion_id, ...change }, api) => ({
-      action: 'Change this topic. The class sees the new version at once.',
-      now: pick(await topicNow(api, discussion_id), 'title', 'body', 'replies_open'),
-      becomes: change,
-    }),
+    async confirm({ discussion_id, ...change }, api) {
+      const found = await topicNow(api, discussion_id);
+      return {
+        action: 'Change this topic. The class sees the new version at once.',
+        topic: found.title,
+        now: pick(found, 'title', 'body', 'replies_open'),
+        becomes: change,
+      };
+    },
     run: async ({ discussion_id, ...change }, api) => topic(await api.patch(`/discussions/${discussion_id}`, change)),
   }),
   defineTool('teacher:messages', 'delete_discussion', {
@@ -127,7 +131,9 @@ export const messageTools: Tool[] = [
     description: 'Put back a topic deleted within the last 30 days, with its replies.',
     input: z.object({ discussion_id: uuid('Id of the deleted topic.') }),
     effect: 'change',
-    confirm: ({ discussion_id }) => Promise.resolve({ action: 'Put this deleted topic back; the class sees it again.', discussion_id }),
+    // A deleted topic cannot be read, so only its id is there to show.
+    confirm: ({ discussion_id }) =>
+      Promise.resolve({ action: 'Put this deleted topic back; the class sees it again.', topic: `id ${discussion_id}` }),
     run: async ({ discussion_id }, api) => topic(await api.post(`/discussions/${discussion_id}/restore`)),
   }),
   defineTool(BOTH, 'delete_reply', {
@@ -151,7 +157,15 @@ export const messageTools: Tool[] = [
       'Put back a reply deleted within the last 30 days. Students can put back only replies they deleted themselves, not ones a teacher removed.',
     input: z.object({ discussion_id: discussionId, reply_id: uuid('Id of the deleted reply.') }),
     effect: 'change',
-    confirm: ({ reply_id }) => Promise.resolve({ action: 'Put this deleted reply back; everyone sees it again.', reply_id }),
+    untrusted: true,
+    async confirm({ discussion_id, reply_id }, api) {
+      const found = await ifReadable(() => topicNow(api, discussion_id));
+      return {
+        action: 'Put this deleted reply back; everyone sees it again.',
+        topic: found?.title ?? `id ${discussion_id}`,
+        reply: `id ${reply_id}`,
+      };
+    },
     run: async ({ discussion_id, reply_id }, api) => reply(await api.post(`/discussions/${discussion_id}/replies/${reply_id}/restore`)),
   }),
   defineTool('student:messages', 'get_my_messages', {
@@ -247,11 +261,15 @@ export const messageTools: Tool[] = [
     }),
     effect: 'change',
     untrusted: true,
-    confirm: async ({ announcement_id, ...change }, api) => ({
-      action: 'Change this announcement for the whole class.',
-      now: pick(await api.get(`/announcements/${announcement_id}`), 'title', 'body'),
-      becomes: change,
-    }),
+    async confirm({ announcement_id, ...change }, api) {
+      const found = await api.get(`/announcements/${announcement_id}`);
+      return {
+        action: 'Change this announcement for the whole class.',
+        announcement: found.title,
+        now: pick(found, 'title', 'body'),
+        becomes: change,
+      };
+    },
     async run({ announcement_id, ...change }, api) {
       // The revision read now guards against an edit made in between.
       const { rev } = await api.get(`/announcements/${announcement_id}`);
@@ -285,7 +303,7 @@ export const messageTools: Tool[] = [
     confirm: ({ announcement_id }) =>
       Promise.resolve({
         action: 'Put this deleted announcement back; the class sees it again.',
-        announcement_id,
+        announcement: `id ${announcement_id}`,
       }),
     run: async ({ announcement_id }, api) => announcement(await api.post(`/announcements/${announcement_id}/restore`)),
   }),
