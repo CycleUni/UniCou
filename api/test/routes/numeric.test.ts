@@ -17,7 +17,17 @@ import {
 import { markSpecAnswer } from '../../src/durable-objects/live/policies/questionTypes';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { answer, connect, createQuestion, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import {
+  answer,
+  connect,
+  createQuestion,
+  drainAlarms,
+  hello,
+  liveCourse,
+  playQuestion,
+  type LiveCourse,
+  type Question,
+} from '../helpers/live';
 
 const SPEC: NumericSpec = {
   variables: [
@@ -171,6 +181,7 @@ describe('live', () => {
     const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
     const q = await numericQuestion(lc);
     const { socket } = await connect(lc, s2);
+    await hello(socket);
     await playQuestion(lc, q);
 
     const text1 = await (await get(q.id, s1)).text();

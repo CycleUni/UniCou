@@ -15,6 +15,7 @@ import {
   connectGuest,
   createQuestion,
   drainAlarms,
+  hello,
   liveCourse,
   opt,
   playQuestion,
@@ -269,6 +270,7 @@ describe('misconception tags', () => {
     const sh = await bearer(s);
     const q = await createQuestion(lc, {}, tagged);
     const { socket } = await connect(lc, s);
+    await hello(socket);
     if (!socket) throw new Error('no socket');
 
     const seen: string[] = [];
@@ -373,6 +375,7 @@ describe('misconception tags', () => {
     const gh = { 'X-Guest-Token': guest_token };
     const seen = [joinText];
     const { socket } = await connectGuest(q.id, guest_token);
+    await hello(socket);
     const view = async () => seen.push(await (await call('GET', `/public/activities/${q.id}`, { headers: gh })).text());
     await view();
     const sent = await call('POST', `/public/activities/${q.id}/responses`, {

@@ -315,6 +315,31 @@ describe('another accepted answer', () => {
     expect(await responseOf(q, c, 0)).toMatchObject({ is_correct: 1, score: 4 });
   });
 
+  it('the exam can be duplicated with both keys, and the copy played; one typed with two is refused', async () => {
+    const lc = await liveCourse(2);
+    const q = await createExam(lc, [SINGLE]);
+    await sit(lc, q, [[choose(q, 0, 'A')], [choose(q, 0, 'B')]]);
+    await correct(lc, q, 0, { op: 'add_accepted', option_ids: opts(q, 0, 'B') });
+    const res = await call('POST', `/activities/${q.id}/duplicate`, { headers: lc.staffHeaders });
+    expect(res.status).toBe(201);
+    const copy = await res.json<Question>();
+    expect(copy.status).toBe('ready');
+    expect(copy.items[0]?.options.filter((o) => o.is_correct).map((o) => o.label)).toEqual(['A', 'B']);
+    await playQuestion(lc, copy);
+
+    const typed = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: {
+        kind: 'exam',
+        title: 'E',
+        status: 'ready',
+        items: [{ ...SINGLE, options: SINGLE.options.map((o) => ({ ...o, is_correct: true })) }],
+      },
+      headers: lc.staffHeaders,
+    });
+    expect(typed.status).toBe(400);
+    expect(JSON.stringify(await typed.json())).toContain('activities.validation.singleOneCorrect');
+  });
+
   it('text answers are added to the key', async () => {
     const lc = await liveCourse(2);
     const [a, b] = lc.students as [TestUser, TestUser];

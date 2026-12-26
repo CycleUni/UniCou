@@ -11,6 +11,8 @@ export const CLOSE = {
   RATE: 4008,
   REPLACED: 4009,
   COURSE_ENDED: 4010,
+  /** The object could not answer a hello: the client redials with its usual wait. */
+  FAILED: 1011,
 } as const;
 
 /**
