@@ -1,6 +1,6 @@
 /** What a class is told while it answers (the counts, "your answer is in"): it costs no stored row, and whoever comes back still learns it. */
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import {
@@ -184,6 +184,15 @@ it('a class that comes back at once: every answer is read once for all of them, 
   await playQuestion(lc, q);
   for (const s of lc.students.slice(1)) await answer(s, q, { options: [opt(q, 'B')] });
   const { seq } = await stored(lc);
+  // Those answers queued a push, which reads them all too: on a busy machine it could run while the reads are counted.
+  await vi.waitFor(
+    () =>
+      runInDurableObject(lc.stub, (i) => {
+        const { statsQueued } = i as unknown as { statsQueued: Map<string, boolean> };
+        expect(statsQueued.get(q.id)).toBe(false);
+      }),
+    { timeout: 10_000 },
+  );
   let reads = 0;
   await runInDurableObject(lc.stub, (i) => {
     const { store } = i as unknown as { store: { answers: (...a: unknown[]) => unknown } };
