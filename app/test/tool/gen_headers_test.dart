@@ -97,6 +97,10 @@ void main() {
     expect(h, isNot(contains('immutable')));
   });
 
+  test('the Apple app-links file is sent as JSON', () {
+    expect(headersFor(const {}), contains('/.well-known/apple-app-site-association\n  Content-Type: application/json'));
+  });
+
   test('the demo loads its own folder only, is not indexed, and keeps nothing for a year', () {
     final h = demoHeadersFor(['https://unicou.app']);
     final policy = h.split('\n').singleWhere((l) => l.startsWith('  Content-Security-Policy:'));

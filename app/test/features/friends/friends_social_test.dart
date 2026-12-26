@@ -387,6 +387,29 @@ void main() {
       expect(sent, {'pass': passToken});
     });
 
+    testWidgets('a newer friend pass on the open profile page is the one sent', (tester) async {
+      final sent = <Map<String, dynamic>>[];
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'GET /users/@lin.wei': (o) async => json(profileJson(open: false)),
+        'POST /me/friends/requests': (o) async {
+          sent.add(bodyOf(o));
+          return json({
+            'status': 'pending',
+            'user': {'user_id': friendId, 'username': 'lin.wei', 'display_name': '林同學'},
+          });
+        },
+      }, me: meWith());
+      final c = await bootApp(tester, api, location: '/@lin.wei?pass=p1', size: const Size(1280, 900), extra: extras());
+      c.read(routerProvider).go('/@lin.wei?pass=p2');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('profile-add')));
+      await tester.pumpAndSettle();
+      expect(sent, [
+        {'pass': 'p2'},
+      ]);
+    });
+
     testWidgets('outgoing: cancel deletes the request', (tester) async {
       final api = await signedInApi({
         ...courseRoutes(),

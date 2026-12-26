@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["B77T3HT7Y9.com.cycleuni.unicou"],
+        "components": [
+          { "/": "/courses/join" },
+          { "/": "/courses/*/attendance/check-in" },
+          { "/": "/shared-questions" },
+          { "/": "/@*" }
+        ]
+      }
+    ]
+  }
+}

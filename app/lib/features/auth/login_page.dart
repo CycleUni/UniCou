@@ -339,10 +339,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// The App was started without a connection, so it does not know the ways to sign in.
   Future<void> _reconnect() async {
     setState(() => _busy = true);
-    final reached = await ref.read(appConfigSourceProvider.notifier).reload();
-    if (!mounted) return;
+    await ref.read(appConfigSourceProvider.notifier).reload();
+    // With an answer, [_connected] has done it, and a sign-in may already be running.
+    if (mounted && !ref.read(appConfigSourceProvider).reached) setState(() => _busy = false);
+  }
+
+  /// The settings are there, from [_reconnect] or late by themselves (iOS, `configForStart`): once, whichever came first.
+  void _connected() {
+    // Only [_reconnect] can have been busy.
     setState(() => _busy = false);
-    if (!reached) return;
     ref.invalidate(siteStatusProvider);
     unawaited(_promptAccountCenter());
     _offerPasskeys();
@@ -353,6 +358,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final l10n = AppLocalizations.of(context);
     final notice = ref.watch(sessionNoticeProvider);
     final config = ref.watch(appConfigProvider);
+    ref.listen(appConfigSourceProvider, (before, now) {
+      if (before?.reached == false && now.reached) _connected();
+    });
     if (!config.reached) {
       return FormCard(
         title: l10n.loginTitle,

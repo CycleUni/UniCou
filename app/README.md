@@ -82,6 +82,13 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 - **iOS**：Apple Developer › Identifiers › `com.cycleuni.unicou` 開啟 **Associated Domains**，否則簽章會失敗（`Runner.entitlements` 有 `webcredentials:cycleuni.com`）。`https://cycleuni.com/.well-known/apple-app-site-association` 由 UniAuth 提供。
 - **Android**：把 Play Console › 應用程式完整性 › 應用程式簽署金鑰的 **SHA-256 指紋**填到 UniAuth 的兩處（UniAuth `docs/04-deployment.md` §10.2）。不是上傳金鑰的指紋；自己裝的測試版用另一把金鑰，要另外加一筆。
 
+### 用連結開啟 App
+
+掃 QR 或點連結時直接開 App（`docs/02-SDD.md` §22.98）。系統會先到 `https://unicou.app/.well-known/` 確認網站承認這個 App。
+
+- **iOS**：`site/well-known/apple-app-site-association` 裡的 `B77T3HT7Y9` 是 Apple Developer 的 Team ID，和 `.github/workflows/release-native.yml` 的 `APPLE_TEAM_ID` 相同。`Runner.entitlements` 有 `applinks:unicou.app`，同樣需要上面的 Associated Domains。
+- **Android（尚未啟用）**：需要 Play Console 的應用程式簽署金鑰 **SHA-256 指紋**，和通行密鑰用的是同一個。啟用後，用其他金鑰簽署的版本（例如自己裝的測試版）仍會開瀏覽器。
+
 ### 雲端打包（GitHub Actions）
 
 **發布 GitHub Release 就會打包並上傳兩個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 進 TestFlight。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
