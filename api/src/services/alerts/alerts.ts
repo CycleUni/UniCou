@@ -962,8 +962,8 @@ export const RULE_LABELS: Record<AlertRule, string> = {
 const RULE_LABELS_EN: Record<AlertRule, string> = {
   consecutive_absence: 'Consecutive absences',
   absence_rate: 'High absence rate',
-  answer_rate: 'Low response rate',
-  grade: 'Low coursework grade',
+  answer_rate: 'Low answer rate',
+  grade: 'Low course grade',
   overdue_homework: 'Overdue assignments not submitted',
 };
 
