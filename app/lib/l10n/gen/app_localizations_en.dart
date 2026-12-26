@@ -646,6 +646,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A course of the other account has attendance or a question running, or an exam window still to come; merge when it ends';
 
   @override
+  String get err_auth_errMergeSuspended =>
+      'The other account is banned or deactivated, so it cannot be merged. An administrator has to look at it first';
+
+  @override
   String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
 
   @override
@@ -8854,6 +8858,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mergeRefusedBusy =>
       'A course had attendance or a question running, or an exam window was still to come. The student can try again afterwards.';
+
+  @override
+  String get mergeRefusedSuspended =>
+      'These two accounts cannot be merged at the moment. The student should contact a UniCou administrator.';
 
   @override
   String get mergeRefusedProvider => 'Each account links its own sign-in of the same kind. The student needs to unlink one and try again.';

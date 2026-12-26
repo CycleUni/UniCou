@@ -22,7 +22,7 @@ import { now } from '../../lib/time';
 import { currentTermsVersion } from './termsVersion';
 import { ask } from './uniauthSession';
 import { isUniqueViolation } from '../roster/members';
-import { mergeData } from './linking';
+import { mergeData, mergeTargetEmail } from './linking';
 import { findUserById, findUserByIdOrEmail, normaliseEmail, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
@@ -234,8 +234,9 @@ export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promi
 
 /**
  * UniAuth's `account.merged`: move [from]'s UniCou data into [to] with the same rules as the in-app merge, then tell
- * UniAuth. If UniCou only knows [from], [to] gets a row first (its address is fixed at its next sign-in). A refusal
- * (staff in one account and student in the other, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
+ * UniAuth. If UniCou only knows [from], [to] gets a row first (its address is fixed at its next sign-in): a plain student,
+ * because the row stays when the merge is refused; the merge itself carries the role over. A refusal (a banned account, staff in
+ * one account and student in the other, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
  */
 export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserId: string; toUserId: string }): Promise<void> {
   const src = await findUserById(env, e.fromUserId);
@@ -247,9 +248,9 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
           .insert(users)
           .values({
             id: e.toUserId,
-            email: `merged-target+${e.toUserId}@invalid.unicou`,
+            email: mergeTargetEmail(e.toUserId),
             displayName: src.display_name,
-            role: src.role,
+            role: 'student',
             schoolId: src.school_id,
             locale: src.locale,
             activatedAt: t,

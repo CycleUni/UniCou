@@ -1,11 +1,11 @@
-import { d1 } from '../pg';
+import { d1, withClient } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import { queueFamily } from '../../src/queues';
 import { handleUniAuthDeadLetters, handleUniAuthEvents, type UniAuthEvent, type UniAuthEventMessage } from '../../src/queues/uniauthEvents';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { testEnv } from '../helpers/app';
-import { addMember, createCourse, createUser } from '../helpers/fixtures';
+import { addMember, createCourse, createSchool, createUser } from '../helpers/fixtures';
 
 function batch(...bodies: UniAuthEventMessage[]) {
   const acked: string[] = [];
@@ -89,6 +89,165 @@ describe('UniAuth events', () => {
     const bad = batch(ev({ type: 'account.merged', requestId: 'r3', fromUserId: x.id, toUserId: a.id }));
     await handleUniAuthEvents(bad.b, testEnv({ UNICOU_AUTH: { ackMerge: down } as unknown as UniAuthRpc }));
     expect(bad.retried).toHaveLength(1);
+  });
+
+  describe('roles and suspensions in a merge', () => {
+    const roleOf = (id: string) =>
+      d1.prepare('SELECT role, admin_scope, school_id FROM users WHERE id = ?').bind(id).first<{
+        role: string;
+        admin_scope: string;
+        school_id: string | null;
+      }>();
+    const auditOf = async (from: string) =>
+      JSON.parse(
+        (await d1
+          .prepare("SELECT details_json FROM audit_events WHERE action = 'account.merge' AND target_id = ?")
+          .bind(from)
+          .first<string>('details_json')) ?? 'null',
+      ) as Record<string, unknown> | null;
+    /** One delivery of the event; what UniAuth was told. */
+    async function merge(from: string, to: string) {
+      const ackMerge = vi.fn().mockResolvedValue({ ok: true, data: { status: 'done' } });
+      const requestId = crypto.randomUUID();
+      const { b, acked, retried } = batch(ev({ type: 'account.merged', requestId, fromUserId: from, toUserId: to }));
+      await handleUniAuthEvents(b, testEnv({ UNICOU_AUTH: { ackMerge } as unknown as UniAuthRpc }));
+      return { requestId, ackMerge, acked, retried };
+    }
+    async function openActivity(courseId: string, createdBy: string) {
+      const id = crypto.randomUUID();
+      await d1
+        .prepare(
+          `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, hard_close_at, created_by, created_at, updated_at)
+           VALUES (?, ?, 'set', 'Live', 'open', 1, 1, ?, 1, 1)`,
+        )
+        .bind(id, courseId, createdBy)
+        .run();
+      return () => d1.prepare("UPDATE activities SET status = 'closed', flushed_at = 1 WHERE id = ?").bind(id).run();
+    }
+
+    /** One delivery, with [change] (an UPDATE on a user) committed after the merge has read everything and before it writes. */
+    async function mergeWhile(from: string, to: string, change: string, userId: string) {
+      let done: ReturnType<typeof merge> | undefined;
+      await withClient((sql) =>
+        sql.begin(async (tx) => {
+          // The merge's batch starts with its audit row, so it waits here until this transaction commits.
+          await tx`LOCK TABLE audit_events IN ACCESS EXCLUSIVE MODE`;
+          done = merge(from, to);
+          await vi.waitFor(async () => {
+            expect(await tx`SELECT 1 FROM pg_locks WHERE relation = 'audit_events'::regclass AND NOT granted`).toHaveLength(1);
+          }, 10_000);
+          await tx.unsafe(change, [userId]);
+        }),
+      );
+      return done as ReturnType<typeof merge>;
+    }
+
+    it.each(['school', 'platform', 'super'] as const)('a %s admin stays exactly that in an account new to UniCou', async (adminScope) => {
+      const schoolId = adminScope === 'school' ? await createSchool() : null;
+      const from = await createUser({ role: 'admin', adminScope, schoolId });
+      const to = crypto.randomUUID();
+      const { requestId, ackMerge } = await merge(from.id, to);
+      expect(ackMerge).toHaveBeenCalledWith({ requestId, ok: true });
+      expect(await roleOf(to)).toEqual({ role: 'admin', admin_scope: adminScope, school_id: schoolId });
+      expect(await auditOf(from.id)).toMatchObject({ role_carried: 'admin' });
+    });
+
+    it('a TA stays a TA and a teacher a teacher, with their school', async () => {
+      const schoolId = await createSchool();
+      for (const role of ['ta', 'teacher'] as const) {
+        const from = await createUser({ role, schoolId });
+        const to = crypto.randomUUID();
+        await merge(from.id, to);
+        expect(await roleOf(to)).toMatchObject({ role, school_id: schoolId });
+        expect(await auditOf(from.id)).toMatchObject(role === 'ta' ? { role_carried: 'ta' } : { became_teacher: true });
+      }
+    });
+
+    it('a refused merge leaves the new account a plain student; the next delivery finds it there and carries the role over', async () => {
+      const schoolId = await createSchool();
+      const from = await createUser({ role: 'admin', adminScope: 'school', schoolId });
+      const close = await openActivity(await createCourse(from, { joinCode: null }), from.id);
+      const to = crypto.randomUUID();
+      const refused = await merge(from.id, to);
+      expect(refused.ackMerge).toHaveBeenCalledWith({ requestId: refused.requestId, ok: false, reason: 'auth.errMergeBusy' });
+      expect(await roleOf(to)).toMatchObject({ role: 'student' });
+      expect(await roleOf(from.id)).toMatchObject({ role: 'admin', admin_scope: 'school' });
+      await close();
+      const again = await merge(from.id, to);
+      expect(again.ackMerge).toHaveBeenCalledWith({ requestId: again.requestId, ok: true });
+      expect(await roleOf(to)).toEqual({ role: 'admin', admin_scope: 'school', school_id: schoolId });
+    });
+
+    it('someone who has signed in here does not become an admin or a TA', async () => {
+      for (const role of ['admin', 'ta'] as const) {
+        const from = await createUser({ role, adminScope: 'super' });
+        const to = await createUser();
+        const { requestId, ackMerge } = await merge(from.id, to.id);
+        expect(ackMerge).toHaveBeenCalledWith({ requestId, ok: true });
+        expect(await roleOf(to.id)).toMatchObject({ role: 'student' });
+        expect(await auditOf(from.id)).not.toHaveProperty('role_carried');
+      }
+    });
+
+    it('nor does someone whose first sign-in lands while the merge is being prepared', async () => {
+      const from = await createUser({ role: 'admin', adminScope: 'super' });
+      const to = crypto.randomUUID();
+      await mergeWhile(from.id, to, "UPDATE users SET email = id || '@example.edu' WHERE id = $1", to);
+      expect(await roleOf(to)).toMatchObject({ role: 'student' });
+    });
+
+    it('a role the new account already has is never lowered', async () => {
+      const to = crypto.randomUUID();
+      const admin = await createUser({ role: 'admin', adminScope: 'platform' });
+      await merge(admin.id, to);
+      for (const role of ['ta', 'teacher', 'student'] as const) {
+        await merge((await createUser({ role })).id, to);
+        expect(await roleOf(to)).toMatchObject({ role: 'admin', admin_scope: 'platform' });
+      }
+    });
+
+    it('a demotion that lands while the merge is being prepared counts', async () => {
+      const from = await createUser({ role: 'admin', adminScope: 'super' });
+      const to = crypto.randomUUID();
+      await mergeWhile(from.id, to, "UPDATE users SET role = 'student' WHERE id = $1", from.id);
+      expect(await roleOf(to)).toMatchObject({ role: 'student' });
+    });
+
+    it.each(['is_banned = 1', 'is_active = 0'])(
+      'an account with %s is not merged: nothing moves, and the refusal is recorded',
+      async (flag) => {
+        const from = await createUser({ role: 'teacher' });
+        const cid = await createCourse(from, { joinCode: null });
+        await d1.prepare(`UPDATE users SET ${flag} WHERE id = ?`).bind(from.id).run();
+        const to = await createUser();
+        const { requestId, ackMerge, acked } = await merge(from.id, to.id);
+        expect(ackMerge).toHaveBeenCalledWith({ requestId, ok: false, reason: 'auth.errMergeSuspended' });
+        expect(acked).toHaveLength(1);
+        expect(await d1.prepare('SELECT reason FROM merge_refusals WHERE request_id = ?').bind(requestId).first()).toEqual({
+          reason: 'auth.errMergeSuspended',
+        });
+        expect(await d1.prepare('SELECT owner_id FROM courses WHERE id = ?').bind(cid).first()).toEqual({ owner_id: from.id });
+        expect(await d1.prepare('SELECT role, is_banned, is_active FROM users WHERE id = ?').bind(to.id).first()).toEqual({
+          role: 'student',
+          is_banned: 0,
+          is_active: 1,
+        });
+        expect(await auditOf(from.id)).toBeNull();
+      },
+    );
+
+    it('a ban that lands while the merge is being prepared stops it, and the redelivery refuses it', async () => {
+      const from = await createUser({ role: 'teacher' });
+      const cid = await createCourse(from, { joinCode: null });
+      const to = await createUser();
+      const first = await mergeWhile(from.id, to.id, 'UPDATE users SET is_banned = 1 WHERE id = $1', from.id);
+      expect(first.retried).toHaveLength(1);
+      expect(first.ackMerge).not.toHaveBeenCalled();
+      expect(await d1.prepare('SELECT owner_id FROM courses WHERE id = ?').bind(cid).first()).toEqual({ owner_id: from.id });
+      expect(await auditOf(from.id)).toBeNull();
+      const again = await merge(from.id, to.id);
+      expect(again.ackMerge).toHaveBeenCalledWith({ requestId: again.requestId, ok: false, reason: 'auth.errMergeSuspended' });
+    });
   });
 
   it('a failing event retries with the push backoff for its attempt number', async () => {

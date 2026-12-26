@@ -5,10 +5,10 @@
  * mode a method is attached by signing in with it (services/accounts/auth.ts). What remains is reading the methods
  * an account has (GET /me/identities, for re-authentication) and mergeData, which UniAuth's `account.merged` event
  * uses to move the other account's courses (memberships and everything in them), friends, own timetable, sign-in
- * methods and teacher applications into the surviving one (a teacher on either side makes a teacher), then retire
- * it. A course both are in is merged record by record (SDD §22.40, mergeShared.ts). It is refused when one is
- * staff and the other a student of the same course, or when one of the other account's courses has something live
- * right now.
+ * methods, blocks and teacher applications into the surviving one (a teacher on either side makes a teacher), then
+ * retire it. A course both are in is merged record by record (SDD §22.40, mergeShared.ts). It is refused when the
+ * other account is banned or not active, when one is staff and the other a student of the same course, or when one of
+ * the other account's courses has something live right now.
  */
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
@@ -43,6 +43,7 @@ import {
   rosterImports,
   submissions,
   teacherApplications,
+  userBlocks,
   userIdentities,
   userNotificationPrefs,
   users,
@@ -72,6 +73,12 @@ import { findUserById } from './users';
 /** Overridden records listed in the audit row (a D1 row is capped; `overridden_count` is always the full number). */
 const AUDIT_OVERRIDES_MAX = 2000;
 
+/**
+ * The address of an account made only to receive a merge (mergeFromEvent), until its first sign-in brings the real one: an account
+ * that still has it has never been signed in to.
+ */
+export const mergeTargetEmail = (userId: string): string => `merged-target+${userId}@invalid.unicou`;
+
 /** GET /me/identities. */
 export function signInMethodsRead(db: Database, userId: string) {
   const identities = db
@@ -93,6 +100,8 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
   const db = createDb(env.UNICOU_DB);
   const src = await findUserById(env, other);
   if (src === null || other === me) throw new AppError('auth.errMergeTokenInvalid');
+  // Its courses and role would come back through the surviving account.
+  if (src.is_banned === 1 || src.is_active === 0) throw new AppError('auth.errMergeSuspended');
 
   const memberCourses = async (uid: string) =>
     (await db.select({ c: courseMembers.courseId }).from(courseMembers).where(eq(courseMembers.userId, uid))).map((r) => r.c);
@@ -152,6 +161,10 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
   // A global TA here is promoted like the roster sync does; an admin is left alone.
   const becomesTeacher = src.role === 'teacher' && (target.role === 'student' || target.role === 'ta');
   const isTeacher = becomesTeacher || target.role === 'teacher';
+  // An account made for this merge also takes an admin's or a global TA's role; one somebody has signed in to does not.
+  const carriesRole =
+    target.email === mergeTargetEmail(me) &&
+    ((src.role === 'admin' && target.role !== 'admin') || (src.role === 'ta' && target.role === 'student'));
   const pending = await pendingIdsForMerge(env, me, other);
   const closeApps = [
     ...(isTeacher && pending.mine !== null
@@ -171,6 +184,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
   const details = {
     courses: theirCourses.length,
     ...(becomesTeacher ? { became_teacher: true } : {}),
+    ...(carriesRole ? { role_carried: src.role } : {}),
     // Which account counted as the school one, and which records of which account were dropped (ids only).
     ...(sharedMerge.courses.length === 0
       ? {}
@@ -182,10 +196,11 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
   };
 
   const statements: (SQL | { getSQL(): SQL })[] = [
-    // First, and the batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read,
-    // the whole batch fails and writes nothing (the retry then finds the account gone and just acknowledges).
+    // First, and the batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read, or it was
+    // banned, the whole batch fails and writes nothing (the retry then finds the account gone and just acknowledges, or refuses).
     sql`INSERT INTO audit_events (id, actor_id, action, target_type, target_id, details_json, ip, ua, created_at)
-      SELECT CASE WHEN EXISTS (SELECT 1 FROM users WHERE id = ${other} AND deleted_at IS NULL) THEN ${uuidv7()} END,
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM users WHERE id = ${other} AND deleted_at IS NULL AND is_banned = 0 AND is_active = 1)
+                  THEN ${uuidv7()} END,
              ${me}, 'account.merge', 'user', ${other}, ${JSON.stringify(details)}, ${meta.ip ?? null},
              ${meta.ua?.slice(0, 200) ?? null}, ${t}`,
     db.update(userIdentities).set({ userId: me }).where(eq(userIdentities.userId, other)),
@@ -205,6 +220,18 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
             .update(users)
             .set({ role: 'teacher', updatedAt: t })
             .where(and(eq(users.id, me), inArray(users.role, ['student', 'ta']))),
+        ]
+      : []),
+    // Role and scope as the source row has them now, and only while nobody has signed in to the target.
+    ...(carriesRole
+      ? [
+          sql`UPDATE users SET role = s.role,
+                admin_scope = CASE WHEN s.role = 'admin' THEN s.admin_scope ELSE users.admin_scope END,
+                school_id = CASE WHEN s.role = 'admin' THEN s.school_id ELSE users.school_id END,
+                updated_at = ${t}
+              FROM users s
+             WHERE users.id = ${me} AND users.email = ${mergeTargetEmail(me)} AND s.id = ${other} AND s.deleted_at IS NULL
+               AND ((s.role = 'admin' AND users.role <> 'admin') OR (s.role = 'ta' AND users.role = 'student'))`,
         ]
       : []),
     // Shared courses: drop the losing rows before anything is re-keyed onto them.
@@ -277,6 +304,18 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
         })
         .onConflictDoNothing();
     }),
+    // Blocks, made by the account and against it; a block between the two would be the person blocking themselves.
+    sql`INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
+      SELECT ${me}, blocked_id, created_at FROM user_blocks WHERE blocker_id = ${other} AND blocked_id <> ${me}
+      ON CONFLICT DO NOTHING`,
+    sql`INSERT INTO user_blocks (blocker_id, blocked_id, created_at)
+      SELECT blocker_id, ${me}, created_at FROM user_blocks WHERE blocked_id = ${other} AND blocker_id <> ${me}
+      ON CONFLICT DO NOTHING`,
+    db.delete(userBlocks).where(or(eq(userBlocks.blockerId, other), eq(userBlocks.blockedId, other))),
+    // Blocking someone ends the friendship (§22.63): one account's friend may be blocked by, or have blocked, the other.
+    sql`DELETE FROM friendships f USING user_blocks b
+      WHERE (f.user_lo = ${me} OR f.user_hi = ${me})
+        AND ((b.blocker_id = f.user_lo AND b.blocked_id = f.user_hi) OR (b.blocker_id = f.user_hi AND b.blocked_id = f.user_lo))`,
     db.delete(deviceTokens).where(eq(deviceTokens.userId, other)),
     db.delete(notifications).where(eq(notifications.userId, other)),
     db.delete(userNotificationPrefs).where(eq(userNotificationPrefs.userId, other)),
