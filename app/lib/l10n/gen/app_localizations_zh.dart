@@ -4189,7 +4189,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String gradingSynced(int n) {
-    return '已同步其他老師的批改（$n 筆）';
+    return '已同步其他教師的批改（$n 筆）';
   }
 
   @override
@@ -4205,7 +4205,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String gradingTheirsAnnounce(int n) {
-    return '$n 題的分數已被其他老師修改，你的修改保留中';
+    return '$n 題的分數已被其他教師修改，你的修改保留中';
   }
 
   @override
@@ -8421,7 +8421,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get itemGroupsSame => '高分組和低分組的答對率一樣。';
 
   @override
-  String get itemMultiShares => '複選題可以選多個，各選項比例加起來會超過 100%。';
+  String get itemMultiShares => '多選題可以選多個，各選項比例加起來會超過 100%。';
 
   @override
   String itemOptionNumber(int n) {
@@ -9181,7 +9181,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -9698,10 +9698,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get slidesAskSingle => '出單選題';
 
   @override
-  String get slidesAskMulti => '出複選題';
+  String get slidesAskMulti => '出多選題';
 
   @override
-  String get slidesAskText => '出簡答題';
+  String get slidesAskText => '出問答題';
 
   @override
   String get slidesResults => '檢視結果';

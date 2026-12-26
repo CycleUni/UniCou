@@ -2543,13 +2543,13 @@
       }
     }
   },
-  "gradingSynced": "已同步其他老師的批改（{n} 筆）",
+  "gradingSynced": "已同步其他教師的批改（{n} 筆）",
   "@gradingSynced": {"placeholders": {"n": {"type": "int"}}},
   "gradingTheirs": "有人剛把這題改為 {score}，你的修改尚未儲存",
   "@gradingTheirs": {"placeholders": {"score": {"type": "String"}}},
   "gradingTheirsCleared": "未評分",
   "gradingTheirsUse": "改用對方的分數",
-  "gradingTheirsAnnounce": "{n} 題的分數已被其他老師修改，你的修改保留中",
+  "gradingTheirsAnnounce": "{n} 題的分數已被其他教師修改，你的修改保留中",
   "@gradingTheirsAnnounce": {"placeholders": {"n": {"type": "int"}}},
   "gradingNothing": "這份考卷沒有需要人工批改的問答題",
   "gradingNoAnswers": "沒有作答",
@@ -5167,7 +5167,7 @@
     }
   },
   "itemGroupsSame": "高分組和低分組的答對率一樣。",
-  "itemMultiShares": "複選題可以選多個，各選項比例加起來會超過 100%。",
+  "itemMultiShares": "多選題可以選多個，各選項比例加起來會超過 100%。",
   "itemOptionNumber": "選項 {n}",
   "@itemOptionNumber": {
     "placeholders": {
@@ -5812,7 +5812,7 @@
   "faqJoinQ": "學生如何加入課程？",
   "faqJoinA": "可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
-  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
+  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
   "faqProxyQ": "如何降低代為簽到的情形？",
@@ -6197,8 +6197,8 @@
   "slidesPrev": "上一頁",
   "slidesNext": "下一頁",
   "slidesAskSingle": "出單選題",
-  "slidesAskMulti": "出複選題",
-  "slidesAskText": "出簡答題",
+  "slidesAskMulti": "出多選題",
+  "slidesAskText": "出問答題",
   "slidesResults": "檢視結果",
   "slidesBadPage": "這一頁無法顯示",
   "err_slides_errQuota": "這門課的投影片空間已滿，請先刪除舊的投影片",

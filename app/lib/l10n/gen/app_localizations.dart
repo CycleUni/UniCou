@@ -7766,7 +7766,7 @@ abstract class AppLocalizations {
   /// No description provided for @gradingSynced.
   ///
   /// In zh, this message translates to:
-  /// **'已同步其他老師的批改（{n} 筆）'**
+  /// **'已同步其他教師的批改（{n} 筆）'**
   String gradingSynced(int n);
 
   /// No description provided for @gradingTheirs.
@@ -7790,7 +7790,7 @@ abstract class AppLocalizations {
   /// No description provided for @gradingTheirsAnnounce.
   ///
   /// In zh, this message translates to:
-  /// **'{n} 題的分數已被其他老師修改，你的修改保留中'**
+  /// **'{n} 題的分數已被其他教師修改，你的修改保留中'**
   String gradingTheirsAnnounce(int n);
 
   /// No description provided for @gradingNothing.
@@ -15524,7 +15524,7 @@ abstract class AppLocalizations {
   /// No description provided for @itemMultiShares.
   ///
   /// In zh, this message translates to:
-  /// **'複選題可以選多個，各選項比例加起來會超過 100%。'**
+  /// **'多選題可以選多個，各選項比例加起來會超過 100%。'**
   String get itemMultiShares;
 
   /// No description provided for @itemOptionNumber.
@@ -16832,7 +16832,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17756,13 +17756,13 @@ abstract class AppLocalizations {
   /// No description provided for @slidesAskMulti.
   ///
   /// In zh, this message translates to:
-  /// **'出複選題'**
+  /// **'出多選題'**
   String get slidesAskMulti;
 
   /// No description provided for @slidesAskText.
   ///
   /// In zh, this message translates to:
-  /// **'出簡答題'**
+  /// **'出問答題'**
   String get slidesAskText;
 
   /// No description provided for @slidesResults.

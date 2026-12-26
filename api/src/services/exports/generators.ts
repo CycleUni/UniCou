@@ -50,9 +50,9 @@ export const KIND_LABEL: Record<ExportKind, string> = {
 const KIND_LABEL_EN: Record<ExportKind, string> = {
   attendance: 'Attendance',
   grade_summary: 'Grade summary',
-  activity_result: 'Response results',
+  activity_result: 'Answer results',
   exam_scores: 'Exam scores',
-  weighted_grades: 'Coursework grades',
+  weighted_grades: 'Course grade',
 };
 
 /** The export kind label in the operator's locale (used in file names). */
@@ -168,14 +168,14 @@ const TEXT = {
     attendanceRate: 'Attendance rate',
     answered: 'Answered',
     totalItems: 'Questions',
-    answerRate: 'Response rate',
+    answerRate: 'Answer rate',
     correctCount: 'Correct',
     correctRate: 'Correct rate',
     componentHeader: (label: string, weight: number, excluded: boolean) => `${label} (${weight}%${excluded ? ', not included' : ''})`,
-    courseworkGrades: 'Coursework grades',
+    courseworkGrades: 'Course grade',
     components: {
       attendance: 'Attendance',
-      answer_rate: 'Response rate',
+      answer_rate: 'Answer rate',
       correct_rate: 'Correct rate',
       exam: 'Exam',
       homework: 'Assignments',
