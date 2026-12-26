@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { activityId, courseId, defineTool, moment, paging, toMs, uuid, type Tool } from './define';
-import { pick, row, rows, taipei, WEEKDAYS, type Row } from './shape';
+import { pick, row, rows, taipei, WEEKDAYS, start, type Row } from './shape';
 
 /** Running a class, attendance and schedules. No check-in code, location or socket ticket ever leaves these. */
 const LIVE = 'teacher:live';
@@ -386,6 +386,7 @@ export const liveTools: Tool[] = [
       return {
         action: 'Remove their individual time. If it is running, it ends at once.',
         ...about,
+        ...(current === undefined ? { student: (await namesIn(api, activity_id))(student_id) } : {}),
         removed: current === undefined ? 'this student has none' : windowOut(current),
       };
     },
@@ -811,7 +812,12 @@ export const liveTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id, question_id, ...wanted }, api) {
       const { about, live } = await channelNow(api, course_id);
-      return { action: 'Change this question for the class.', ...about, question: questionOf(live, question_id).text, changes: wanted };
+      return {
+        action: 'Change this question for the class.',
+        ...about,
+        question: start(questionOf(live, question_id).text),
+        changes: wanted,
+      };
     },
     async run({ course_id, question_id, ...wanted }, api) {
       const changes = changedFlags(questionOf(await api.get(`/courses/${course_id}/live`), question_id), wanted);

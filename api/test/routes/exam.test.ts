@@ -13,6 +13,7 @@ import {
   connect,
   drainAlarms,
   evictDurableObject,
+  hello,
   liveCourse,
   playQuestion,
   unitPhase,
@@ -512,6 +513,7 @@ describe('live exam results (projector, SDD §22.9)', () => {
     const q = await createExam(lc);
     const staff = (await connect(lc, lc.teacher)).socket;
     const w1 = (await connect(lc, s1)).socket;
+    for (const ws of [staff, w1]) await hello(ws);
     if (!staff || !w1) throw new Error('sockets');
     await playQuestion(lc, q as unknown as Question);
     // s1 hands in; s2 has only started the paper.

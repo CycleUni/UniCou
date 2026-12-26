@@ -350,6 +350,18 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _desktop = ref.read(desktopShellProvider);
     _full = ExamFullscreenControl(ref.read(examBrowserProvider))..addListener(_onFullscreen);
     final repo = ref.read(examRepositoryProvider);
+    final session = ProviderScope.containerOf(context, listen: false);
+    // A draft also goes out as the page goes, and the page can go because the account did: these answers are not the next
+    // one's, and once the App went with the page nothing is sent.
+    bool stillMine() {
+      try {
+        final auth = session.read(authStateProvider);
+        return auth is SignedIn && auth.userId == _draftUser;
+      } on Object {
+        return false;
+      }
+    }
+
     _drafts = DraftController(
       store: _store,
       userId: _draftUser,
@@ -357,7 +369,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       snapshot: _draftSnapshot,
       upload: (d, seq) async {
         // Handed in and not touched since: the server has more than a draft.
-        if (!_dirty) return null;
+        if (!_dirty || !stillMine()) return null;
         try {
           return await repo.saveDraft(_aid, seq, d.answers, runNo: d.runNo, base: d.seq);
         } on AppError catch (e) {
@@ -366,6 +378,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           return null;
         }
       },
+      mayUploadLeft: stillMine,
       onNewer: (newer) {
         if (!mounted) return;
         _arrived = (draft: newer);

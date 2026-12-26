@@ -4,7 +4,9 @@
  * attributed (D-05). Every component is a fraction 0..1 per student:
  *   attendance   Σ credit / counted sheets — on time 1, late late_credit %, absent 0, leave leave_credit % or (null)
  *                left out of the denominator; sheets taken before the student joined (no record) are left out
- *   answer_rate and correct_rate, as in stats.ts
+ *   answer_rate  as in stats.ts
+ *   correct_rate as in stats.ts, but an exam's answers count only once the student may see which were right (`keyShown`):
+ *                published, and `review` = full. Until then they count like answers without a key
  *   exam         mean over closed, revealed exams of total_score / full marks per student (no hand-in = 0)
  *   homework     mean over counted assignments (published or closed, not deleted) of the student's fraction:
  *                with full marks (T-HW-03) score / max_score, counted only once staff release the scores (not
@@ -42,8 +44,8 @@ import { DEFAULT_GRADE_CONFIG, GRADE_COMPONENTS, gradeConfig, type GradeComponen
 import { type RequestMeta } from '../admin/audit';
 import { auditWhen, oneWriteRow, wrote } from '../courses/oneWrite';
 import { myStatsRead } from '../stats/me';
-import { inClosedActivities, inClosedSheets } from '../stats/scope';
-import { studentPageIds, studentStatsRead } from '../stats/stats';
+import { inClosedActivities, inClosedSheets, keyShown } from '../stats/scope';
+import { shownTally, studentPageIds, studentStatsRead } from '../stats/stats';
 import { itemShare } from '../stats/applicable';
 import { notAuditor } from '../roster/counted';
 import { membershipStmt } from '../roster/members';
@@ -214,7 +216,7 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
       .groupBy(activities.id),
     homeworkList(db, courseId),
     homeworkSubmissions(db, courseId, userIds),
-    // correct_rate needs at least one answer to a keyed item somewhere in the course (the units of stats.ts attributedActs).
+    // correct_rate needs at least one answer whose mark counts (`shownTally`) somewhere in the course (the units of stats.ts attributedActs).
     db
       .select({ one: sql<number>`1`.as('one') })
       .from(responses)
@@ -227,6 +229,7 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
           ne(activities.kind, 'peer'),
           eq(activities.anonymous, false),
           isNotNull(responses.isCorrect),
+          keyShown,
           inClosedActivities(responses.activityId, courseId),
         ),
       )
@@ -414,7 +417,7 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
   const { page, other } = await runRead(
     db,
     readTogether({
-      page: studentStatsRead(db, courseId, q),
+      page: studentStatsRead(db, courseId, q, shownTally),
       other: otherComponentsRead(db, courseId, studentPageIds(db, courseId, q)),
     }),
   );

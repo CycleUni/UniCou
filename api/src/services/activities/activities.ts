@@ -5,6 +5,7 @@
  */
 import { imageRetentionJson } from './imageRetention';
 import { notifyExamRow } from '../exams/liveExams';
+import { isLive, keyHeld, LIVE } from '../../durable-objects/live/policies/keyLock';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
@@ -76,11 +77,10 @@ import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogeth
 import { nothing } from '../../db/read';
 import { myPeerGroup, peerAsInput, peerCriteriaInsert, peerSettingsJson, replacePeer, type PeerConfig } from '../peer/peer';
 
-export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
+export { isLive, LIVE };
 /** What a student may see of an activity's life: from its opening on. */
 const SHOWN = [...LIVE, 'closed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
-export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
 
 import { localeOf } from '../accounts/users';
 /** A user's stored locale: reuses the authenticated request context when possible, avoiding a repeat DB read. */
@@ -401,7 +401,7 @@ function specView(i: ItemRow, view: 'staff' | 'student', showCorrect: boolean, s
   };
 }
 
-/** Staff see everything; students never see correct answers before `revealed`, nor while it is still open (S-LIVE, T-LIVE-07). */
+/** Staff see everything; students never see correct answers before `revealed`, nor before it settled (S-LIVE, T-LIVE-07). */
 export function toActivityJson(
   a: FullActivity,
   view: 'staff' | 'student',
@@ -426,12 +426,12 @@ export function toActivityJson(
           : null
         : `u:${extra.userId}`;
   const seed = respondent === null ? null : valueSeed(r.id, r.run_no, respondent);
-  // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
+  // Not settled: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
   const settings = examSettingsOfRow(r);
   // SDD §22.94: only `full` ever shows an exam's key and explanations.
   const showCorrect =
     view === 'staff' ||
-    (r.revealed === 1 && (r.status !== 'open' || extra.answered === true) && (settings === null || settings.review === 'full'));
+    (r.revealed === 1 && !keyHeld(r.kind, r.status, extra.answered === true) && (settings === null || settings.review === 'full'));
   // Draw groups (titles, picks) are staff only (SDD §22.32.12): a student sees items_per_student and their own items.
   const exam = settings !== null && view === 'student' ? omitDrawGroups(settings) : settings;
   return {
@@ -864,8 +864,11 @@ export async function insertActivity(
   actorId: string,
   input: CreateActivityInput,
   meta: RequestMeta,
-  /** `titleKind`/`titleArg`: a caller-made default title (quick, duplicate), marked as the system's (0012). */
-  extra: { settingsJson?: string; titleKind?: DefaultTitleKind | null; titleArg?: string | null } = {},
+  /**
+   * `titleKind`/`titleArg`: a caller-made default title (quick, duplicate), marked as the system's (0012).
+   * `stored`: the items are another activity's, not a teacher's input (readinessErrors).
+   */
+  extra: { settingsJson?: string; titleKind?: DefaultTitleKind | null; titleArg?: string | null; stored?: boolean } = {},
 ): Promise<FullActivity> {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
@@ -881,6 +884,7 @@ export async function insertActivity(
       promptOptional: input.kind === 'quick',
       exam: input.kind === 'exam',
       anonymous: input.anonymous,
+      stored: extra.stored === true,
     });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
@@ -1193,8 +1197,8 @@ export async function getActivityFor(
         a = await loadActivity(env, id);
       }
     }
-    // Revealed while open: whether this student (or their group) has answered decides if the key shows.
-    if (a.row.revealed === 1 && a.row.status === 'open' && view.userId !== undefined && a.row.kind !== 'exam' && a.row.kind !== 'peer') {
+    // Revealed before it settled: whether this student (or their group) has answered decides if the key shows.
+    if (a.row.revealed === 1 && isLive(a.row.status) && view.userId !== undefined && a.row.kind !== 'exam' && a.row.kind !== 'peer') {
       const mine = unwrap(
         await liveStub(env, a.row.course_id).readActivity({ courseId: a.row.course_id, activityId: id, view: 'mine', userId: view.userId }),
       );
@@ -1493,6 +1497,7 @@ export async function duplicateActivity(env: Env, a: FullActivity, actorId: stri
       titleKind:
         a.row.title_kind === 'untitled' || a.row.title_kind === 'untitled_peer' || a.row.title_kind === 'quick' ? a.row.title_kind : null,
       titleArg: a.row.title_arg ?? null,
+      stored: true,
     },
   );
   return toActivityJson(copy, 'staff', { locale: await localeOf(env, actorId) });

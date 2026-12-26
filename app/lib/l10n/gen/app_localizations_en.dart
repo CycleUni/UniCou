@@ -646,6 +646,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A course of the other account has attendance or a question running, or an exam window still to come; merge when it ends';
 
   @override
+  String get err_auth_errMergeSuspended =>
+      'The other account is banned or deactivated, so it cannot be merged. An administrator has to look at it first';
+
+  @override
   String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
 
   @override
@@ -659,6 +663,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signedOutNotice => 'Signed out';
+
+  @override
+  String get signOutOwedNotice =>
+      'Signed out here, but the server could not be reached. The sign-out finishes by itself once you are online.';
 
   @override
   String get fieldEmail => 'Email';
@@ -2350,6 +2358,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwResubmitted => 'Submitted again after grading — needs regrading';
 
   @override
+  String get hwGradeHandedInAgain => 'The student handed in again, so nothing was saved. Check the files, then save again.';
+
+  @override
   String get hwUnscoreTitle => 'Turn off grading?';
 
   @override
@@ -3334,6 +3345,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hwEditedElsewhere =>
       'Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.';
+
+  @override
+  String get hwSaveOverwrites => 'Nothing was saved. Saving again overwrites their change.';
 
   @override
   String get annPickOne => 'Select an announcement to view its contents';
@@ -8854,6 +8868,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mergeRefusedBusy =>
       'A course had attendance or a question running, or an exam window was still to come. The student can try again afterwards.';
+
+  @override
+  String get mergeRefusedSuspended =>
+      'These two accounts cannot be merged at the moment. The student should contact a UniCou administrator.';
 
   @override
   String get mergeRefusedProvider => 'Each account links its own sign-in of the same kind. The student needs to unlink one and try again.';

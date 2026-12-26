@@ -446,7 +446,15 @@ export const activityRoutes = new Hono<AppEnv>()
     validate('json', submissionBody, { limit: 'submission' }),
     async (c) => {
       const act = signedInHandIn.of(c);
-      const result = await submitSet(c.env, c.req.valid('param').aid, act, actorOf(c), c.req.valid('json'), c.get('idemKey') ?? '');
+      const result = await submitSet(
+        c.env,
+        c.req.valid('param').aid,
+        act,
+        actorOf(c),
+        c.req.valid('json'),
+        c.get('idemKey') ?? '',
+        c.get('receivedAt'),
+      );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');
       const { replayed: _r, ...body } = result;
       return c.json(body);

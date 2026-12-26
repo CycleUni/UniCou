@@ -72,6 +72,8 @@ const gradeBody = z
   .object({
     score: z.number('hw.validation.scoreRange').min(0, 'hw.validation.scoreRange').max(1000, 'hw.validation.scoreRange').nullable(),
     feedback: z.string().trim().max(2000).default(''),
+    /** The hand-in that was graded; older Apps and the MCP server do not send it. */
+    version: z.number().int().min(1).optional(),
   })
   .strict();
 export const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>

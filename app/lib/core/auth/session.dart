@@ -1,10 +1,15 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/exam/exam_draft_store.dart';
 import '../../features/outbox/pending_send.dart';
 import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/passkey_offer.dart';
+import '../activity/activity_monitor.dart' show connectivityChangesProvider;
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
@@ -13,8 +18,9 @@ import '../storage/local_store.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6). [examEnded]: an exam-only session
-/// (Safe Exam Browser sign-in) is over, and the "exam over, leave SEB" page shows instead of the login.
-enum SessionNotice { ended, signedOut, examEnded }
+/// (Safe Exam Browser sign-in) is over, and the "exam over, leave SEB" page shows instead of the login. [signOutOwed]:
+/// signed out here, but the server has not heard of it yet ([owedSignOutProvider]).
+enum SessionNotice { ended, signedOut, signOutOwed, examEnded }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -72,6 +78,25 @@ final sessionProvider = Provider<SessionService>((ref) {
   return service;
 });
 
+/// Cookie web, watched by the root widget: a sign-out the server has not heard of is sent again when the connection is
+/// back and when the page is shown again, which is also how a tab learns that another one signed this browser out.
+final owedSignOutProvider = Provider<void>((ref) {
+  if (ref.watch(tokenStoreProvider).clientKind != ClientKind.web) return;
+  void retry() => unawaited(ref.read(sessionProvider).finishSignOut());
+  final net = ref.watch(connectivityChangesProvider).listen((r) {
+    if (!r.contains(ConnectivityResult.none)) retry();
+  });
+  final lifecycle = AppLifecycleListener(onResume: retry);
+  ref.onDispose(() {
+    unawaited(net.cancel());
+    lifecycle.dispose();
+  });
+});
+
+/// This browser was signed out but the server has not heard of it: the HttpOnly cookies, which only the server can
+/// remove, still open the session. Of the browser, not of a person: it says nothing about whose session it was.
+const _signOutOwedKey = StoreKey.global('sign_out_owed');
+
 class SessionService {
   SessionService(this._ref);
 
@@ -83,6 +108,21 @@ class SessionService {
   ApiClient get _api => _ref.read(apiClientProvider);
   TokenStore get _store => _ref.read(tokenStoreProvider);
   AuthController get _auth => _ref.read(authStateProvider.notifier);
+  LocalStore get _local => _ref.read(localStoreProvider);
+
+  /// The session is in cookies this App cannot remove by itself; every other client forgets its tokens.
+  bool get _cookies => _store.clientKind == ClientKind.web;
+
+  Future<void> _turn = Future.value();
+
+  /// Cookie web: sign-ins and sign-outs one after another. The answer to a sign-out removes the cookies, whoever's they
+  /// are by then, so none may be under way while a sign-in sets new ones.
+  Future<T> _inTurn<T>(Future<T> Function() job) {
+    if (!_cookies) return job();
+    final run = _turn.then((_) => job());
+    _turn = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
 
   /// App start. Throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
   ///  - nothing stored (native without refresh, same-origin web without `uc_session`, bearer reload) → login;
@@ -105,6 +145,11 @@ class SessionService {
 
   Future<void> _bootstrap() async {
     if (await _examLogin()) return;
+    // Nobody may come back in on the cookies of someone who signed out, whether or not the server can be told now.
+    if (await _inTurn(_finishSignOut) case final done?) {
+      _ref.read(sessionNoticeProvider.notifier).show(done ? SessionNotice.signedOut : SessionNotice.signOutOwed);
+      return _signedOut();
+    }
     if (!await _store.mayHaveSession()) return _signedOut();
     var refreshed = false;
     if (_store.clientKind != ClientKind.web && _store.accessToken == null) {
@@ -369,22 +414,66 @@ class SessionService {
     _auth.set(me.termsAccepted ? me.copyWith(termsAccepted: false) : me);
   }
 
+  /// Signing out here always succeeds. When the server cannot be told, the other clients have forgotten their tokens and
+  /// the family expires on its own; the cookie web owes it the sign-out ([finishSignOut]).
   Future<void> logout() async {
     final me = _ref.read(authStateProvider);
-    // While the session still authenticates the DELETE (C-FBK-01).
-    await _unregisterPush();
-    try {
-      await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
-    } on DioException {
-      // Signing out locally always succeeds; the family expires on its own.
-    }
-    await _store.clear();
-    await _clearLocalData(userId: me is SignedIn ? me.userId : null);
-    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
-    _auth.set(const SignedOut());
+    await _inTurn(() async {
+      // Written down first: the page may be closed or reloaded before the answer. Without storage it is not owed.
+      final kept = _cookies && await _local.setBool(_signOutOwedKey, true);
+      // While the session still authenticates the DELETE (C-FBK-01).
+      await _unregisterPush();
+      final done = await _sendSignOut();
+      if (kept && done) await _local.remove(_signOutOwedKey);
+      await _store.clear();
+      await _clearLocalData(userId: me is SignedIn ? me.userId : null);
+      _ref.read(sessionNoticeProvider.notifier).show(kept && !done ? SessionNotice.signOutOwed : SessionNotice.signedOut);
+      _auth.set(const SignedOut());
+    });
   }
 
-  /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
+  /// `POST /auth/logout`. True once the server holds no such session: it ended it, or knows none (401).
+  Future<bool> _sendSignOut() async {
+    // The access cookie is gone within minutes, the refresh cookie that brings the session back only after weeks. So a
+    // 401 counts only after a refresh was refused too, which the refresh interceptor tries for a run that holds a session.
+    if (_cookies && _store.accessExpiresAt == null) await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
+    try {
+      await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
+      return true;
+    } on DioException catch (e) {
+      return ApiClient.errorOf(e).status == 401;
+    }
+  }
+
+  /// Sends the sign-out this browser owes the server, if any; it stays owed when that fails.
+  Future<void> finishSignOut() => _inTurn(_finishSignOut);
+
+  /// Null = none was owed, else whether the server has it now. Only [_inTurn].
+  Future<bool?> _finishSignOut() async {
+    if (!_cookies || await _local.getBool(_signOutOwedKey, fresh: true) != true) return null;
+    final notice = _ref.read(sessionNoticeProvider.notifier);
+    // Another tab signed this browser out: this one shows that person's pages on the same cookies.
+    if (_ref.read(authStateProvider) is SignedIn) {
+      notice.show(SessionNotice.signOutOwed);
+      await _signedOut();
+    }
+    final done = await _sendSignOut();
+    await _store.clear();
+    if (done) {
+      await _local.remove(_signOutOwedKey);
+      if (_ref.read(sessionNoticeProvider) == SessionNotice.signOutOwed) notice.show(SessionNotice.signedOut);
+    }
+    return done;
+  }
+
+  /// Before leaving for a sign-in page that comes back with the new cookies already set (a school's, on the web): the App
+  /// that starts then could not tell them from the old ones, so a sign-out still owed has to reach the server first. Throws.
+  Future<void> beforeSignInElsewhere() async {
+    if (await _inTurn(_finishSignOut) == false) throw const AppError(code: 'common.errUnavailable');
+  }
+
+  /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise). A failure is thrown
+  /// and leaves the person signed in, so no sign-out is ever owed; the same goes for [deleteAccount].
   Future<void> logoutAll() async {
     final me = _ref.read(authStateProvider);
     await apiCall(() => _api.dio.post<void>('/auth/logout-all'));
@@ -458,11 +547,18 @@ class SessionService {
     }
   }
 
-  Future<void> _startSession(String path, Map<String, Object?> body, {bool withClient = true}) async {
+  Future<void> _startSession(String path, Map<String, Object?> body, {bool withClient = true}) =>
+      _inTurn(() => _signIn(path, body, withClient: withClient));
+
+  Future<void> _signIn(String path, Map<String, Object?> body, {required bool withClient}) async {
+    // The last person's session first. If that fails, the new cookies replace theirs all the same.
+    await _finishSignOut();
     try {
       final res = await _api.dio.post<Map<String, dynamic>>(path, data: {...body, if (withClient) 'client': _store.clientKind.wire});
       final data = res.data!;
       await _store.save(SessionTokens.fromJson(data));
+      // The cookies are the new session's now: a sign-out sent from here on would end that one.
+      if (_cookies) await _local.remove(_signOutOwedKey);
       var me = SignedIn.fromJson(Map<String, dynamic>.from(data['user'] as Map));
       if (!me.termsAccepted) {
         try {

@@ -52,7 +52,41 @@ function lines(value: unknown, indent: string): string[] {
     });
 }
 
+// The names confirmations give to what is there now and to what replaces it.
+const isOld = (key: string) => ['now', 'replaced', 'replaces', 'removed_or_replaced'].includes(key) || /_(now|before)$/.test(key);
+const isNew = (key: string) => ['becomes', 'changes', 'new', 'after', 'then'].includes(key) || /_(then|after)$|^new_/.test(key);
+
+const clip = (value: unknown, max: number): unknown => {
+  if (max === 0) return '…';
+  if (typeof value === 'string') return value.length > max ? `${value.slice(0, max)}…` : value;
+  if (Array.isArray(value)) return value.map((v: unknown) => clip(v, max));
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clip(v, max)]));
+};
+
+/** The new value before the one it replaces, at every depth; with `max`, old values are shortened to that many characters. */
+function newFirst(value: unknown, max?: number): unknown {
+  if (Array.isArray(value)) return value.map((v: unknown) => newFirst(v, max));
+  if (typeof value !== 'object' || value === null) return value;
+  const entries = Object.entries(value).map(([key, v]): [string, unknown] => [
+    key,
+    isOld(key) && max !== undefined ? clip(v, max) : newFirst(v, max),
+  ]);
+  const last = entries.findLastIndex(([key]) => isNew(key));
+  const late = entries.filter(([key], i) => i < last && isOld(key));
+  const early = entries.filter((e) => !late.includes(e));
+  early.splice(last - late.length + 1, 0, ...late);
+  return Object.fromEntries(early);
+}
+
 export function question(title: string, will: Row, locale: Locale): string {
-  const text = [HEAD[locale](title), '', ...lines(will, '')].join('\n');
-  return text.length <= MAX_QUESTION ? text : `${text.slice(0, MAX_QUESTION)}\n${CUT[locale]}`;
+  const written = (max?: number) => [HEAD[locale](title), '', ...lines(newFirst(will, max), '')].join('\n');
+  let text = written();
+  if (text.length <= MAX_QUESTION) return text;
+  // What it replaces gives way first: the person can do without the old text, not without the new one.
+  for (const max of [200, 40, 0]) {
+    text = written(max);
+    if (text.length <= MAX_QUESTION) break;
+  }
+  return `${text.slice(0, MAX_QUESTION)}\n${CUT[locale]}`;
 }

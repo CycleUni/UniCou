@@ -20,6 +20,7 @@ import {
   rosterFreezes,
   submissions,
   users,
+  raw,
   runBatch,
   type Statement,
 } from '../../db';
@@ -557,7 +558,13 @@ async function write(
     sql`CASE WHEN ${pick('replaced_manual')} IS NULL AND ${pick('replaced_graded_by')} IS NULL THEN ${col} END`;
 
   const stmts: [Statement, ...Statement[]] = [
-    // The guard of the whole batch: nothing that was previewed has moved. Column order of the table.
+    // Statements of their own, so that the guard reads after whatever they waited for: a grade under way has been committed, and none
+    // can start before this batch ends. The exam first (as answerKey.ts), then its answers by id (as grading.ts): no deadlock.
+    raw(sql`SELECT 1 FROM activities WHERE id = ${activityId} FOR NO KEY UPDATE`),
+    raw(
+      sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE activity_id = ${activityId} AND run_no = ${r.run_no} ORDER BY id FOR UPDATE) l`,
+    ),
+    // The guard of the rest: nothing that was previewed has moved. Column order of the table.
     db.insert(scoreCorrections).select(
       sql`SELECT ${id}, ${r.course_id}, ${activityId}, ${itemId}, ${r.run_no}, ${input.change.op}, ${JSON.stringify(p.before)},
                  ${JSON.stringify(p.after)}, ${input.reason}, ${p.rosterFrozen ? 1 : 0}, ${actorId}, ${idemKey}, ${requestHash}, ${capped('score_corrections', t, activityId)}

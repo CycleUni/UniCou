@@ -90,9 +90,12 @@ class LocalStore {
     }
   }
 
-  Future<bool?> getBool(StoreKey key) async {
+  /// [fresh] reads the storage itself: `SharedPreferences` answers from what this run read at its start, which another
+  /// browser tab may have changed since.
+  Future<bool?> getBool(StoreKey key, {bool fresh = false}) async {
     try {
       final p = await _prefs;
+      if (fresh) await p.reload();
       await _adopt(p, key);
       return p.getBool(key.physical);
     } on Object {

@@ -4,11 +4,12 @@
  * content type and max bytes. 2) PUT /uploads/{fid} streams the body to R2 with a fixed length, sniffs the
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
  */
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, not, sql } from 'drizzle-orm';
 import { assignmentSubmissions, attachments, createDb, files, raw, runBatch, writtenRows, type Database } from '../../db';
 import { aiChanges } from '../../db/aiChanges';
 import { questionSets } from '../../db/questionSets';
 import { read } from '../../db/read';
+import { assignmentRevealReplies } from '../../db/reveal';
 import type { Env } from '../../env';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -510,10 +511,24 @@ export async function serveFile(
 }
 
 // ── cleanup (cron 17 * * * *) ───────────────────────────
-/** Purposes whose files are only ever reached through `attachments` or a submission row. */
+/** Purposes whose files are only ever reached through `attachments`, a submission row or a feedback-first response. */
 const REFERENCED_PURPOSES = ['assignment_submission', 'assignment_brief', 'announcement'] as const;
 
-/** Committed files of those purposes that no attachment or submission points at any more become `orphaned`. */
+/**
+ * SQL condition: an attachment, a submission or a feedback-first response (its originals and its revision, SDD §22.61) points at the file.
+ * One set of every id in use, joined once: searching each submission's list for each file took minutes on a large school.
+ * The lists are cut into words, not parsed as JSON, so ids in a damaged list still count and it cannot fail the run.
+ */
+const inUse = sql`EXISTS (SELECT 1 FROM (
+  SELECT a.file_id FROM ${attachments} a
+  UNION ALL SELECT s.file_id FROM ${assignmentSubmissions} s
+  UNION ALL SELECT w.id FROM ${assignmentSubmissions} s, regexp_split_to_table(s.file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
+  UNION ALL SELECT r.original_file_id FROM ${assignmentRevealReplies} r WHERE r.original_file_id IS NOT NULL
+  UNION ALL SELECT w.id FROM ${assignmentRevealReplies} r, regexp_split_to_table(r.original_file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
+  UNION ALL SELECT r.revision_file_id FROM ${assignmentRevealReplies} r WHERE r.revision_file_id IS NOT NULL
+) used WHERE used.file_id = ${files.id})`;
+
+/** Committed files of those purposes that nothing points at any more become `orphaned`. */
 async function orphanUnreferenced(env: Env): Promise<void> {
   await createDb(env.UNICOU_DB)
     .update(files)
@@ -523,15 +538,20 @@ async function orphanUnreferenced(env: Env): Promise<void> {
         eq(files.status, 'committed'),
         inArray(files.purpose, [...REFERENCED_PURPOSES]),
         lt(files.committedAt, now() - POLICY.UNREFERENCED_FILE_TTL),
-        // One set of every id in use, joined once: searching each submission's list for each file took minutes on a large school.
-        // The list is cut into words, not parsed as JSON, so ids in a damaged list still count and it cannot fail the run.
-        sql`NOT EXISTS (SELECT 1 FROM (
-          SELECT a.file_id FROM ${attachments} a
-          UNION ALL SELECT s.file_id FROM ${assignmentSubmissions} s
-          UNION ALL SELECT w.id FROM ${assignmentSubmissions} s, regexp_split_to_table(s.file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
-        ) used WHERE used.file_id = ${files.id})`,
+        not(inUse),
       ),
     );
+}
+
+/**
+ * `orphaned` files of those purposes that something still points at are `committed` again: the row could not be deleted (a foreign key),
+ * and the run would fail after the object was gone. Whoever drops a file on purpose removes the last row pointing at it in the same write.
+ */
+async function restoreInUse(env: Env): Promise<void> {
+  await createDb(env.UNICOU_DB)
+    .update(files)
+    .set({ status: 'committed' })
+    .where(and(eq(files.status, 'orphaned'), inArray(files.purpose, [...REFERENCED_PURPOSES]), isNotNull(files.committedAt), inUse));
 }
 
 const UUID_IN_TEXT = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -605,6 +625,7 @@ export async function dropPendingFiles(env: Env, ids: readonly string[]): Promis
 
 export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number; more: boolean }> {
   await orphanUnreferenced(env);
+  await restoreInUse(env);
   const setMediaMore = await orphanSetMedia(env);
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
   const db = createDb(env.UNICOU_DB);

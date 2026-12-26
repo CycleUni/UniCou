@@ -7,14 +7,15 @@ import 'package:flutter/foundation.dart';
 import '../errors/app_error.dart';
 import 'live_connection.dart';
 
-/// One server message (SDD §9.4): `{v, type, seq, ts, data}`.
+/// One server message (SDD §9.4): `{v, type, seq, ts, data}`, and `replay: true` on a stored event sent again.
 class LiveEnvelope {
-  const LiveEnvelope({required this.type, required this.seq, required this.ts, this.data = const {}});
+  const LiveEnvelope({required this.type, required this.seq, required this.ts, this.replay = false, this.data = const {}});
 
   factory LiveEnvelope.fromJson(Map<String, dynamic> j) => LiveEnvelope(
     type: j['type'] as String? ?? '',
     seq: (j['seq'] as num?)?.toInt() ?? 0,
     ts: (j['ts'] as num?)?.toInt() ?? 0,
+    replay: j['replay'] == true,
     data: j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : const {},
   );
 
@@ -23,8 +24,11 @@ class LiveEnvelope {
   /// Course-wide sequence; 0 for connection-local messages (`error`).
   final int seq;
 
-  /// Server time (ms) — used for the clock offset (C-SYS-03).
+  /// Server time (ms) — used for the clock offset (C-SYS-03), unless [replay].
   final int ts;
+
+  /// A stored event sent again after a reconnect: [ts] is when it happened, not now.
+  final bool replay;
   final Map<String, dynamic> data;
 }
 
@@ -258,7 +262,10 @@ class LiveSocket {
       return;
     }
     final e = LiveEnvelope.fromJson(json);
-    if (e.ts > 0) observeServerTime(e.ts);
+    final last = lastSeq;
+    final duplicate = e.type != 'snapshot' && e.seq > 0 && last != null && e.seq <= last;
+    // An old event says when it happened, not what time it is; a server from before `replay` still sends duplicates.
+    if (e.ts > 0 && !e.replay && !duplicate) observeServerTime(e.ts);
     if (e.type == 'course.archived') _archived = true;
     switch (e.type) {
       case 'resync':
@@ -269,11 +276,8 @@ class LiveSocket {
       case 'snapshot':
         lastSeq = e.seq;
       default:
-        if (e.seq > 0) {
-          final last = lastSeq;
-          if (last != null && e.seq <= last) return; // replayed duplicate
-          lastSeq = e.seq;
-        }
+        if (duplicate) return;
+        if (e.seq > 0) lastSeq = e.seq;
     }
     _events.add(e);
   }

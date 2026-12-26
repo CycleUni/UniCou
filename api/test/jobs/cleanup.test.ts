@@ -87,6 +87,57 @@ describe('cleanup cron: unreferenced homework files', () => {
     expect(left.sort()).toEqual([recent.id, attached.id].sort());
   });
 
+  it('an orphaned file still in use is put back instead of failing the run; one nothing uses, and any other purpose, goes', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const mk = async (purpose: string) => {
+      const f = await file(u.id, cid, 'orphaned', Date.now());
+      await d1.prepare(`UPDATE files SET purpose = ? WHERE id = ?`).bind(purpose, f.id).run();
+      return f;
+    };
+    const [submitted, listed, original, alsoOriginal, revision, attached] = [
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('announcement'),
+    ];
+    const gone = [await mk('assignment_submission'), await mk('announcement'), await mk('assignment_brief'), await mk('set_media')];
+    const hw = crypto.randomUUID();
+    await d1
+      .prepare(
+        `INSERT INTO assignments (id, course_id, title, status, due_at, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, 1, 1)`,
+      )
+      .bind(hw, cid, Date.now(), u.id)
+      .run();
+    await d1
+      .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at) VALUES (?, ?, ?, ?, 1)`)
+      .bind(hw, u.id, submitted.id, JSON.stringify([submitted.id, listed.id]))
+      .run();
+    await d1
+      .prepare(
+        `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, original_file_id, original_file_ids_json, revision_file_id) VALUES (?, ?, 1, ?, ?, ?)`,
+      )
+      .bind(hw, u.id, original.id, JSON.stringify([original.id, alsoOriginal.id]), revision.id)
+      .run();
+    await d1
+      .prepare(`INSERT INTO attachments (owner_type, owner_id, file_id, sort) VALUES ('announcement', ?, ?, 0)`)
+      .bind(crypto.randomUUID(), attached.id)
+      .run();
+    expect((await cleanup(env)).failedSteps).toEqual([]);
+    const statusOf = async (id: string) =>
+      (await d1.prepare(`SELECT status FROM files WHERE id = ?`).bind(id).first<{ status: string }>())?.status;
+    for (const f of [submitted, listed, original, alsoOriginal, revision, attached]) {
+      expect(await statusOf(f.id)).toBe('committed');
+      expect(await env.UNICOU_R2_FILES.head(f.key)).not.toBeNull();
+    }
+    for (const f of gone) {
+      expect(await statusOf(f.id)).toBeUndefined();
+      expect(await env.UNICOU_R2_FILES.head(f.key)).toBeNull();
+    }
+  });
+
   it('a file is kept while any submission names it, also in a damaged list; a damaged list never stops the run', async () => {
     const u = await createUser({ role: 'teacher' });
     const cid = await createCourse(u);

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/activity/activity_monitor.dart';
 import 'core/analytics/analytics_tracking.dart';
+import 'core/auth/session.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
 import 'core/layout/ios_fold.dart';
@@ -30,6 +31,8 @@ class UniCouApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // C-AUTH-05: account language ⇄ UI language.
     ref.watch(localeSyncProvider);
+    // SDD §6.2: on the web, a sign-out that has not reached the server is sent again.
+    ref.watch(owedSignOutProvider);
     // C-FBK-01: device token registration and notification deep links.
     ref.watch(pushServiceProvider);
     // C-FBK-02: class reminders scheduled on the device, kept in step with the timetable.

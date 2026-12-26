@@ -638,6 +638,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errMergeBusy => '另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併';
 
   @override
+  String get err_auth_errMergeSuspended => '另一個帳號已被停權或停用，不能合併；請先由管理員處理';
+
+  @override
   String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
 
   @override
@@ -651,6 +654,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signedOutNotice => '已登出';
+
+  @override
+  String get signOutOwedNotice => '已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出';
 
   @override
   String get fieldEmail => 'Email';
@@ -2300,6 +2306,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwResubmitted => '批改後學生又重新繳交，待重新批改';
 
   @override
+  String get hwGradeHandedInAgain => '學生又重新繳交了，這次沒有儲存。請確認檔案後再儲存一次。';
+
+  @override
   String get hwUnscoreTitle => '關閉批改？';
 
   @override
@@ -3251,6 +3260,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwEditedElsewhere => '你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。';
+
+  @override
+  String get hwSaveOverwrites => '這次沒有儲存。再儲存一次會覆蓋對方的修改。';
 
   @override
   String get annPickOne => '請選擇一則公告以查看內容';
@@ -8608,6 +8620,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mergeRefusedBusy => '當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。';
+
+  @override
+  String get mergeRefusedSuspended => '這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。';
 
   @override
   String get mergeRefusedProvider => '兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。';

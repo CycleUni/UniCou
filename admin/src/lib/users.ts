@@ -22,7 +22,8 @@ export const patchUser = (u: AdminUser, body: Record<string, unknown>) =>
 /** School admins cannot touch any admin account (backend enforces it too). */
 export const canManage = (me: Me, u: AdminUser): boolean => u.id !== me.id && (me.admin_scope === 'super' || (me.admin_scope === 'platform' && u.admin_scope === 'school') || u.role !== 'admin');
 
-export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved: () => void, emailRevealed = false): void {
+/** `schools` is null when the list could not be loaded, which is not the same as there being none. */
+export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[] | null, onSaved: () => void, emailRevealed = false): void {
   const platform = me.admin_scope !== 'school';
   const superAdmin = me.admin_scope === 'super';
   const dlg = h('dialog', { class: 'dlg' });
@@ -37,9 +38,12 @@ export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved
   role.addEventListener('change', sync);
   sync();
   // Which school the account belongs to; only platform admins assign it (users can also pick their own in the App).
-  const school = h('select', { name: 'school' }, h('option', { value: '' }, t('未指定')), ...schools.map((s) => h('option', { value: s.id }, s.name))) as HTMLSelectElement;
+  const school = h('select', { name: 'school' }, h('option', { value: '' }, t('未指定')), ...(schools ?? []).map((s) => h('option', { value: s.id }, s.name))) as HTMLSelectElement;
+  // A school the list does not hold stays visible as the current choice; without it the box would read "none".
+  if (u.school && !schools?.some((s) => s.id === u.school?.id)) school.append(h('option', { value: u.school.id, disabled: true }, u.school.name));
   school.value = u.school?.id ?? '';
-  const schoolRow = h('label', { class: 'f' }, t('所屬學校'), school);
+  const current = school.value;
+  const schoolRow = h('label', { class: 'f' }, t('所屬學校'), school, schools === null ? h('span', { class: 'muted' }, t('無法載入學校清單，請重新整理頁面後再改派。')) : null);
   schoolRow.hidden = !platform;
   const active = h('input', { type: 'checkbox' }) as HTMLInputElement;
   active.checked = u.is_active;
@@ -55,7 +59,7 @@ export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved
       const body: Record<string, unknown> = {};
       if (role.value !== u.role) body.role = role.value;
       if (role.value === 'admin' && platform && (scope.value !== u.admin_scope || role.value !== u.role)) body.admin_scope = scope.value;
-      if (platform && school.value !== (u.school?.id ?? '')) body.school_id = school.value === '' ? null : school.value;
+      if (platform && school.value !== current) body.school_id = school.value === '' ? null : school.value;
       if (active.checked !== u.is_active) body.is_active = active.checked;
       if (banned.checked !== u.is_banned) body.is_banned = banned.checked;
       if (Object.keys(body).length === 0) return close();

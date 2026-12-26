@@ -38,8 +38,8 @@ class FakeLiveConnection implements LiveConnection {
     unawaited(_frames.close());
   }
 
-  void push(String type, {int seq = 0, int ts = 0, Map<String, Object?> data = const {}}) =>
-      _frames.add(jsonEncode({'v': 1, 'type': type, 'seq': seq, 'ts': ts, 'data': data}));
+  void push(String type, {int seq = 0, int ts = 0, bool replay = false, Map<String, Object?> data = const {}}) =>
+      _frames.add(jsonEncode({'v': 1, 'type': type, 'seq': seq, 'ts': ts, if (replay) 'replay': true, 'data': data}));
 
   void serverClose(int code) {
     _closeCode = code;

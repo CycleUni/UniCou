@@ -53,6 +53,7 @@ const assignmentTools: Tool[] = [
                 : 'Students see the change at once.';
       return {
         action: told,
+        assignment: now.title,
         now,
         changes,
         ...(changes.max_score !== undefined && changes.max_score !== now.max_score
@@ -113,6 +114,8 @@ const assignmentTools: Tool[] = [
     async confirm({ assignment_id, until, allow_revision }, api) {
       const now = await api.get(`/assignments/${assignment_id}/feedback-first`);
       return {
+        // Nothing this connection may read gives its title without the course.
+        assignment: `id ${assignment_id}`,
         action:
           until === null
             ? 'Switch it off. Students see their scores only once the teacher releases them.'
@@ -180,9 +183,11 @@ const folderTools: Tool[] = [
       'Put back an activity, assignment or folder deleted in the last 30 days, by its id. A scheduled activity comes back without its schedule.',
     input: z.object({ what: z.enum(['activity', 'assignment', 'folder']), id: uuid('Id of what was deleted.') }),
     effect: 'publish',
-    confirm: ({ what }) =>
+    confirm: ({ what, id }) =>
       Promise.resolve({
         action: `Put this ${what} back into its course.`,
+        // What is deleted cannot be read, so only its id is there to show.
+        deleted: `${what}, id ${id}`,
         ...(what === 'folder'
           ? {}
           : { students: 'If they could see it before it was deleted, they see it again at once, and its scores count again.' }),
@@ -290,6 +295,7 @@ const courseSettingTools: Tool[] = [
       const dated = Object.keys(changes).some((k) => DATES.includes(k));
       return {
         action: 'Change this course for everyone in it, at once.',
+        course: now.title,
         now: pick(
           now,
           'title',

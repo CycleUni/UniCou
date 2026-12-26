@@ -2,6 +2,7 @@ import { d1 } from '../pg';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import { questionSets } from '../../src/db/questionSets';
+import { assignmentRevealReplies } from '../../src/db/reveal';
 import { allTables } from '../../src/db/schema';
 
 const db = d1;
@@ -66,7 +67,7 @@ async function member(
 }
 
 describe('the migrations match the drizzle schema', () => {
-  it.each([...Object.values(allTables), questionSets].map((t) => [getTableConfig(t).name, t] as const))(
+  it.each([...Object.values(allTables), questionSets, assignmentRevealReplies].map((t) => [getTableConfig(t).name, t] as const))(
     '%s columns',
     async (name, table) => {
       const expected = getTableConfig(table).columns.map((c) => c.name);

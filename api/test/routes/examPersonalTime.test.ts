@@ -17,6 +17,7 @@ import {
   connect,
   drainAlarms,
   evictDurableObject,
+  hello,
   liveCourse,
   playQuestion,
   unitPhase,
@@ -231,6 +232,7 @@ describe('the class end', () => {
     expect(await state(plain)).toMatchObject({ timing: 'personal', duration_sec: 1800, latest_end_at: end });
     expect(await state(longer)).toMatchObject({ timing: 'personal', ...theirs });
     const socket = (await connect(lc, longer)).socket;
+    await hello(socket);
     await json(await staff(lc, 'PATCH', `/activities/${q.id}/live`, { extend_sec: 300 }));
     const more = { duration_sec: 2700, latest_end_at: end + 15 * MIN };
     expect((await socket?.next('activity.updated'))?.data).toMatchObject({ timing: 'personal', ...more });
@@ -533,6 +535,7 @@ describe('who asks the live object', () => {
     const q = await played(lc);
     const mineSocket = (await connect(lc, a)).socket;
     const other = (await connect(lc, b)).socket;
+    for (const ws of [mineSocket, other]) await hello(ws);
     if (!mineSocket || !other) throw new Error('sockets');
     await start(q, a);
     const mine = clock() + 30 * MIN;

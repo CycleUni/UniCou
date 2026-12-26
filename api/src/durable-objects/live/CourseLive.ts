@@ -48,6 +48,7 @@ import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respon
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
+import { isLive, keyHeld, LIVE } from './policies/keyLock';
 import { deadlineClock } from './policies/receivedAt';
 import { SCHEMA_VERSION, schemaIsCurrent } from './schemaVersion';
 import { computeStats, type ActivityStats } from './policies/stats';
@@ -164,6 +165,19 @@ const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter,
 // M5-B07: a `peer` activity flushes reviews instead of answers.
 const adapterOf = (u: { kind: UnitKind; config_json: string }): UnitAdapter => (isPeerUnit(u) ? peerAdapter : ADAPTERS[u.kind]);
 
+interface OpenMakeupInput {
+  courseId: string;
+  activityId: string;
+  runNo: number;
+  config: ActivityConfig;
+  userIds: string[];
+  /** The run's windows as the Worker read them; used only if this object cannot read them itself. */
+  windows: ExamWindowRow[];
+  generalEndedAt: number;
+  openedAt: number;
+  endsAt: number | null;
+}
+
 interface Attachment {
   uid: string;
   staff: boolean;
@@ -179,6 +193,11 @@ interface Attachment {
   expiresAt: number;
   view: 'console' | 'projector' | 'student';
   rate: WindowState;
+  /**
+   * Its hello has not been answered yet (waitingSockets). Absent = answered: also what a socket serialized before this
+   * field existed gets.
+   */
+  waiting?: true;
   /**
    * Public-play guest (SDD public answering): the one activity this socket may hear about. Guests get only events of
    * that activity, stripped to `{activity_id}` — a nudge to re-read GET /public/activities/{aid} — and an
@@ -212,12 +231,16 @@ function parseAttachment(raw: Record<string, unknown>): Attachment | null {
     expiresAt,
     view: raw.view === 'console' || raw.view === 'projector' || raw.view === 'student' ? raw.view : staff ? 'console' : 'student',
     rate: rateStart !== null && rateCount !== null ? { start: rateStart, count: rateCount } : { start: 0, count: 0 },
+    ...(raw.waiting === true ? { waiting: true as const } : {}),
     ...(guestOf !== undefined ? { guestOf } : {}),
   };
 }
 
 /** Events a guest is nudged by (its activity's lifecycle, reveal / key changes, results, its own answer). */
 const NONE_DONE: ReadonlySet<string> = new Set();
+/** Longest message taken from a course socket, in characters or bytes (UserLive has the same limit). */
+const MAX_MESSAGE_SIZE = 2048;
+const NO_SOCKETS: ReadonlySet<WebSocket> = new Set();
 /** Course events that change what Home lists (open sheets / activities), by the kind Home is told. */
 const HOME_EVENTS = new Map<string, 'attendance' | 'activity'>([
   ['attendance.opened', 'attendance'],
@@ -415,6 +438,8 @@ export interface SubmitSetInput {
   idemKey: string;
   bodyHash: string;
   usableFileIds?: string[];
+  /** Sets: epoch ms the Worker received the request (policies/receivedAt.ts); an exam's hand-in does not read it. */
+  receivedAt?: number;
   /** SDD §22.70, exams: the held draft is the paper; `answers` only when there is none. */
   fromDraft?: boolean;
   /** SDD §22.70, exams: the items this device changed; the rest of the paper is what the server has. Not with `fromDraft`. */
@@ -692,7 +717,7 @@ interface PublicItem {
   options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
-const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
+const LIVE_KINDS: readonly string[] = LIVE;
 
 /** An exam's unit: its deadline follows the individual windows (SDD §22.32.3). */
 const isExamUnit = (u: UnitRow) => u.kind === 'activity' && (JSON.parse(u.config_json) as ActivityConfig).kind === 'exam';
@@ -888,6 +913,12 @@ export class CourseLive extends DurableObject<Env> {
    */
   private readonly rateMem = new WeakMap<WebSocket, WindowState>();
 
+  /** The last window turn of each exam that has one running (windowTurn). */
+  private readonly windowTurns = new Map<string, Promise<void>>();
+
+  /** See waitingSockets(); null until this instance first needs it. */
+  private waiting: Set<WebSocket> | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // DDL and column pragmas only when the storage was last migrated by other code (schemaVersion.ts).
@@ -1026,6 +1057,25 @@ export class CourseLive extends DurableObject<Env> {
     return this.ctx.getWebSockets(tag);
   }
 
+  /**
+   * Sockets whose hello has not been answered: they get no stored event (seq > 0). A client takes the seq of whatever
+   * reaches it as its last_seq, so one event ahead of the replay made it drop the whole replay as duplicates. Nothing is
+   * lost: `resume` replays what they missed, or sends a snapshot. Kept in memory (usually empty), so a class-wide push
+   * still reads no attachment; read from the attachments once after the object woke.
+   */
+  private waitingSockets(): Set<WebSocket> {
+    if (this.waiting !== null) return this.waiting;
+    this.waiting = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        if ((ws.deserializeAttachment() as { waiting?: unknown } | null)?.waiting === true) this.waiting.add(ws);
+      } catch {
+        // An unusable attachment is readAttachment's to close.
+      }
+    }
+    return this.waiting;
+  }
+
   /** `stored` false: a frame that is out of date by the next one; it has no seq and is never replayed. */
   private push(type: string, data: unknown, audience: Audience, stored = true): void {
     // One frame cache for the whole synchronous fan-out; a nested push (none today) shares it, since
@@ -1053,9 +1103,11 @@ export class CourseLive extends DurableObject<Env> {
     const seq = stored ? this.store.next('seq') : 0;
     if (stored) this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER, POLICY.LIVE_USER_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
+    const waiting = stored ? this.waitingSockets() : NO_SOCKETS;
     // Per-socket path: the recipient's attachment decides (canSee) and may change the frame.
     const each = (sockets: WebSocket[]) => {
       for (const ws of sockets) {
+        if (waiting.has(ws)) continue;
         // One bad attachment (or one frame that fails to build) skips that socket, never the rest of the class.
         try {
           const att = readAttachment(ws, parseAttachment);
@@ -1071,7 +1123,7 @@ export class CourseLive extends DurableObject<Env> {
     };
     // Fast path: everyone in the group sees the same frame, so no attachment is read.
     const same = (sockets: WebSocket[]) => {
-      for (const ws of sockets) this.send(ws, msg);
+      for (const ws of sockets) if (!waiting.has(ws)) this.send(ws, msg);
     };
     // Students see one frame unless the event is personalized (draw, the key) or gated by their own answer (stats.update).
     const studentsUniform = type !== DRAW_EVENT && !KEY_EVENTS.has(type) && type !== 'stats.update';
@@ -1237,10 +1289,10 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * Revealed while still open: a student sees the key (and the class's answers) only once they — or their
-   * group — have answered, so revealing never hands it to someone who has yet to answer. Closed: everyone.
-   * Exams: locked for every student while open (a started paper is not a hand-in, and a handed-in paper
-   * must not show the other items' class results while classmates are still writing, SDD §22.9).
+   * Revealed before the run settled: a student sees the key (and the class's answers) only once they — or their
+   * group — have answered, so revealing never hands it to someone who has yet to answer. Settled: everyone, with
+   * activity.settled. Exams: locked for every student until then (a started paper is not a hand-in, and a handed-in
+   * paper must not show the other items' class results while classmates are still writing, SDD §22.9).
    */
   private keyLocked(activityId: unknown, uid: string): boolean {
     if (typeof activityId !== 'string') return false;
@@ -1250,22 +1302,22 @@ export class CourseLive extends DurableObject<Env> {
     if (hit !== undefined) return hit;
     const u = this.unitCached(activityId);
     let locked: boolean;
-    if (u === null || u.kind !== 'activity' || u.phase !== 'open') locked = false;
+    if (u === null || u.kind !== 'activity' || !isLive(u.phase)) locked = false;
     else {
       const c = actCfg(u);
-      if (c.kind === 'exam') locked = true;
-      else {
-        const who = respondentOf(c, uid);
-        locked = who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
-      }
+      const who = c.kind === 'exam' ? null : respondentOf(c, uid);
+      locked = keyHeld(c.kind, u.phase, who !== null && this.store.submission(u.unit_id, u.run_no, who.key) !== null);
     }
     cache?.locked.set(key, locked);
     return locked;
   }
 
-  /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
-  private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
-    if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
+  /**
+   * Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). `replay` marks a stored
+   * event sent again: its `ts` is when it happened, so a client must not set its clock by it. Left out otherwise.
+   */
+  private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown, replay?: true): string {
+    if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, replay, data: { activity_id: att.guestOf } });
     let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
     if (type === 'activity.opened') d = this.titleFrame(d, att.locale);
     if (KEY_EVENTS.has(type) && !att.staff) {
@@ -1277,7 +1329,7 @@ export class CourseLive extends DurableObject<Env> {
       d = this.numbersFrame(d, att.uid);
       d = this.marksFrame(type, d, att.uid);
     }
-    return JSON.stringify({ v: 1, type, seq, ts, data: d });
+    return JSON.stringify({ v: 1, type, seq, ts, replay, data: d });
   }
 
   /**
@@ -1884,7 +1936,10 @@ export class CourseLive extends DurableObject<Env> {
           });
     });
     // T-EXAM-14: windows set before the exam opened (ready / scheduled) apply from the first second.
-    if (input.config.kind === 'exam') await this.loadExamWindows(input.activityId, input.runNo);
+    if (input.config.kind === 'exam')
+      await this.windowTurn(input.activityId, async () => {
+        this.applyExamWindows(input.activityId, input.runNo, await this.readExamWindows(input.activityId, input.runNo));
+      });
     const opened = this.store.unit(input.activityId);
     if (personal && opened !== null) {
       hardCloseAt = Math.max(hardCloseAt, this.classEndWithExtras(opened, input.config));
@@ -1991,9 +2046,9 @@ export class CourseLive extends DurableObject<Env> {
     return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
   }
 
-  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers (never for exams). */
+  /** Revealed and not settled yet: the respondent who just answered now gets the key and the class's answers (never for exams). */
   private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
-    if (!c.revealed || u.phase !== 'open' || c.kind === 'exam') return;
+    if (!c.revealed || !takesAnswers(u) || c.kind === 'exam') return;
     // The class-wide numbers are recomputed at most once per LIVE_STATS_THROTTLE_MS (like stats.update); in between
     // the answer reuses them. The throttled stats.update that every answer arms follows with the exact counts.
     const t = clockNow();
@@ -2407,7 +2462,7 @@ export class CourseLive extends DurableObject<Env> {
     for (const [i, a] of input.answers.entries()) {
       const verdict = acceptAnswer({
         phase: u.phase,
-        now: t,
+        now: deadlineClock(t, input.receivedAt),
         endsAt: u.ends_at,
         effectiveEndAt: u.effective_end_at,
         closeReason: u.close_reason,
@@ -3533,8 +3588,10 @@ export class CourseLive extends DurableObject<Env> {
             (a, b) => rank(a) - rank(b) || a.opened_at - b.opened_at,
           );
           let yielded = false;
-          for (const initial of units) {
-            let u: UnitRow | null = initial;
+          for (const { unit_id: id } of units) {
+            // Read here, not above the loop: an earlier unit's flush waits for the database, and this one may have got more time.
+            let u: UnitRow | null = this.store.unit(id);
+            if (u === null) continue;
             if (u.phase === 'open' && isExamUnit(u)) {
               await this.evaluateExam(u, t);
               u = this.store.unit(u.unit_id);
@@ -3719,14 +3776,14 @@ export class CourseLive extends DurableObject<Env> {
     const results = await this.batch(db, [...lead, ...a.verifyStmts(db, u, this.courseId(), t)]);
     if (leadRows > 0) writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, leadRows);
     if (writtenRows(results[lead.length]) === 1) {
-      await this.markClosed(u, t);
+      await this.markVerified(u.unit_id, t);
       return;
     }
     const row = await a.d1Status(db, u.unit_id);
     this.roundTrips++;
     if (row?.status === 'closed' && row.flushed_at !== null) {
       // verified earlier; the DO restarted before recording it
-      await this.markClosed(u, t);
+      await this.markVerified(u.unit_id, t);
       return;
     }
     log('error', { msg: 'live.flushMismatch', unit: u.unit_id, sealed_count: u.sealed_count, d1_status: row?.status ?? null });
@@ -3802,6 +3859,12 @@ export class CourseLive extends DurableObject<Env> {
         this.push(`${a.events}.settle_delayed`, { [`${a.events}_id`]: u.unit_id, attempts }, 'staff');
       }
     }
+  }
+
+  /** Read again: the key may have been revealed while the verify ran, and the settled event has to say so. */
+  private async markVerified(unitId: string, t: number): Promise<void> {
+    const u = this.store.unit(unitId);
+    if (u !== null) await this.markClosed(u, t);
   }
 
   private async markClosed(u: UnitRow, t: number): Promise<void> {
@@ -4116,7 +4179,7 @@ export class CourseLive extends DurableObject<Env> {
           .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct, media_file_id: o.media_file_id })),
       })),
     };
-    if (row.kind === 'exam') await this.loadExamWindows(unitId, row.run_no);
+    if (row.kind === 'exam') this.store.replaceExamWindows(unitId, await this.readExamWindows(unitId, row.run_no));
     await this.loadSeb(unitId);
     const t = clockNow();
     return {
@@ -4353,10 +4416,26 @@ export class CourseLive extends DurableObject<Env> {
    * period ends, the unit stays open); once the last individual deadline passes — or nobody can write any more —
    * the unit closes with the class period's reason.
    */
-  private async evaluateExam(u: UnitRow, t: number): Promise<void> {
-    const c = actCfg(u);
-    if (c.general_ended_at != null && c.general_end_synced === false) await this.syncGeneralEnd(u.unit_id);
-    if (isPersonal(c)) await this.collectDue(u, c, t);
+  private async evaluateExam(first: UnitRow, t: number): Promise<void> {
+    // Read again after each wait: time added or a window changed meanwhile decides, not what the turn began with.
+    const again = (): UnitRow | null => {
+      const now = this.store.unit(first.unit_id);
+      return now?.phase === 'open' && now.run_no === first.run_no ? now : null;
+    };
+    let u: UnitRow | null = first;
+    let c = actCfg(u);
+    if (c.general_ended_at != null && c.general_end_synced === false) {
+      await this.syncGeneralEnd(u.unit_id);
+      u = again();
+      if (u === null) return;
+      c = actCfg(u);
+    }
+    if (isPersonal(c)) {
+      await this.collectDue(u, c, t);
+      u = again();
+      if (u === null) return;
+      c = actCfg(u);
+    }
     const d = this.examDeadline(u, c, t);
     if (t < d.at) return;
     if (d.kind === 'class') {
@@ -4404,15 +4483,55 @@ export class CourseLive extends DurableObject<Env> {
         .update(activities)
         .set({ generalEndedAt: c.general_ended_at, hardCloseAt: u.hard_close_at })
         .where(and(eq(activities.id, unitId), eq(activities.runNo, u.run_no), eq(activities.status, 'open')));
-      this.store.patchUnit(unitId, { config_json: JSON.stringify({ ...c, general_end_synced: true }) });
+      // Only the flag, on the unit as it is now, and only for the class end that was just copied.
+      const now = this.store.unit(unitId);
+      if (now === null || now.run_no !== u.run_no) return;
+      const cur = actCfg(now);
+      if (cur.general_ended_at === c.general_ended_at)
+        this.store.patchUnit(unitId, { config_json: JSON.stringify({ ...cur, general_end_synced: true }) });
     } catch (e) {
       log('warn', { msg: 'live.general_end_sync_failed', unit: unitId, err: String(e) });
     }
   }
 
-  /** The run's windows of active students, from D1 (adoption). */
-  private async loadExamWindows(activityId: string, runNo: number): Promise<void> {
-    const rows = await this.db
+  /**
+   * One at a time per exam: what reads the run's windows from the database and puts them here. A read then starts only after the
+   * one before it was applied, so the last one began after the last committed edit, whatever order the calls came in. Runs in
+   * the caller's own database scope. Nothing inside a turn may wait for another turn of the same exam.
+   */
+  private async windowTurn<T>(activityId: string, run: () => Promise<T>): Promise<T> {
+    const before = this.windowTurns.get(activityId);
+    let done!: () => void;
+    const mine = new Promise<void>((resolve) => (done = resolve));
+    this.windowTurns.set(activityId, mine);
+    try {
+      await before;
+      return await run();
+    } finally {
+      if (this.windowTurns.get(activityId) === mine) this.windowTurns.delete(activityId);
+      done();
+    }
+  }
+
+  /** The run's windows as the database has them now; `sent` (what the Worker read earlier) only if that read fails. */
+  private async currentExamWindows(activityId: string, runNo: number, sent: ExamWindowRow[]): Promise<ExamWindowRow[]> {
+    try {
+      return await this.readExamWindows(activityId, runNo);
+    } catch (e) {
+      log('warn', { msg: 'live.exam_windows_read_failed', unit: activityId, err: String(e) });
+      return sent;
+    }
+  }
+
+  /** Puts `rows` in place if that run is still live here. */
+  private applyExamWindows(activityId: string, runNo: number, rows: readonly ExamWindowRow[]): void {
+    const u = this.store.unit(activityId);
+    if (u !== null && u.run_no === runNo && LIVE_KINDS.includes(u.phase)) this.store.replaceExamWindows(activityId, rows);
+  }
+
+  /** The run's windows of active students, from the database. */
+  private readExamWindows(activityId: string, runNo: number): Promise<ExamWindowRow[]> {
+    return this.db
       .select({
         activity_id: examWindowsT.activityId,
         run_no: examWindowsT.runNo,
@@ -4433,12 +4552,12 @@ export class CourseLive extends DurableObject<Env> {
         ),
       )
       .where(and(eq(examWindowsT.activityId, activityId), eq(examWindowsT.runNo, runNo)));
-    this.store.replaceExamWindows(activityId, rows);
   }
 
   /**
-   * T-EXAM-14 window edits (SDD §22.32.3): the Worker sends the run's full set of windows (active students only); a
-   * live unit takes them at once and re-arms its deadline. `events` (`exam.window`) go to staff and each student.
+   * T-EXAM-14 window edits (SDD §22.32.3): a live unit reads the run's windows again and re-arms its deadline. The set the
+   * Worker sends (active students only) is as old as its own read, and two edits' calls may arrive in either order, so it only
+   * stands in when the database cannot be read. `events` (`exam.window`) go to staff and each student.
    */
   async syncExamWindows(input: {
     courseId: string;
@@ -4448,21 +4567,31 @@ export class CourseLive extends DurableObject<Env> {
     events: ExamWindowEvent[];
   }): Promise<RpcResult<{ live: boolean }>> {
     this.bindCourse(input.courseId);
-    const u = this.store.unit(input.activityId);
-    const live = u !== null && u.kind === 'activity' && u.run_no === input.runNo && LIVE_KINDS.includes(u.phase);
-    if (live) this.store.replaceExamWindows(input.activityId, input.windows);
+    const liveUnit = (): UnitRow | null => {
+      const u = this.store.unit(input.activityId);
+      return u !== null && u.kind === 'activity' && u.run_no === input.runNo && LIVE_KINDS.includes(u.phase) ? u : null;
+    };
+    // Looked at inside the turn: a make-up that is just being opened has read its windows already.
+    await this.windowTurn(input.activityId, async () => {
+      if (liveUnit() !== null)
+        this.applyExamWindows(input.activityId, input.runNo, await this.currentExamWindows(input.activityId, input.runNo, input.windows));
+    });
+    const u = liveUnit();
+    const live = u !== null;
     if (live && u.phase === 'open') {
       const c = actCfg(u);
       if (isPersonal(c)) {
         this.armCollect(u, c);
         this.store.patchUnit(u.unit_id, { hard_close_at: Math.max(u.hard_close_at, this.classEndWithExtras(u, c)) });
-        // Only this object knows when each paper was started.
-        const t = clockNow();
-        for (const e of input.events) {
-          const acc = this.access(u, c, e.user_id, t);
-          e.state = acc.state;
-          e.my_ends_at = acc.ends_at;
-        }
+      }
+      // From the windows as they are here now: the Worker worked these out from its own, maybe older, read, and with the time
+      // counting from the start only this object knows when each paper was started.
+      const t = clockNow();
+      for (const e of input.events) {
+        const acc = this.access(u, c, e.user_id, t);
+        e.state = acc.state;
+        // As windowStateOf: where the class's time counts, no deadline once it is over.
+        e.my_ends_at = acc.open || isPersonal(c) ? acc.ends_at : null;
       }
     }
     for (const e of input.events) {
@@ -4528,59 +4657,80 @@ export class CourseLive extends DurableObject<Env> {
    * from D1, nobody else can write, the class-period columns stay as they were, nothing goes to the class (no push,
    * no `activity.opened`). Run on a closed run never revealed. Called again while it runs, it adds students.
    */
-  async openMakeup(input: {
-    courseId: string;
-    activityId: string;
-    runNo: number;
-    config: ActivityConfig;
-    userIds: string[];
-    windows: ExamWindowRow[];
-    generalEndedAt: number;
-    openedAt: number;
-    endsAt: number | null;
-  }): Promise<RpcResult<{ opened: boolean; added: string[] }>> {
+  async openMakeup(input: OpenMakeupInput): Promise<RpcResult<{ opened: boolean; added: string[] }>> {
     this.bindCourse(input.courseId);
     if (this.tornDown()) return fail('common.errNotFound');
     if (input.userIds.length === 0) return ok({ opened: false, added: [] });
-    const existing = this.store.unit(input.activityId);
-    if (existing !== null && existing.phase === 'open' && existing.run_no === input.runNo) {
-      this.store.replaceExamWindows(input.activityId, input.windows);
-      const c = actCfg(existing);
-      const added = c.makeup === undefined ? [] : input.userIds.filter((id) => !c.makeup?.user_ids.includes(id));
-      if (c.makeup !== undefined && added.length > 0) {
-        // Another student's make-up starts while one runs: load their rows too (SDD §22.32.3).
-        const more = await hydrateRows(this.db, input.activityId, input.runNo, added);
-        const users = [...c.makeup.user_ids, ...added];
-        const hard = Math.max(existing.hard_close_at, this.makeupEnd(input.windows, users) + POLICY.LIVE_SUBMIT_GRACE_MS);
+    return this.windowTurn(input.activityId, () => this.makeupTurn(input));
+  }
+
+  /** The unit if this run is open here now, else null. */
+  private openRun(activityId: string, runNo: number): UnitRow | null {
+    const u = this.store.unit(activityId);
+    return u?.phase === 'open' && u.run_no === runNo ? u : null;
+  }
+
+  /** Students join a run that is open. Rows are taken only for those still not in it once they were read. */
+  private async joinMakeup(input: OpenMakeupInput): Promise<RpcResult<{ opened: boolean; added: string[] }>> {
+    const { activityId, runNo } = input;
+    this.applyExamWindows(activityId, runNo, await this.currentExamWindows(activityId, runNo, input.windows));
+    const joining = (u: UnitRow): string[] => {
+      const inside = actCfg(u).makeup?.user_ids;
+      return inside === undefined ? [] : input.userIds.filter((id) => !inside.includes(id));
+    };
+    const before = this.openRun(activityId, runNo);
+    if (before === null) return fail('live.errSettling');
+    let added = joining(before);
+    if (added.length > 0) {
+      // Another student's make-up starts while one runs: load their rows too (SDD §22.32.3).
+      const more = await hydrateRows(this.db, activityId, runNo, added);
+      const u = this.openRun(activityId, runNo);
+      if (u === null) return fail('live.errSettling');
+      added = joining(u);
+      const c = actCfg(u);
+      const mine = <T extends { user_id: string | null }>(rows: T[]) => rows.filter((r) => r.user_id !== null && added.includes(r.user_id));
+      const users = [...(c.makeup?.user_ids ?? []), ...added];
+      const hard = Math.max(
+        u.hard_close_at,
+        this.makeupEnd(this.store.examWindows(activityId, runNo), users) + POLICY.LIVE_SUBMIT_GRACE_MS,
+      );
+      if (added.length > 0) {
         this.ctx.storage.transactionSync(() => {
-          for (const s of more.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
-          for (const a of more.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
-          this.store.patchUnit(input.activityId, {
-            config_json: JSON.stringify({ ...c, makeup: { user_ids: users } }),
-            hard_close_at: hard,
-          });
+          for (const s of mine(more.subs)) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
+          for (const a of mine(more.answers)) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
+          this.store.patchUnit(activityId, { config_json: JSON.stringify({ ...c, makeup: { user_ids: users } }), hard_close_at: hard });
         });
         try {
           await this.db
             .update(activities)
             .set({ makeupBaseJson: JSON.stringify({ user_ids: users }), hardCloseAt: hard })
-            .where(and(eq(activities.id, input.activityId), eq(activities.status, 'open')));
+            .where(and(eq(activities.id, activityId), eq(activities.status, 'open')));
         } catch (e) {
-          log('warn', { msg: 'live.makeup_marker_failed', unit: input.activityId, err: String(e) });
+          log('warn', { msg: 'live.makeup_marker_failed', unit: activityId, err: String(e) });
         }
-        const u = this.store.unit(input.activityId) ?? existing;
-        for (const uid of added) this.push('activity.updated', { ...this.activityState(u), makeup: true }, `user:${uid}`);
-        this.push('activity.updated', { ...this.activityState(u), makeup: true }, 'staff');
+        const now = this.store.unit(activityId) ?? u;
+        for (const uid of added) this.push('activity.updated', { ...this.activityState(now), makeup: true }, `user:${uid}`);
+        this.push('activity.updated', { ...this.activityState(now), makeup: true }, 'staff');
       }
-      await this.scheduleAlarm();
-      return ok({ opened: false, added });
     }
+    await this.scheduleAlarm();
+    return ok({ opened: false, added });
+  }
+
+  private async makeupTurn(input: OpenMakeupInput): Promise<RpcResult<{ opened: boolean; added: string[] }>> {
+    if (this.tornDown()) return fail('common.errNotFound');
+    if (this.openRun(input.activityId, input.runNo) !== null) return this.joinMakeup(input);
+    const existing = this.store.unit(input.activityId);
     if (existing !== null && existing.phase !== 'closed') return fail('live.errSettling');
     if (existing !== null) this.store.deleteUnit(input.activityId);
     const t = clockNow();
     const hydrated = await hydrateRows(this.db, input.activityId, input.runNo, input.userIds);
     await this.loadSeb(input.activityId);
-    const hard = this.makeupEnd(input.windows, input.userIds) + POLICY.LIVE_SUBMIT_GRACE_MS;
+    const windows = await this.currentExamWindows(input.activityId, input.runNo, input.windows);
+    // Opened meanwhile by a teacher (openActivity takes no window turn before its unit is there).
+    if (this.openRun(input.activityId, input.runNo) !== null) return this.joinMakeup(input);
+    if (this.store.unit(input.activityId) !== null) return fail('live.errSettling');
+    const hard = this.makeupEnd(windows, input.userIds) + POLICY.LIVE_SUBMIT_GRACE_MS;
     const config: ActivityConfig = {
       ...input.config,
       general_ended_at: input.generalEndedAt,
@@ -4600,7 +4750,7 @@ export class CourseLive extends DurableObject<Env> {
       });
       for (const s of hydrated.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
       for (const a of hydrated.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
-      this.store.replaceExamWindows(input.activityId, input.windows);
+      this.store.replaceExamWindows(input.activityId, windows);
     });
     try {
       const db = this.db;
@@ -5420,7 +5570,12 @@ export class CourseLive extends DurableObject<Env> {
     this.closeFeedback();
     this.clearPulse();
     this.clearQa();
-    this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
+    const ended = deleted ? 'course.deleted' : 'course.archived';
+    this.push(ended, { course_id: input.courseId }, 'all');
+    // A socket still waiting for its hello is closed below and never gets the replay: told without a seq, because the close code
+    // alone does not say whether the course was archived or deleted.
+    const last = JSON.stringify({ v: 1, type: ended, seq: 0, ts: t, data: { course_id: input.courseId } });
+    for (const ws of this.waitingSockets()) if (readAttachment(ws, parseAttachment)?.guestOf === undefined) this.send(ws, last);
     // Kick first: nobody stays connected while settlement runs. Seal/flush/verify continue on the alarm
     // exactly as for any other close, so no accepted write is lost; only the `closing` writes go out now.
     let kicked = 0;
@@ -5474,9 +5629,12 @@ export class CourseLive extends DurableObject<Env> {
       expiresAt: Math.floor((t + POLICY.LIVE_CONN_MAX_AGE - Math.random() * POLICY.LIVE_CONN_AGE_JITTER) / 60_000) * 60_000,
       view: staff ? 'console' : 'student',
       rate: { start: t, count: 0 },
+      waiting: true,
       ...(guestOf !== undefined ? { guestOf } : {}),
     };
+    const waiting = this.waitingSockets();
     server.serializeAttachment(att);
+    waiting.add(server);
     const kept = this.store.meta('sock_expiry');
     if (kept === null)
       this.refreshSocketExpiry(Number.NEGATIVE_INFINITY); // sockets from before the meta existed count too
@@ -5506,8 +5664,11 @@ export class CourseLive extends DurableObject<Env> {
     const persist = (force = false): void => {
       if (force || wsRatePersist(att.rate)) ws.serializeAttachment(att);
     };
+    // No message of a client comes near this: it is not parsed at all.
+    const size = typeof message === 'string' ? message.length : message.byteLength;
     let msg: { type?: unknown; data?: Record<string, unknown> };
     try {
+      if (size > MAX_MESSAGE_SIZE) throw new Error('message too long');
       msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message)) as typeof msg;
     } catch {
       persist();
@@ -5530,8 +5691,22 @@ export class CourseLive extends DurableObject<Env> {
         }
         att.device = device;
         persist(true);
-        await this.ensureSeb();
-        this.resume(ws, att, typeof data.last_seq === 'number' ? data.last_seq : null);
+        try {
+          await this.ensureSeb();
+          // Read again: a `view` sent right behind the hello may have been stored meanwhile.
+          const now = readAttachment(ws, parseAttachment);
+          if (now === null) return;
+          // No await from here to the end of the replay: a push in between would reach the socket ahead of it.
+          delete now.waiting;
+          now.rate = this.rateMem.get(ws) ?? now.rate;
+          ws.serializeAttachment(now);
+          this.waitingSockets().delete(ws);
+          this.resume(ws, now, typeof data.last_seq === 'number' ? data.last_seq : null);
+        } catch (e) {
+          // Left open it would look connected and never hear a stored event.
+          log('warn', { msg: 'live.hello_failed', err: String(e) });
+          ws.close(CLOSE.FAILED, 'hello failed');
+        }
         return;
       }
       case 'view': {
@@ -5572,7 +5747,7 @@ export class CourseLive extends DurableObject<Env> {
             if (e.type === 'activity.closed') this.sendOwnAnswers(ws, att, this.store.unit(activity_id));
             else if (discussion_started === true) this.sendOwnAnswers(ws, att, this.store.unit(activity_id), true);
           }
-          if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
+          if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data, true));
         }
         if (!att.staff) for (const u of this.store.units()) if (takesAnswers(u)) this.sendOwnAnswers(ws, att, u);
         this.sendStats(ws, att);
@@ -5629,8 +5804,9 @@ export class CourseLive extends DurableObject<Env> {
     this.refreshSocketExpiry(t);
   }
 
-  override webSocketClose(): void {
-    // Hibernation API: nothing to clean up; attachments go away with the socket.
+  override webSocketClose(ws: WebSocket): void {
+    // Hibernation API: attachments go away with the socket.
+    this.waiting?.delete(ws);
   }
 }
 

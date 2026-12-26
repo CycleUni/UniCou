@@ -1337,6 +1337,12 @@ abstract class AppLocalizations {
   /// **'另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併'**
   String get err_auth_errMergeBusy;
 
+  /// No description provided for @err_auth_errMergeSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'另一個帳號已被停權或停用，不能合併；請先由管理員處理'**
+  String get err_auth_errMergeSuspended;
+
   /// No description provided for @err_auth_errMergeProviderConflict.
   ///
   /// In zh, this message translates to:
@@ -1366,6 +1372,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已登出'**
   String get signedOutNotice;
+
+  /// No description provided for @signOutOwedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出'**
+  String get signOutOwedNotice;
 
   /// No description provided for @fieldEmail.
   ///
@@ -4409,6 +4421,12 @@ abstract class AppLocalizations {
   /// **'批改後學生又重新繳交，待重新批改'**
   String get hwResubmitted;
 
+  /// No description provided for @hwGradeHandedInAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生又重新繳交了，這次沒有儲存。請確認檔案後再儲存一次。'**
+  String get hwGradeHandedInAgain;
+
   /// No description provided for @hwUnscoreTitle.
   ///
   /// In zh, this message translates to:
@@ -6112,6 +6130,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。'**
   String get hwEditedElsewhere;
+
+  /// No description provided for @hwSaveOverwrites.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次沒有儲存。再儲存一次會覆蓋對方的修改。'**
+  String get hwSaveOverwrites;
 
   /// No description provided for @annPickOne.
   ///
@@ -15808,6 +15832,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。'**
   String get mergeRefusedBusy;
+
+  /// No description provided for @mergeRefusedSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。'**
+  String get mergeRefusedSuspended;
 
   /// No description provided for @mergeRefusedProvider.
   ///

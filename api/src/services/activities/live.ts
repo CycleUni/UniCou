@@ -5,6 +5,7 @@
  */
 import { notifyExamReveal } from '../exams/liveExams';
 import { assertOrderingEnabled } from './ordering';
+import { keyHeld } from '../../durable-objects/live/policies/keyLock';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
@@ -39,6 +40,7 @@ import {
 import type { Actor } from '../../durable-objects/live/protocol';
 import { choiceCorrectness, type Answer } from '../../durable-objects/live/policies/acceptAnswer';
 import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
+import { withStatsBump } from '../../durable-objects/live/units/adapter';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { renderDisplayName } from '../../lib/defaultNames';
@@ -418,11 +420,17 @@ export async function patchLive(
     if (key !== undefined) await setClosedKey(env, a, key);
     // An undefined flag is not SET (= the former COALESCE(NULL, col)). RETURNING is the response row; the
     // full loadActivity re-read it used to do is gone (a 0-row write falls back to one fresh row read).
-    const [updated] = await createDb(env.UNICOU_DB)
+    const db = createDb(env.UNICOU_DB);
+    const flags = db
       .update(activities)
       .set({ revealed: input.revealed, showNames: input.show_names, ...firstReveal, updatedAt: now() })
       .where(and(eq(activities.id, id), eq(activities.status, 'closed'), isNull(activities.makeupBaseJson)))
       .returning(activityRowCols);
+    // Whether an exam's marks are in the students' own statistics follows `revealed` (SDD §22.94), and those are cached per stats_rev.
+    const [[updated]] = await runBatch(
+      db,
+      r.kind === 'exam' && input.revealed !== undefined ? [flags, bumpStatsRev(db, r.course_id)] : [flags],
+    );
     const fresh = updated ?? (await getActivityRow(env, id)) ?? r;
     // Notification center: revealing a settled exam publishes its grades.
     if (r.kind === 'exam' && input.revealed === true && r.revealed !== 1 && fresh.revealed === 1)
@@ -479,6 +487,9 @@ export async function patchLive(
     })
     .where(eq(activities.id, id));
   if (key !== undefined) await writeTogether(db, [mirror, optionKey(db, key)]);
+  // The run may have settled since, unpublished as far as the settle knew: then this publishes a closed exam, as above.
+  else if (r.kind === 'exam' && input.revealed !== undefined)
+    await runBatch(db, [withStatsBump(mirror.returning({ id: activities.id }), r.course_id)]);
   else await mirror;
   // Notification center: a revealed exam's grades, and a moved exam end time (push held for students in the exam).
   if (r.kind === 'exam' && state.revealed && r.revealed !== 1)
@@ -715,8 +726,8 @@ export async function activityStats(
   const review = viewer.staff ? 'full' : (examSettingsOfRow(r)?.review ?? 'full');
   if (review === 'score') return { source: 'none', phase: r.status, stats: null };
   const shown = (stats: ActivityStats) => (review === 'full' ? stats : statsWithoutKey(stats));
-  // Revealed while still open: only students who have answered see the class's answers (CourseLive.keyLocked).
-  if (!viewer.staff && r.status === 'open') {
+  // Revealed before it settled: only students who have answered see the class's answers (CourseLive.keyLocked).
+  if (!viewer.staff && isLive(r.status)) {
     // Exams: nothing of the class's results while the paper is still being written (CourseLive.keyLocked).
     if (r.kind === 'exam') throw new AppError('live.errNotRevealed');
     const mine = unwrap(
@@ -976,8 +987,9 @@ export async function myResponse(
     assigned = paper?.assigned ?? null;
     source = 'd1';
   } else if (r.kind === 'exam') ({ submission, assigned, replaceable_ms: replaceableMs = 0 } = await myPaperUnopened(env, a, userId, null));
-  // Exams: no marks while the paper is still being written, even revealed (SDD §22.25, CourseLive.keyLocked).
-  const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
+  // Exams: no marks before the run settled, even revealed (SDD §22.25, CourseLive.keyLocked). In any other kind a
+  // row is an answer given.
+  const revealed = r.revealed === 1 && !keyHeld(r.kind, r.status, true);
   const exam = r.kind === 'exam';
   const settings = examSettingsOfRow(r);
   // SDD §22.94: until the results are out, what is marked so far; then the published score takes its place.

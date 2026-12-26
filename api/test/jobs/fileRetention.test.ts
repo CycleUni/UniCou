@@ -6,7 +6,7 @@ import { cleanup } from '../../src/jobs/cleanup';
 import { expireSubmissionFiles, noticeExpiringFiles } from '../../src/services/assignments/fileRetention';
 import { POLICY } from '../../src/lib/policy';
 import { DAY } from '../../src/lib/time';
-import { call, errCode } from '../helpers/app';
+import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
 interface Hw {
@@ -22,6 +22,20 @@ async function setup() {
   return { teacher, student, cid, headers: await bearer(teacher) };
 }
 
+/** A committed homework file of the student with its stored object. */
+async function storedFile(s: Awaited<ReturnType<typeof setup>>, at: number) {
+  const id = crypto.randomUUID();
+  const key = `c/${s.cid}/assignment_submission/${id}`;
+  await d1
+    .prepare(
+      `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, 'assignment_submission', ?, 'application/zip', 1, 'committed', ?, ?)`,
+    )
+    .bind(id, s.student.id, s.cid, key, at, at)
+    .run();
+  await env.UNICOU_R2_FILES.put(key, new Uint8Array([1]));
+  return { id, key };
+}
+
 /** An assignment due [daysAgo] days ago with one submission of [n] stored files. */
 async function assignment(s: Awaited<ReturnType<typeof setup>>, daysAgo: number, n = 2) {
   const res = await call('POST', `/courses/${s.cid}/assignments`, { body: { title: 'HW', status: 'published' }, headers: s.headers });
@@ -32,18 +46,7 @@ async function assignment(s: Awaited<ReturnType<typeof setup>>, daysAgo: number,
     .bind(due, due - 30 * DAY, hw.id)
     .run();
   const fileIds: { id: string; key: string }[] = [];
-  for (let i = 0; i < n; i++) {
-    const id = crypto.randomUUID();
-    const key = `c/${s.cid}/assignment_submission/${id}`;
-    await d1
-      .prepare(
-        `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, 'assignment_submission', ?, 'application/zip', 1, 'committed', ?, ?)`,
-      )
-      .bind(id, s.student.id, s.cid, key, due, due)
-      .run();
-    await env.UNICOU_R2_FILES.put(key, new Uint8Array([1]));
-    fileIds.push({ id, key });
-  }
+  for (let i = 0; i < n; i++) fileIds.push(await storedFile(s, due));
   await d1
     .prepare(
       `INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at, version, score, feedback) VALUES (?, ?, ?, ?, ?, 1, 90, 'good')`,
@@ -79,6 +82,116 @@ describe('homework files expire', () => {
     expect(list.results.find((h) => h.id === recent.hid)?.files_expired).toBe(false);
     // Already handled: a second run finds nothing for it.
     expect((await expireSubmissionFiles(env)).files).toBe(0);
+  });
+
+  it('the original and the revision a feedback-first response holds go with the submission (SDD §22.61)', async () => {
+    const s = await setup();
+    const old = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    const recent = await assignment(s, 100, 1);
+    const [original, revision] = [await storedFile(s, old.due), await storedFile(s, old.due)];
+    const others = await storedFile(s, recent.due);
+    const reply = `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, responded_at, original_file_id, revision_file_id) VALUES (?, ?, 1, 1, ?, ?)`;
+    await d1.prepare(reply).bind(old.hid, s.student.id, original.id, revision.id).run();
+    // A response without a revised file.
+    await d1.prepare(reply).bind(recent.hid, s.student.id, others.id, null).run();
+    await expireSubmissionFiles(env);
+    for (const f of [...old.fileIds, original, revision]) {
+      expect(await status(f.id)).toBe('expired');
+      expect(await env.UNICOU_R2_FILES.head(f.key)).toBeNull();
+    }
+    expect(await status(others.id)).toBe('committed');
+  });
+
+  it('every original a response lists goes with the submission, also from a damaged list', async () => {
+    const s = await setup();
+    const reply = `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, responded_at, original_file_id, original_file_ids_json) VALUES (?, ?, 1, 1, ?, ?)`;
+    // Handed in again since: only the response still names the originals.
+    const old = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    const originals = [await storedFile(s, old.due), await storedFile(s, old.due), await storedFile(s, old.due)];
+    const ids = originals.map((f) => f.id);
+    await d1.prepare(reply).bind(old.hid, s.student.id, ids[0], JSON.stringify(ids)).run();
+    const damaged = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    const [first, second] = [await storedFile(s, damaged.due), await storedFile(s, damaged.due)];
+    await d1.prepare(reply).bind(damaged.hid, s.student.id, first.id, `["${first.id}","${second.id}`).run();
+    await expireSubmissionFiles(env);
+    for (const f of [...old.fileIds, ...originals, ...damaged.fileIds, first, second]) {
+      expect(await status(f.id)).toBe('expired');
+      expect(await env.UNICOU_R2_FILES.head(f.key)).toBeNull();
+    }
+  });
+
+  it('more files than one R2 delete takes go in several, and none is marked unless every one worked', async () => {
+    const s = await setup();
+    const a = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    await d1
+      .prepare(
+        `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at)
+         SELECT ? || '-' || n, ?, ?, 'assignment_submission', ? || '/' || n, 'application/zip', 1, 'committed', 1, 1 FROM generate_series(1, 1500) AS n`,
+      )
+      .bind(a.hid, s.student.id, s.cid, a.hid)
+      .run();
+    await d1
+      .prepare(
+        `UPDATE assignment_submissions SET file_ids_json = (SELECT json_agg(id)::text FROM files WHERE course_id = ?) WHERE assignment_id = ?`,
+      )
+      .bind(s.cid, a.hid)
+      .run();
+    const byStatus = async () =>
+      (
+        await d1
+          .prepare(`SELECT status, COUNT(*) AS n FROM files WHERE course_id = ? GROUP BY status`)
+          .bind(s.cid)
+          .all<{ status: string; n: number }>()
+      ).results.map((r) => ({ ...r }));
+    let calls = 0;
+    const secondFails = {
+      delete: () => (++calls === 2 ? Promise.reject(new Error('R2 is down')) : Promise.resolve()),
+    };
+    await expect(expireSubmissionFiles(testEnv({ UNICOU_R2_FILES: secondFails as unknown as R2Bucket }))).rejects.toThrow('R2 is down');
+    expect(await byStatus()).toEqual([{ status: 'committed', n: 1501 }]);
+
+    const sizes: number[] = [];
+    const counting = { delete: (keys: string[]) => Promise.resolve(void sizes.push(keys.length)) };
+    await expireSubmissionFiles(testEnv({ UNICOU_R2_FILES: counting as unknown as R2Bucket }));
+    expect(sizes).toEqual([1000, 501]);
+    expect(await byStatus()).toEqual([{ status: 'expired', n: 1501 }]);
+  });
+
+  it('one assignment that fails does not stop the others, is reported, and is tried again', async () => {
+    const s = await setup();
+    const all = [
+      await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1),
+      await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1),
+      await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1),
+    ];
+    // Whichever comes first fails, so there are always others after it.
+    let calls = 0;
+    const firstFails = {
+      delete: (keys: string[]) => (++calls === 1 ? Promise.reject(new Error('R2 is down')) : env.UNICOU_R2_FILES.delete(keys)),
+    };
+    const report = await cleanup(testEnv({ UNICOU_R2_FILES: firstFails as unknown as R2Bucket }));
+    expect(report.failedSteps).toContain('hwFilesExpire');
+    const statuses = async () => (await Promise.all(all.map((a) => status(a.fileIds[0]?.id ?? '')))).sort();
+    expect(await statuses()).toEqual(['committed', 'expired', 'expired']);
+    await expireSubmissionFiles(env);
+    expect(await statuses()).toEqual(['expired', 'expired', 'expired']);
+  });
+
+  it('the files of a deleted assignment go on the same date, and staff are not told about it', async () => {
+    const s = await setup();
+    const old = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    const soon = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS - 20, 1);
+    for (const a of [old, soon]) expect((await call('DELETE', `/assignments/${a.hid}`, { headers: s.headers })).status).toBe(204);
+    await noticeExpiringFiles(env);
+    const { results } = await d1
+      .prepare(`SELECT assignment_id FROM assignment_file_retention WHERE assignment_id IN (?, ?)`)
+      .bind(old.hid, soon.hid)
+      .all();
+    expect(results).toEqual([]);
+    await expireSubmissionFiles(env);
+    expect(await status(old.fileIds[0]?.id ?? '')).toBe('expired');
+    expect(await env.UNICOU_R2_FILES.head(old.fileIds[0]?.key ?? '')).toBeNull();
+    expect(await status(soon.fileIds[0]?.id ?? '')).toBe('committed');
   });
 
   it('the cleanup cron reports them', async () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiPage, ToolError, type ToolApi } from './api';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
-import { omit, pick, row, rows, type Row } from './shape';
+import { omit, pick, row, rows, start, type Row } from './shape';
 
 const assignmentId = uuid('Assignment id, from list_assignments.');
 
@@ -93,7 +93,8 @@ export const workTools: Tool[] = [
     confirm: async ({ course_id, assignment_id, point, note }, api) => ({
       action: 'Send this response to the teacher. It is given once and cannot be changed or taken back.',
       assignment: await assignmentTitle(api, course_id, assignment_id),
-      point,
+      // One of the teacher's lines: what is being given is the note.
+      point: start(point),
       note,
     }),
     async run({ assignment_id, point, note }, api) {

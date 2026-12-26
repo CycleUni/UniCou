@@ -198,6 +198,10 @@
       "status": 409
     },
     {
+      "code": "auth.errMergeSuspended",
+      "status": 409
+    },
+    {
       "code": "auth.errMergeTokenInvalid",
       "status": 400
     },

@@ -404,7 +404,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
         await tester.pumpAndSettle();
-        expect(grades.single, {'score': 8.5, 'feedback': '結構清楚'});
+        expect(grades.single, {'score': 8.5, 'feedback': '結構清楚', 'version': 2});
         expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('8.5 / 10 分')), findsOneWidget);
         expect(find.textContaining('已批改 1 / 1 份'), findsOneWidget);
 
