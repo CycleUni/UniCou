@@ -52,6 +52,7 @@ void main() {
     expect(me.attendanceShowOnHome, isFalse);
     expect(me.attendanceDefaults, const AttendanceDefaults(onTimeMin: 7, lateMin: 13, recordLate: false, codeRequired: true));
     expect(me.username, 'teach_zhou');
+    expect(me.avatarUrl, 'https://lh3.googleusercontent.com/a/zhou=s96-c');
     expect(me.timetableVisibility, TimetableVisibility.friends);
     expect(me.friendRequestsOpen, isFalse);
     expect(me.dismissedHints, ['onboarding', 'tip-2']);

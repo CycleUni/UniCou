@@ -22,6 +22,8 @@ export type AdminScope = 'super' | 'platform' | 'school';
 /** Reaches every school (super and platform admins), unlike a school admin. */
 export const reachesAllSchools = (scope: AdminScope): boolean => scope !== 'school';
 
+/** Who sees the picture, chosen in the account center; the owner always does. */
+export type AvatarVisibility = (typeof users.$inferSelect)['avatarVisibility'];
 export type TimetableVisibility = 'private' | 'friends' | 'public';
 
 export interface AuthUser {
@@ -206,6 +208,9 @@ export interface UserRow {
   attendance_defaults_json: string | null;
   /** SDD §22.13 (migration 0001). */
   username: string | null;
+  /** Copied from UniAuth (migration 0031); NULL = none. */
+  avatar_url: string | null;
+  avatar_visibility: AvatarVisibility;
   timetable_visibility: TimetableVisibility;
   friend_requests_open: boolean;
   /** The terms version in force, and when this user accepted it (migration 0001); NULL = not yet. */
@@ -245,6 +250,8 @@ export const userRowCols = {
   attendance_show_on_home: users.attendanceShowOnHome,
   attendance_defaults_json: users.attendanceDefaultsJson,
   username: users.username,
+  avatar_url: users.avatarUrl,
+  avatar_visibility: users.avatarVisibility,
   timetable_visibility: users.timetableVisibility,
   friend_requests_open: users.friendRequestsOpen,
   terms_version: effectiveTermsVersion,
@@ -342,6 +349,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     id: u.id,
     email: u.email,
     display_name: u.display_name,
+    avatar_url: u.avatar_url,
     /** SDD §22.13: public handle (null until chosen) and privacy settings. */
     username: u.username,
     timetable_visibility: u.timetable_visibility,

@@ -12,18 +12,20 @@ import '../timetable/personal_timetable.dart';
 
 /// Someone on the friends list (or a request either way), SDD §22.13.
 class Friend {
-  const Friend({required this.userId, required this.displayName, this.username, this.timetableVisible = true});
+  const Friend({required this.userId, required this.displayName, this.username, this.avatarUrl, this.timetableVisible = true});
 
   factory Friend.fromJson(Map<String, dynamic> j) => Friend(
     userId: j['user_id'] as String,
     displayName: j['display_name'] as String? ?? '',
     username: j['username'] as String?,
+    avatarUrl: j['avatar_url'] as String?,
     timetableVisible: j['timetable_visible'] as bool? ?? true,
   );
 
   final String userId;
   final String displayName;
   final String? username;
+  final String? avatarUrl;
 
   /// Accepted friends only: false when they set their timetable to private.
   final bool timetableVisible;
@@ -111,6 +113,7 @@ class PublicProfile {
     required this.username,
     required this.displayName,
     required this.friendRequestsOpen,
+    this.avatarUrl,
     this.relationship,
     this.timetable,
     this.blocked = false,
@@ -121,6 +124,7 @@ class PublicProfile {
     username: j['username'] as String? ?? '',
     displayName: j['display_name'] as String? ?? '',
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
+    avatarUrl: j['avatar_url'] as String?,
     relationship: Relationship.fromWire(j['relationship']),
     timetable: j['timetable'] is Map ? FriendTimetable.fromJson(Map<String, dynamic>.from(j['timetable'] as Map)) : null,
     blocked: j['blocked'] == true,
@@ -130,6 +134,9 @@ class PublicProfile {
   final String username;
   final String displayName;
   final bool friendRequestsOpen;
+
+  /// Null too when its owner does not show it to this viewer.
+  final String? avatarUrl;
   final Relationship? relationship;
   final FriendTimetable? timetable;
 

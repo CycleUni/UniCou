@@ -158,7 +158,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             children: [
               Row(
                 children: [
-                  PersonAvatar(id: p.userId, name: p.displayName, radius: 26),
+                  PersonAvatar(id: p.userId, name: p.displayName, photo: p.avatarUrl, radius: 26),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
