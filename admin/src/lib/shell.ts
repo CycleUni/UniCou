@@ -1,8 +1,8 @@
 /** Page bootstrap: session guard + role-aware navigation. Every protected page awaits `bootstrap()`. */
-import { api, ApiError, BASE, cachedGet, loginUrl, remember, type Me, type Overview } from './api';
+import { api, ApiError, BASE, cachedGet, forgetAll, loginUrl, remember, type Me, type Overview } from './api';
 import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguagePref } from './i18n';
-import { finishOwedSignOut, signOut } from './signOut';
-import { h, showOffline } from './ui';
+import { finishOwedSignOut, signOut, watchSignOutElsewhere } from './signOut';
+import { clear, h, showOffline } from './ui';
 
 /**
  * C-AUTH-05, as the web App's locale_sync.dart: a console that follows the browser language takes the account's language
@@ -92,6 +92,39 @@ function labelCells(): void {
   }
 }
 
+/** Someone signed this browser out while the page was open: what it shows is no longer anybody's to see. */
+let over = false;
+let leaving = false;
+/** As a page load with a sign-out owed (bootstrap), after taking away what is already on the screen. */
+async function leave(): Promise<void> {
+  over = true;
+  if (leaving) return;
+  leaving = true;
+  forgetAll();
+  document.body.dataset.state = 'loading';
+  const who = document.getElementById('who');
+  if (who) {
+    who.textContent = '';
+    who.hidden = true;
+  }
+  const main = document.querySelector('main');
+  const title = main?.querySelector('h1');
+  if (main) clear(main);
+  if (title) main?.append(title);
+  for (const el of document.querySelectorAll('dialog, #toasts')) el.remove();
+  try {
+    // Whether it was still owed or the other tab was done already, the session is over.
+    await finishOwedSignOut();
+    location.assign(loginUrl());
+  } catch (e) {
+    showOffline(e);
+  } finally {
+    leaving = false;
+  }
+}
+
+let watching = false;
+
 /** `counts: false`: the page reads the overview itself and calls `showCounts` with it. */
 export async function bootstrap({ counts = true } = {}): Promise<Me> {
   let me: Me;
@@ -101,8 +134,14 @@ export async function bootstrap({ counts = true } = {}): Promise<Me> {
       location.assign(loginUrl());
       return new Promise<Me>(() => undefined);
     }
-    // Cached for a few minutes (see cachedGet): moving between console pages does not ask again.
+    if (!watching) watchSignOutElsewhere(() => void leave());
+    watching = true;
+    // Cached for a minute (see cachedGet): moving between console pages does not ask again.
     me = await cachedGet<Me>('/me');
+    if (over) {
+      forgetAll(); // the answer has just been stored
+      return new Promise<Me>(() => undefined);
+    }
   } catch (e) {
     // Any failed first request (unreachable, 5xx, or a refusal such as 403 or 429): say so instead of leaving a blank page.
     if (e instanceof ApiError) showOffline(e);

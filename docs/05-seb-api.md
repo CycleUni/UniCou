@@ -1,6 +1,6 @@
 # Safe Exam Browser（SEB）支援 — 後端規格
 
-UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0001_init.sql`、`0001_init.sql`、`0001_init.sql`。
+UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0001_init.sql`。
 
 **定位**：SEB 與 Take a Test 是「提高作弊成本、留下紀錄」，不是保證。金鑰是用戶端自己算的固定值，有能力的學生可以偽造（§2.4）；真正的保證只能靠現場監考、教室網路與監考密碼（§5.2）。給老師的說明文字照這個口徑寫。
 
@@ -171,11 +171,11 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 | 方法與路徑 | 對象 | 說明 |
 | --- | --- | --- |
-| `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名）、`monitor`（§9） |
-| `PUT /activities/{aid}/seb/settings` | 教師 | 內容與目前相同時不寫資料庫、不記稽核（只重新同步即時頻道）。`mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`strict_nonce`（§2.7）、`ip_allow[]`（§2.8）、`monitor`（標準等級＝考卷的作答監控，不帶＝不變，§9）、`quit_password`、`proctor_password`（§5.2；兩者皆為不帶＝不變、`null`＝移除）。即時頻道沒收到新設定時回 503 `seb.liveSync`（§3） |
-| `PUT /activities/{aid}/seb/template` | 教師 | `{ file: <base64 的 .seb>, password? }` |
-| `DELETE /activities/{aid}/seb/template` | 教師 | 移除範本 |
-| `GET /activities/{aid}/seb/config` | 教師 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
+| `GET /activities/{aid}/seb/settings` | 教師、助教 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名）、`monitor`（§9） |
+| `PUT /activities/{aid}/seb/settings` | 教師、助教 | 內容與目前相同時不寫資料庫、不記稽核（只重新同步即時頻道）。`mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`strict_nonce`（§2.7）、`ip_allow[]`（§2.8）、`monitor`（標準等級＝考卷的作答監控，不帶＝不變，§9）、`quit_password`、`proctor_password`（§5.2；兩者皆為不帶＝不變、`null`＝移除）。即時頻道沒收到新設定時回 503 `seb.liveSync`（§3） |
+| `PUT /activities/{aid}/seb/template` | 教師、助教 | `{ file: <base64 的 .seb>, password? }` |
+| `DELETE /activities/{aid}/seb/template` | 教師、助教 | 移除範本 |
+| `GET /activities/{aid}/seb/config` | 教師、助教 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
 | `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同格式的回應（web 設 Cookie，native／web_bearer 回權杖），但換到的是**考試專用 session**（§4.2）；見 §4.1 |
@@ -183,8 +183,8 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `POST /seb/short-login` | 公開（短碼） | `{ activity_id, code, client }` → 同 `/seb/login`，換到考試專用 session |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
 | `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定（`satisfied`、失敗時的 `reason`）、有哪些方式（`methods.seb`、`methods.take_a_test`）、`strict_nonce`、`open_book`（§7.1）；對學生計入失敗紀錄與額度（§2.6），`strict_nonce` 考試另帶 `X-UniCou-Seb-Nonce` 標頭（§2.7） |
-| `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
-| `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
+| `GET /activities/{aid}/seb/events` | 教師、助教 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
+| `PUT /activities/{aid}/seb/exempt/{uid}` | 教師、助教 | `{ exempt: boolean }` |
 
 ### 4.1 免重新登入（一次性登入代碼）
 

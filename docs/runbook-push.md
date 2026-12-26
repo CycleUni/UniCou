@@ -11,7 +11,7 @@
 ```
 App 登入 → 要通知權限 → (iOS) 等 APNs token → FCM getToken()
       → PUT /api/v1/me/push-tokens/{token} {platform}     ← token 輪替時：PUT 新的、DELETE 舊的
-      → D1 device_tokens（每人最多 10 個；同一 token 換帳號時轉給新帳號）
+      → 資料庫 device_tokens（每人最多 10 個；同一 token 換帳號時轉給新帳號）
 老師發公告／開放題目 → UNICOU_PUSH_QUEUE fanout → 收件人（有效學生、有裝置、偏好允許、非作者；題目開放排除在線者）
       → deliver（每則佇列訊息最多 20 位收件人）→ 送出前再查一次封鎖、停用與偏好
       → FCM HTTP v1 messages:send（服務帳戶 → OAuth access token，記憶體＋KV 快取 50 分鐘）
@@ -60,12 +60,11 @@ FCM 透過 APNs 送到 iPhone，沒有 APNs 金鑰 iOS 一定收不到。
 ```bash
 cd api
 npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 整份 JSON
-# 預備環境：npx wrangler secret put FCM_SERVICE_ACCOUNT --env staging < …
 ```
 
 - [ ] secret **`FCM_SERVICE_ACCOUNT`**：服務帳戶 JSON 全文（需含 `client_email`、`private_key`，`project_id` 建議保留）
 - [ ] var **`FCM_PROJECT_ID`**（`api/wrangler.jsonc`）：可留空，留空時取服務帳戶 JSON 的 `project_id`；兩者不一致時以 `FCM_PROJECT_ID` 為準
-- [ ] `wrangler.jsonc` 的 `queues`：producer `UNICOU_PUSH_QUEUE` → `unicou-push`，consumer `unicou-push`（`max_batch_size 25`、`max_retries 5`、DLQ `unicou-push-dlq`）已存在，部署後在 Cloudflare dashboard › Queues 確認三者都已建立
+- [ ] `wrangler.jsonc` 的 `queues`：producer `UNICOU_PUSH_QUEUE` → `unicou-push`，consumer `unicou-push`（`max_batch_size 1`、`max_retries 5`、DLQ `unicou-push-dlq`）已存在，部署後在 Cloudflare dashboard › Queues 確認三者都已建立
 - [ ] 部署：`npm run deploy`
 - [ ] 刪除本機的服務帳戶 JSON 檔
 
@@ -78,7 +77,7 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 **註冊**
 
 - [ ] 1. 學生登入 App，系統跳出通知權限 → 允許
-- [ ] 2. D1 出現該學生的 token：`npx wrangler d1 execute UNICOU_DB --remote --command "SELECT user_id, platform, app_version, updated_at FROM device_tokens WHERE user_id = '<學生 id>'"`（不要把 token 本身貼到任何地方）
+- [ ] 2. 資料庫出現該學生的 token：`psql "$DATABASE_URL" -c "SELECT user_id, platform, app_version, updated_at FROM device_tokens WHERE user_id = '<學生 id>'"`（`DATABASE_URL` 用 Neon 直連字串；不要把 token 本身貼到任何地方）
 - [ ] 3. iOS：第一次安裝、剛允許權限時若沒有出現，切到背景再回到 App，應在幾秒內出現（App 回到前景會重試註冊）
 
 **送達（App 在背景或已關閉）**
@@ -102,8 +101,8 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 
 - [ ] 12. 學生登出 → `device_tokens` 中該 token 消失；再發公告 → 該手機不會收到
 - [ ] 13. 換另一個學生帳號在同一支手機登入 → token 轉到新帳號（舊帳號查不到這個 token）
-- [ ] 13a. 在後台撤銷該學生的 session（或讓 refresh token 過期）後開啟 App → 回到登入頁；之後教師發公告，這支手機**不會**收到（App 已在裝置上刪除 token；D1 的舊列在 FCM 回報 `UNREGISTERED` 後消失）
-- [ ] 14. 解除安裝 App 後發公告 → Worker 記錄出現 `push.token_removed`（reason `UNREGISTERED`），D1 中該 token 被刪除（FCM 有時要數小時才回報失效，可隔天再查）
+- [ ] 13a. 在後台撤銷該學生的 session（或讓 refresh token 過期）後開啟 App → 回到登入頁；之後教師發公告，這支手機**不會**收到（App 已在裝置上刪除 token；資料庫的舊列在 FCM 回報 `UNREGISTERED` 後消失）
+- [ ] 14. 解除安裝 App 後發公告 → Worker 記錄出現 `push.token_removed`（reason `UNREGISTERED`），資料庫中該 token 被刪除（FCM 有時要數小時才回報失效，可隔天再查）
 - [ ] 15. `npx wrangler tail` 觀察：正常送出為 `push.sent`；沒有 `push.oauth_failed`、`push.rejected`、`push.not_configured`
 
 **錯誤設定（選做，確認不會誤刪 token）**
@@ -141,9 +140,10 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 | 公告、關懷（announcement、care） | 3 天 | 高 | active |
 | 成績更正、回饋（regrade、feedback） | 3 天 | 一般 | active |
 | 教師申請（teacher_application） | 7 天 | 一般 | active |
-| 作業檔即將到期（hwfiles，只通知老師與助教） | 7 天 | 一般 | passive |
+| 作業檔、作答圖片即將到期（hwfiles、answerimages，只通知老師與助教） | 7 天 | 一般 | passive |
 | 早期預警（alert） | 1 天 | 一般 | passive |
 | 讀書提醒（study） | 12 小時 | 一般 | passive |
+| 通知中心的其他通知（inbox） | 3 天 | 高 | active |
 
 - 每次佇列執行最多送 40 個裝置（`PUSH_SENDS_PER_INVOCATION`），剩下的立刻以續送訊息排入；推播佇列 `max_batch_size` 為 1。
 - 同一門課的通知在 iOS 以 `thread-id` 分組；同一事件重送時以 `apns-collapse-id`／Android `tag` 取代，不會重複跳出。

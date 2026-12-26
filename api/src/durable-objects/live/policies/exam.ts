@@ -233,10 +233,10 @@ export function scoreTextAnswerJson(
   return { score: points === null ? null : ok || item.full_credit === true ? points : 0, isCorrect: ok ? 1 : 0 };
 }
 
-/** Round to SCORE_DECIMALS (2) places. */
+/** Round to SCORE_DECIMALS (2) places, halves up: 2.9 × 3 / 4 is 2.175, though the nearest binary fraction is just below it. */
 export function roundScore(x: number): number {
   const f = 10 ** POLICY.SCORE_DECIMALS;
-  return Math.round((x + Number.EPSILON) * f) / f;
+  return Math.round(Number((x * f).toPrecision(12))) / f;
 }
 
 /** At most SCORE_DECIMALS decimal places (points and grades). */

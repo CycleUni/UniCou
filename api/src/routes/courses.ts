@@ -15,6 +15,7 @@ import {
   createCourseBody,
   createFolderBody,
   joinBody,
+  joinPreviewBody,
   courseDetailQuery,
   listCoursesQuery,
   putCoursePeriodsBody,
@@ -38,6 +39,7 @@ import { createSampleCourse, deleteSampleCourse, sampleRead } from '../services/
 import {
   createCourse,
   createFolder,
+  deletedFolder,
   deleteFolder,
   restoreFolder,
   disableJoinCode,
@@ -45,6 +47,7 @@ import {
   joinByCode,
   listFolders,
   listMyCourses,
+  previewJoin,
   replaceMeetings,
   resetJoinCode,
   setCoursePeriods,
@@ -57,6 +60,8 @@ import { courseOfDeleted } from '../services/courses/membership';
 import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
+/** A deleted folder, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedFolder = requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'folders', c.req.param('fid') ?? ''));
 const folderCourse = requireCourseRole(STAFF, { resource: 'folders', id: (c) => c.req.param('fid') });
 
 // The versions of what these routes read through the cache ride the sign-in check (SDD §22.77), so a hit is one statement.
@@ -120,6 +125,13 @@ export const courseRoutes = new Hono<AppEnv>()
       appHeader: c.req.header(APP_HEADER),
     });
     return c.json(result, result.already_member ? 200 : 201);
+  })
+
+  // What the code opens, before joining. The same limits and the same count of failed tries as joining: no extra guesses.
+  .post('/join:preview', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinPreviewBody), async (c) => {
+    const auth = getAuth(c);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await previewJoin(c.env, { id: auth.userId, role: auth.role }, c.req.valid('json').code));
   })
 
   // `open=true`, sent as the course page opens: the tab counts and a socket ticket come along, so entering a course
@@ -404,8 +416,20 @@ export const folderRoutes = new Hono<AppEnv>()
     '/:fid/restore',
     requireAuth(),
     validate('param', params.fid),
-    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'folders', c.req.param('fid') ?? '')),
+    byDeletedFolder,
     platformRateLimit('folders', '60/min'),
     noBody(),
     async (c) => c.json(await restoreFolder(c.env, c.req.valid('param').fid)),
+  )
+  // What it was called, for whoever may put it back.
+  .get(
+    '/:fid/deleted',
+    requireAuth(),
+    validate('param', params.fid),
+    byDeletedFolder,
+    platformRateLimit('folders', '60/min'),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await deletedFolder(c.env, c.req.valid('param').fid));
+    },
   );

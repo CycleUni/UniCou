@@ -49,4 +49,19 @@ describe('attendance settle', () => {
     expect((await d1Records(s.id))[0]).toMatchObject({ status: 'on_time', rev: 3 });
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 1 });
   });
+
+  it('a check-in after the teacher set the record leaves it as the teacher set it', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const s = await openSheet(lc);
+    const set = await call('PATCH', `/attendance/${s.id}/records/${st.id}`, {
+      body: { rev: 0, status: 'leave', leave_type: '病假' },
+      headers: lc.staffHeaders,
+    });
+    expect(set.status).toBe(200);
+    const res = await checkIn(lc, st, s.id);
+    expect([res.status, await res.json()]).toMatchObject([200, { status: 'leave' }]);
+    await closeAndSettle(lc, s.id);
+    expect(await d1Records(s.id)).toMatchObject([{ user_id: st.id, status: 'leave', rev: 1, source: 'staff' }]);
+  });
 });

@@ -21,7 +21,7 @@ import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { isStaffOf } from '../courses/membership';
+import { isStaffOf, restorable } from '../courses/membership';
 import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { retentionJson, retentionMap, retentionRows } from './fileRetention';
 import { countedStudents } from '../roster/counted';
@@ -433,6 +433,17 @@ export async function deleteAssignment(env: Env, id: string, courseId: string, a
   // Somebody else deleted it a moment ago, and told the course.
   if (row === undefined) return;
   await notifyAssignment(env, fromReturned(row), null, []);
+}
+
+/** What a deleted assignment was called; ask only after the role check through courseOfDeleted. */
+export async function deletedAssignment(env: Env, id: string): Promise<{ title: string }> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ title: assignments.title })
+    .from(assignments)
+    .where(and(eq(assignments.id, id), restorable(assignments.deletedAt)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return row;
 }
 
 /** Puts a deleted assignment back as it was, with what was handed in. Open apps read it again; no notification goes out. */

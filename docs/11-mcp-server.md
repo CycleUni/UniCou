@@ -124,7 +124,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `reset_class_periods` | `me:settings` | `DELETE /me/periods` |
 | `list_notifications` | `me:settings` | `GET /notifications` |
 | `mark_notification_read` | `me:settings` | `POST /notifications/{id}/read` |
-| `mark_all_notifications_read` | `me:settings` | `GET /notifications`、`POST /notifications/read-all`（先確認） |
+| `mark_all_notifications_read` | `me:settings` | `GET /notifications`、`POST /notifications/read-all`（先確認，確認內容寫出最新 10 則未讀通知的課程與標題，和其餘則數） |
 | `get_teacher_application` | `me:settings` | `GET /me/teacher-application`（只讀） |
 | `list_friends` | `me:social` | `GET /me/friends` |
 | `get_friend_timetable` | `me:social` | `GET /me/friends/{id}/timetable`（只有對方公開給好友的內容） |
@@ -162,7 +162,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `get_released_question` | `student:work` | `GET /activities/{id}`、`GET /activities/{id}/my-response`（同上條件，否則當作不存在；分數另需 `student:records`） |
 | `open_assignment_feedback` | `student:work` | `GET /courses/{c}/assignments`、`PUT /assignments/{id}/my-feedback/open`（老師看得到已打開，先預覽再確認） |
 | `respond_to_feedback` | `student:work` | `GET /courses/{c}/assignments`、`PUT /assignments/{id}/my-feedback/response`（只能回覆一次、只有文字，先預覽再確認） |
-| `join_course` | `student:work` | `POST /courses/join`（先預覽再確認；加入代碼與學號不記錄） |
+| `join_course` | `student:work` | `POST /courses/join:preview`、`POST /courses/join`（先預覽再確認，確認內容寫出課程名稱與主授教師；預覽查詢不寫入任何資料，打錯的代碼和加入算在同一個失敗次數裡；加入會被拒絕的代碼直接回報原因，不再詢問；加入代碼與學號不記錄） |
 | `leave_course` | `student:work` | `GET /courses/{c}`、`POST /courses/{c}/leave`（不能還原，先預覽再確認） |
 
 ### 4.3 只用在教的課（主授、共同教師、助教）
@@ -213,7 +213,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `create_folder` | `teacher:content` | `POST /courses/{c}/folders` |
 | `update_folder` | `teacher:content` | `PATCH /folders/{id}` |
 | `delete_folder` | `teacher:content` | `GET /courses/{c}/folders`、`DELETE /folders/{id}`（先預覽再確認；裡面的活動留著） |
-| `restore_deleted` | `teacher:content` | `POST /folders/{id}/restore`（先預覽再確認；活動與作業是 `/activities`、`/assignments` 的同名路徑，30 天內。已刪除的內容讀不到，確認內容只有類別與 id，並註明讀不到名稱） |
+| `restore_deleted` | `teacher:content` | `GET /folders/{id}/deleted`、`POST /folders/{id}/restore`（先預覽再確認，確認內容寫出名稱；活動與作業是 `/activities`、`/assignments` 的同名路徑，30 天內） |
 | `list_course_terms` | `teacher:content` | `GET /courses/terms` |
 | `create_course` | `teacher:content` | `POST /courses`（先預覽再確認；沒有還原鍵） |
 | `copy_course` | `teacher:content` | `GET /courses/{c}`、`POST /courses/{c}/copy`（先預覽再確認；沒有還原鍵。檔案多時要用同一組參數再呼叫，由參數算出同一個 Idempotency-Key） |
@@ -332,9 +332,9 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `reply_to_discussion` | `student:messages`、`teacher:messages` | `GET /discussions/{id}`、`POST /discussions/{id}/replies`（先預覽再確認） |
 | `update_discussion` | `teacher:messages` | `GET /discussions/{id}`、`PATCH /discussions/{id}`（主題與開關留言；留言本身不能修改；先預覽再確認） |
 | `delete_discussion` | `teacher:messages` | `GET /discussions/{id}`、`DELETE /discussions/{id}`（先預覽再確認） |
-| `restore_discussion` | `teacher:messages` | `POST /discussions/{id}/restore`（刪除後 30 天內，先確認） |
+| `restore_discussion` | `teacher:messages` | `GET /discussions/{id}/deleted`、`POST /discussions/{id}/restore`（刪除後 30 天內，先確認，確認內容寫出標題） |
 | `delete_reply` | `student:messages`、`teacher:messages` | `GET /discussions/{id}`、`DELETE /discussions/{id}/replies/{replyId}`（學生只能刪自己的，先預覽再確認） |
-| `restore_reply` | `student:messages`、`teacher:messages` | `GET /discussions/{id}`、`POST /discussions/{id}/replies/{replyId}/restore`（學生只能還原自己刪掉的，先確認） |
+| `restore_reply` | `student:messages`、`teacher:messages` | `GET /discussions/{id}`、`GET /discussions/{id}/replies/{replyId}/deleted`、`POST /discussions/{id}/replies/{replyId}/restore`（學生只能還原自己刪掉的，先確認，確認內容寫出主題、作者與留言開頭） |
 | `get_my_messages` | `student:messages` | `GET /courses/{c}/messages/me` |
 | `send_message_to_teacher` | `student:messages` | `GET /courses/{c}/messages/me`、`GET /courses/{c}`、`POST /courses/{c}/messages/me`（收不回來，先預覽再確認） |
 | `list_message_threads` | `teacher:messages` | `GET /courses/{c}/messages` |
@@ -343,7 +343,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `set_course_messages_open` | `teacher:messages` | `GET /courses/{c}/messages`、`GET /courses/{c}`、`PUT /courses/{c}/messages/open`（先預覽再確認） |
 | `update_announcement` | `teacher:messages` | `GET /announcements/{id}`、`PATCH /announcements/{id}`（不動附件、不再通知；先預覽再確認） |
 | `delete_announcement` | `teacher:messages` | `GET /announcements/{id}`、`DELETE /announcements/{id}`（附件無法復原，先預覽再確認） |
-| `restore_announcement` | `teacher:messages` | `POST /announcements/{id}/restore`（刪除後 30 天內，只還原標題與內文，先確認） |
+| `restore_announcement` | `teacher:messages` | `GET /announcements/{id}/deleted`、`POST /announcements/{id}/restore`（刪除後 30 天內，只還原標題與內文，先確認，確認內容寫出標題） |
 
 ### 4.4 管理員（校方管理員只看得到自己學校，沿用既有規則）
 
@@ -397,7 +397,7 @@ AI 工具不能指派、移除或修改管理員，也不能動管理員或自�
 - **輸出要小**：去掉內部欄位，列表分頁（`cursor`、`limit` ≤ 50），單次輸出約 50 KB 封頂並註明被截斷。
 - **annotations**：讀取 `readOnlyHint: true`；修改、刪除與會通知別人的為 `destructiveHint: true`。
 - **先預覽再確認**：會影響別人、或不能還原的工具宣告 `confirm`。第一次呼叫只回「會做什麼」和確認碼，帶著同一組參數和確認碼再呼叫一次才執行。確認碼綁定這個連線、這組參數與預覽的內容，內容變了就要重新確認。模型仍可能不問使用者就自己帶上確認碼（2026-12-24 用小型模型實測，確實發生過），所以確認碼只是減少誤操作，不是權限控制。
-- **能問本人就問本人**：AI 工具在請求裡宣告支援 elicitation（MCP 2026-07-28）時，UniCou 改用它直接跳出問題，由使用者在 AI 工具的畫面上勾選同意（`mcp-server/src/tools/person.ts`）。一定要勾選：opencode 2.6.6 在沒有人看著時會自動接受沒有欄位的問題，只按「接受」不算同意。答案由 AI 工具送回、不經過模型，模型自己填的確認碼一律不算；拒絕、取消或內容已改變都不會執行。沒有宣告的才用確認碼。問題裡寫出對象的名稱（人名、主題、文字開頭、課程）；一次多個時依送出順序列出前 10 個和其餘個數，名單的每一項修改都寫出課程。這個連線讀不到時（例如已刪除的項目）顯示 id 並註明讀不到，不因為查名稱失敗就略過確認（例外：`block_user`、`report_content` 查人名或內容時遇到 429 或 5xx 仍回報錯誤，什麼都不做）；不屬於該課程或活動的 id 會註明，不當成它的一部分顯示。名稱是別人寫的字，新加的查詢結果一律併成一行、截短；新的值排在舊的值前面，超過 2000 字時先縮短舊的值。
+- **能問本人就問本人**：AI 工具在請求裡宣告支援 elicitation（MCP 2026-07-28）時，UniCou 改用它直接跳出問題，由使用者在 AI 工具的畫面上勾選同意（`mcp-server/src/tools/person.ts`）。一定要勾選：opencode 2.6.6 在沒有人看著時會自動接受沒有欄位的問題，只按「接受」不算同意。答案由 AI 工具送回、不經過模型，模型自己填的確認碼一律不算；拒絕、取消或內容已改變都不會執行。沒有宣告的才用確認碼。問題裡寫出對象的名稱（人名、主題、文字開頭、課程）；一次多個時依送出順序列出前 10 個和其餘個數，名單的每一項修改都寫出課程。已刪除的項目由 `GET …/deleted` 讀名稱，權限和還原它的請求相同。這個連線讀不到時顯示 id 並註明讀不到，不因為查名稱失敗就略過確認（例外：`block_user`、`report_content` 查人名或內容時遇到 429 或 5xx 仍回報錯誤，什麼都不做）；不屬於該課程或活動的 id 會註明，不當成它的一部分顯示。名稱是別人寫的字，新加的查詢結果一律併成一行、截短；新的值排在舊的值前面，超過 2000 字時先縮短舊的值。
 - **同名學生**：批改與移除學生的預覽會列出同名但沒有被選到的人。
 - **題目的圖片**：不放進工具的參數（base64 會佔滿模型的 context）。`request_picture_upload` 回傳 `file_id`、上傳網址、標頭與一行 `curl`，由 AI 工具的 shell 或使用者自己送出檔案；之後把 `file_id` 填進題目或選項的 `media_file_id`。憑證 15 分鐘內有效、只能用在那一個檔案，不寫進記錄，也不寫進修改紀錄。沒有上傳、或沒有被題目用到的檔案不影響任何內容。AI 工具不能執行指令時，由使用者在 UniCou 裡加圖片。
 - **分部分**：題庫的題目用 `chapter`；考卷與題組用 `section`。這兩種活動的題目一律帶 `section`，沒有也送 `null`：API 在所有題目都沒有這個鍵時會沿用已存的標題（SDD §22.96），還原時也一樣。後來加進去、沒有指定的題目跟前一題同一部分。

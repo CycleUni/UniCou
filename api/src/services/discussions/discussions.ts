@@ -245,6 +245,17 @@ export async function deletedTopicCourse(env: Env, id: string): Promise<string |
   return row?.course_id ?? null;
 }
 
+/** What a deleted topic was called; ask only after the role check through deletedTopicCourse. */
+export async function deletedTopic(env: Env, id: string): Promise<{ title: string }> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ title: t.title })
+    .from(t)
+    .where(and(eq(t.id, id), restorable(t.deletedAt)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return row;
+}
+
 export async function restoreTopic(env: Env, id: string, courseId: string, actorId: string, meta: RequestMeta): Promise<TopicJson> {
   const db = createDb(env.UNICOU_DB);
   const [have] = await db
@@ -478,18 +489,10 @@ export async function deleteReply(
 }
 
 /**
- * Staff put back any reply. An author puts back only one they deleted themselves (the audit log says who), so that removing a post
- * as a teacher cannot be undone by whoever wrote it.
+ * A deleted reply this person may put back, or a refusal. Staff put back any reply. An author puts back only one they deleted
+ * themselves (the audit log says who), so that removing a post as a teacher cannot be undone by whoever wrote it.
  */
-export async function restoreReply(
-  env: Env,
-  courseId: string,
-  topicId: string,
-  replyId: string,
-  viewer: Viewer,
-  meta: RequestMeta,
-): Promise<ReplyJson> {
-  const db = createDb(env.UNICOU_DB);
+async function replyToRestore(db: Database, courseId: string, topicId: string, replyId: string, viewer: Viewer) {
   const [found] = await db
     .select({
       id: r.id,
@@ -508,7 +511,6 @@ export async function restoreReply(
     .where(and(eq(r.id, replyId), eq(r.topicId, topicId), restorable(r.deletedAt)))
     .limit(1);
   if (found === undefined) throw new AppError('common.errNotFound');
-  const { have, ...row } = found;
   if (!viewer.staff) {
     const [last] = await db
       .select({ actor: auditEvents.actorId })
@@ -516,8 +518,37 @@ export async function restoreReply(
       .where(and(eq(auditEvents.courseId, courseId), eq(auditEvents.targetId, replyId), eq(auditEvents.action, 'discussion.reply_delete')))
       .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
       .limit(1);
-    if (row.author_id !== viewer.userId || last?.actor !== viewer.userId) throw new AppError('common.errForbidden');
+    if (found.author_id !== viewer.userId || last?.actor !== viewer.userId) throw new AppError('common.errForbidden');
   }
+  return found;
+}
+
+/** What a deleted reply says and whose it is, for whoever may put it back; to anyone else it does not exist. */
+export async function deletedReply(
+  env: Env,
+  courseId: string,
+  topicId: string,
+  replyId: string,
+  viewer: Viewer,
+): Promise<{ body: string; author_name: string | null }> {
+  try {
+    const { body, author_name } = await replyToRestore(createDb(env.UNICOU_DB), courseId, topicId, replyId, viewer);
+    return { body, author_name };
+  } catch (e) {
+    throw e instanceof AppError && e.code === 'common.errForbidden' ? new AppError('common.errNotFound') : e;
+  }
+}
+
+export async function restoreReply(
+  env: Env,
+  courseId: string,
+  topicId: string,
+  replyId: string,
+  viewer: Viewer,
+  meta: RequestMeta,
+): Promise<ReplyJson> {
+  const db = createDb(env.UNICOU_DB);
+  const { have, ...row } = await replyToRestore(db, courseId, topicId, replyId, viewer);
   assertCap('replies', have, 1);
   const [back] = await oneWrite(db, [
     db

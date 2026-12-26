@@ -4,15 +4,14 @@
  * /auth/callback, the one address of UniCou registered there. The Worker passes the answer on to the part whose name is in front of the
  * `state` (api/src/lib/signInCallback.ts), here /admin/login/, and the code is exchanged at POST /auth/uniauth/exchange.
  */
-import { api, API_BASE, loginUrl, type Me } from './api';
+import { api, config, loginUrl, type Me } from './api';
 import { beforeSignInElsewhere, signIn } from './signOut';
 
 const KEY = 'uc-admin-pkce';
 
 /** The account centre's address, or '' when this deployment keeps its own accounts. */
 export async function accountCenterUrl(): Promise<string> {
-  const res = await fetch(`${API_BASE}/config`);
-  const { account_center_url: url = '' } = (await res.json()) as { account_center_url?: string };
+  const { account_center_url: url = '' } = await config<{ account_center_url?: string }>();
   return url.startsWith('https://') || url.startsWith('http://localhost') ? url.replace(/\/*$/, '/') : '';
 }
 

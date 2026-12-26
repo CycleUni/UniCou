@@ -35,6 +35,7 @@ import {
   userPasskeys,
   users,
   webauthnChallenges,
+  raw,
   runBatch,
   writtenRows,
   type Statement,
@@ -160,10 +161,14 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     (r) => r.c,
   );
   const queries: [Statement, ...Statement[]] = [
+    // Answers, papers and (below) courses by id, as every write that touches scores takes them (SDD §22.58.2): no deadlock with one.
+    raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE user_id = ${userId} AND ${guard} ORDER BY id FOR UPDATE) l`),
+    raw(sql`SELECT COUNT(*) FROM (SELECT id FROM submissions WHERE user_id = ${userId} AND ${guard} ORDER BY id FOR UPDATE) l`),
     // Course-side records of an account that never signed in (staff-made marks, group seats, enrollments).
     db.delete(attendanceRecords).where(and(eq(attendanceRecords.userId, userId), guard)),
-    db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
+    // Answers before their papers (foreign key).
     db.delete(responses).where(and(eq(responses.userId, userId), guard)),
+    db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
     db.delete(assignmentSubmissions).where(and(eq(assignmentSubmissions.userId, userId), guard)),
     db.delete(assignmentRevealReplies).where(and(eq(assignmentRevealReplies.userId, userId), guard)),
     db.delete(peerReviews).where(and(or(eq(peerReviews.reviewerId, userId), eq(peerReviews.targetUserId, userId)), guard)),
@@ -185,6 +190,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     db.delete(webauthnChallenges).where(and(eq(webauthnChallenges.userId, userId), guard)),
     db.delete(sessionSecondFactors).where(and(eq(sessionSecondFactors.userId, userId), guard)),
     db.delete(userConsents).where(and(eq(userConsents.userId, userId), guard)),
+    raw(sql`SELECT COUNT(*) FROM (SELECT id FROM courses WHERE ${inList(sql.raw('id'), memberships)} ORDER BY id FOR NO KEY UPDATE) l`),
     ...memberships.map((cid) => bumpStatsRev(db, cid)),
     db
       .delete(users)

@@ -15,7 +15,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -1892,6 +1892,9 @@ export class CourseLive extends DurableObject<Env> {
     if (existing !== null) {
       if (existing.phase === 'open' && existing.run_no === input.runNo) return ok(this.activityState(existing));
       if (existing.phase !== 'closed') return fail('live.errSettling');
+    }
+    if (await this.finishIntent(input.activityId, input.runNo)) return fail('live.errSettling');
+    if (existing !== null) {
       // A closed local copy is never a data source for a re-open: discard it, hydrate from D1 (SDD §10.3.5).
       this.store.deleteUnit(input.activityId);
     }
@@ -2681,21 +2684,51 @@ export class CourseLive extends DurableObject<Env> {
     try {
       const done = intent.type === 'reset' ? await this.applyResetIntent(unitId, intent) : await this.applyDeleteIntent(unitId, intent);
       if (done) {
-        this.store.deleteMeta(intentKey(unitId));
+        if (this.stillOwed(unitId, intent)) this.store.deleteMeta(intentKey(unitId));
         log('info', { msg: 'live.intent_applied', unit: unitId, intent: intent.type, attempts: intent.attempts });
         return;
       }
     } catch (e) {
       log('warn', { msg: 'live.intent_retry', unit: unitId, intent: intent.type, err: String(e) });
     }
+    if (!this.stillOwed(unitId, intent)) return;
     const attempts = intent.attempts + 1;
     this.store.setMeta(intentKey(unitId), JSON.stringify({ ...intent, attempts, next_at: t + backoffDelay(attempts) }));
+  }
+
+  /** Not carried out or replaced by another caller while this one waited for the database. */
+  private stillOwed(unitId: string, intent: PendingIntent): boolean {
+    return JSON.stringify(this.intentOf(unitId)) === JSON.stringify(intent);
+  }
+
+  /** The settled copy of a unit, never one that opened while the caller waited for the database. */
+  private dropClosedCopy(unitId: string, runNo?: number): void {
+    const u = this.store.unit(unitId);
+    if (u?.phase === 'closed' && (runNo === undefined || u.run_no === runNo)) this.store.deleteUnit(unitId);
+  }
+
+  /**
+   * Before a run opens again: a reset or delete of it that its close could not carry out is done now, in the order the teacher asked.
+   * Left waiting, it would hit the answers given after the reopening. True = there was one, so what the caller read of
+   * the activity is out of date (or it is still owed): the caller refuses, and the next try sees what is left.
+   */
+  private async finishIntent(activityId: string, runNo: number): Promise<boolean> {
+    const intent = this.intentOf(activityId);
+    if (intent === null) return false;
+    if (intent.type === 'reset' && intent.run_no !== runNo) {
+      // That run was reset by another path: nothing is owed.
+      this.store.deleteMeta(intentKey(activityId));
+      return false;
+    }
+    await this.applyIntent(activityId, intent, clockNow());
+    await this.scheduleAlarm();
+    return true;
   }
 
   /** Reset behind the verify. True when applied or already superseded (reset/deleted by another path). */
   private async applyResetIntent(unitId: string, intent: Extract<PendingIntent, { type: 'reset' }>): Promise<boolean> {
     if (await this.applyReset(intent.course_id, unitId, intent.run_no)) {
-      if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+      this.dropClosedCopy(unitId, intent.run_no);
       this.push('activity.reset', { activity_id: unitId, run_no: intent.run_no + 1 }, 'all');
       return true;
     }
@@ -2712,6 +2745,7 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Soft-delete behind the verify, with the statistics bump only when this statement is the one that
    * deletes. True when deleted or already deleted/gone; false while D1 has not reached `closed` yet.
+   * An activity that was reset before the request arrived is `ready`, and is deleted all the same.
    */
   private async applyDeleteIntent(unitId: string, intent: Extract<PendingIntent, { type: 'delete' }>): Promise<boolean> {
     const t = clockNow();
@@ -2730,7 +2764,7 @@ export class CourseLive extends DurableObject<Env> {
         ),
       ]);
       if (writtenRows(res) === 1) {
-        if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+        this.dropClosedCopy(unitId);
         return true;
       }
       const [row] = await db.select({ status: s.status, deleted_at: s.deletedAt }).from(s).where(eq(s.id, unitId)).limit(1);
@@ -2744,13 +2778,13 @@ export class CourseLive extends DurableObject<Env> {
         db
           .update(a)
           .set({ deletedAt: t, updatedAt: t })
-          .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt)))
+          .where(and(eq(a.id, unitId), notInArray(a.status, [...LIVE]), isNull(a.deletedAt)))
           .returning({ id: a.id }),
         intent.course_id,
       ),
     ]);
     if (writtenRows(res) === 1) {
-      if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+      this.dropClosedCopy(unitId);
       return true;
     }
     const [row] = await db.select({ status: a.status, deleted_at: a.deletedAt }).from(a).where(eq(a.id, unitId)).limit(1);
@@ -4740,6 +4774,7 @@ export class CourseLive extends DurableObject<Env> {
     if (this.openRun(input.activityId, input.runNo) !== null) return this.joinMakeup(input);
     const existing = this.store.unit(input.activityId);
     if (existing !== null && existing.phase !== 'closed') return fail('live.errSettling');
+    if (await this.finishIntent(input.activityId, input.runNo)) return fail('live.errSettling');
     if (existing !== null) this.store.deleteUnit(input.activityId);
     const t = clockNow();
     const hydrated = await hydrateRows(this.db, input.activityId, input.runNo, input.userIds);

@@ -174,6 +174,118 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     expect((await call('POST', '/courses/join', { body: { code: 'ZZZZZZ' }, headers: await bearer(s), env: e })).status).toBe(429);
   });
 
+  describe('the preview of a join', () => {
+    const ask = async (u: { id: string }, path: string, code: unknown, env = testEnv()) =>
+      call('POST', path, { body: { code }, headers: await bearer(u), env });
+    const preview = (u: { id: string }, code: unknown, env?: ReturnType<typeof testEnv>) => ask(u, '/courses/join:preview', code, env);
+    const join = (u: { id: string }, code: unknown, env?: ReturnType<typeof testEnv>) => ask(u, '/courses/join', code, env);
+    /** Both refuse, with the same answer. */
+    async function bothRefuse(u: { id: string }, code: unknown, error: string) {
+      const [seen, joined] = [await preview(u, code), await join(u, code)];
+      expect(seen.status).toBe(joined.status);
+      expect(await errCode(seen.clone())).toBe(error);
+      expect(await seen.json()).toEqual(await joined.json());
+    }
+
+    it('tells the title and the teacher, and nothing is written', async () => {
+      const { t, course } = await teacherWithCourse();
+      await d1.prepare(`UPDATE users SET display_name = 'Ms. Lin' WHERE id = ?`).bind(t.id).run();
+      const s = await createUser();
+      const state = async () => {
+        const count = (sql: string, id: string) => d1.prepare(sql).bind(id).first();
+        return [
+          await count('SELECT COUNT(*)::int AS n FROM course_members WHERE course_id = ?', course.id),
+          await count('SELECT stats_rev FROM courses WHERE id = ?', course.id),
+          await count('SELECT COUNT(*)::int AS n FROM notifications WHERE user_id = ?', t.id),
+          await count('SELECT COUNT(*)::int AS n FROM audit_events WHERE actor_id = ?', s.id),
+        ];
+      };
+      const before = await state();
+      const res = await preview(s, (course.join_code ?? '').toLowerCase());
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(await res.json()).toEqual({ title: 'Calculus', owner_name: 'Ms. Lin' });
+      expect(await state()).toEqual(before);
+    });
+
+    it('refuses what joining refuses', async () => {
+      const { t, course } = await teacherWithCourse();
+      const [s, member, assistant] = [await createUser(), await createUser(), await createUser({ role: 'ta' })];
+      await addMember(course.id, member, 'student', 1);
+      await bothRefuse(s, 'ZZZZZZ', 'courses.errJoinCodeInvalid');
+      await bothRefuse(s, 'no code', 'common.errValidation');
+      await bothRefuse(assistant, course.join_code, 'courses.errNotStudentAccount');
+
+      const policy = POLICY as { ROSTER_MAX: number; JOINED_COURSES_MAX: number };
+      const { ROSTER_MAX, JOINED_COURSES_MAX } = policy;
+      try {
+        policy.ROSTER_MAX = 1;
+        await bothRefuse(s, course.join_code, 'courses.errRosterFull');
+        policy.ROSTER_MAX = ROSTER_MAX;
+        policy.JOINED_COURSES_MAX = 0;
+        await bothRefuse(s, course.join_code, 'common.errLimitReached');
+      } finally {
+        Object.assign(policy, { ROSTER_MAX, JOINED_COURSES_MAX });
+      }
+
+      await d1.prepare('UPDATE courses SET archived_at = 1 WHERE id = ?').bind(course.id).run();
+      await bothRefuse(s, course.join_code, 'courses.errArchived');
+      // Joining lets somebody pass who is in it already.
+      expect((await preview(member, course.join_code)).status).toBe(200);
+      expect((await join(member, course.join_code)).status).toBe(200);
+      await d1.prepare('UPDATE courses SET archived_at = NULL WHERE id = ?').bind(course.id).run();
+
+      expect((await call('DELETE', `/courses/${course.id}/join-code`, { headers: await bearer(t) })).status).toBe(204);
+      await bothRefuse(s, course.join_code, 'courses.errJoinCodeInvalid');
+    });
+
+    it('does not name a course that is hidden from its students', async () => {
+      const code = generateJoinCode();
+      await createCourse(await createUser({ role: 'teacher' }), { joinCode: code, visible: false, title: 'SECRET' });
+      const s = await createUser();
+      const res = await preview(s, code);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ title: null, owner_name: null });
+      expect((await join(s, code)).status).toBe(201);
+    });
+
+    it('says nothing of an invitation for a student number: only joining tries one', async () => {
+      const { course } = await teacherWithCourse();
+      const invited = await createUser({ activated: false });
+      await addMember(course.id, invited, 'student', 1);
+      await d1.prepare(`UPDATE course_members SET student_no = 'B77' WHERE user_id = ?`).bind(invited.id).run();
+      const s = await createUser();
+      await d1.prepare(`UPDATE users SET default_student_no = 'B77' WHERE id = ?`).bind(s.id).run();
+      const withNo = await call('POST', '/courses/join:preview', {
+        body: { code: course.join_code, student_no: 'B77' },
+        headers: await bearer(s),
+      });
+      expect(withNo.status).toBe(200);
+      expect(await withNo.json()).toEqual(await (await preview(s, course.join_code)).json());
+      expect(await errCode(await join(s, course.join_code))).toBe('courses.errClaimInvitation');
+    });
+
+    it('spends the same failed attempts and the same requests per minute as joining', async () => {
+      const { course } = await teacherWithCourse();
+      const s = await createUser();
+      const keys: string[] = [];
+      const binding = {
+        limit: ({ key }: { key: string }) => {
+          keys.push(key);
+          return Promise.resolve({ success: true });
+        },
+      };
+      const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: binding });
+      for (let i = 0; i < POLICY.JOIN_CODE_FAIL_LIMIT.limit; i++) {
+        expect((await (i % 2 === 0 ? preview : join)(s, 'ZZZZZZ', e)).status).toBe(404);
+      }
+      // Used up for both, with a code that is right too.
+      expect((await preview(s, course.join_code, e)).status).toBe(429);
+      expect((await join(s, course.join_code, e)).status).toBe(429);
+      expect(new Set(keys)).toEqual(new Set([`join:u:${s.id}`]));
+    });
+  });
+
   it('a removed student re-joins with history kept and a new seat', async () => {
     const { course } = await teacherWithCourse();
     const s = await createUser();

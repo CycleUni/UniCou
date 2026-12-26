@@ -352,6 +352,25 @@ describe('extensions (T-EXAM-14)', () => {
     expect(await errCode(again)).toBe('exam.errEverRevealed');
   });
 
+  it('no more time for a paper already handed in, and none for a class that is over; a make-up still is possible', async () => {
+    const lc = await liveCourse(2);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    const q = await createExam(lc);
+    await playQuestion(lc, q as unknown as Question);
+    expect((await handIn(a, q, [{ item_id: item(q, 0), answer: { options: [opt(q, 'Tainan')] } }])).status).toBe(200);
+    const put = (s: TestUser, body: Record<string, unknown>) =>
+      call('PUT', `/activities/${q.id}/windows/${s.id}`, { body: { ...body, reason: 'leave' }, headers: lc.staffHeaders });
+    const makeup = () => ({ makeup_starts_at: clock() + 60_000, makeup_ends_at: clock() + 600_000 });
+    const refused = async (res: Response) => [res.status, res.ok ? null : await errCode(res)];
+    expect(await refused(await put(a, { extra_sec: 300 }))).toEqual([409, 'exam.errAlreadySubmitted']);
+    await settle(lc, q);
+    expect(await refused(await put(a, makeup()))).toEqual([409, 'exam.errAlreadySubmitted']);
+    expect(await refused(await put(b, { extra_sec: 300 }))).toEqual([409, 'exam.errWindowExpired']);
+    const windows = await d1.prepare(`SELECT COUNT(*) AS n FROM exam_windows WHERE activity_id = ?`).bind(q.id).first<{ n: number }>();
+    expect(windows?.n).toBe(0);
+    expect((await put(b, makeup())).status).toBe(200);
+  });
+
   it('validates windows and keeps them to staff', async () => {
     const lc = await liveCourse(1);
     const [s = lc.teacher] = lc.students;

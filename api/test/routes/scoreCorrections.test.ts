@@ -5,12 +5,13 @@ import { d1 } from '../pg';
  * named; a frozen roster needs an explicit yes; a student sees only their own, only once revealed.
  */
 import { env } from 'cloudflare:workers';
-import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
+import { mergeData } from '../../src/services/accounts/linking';
 import { processExport } from '../../src/services/exports/exports';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { addMember, bearer, createUser, type TestUser } from '../helpers/fixtures';
 import { drainAlarms, liveCourse, playQuestion, uploadFile, type LiveCourse, type Question } from '../helpers/live';
+import { blocked, transaction } from '../helpers/locks';
 
 interface Item {
   id: string;
@@ -299,30 +300,6 @@ describe('apply', () => {
   });
 });
 
-/** Another request's transaction, held open. */
-async function transaction() {
-  const sql = postgres(env.UNICOU_DB.connectionString, { max: 1, fetch_types: false });
-  await sql.unsafe('BEGIN');
-  return {
-    run: (query: string, params: (string | number)[] = []) => sql.unsafe(query, params),
-    commit: async () => {
-      await sql.unsafe('COMMIT');
-      await sql.end();
-    },
-  };
-}
-/** Until some statement (`n` of them) waits for a lock another transaction holds. */
-async function blocked(n = 1) {
-  for (let i = 0; i < 100; i++) {
-    const row = await d1
-      .prepare(`SELECT COUNT(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)
-      .first<{ n: number }>();
-    if ((row?.n ?? 0) >= n) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('nothing waited');
-}
-
 describe('a grade given at the same moment', () => {
   it('is waited for, and kept: the correction is out of date', async () => {
     const lc = await liveCourse(1);
@@ -549,6 +526,31 @@ describe('several graders at the same moment', () => {
       { auto_score: 2, manual_score: 5, total_score: 7 },
       { auto_score: 2, manual_score: 5, total_score: 7 },
     ]);
+  });
+
+  it('a bulk grade and the merge of a student of that class: neither fails, and the grade moves with the paper', async () => {
+    const { lc, q } = await twoPapers([ESSAY]);
+    const [first, last] = (await d1
+      .prepare(`SELECT id, user_id FROM responses WHERE activity_id = ? ORDER BY id`)
+      .bind(q.id)
+      .all<{ id: string; user_id: string }>()
+      .then((r) => r.results)) as [{ user_id: string }, { id: string }];
+    const survivor = await createUser();
+    const grading = await bulk(lc, q, 0, 5);
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM responses WHERE id = $1 FOR UPDATE`, [last.id]);
+    // The grades hold the student's answer and wait for the other one; the merge comes to wait for the student's answer.
+    const graded = grading();
+    await blocked();
+    const merged = mergeData(env, survivor.id, first.user_id, {}).then(
+      () => 'merged',
+      (e: unknown) => (e as { code?: string }).code,
+    );
+    await blocked(2);
+    await other.commit();
+    expect([(await graded).status, await merged]).toEqual([200, 'merged']);
+    expect(await responseOf(q, survivor, 0)).toMatchObject({ score: 5 });
+    expect(await totalOf(q, survivor)).toBe(5);
   });
 
   it('a new key waits for a hand grade being cleared, and scores that answer as well', async () => {

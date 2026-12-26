@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const passSecondFactor = vi.fn();
 vi.mock('../src/lib/passkeys', () => ({ passSecondFactor }));
 
-const { api, ApiError, cachedGet, CACHE_TTL_MS, forgetAll, remember } = await import('../src/lib/api');
+const { api, apiDownload, ApiError, cachedGet, CACHE_TTL_MS, CHANGE_LIMIT_MS, config, forgetAll, READ_LIMIT_MS, remember } = await import('../src/lib/api');
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
@@ -241,5 +241,112 @@ describe('cachedGet and the GET cache', () => {
     });
     fetchMock.mockResolvedValue(json(200, { v: 1 }));
     expect(await cachedGet('/me')).toEqual({ v: 1 });
+  });
+});
+
+describe('time limits: a server that accepts and never answers', () => {
+  /** As the browser's fetch: only aborting ends it. */
+  const noAnswer = (_: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error)));
+  /** The headers arrive, the body never ends. */
+  const noBody = (status: number) => (_: string, init?: RequestInit) =>
+    Promise.resolve(
+      new Response(new ReadableStream({ start: (c) => init?.signal?.addEventListener('abort', () => c.error(init.signal?.reason)) }), { status }),
+    );
+  /** What became of [p], without waiting for it. */
+  const watch = (p: Promise<unknown>) => {
+    const seen: { value?: unknown; error?: unknown } = {};
+    p.then((value) => (seen.value = value), (error: unknown) => (seen.error = error));
+    return seen;
+  };
+  const unavailable = { status: 0, code: 'common.errUnavailable' };
+
+  beforeEach(() => vi.useFakeTimers());
+
+  it('are 30 s for reading and 120 s for changing', () => {
+    expect([READ_LIMIT_MS, CHANGE_LIMIT_MS]).toEqual([30_000, 120_000]);
+  });
+
+  it.each([
+    ['GET', '/x', 30_000],
+    ['POST', '/auth/logout', 30_000],
+    ['POST', '/x', 120_000],
+    ['PUT', '/x', 120_000],
+    ['PATCH', '/x', 120_000],
+    ['DELETE', '/x', 120_000],
+  ])('%s %s gives up after %i ms, as without a network, and is not sent again', async (method, path, limit) => {
+    for (const answer of [noAnswer, noBody(200), noBody(500)]) {
+      fetchMock.mockReset().mockImplementation(answer);
+      const seen = watch(api(method, path));
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(seen).toEqual({});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen.error).toBeInstanceOf(ApiError);
+      expect(seen.error).toMatchObject(unavailable);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('a 401 whose body never ends does not go to sign-in', async () => {
+    document.cookie = 'uc_session=1';
+    fetchMock.mockImplementation(noBody(401));
+    const seen = watch(api('GET', '/me'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(seen.error).toMatchObject(unavailable);
+    expect(calls()).toEqual(['GET /api/v1/me']);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('a refresh is an outage after 30 s, not the end of the session; the next call may refresh again', async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.endsWith('/auth/refresh') ? noAnswer(url, init) : Promise.resolve(fail(401, 'auth.errTokenExpired')),
+    );
+    const seen = watch(api('POST', '/x'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(seen.error).toMatchObject({ status: 503, code: 'common.errUnavailable' });
+    expect(calls()).toEqual(['POST /api/v1/x', 'POST /api/v1/auth/refresh']);
+    expect(assign).not.toHaveBeenCalled();
+
+    watch(api('GET', '/y'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls().slice(2)).toEqual(['GET /api/v1/y', 'POST /api/v1/auth/refresh']);
+  });
+
+  it('a change that got no answer may have been done: the cached GETs are dropped', async () => {
+    remember('/admin/schools', { results: [] });
+    fetchMock.mockImplementation(noAnswer);
+    watch(api('PATCH', '/admin/schools/s1', {}));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([['the headers', noAnswer], ['the file', noBody(200)]])('a download waits 120 s for %s', async (_, answer) => {
+    fetchMock.mockImplementation(answer);
+    const seen = watch(apiDownload('/admin/trust-pack', 'a.zip'));
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(seen).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.error).toMatchObject(unavailable);
+  });
+
+  it('GET /config gives up after 30 s', async () => {
+    fetchMock.mockImplementation(noBody(200));
+    const seen = watch(config());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(seen.error).toMatchObject(unavailable);
+  });
+
+  it('an answer in time leaves no timer behind', async () => {
+    fetchMock.mockResolvedValue(json(200, { a: 1 }));
+    await api('GET', '/x');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('every request has a limit', () => {
+  it('only lib/api.ts calls fetch, once', () => {
+    const sources = import.meta.glob(['../src/**/*.ts', '../src/**/*.astro'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const found = Object.entries(sources).flatMap(([file, text]) => [...text.matchAll(/\bfetch\(/g)].map(() => file));
+    expect(found).toEqual(['../src/lib/api.ts']);
   });
 });

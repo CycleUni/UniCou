@@ -66,7 +66,7 @@ import { now } from '../../lib/time';
 import type { RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { bumpStatsRev } from '../roster/members';
-import { planSharedMerge, rekeyCourseRows } from './mergeShared';
+import { planSharedMerge, rekeyCourseRows, type SharedMerge } from './mergeShared';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
 import { findUserById } from './users';
 
@@ -90,6 +90,24 @@ export function signInMethodsRead(db: Database, userId: string) {
     .from(users)
     .where(and(eq(users.id, userId), isNull(users.deletedAt), isNotNull(users.passwordHash)));
   return read([identities, withPassword], ([rows, password]) => ({ identities: rows, has_password: password.length > 0 }));
+}
+
+/**
+ * The rows of a merge that grading, a new key or a correction may be writing at this moment, taken in the order they take them: exams,
+ * answers by id, papers by id (SDD §22.58.2; the courses come last, in mergeData). FOR UPDATE where rows are deleted or their
+ * `respondent_key`, part of a unique index, changes: an UPDATE would ask for that lock later, on top of the weaker one.
+ */
+function lockScores(other: string, courseIds: readonly string[], shared: SharedMerge): SQL[] {
+  const mine = sql`user_id = ${other} OR respondent_key = ${`u:${other}`}`;
+  return [
+    sql`SELECT COUNT(*) FROM (SELECT id FROM activities WHERE created_by = ${other} OR ${inList(sql.raw('id'), shared.activities)}
+          ORDER BY id FOR NO KEY UPDATE) l`,
+    sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE ${mine} OR ${inList(sql.raw('submission_id'), shared.papers)}
+          OR (graded_by = ${other} AND activity_id IN (SELECT a.id FROM activities a WHERE ${inList(sql.raw('a.course_id'), courseIds)}))
+          ORDER BY id FOR UPDATE) l`,
+    sql`SELECT COUNT(*) FROM (SELECT id FROM submissions WHERE ${mine} OR ${inList(sql.raw('id'), shared.papers)}
+          ORDER BY id FOR UPDATE) l`,
+  ];
 }
 
 /**
@@ -203,6 +221,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
                   THEN ${uuidv7()} END,
              ${me}, 'account.merge', 'user', ${other}, ${JSON.stringify(details)}, ${meta.ip ?? null},
              ${meta.ua?.slice(0, 200) ?? null}, ${t}`,
+    ...lockScores(other, theirCourses, sharedMerge),
     db.update(userIdentities).set({ userId: me }).where(eq(userIdentities.userId, other)),
     // Close before moving: two pending rows for one user would break ux_teacher_apps_pending.
     ...closeApps,
@@ -234,10 +253,14 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
                AND ((s.role = 'admin' AND users.role <> 'admin') OR (s.role = 'ta' AND users.role = 'student'))`,
         ]
       : []),
+    // An invitation nobody has claimed yet holds somebody's records from here on: it no longer expires, or the clean-up would delete them.
+    db
+      .update(users)
+      .set({ inviteExpiresAt: null })
+      .where(and(eq(users.id, me), isNotNull(users.inviteExpiresAt))),
     // Shared courses: drop the losing rows before anything is re-keyed onto them.
     ...sharedMerge.resolve,
     db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
-    db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
     db.update(attendanceRecords).set({ userId: me }).where(eq(attendanceRecords.userId, other)),
     db.update(submissions).set({ userId: me }).where(eq(submissions.userId, other)),
     db
@@ -336,6 +359,10 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
       })
       .where(and(eq(users.id, other), isNull(users.deletedAt))),
     ...sharedMerge.recount,
+    // The courses last and by id: whoever writes scores or attendance takes the course after its rows.
+    sql`SELECT COUNT(*) FROM (SELECT id FROM courses WHERE owner_id = ${other} OR ${inList(sql.raw('id'), theirCourses)}
+          ORDER BY id FOR NO KEY UPDATE) l`,
+    db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
     ...theirCourses.map((cid) => bumpStatsRev(db, cid)),
   ];
   await runBatch(

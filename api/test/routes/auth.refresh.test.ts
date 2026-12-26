@@ -75,6 +75,18 @@ describe('refresh rotation (SDD §6.5)', () => {
     expect(await auditActions(u.id)).toContain('auth.refresh_replay');
   });
 
+  it('a token never used again ends with its lifetime: signed out, not revoked, and no new pair', async () => {
+    const u = await createUser();
+    const s = await issueSession(env, u.id, 0, 'native');
+    advance(POLICY.REFRESH_TTL + 1000);
+    const res = await refreshBody(s.refreshToken);
+    expect(res.status).toBe(401);
+    expect(await errCode(res)).toBe('auth.errSessionExpired');
+    expect(await familyRows(s.familyId)).toMatchObject([{ rotated_at: null, revoked_at: null }]);
+    advance(POLICY.REFRESH_TTL - 60_000);
+    expect((await refreshBody(s.refreshToken)).status).toBe(200);
+  });
+
   it('two concurrent rotations of the same token converge on one successor', async () => {
     const u = await createUser();
     const s = await issueSession(env, u.id, 0, 'native');
