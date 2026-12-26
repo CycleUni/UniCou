@@ -283,19 +283,4 @@ describe('what changes while the database is written', () => {
     expect(await duringTurn(lc, { activityId: q.id, extendSec: 600 })).toBe(true);
     expect(await unitPhase(lc.stub, q.id)).toBe('open');
   });
-
-  it('a key revealed while the run is verified is in the settled event', async () => {
-    const lc = await liveCourse(1);
-    const q = await createQuestion(lc);
-    await playQuestion(lc, q);
-    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
-    advance(20_000);
-    expect(await duringTurn(lc, { activityId: q.id, revealed: true })).toBe(true);
-    const settled = await runInDurableObject(lc.stub, (_i, state) =>
-      state.storage.sql.exec<{ data_json: string }>(`SELECT data_json FROM events WHERE type = 'activity.settled'`).toArray(),
-    );
-    expect(settled).toHaveLength(1);
-    expect(JSON.parse(settled[0]?.data_json ?? '{}')).toMatchObject({ activity_id: q.id, revealed: true });
-    expect(settled[0]?.data_json).toContain('"is_correct":true');
-  });
 });

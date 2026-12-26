@@ -56,6 +56,9 @@ export function liveStub(env: Env, courseId: string): DurableObjectStub<CourseLi
   });
 }
 
+/** Whether the object refused with `code`. (The RPC types leave the refusal out of a result, so it cannot be narrowed to.) */
+export const refusedWith = (r: RpcResult<unknown>, code: ErrorCode): boolean => !r.ok && r.code === code;
+
 export function unwrap<T>(r: RpcResult<T>): T {
   if (r.ok) return r.value;
   const code: ErrorCode = r.code in ERROR_CODES ? (r.code as ErrorCode) : 'common.errInternal';

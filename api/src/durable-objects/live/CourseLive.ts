@@ -916,6 +916,9 @@ export class CourseLive extends DurableObject<Env> {
   /** The last window turn of each exam that has one running (windowTurn). */
   private readonly windowTurns = new Map<string, Promise<void>>();
 
+  /** Units whose closing write is on its way to the database (verifyFlush); resolved, never rejected, once its outcome is known. */
+  private readonly verifying = new Map<string, Promise<void>>();
+
   /** See waitingSockets(); null until this instance first needs it. */
   private waiting: Set<WebSocket> | null = null;
 
@@ -2100,6 +2103,9 @@ export class CourseLive extends DurableObject<Env> {
     correctOptionIds?: string[];
   }): Promise<RpcResult<ActivityLiveState>> {
     this.bindCourse(input.courseId);
+    // The closing write carries the flags it was built with, so a change taken now would be overwritten by it. Written, the run is
+    // closed and the database holds the flags (patchLive); lost, the next attempt carries the change. No await from here to patchUnit.
+    for (let w = this.verifying.get(input.activityId); w !== undefined; w = this.verifying.get(input.activityId)) await w;
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity' || !LIVE_KINDS.includes(u.phase)) return fail('live.errClosed');
     // The key changes answers' marks, so only while nothing is being sealed or copied to D1.
@@ -3767,9 +3773,21 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Verify, optionally behind the combined flush statements in the same batch. A verify that writes 0 rows
    * still commits those upserts (as the separate turns did) and lands in the same mismatch path: restart
-   * from the first step and let the backoff retry re-run the idempotent flush.
+   * from the first step and let the backoff retry re-run the idempotent flush. Live settings wait for it
+   * (updateActivityLive): it writes those of `u`, which the caller has just read.
    */
   private async verifyFlush(a: UnitAdapter, u: UnitRow, lead: readonly Stmt[], leadRows: number): Promise<void> {
+    let done!: () => void;
+    this.verifying.set(u.unit_id, new Promise<void>((resolve) => (done = resolve)));
+    try {
+      await this.writeVerify(a, u, lead, leadRows);
+    } finally {
+      this.verifying.delete(u.unit_id);
+      done();
+    }
+  }
+
+  private async writeVerify(a: UnitAdapter, u: UnitRow, lead: readonly Stmt[], leadRows: number): Promise<void> {
     const t = clockNow();
     const db = this.db;
     const began = Date.now();
@@ -3861,7 +3879,7 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
-  /** Read again: the key may have been revealed while the verify ran, and the settled event has to say so. */
+  /** Read again: the row may have changed while the verify ran (its live settings have not, see updateActivityLive). */
   private async markVerified(unitId: string, t: number): Promise<void> {
     const u = this.store.unit(unitId);
     if (u !== null) await this.markClosed(u, t);
