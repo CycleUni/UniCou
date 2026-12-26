@@ -239,3 +239,47 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
     expect(p.rows[3]?.warnings).toEqual([{ code: 'textKeyDropped', detail: '巴黎 / 倫敦' }]);
   });
 });
+
+describe('QTI 1.2 scoring conditions and hostile text', () => {
+  const when = (values: string[], points: string, action = 'Set') =>
+    `<respcondition><conditionvar>${values.map((v) => `<varequal respident="RESPONSE">${v}</varequal>`).join('')}</conditionvar>
+      <setvar action="${action}">${points}</setvar></respcondition>`;
+  const bank = (cardinality: string, ...conditions: string[]) =>
+    strToU8(`<questestinterop><item ident="x" title="t"><presentation>${mat('Q')}
+      <response_lid ident="RESPONSE" rcardinality="${cardinality}"><render_choice>${label('1', 'a')}${label('2', 'b')}${label('3', 'c')}
+      </render_choice></response_lid></presentation>${outcomes}${conditions.join('')}</resprocessing></item></questestinterop>`);
+  const keys = (bytes: Uint8Array) => {
+    const q = readQti(bytes).questions[0];
+    expect(q?.errors).toEqual([]);
+    return q?.options.map((o) => o.is_correct);
+  };
+
+  it('keys a single-answer item on the highest points, not on partial credit', () => {
+    expect(keys(bank('Single', when(['1'], '0.5'), when(['2'], '1')))).toEqual([false, true, false]);
+  });
+
+  it('never takes a subtracting condition as the key', () => {
+    expect(keys(bank('Single', when(['1'], '1', 'Subtract'), when(['3'], '1')))).toEqual([false, false, true]);
+    expect(keys(bank('Single', when(['1'], '1', 'Subtract')))).toEqual([false, false, false]);
+    expect(keys(bank('Multiple', when(['1'], '1', 'Add'), when(['2'], '1', 'subtract')))).toEqual([true, false, false]);
+  });
+
+  it('keeps every scoring answer of a multi-answer item', () => {
+    expect(keys(bank('Multiple', when(['1'], '0.3', 'Add'), when(['2'], '0.7', 'Add')))).toEqual([true, true, false]);
+    expect(keys(bank('Multiple', when(['1', '3'], '1')))).toEqual([true, false, true]);
+  });
+
+  it('reads blanks and markup that never close in linear time', () => {
+    const fill = (title: string, text: string) =>
+      strToU8(`<questestinterop><item ident="x" title="${title}"><presentation>${mat(text)}<response_str ident="FIB01"/>
+        </presentation></item></questestinterop>`);
+    expect(readQti(fill('a ((b)) c ((d', 'x ((y)) z ((')).questions[0]).toMatchObject({
+      prompt: 'x ＿＿ z ((＿＿',
+      warnings: [{ code: 'textKeyDropped', detail: 'b' }],
+    });
+    const t0 = performance.now();
+    readQti(fill('('.repeat(200_000), 'x'));
+    readQti(fill('&lt;img '.repeat(50_000), 'x'));
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});

@@ -82,7 +82,13 @@ const firstBody = (xml: string, tag: string): string | undefined => {
 
 /** Text of every `<t>` run (rich text included, phonetic `<rPh>` runs excluded). */
 function runsText(xml: string): string {
-  const plain = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
+  let plain = '';
+  let from = 0;
+  for (const e of elements(xml, 'rPh')) {
+    plain += xml.slice(from, e.start);
+    from = e.end;
+  }
+  plain += xml.slice(from);
   let out = '';
   for (const e of elements(plain, 't')) out += unescapeOoxml(unescapeXml(e.body ?? ''));
   return out;
@@ -107,13 +113,13 @@ function firstSheetPath(files: Record<string, Uint8Array>): string {
   const rels = files['xl/_rels/workbook.xml.rels'];
   if (wb && rels) {
     // The first sheet the teacher can see (a hidden first sheet, e.g. lookup lists, is skipped).
-    const sheets = [...strFromU8(wb).matchAll(/<sheet\b([^>]*?)\/?>/g)].map((m) => m[1] ?? '');
+    const sheets = Array.from(elements(strFromU8(wb), 'sheet'), (e) => e.attrs);
     const sheet = sheets.find((a) => (attr(a, 'state') ?? 'visible') === 'visible') ?? sheets[0];
     const rid = sheet !== undefined ? attr(sheet, 'r:id') : undefined;
     if (rid !== undefined) {
-      for (const m of strFromU8(rels).matchAll(/<Relationship\b([^>]*)\/?>/g)) {
-        if (attr(m[1] ?? '', 'Id') !== rid) continue;
-        const target = attr(m[1] ?? '', 'Target') ?? '';
+      for (const { attrs } of elements(strFromU8(rels), 'Relationship')) {
+        if (attr(attrs, 'Id') !== rid) continue;
+        const target = attr(attrs, 'Target') ?? '';
         const path = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
         if (files[path]) return path;
       }

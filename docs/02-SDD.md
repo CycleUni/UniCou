@@ -4891,7 +4891,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 沿用 §22.27 的兩支匯入 API 與精靈，沒有新的資料表。`Content-Type` 是 `application/zip`（或 `x-zip-compressed`）、`application/xml`、`text/xml` 時當 QTI 讀（`services/activities/qti/read.ts`），其他照舊當 CSV／xlsx。
 
-- **格式**：QTI 3.0 內容套件（`imsmanifest.xml` 列出的 item）；沒有 manifest 的 zip 取其中所有 item XML；也接受單一 item XML。2.x 的駝峰元素名（`choiceInteraction`）同樣讀得懂。QTI 1.x 回 `qimport.errQtiVersion`。每個 item 變成一個 `question` 活動。
+- **格式**：QTI 3.0 內容套件（`imsmanifest.xml` 列出的 item）；沒有 manifest 的 zip 取其中所有 item XML（無法解析的 XML 也列為一列，回報讀不出來；能解析但不是 item 的與 macOS 的 `__MACOSX/`、`._*` 略過）；也接受單一 item XML。2.x 的駝峰元素名（`choiceInteraction`）同樣讀得懂。QTI 1.x 回 `qimport.errQtiVersion`。每個 item 變成一個 `question` 活動。
 - **題型**：
 
 | QTI | UniCou |
@@ -4902,6 +4902,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | extended text | `text` |
 | 其他題型、一題多個作答欄位、沒有作答欄位 | 該題不匯入，預覽寫出原因 |
 
+- **正解**：QTI 3.0 以 `correct-response` 為準；沒有時看 `mapping`，單選取分數最高的選項（同分時該題不匯入，回報 `singleOneCorrect`，QTI 1.2 亦同），多選取所有正分選項。QTI 1.2 中 `setvar action="Subtract"` 的條件不算正解；單選取分數最高的條件（部分給分不算），多選保留所有正分選項。
 - **內容**：標記一律轉純文字（`script`／`style` 連內容丟掉；`<sup>`／`<sub>` 轉 `^`／`_`）。MathML 有附 TeX（`annotation encoding="application/x-tex"`）時轉成 §22.53.1 的 `\( … \)`；沒有附的題目不匯入（拿掉標籤後的字元會讓題目變成另一題）。
 - **圖片**：題幹與每個選項各取第一張，依檔頭（`sniff`）限 jpeg／png／webp／heic、≤10 MB。提交時走 §22.31 的做法：先寫 `pending` 的 `files` 列（`item_media`／`option_media`）、放進 R2，再和題目同一個 batch 改為 `committed`；中途失敗由既有的上傳清理刪掉。只有圖片的選項補上 alt 或字母當文字。
 - **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
@@ -4912,7 +4913,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | 風險 | 做法 |
 |---|---|
 | XXE、實體展開 | 自寫的 XML 讀取器（`lib/xml.ts`）：出現 `<!DOCTYPE`／`<!ENTITY` 就拒絕；只解五個內建實體與數字參照；深度 64、節點 20,000 |
-| 解壓炸彈 | 上傳 ≤20 MB、≤1000 個檔、單一 XML ≤512 KB、XML 合計 ≤4 MB、解開合計 ≤40 MB（解壓前依宣告大小檢查）；超過回 `qimport.errTooLarge` |
+| 解壓炸彈 | 上傳 ≤20 MB、≤1000 個檔、單一 XML ≤512 KB（直接上傳單一 XML 也一樣）、XML 合計 ≤4 MB、解開合計 ≤40 MB（解壓前依宣告大小檢查）；超過回 `qimport.errTooLarge` |
 | zip slip、SSRF | 只在記憶體裡解開，R2 key 由伺服器產生；圖片參照只在 zip 內解析，`..` 跳出根目錄、絕對路徑、反斜線、任何 URL（含 `data:`）一律不用，伺服器不發任何請求 |
 | 假圖片 | 依檔頭判斷型別，不看副檔名；SVG、GIF 不收 |
 
@@ -4934,7 +4935,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 老師帶進來的題目（含校外 AI 產生的）走既有的匯入（CSV／xlsx／QTI），沒有另外的入口。固定字串規則，不接 LLM，題目與任何學生資料都不送出伺服器。**只是提醒，不擋匯入。**
 
-預覽回應每題多 `checks: [{code, detail?}]`（`services/activities/importChecks.ts`；提交時不跑）：
+預覽回應每題多 `checks: [{code, detail?}]`（`services/activities/importChecks.ts`；提交時不跑；有 `errors` 的題目不匯入，也不檢核）：
 
 | `code` | 條件 | `detail` |
 |---|---|---|
