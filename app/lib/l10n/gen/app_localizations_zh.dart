@@ -2303,6 +2303,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwResubmitted => '批改後學生又重新繳交，待重新批改';
 
   @override
+  String get hwGradeHandedInAgain => '學生又重新繳交了，這次沒有儲存。請確認檔案後再儲存一次。';
+
+  @override
   String get hwUnscoreTitle => '關閉批改？';
 
   @override
@@ -3254,6 +3257,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwEditedElsewhere => '你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。';
+
+  @override
+  String get hwSaveOverwrites => '這次沒有儲存。再儲存一次會覆蓋對方的修改。';
 
   @override
   String get annPickOne => '請選擇一則公告以查看內容';

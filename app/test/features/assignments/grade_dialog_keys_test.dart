@@ -203,7 +203,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(grades, isEmpty);
     await _ctrlS(tester);
-    expect(grades.single.$2, {'score': 9.0, 'feedback': '一'});
+    expect(grades.single.$2, {'score': 9.0, 'feedback': '一', 'version': 2});
     expect(find.byKey(_score), findsNothing);
   });
 

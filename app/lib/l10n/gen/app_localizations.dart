@@ -4415,6 +4415,12 @@ abstract class AppLocalizations {
   /// **'批改後學生又重新繳交，待重新批改'**
   String get hwResubmitted;
 
+  /// No description provided for @hwGradeHandedInAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生又重新繳交了，這次沒有儲存。請確認檔案後再儲存一次。'**
+  String get hwGradeHandedInAgain;
+
   /// No description provided for @hwUnscoreTitle.
   ///
   /// In zh, this message translates to:
@@ -6118,6 +6124,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。'**
   String get hwEditedElsewhere;
+
+  /// No description provided for @hwSaveOverwrites.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次沒有儲存。再儲存一次會覆蓋對方的修改。'**
+  String get hwSaveOverwrites;
 
   /// No description provided for @annPickOne.
   ///

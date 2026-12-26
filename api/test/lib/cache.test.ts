@@ -3,6 +3,7 @@ import { d1 } from '../pg';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { withDb } from '../../src/db';
 import type { AppEnv, Env } from '../../src/env';
 import { _resetCacheMemo, bumpVersion, bumpVersions, cached, getVersion, VERSION_MEMO_MS } from '../../src/lib/cache';
 import { edgeCached, internalCacheKey } from '../../src/lib/edgeCache';
@@ -109,5 +110,20 @@ describe('edgeCached (viewer-independent responses, SDD §12.2)', () => {
     const path = `test/${crypto.randomUUID()}`;
     await run(env, path, () => Response.json({}, { status: 503 }));
     expect(await caches.default.match(internalCacheKey(path))).toBeUndefined();
+  });
+});
+
+describe('bumpVersions under concurrency', () => {
+  it('takes overlapping namespaces in one order, so opposite callers do not deadlock', async () => {
+    const env = testEnv();
+    const many = Array.from({ length: 500 }, () => ns());
+    await bumpVersions(env, many);
+    const reversed = [...many].reverse();
+    for (let round = 0; round < 10; round++) {
+      // Each on a client of its own, as two requests have.
+      await Promise.all([many, reversed].map((list) => withDb(undefined, () => bumpVersions(env, list))));
+    }
+    _resetCacheMemo();
+    expect(await getVersion(env, many[0] as string)).toBe('21');
   });
 });
