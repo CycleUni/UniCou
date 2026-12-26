@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/forms/form_card.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/widgets/error_view.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -23,6 +28,85 @@ Future<void> typeIn(WidgetTester tester, String key, String text) async {
   await tester.ensureVisible(find.byKey(ValueKey(key)));
   await tester.enterText(find.byKey(ValueKey(key)), text);
   await tester.pump();
+}
+
+/// Reads of the answers that are answered by hand, in the order they were asked ([what]: the student or item).
+class _Held {
+  final asked = <(String what, Completer<FakeResponse> reply)>[];
+
+  Future<FakeResponse> call(String what) {
+    final reply = Completer<FakeResponse>();
+    asked.add((what, reply));
+    return reply.future;
+  }
+
+  List<String> get whats => [for (final a in asked) a.$1];
+}
+
+FakeResponse _rows(List<Map<String, Object?>> rows) =>
+    json({'source': 'd1', 'phase': 'closed', 'anonymous': false, 'results': rows, 'next_cursor': null});
+
+FakeResponse _rowsOfStudent(String user) => _rows([gradeRow('r-$user', user: user)]);
+
+FakeResponse _rowsOfItem(String item) => _rows([gradeRow('r-$item', item: item)]);
+
+/// Answers the [n]th read and lets the page take it in (no settling: a spinner may be turning).
+Future<void> _reply(WidgetTester tester, _Held held, int n, FakeResponse response) async {
+  held.asked[n].$2.complete(response);
+  await pumpFrames(tester);
+}
+
+Future<void> _press(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(ValueKey(key)));
+  await pumpFrames(tester);
+}
+
+/// The student grading page on s1, whose answers have arrived.
+Future<(FakeApi, _Held)> _byStudent(WidgetTester tester) async {
+  final held = _Held();
+  final api = await staffApi({
+    'GET /activities/q1/responses': (o) => held('${o.queryParameters['user']}'),
+    for (final u in ['s1', 's2']) 'PATCH /responses/r-$u/grade': (o) async => FakeResponse.error(503, 'common.errUnavailable'),
+  });
+  await bootApp(tester, api, location: '/courses/c1/activities/q1/grading?user=s1', settle: false, size: const Size(900, 1600));
+  await pumpFrames(tester);
+  await _reply(tester, held, 0, _rowsOfStudent('s1'));
+  return (api, held);
+}
+
+/// The per-item grading page on the first of two written questions, whose answers have arrived.
+Future<(FakeApi, _Held)> _byItems(WidgetTester tester) async {
+  final held = _Held();
+  final api = await staffApi({
+    'GET /activities/q1': (o) async => json(
+      examJson(
+        status: 'closed',
+        items: [
+          examItem('i2', type: 'text', prompt: '說明理由'),
+          examItem('i3', type: 'text', prompt: '再說明'),
+        ],
+      ),
+    ),
+    'GET /activities/q1/responses': (o) => held('${o.queryParameters['item']}'),
+    'POST /activities/q1/grades:bulk': (o) async => FakeResponse.error(503, 'common.errUnavailable'),
+  });
+  await bootApp(tester, api, location: '/courses/c1/activities/q1/grading', settle: false, size: const Size(900, 1600));
+  await pumpFrames(tester);
+  await _reply(tester, held, 0, _rowsOfItem('i2'));
+  return (api, held);
+}
+
+Future<void> _pickItem(WidgetTester tester, String label) async {
+  await _press(tester, 'grading-item');
+  await tester.tap(find.text(label).last);
+  await pumpFrames(tester);
+}
+
+/// Types a score for the row on screen and saves: what the save sends names the answer it goes to.
+Future<void> _scoreAndSave(WidgetTester tester, String responseId) async {
+  await tester.enterText(find.byKey(ValueKey('grade-$responseId')), '2');
+  await tester.pump();
+  await _press(tester, 'grading-save');
 }
 
 void main() {
@@ -204,5 +288,93 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1/grading', size: const Size(900, 1600));
     expect(find.byKey(const ValueKey('grading-empty')), findsOneWidget);
+  });
+
+  group('an answer that comes after the grader has moved on changes nothing', () {
+    for (final fails in [false, true]) {
+      final how = fails ? 'fails' : 'arrives';
+
+      testWidgets('next then previous, and the first read $how late', (tester) async {
+        final (api, held) = await _byStudent(tester);
+        await _press(tester, 'grading-next');
+        await _press(tester, 'grading-prev');
+        expect(held.whats, ['s1', 's2', 's1']);
+        await _reply(tester, held, 2, _rowsOfStudent('s1'));
+        await _reply(tester, held, 1, fails ? FakeResponse.error(503, 'common.errUnavailable') : _rowsOfStudent('s2'));
+        expect(find.byKey(const ValueKey('grade-r-s1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('grade-r-s2')), findsNothing);
+        expect(find.byType(ErrorView), findsNothing);
+        await _scoreAndSave(tester, 'r-s1');
+        expect(api.calls('PATCH', '/responses/r-s1/grade'), hasLength(1));
+        expect(api.calls('PATCH', '/responses/r-s2/grade'), isEmpty);
+      });
+
+      testWidgets('the same between two questions: the first read $how late', (tester) async {
+        final (api, held) = await _byItems(tester);
+        await _pickItem(tester, '第 2 題 · 再說明');
+        await _pickItem(tester, '第 1 題 · 說明理由');
+        expect(held.whats, ['i2', 'i3', 'i2']);
+        await _reply(tester, held, 2, _rowsOfItem('i2'));
+        await _reply(tester, held, 1, fails ? FakeResponse.error(503, 'common.errUnavailable') : _rowsOfItem('i3'));
+        expect(find.byKey(const ValueKey('grade-r-i2')), findsOneWidget);
+        expect(find.byKey(const ValueKey('grade-r-i3')), findsNothing);
+        expect(find.byType(ErrorView), findsNothing);
+        await _scoreAndSave(tester, 'r-i2');
+        final sent = bodyOf(api.calls('POST', '/activities/q1/grades:bulk').single);
+        expect(sent['item_id'], 'i2');
+        expect([for (final g in sent['grades'] as List) (g as Map)['response_id']], ['r-i2']);
+      });
+    }
+
+    testWidgets('the previous student\'s answer does not end the wait for the next one', (tester) async {
+      final (_, held) = await _byStudent(tester);
+      await _press(tester, 'grading-next');
+      await _press(tester, 'grading-prev');
+      await _reply(tester, held, 1, _rowsOfStudent('s2'));
+      // Still loading: not "no answers yet".
+      expect(find.byKey(const ValueKey('grading-no-answers')), findsNothing);
+      expect(find.byKey(const ValueKey('grade-r-s2')), findsNothing);
+      await _reply(tester, held, 2, _rowsOfStudent('s1'));
+      expect(find.byKey(const ValueKey('grade-r-s1')), findsOneWidget);
+    });
+
+    testWidgets('a second read of the same student does not wipe what was typed after the first', (tester) async {
+      final (_, held) = await _byStudent(tester);
+      await _press(tester, 'grading-next');
+      await _press(tester, 'grading-prev');
+      // The next arrow is still busy with its first press, so the third move is made in the picker.
+      await _press(tester, 'grading-student-s1');
+      await tester.tap(find.textContaining('學生乙').last);
+      await pumpFrames(tester);
+      expect(held.whats, ['s1', 's2', 's1', 's2']);
+      await _reply(tester, held, 3, _rowsOfStudent('s2'));
+      await tester.enterText(find.byKey(const ValueKey('grade-r-s2')), '3');
+      await tester.pump();
+      await _reply(tester, held, 1, _rowsOfStudent('s2'));
+      expect(tester.widget<UTextField>(find.byKey(const ValueKey('grade-r-s2'))).controller!.text, '3');
+    });
+
+    testWidgets('until the next student\'s answers are there, nothing of the previous one can be saved', (tester) async {
+      final (api, held) = await _byStudent(tester);
+      await tester.enterText(find.byKey(const ValueKey('grade-r-s1')), '2');
+      await tester.pump();
+      await _press(tester, 'grading-next');
+      await _press(tester, 'confirm-ok');
+      Future<void> saveByKeys() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await pumpFrames(tester);
+      }
+
+      Object? button() => tester.widget<SubmitButton>(find.byKey(const ValueKey('grading-save'))).onPressed;
+      expect(button(), isNull);
+      await saveByKeys();
+      // Nor when the read fails: the rows of before do not come back.
+      await _reply(tester, held, 1, FakeResponse.error(503, 'common.errUnavailable'));
+      expect(button(), isNull);
+      await saveByKeys();
+      expect(api.calls('PATCH', '/responses/r-s1/grade'), isEmpty);
+    });
   });
 }
