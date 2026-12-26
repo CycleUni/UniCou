@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/shared/widgets/person_photo.dart';
 
@@ -148,6 +149,26 @@ void main() {
       expect(urlIn('friend-chip-f1'), theirs);
       expect(urlIn('friend-chip-f2'), isNull);
     });
+  });
+
+  testWidgets('the account page shows my picture, and its icon when there is none', (tester) async {
+    for (final url in [mine, null]) {
+      final client = _Pictures();
+      await withPictures(client, () async {
+        final api = await signedInApi({
+          ...courseRoutes(),
+          'GET /me': (o) async => json({...meJson(), 'avatar_url': url}),
+          'POST /me/sync': (o) async => json({...meJson(), 'avatar_url': url}),
+        });
+        await bootApp(tester, api, location: '/me');
+        await settle(tester);
+        final menu = find.byKey(const ValueKey('account-menu'));
+        Finder inMenu(Finder f) => find.descendant(of: menu, matching: f);
+        expect(inMenu(find.byType(ClipOval)), url == null ? findsNothing : findsOneWidget);
+        expect(inMenu(find.byIcon(AppIcons.circleUser)), url == null ? findsOneWidget : findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
   });
 
   test('changing another setting keeps the picture', () {
