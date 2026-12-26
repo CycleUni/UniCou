@@ -1,6 +1,7 @@
 # Staging
 
-> Status (2026-12-27): the configuration is ready; the cloud resources have not been created yet (`api/staging.json` has no ids).
+> Status (2026-12-27): the database, Hyperdrive, KV, buckets and queues exist and both databases are seeded; Cloudflare Access, the secrets and
+> the first deploy are still to do.
 
 One shared copy of UniCou and UniAuth for trying a branch before it is merged. There is **one** of everything, however many branches
 there are: deploying a branch replaces what was there. Nothing is created per branch or per pull request.
