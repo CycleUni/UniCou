@@ -95,7 +95,8 @@ describe('cleanup cron: unreferenced homework files', () => {
       await d1.prepare(`UPDATE files SET purpose = ? WHERE id = ?`).bind(purpose, f.id).run();
       return f;
     };
-    const [submitted, listed, original, revision, attached] = [
+    const [submitted, listed, original, alsoOriginal, revision, attached] = [
+      await mk('assignment_submission'),
       await mk('assignment_submission'),
       await mk('assignment_submission'),
       await mk('assignment_submission'),
@@ -116,9 +117,9 @@ describe('cleanup cron: unreferenced homework files', () => {
       .run();
     await d1
       .prepare(
-        `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, original_file_id, revision_file_id) VALUES (?, ?, 1, ?, ?)`,
+        `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, original_file_id, original_file_ids_json, revision_file_id) VALUES (?, ?, 1, ?, ?, ?)`,
       )
-      .bind(hw, u.id, original.id, revision.id)
+      .bind(hw, u.id, original.id, JSON.stringify([original.id, alsoOriginal.id]), revision.id)
       .run();
     await d1
       .prepare(`INSERT INTO attachments (owner_type, owner_id, file_id, sort) VALUES ('announcement', ?, ?, 0)`)
@@ -127,7 +128,7 @@ describe('cleanup cron: unreferenced homework files', () => {
     expect((await cleanup(env)).failedSteps).toEqual([]);
     const statusOf = async (id: string) =>
       (await d1.prepare(`SELECT status FROM files WHERE id = ?`).bind(id).first<{ status: string }>())?.status;
-    for (const f of [submitted, listed, original, revision, attached]) {
+    for (const f of [submitted, listed, original, alsoOriginal, revision, attached]) {
       expect(await statusOf(f.id)).toBe('committed');
       expect(await env.UNICOU_R2_FILES.head(f.key)).not.toBeNull();
     }

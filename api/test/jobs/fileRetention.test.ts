@@ -102,6 +102,24 @@ describe('homework files expire', () => {
     expect(await status(others.id)).toBe('committed');
   });
 
+  it('every original a response lists goes with the submission, also from a damaged list', async () => {
+    const s = await setup();
+    const reply = `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, responded_at, original_file_id, original_file_ids_json) VALUES (?, ?, 1, 1, ?, ?)`;
+    // Handed in again since: only the response still names the originals.
+    const old = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    const originals = [await storedFile(s, old.due), await storedFile(s, old.due), await storedFile(s, old.due)];
+    const ids = originals.map((f) => f.id);
+    await d1.prepare(reply).bind(old.hid, s.student.id, ids[0], JSON.stringify(ids)).run();
+    const damaged = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);
+    const [first, second] = [await storedFile(s, damaged.due), await storedFile(s, damaged.due)];
+    await d1.prepare(reply).bind(damaged.hid, s.student.id, first.id, `["${first.id}","${second.id}`).run();
+    await expireSubmissionFiles(env);
+    for (const f of [...old.fileIds, ...originals, ...damaged.fileIds, first, second]) {
+      expect(await status(f.id)).toBe('expired');
+      expect(await env.UNICOU_R2_FILES.head(f.key)).toBeNull();
+    }
+  });
+
   it('more files than one R2 delete takes go in several, and none is marked unless every one worked', async () => {
     const s = await setup();
     const a = await assignment(s, POLICY.HW_FILE_RETENTION_DAYS + 5, 1);

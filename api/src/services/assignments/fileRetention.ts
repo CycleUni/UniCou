@@ -130,7 +130,9 @@ async function expireOne(env: Env, db: Database, id: string, t: number): Promise
                     UNION SELECT j.value FROM assignment_submissions s, jsonb_array_elements_text(s.file_ids_json::jsonb) AS j(value)
                      WHERE s.assignment_id = ${id}
                     UNION SELECT v.id FROM assignment_reveal_replies r, unnest(ARRAY[r.original_file_id, r.revision_file_id]) AS v(id)
-                     WHERE r.assignment_id = ${id} AND v.id IS NOT NULL)`)) as unknown as { id: string; r2_key: string }[];
+                     WHERE r.assignment_id = ${id} AND v.id IS NOT NULL
+                    UNION SELECT w.id FROM assignment_reveal_replies r, regexp_split_to_table(r.original_file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
+                     WHERE r.assignment_id = ${id})`)) as unknown as { id: string; r2_key: string }[];
   for (let i = 0; i < rows.length; i += R2_DELETE_MAX)
     await env.UNICOU_R2_FILES.delete(rows.slice(i, i + R2_DELETE_MAX).map((r) => r.r2_key));
   const ids = rows.map((r) => r.id);
