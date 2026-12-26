@@ -616,7 +616,7 @@ async function write(
             .where(and(eq(itemOptions.itemId, itemId), mine)),
         ]
       : []),
-    examScoresForSubmissions(
+    ...examScoresForSubmissions(
       db,
       activityId,
       p.entries.map((x) => x.submission_id),
