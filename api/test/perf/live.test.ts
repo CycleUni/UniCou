@@ -212,12 +212,13 @@ describe('statements of the live area', () => {
     await drainAlarms(lc.stub);
     const { results } = await (await staff(lc, 'GET', `${a}/responses`)()).json<{ results: { response_id: string }[] }>();
     expect(results).toHaveLength(3);
-    // The same however many students: one UPDATE for all of them.
+    // The same however many students: one UPDATE for all of them. The papers are locked in a statement of their own before the totals
+    // (examScoresForSubmissions): with fewer, two graders at once lose a score. Same round trip.
     const grades = results.map((r, i) => ({ response_id: r.response_id, score: i + 0.5, rev: 0 }));
-    const bulk = await budget('grade the class', 8, 200, staff(lc, 'POST', `${a}/grades:bulk`, { item_id: item, grades }));
+    const bulk = await budget('grade the class', 9, 200, staff(lc, 'POST', `${a}/grades:bulk`, { item_id: item, grades }));
     const graded = await bulk.json<{ updated: number; results: { response_id: string; score: number }[] }>();
     expect(new Map(graded.results.map((r) => [r.response_id, r.score]))).toEqual(new Map(grades.map((g) => [g.response_id, g.score])));
-    await budget('grade one answer', 7, 200, staff(lc, 'PATCH', `/responses/${results[0]?.response_id}/grade`, { score: 2, rev: 1 }));
+    await budget('grade one answer', 8, 200, staff(lc, 'PATCH', `/responses/${results[0]?.response_id}/grade`, { score: 2, rev: 1 }));
     await budget('exam statistics', 2, 200, staff(lc, 'GET', `${a}/exam-stats`));
     await budget('item analysis', 2, 200, staff(lc, 'GET', `${a}/item-analysis`));
   });
