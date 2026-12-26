@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -22,7 +23,8 @@ import 'assignments_repository.dart';
 ///
 /// D52 grading continuity: pass [rows] (the submitted rows, in list order) and the dialog gains
 /// previous / next student switching plus "save and grade next", so a class is graded without
-/// reopening the dialog per student. Each saved row is reported through [onSaved] as it is saved;
+/// reopening the dialog per student. Each saved row is reported through [onSaved] as it is saved (and a row read again
+/// after the student handed in anew);
 /// the returned row is the last one saved.
 ///
 /// What the student handed in is listed on top and opens from here. Enter in the score saves and goes on (saves and closes on
@@ -64,6 +66,9 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
   bool _busy = false;
   Object? _error;
 
+  /// The last save was refused because the student had replaced what was on screen.
+  bool _handedInAgain = false;
+
   static String _scoreText(SubmissionRow r) => r.score == null ? '' : formatScore(r.score);
 
   int get _index => widget.rows.indexWhere((r) => r.userId == _row.userId);
@@ -78,6 +83,7 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
       _score.text = _scoreText(_row);
       _feedback.text = _row.feedback;
       _error = null;
+      _handedInAgain = false;
     });
   }
 
@@ -133,6 +139,7 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
     setState(() {
       _busy = true;
       _error = null;
+      _handedInAgain = false;
     });
     try {
       final g = await ref
@@ -142,6 +149,7 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
             _row.userId,
             score: _max == null ? null : parseScore(_score.text, max: _max).value,
             feedback: _feedback.text,
+            version: _row.version,
           );
       if (!mounted) return;
       final saved = _row.withGrade(score: g.score, feedback: g.feedback, gradedAt: g.gradedAt);
@@ -156,12 +164,44 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
         Navigator.of(context).pop(saved);
       }
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (e is AppError && e.code == 'common.errConflict') {
+        await _reloadRow();
+      } else if (mounted) {
+        setState(() => _error = e);
+      }
       if (fromKeys) focus = typing;
     } finally {
       if (mounted) setState(() => _busy = false);
       if (focus != null) _focusWhenEnabled(focus);
     }
+  }
+
+  /// The student handed in again while being graded: reads their row as it is now, so that the new files show and the next
+  /// save is for them. What was typed stays.
+  Future<void> _reloadRow() async {
+    if (!mounted) return;
+    final repo = ref.read(assignmentsRepositoryProvider);
+    final uid = _row.userId;
+    SubmissionRow? fresh;
+    Object? failed;
+    try {
+      String? cursor;
+      do {
+        final page = await repo.submissions(widget.assignment.id, cursor: cursor);
+        fresh = page.items.where((r) => r.userId == uid).firstOrNull;
+        cursor = page.nextCursor;
+      } while (fresh == null && cursor != null);
+    } on Object catch (e) {
+      failed = e;
+    }
+    if (!mounted) return;
+    setState(() {
+      // Not read: the old version stays (the next save is refused again), and the old files are not shown as current.
+      _row = _saved[uid] = fresh ?? _row.copyWith(filesStale: true);
+      _handedInAgain = true;
+      _error = failed;
+    });
+    if (fresh != null) widget.onSaved?.call(fresh);
   }
 
   /// Puts the cursor in [node], whose field is enabled again from the next frame; a score is selected, ready to be typed over.
@@ -265,6 +305,17 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_handedInAgain) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    l10n.hwGradeHandedInAgain,
+                    key: const ValueKey('hw-grade-handed-in-again'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (_error != null) ErrorBanner(error: _error),
               if (r.resubmittedAfterGrade) ...[
                 Text(

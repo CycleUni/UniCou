@@ -87,16 +87,18 @@ class AssignmentsRepository {
   });
 
   /// T-HW-03: score (needs full marks; null = none) and feedback for one student's submission; staff may change it.
-  /// Neither a score nor feedback clears the grade (`graded_at` null).
+  /// Neither a score nor feedback clears the grade (`graded_at` null). [version] is the hand-in that was graded: 409
+  /// `common.errConflict` when the student has replaced it since (null: the list did not say which).
   Future<({double? score, String feedback, int? gradedAt})> grade(
     String hid,
     String uid, {
     required double? score,
     required String feedback,
+    int? version,
   }) => apiCall(() async {
     final res = await _api.dio.put<Map<String, dynamic>>(
       '/assignments/$hid/submissions/$uid/grade',
-      data: {'score': score, 'feedback': feedback.trim()},
+      data: {'score': score, 'feedback': feedback.trim(), 'version': ?version},
     );
     final d = res.data!;
     return (score: (d['score'] as num?)?.toDouble(), feedback: d['feedback'] as String? ?? '', gradedAt: (d['graded_at'] as num?)?.toInt());

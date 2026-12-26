@@ -2358,6 +2358,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwResubmitted => 'Submitted again after grading — needs regrading';
 
   @override
+  String get hwGradeHandedInAgain => 'The student handed in again, so nothing was saved. Check the files, then save again.';
+
+  @override
   String get hwUnscoreTitle => 'Turn off grading?';
 
   @override
@@ -3342,6 +3345,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hwEditedElsewhere =>
       'Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.';
+
+  @override
+  String get hwSaveOverwrites => 'Nothing was saved. Saving again overwrites their change.';
 
   @override
   String get annPickOne => 'Select an announcement to view its contents';
