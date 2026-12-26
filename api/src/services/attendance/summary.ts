@@ -7,8 +7,9 @@ import { attendanceRecords, attendanceSessions, courseMembers, createDb, users, 
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
 import { countedStudents } from '../roster/counted';
-import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
+import { localized, type UiLocale } from '../../lib/localeText';
 import { localeOf } from '../accounts/users';
+import { audit, type RequestMeta } from '../admin/audit';
 
 interface StudentRow {
   user_id: string;
@@ -68,10 +69,15 @@ const STUDENT_HEADER: Record<UiLocale, string[]> = {
   en: ['Seat no.', 'Student no.', 'Name', 'Email'],
 };
 
-/** One row per active student, one column per closed sheet (oldest first), then totals. UTF-8 BOM, formula-safe. */
-export async function attendanceCsv(env: Env, courseId: string, actorId?: string): Promise<string> {
+/**
+ * One row per active student, one column per closed sheet (oldest first), then totals. UTF-8 BOM, formula-safe.
+ * The file names every student, so it only leaves once the audit row of who took it is written.
+ */
+export async function attendanceCsv(env: Env, courseId: string, actorId: string, meta: RequestMeta): Promise<string> {
   // The file is generated in the requesting operator's locale, read from their account.
-  return toCsv(await attendanceRows(env, courseId, actorId === undefined ? uiLocale(undefined) : await localeOf(env, actorId)));
+  const csv = toCsv(await attendanceRows(env, courseId, await localeOf(env, actorId)));
+  await audit(env, { actorId, courseId, action: 'attendance.export', targetType: 'course', targetId: courseId, ...meta });
+  return csv;
 }
 
 /** Header + one row per active student (shared by the sync CSV and the export pipeline). */

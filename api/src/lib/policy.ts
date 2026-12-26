@@ -175,7 +175,6 @@ export const POLICY = {
    * limited per link only and are never refused by it.
    */
   CALENDAR_ICS_MISS_LIMIT: { limit: 120, windowMs: MINUTE },
-  UPLOAD_LIMIT: { limit: 20, windowMs: MINUTE },
   /** Declared bytes of a user's pending + committed files in one course; stops one account filling R2. */
   UPLOAD_USER_COURSE_QUOTA_BYTES: 2048 * MB,
   /** Same, summed over everybody in one course. */

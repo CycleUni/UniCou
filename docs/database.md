@@ -43,7 +43,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - 沿用舊欄位（例如在既有表加一欄毫秒時間）時才維持舊型別，並在欄位註解寫明原因。
 - 範例：`idempotency_keys`（migration 0010）用 `TIMESTAMPTZ`、`JSONB`、`SMALLINT`。
 
-已知還留在文字 JSON 的查詢：`services/accounts/deletion.ts` 的 `forgetInRosterDiffs` 用 `position(email IN lower(added_json || removed_json || missing_json))` 掃整張 `roster_diffs`。這是帳號刪除時才跑的少見路徑，要改成 `jsonb` 就得把三個 `TEXT` 欄位改型別（資料搬移，且舊版 Worker 還在讀），所以先不動；等到那三欄要搬時一併改，並在 contract migration 加 `-- contract:` 標記。
+已知還留在文字 JSON 的查詢：`services/accounts/deletion.ts` 的 `forgetAddress` 用 `position(email IN lower(added_json || removed_json || missing_json))` 掃整張 `roster_diffs`，也以同樣方式掃 `school_roster_syncs.summary_json`（只留 90 天）。這是帳號刪除時才跑的少見路徑，要改成 `jsonb` 就得把這些 `TEXT` 欄位改型別（資料搬移，且舊版 Worker 還在讀），所以先不動；等到那些欄位要搬時一併改，並在 contract migration 加 `-- contract:` 標記。
 
 ## Migration 檢查
 
