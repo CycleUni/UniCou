@@ -41,7 +41,7 @@ async function sheet(lc: LiveCourse, statuses: (string | null)[]) {
       );
 }
 
-/** Q8 (SDD §22.19): an exam counts once revealed; `revealed` defaults to true. */
+/** Q8 (SDD §22.19): an exam counts once revealed; `revealed` defaults to true. Returns its id. */
 async function exam(lc: LiveCourse, full: number, scores: (number | null)[], status = 'closed', revealed = true) {
   const id = crypto.randomUUID();
   await run(
@@ -70,6 +70,7 @@ async function exam(lc: LiveCourse, full: number, scores: (number | null)[], sta
         sc,
       );
   }
+  return id;
 }
 
 async function homework(lc: LiveCourse, submitted: boolean[]) {
@@ -100,7 +101,7 @@ async function homework(lc: LiveCourse, submitted: boolean[]) {
   }
 }
 
-/** Intra-mode peer review: `scores[i]` is what student i received (out of 10), null = not rated. */
+/** Intra-mode peer review: `scores[i]` is what student i received (out of 10), null = not rated. Returns its ids. */
 async function peer(lc: LiveCourse, scores: (number | null)[]) {
   const id = crypto.randomUUID();
   const crit = crypto.randomUUID();
@@ -129,6 +130,7 @@ async function peer(lc: LiveCourse, scores: (number | null)[]) {
         sc,
         T,
       );
+  return { id, crit };
 }
 
 interface Body {
@@ -225,6 +227,117 @@ describe('grade routes', () => {
     expect(b?.scores).toMatchObject({ attendance: 0.1667, exam: 0.5, homework: 0, peer: 0.6 });
     expect(c?.scores).toMatchObject({ attendance: 1, exam: 0.25, homework: 0.5, peer: null });
     expect(c?.total).toBe(40); // 20 + 10 + 10 + 0
+  });
+
+  /** The staff table's scores, by student in seat order. */
+  const scoresOf = async (lc: LiveCourse) => {
+    await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme(), headers: lc.staffHeaders });
+    const body = await (await call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders })).json<GradesBody>();
+    return body.results.map((r) => r.scores);
+  };
+  const rating = (lc: LiveCourse, p: { id: string; crit: string }, over: { run?: number; reviewer?: string; score: number }) =>
+    run(
+      `INSERT INTO peer_reviews (id, activity_id, run_no, reviewer_id, target_user_id, criterion_id, score, submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      crypto.randomUUID(),
+      p.id,
+      over.run ?? 1,
+      over.reviewer ?? lc.students[1]?.id,
+      lc.students[0]?.id,
+      p.crit,
+      over.score,
+      T,
+    );
+
+  it.each([
+    [
+      'of an auditing student',
+      async (lc: LiveCourse, p: { id: string; crit: string }) => {
+        await run(`UPDATE course_members SET auditing = 1 WHERE course_id = ? AND user_id = ?`, lc.cid, lc.students[1]?.id);
+        await rating(lc, p, { score: 1 });
+      },
+    ],
+    [
+      'from before the review was cleared',
+      async (lc: LiveCourse, p: { id: string; crit: string }) => {
+        await rating(lc, p, { score: 1 });
+        await run(`UPDATE activities SET run_no = 2 WHERE id = ?`, p.id);
+        await rating(lc, p, { run: 2, score: 9 });
+      },
+    ],
+    [
+      'on a criterion that is no longer rated',
+      async (lc: LiveCourse, p: { id: string; crit: string }) => {
+        const off = crypto.randomUUID();
+        await run(`INSERT INTO peer_criteria (id, activity_id, name, max_score, rating_enabled) VALUES (?, ?, 'Off', 10, 0)`, off, p.id);
+        await rating(lc, { ...p, crit: off }, { score: 1 });
+      },
+    ],
+  ] as const)('a peer rating %s moves nobody’s grade', async (_what, add) => {
+    const lc = await liveCourse(2);
+    const p = await peer(lc, [9]);
+    await add(lc, p);
+    expect((await scoresOf(lc))[0]?.peer).toBe(0.9);
+  });
+
+  it('what a group received in peer review counts for the members it had then, and for nobody else', async () => {
+    const lc = await liveCourse(3);
+    const p = await peer(lc, []);
+    const group = crypto.randomUUID();
+    // Students 0 and 1 presented; student 2 is in the group only since, so the snapshot does not name them.
+    await run(`INSERT INTO groups (id, course_id, name, created_at) VALUES (?, ?, 'G', ?)`, group, lc.cid, T);
+    for (const s of lc.students)
+      await run(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`, group, s.id, lc.cid);
+    for (const s of lc.students.slice(0, 2))
+      await run(
+        `INSERT INTO activity_group_snapshots (activity_id, run_no, group_id, group_name, user_id) VALUES (?, 1, ?, 'G', ?)`,
+        p.id,
+        group,
+        s.id,
+      );
+    for (const [reviewer, score] of [
+      [lc.teacher.id, 8],
+      [lc.students[2]?.id, 6],
+    ])
+      await run(
+        `INSERT INTO peer_reviews (id, activity_id, run_no, reviewer_id, target_group_id, criterion_id, score, submitted_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?)`,
+        crypto.randomUUID(),
+        p.id,
+        reviewer,
+        group,
+        p.crit,
+        score,
+        T,
+      );
+    expect((await scoresOf(lc)).map((x) => x.peer)).toEqual([0.7, 0.7, null]);
+  });
+
+  it('full marks of an exam that draws questions are those of one paper, not of the whole pool', async () => {
+    const lc = await liveCourse(2);
+    const id = await exam(lc, 4, [8, 10]); // the fixed question, 4 points
+    await run(`UPDATE activities SET settings_json = ? WHERE id = ?`, JSON.stringify({ draw_groups: [{ key: 'g1', pick: 2 }] }), id);
+    for (let i = 0; i < 5; i++)
+      await run(
+        `INSERT INTO activity_items (id, activity_id, type, points, draw_group, sort) VALUES (?, ?, 'text', 3, 'g1', ?)`,
+        crypto.randomUUID(),
+        id,
+        i + 1,
+      );
+    expect((await scoresOf(lc)).map((x) => x.exam)).toEqual([0.8, 1]); // of 4 + 2 × 3
+  });
+
+  it('a paper from before the exam was cleared and played again does not count', async () => {
+    const lc = await liveCourse(2);
+    const id = await exam(lc, 10, [9, 9]);
+    const [a] = lc.students;
+    await run(`UPDATE activities SET run_no = 2 WHERE id = ?`, id);
+    await run(
+      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, total_score) VALUES (?, ?, 2, ?, ?, 'graded', 4)`,
+      crypto.randomUUID(),
+      id,
+      `u:${a?.id}`,
+      a?.id,
+    );
+    expect((await scoresOf(lc)).map((x) => x.exam)).toEqual([0.4, 0]);
   });
 
   it('drops components without data and pages by seat', async () => {

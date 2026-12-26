@@ -1,10 +1,11 @@
 import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { setQueryProbe, withDb } from '../../src/db';
 import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
 import { PUSH_TOKEN_STALE } from '../../src/services/notify/push';
 import { POLICY } from '../../src/lib/policy';
+import { setClock } from '../../src/lib/time';
 import { call } from '../helpers/app';
 import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 
@@ -428,6 +429,132 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
       .bind(cid)
       .first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+});
+
+describe('cleanup cron: what is kept for a time goes after it, and not before', () => {
+  /** Puts a row that is `id` in its table and as old (or as long expired) as `at` says. */
+  type Put = (id: string, at: number, user: string) => Promise<unknown>;
+  const put =
+    (sql: string, args: (id: string, at: number, user: string) => (string | number)[]): Put =>
+    (id, at, user) =>
+      d1
+        .prepare(sql)
+        .bind(...args(id, at, user))
+        .run();
+  const iso = (at: number) => new Date(at).toISOString();
+
+  it.each<[table: string, key: string, kept: number, put: Put]>([
+    [
+      'merge_refusals',
+      'request_id',
+      POLICY.MERGE_REFUSAL_RETENTION,
+      put(`INSERT INTO merge_refusals (request_id, from_user_id, to_user_id, reason, created_at) VALUES (?, ?, ?, 'r', ?)`, (id, at, u) => [
+        id,
+        u,
+        u,
+        at,
+      ]),
+    ],
+    [
+      'question_import_keys',
+      'idem_key',
+      POLICY.IDEMPOTENCY_TTL,
+      put(
+        `INSERT INTO question_import_keys (actor_id, idem_key, course_id, body_hash, result_json, created_at) VALUES (?, ?, 'c', 'h', '{}', ?)`,
+        (id, at, u) => [u, id, at],
+      ),
+    ],
+    [
+      'course_copies',
+      'idem_key',
+      POLICY.IDEMPOTENCY_TTL,
+      put(
+        `INSERT INTO course_copies (actor_id, idem_key, source_course_id, body_hash, new_course_id, created_at) VALUES (?, ?, 'c', 'h', 'n', ?)`,
+        (id, at, u) => [u, id, at],
+      ),
+    ],
+    [
+      'personal_timetable_history',
+      'id',
+      POLICY.TIMETABLE_HISTORY_RETENTION,
+      put(
+        `INSERT INTO personal_timetable_history (id, user_id, entry_id, action, title, weekday, period_from, period_to, created_at, removed_at) VALUES (?, ?, 'e', 'delete', 'Piano', 1, 1, 1, 1, ?)`,
+        (id, at, u) => [id, u, iso(at)],
+      ),
+    ],
+    [
+      'ai_changes',
+      'id',
+      POLICY.AI_CHANGE_RETENTION,
+      put(`INSERT INTO ai_changes (id, actor_id, target, action, created_at) VALUES (?, ?, 'timetable', 'edit', ?)`, (id, at, u) => [
+        id,
+        u,
+        iso(at),
+      ]),
+    ],
+    // These say themselves when they end.
+    [
+      'idempotency_keys',
+      'key',
+      0,
+      put(`INSERT INTO idempotency_keys (user_id, key, request_hash, expires_at) VALUES (?, ?, 'h', ?)`, (id, at, u) => [u, id, iso(at)]),
+    ],
+    [
+      'sso_flows',
+      'state_hash',
+      0,
+      put(
+        `INSERT INTO sso_flows (state_hash, school_id, nonce, code_verifier, client, binding_hash, expires_at, created_at) VALUES (?, 's', 'n', 'v', 'web', 'b', ?, 1)`,
+        (id, at) => [id, at],
+      ),
+    ],
+    [
+      'sso_handoffs',
+      'code_hash',
+      0,
+      put(`INSERT INTO sso_handoffs (code_hash, user_id, binding_hash, expires_at, created_at) VALUES (?, ?, 'b', ?, 1)`, (id, at, u) => [
+        id,
+        u,
+        at,
+      ]),
+    ],
+  ])('%s', async (table, key, kept, insert) => {
+    const user = await createUser();
+    const t = Date.now();
+    onTestFinished(setClock(() => t));
+    await insert('past', t - kept - 1000, user.id);
+    await insert('within', t - kept + 1000, user.id);
+    expect((await cleanup(env)).failedSteps).toEqual([]);
+    const { results } = await d1.prepare(`SELECT ${key} AS id FROM ${table} WHERE ${key} IN ('past', 'within')`).all<{ id: string }>();
+    expect(results.map((r) => r.id)).toEqual(['within']);
+  });
+
+  it('a finished export: its file can be fetched until it expires, then the file goes and the job says so', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const t = Date.now();
+    onTestFinished(setClock(() => t));
+    for (const [id, at] of [
+      ['export-past', t - 1000],
+      ['export-within', t + 1000],
+    ] as const) {
+      await d1
+        .prepare(
+          `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'xlsx', 'done', ?, 1, ?)`,
+        )
+        .bind(id, cid, u.id, `exports/${cid}/${id}`, at)
+        .run();
+      await env.UNICOU_R2_EXPORTS.put(`exports/${cid}/${id}`, new Uint8Array([1]));
+    }
+    expect((await cleanup(env)).exportsExpired).toBe(1);
+    const { results } = await d1.prepare(`SELECT id, status FROM export_jobs WHERE course_id = ? ORDER BY id`).bind(cid).all();
+    expect(results).toEqual([
+      { id: 'export-past', status: 'expired' },
+      { id: 'export-within', status: 'done' },
+    ]);
+    expect(await env.UNICOU_R2_EXPORTS.head(`exports/${cid}/export-past`)).toBeNull();
+    expect(await env.UNICOU_R2_EXPORTS.head(`exports/${cid}/export-within`)).not.toBeNull();
   });
 });
 

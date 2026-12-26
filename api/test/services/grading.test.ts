@@ -1,6 +1,7 @@
 /** Pure exam scoring and ordering (T-EXAM-02～04, D-06) and exam statistics helpers (T-EXAM-06). */
 import { describe, expect, it } from 'vitest';
 import {
+  earlyScoreOf,
   examOrder,
   examSettingsOf,
   examAccess,
@@ -62,6 +63,28 @@ describe('scoreChoice (D-06)', () => {
     expect(scoreChoice({ ...single, points: null }, ['x'], 'all_or_nothing')).toBeNull();
     expect(scoreAnswerJson(single, JSON.stringify({ text: 'hi' }), 'all_or_nothing')).toBeNull();
     expect(scoreAnswerJson(single, JSON.stringify({ options: ['x'] }), 'all_or_nothing')).toBe(2.5);
+  });
+});
+
+describe('the score shown at hand-in (SDD §22.94)', () => {
+  const items = [
+    { id: 'right', points: 2 },
+    { id: 'wrong', points: 3 },
+    { id: 'blank', points: 4 },
+    { id: 'essay', points: 5 },
+    { id: 'given', points: 6, full_credit: true },
+  ];
+
+  it('an unmarked answer is pending, a blank one is worth nothing, and full points for everyone need no answer', () => {
+    const answers = [
+      { item_id: 'right', score: 2 },
+      { item_id: 'wrong', score: 0 },
+      { item_id: 'essay', score: null },
+    ];
+    expect(earlyScoreOf(items, answers)).toEqual({ score: 8, max: 20, pending_items: 1 });
+    // Answered, the points are on the answer already and are not added a second time.
+    expect(earlyScoreOf(items, [...answers, { item_id: 'given', score: 6 }])).toEqual({ score: 8, max: 20, pending_items: 1 });
+    expect(earlyScoreOf(items, [])).toEqual({ score: 6, max: 20, pending_items: 0 });
   });
 });
 
@@ -164,6 +187,10 @@ describe('settings, precision, window', () => {
     expect(hasScorePrecision(1.005)).toBe(false);
     expect(roundScore(1 / 3)).toBe(0.33);
     expect(roundScore(2.675)).toBe(2.68);
+    // Above 2 the binary fraction is off by more than Number.EPSILON.
+    expect(roundScore((2.9 * 3) / 4)).toBe(2.18);
+    expect(roundScore(1000.005)).toBe(1000.01);
+    expect(roundScore(2.1749)).toBe(2.17);
   });
 
   it('hand-in window (SDD §10.4 rules 1, 2, 5)', () => {
@@ -258,6 +285,8 @@ describe('exam statistics helpers (T-EXAM-06)', () => {
     expect(d[0]).toEqual({ from: 0, to: 1, count: 1 });
     expect(d[5]?.count).toBe(1);
     expect(d[9]).toEqual({ from: 9, to: 10, count: 3 });
+    // On a boundary: the bucket that starts there, whatever 0.3 / 0.1 comes to.
+    expect(distribution([0.3, 0.6, 0.7], 1).flatMap((b, k) => (b.count > 0 ? [k] : []))).toEqual([3, 6, 7]);
     expect(distribution([0, 0], 0)).toEqual([{ from: 0, to: 0, count: 2 }]);
   });
 });

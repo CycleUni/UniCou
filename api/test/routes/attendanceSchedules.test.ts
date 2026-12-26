@@ -246,6 +246,34 @@ describe('attendance schedules (T-ATT-09)', () => {
       'common.errNotFound',
     );
   });
+
+  it('a deleted schedule is put back by staff of its course only', async () => {
+    const lc = await liveCourse(1);
+    const elsewhere = await liveCourse(0);
+    const made = await call('POST', `/courses/${lc.cid}/attendance-schedules`, {
+      body: {
+        mode: 'quick',
+        start_date: taipeiDate(1),
+        end_date: taipeiDate(14),
+        weekdays: [weekday(taipeiDate(1))],
+        time_of_day: '08:10',
+        on_time_min: 5,
+        late_min: 10,
+      },
+      headers: lc.staffHeaders,
+    });
+    const { id } = await made.json<Schedule>();
+    expect((await call('DELETE', `/attendance-schedules/${id}`, { headers: lc.staffHeaders })).ok).toBe(true);
+    const deleted = async () =>
+      (await d1.prepare(`SELECT deleted_at FROM attendance_schedules WHERE id = ?`).bind(id).first<{ deleted_at: number | null }>())
+        ?.deleted_at !== null;
+    const restore = (headers: Record<string, string>) => call('POST', `/attendance-schedules/${id}/restore`, { headers });
+    expect((await restore(await bearer(lc.students[0] ?? lc.teacher))).status).toBe(403);
+    expect((await restore(elsewhere.staffHeaders)).status).toBe(404);
+    expect(await deleted()).toBe(true);
+    expect((await restore(lc.staffHeaders)).status).toBe(200);
+    expect(await deleted()).toBe(false);
+  });
 });
 
 describe('GPS map data (T-ATT-08)', () => {
