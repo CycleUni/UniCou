@@ -1,7 +1,6 @@
 # Staging
 
-> Status (2026-12-27): the database, Hyperdrive, KV, buckets and queues exist and both databases are seeded; Cloudflare Access, the secrets and
-> the first deploy are still to do.
+> Status (2026-12-27): deployed. The setup steps at the end are done; they are kept for rebuilding it.
 
 One shared copy of UniCou and UniAuth for trying a branch before it is merged. There is **one** of everything, however many branches
 there are: deploying a branch replaces what was there. Nothing is created per branch or per pull request.
@@ -68,7 +67,7 @@ With wrangler signed in to the Cloudflare account that has `unicou.app` and `cyc
 1. **Neon**: in each project create the branch `staging` as *schema only*, so that no production data is copied. Reset the password of
    its role: a branch starts with its parent's.
 2. **Cloudflare Access**: protect `staging.unicou.app` and `staging.cycleuni.com` before the first deploy. The Workers answer to anyone
-   otherwise.
+   otherwise. It is `staging_access.tf` of the `CycleUni/Cloudflare-Infra` repository, which also lists who may enter.
 3. **Resources** in the table: `wrangler hyperdrive create <name> --connection-string=<direct URL of the staging branch> --caching-disabled`,
    `wrangler kv namespace create`, `wrangler r2 bucket create`, `wrangler queues create`.
 4. **`api/staging.json`** in both: `account_id`, `hyperdrive_id`, `kv_id`, and `database_host` (the branch's direct host, without
