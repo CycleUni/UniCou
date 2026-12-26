@@ -69,6 +69,8 @@ export const ERROR_CODES = {
   /** One account is staff and the other a student of the same course. */
   'auth.errMergeRoleConflict': 409,
   'auth.errMergeBusy': 409,
+  /** The account to be absorbed is banned or not active. */
+  'auth.errMergeSuspended': 409,
   'auth.errMergeProviderConflict': 409,
   'auth.errMergeTokenInvalid': 400,
   /** create_account: false (admin console) and no account has this address. */

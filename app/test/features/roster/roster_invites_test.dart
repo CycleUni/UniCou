@@ -216,13 +216,17 @@ void main() {
         row('2', mergeRefused: {'reason': 'auth.errMergeBusy', 'at': 0}),
         row('3', mergeRefused: {'reason': 'auth.errSomethingNew', 'at': 0}),
         row('4', mergeRefused: {'reason': 'auth.errMergeRoleConflict', 'at': 0}),
+        row('5', mergeRefused: {'reason': 'auth.errMergeSuspended', 'at': 0}),
       ]),
     );
-    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(390, 1200));
+    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(390, 1500));
     expect(find.textContaining('現在可以了'), findsOneWidget);
     expect(find.textContaining('一個帳號是教師或助教'), findsOneWidget);
     expect(find.textContaining('結束後再試一次'), findsOneWidget);
     expect(find.textContaining('系統沒有接受這次合併'), findsOneWidget);
+    // Course staff are not told that an account is banned.
+    expect(find.textContaining('請學生聯絡 UniCou 管理員'), findsOneWidget);
+    expect(find.textContaining('停權'), findsNothing);
   });
 
   for (final size in [const Size(320, 640), const Size(1280, 900)]) {

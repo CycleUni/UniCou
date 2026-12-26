@@ -638,6 +638,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errMergeBusy => '另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併';
 
   @override
+  String get err_auth_errMergeSuspended => '另一個帳號已被停權或停用，不能合併；請先由管理員處理';
+
+  @override
   String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
 
   @override
@@ -8608,6 +8611,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mergeRefusedBusy => '當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。';
+
+  @override
+  String get mergeRefusedSuspended => '這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。';
 
   @override
   String get mergeRefusedProvider => '兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。';

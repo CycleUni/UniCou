@@ -1337,6 +1337,12 @@ abstract class AppLocalizations {
   /// **'另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併'**
   String get err_auth_errMergeBusy;
 
+  /// No description provided for @err_auth_errMergeSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'另一個帳號已被停權或停用，不能合併；請先由管理員處理'**
+  String get err_auth_errMergeSuspended;
+
   /// No description provided for @err_auth_errMergeProviderConflict.
   ///
   /// In zh, this message translates to:
@@ -15808,6 +15814,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。'**
   String get mergeRefusedBusy;
+
+  /// No description provided for @mergeRefusedSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。'**
+  String get mergeRefusedSuspended;
 
   /// No description provided for @mergeRefusedProvider.
   ///
