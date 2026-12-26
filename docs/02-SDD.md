@@ -378,6 +378,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
    - **web 登出時連不上伺服器**：HttpOnly cookie 只有伺服器能清除，所以 App 在瀏覽器留下「尚欠一次登出」的記號（`sign_out_owed`，整個瀏覽器共用，不含個人資料），送達後才移除。記號還在時，啟動一律先送登出、不呼叫 `/me`，送不出去也維持登出；恢復連線或回到頁面時再送，其他分頁也在這時登出。access cookie 已過期時先 refresh 再送，refresh 也被拒絕（401）才算工作階段已不存在。
    - 有新的登入時，先送出欠的登出再登入，新的工作階段建立後移除記號；同一分頁的登入與登出依序進行，遲到的登出不會結束新的工作階段。學校登入（整頁轉址，由伺服器設定 cookie）必須等欠的登出送達才離開頁面。瀏覽器不能儲存資料時沒有記號，只在本機登出。
+   - **管理後台共用同一個記號**：後台與 App 同源、共用 cookie，所以讀寫同一個記號（localStorage `flutter.uc.v1.g.sign_out_owed`，值為 JSON `true`；`admin/src/lib/signOut.ts`）。後台登出先寫記號再送，伺服器確認（成功，或 refresh 也被拒絕後的 401）才移除；沒送達時登入頁會說明，並在載入、恢復連線或回到頁面時再送。記號還在時，後台每頁先送登出，不讀 `/me` 也不用它的快取：送達後回登入頁，送不出去顯示離線畫面。在後台登入（CycleUni 或密碼）必須等欠的登出送達，否則以「服務暫時無法使用」拒絕；從 CycleUni 帶回的授權碼這時不兌換也不清除，重新整理即可再試。例外是前一個帳號已停用（登出回 403 `auth.errAccountDisabled`）：它的工作階段本來就不能用，登入照常進行。登入成功後移除記號。瀏覽器不能儲存資料且伺服器也連不上時，後台帳號頁顯示登出失敗。
 7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
 
 ### 6.3 Token 類型（HKDF 分型）
@@ -3300,7 +3301,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **人工覆寫**：有正解的問答題仍可在批改頁人工給分（`PATCH /responses/{rid}/grade`、`grades:bulk`），寫入 `graded_by`／`graded_at`，`is_correct` 改為「是否給滿分」；人工分數優先於自動分。清除人工分數（`score: null`）會還原為依正解的自動分與對錯，不會變成未批改。
 - **作答後修改正解**：`PUT /activities/{aid}/items/{iid}/correct-text`（body `{correct_text, rev}`，`rev` 為考卷的 `activities.rev`）。
   - 可在 `draft`／`ready`／`scheduled`／`closed` 修改（這些狀態 DO 不持有考卷；每次開放／重新開放都由 D1 重建題目設定）。`open` 回 409 `exam.errKeyWhileOpen`（作答中的正解在 DO 裡，避免兩邊不一致），結算中回 409 `live.errSettling`。未開放前也可直接在編輯頁改（`items[].correct_text`）。
-  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全）。回傳 `{activity, regraded, kept_manual}`。
+  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`（上鎖順序見 §22.58.2）；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答分數一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全），但 `grade_rev` 也 + 1：清除人工分數會還原成依正解的自動分，同時送出的清除讀到的可能是舊正解，所以回 `common.errConflict`，重讀後再清除（成績更正保留的人工分數也一樣）。回傳 `{activity, regraded, kept_manual}`。
   - 移除正解（`null`）：自動分清為 NULL，這些作答回到待批改，作答紀錄回到 `submitted`。
   - 只重算目前這一輪：重設前的舊輪已凍結（批改舊輪回 `exam.errStaleRun`），不受影響。重設後（`ready`、新一輪）可改正解，新一輪交卷即用新正解。
   - **重新開放同一輪**：DO 由 D1 重建題目（含新正解）並載回已存的作答；沒改的作答 flush 為 no-op，保留 D1 中重算過的分數；改過的作答由 DO 以新正解計分並清除人工分數（既有規則）。
@@ -4863,6 +4864,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 試算只讀不寫。回傳 `digest`，涵蓋活動版本、輪次、題目、更正內容、所有作答的版本與批改版本、各卷總分、名單是否凍結。
 - 套用需帶 `Idempotency-Key`、`digest`、`reason`（1～200 字）。`digest` 不符回 409 `exam.errCorrectionStale`；同一 key 重送回原結果（`replayed: true`，標頭 `Idempotent-Replayed`），同一 key 換內容回 `common.errIdempotencyMismatch`。
 - 寫入是一個 D1 batch：先鎖住考卷，再依 id 順序鎖住本輪所有作答（同時進行的批改先完成，之後的批改要等這個 batch 結束；整班批改也依 id 順序上鎖，不會互相等待），接著是帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
+- **上鎖順序**：所有會改分數的寫入（單筆批改、整班批改 T-EXAM-05、改正解 T-EXAM-07、成績更正）都依同一個順序取鎖：考卷 → 作答（依 id）→ 作答紀錄 `submissions`（依 id）→ 課程；用不到的一層略過，但不可倒過來，否則兩個請求可能互相等待而有一個失敗。作答紀錄要先用**單獨一句**鎖住，再用下一句重算總分（`examScoresForSubmissions` 一次給這兩句）：READ COMMITTED 下每一句的快照在該句開始時決定，若由重算的 UPDATE 自己等鎖，等到之後加總的仍是對方提交前的分數，同時批改同一份考卷不同題的人就會有一方的分數沒算進總分。改正解也因此先鎖住該題本輪所有作答（含人工批改的），才重算自動分。
 - **人工分數**：預設保留。試算列出「更正後分數會不同」的人工批改作答，只有列在 `override_manual` 的才取代（並清掉批改人與時間，紀錄保留原分與原批改人）。
 - **名單凍結（§22.43）**：凍結只固定名單、不固定成績，所以允許更正，但必須帶 `acknowledge_frozen: true`，否則 409 `exam.errCorrectionRosterFrozen`；紀錄標記 `roster_frozen`。
 - 已下載的匯出檔不會改變；之後產生的匯出用新分數（送分的空白作答也會出現在題目欄）。

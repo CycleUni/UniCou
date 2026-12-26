@@ -255,10 +255,12 @@ export async function gradeResponse(
   assertGradable(target);
   assertScore(target, input.score, 'score');
   const t = now();
-  const [[written], [scored]] = await runBatch(db, [
+  const [lockPaper, scorePaper] = examScoresForSubmissions(db, target.activity_id, [target.submission_id]);
+  const [[written], , [scored]] = await runBatch(db, [
     gradeUpdate(db, [{ id: rid, rev: input.rev, v: gradeValues(target, input.score) }], actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
-    examScoresForSubmissions(db, target.activity_id, [target.submission_id]).returning(paperCols),
+    lockPaper,
+    scorePaper.returning(paperCols),
     db
       .update(courses)
       .set({ statsRev: sql`${courses.statsRev} + 1` })
@@ -378,7 +380,7 @@ export async function bulkGrade(
   });
   const [written] = await runBatch(db, [
     gradeUpdate(db, grades, actorId, t, activityId),
-    examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
+    ...examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
     bumpStatsRev(db, a.course_id),
     raw(
       auditWhen(

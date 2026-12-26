@@ -12,7 +12,7 @@
  */
 import { itemType } from '../../../db/itemType';
 import { and, eq, exists, isNull, ne, sql, type SQL } from 'drizzle-orm';
-import { activities, activityItems, responses, submissions, type Database } from '../../../db';
+import { activities, activityItems, raw, responses, submissions, type Database } from '../../../db';
 import { inList, jsonColumnRows, jsonValue } from '../../../lib/sql';
 
 const sum = (where: SQL) =>
@@ -92,9 +92,18 @@ export function examScoresForKeys(db: Database, f: { activityId: string; runNo: 
     );
 }
 
-/** Grading: the given submissions, only while the activity is still `closed`. */
+/**
+ * Grading: the given submissions, only while the activity is still `closed`. TWO statements, both for the batch that wrote the scores
+ * and after them: `[lock, update]`.
+ * The update adds up `responses` as they were when it started. If it had to wait for another grader's lock itself, it would go on with
+ * the scores from before that grader's commit and leave theirs out of the total; so the papers are locked first, in a statement of
+ * its own. By id, as every grading write takes its rows (activities → responses → submissions → courses, SDD §22.58.2): no deadlock.
+ */
 export function examScoresForSubmissions(db: Database, activityId: string, submissionIds: readonly string[]) {
-  return db
+  const lock = raw(
+    sql`SELECT COUNT(*) FROM (SELECT id FROM submissions WHERE ${inList(sql.raw('id'), submissionIds)} ORDER BY id FOR NO KEY UPDATE) l`,
+  );
+  const update = db
     .update(submissions)
     .set(setScores())
     .where(
@@ -110,4 +119,5 @@ export function examScoresForSubmissions(db: Database, activityId: string, submi
         ),
       ),
     );
+  return [lock, update] as const;
 }

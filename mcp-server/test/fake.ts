@@ -27,7 +27,7 @@ export function classroomApi(answers: Record<string, Answer>) {
     delete: (path) => on('DELETE', path),
     seal: (text) => Promise.resolve(text),
   };
-  return { api, writes: () => calls.filter(([method]) => method !== 'GET') };
+  return { api, calls, writes: () => calls.filter(([method]) => method !== 'GET') };
 }
 
 export async function runTool(name: string, args: Row, api: ToolApi): Promise<Row> {

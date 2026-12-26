@@ -13,6 +13,7 @@ import Layout from '../layouts/Layout.astro';
   </div>
   <p class="muted login-note">限網站管理員與校方管理者使用。</p>
   <div id="msg" class="alert bad" hidden></div>
+  <div id="owed" class="alert" role="status" hidden>已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出。</div>
   <div id="center-box" hidden>
     <button id="center-go" class="btn primary block" type="button">用 CycleUni 帳號登入</button>
   </div>
@@ -29,6 +30,7 @@ import Layout from '../layouts/Layout.astro';
   import { accountCenterUrl, finishAccountCenterSignIn, goToAccountCenter } from '../lib/accountCenter';
   import { t } from '../lib/i18n';
   import { languagePicker } from '../lib/shell';
+  import { signIn, signOut, signOutOwed, watchOwedSignOut } from '../lib/signOut';
   import { $, showErrorBanner } from '../lib/ui';
 
   $('#language').append(languagePicker(false));
@@ -47,11 +49,14 @@ import Layout from '../layouts/Layout.astro';
   // Whoever was signed in before (another account, this tab) is not who the next page should show.
   forgetAll();
 
+  const sayOwed = (owed: boolean) => ($('#owed').hidden = !owed);
+
   async function afterSignIn(user: Me, next = params.get('next')) {
     // The sign-in answer is the same user GET /me returns: the first page uses it instead of asking again.
     if (user.role === 'admin') remember('/me', user);
     if (user.role !== 'admin') {
-      await api('POST', '/auth/logout').catch(() => undefined);
+      await signOut().catch(() => undefined);
+      sayOwed(signOutOwed());
       show(t('此帳號沒有後台權限。'));
       return;
     }
@@ -68,10 +73,14 @@ import Layout from '../layouts/Layout.astro';
     const center = await accountCenterUrl();
     if (!center) return;
     $('#center-box').hidden = false;
-    $('#center-go').addEventListener('click', () => void goToAccountCenter(center, params.get('next')));
+    $('#center-go').addEventListener('click', () => {
+      goToAccountCenter(center, params.get('next')).catch((err: unknown) => show(reason(err, t('登入失敗。')), err));
+    });
   }
   // An unreachable backend is reported by loadConfig below.
   loadAccountCenter().catch(() => undefined);
+  // After it: a return from CycleUni takes the first turn.
+  watchOwedSignOut(sayOwed);
 
   async function loadConfig() {
     const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { password_sign_in?: boolean };
@@ -92,12 +101,14 @@ import Layout from '../layouts/Layout.astro';
       btn.disabled = true;
       msg.hidden = true;
       try {
-        const res = await api<{ user: Me }>('POST', '/auth/login', {
-          email: String(f.get('email')).trim(),
-          password: String(f.get('password')),
-          client: 'web',
-          device_label: 'admin-console',
-        });
+        const res = await signIn(() =>
+          api<{ user: Me }>('POST', '/auth/login', {
+            email: String(f.get('email')).trim(),
+            password: String(f.get('password')),
+            client: 'web',
+            device_label: 'admin-console',
+          }),
+        );
         await afterSignIn(res.user);
       } catch (err) {
         show(reason(err, t('登入失敗。')), err);

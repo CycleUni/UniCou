@@ -311,13 +311,13 @@ async function transaction() {
     },
   };
 }
-/** Until some statement waits for a lock another transaction holds. */
-async function blocked() {
+/** Until some statement (`n` of them) waits for a lock another transaction holds. */
+async function blocked(n = 1) {
   for (let i = 0; i < 100; i++) {
     const row = await d1
       .prepare(`SELECT COUNT(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)
       .first<{ n: number }>();
-    if ((row?.n ?? 0) > 0) return;
+    if ((row?.n ?? 0) >= n) return;
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error('nothing waited');
@@ -399,6 +399,199 @@ describe('a grade given at the same moment', () => {
     await other.run(`UPDATE responses SET grade_rev = grade_rev + 1 WHERE id = $1`, [r?.id ?? '']);
     await other.commit();
     expect(await errCode(await sent)).toBe('exam.errCorrectionStale');
+  });
+});
+
+describe('several graders at the same moment', () => {
+  const ESSAYS = [
+    { ...ESSAY, prompt: 'Why?' },
+    { ...ESSAY, prompt: 'How?' },
+    { ...ESSAY, prompt: 'When?' },
+  ];
+  /** The answers to one question, or the exam's papers, by id. */
+  const answers = async (q: Exam, i: number) =>
+    (
+      await d1
+        .prepare(`SELECT id, grade_rev FROM responses WHERE item_id = ? ORDER BY id`)
+        .bind(item(q, i))
+        .all<{ id: string; grade_rev: number }>()
+    ).results;
+  const papers = async (q: Exam) =>
+    (await d1.prepare(`SELECT id FROM submissions WHERE activity_id = ? ORDER BY id`).bind(q.id).all<{ id: string }>()).results;
+  /** Rewrites the first of two rows until it lies behind the second in the table, so that an order taken from the table is not the one by id. */
+  async function lastFirst(table: 'responses' | 'submissions', rows: { id: string }[]) {
+    const [first = { id: '' }, last = { id: '' }] = rows;
+    const behind = async () =>
+      (await d1.prepare(`SELECT id FROM ${table} WHERE id IN (?, ?) ORDER BY ctid`).bind(first.id, last.id).first<string>('id')) ===
+      last.id;
+    for (let i = 0; i < 50 && !(await behind()); i++) await d1.prepare(`UPDATE ${table} SET rev = rev WHERE id = ?`).bind(first.id).run();
+    expect(await behind()).toBe(true);
+    // With statistics Postgres reads so small a table as it lies; without them it may go through the primary key, and be in order by luck.
+    await d1.exec(`ANALYZE ${table}`);
+    return { first: first.id, last: last.id };
+  }
+  const bulk = async (lc: LiveCourse, q: Exam, i: number, score: number) => {
+    const grades = (await answers(q, i)).map((r) => ({ response_id: r.id, score, rev: r.grade_rev }));
+    return () => call('POST', `/activities/${q.id}/grades:bulk`, { body: { item_id: item(q, i), grades }, headers: lc.staffHeaders });
+  };
+  const single = async (lc: LiveCourse, q: Exam, s: TestUser, i: number, score: number | null) => {
+    const r = await responseOf(q, s, i);
+    return () => call('PATCH', `/responses/${r?.id}/grade`, { body: { score, rev: r?.grade_rev }, headers: lc.staffHeaders });
+  };
+  const newKey = async (lc: LiveCourse, q: Exam, i: number, key: string) => {
+    const { rev } = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<Exam>();
+    return () =>
+      call('PUT', `/activities/${q.id}/items/${item(q, i)}/correct-text`, { body: { correct_text: key, rev }, headers: lc.staffHeaders });
+  };
+  /** Two papers that answer every question with "Tainan". */
+  async function twoPapers(items: unknown[]) {
+    const lc = await liveCourse(2);
+    const q = await createExam(lc, items);
+    await sit(
+      lc,
+      q,
+      lc.students.map(() => items.map((_, i) => write(q, i, 'Tainan'))),
+    );
+    return { lc, q };
+  }
+  const scoresOf = async (q: Exam) => [...(await totals(q)).values()].map((s) => s.total_score);
+
+  it('a bulk grade and a new key of the same question: neither fails, and the grades given by hand stay', async () => {
+    const { lc, q } = await twoPapers([TEXT]);
+    const { first } = await lastFirst('responses', await answers(q, 0));
+    const [grading, keying] = [await bulk(lc, q, 0, 1), await newKey(lc, q, 0, 'Tainan')];
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM responses WHERE id = $1 FOR UPDATE`, [first]);
+    // The grades wait for the first answer; a key change that takes the last one meanwhile is what they would wait for next.
+    const graded = grading();
+    await blocked();
+    const keyed = keying();
+    await blocked(2);
+    await other.commit();
+    const [g, k] = [await graded, await keyed];
+    expect([g.status, k.status]).toEqual([200, 200]);
+    expect(await g.json()).toMatchObject({ updated: 2, conflicts: [] });
+    expect(await k.json()).toMatchObject({ regraded: 0, kept_manual: 2 });
+    expect(await scoresOf(q)).toEqual([1, 1]);
+  });
+
+  it('a new key takes the answers by id, and grades sent on top of it are out of date', async () => {
+    const { lc, q } = await twoPapers([TEXT]);
+    const { first, last } = await lastFirst('responses', await answers(q, 0));
+    const [grading, keying] = [await bulk(lc, q, 0, 1), await newKey(lc, q, 0, 'Tainan')];
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM responses WHERE id = $1 FOR UPDATE`, [first]);
+    const keyed = keying();
+    await blocked();
+    const free = await d1.prepare(`SELECT id FROM responses WHERE id = ? FOR UPDATE SKIP LOCKED`).bind(last).all();
+    const graded = grading();
+    await blocked(2);
+    await other.commit();
+    const [g, k] = [await graded, await keyed];
+    expect(free.results).toHaveLength(1);
+    expect([g.status, k.status]).toEqual([200, 200]);
+    expect(await k.json()).toMatchObject({ regraded: 2, kept_manual: 0 });
+    expect(await g.json()).toMatchObject({ updated: 0, conflicts: [{ current_rev: 1 }, { current_rev: 1 }] });
+    expect(await scoresOf(q)).toEqual([2, 2]);
+  });
+
+  it.each(['bulk grade', 'new key'])('a %s takes the papers by id too', async (what) => {
+    const { lc, q } = await twoPapers([TEXT]);
+    const { first, last } = await lastFirst('submissions', await papers(q));
+    const send_ = what === 'new key' ? await newKey(lc, q, 0, 'Tainan') : await bulk(lc, q, 0, 2);
+    // Someone grading another question of the same papers, between the two of them.
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM submissions WHERE id = $1 FOR UPDATE`, [first]);
+    const sent = send_();
+    await blocked();
+    const second = await other.run(`SELECT 1 FROM submissions WHERE id = $1 FOR UPDATE`, [last]).then(
+      () => 'taken',
+      (e: unknown) => (e as { code?: string }).code,
+    );
+    await other.commit();
+    expect({ second, status: (await sent).status }).toEqual({ second: 'taken', status: 200 });
+    expect(await scoresOf(q)).toEqual([2, 2]);
+  });
+
+  it('grades of three questions of the same papers all count in the totals', async () => {
+    const { lc, q } = await twoPapers(ESSAYS);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    const requests = [await bulk(lc, q, 0, 1), await bulk(lc, q, 1, 2), await single(lc, q, a, 2, 4)];
+    // Each has written its scores and waits for the papers, with nothing of the others committed yet.
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM submissions WHERE activity_id = $1 ORDER BY id FOR UPDATE`, [q.id]);
+    const sent: ReturnType<typeof call>[] = [];
+    for (const request of requests) {
+      sent.push(request());
+      await blocked(sent.length);
+    }
+    await other.commit();
+    expect((await Promise.all(sent)).map((r) => r.status)).toEqual([200, 200, 200]);
+    expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([7, 3]);
+    expect((await totals(q)).get(a.id)).toMatchObject({ manual_score: 7, status: 'graded' });
+    expect((await totals(q)).get(b.id)).toMatchObject({ manual_score: 3, status: 'submitted' });
+  });
+
+  it.each(['the key', 'the grades'])('a new key and grades of another question both count, %s first', async (which) => {
+    const { lc, q } = await twoPapers([TEXT, ESSAY]);
+    const requests = [await newKey(lc, q, 0, 'Tainan'), await bulk(lc, q, 1, 5)];
+    if (which === 'the grades') requests.reverse();
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM submissions WHERE activity_id = $1 ORDER BY id FOR UPDATE`, [q.id]);
+    const sent: ReturnType<typeof call>[] = [];
+    for (const request of requests) {
+      sent.push(request());
+      await blocked(sent.length);
+    }
+    await other.commit();
+    expect((await Promise.all(sent)).map((r) => r.status)).toEqual([200, 200]);
+    expect([...(await totals(q)).values()]).toMatchObject([
+      { auto_score: 2, manual_score: 5, total_score: 7 },
+      { auto_score: 2, manual_score: 5, total_score: 7 },
+    ]);
+  });
+
+  it('a new key waits for a hand grade being cleared, and scores that answer as well', async () => {
+    const { lc, q } = await twoPapers([TEXT]);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    await grade(lc, q, a, 0, 1);
+    const [clearing, keying] = [await single(lc, q, a, 0, null), await newKey(lc, q, 0, 'Tainan')];
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM submissions WHERE activity_id = $1 ORDER BY id FOR UPDATE`, [q.id]);
+    const cleared = clearing();
+    await blocked();
+    const keyed = keying();
+    await blocked(2);
+    await other.commit();
+    expect([(await cleared).status, (await keyed).status]).toEqual([200, 200]);
+    expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([2, 2]);
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 2, is_correct: 1, graded_at: null });
+  });
+
+  it.each(['new key', 'correction'])('a hand grade cleared during a %s is refused, and then cleared by the new key', async (what) => {
+    const { lc, q } = await twoPapers([TEXT]);
+    const [a] = lc.students as [TestUser];
+    await grade(lc, q, a, 0, 1);
+    let change = await newKey(lc, q, 0, 'Tainan');
+    if (what === 'correction') {
+      const add = { op: 'add_accepted', correct_text: 'Tainan' };
+      const { digest } = await (await preview(lc, q, 0, add)).json<Preview>();
+      change = () => send(lc, q, 0, { change: add, reason: 'both are right', digest });
+    }
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM submissions WHERE activity_id = $1 ORDER BY id FOR UPDATE`, [q.id]);
+    const changed = change();
+    await blocked();
+    // Reads the old key: the new one is written but not committed.
+    const clearing = await single(lc, q, a, 0, null);
+    const cleared = clearing();
+    await blocked(2);
+    await other.commit();
+    expect((await changed).status).toBe(200);
+    expect(await errCode(await cleared)).toBe('common.errConflict');
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 1, graded_by: lc.teacher.id });
+    expect((await (await single(lc, q, a, 0, null))()).status).toBe(200);
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 2, is_correct: 1, graded_at: null });
   });
 });
 

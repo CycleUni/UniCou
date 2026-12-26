@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { course as courseFields } from './common';
 import { activityTools, UNDO } from './contentActivities';
 import { ToolError, type ToolApi } from './api';
+import { unread } from './names';
 import { courseId, defineTool, empty, moment, toMs, uuid, type Tool } from './define';
 import { pick, row, rows, WEEKDAYS, type Row } from './shape';
 
@@ -115,7 +116,7 @@ const assignmentTools: Tool[] = [
       const now = await api.get(`/assignments/${assignment_id}/feedback-first`);
       return {
         // Nothing this connection may read gives its title without the course.
-        assignment: `id ${assignment_id}`,
+        assignment: unread(assignment_id, 'its name'),
         action:
           until === null
             ? 'Switch it off. Students see their scores only once the teacher releases them.'
@@ -187,7 +188,7 @@ const folderTools: Tool[] = [
       Promise.resolve({
         action: `Put this ${what} back into its course.`,
         // What is deleted cannot be read, so only its id is there to show.
-        deleted: `${what}, id ${id}`,
+        deleted: `${what}, ${unread(id, 'its name')}`,
         ...(what === 'folder'
           ? {}
           : { students: 'If they could see it before it was deleted, they see it again at once, and its scores count again.' }),

@@ -28,6 +28,7 @@ import Layout from '../layouts/Layout.astro';
   import { api, loginUrl } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap, languagePicker } from '../lib/shell';
+  import { signOut } from '../lib/signOut';
   import { type Passkey, registerPasskey, renamePasskey, supportsRelatedOrigins } from '../lib/passkeys';
   import { $, clear, confirmDialog, fmtTime, guarded, h, promptDialog, roleLabel, toast } from '../lib/ui';
 
@@ -108,7 +109,7 @@ import Layout from '../layouts/Layout.astro';
 
   $<HTMLButtonElement>('#logout').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
-      await api('POST', '/auth/logout').catch(() => undefined);
+      await signOut();
       location.assign(loginUrl());
     }),
   );

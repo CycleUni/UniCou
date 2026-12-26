@@ -8,7 +8,7 @@
  * A hand-given score is never replaced unless the request names that answer. `responses.rev` is never touched
  * (it belongs to the DO flush / verify).
  */
-import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import {
   activities,
   activityItems,
@@ -599,6 +599,11 @@ async function write(
           mine,
         ),
       ),
+    // The grades by hand that stay: clearing one falls back to the key and the free points, so whoever read the old ones has to read again.
+    db
+      .update(responses)
+      .set({ gradeRev: sql`${responses.gradeRev} + 1` })
+      .where(and(eq(responses.itemId, itemId), eq(responses.runNo, r.run_no), isNotNull(responses.gradedAt), mine)),
     db
       .update(activityItems)
       .set({
@@ -616,7 +621,7 @@ async function write(
             .where(and(eq(itemOptions.itemId, itemId), mine)),
         ]
       : []),
-    examScoresForSubmissions(
+    ...examScoresForSubmissions(
       db,
       activityId,
       p.entries.map((x) => x.submission_id),

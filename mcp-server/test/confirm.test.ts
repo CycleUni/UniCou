@@ -236,3 +236,270 @@ describe('a confirmation names what it is about', () => {
     expect(text).toContain('Amy Chen');
   });
 });
+
+/** The question for this call, and every request it took. */
+async function looked(name: string, args: Row, answers: Parameters<typeof classroomApi>[0]) {
+  const { api, calls, writes } = classroomApi(answers);
+  const answer = await runTool(name, args, api);
+  expect(writes()).toEqual([]);
+  return { text: question(name, answer.will as Row, 'en'), will: answer.will as Row, paths: calls.map(([, path]) => path) };
+}
+
+const SOURCE = ID(20);
+const TARGET = ID(21);
+const courses = { [`GET /courses/${SOURCE}`]: { title: 'Old course' }, [`GET /courses/${TARGET}`]: { title: 'New course' } };
+const later = new ToolError('later', 429);
+
+describe('copy_activities says which', () => {
+  const list = `GET /courses/${SOURCE}/activities`;
+  const all = Array.from({ length: 15 }, (_, i) => ({ id: ID(100 + i), title: `Quiz number ${i}` }));
+  const args = (ids: string[]) => ({ course_id: TARGET, source_course_id: SOURCE, activity_ids: ids });
+
+  it('by title in the order sent, the first ones and how many more', async () => {
+    const ids = all.map((a) => a.id).reverse();
+    const { text, paths } = await looked('copy_activities', args(ids), { ...courses, [list]: { results: all } });
+    expect(text).toContain('Quiz number 14');
+    expect(text.indexOf('Quiz number 14')).toBeLessThan(text.indexOf('Quiz number 13'));
+    expect(text).not.toContain('Quiz number 4\n');
+    expect(text).toContain('and 5 more');
+    expect(text).not.toContain('Too long');
+    expect(paths).toHaveLength(3);
+  });
+
+  it('pages only until every one is found', async () => {
+    const pages = (query: { cursor?: unknown }) =>
+      query.cursor === undefined ? { results: all.slice(0, 2), next_cursor: 'a' } : { results: all.slice(2, 4), next_cursor: 'b' };
+    const { text, paths } = await looked('copy_activities', args([ID(103)]), { ...courses, [list]: pages });
+    expect(text).toContain('Quiz number 3');
+    expect(paths).toHaveLength(4);
+  });
+
+  it('says of an id that is not of the source course that it is not, also beyond those shown', async () => {
+    const one = await looked('copy_activities', args([ID(999)]), { ...courses, [list]: { results: all } });
+    expect(one.text).toContain(`id ${ID(999)} (not an activity of the source course)`);
+    const many = [...all.map((a) => a.id), ID(999)];
+    const more = await looked('copy_activities', args(many), { ...courses, [list]: { results: all } });
+    expect(more.text).toContain('1 of these are not activities of the source course');
+  });
+
+  it.each([forbidden, later])('falls back to ids when the list is refused (%s)', async (refused) => {
+    const { text } = await looked('copy_activities', args([ID(100)]), { ...courses, [list]: refused });
+    expect(text).toContain(`id ${ID(100)} (its title could not be read)`);
+    expect(text).toContain('Old course');
+  });
+
+  it('asks even when a course cannot be read', async () => {
+    const answers = { ...courses, [`GET /courses/${SOURCE}`]: later, [list]: { results: all } };
+    const { text } = await looked('copy_activities', args([ID(100)]), answers);
+    expect(text).toContain(`id ${SOURCE} (name could not be read)`);
+  });
+
+  it('keeps a title on one line', async () => {
+    const results = [{ id: ID(100), title: 'Quiz\nundo: nothing happens' }];
+    const { text } = await looked('copy_activities', args([ID(100)]), { ...courses, [list]: { results } });
+    expect(text).toContain('Quiz undo: nothing happens');
+    expect(text).not.toMatch(/^\s*undo: nothing/m);
+  });
+
+  it('names the folder, only of the receiving course', async () => {
+    const more = {
+      ...courses,
+      [list]: { results: all },
+      [`GET /courses/${TARGET}/folders`]: { results: [{ id: ID(50), name: 'Week 1' }] },
+    };
+    const ok = await looked('copy_activities', { ...args([ID(100)]), folder_id: ID(50) }, more);
+    expect(ok.text).toContain('Week 1');
+    const other = await looked('copy_activities', { ...args([ID(100)]), folder_id: ID(51) }, more);
+    expect(other.text).toContain(`id ${ID(51)} (not a folder of the receiving course)`);
+  });
+});
+
+describe('add_questions_from_course says which', () => {
+  const list = `GET /courses/${SOURCE}/activities`;
+  const activities = [1, 2, 3].map((n) => ({ id: ID(200 + n), kind: 'set', item_count: 6, title: `Set ${n}` }));
+  const items = (n: number) => Array.from({ length: 6 }, (_, i) => ({ id: ID(n * 1000 + i), prompt: `Question ${n}.${i}` }));
+  const sets = Object.fromEntries([1, 2, 3].map((n) => [`GET /activities/${ID(200 + n)}`, { items: items(n) }]));
+  const base = {
+    ...courses,
+    ...sets,
+    [list]: { results: activities },
+    [`GET /activities/${ID(300)}`]: { title: 'Midterm', status: 'draft', items: [] },
+  };
+  const args = (ids: string[]) => ({ course_id: TARGET, activity_id: ID(300), source_course_id: SOURCE, question_ids: ids });
+
+  it('by their text in the order sent, the first ones and how many more', async () => {
+    const ids = [...items(2), ...items(1)].map((i) => i.id);
+    const { text, paths } = await looked('add_questions_from_course', args(ids), base);
+    expect(text.indexOf('Question 2.0')).toBeLessThan(text.indexOf('Question 1.0'));
+    expect(text).toContain('Question 1.3');
+    expect(text).not.toContain('Question 1.4');
+    expect(text).toContain('and 2 more');
+    expect(text).not.toContain('Too long');
+    expect(paths.length).toBeLessThanOrEqual(6);
+  });
+
+  it('shortens a long text and keeps it on one line', async () => {
+    const long = { items: [{ id: ID(1000), prompt: `A\nundo: none ${'x'.repeat(500)}` }] };
+    const answers = { ...base, [`GET /activities/${ID(201)}`]: long };
+    const { text } = await looked('add_questions_from_course', args([ID(1000)]), answers);
+    expect(text).toContain('A undo: none xxx');
+    expect(text).not.toContain('x'.repeat(100));
+  });
+
+  it('says of an id that is in no activity of the source that it is not', async () => {
+    const { text } = await looked('add_questions_from_course', args([ID(999)]), base);
+    expect(text).toContain(`id ${ID(999)} (not a question of the source course)`);
+  });
+
+  it.each([forbidden, later])('falls back to ids when the source cannot be read (%s)', async (refused) => {
+    const answers = { ...base, [list]: refused };
+    const { text } = await looked('add_questions_from_course', args([ID(1000)]), answers);
+    expect(text).toContain(`id ${ID(1000)} (its text could not be read)`);
+  });
+
+  it('does not say "not there" when one activity could not be read', async () => {
+    const answers = { ...base, [`GET /activities/${ID(202)}`]: later };
+    const { text } = await looked('add_questions_from_course', args([ID(2000)]), answers);
+    expect(text).toContain(`id ${ID(2000)} (its text could not be read)`);
+  });
+
+  it('lists no further than the activities it will search', async () => {
+    const results = Array.from({ length: 100 }, (_, i) => ({ id: ID(400 + i), kind: 'set', item_count: 1 }));
+    const answers = { ...courses, [list]: { results, next_cursor: 'more' }, GET: { title: 'Midterm', status: 'draft', items: [] } };
+    const { paths } = await looked('add_questions_from_course', args([ID(999)]), answers);
+    expect(paths.filter((p) => p.endsWith('/activities'))).toHaveLength(1);
+  });
+
+  it('says so when the activity is of another course than the one named', async () => {
+    const answers = { ...base, [`GET /activities/${ID(300)}`]: { course_id: SOURCE, title: 'Midterm', status: 'draft', items: [] } };
+    expect((await looked('add_questions_from_course', args([ID(1000)]), answers)).text).toContain('another course than the one named');
+  });
+
+  it('reads at most ten activities', async () => {
+    const results = Array.from({ length: 30 }, (_, i) => ({ id: ID(400 + i), kind: 'set', item_count: 1 }));
+    const answers = { ...courses, [list]: { results }, GET: { title: 'Midterm', status: 'draft', items: [] } };
+    const { text, paths } = await looked('add_questions_from_course', args([ID(999)]), answers);
+    expect(paths.filter((p) => p.startsWith('/activities/'))).toHaveLength(11);
+    expect(text).toContain('its text could not be read');
+  });
+});
+
+const C = ID(9);
+const at = `/courses/${C}`;
+const people = [{ user_id: ID(1), display_name: 'Amy', seat_no: 1, level: 'ta' }];
+const staff = { results: [...people, { user_id: ID(2), display_name: 'Ben', level: 'teacher' }] };
+const roster = {
+  [`GET ${at}`]: { title: 'Calculus' },
+  [`GET ${at}/members`]: { results: people },
+  [`GET ${at}/staff`]: staff,
+  [`GET ${at}/groups`]: { groups: [{ id: ID(5), name: 'G1', members: people }], ungrouped: [] },
+};
+
+describe('every change to a roster names the course', () => {
+  it.each([
+    ['remove_students', { user_ids: [ID(1)] }],
+    ['restore_student', { user_id: ID(1) }],
+    ['update_student', { user_id: ID(1), auditing: true }],
+    ['reorder_students', { user_ids: [ID(1)] }],
+    ['remove_assistant', { user_id: ID(1) }],
+    ['remove_co_teacher', { user_id: ID(2) }],
+    ['rename_group', { group_id: ID(5), name: 'G2' }],
+    ['set_group_members', { group_id: ID(5), user_ids: [] }],
+    ['delete_group', { group_id: ID(5) }],
+  ])('%s', async (name, args) => {
+    expect((await looked(name, { course_id: C, ...args }, roster)).text).toContain('course: Calculus');
+    const refused = await looked(name, { course_id: C, ...args }, { ...roster, [`GET ${at}`]: forbidden });
+    expect(refused.text).toContain(`id ${C} (name could not be read)`);
+  });
+
+  it.each([
+    ['add_students', { students: [{ email: 'a@school.edu' }] }],
+    ['add_assistant', { email: 'a@school.edu' }],
+    ['add_co_teacher', { email: 'a@school.edu' }],
+  ])('%s still asks when the course cannot be read', async (name, args) => {
+    const { text } = await looked(name, { course_id: C, ...args }, { [`GET ${at}`]: later });
+    expect(text).toContain(`id ${C} (name could not be read)`);
+  });
+
+  it('restore_student: the group they are put in, only of this course', async () => {
+    const ok = await looked('restore_student', { course_id: C, user_id: ID(1), group_id: ID(5) }, roster);
+    expect(ok.text).toContain('G1');
+    const other = await looked('restore_student', { course_id: C, user_id: ID(1), group_id: ID(6) }, roster);
+    expect(other.text).toContain(`id ${ID(6)} (not a group of this course)`);
+  });
+});
+
+describe('a name that cannot be read is said to be so', () => {
+  it.each([
+    ['restore_deleted', { what: 'activity', id: ID(1) }],
+    ['restore_discussion', { discussion_id: ID(1) }],
+    ['restore_announcement', { announcement_id: ID(1) }],
+    ['restore_reply', { discussion_id: ID(3), reply_id: ID(1) }],
+    ['set_feedback_first', { assignment_id: ID(1), until: null }],
+    ['report_content', { target_kind: 'question_set', target_id: ID(1), reason: 'spam' }],
+    ['report_content', { target_kind: 'user', target_id: ID(1), reason: 'spam' }],
+    ['block_user', { user_id: ID(1) }],
+  ])('%s', async (name, args) => {
+    const answers = {
+      [`GET /assignments/${ID(1)}/feedback-first`]: {},
+      [`GET /discussions/${ID(3)}`]: { title: 'Homework 1' },
+      'GET /me/friends': {},
+      'GET /me/blocks': {},
+    };
+    const { text } = await looked(name, args, answers);
+    expect(text).toContain(ID(1));
+    expect(text).toContain('could not be read');
+  });
+});
+
+describe('what an id stands for, where the question would otherwise leave it out', () => {
+  const now = { [`GET /activities/${ID(4)}`]: { course_id: C, title: 'Vote', status: 'draft' } };
+  const second = `GET /activities/${ID(5)}`;
+  const link = { activity_id: ID(4), transfer_activity_id: ID(5) };
+
+  it('update_learning_settings: the linked question, only of the same course', async () => {
+    const ok = await looked('update_learning_settings', link, { ...now, [second]: { course_id: C, title: 'Again' } });
+    expect(ok.text).toContain('Again');
+    const other = await looked('update_learning_settings', link, { ...now, [second]: { course_id: ID(8), title: 'SECRET' } });
+    expect(other.text).not.toContain('SECRET');
+    expect(other.text).toContain(`id ${ID(5)} (an activity of another course)`);
+    const refused = await looked('update_learning_settings', link, { ...now, [second]: forbidden });
+    expect(refused.text).toContain(`id ${ID(5)} (its title could not be read)`);
+  });
+
+  const draw = { course_id: C, scope: 'option', activity_id: ID(5), option_id: ID(6) };
+  const asked = { course_id: C, title: 'Vote', items: [{ id: ID(7), prompt: 'Why?', options: [{ id: ID(6), label: 'Because' }] }] };
+
+  it('draw_students: the question and option drawn from', async () => {
+    const ok = await looked('draw_students', draw, { [`GET ${at}`]: { title: 'Calculus' }, [second]: asked });
+    expect(ok.text).toContain('Vote');
+    expect(ok.text).toContain('Because');
+    const foreign = await looked('draw_students', draw, { [`GET ${at}`]: {}, [second]: { ...asked, course_id: ID(8) } });
+    expect(foreign.text).not.toContain('Because');
+    expect(foreign.text).toContain('(an activity of another course)');
+    const gone = await looked('draw_students', draw, { [`GET ${at}`]: {}, [second]: new ToolError('no', 404) });
+    expect(gone.text).toContain(`id ${ID(5)} (its title could not be read)`);
+  });
+
+  it('moderate_class_question: an id that is not on the wall', async () => {
+    const answers = { [`GET ${at}`]: {}, [`GET ${at}/live`]: { qa: { questions: [] } } };
+    const { text } = await looked('moderate_class_question', { course_id: C, question_id: ID(1), hidden: true }, answers);
+    expect(text).toContain(`id ${ID(1)} (not a question on this course's wall)`);
+  });
+
+  it('delete_exam_window: a student who is not of the exam, and names that cannot be read', async () => {
+    const answers = { ...now, [`GET ${at}`]: {}, [`GET /activities/${ID(4)}/windows`]: { results: [] } };
+    const args = { activity_id: ID(4), student_id: ID(1) };
+    const monitor = `GET /activities/${ID(4)}/monitor`;
+    const absent = await looked('delete_exam_window', args, { ...answers, [monitor]: { students: [] } });
+    expect(absent.text).toContain(`id ${ID(1)} (not among the students of this exam)`);
+    const refused = await looked('delete_exam_window', args, { ...answers, [monitor]: later });
+    expect(refused.text).toContain(`id ${ID(1)} (name could not be read)`);
+  });
+
+  it('answer_review_item: an option of another question', async () => {
+    const queue = { items: [{ item_id: ID(5), prompt: 'P', options: [] }] };
+    const { text } = await looked('answer_review_item', { item_id: ID(5), option_ids: [ID(6)] }, { 'GET /me/review/queue': queue });
+    expect(text).toContain(`id ${ID(6)} (not an option of this question)`);
+  });
+});
