@@ -1060,10 +1060,12 @@ erDiagram
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
 | DELETE | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（停用） |
 | POST | `/courses/join` | auth（全域 `ta` 除外） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
+| POST | `/courses/join:preview` | auth（全域 `ta` 除外） | 與 `/courses/join` 共用：10/min；DO fail:10/時 | — | 加入前預覽，body 只有 `code`：回 `{title, owner_name}`（課程名稱與主授教師），不寫入；`/courses/join` 會拒絕的代碼以同樣的錯誤拒絕，對學生隱藏的課程兩者皆為 null；docs/11 §4.2 |
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
 | POST | `/folders/{fid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；裡面的活動不會自動移回；已有同一天的日期資料夾時，還原成一般資料夾） | 60/min | — | T-CRS-04 |
+| GET | `/folders/{fid}/deleted` | S（同還原） | 60/min | — | 已刪除、還能還原的資料夾名稱 `{name}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
 | POST | `/courses/{cid}/copy` | 主授教師 | 60/min | 必填 | 整門課複製到新學期（22.34） |
 | POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S、同一學校；目標未封存） | 10/min | — | T-CRS-07、T-ROS-12（附圖複製見 22.31） |
 | GET | `/courses/{cid}/question-sources` | S | R | — | T-EXAM-08（22.31） |
@@ -1107,6 +1109,7 @@ erDiagram
 | PUT | `/activities/{aid}` | S（需 `rev`；open 時只能改不影響作答的欄位） | 60/min | 樂觀鎖 | T-QST-06 |
 | DELETE | `/activities/{aid}` | S（`open`～`flush_failed` 期間回 409 `live.errStillOpen`，需先停止並結算） | 60/min | — | T-QST-06 |
 | POST | `/activities/{aid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；原本排定開放的還原成 `ready`，不會自動開放） | 60/min | — | T-QST-06 |
+| GET | `/activities/{aid}/deleted` | S（同還原） | 60/min | — | 已刪除、還能還原的活動標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
 | POST | `/activities/{aid}/duplicate` | S | 30/min | — | T-QST-06、T-ROS-12 |
 | POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
 | POST | `/activities/{aid}/close` | S；body 可選 `{force}`；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成；考卷有延時學生時只結束班級時段，回 `open` 與 `general_ended_at`，22.32.12） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
@@ -1209,10 +1212,14 @@ erDiagram
 | POST | `/courses/{cid}/announcements` | S | 30/min | — | T-FBK-01、C-FBK-01 |
 | PATCH / DELETE | `/announcements/{nid}` | S | 30/min | — | T-FBK-01 |
 | POST | `/announcements/{nid}/restore` | S | 30/min | — | 刪除後 30 天內還原標題與內文（附件與已讀紀錄不回來，不再通知）；docs/11 §8 |
+| GET | `/announcements/{nid}/deleted` | S（同還原） | 30/min | — | 已刪除、還能還原的公告標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.5 |
+| GET | `/discussions/{did}/deleted` | S（同還原） | R | — | 已刪除、還能還原的主題標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.5 |
+| GET | `/discussions/{did}/replies/{replyId}/deleted` | S / 作者本人且是自己刪的（同還原） | R | — | 已刪除、還能還原的留言 `{body, author_name}`；其他人、沒被刪除或逾期一律 404；docs/11 §4.3.5 |
 | GET | `/courses/{cid}/assignments` | S / M | R | — | T-HW-01 |
 | POST | `/courses/{cid}/assignments` | S | 30/min | — | T-HW-01 |
 | PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
 | POST | `/assignments/{hid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；不重發通知） | 30/min | — | T-HW-01 |
+| GET | `/assignments/{hid}/deleted` | S（同還原） | 30/min | — | 已刪除、還能還原的作業標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
 | PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
 | GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
 | GET | `/assignments/{hid}/submissions/{uid}/grade` | S（一位學生的分數與評語，不含檔案） | R | — | docs/11 §8 |
@@ -3094,7 +3101,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `POST /courses/{cid}/messages/{uid} {body}`（201）：學生只能傳到自己那串，未開放時 409 `discuss.errMessagesClosed`；對象必須是這門課的學生（否則 404）。
 - 寫入（建立主題、留言、私訊、開關）都經 `requireActiveCourse`；平台 Rate Limiting 各 30/min。不推播（D-18）。帳號合併與刪除沿用既有規則：課程紀錄保留在「已刪除的使用者」名下。
 - **App**：課程新增「討論」分頁（手機在「管理／我的」目錄內），上方切換「公開討論／私訊老師」（教職員為「學生私訊」）。主題頁列出留言，底部「我要留言」輸入框；教職員右上選單可編輯、關閉／開放留言、刪除。私訊：學生直接看到自己的對話與輸入框，未開放時顯示「私訊功能關閉中，老師開啟後才能傳訊息」；教職員先有「開放學生私訊」開關，再列出各學生的對話（待回覆者標記），點進去回覆。
-- **測試**：`api/test/routes/discussions.test.ts`，授權矩陣十一列。
+- **測試**：`api/test/routes/discussions.test.ts`、授權矩陣。
 
 ### 22.25 題組與考卷逐題投影（T-LIVE-09、T-QST-11、T-EXAM-01）
 

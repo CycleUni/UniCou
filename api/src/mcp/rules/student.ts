@@ -42,6 +42,7 @@ export const STUDENT_CALLS: readonly McpCall[] = [
       title: (f) => (typeof f.point === 'string' ? f.point : ''),
     },
   },
+  { scopes: ['student:work'], method: 'POST', path: '/courses/join:preview', write: null },
   {
     scopes: ['student:work'],
     method: 'POST',

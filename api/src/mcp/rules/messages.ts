@@ -23,9 +23,10 @@ const sent: McpWrite = { ...message, action: 'create' };
 const courseOfAnswer: McpWrite['course'] = ({ answer }) => String(answer.course_id);
 
 export const MESSAGE_CALLS: readonly McpCall[] = [
-  ...reads(BOTH, '/courses/{id}/discussions', '/discussions/{id}'),
+  ...reads(BOTH, '/courses/{id}/discussions', '/discussions/{id}', '/discussions/{id}/replies/{id}/deleted'),
   ...reads('student:messages', '/courses/{id}/messages/me'),
   ...reads(STAFF, '/courses/{id}/messages', '/courses/{id}/messages/{id}', '/announcements/{id}'),
+  ...reads(STAFF, '/discussions/{id}/deleted', '/announcements/{id}/deleted'),
   {
     scopes: ['teacher:announce'],
     method: 'POST',

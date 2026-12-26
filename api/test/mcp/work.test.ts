@@ -145,6 +145,20 @@ describe('joining and leaving', () => {
     expect((await via(u, WORK, 'GET', `/courses/${cid}`)).status).toBe(404);
   });
 
+  it('the preview needs the scope joining needs, and leaves no record', async () => {
+    const { teacher, cid } = await classroom();
+    const u = await createUser();
+    const { join_code: typed } =
+      (await d1.prepare('SELECT join_code FROM courses WHERE id = ?').bind(cid).first<{ join_code: string }>()) ?? {};
+    const path = '/courses/join:preview';
+    expect((await via(u, ['student:read'], 'POST', path, { code: typed })).status).toBe(403);
+    const seen = await via(u, WORK, 'POST', path, { code: typed });
+    expect(seen).toMatchObject({ status: 200, body: { title: 'Course' } });
+    expect(await changes(u)).toEqual([]);
+    expect(await changes(teacher, cid)).toEqual([]);
+    expect((await via(u, WORK, 'GET', `/courses/${cid}`)).status).toBe(404);
+  });
+
   it('leaving is for students, and stays', async () => {
     const { teacher, student, cid } = await classroom();
     expect((await via(teacher, WORK, 'POST', `/courses/${cid}/leave`)).status).toBe(403);

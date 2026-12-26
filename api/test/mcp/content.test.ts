@@ -276,6 +276,49 @@ describe('deleted and put back', () => {
     expect((await restore(teacher)).status).toBe(404);
   });
 
+  it.each(Object.keys(kinds) as (keyof typeof kinds)[])(
+    '%s: its name is for whoever may put it back, as long as they may',
+    async (kind) => {
+      const thing = await kinds[kind]();
+      const path = `/${kind}/${thing.id}`;
+      const name = async (u: TestUser) => as(u, 'GET', `${path}/deleted`);
+      expect((await name(teacher)).status).toBe(404);
+      expect((await as(teacher, 'DELETE', path)).status).toBe(204);
+      for (const u of [teacher, ta]) {
+        const res = await name(u);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+        // The name and nothing else.
+        expect(await res.json()).toEqual(kind === 'folders' ? { name: thing.name } : { title: thing.title });
+      }
+      expect((await name(stranger)).status).toBe(404);
+      expect((await name(student)).status).toBe(403);
+      expect((await as(teacher, 'GET', `/${kind}/${crypto.randomUUID()}/deleted`)).status).toBe(404);
+      const tool = { method: 'GET', path: `${path}/deleted` } as const;
+      expect((await via(ta, tool)).status).toBe(200);
+      expect((await via(ta, tool, ['teacher:read', 'teacher:draft'])).status).toBe('forbidden');
+      expect((await via(student, tool)).status).toBe(403);
+      // Reading it put nothing back.
+      expect((await as(teacher, 'POST', `${path}/restore`)).status).toBe(200);
+      expect((await name(teacher)).status).toBe(404);
+      await d1
+        .prepare(`UPDATE ${kind} SET deleted_at = ? WHERE id = ?`)
+        .bind(Date.now() - 31 * DAY, thing.id)
+        .run();
+      expect((await name(teacher)).status).toBe(404);
+    },
+  );
+
+  it('a deleted activity without a title of its own is named in the language of who asks', async () => {
+    const a = await question();
+    await d1.prepare(`UPDATE activities SET title = '未命名題目', title_kind = 'untitled' WHERE id = ?`).bind(a.id).run();
+    expect((await as(teacher, 'DELETE', `/activities/${a.id}`)).status).toBe(204);
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(ta.id).run();
+    const name = async (u: TestUser) => (await as(u, 'GET', `/activities/${a.id}/deleted`)).json<Json>();
+    expect(await name(teacher)).toEqual({ title: '未命名題目' });
+    expect((await name(ta)).title).not.toBe('未命名題目');
+  });
+
   it('a scheduled activity comes back unscheduled', async () => {
     const a = await question();
     const path = `/activities/${a.id}`;

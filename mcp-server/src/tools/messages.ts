@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { announcement } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
-import { tryRead, unread } from './names';
+import { short, tryRead, unread } from './names';
 import { pick, row, rows, type Row } from './shape';
 
 const BOTH = ['student:messages', 'teacher:messages'] as const;
@@ -132,9 +132,14 @@ export const messageTools: Tool[] = [
     description: 'Put back a topic deleted within the last 30 days, with its replies.',
     input: z.object({ discussion_id: uuid('Id of the deleted topic.') }),
     effect: 'change',
-    // A deleted topic cannot be read, so only its id is there to show.
-    confirm: ({ discussion_id }) =>
-      Promise.resolve({ action: 'Put this deleted topic back; the class sees it again.', topic: unread(discussion_id, 'its title') }),
+    untrusted: true,
+    async confirm({ discussion_id }, api) {
+      const found = await tryRead(() => api.get(`/discussions/${discussion_id}/deleted`));
+      return {
+        action: 'Put this deleted topic back; the class sees it again.',
+        topic: short(found?.title) || unread(discussion_id, 'its title'),
+      };
+    },
     run: async ({ discussion_id }, api) => topic(await api.post(`/discussions/${discussion_id}/restore`)),
   }),
   defineTool(BOTH, 'delete_reply', {
@@ -160,11 +165,16 @@ export const messageTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ discussion_id, reply_id }, api) {
-      const found = await tryRead(() => topicNow(api, discussion_id));
+      const [found, gone] = await Promise.all([
+        tryRead(() => topicNow(api, discussion_id)),
+        tryRead(() => api.get(`/discussions/${discussion_id}/replies/${reply_id}/deleted`)),
+      ]);
+      const author = short(gone?.author_name);
       return {
         action: 'Put this deleted reply back; everyone sees it again.',
-        topic: found?.title ?? unread(discussion_id, 'its title'),
-        reply: unread(reply_id, 'its text'),
+        topic: short(found?.title) || unread(discussion_id, 'its title'),
+        reply: short(gone?.body) || unread(reply_id, 'its text'),
+        ...(author ? { author } : {}),
       };
     },
     run: async ({ discussion_id, reply_id }, api) => reply(await api.post(`/discussions/${discussion_id}/replies/${reply_id}/restore`)),
@@ -301,11 +311,14 @@ export const messageTools: Tool[] = [
     description: 'Put back an announcement deleted within the last 30 days: title and text, not its attachments. No new notification.',
     input: z.object({ announcement_id: uuid('Id of the deleted announcement.') }),
     effect: 'change',
-    confirm: ({ announcement_id }) =>
-      Promise.resolve({
+    untrusted: true,
+    async confirm({ announcement_id }, api) {
+      const found = await tryRead(() => api.get(`/announcements/${announcement_id}/deleted`));
+      return {
         action: 'Put this deleted announcement back; the class sees it again.',
-        announcement: unread(announcement_id, 'its title'),
-      }),
+        announcement: short(found?.title) || unread(announcement_id, 'its title'),
+      };
+    },
     run: async ({ announcement_id }, api) => announcement(await api.post(`/announcements/${announcement_id}/restore`)),
   }),
 ];

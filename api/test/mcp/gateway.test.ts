@@ -139,6 +139,24 @@ async function classroom() {
   expect((await call('POST', `/attendance/${sheet}/close`, { headers })).status).toBe(200);
   const day = (ms: number) => new Date(Date.now() + ms).toISOString().slice(0, 10);
   const session = await d1.prepare('SELECT id FROM class_sessions WHERE course_id = ?').bind(cid).first<{ id: string }>();
+  const did = await make('discussions', { title: 'Topic' });
+  const drop = async (path: string, by = headers) => {
+    expect((await call('DELETE', path, { headers: by })).status, path).toBe(204);
+  };
+  /** One of each kind, deleted: by its resource. */
+  const deleted = {
+    activities: await make('activities', question),
+    assignments: await make('assignments', { title: 'Essay' }),
+    folders: await make('folders', { name: 'Week 1' }),
+    announcements: await make('announcements', { title: 'Hello', body: 'World' }),
+    discussions: await make('discussions', { title: 'Topic' }),
+  };
+  for (const [resource, id] of Object.entries(deleted)) await drop(`/${resource}/${id}`);
+  // The student's own to put back.
+  const own = await bearer(student);
+  const said = await call('POST', `/discussions/${did}/replies`, { headers: own, body: { body: 'Hi' } });
+  const { id: deletedReply } = await said.json<{ id: string }>();
+  await drop(`/discussions/${did}/replies/${deletedReply}`, own);
   return {
     cid,
     teacher,
@@ -157,7 +175,9 @@ async function classroom() {
     exam: await make('activities', { items: question.items.map((i) => ({ ...i, points: 10 })), kind: 'exam', title: 'Midterm' }),
     hid: await make('assignments', { title: 'Essay', status: 'published' }),
     nid: await make('announcements', { title: 'Hello', body: 'World' }),
-    did: await make('discussions', { title: 'Topic' }),
+    did,
+    deleted,
+    deletedReply,
   };
 }
 
@@ -580,6 +600,8 @@ describe('the role in each course', () => {
           path.includes('{id}') && (method === 'GET' || /^\/courses\/\{id\}\/(activities|assignments|announcements)$/.test(path)),
       )
       .map(([method, path]) => {
+        const [, gone] = /^\/(\w+)\/\{id\}\/deleted$/.exec(path) ?? [];
+        if (gone !== undefined) return { method, path: path.replace('{id}', c.deleted[gone as keyof typeof c.deleted]), body: {} };
         const id = path.startsWith('/courses')
           ? c.cid
           : path.startsWith('/assignments')
@@ -595,8 +617,8 @@ describe('the role in each course', () => {
                     : /\/(exam-stats|windows|monitor)$/.test(path)
                       ? c.exam
                       : c.aid;
-        // A second id names a student (a message thread, an attendance record) or a class session.
-        const second = path.includes('/class-sessions/') ? c.session : c.student.id;
+        // A second id names a student (a message thread, an attendance record), a class session or a deleted reply.
+        const second = path.includes('/class-sessions/') ? c.session : path.endsWith('/deleted') ? c.deletedReply : c.student.id;
         return { method, path: path.replace('{id}', id).replace('{id}', second), body: { ...question, title: 'T' } };
       });
 
