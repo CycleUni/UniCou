@@ -100,6 +100,8 @@ class ExamEndedPage extends ConsumerWidget {
         if (e.send.kind == SendKind.exam) e,
     ]..sort((a, b) => b.send.pressedAt.compareTo(a.send.pressedAt));
     final receipts = examReceipts.take(1).toList();
+    // Signed out by now: the entries to read are those of who sat the exam here, and nobody else's.
+    final owner = ref.read(sendReceiptsProvider.notifier).owner;
     return UPage(
       key: const ValueKey('exam-ended-page'),
       automaticallyImplyLeading: false,
@@ -113,12 +115,15 @@ class ExamEndedPage extends ConsumerWidget {
           const SizedBox(height: 12),
           if (receipts.isNotEmpty)
             for (final e in receipts) OutboxNotice(key: ValueKey('exam-ended-outbox-${e.send.targetId}'), entry: e)
-          else
+          else if (owner != null)
+            // Without an owner (the app started again since) it cannot be told, so nothing is claimed either way.
             FutureBuilder<List<OutboxEntry>>(
-              future: ref.read(outboxStoreProvider).all(),
+              future: ref.read(outboxStoreProvider).all(userId: owner),
               builder: (context, snap) {
+                final data = snap.data;
+                if (data == null) return const SizedBox.shrink();
                 final stored = [
-                  for (final e in snap.data ?? const <OutboxEntry>[])
+                  for (final e in data)
                     if (e.send.kind == SendKind.exam) e,
                 ];
                 if (stored.isEmpty) {

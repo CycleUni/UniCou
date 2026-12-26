@@ -1,6 +1,7 @@
 /// SDD §22.47: hand-ins, answers and check-ins that could not reach the server.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -56,6 +57,18 @@ class _Server {
     'POST /activities/q1/submission': (o) async => online ? (onSubmit?.call() ?? json(_examReceipt())) : _down(),
     ...extra,
   }, me: meJson(id: 's1', role: 'student'));
+}
+
+/// Writes, then keeps the caller waiting: the gap between a press and its first request.
+class _SlowStore extends OutboxStore {
+  _SlowStore(this.gate);
+  final Future<void> gate;
+
+  @override
+  Future<void> save(OutboxEntry e) async {
+    await super.save(e);
+    await gate;
+  }
 }
 
 List<String?> _keys(FakeApi api, String path) => [for (final r in api.calls('POST', path)) r.headers['Idempotency-Key'] as String?];
@@ -245,6 +258,59 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
     expect(api.calls('POST', '/activities/q1/submission'), hasLength(n));
     await _close(tester);
+  });
+
+  testWidgets('an edit while the resend is still asking the server: the old paper is not sent', (tester) async {
+    final server = _Server();
+    final gate = Completer<void>();
+    var hold = false;
+    final api = await server.api({
+      'GET /activities/q1/my-response': (o) async {
+        if (!server.online) return _down();
+        if (hold) await gate.future;
+        return json(server.mine);
+      },
+    });
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    await tester.tap(find.byKey(const ValueKey('exam-review-back')));
+    await tester.pumpAndSettle();
+    final n = api.calls('POST', '/activities/q1/submission').length;
+    server.online = true;
+    hold = true;
+    api.connectivity.add([ConnectivityResult.none]);
+    await tester.pump();
+    api.connectivity.add([ConnectivityResult.wifi]);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '改過的答案');
+    await tester.pump(const Duration(milliseconds: 100));
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.calls('POST', '/activities/q1/submission'), hasLength(n));
+    await _close(tester);
+  });
+
+  test('discarded while the press is still being written down: nothing is sent', () async {
+    final api = await signedInApi(const {});
+    final gate = Completer<void>();
+    final container = ProviderContainer(overrides: [...api.overrides(), outboxStoreProvider.overrideWithValue(_SlowStore(gate.future))]);
+    addTearDown(container.dispose);
+    container.read(authStateProvider.notifier).set(SignedIn.fromJson(meJson(id: 's1', role: 'student')));
+    final sub = container.listen(outboxProvider, (_, _) {});
+    addTearDown(sub.close);
+    // The restore of earlier entries, which building the outbox starts, is over.
+    await pumpEventQueue();
+    final sending = container
+        .read(outboxProvider.notifier)
+        .send(
+          const PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's1', key: 'k1'),
+          retryDelays: const [],
+        );
+    await container.read(outboxProvider.notifier).discard('q1');
+    gate.complete();
+    expect(await sending, isNull);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
   });
 
   testWidgets('after a restart the hand-in left on the device is sent with its key, from any page', (tester) async {
