@@ -2992,7 +2992,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 考卷：各份已結束、**已公布**、非匿名、滿分大於 0 的考卷 `total_score ／ 滿分` 的平均（每份同權）；沒交卷以 0 計。公布後才計入（與作業相同，22.32 Q8），所以待補考的學生不會先被算 0；抽題考卷的滿分為每人滿分（22.32.2）。
   - 作業：各份已發布或已截止、未刪除的作業得分率的平均（每份同權）。有滿分的作業為 `score ／ max_score`（未繳或未評分以 0 計），**公布成績後才計入**；沒有滿分的作業為已繳 1、未繳 0（22.26）。沒有任何計入的作業時此項 `available: false`。
   - 互評：各份已結束互評中，該生收到的分數 ／ 項目滿分的平均（組間模式取所屬快照組別的分數，組內模式取個人分數；只計啟用評分的項目）。
-- **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
+- **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。例外：請假設為不列入（`leave_credit: null`）時，點名紀錄全部是請假的學生沒有可計分的點名，出席對該生不列入，其餘權重等比放大（決定，2026-12-27）；`GET /me/grade` 對該生回 `available: false`，教師總表的項目仍是整門課的，該格為 null。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
 - **回應**：`GET /grades` 回 `{scheme, components: [{key, weight, available}], assignments: [{id, title, due_at, max_score, scores_released}], results: [{user_id, display_name, student_no, seat_no, scores, homework: {<hid>: {submitted, score}}, total}], next_cursor}`，依座號分頁；`GET /me/grade` 回 `{components, scores, attendance, total}`。兩者都 `private, no-store`、不走 Edge 快取：考卷批改、作業與互評不遞增 `stats_rev`。
 - **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績，之後每份作業一欄（22.26）。
 - **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。

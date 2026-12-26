@@ -229,6 +229,41 @@ describe('grade routes', () => {
     expect(c?.total).toBe(40); // 20 + 10 + 10 + 0
   });
 
+  it('attendance does not count for a student whose every sheet is an excused leave', async () => {
+    const lc = await liveCourse(3);
+    // Student 0: only on leave. Student 1: only absent. Student 2: on leave once, present once.
+    await sheet(lc, ['leave', 'absent', 'leave']);
+    await sheet(lc, ['leave', 'absent', 'on_time']);
+    await exam(lc, 10, [8, 8, 8]);
+    const weights = { ...scheme().weights, attendance: 40, exam: 60, homework: 0, peer: 0 };
+    const grades = async (over: Partial<Body>) => {
+      const put = await call('PUT', `/courses/${lc.cid}/grade-scheme`, {
+        body: scheme({ weights, visible_to_students: true, ...over }),
+        headers: lc.staffHeaders,
+      });
+      expect(put.status).toBe(200);
+      const table = await (await call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders })).json<GradesBody>();
+      const own = await call('GET', `/courses/${lc.cid}/me/grade`, { headers: await bearer(lc.students[0] ?? lc.teacher) });
+      return { table, mine: await own.json<GradesBody & { scores: Record<GradeComponent, number | null>; total: number }>() };
+    };
+
+    const excused = await grades({ rev: 0 });
+    expect(excused.table.results.map((r) => [r.scores.attendance, r.total])).toEqual([
+      [null, 80], // the exam alone
+      [0, 48],
+      [1, 88],
+    ]);
+    // The course has attendance, so the table keeps its column; the student is told that it does not count for them.
+    expect(excused.table.components[0]).toEqual({ key: 'attendance', weight: 40, available: true });
+    expect(excused.mine.components[0]).toEqual({ key: 'attendance', weight: 40, available: false });
+    expect([excused.mine.scores.attendance, excused.mine.total]).toEqual([null, 80]);
+
+    // Leave that counts for something still counts.
+    const counted = await grades({ rev: 1, attendance: { late_credit: 50, leave_credit: 0 } });
+    expect(counted.table.results[0]).toMatchObject({ scores: { attendance: 0 }, total: 48 });
+    expect(counted.mine.components[0]).toMatchObject({ available: true });
+  });
+
   /** The staff table's scores, by student in seat order. */
   const scoresOf = async (lc: LiveCourse) => {
     await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme(), headers: lc.staffHeaders });
