@@ -36,13 +36,34 @@ function settle(): void {
   }
 }
 
+/** One name for every tab of this origin. The App does not take this lock yet. */
+const LOCK = 'uc.session';
+/**
+ * Runs [job] while no other tab runs one. The time limits of its requests (api.ts) are what gives the lock back when the server
+ * does not answer. A browser without the Web Locks API, or that refuses it (blocked storage), keeps the order of this page only.
+ */
+async function alone<T>(job: () => Promise<T>): Promise<T> {
+  const locks = navigator.locks as LockManager | undefined;
+  if (!locks) return job();
+  let started = false;
+  try {
+    return await locks.request(LOCK, () => {
+      started = true;
+      return job();
+    });
+  } catch (e) {
+    if (started) throw e;
+    return job();
+  }
+}
+
 let turn: Promise<unknown> = Promise.resolve();
 /**
- * This page's sign-ins and sign-outs one after another. The answer to a sign-out removes the cookies, whoever's they are by
+ * This browser's sign-ins and sign-outs one after another. The answer to a sign-out removes the cookies, whoever's they are by
  * then, so none may be under way while a sign-in sets new ones. A job must not wait for another one: it would never start.
  */
 function inTurn<T>(job: () => Promise<T>): Promise<T> {
-  const run = turn.then(job);
+  const run = turn.then(() => alone(job));
   turn = run.catch(() => undefined);
   return run;
 }
@@ -63,20 +84,32 @@ async function finish(): Promise<boolean> {
   return true;
 }
 
+/** This page signs out, or has: it goes to the sign-in page by itself. */
+let signingOut = false;
+
 /** Signs out. When the server cannot be told, it stays owed. Throws only when it could not be written down either. */
-export const signOut = (): Promise<void> =>
-  inTurn(async () => {
-    // First: the page may be closed or reloaded before the answer.
-    const kept = owe();
+export async function signOut(): Promise<void> {
+  signingOut = true;
+  // First, before waiting for another tab too: the page may be closed or reloaded before the answer.
+  const kept = owe();
+  await inTurn(async () => {
+    // Settled while this waited: another tab sent it, or signed in, and that session is not the one to end.
+    if (kept && !signOutOwed()) return;
     try {
       await send();
     } catch (e) {
-      if (!kept) throw e;
+      if (kept) return;
+      signingOut = false;
+      throw e;
     }
   });
+}
 
-/** Sends the sign-out this browser owes: false = none was owed, true = the server has it now. Throws when it is still owed. */
-export const finishOwedSignOut = (): Promise<boolean> => inTurn(finish);
+/**
+ * Sends the sign-out this browser owes: false = none was owed, true = the server has it now. Throws when it is still owed.
+ * With none owed there is nothing to wait for: every page asks this first, also while another tab signs in.
+ */
+export const finishOwedSignOut = async (): Promise<boolean> => signOutOwed() && inTurn(finish);
 
 /** Before a sign-in: the last person's session has to end first, or the late sign-out would end the new one. */
 async function finishFirst(): Promise<void> {
@@ -117,4 +150,27 @@ export function watchOwedSignOut(say: (owed: boolean) => void): void {
   });
   say(signOutOwed());
   void retry();
+}
+
+/**
+ * For every other page: calls [leave] when another tab or the App signs this browser out while the page is open. Storage events
+ * do not reach a page that is kept for the Back button, so it looks again when it is shown. The page that signs out itself is
+ * left alone, but not when the Back button brings it back.
+ */
+export function watchSignOutElsewhere(leave: () => void): void {
+  let left = false;
+  const go = () => {
+    left = true;
+    leave();
+  };
+  window.addEventListener('storage', (e) => {
+    // The event's own value: the other tab may have settled it since, and the session is gone all the same.
+    if (e.key === SIGN_OUT_OWED_KEY && e.newValue === 'true' && !signingOut) go();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !signingOut && signOutOwed()) go();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && (left || signingOut || signOutOwed())) go();
+  });
 }

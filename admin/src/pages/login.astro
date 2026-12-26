@@ -26,7 +26,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, ApiError, BASE, API_BASE, forgetAll, remember, type Me } from '../lib/api';
+  import { api, ApiError, BASE, API_BASE, config, forgetAll, remember, type Me } from '../lib/api';
   import { accountCenterUrl, finishAccountCenterSignIn, goToAccountCenter } from '../lib/accountCenter';
   import { t } from '../lib/i18n';
   import { languagePicker } from '../lib/shell';
@@ -83,8 +83,7 @@ import Layout from '../layouts/Layout.astro';
   watchOwedSignOut(sayOwed);
 
   async function loadConfig() {
-    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { password_sign_in?: boolean };
-    if (cfg.password_sign_in) showPasswordForm();
+    if ((await config<{ password_sign_in?: boolean }>()).password_sign_in) showPasswordForm();
   }
   loadConfig().catch((e: unknown) =>
     show(t('無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。', { url: API_BASE }), e),

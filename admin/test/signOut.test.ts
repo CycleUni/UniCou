@@ -128,6 +128,28 @@ describe('signOut()', () => {
   });
 });
 
+describe('a server that never answers', () => {
+  const silent = (key: string) => (url: string, init?: RequestInit) =>
+    `${init?.method ?? 'GET'} ${url.replace('/api/v1', '')}` === key
+      ? new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error)))
+      : server.fetch(url, init);
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['POST /auth/logout', 'POST /auth/refresh'])('%s: the sign-out ends after 30 s and stays owed', async (key) => {
+    server.access = null;
+    vi.stubGlobal('fetch', silent(key));
+    let done = false;
+    void signOut().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    expect(owed()).toBe(true);
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
 describe('storage that cannot be used', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', {
