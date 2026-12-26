@@ -2684,15 +2684,27 @@ export class CourseLive extends DurableObject<Env> {
     try {
       const done = intent.type === 'reset' ? await this.applyResetIntent(unitId, intent) : await this.applyDeleteIntent(unitId, intent);
       if (done) {
-        this.store.deleteMeta(intentKey(unitId));
+        if (this.stillOwed(unitId, intent)) this.store.deleteMeta(intentKey(unitId));
         log('info', { msg: 'live.intent_applied', unit: unitId, intent: intent.type, attempts: intent.attempts });
         return;
       }
     } catch (e) {
       log('warn', { msg: 'live.intent_retry', unit: unitId, intent: intent.type, err: String(e) });
     }
+    if (!this.stillOwed(unitId, intent)) return;
     const attempts = intent.attempts + 1;
     this.store.setMeta(intentKey(unitId), JSON.stringify({ ...intent, attempts, next_at: t + backoffDelay(attempts) }));
+  }
+
+  /** Not carried out or replaced by another caller while this one waited for the database. */
+  private stillOwed(unitId: string, intent: PendingIntent): boolean {
+    return JSON.stringify(this.intentOf(unitId)) === JSON.stringify(intent);
+  }
+
+  /** The settled copy of a unit, never one that opened while the caller waited for the database. */
+  private dropClosedCopy(unitId: string, runNo?: number): void {
+    const u = this.store.unit(unitId);
+    if (u?.phase === 'closed' && (runNo === undefined || u.run_no === runNo)) this.store.deleteUnit(unitId);
   }
 
   /**
@@ -2716,7 +2728,7 @@ export class CourseLive extends DurableObject<Env> {
   /** Reset behind the verify. True when applied or already superseded (reset/deleted by another path). */
   private async applyResetIntent(unitId: string, intent: Extract<PendingIntent, { type: 'reset' }>): Promise<boolean> {
     if (await this.applyReset(intent.course_id, unitId, intent.run_no)) {
-      if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+      this.dropClosedCopy(unitId, intent.run_no);
       this.push('activity.reset', { activity_id: unitId, run_no: intent.run_no + 1 }, 'all');
       return true;
     }
@@ -2752,7 +2764,7 @@ export class CourseLive extends DurableObject<Env> {
         ),
       ]);
       if (writtenRows(res) === 1) {
-        if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+        this.dropClosedCopy(unitId);
         return true;
       }
       const [row] = await db.select({ status: s.status, deleted_at: s.deletedAt }).from(s).where(eq(s.id, unitId)).limit(1);
@@ -2772,7 +2784,7 @@ export class CourseLive extends DurableObject<Env> {
       ),
     ]);
     if (writtenRows(res) === 1) {
-      if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+      this.dropClosedCopy(unitId);
       return true;
     }
     const [row] = await db.select({ status: a.status, deleted_at: a.deletedAt }).from(a).where(eq(a.id, unitId)).limit(1);

@@ -529,6 +529,34 @@ describe('settling intents (delete/reset asked for while closing)', () => {
     expect([row?.status, row?.run_no, Boolean(row?.deleted)]).toEqual(['ready', 2, true]);
   });
 
+  it('a reset whose reply comes late leaves the run that opened meanwhile alone', async () => {
+    const { lc, q } = await answered(1);
+    await closeQuestion(lc, q);
+    await drainAlarms(lc.stub);
+    // The request of run 1 is still waiting for its reply; the reset itself landed and run 2 is open.
+    const intent = { type: 'reset', course_id: lc.cid, run_no: 1, next_at: 0, attempts: 0 };
+    let reply = (_ok: boolean) => {};
+    let late = Promise.resolve();
+    await runInDurableObject(lc.stub, (object) => {
+      const o = object as unknown as {
+        applyReset: () => Promise<boolean>;
+        applyIntent: (id: string, i: typeof intent, t: number) => Promise<void>;
+      };
+      const real = o.applyReset;
+      o.applyReset = () => new Promise((done) => (reply = done));
+      late = o.applyIntent(q.id, intent, clock());
+      o.applyReset = real;
+    });
+    expect((await ask(lc, q, 'reset')).ok).toBe(true);
+    const next = await call('POST', `/activities/${q.id}/open`, { body: {}, headers: lc.staffHeaders });
+    expect(await next.json()).toMatchObject({ run_no: 2 });
+    await runInDurableObject(lc.stub, async () => {
+      reply(true);
+      await late;
+    });
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+  });
+
   it('a reset still owed is done before a make-up reopens the exam', async () => {
     const lc = await liveCourse(1);
     const [st = lc.teacher] = lc.students;
