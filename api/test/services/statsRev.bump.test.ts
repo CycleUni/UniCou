@@ -71,7 +71,7 @@ describe('stats_rev audit', () => {
       }
       throw new Error(`fewer than ${n} waited`);
     };
-    // The settle has written `closed`, unpublished, and waits for the course row; the publishing waits for the settle.
+    // The settle has written `closed`, unpublished, and waits for the course row; the publishing waits in the live object for the settle.
     const other = postgres(env.UNICOU_DB.connectionString, { max: 1, fetch_types: false });
     await other.unsafe('BEGIN');
     await other.unsafe(`SELECT 1 FROM courses WHERE id = $1 FOR NO KEY UPDATE`, [lc.cid]);
@@ -79,7 +79,7 @@ describe('stats_rev audit', () => {
       const settled = drainAlarms(lc.stub);
       await waiting(1);
       const published = call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
-      await waiting(2);
+      expect(await Promise.race([published, scheduler.wait(300).then(() => 'waits')])).toBe('waits');
       await other.unsafe('COMMIT');
       await other.end();
       await settled;
@@ -89,7 +89,7 @@ describe('stats_rev audit', () => {
       status: 'closed',
       revealed: 1,
     });
-    // Once for the settle, once more for what it did not know.
+    // Once for the settle, once more for the publishing.
     expect(bumped).toBe(2);
   });
 

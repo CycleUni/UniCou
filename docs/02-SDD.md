@@ -1661,6 +1661,8 @@ UPDATE courses SET stats_rev = stats_rev + 1
 WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status = 'closed' AND flushed_at = ?now);
 ```
 
+**與公布、收回同時發生**：驗證語句也寫入 `revealed`、`show_names`、`allow_revise`，值是送出當下 DO 的設定。因此驗證已送出、結果未知時，`PATCH /activities/{aid}/live` 在 DO 內等它結束：寫入成功 → 活動已 `closed`，API 改走已結束的路徑直接改資料庫；寫入失敗 → DO 收下變更，由下一次驗證帶入。DO 收下變更後 API 才寫資料庫鏡像，可能晚到，所以鏡像只寫這次要求的欄位、只寫同一個 `run_no`；考卷已 `closed` 時晚到的公布不再改 `revealed`，晚到的收回照寫（兩者衝突時以不公布為準）。
+
 - `changes = 1` → DO 標 `phase=closed`、`purge_after = now + LIVE_PURGE_AFTER`（24 小時），推送 `activity.settled`。
 - `changes = 0` → 讀回 D1 列：已是 `closed` 且 `flushed_at` 有值（前一次驗證成功但 DO 未記錄就重啟）→ 視為成功；否則為不一致 → 寫 Sentry `live.flushMismatch`、`flush_cursor` 歸零從頭重跑（冪等），計入失敗次數。
 - **清除（purge）**：只有 `phase=closed` 且過了 `purge_after`，DO 才刪除該單位的 `live_answers`、`live_submissions`／`live_checkins` 與相關 `idem` 列；點名以外的單位最多再等 `LIVE_PURGE_WAIT_MAX`，與同課其他單位一起清除（見 8.4）。保留 24 小時是為了涵蓋讀取路由的競態窗口（10.6）與排查；`closed` 之後 DO 副本不再被修改，也不作為再次開放的資料來源。

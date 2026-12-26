@@ -54,7 +54,7 @@ import { reasonStmt } from '../learning/explainSetting';
 import { confidenceStmt } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { imagesExpired } from './imageRetention';
-import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, refusedWith, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
 import { myAssigned, myPaperUnopened, settledPaperRead, type MySubmission } from '../exams/exams';
@@ -458,36 +458,42 @@ export async function patchLive(
     };
   }
   if (!isLive(r.status)) throw new AppError('live.errClosed');
-  const state = unwrap(
-    await liveStub(env, r.course_id).updateActivityLive({
-      courseId: r.course_id,
-      activityId: id,
-      ...(input.revealed !== undefined ? { revealed: input.revealed } : {}),
-      ...(input.show_names !== undefined ? { showNames: input.show_names } : {}),
-      ...(input.allow_revise !== undefined ? { allowRevise: input.allow_revise } : {}),
-      ...(input.extend_sec !== undefined ? { extendSec: input.extend_sec } : {}),
-      ...(key !== undefined ? { correctOptionIds: key.optionIds } : {}),
-    }),
-  );
+  const result = await liveStub(env, r.course_id).updateActivityLive({
+    courseId: r.course_id,
+    activityId: id,
+    ...(input.revealed !== undefined ? { revealed: input.revealed } : {}),
+    ...(input.show_names !== undefined ? { showNames: input.show_names } : {}),
+    ...(input.allow_revise !== undefined ? { allowRevise: input.allow_revise } : {}),
+    ...(input.extend_sec !== undefined ? { extendSec: input.extend_sec } : {}),
+    ...(key !== undefined ? { correctOptionIds: key.optionIds } : {}),
+  });
+  // It settled since the activity was read: a closed one is changed in the database, as above.
+  if (refusedWith(result, 'live.errClosed')) {
+    const settled = await loadActivity(env, id);
+    if (settled.row.status === 'closed') return patchLive(env, id, input, settled);
+  }
+  const state = unwrap(result);
   // Mirror for D1 readers; the verify statement writes the final values again at `closed`. The answers' marks
-  // reach D1 with the flush (the DO re-marked them).
+  // reach D1 with the flush (the DO re-marked them). It may be written late, so: only what was asked for, only to this run, and
+  // publishing an exam not once it is closed. The settle wrote that already, and staff may have taken the results back since.
+  const published = r.kind === 'exam' ? sql`CASE WHEN ${activities.status} = 'closed' THEN ${activities.revealed} ELSE 1 END` : true;
   const db = createDb(env.UNICOU_DB);
   const mirror = db
     .update(activities)
     .set({
-      revealed: state.revealed,
-      showNames: state.show_names,
-      allowRevise: state.allow_revise,
-      endsAt: state.ends_at,
-      ...(state.timing === 'personal'
+      ...(input.revealed !== undefined ? { revealed: state.revealed ? published : false } : {}),
+      ...(input.show_names !== undefined ? { showNames: state.show_names } : {}),
+      ...(input.allow_revise !== undefined ? { allowRevise: state.allow_revise } : {}),
+      ...(input.extend_sec !== undefined ? { endsAt: state.ends_at } : {}),
+      ...(input.extend_sec !== undefined && state.timing === 'personal'
         ? { settingsJson: playedSettingsJson(examSettingsOf(r.settings_json), state.ends_at, state.added_sec ?? 0) }
         : {}),
-      ...(state.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
+      ...(input.revealed === true ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
       updatedAt: now(),
     })
-    .where(eq(activities.id, id));
+    .where(and(eq(activities.id, id), eq(activities.runNo, state.run_no)));
   if (key !== undefined) await writeTogether(db, [mirror, optionKey(db, key)]);
-  // The run may have settled since, unpublished as far as the settle knew: then this publishes a closed exam, as above.
+  // A settle whose answer was lost closed the exam as it was before: then a take-back here moves the marks out of the statistics.
   else if (r.kind === 'exam' && input.revealed !== undefined)
     await runBatch(db, [withStatsBump(mirror.returning({ id: activities.id }), r.course_id)]);
   else await mirror;
