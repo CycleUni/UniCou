@@ -22,6 +22,7 @@ import {
   responses,
   users,
   type Database,
+  raw,
   rowsOf,
   runBatch,
 } from '../../db';
@@ -59,6 +60,7 @@ import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
 import { myAssigned, myPaperUnopened, settledPaperRead, type MySubmission } from '../exams/exams';
 import { assertNoPendingWindows } from '../exams/windows';
+import { oneWrite } from '../courses/oneWrite';
 import { activeStudentCountStmt, bumpStatsRev } from '../roster/members';
 import {
   activityRowCols,
@@ -551,16 +553,22 @@ async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>
     id: r.id,
     ok: choiceCorrectness((JSON.parse(r.answer_json) as { options?: string[] }).options ?? [], key.optionIds),
   }));
-  await writeTogether(db, [
-    optionKey(db, key),
-    db
-      .update(responses)
-      .set({
-        isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks), 'j', ['id', 'ok'])} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
-      })
-      .where(eq(responses.itemId, key.itemId)),
-    bumpStatsRev(db, a.row.course_id),
-  ]);
+  await oneWrite(
+    db,
+    [
+      optionKey(db, key),
+      db
+        .update(responses)
+        .set({
+          isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks), 'j', ['id', 'ok'])} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
+        })
+        .where(eq(responses.itemId, key.itemId)),
+      bumpStatsRev(db, a.row.course_id),
+    ],
+    // One statement takes its rows in no order one can rely on. The answers first and by id, the course after them, as every write
+    // that touches scores (SDD §22.58.2): no deadlock with an account merge.
+    { first: raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE item_id = ${key.itemId} ORDER BY id FOR NO KEY UPDATE) l`) },
+  );
 }
 
 export async function endCurrentClassSession(env: Env, courseId: string): Promise<{ class_session_id: string | null; closed: string[] }> {

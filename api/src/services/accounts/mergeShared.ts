@@ -33,6 +33,9 @@ export interface Override {
 export interface SharedMerge {
   courses: { course_id: string; school_account: string; basis: SchoolBasis }[];
   overridden: Override[];
+  /** The papers `resolve` deletes with their answers, and the activities `recount` updates: mergeData locks them first. */
+  papers: string[];
+  activities: string[];
   resolve: SQL[];
   recount: SQL[];
 }
@@ -105,7 +108,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     const t = theirs.get(m.course_id);
     return m.user_id === me && t !== undefined ? [{ mine: m, theirs: t }] : [];
   });
-  const plan: SharedMerge = { courses: [], overridden: [], resolve: [], recount: [] };
+  const plan: SharedMerge = { courses: [], overridden: [], papers: [], activities: [], resolve: [], recount: [] };
   if (pairs.length === 0) return plan;
   if (pairs.some((p) => (p.mine.course_role === 'student') !== (p.theirs.course_role === 'student'))) {
     throw new AppError('auth.errMergeRoleConflict');
@@ -221,6 +224,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     return { id: dropped === me ? p.mine_id : p.their_id, a: p.activity_id, run: p.run_no, u: dropped };
   });
   if (droppedPapers.length > 0) {
+    plan.papers.push(...droppedPapers.map((p) => p.id));
     const json = JSON.stringify(droppedPapers);
     const ids = sql`SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])}`;
     del(sql`DELETE FROM responses WHERE submission_id IN (${ids})`);
@@ -419,6 +423,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
   }
 
   if (recountActivities.size > 0) {
+    plan.activities.push(...recountActivities);
     const json = JSON.stringify([...recountActivities]);
     const run = (t: string) => sql.raw(`${t}.activity_id = activities.id AND ${t}.run_no = activities.run_no`);
     plan.recount.push(
