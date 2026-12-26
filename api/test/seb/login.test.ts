@@ -6,6 +6,7 @@ import { advance, liveCourse, playQuestion, type LiveCourse, type Question } fro
 import { readSebFile } from '../../src/services/seb/file';
 import { configKeyOf, requestHash } from '../../src/services/seb/keys';
 import { POLICY } from '../../src/lib/policy';
+import { withOtherSignature } from '../helpers/forge';
 
 const ITEMS = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'Taipei', is_correct: true }, { label: 'Tainan' }] }];
 
@@ -87,7 +88,7 @@ describe('signing in inside SEB with the launch link', () => {
   it('refuses a forged or changed code', async () => {
     const x = await setup();
     const { code } = await launch(x);
-    expect((await exchange(`${(code as string).slice(0, -2)}AA`)).status).toBe(401);
+    expect((await exchange(withOtherSignature(code as string))).status).toBe(401);
     expect((await exchange('el1.0190a0a0-0000-7000-8000-000000000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).status).toBe(401);
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { derivedHmacKey, hmacSign, toBase64Url } from '../../src/lib/crypto';
 import { AppError } from '../../src/lib/errors';
 import { jwtInfo, signJwt, TOKEN_TYPES, verifyJwt } from '../../src/lib/jwt';
+import { withOtherSignature } from '../helpers/forge';
 
 const SECRET = 'jwt-test-secret-0123456789abcdef-0123456789';
 
@@ -58,7 +59,7 @@ describe('HKDF-typed JWT (SDD §6.3)', () => {
     const [, p] = t.split('.');
     const none = toBase64Url(new TextEncoder().encode(JSON.stringify({ alg: 'none', typ: 'JWT' })));
     await expect(verifyJwt(SECRET, 'access', `${none}.${p ?? ''}.`)).rejects.toMatchObject({ reason: 'malformed' });
-    await expect(verifyJwt(SECRET, 'access', t.slice(0, -2) + 'AA')).rejects.toMatchObject({ reason: 'signature' });
+    await expect(verifyJwt(SECRET, 'access', withOtherSignature(t))).rejects.toMatchObject({ reason: 'signature' });
     await expect(verifyJwt(SECRET, 'access', t, Math.floor(Date.now() / 1000) + 61)).rejects.toMatchObject({ reason: 'expired' });
     await expect(verifyJwt(SECRET, 'access', 'a.b')).rejects.toMatchObject({ reason: 'malformed' });
   });
