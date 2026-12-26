@@ -19,7 +19,7 @@ import { auditWhen, oneWrite, wrote } from '../courses/oneWrite';
 import { enqueueDeliveries } from '../notify/push';
 import { notifyCourseChanged } from '../live/liveClient';
 import { effectiveStatus } from './assignments';
-import { type Reply, scoreVisible } from './reveal';
+import { notInOtherAssignment, type Reply, scoreVisible } from './reveal';
 
 const DAY = 86_400_000;
 /** The deadline is at most this far ahead. */
@@ -485,6 +485,7 @@ export async function respondToFeedback(
           eq(files.courseId, a.course_id),
           eq(files.purpose, 'assignment_submission'),
           eq(files.status, 'committed'),
+          notInOtherAssignment(id, userId, files.id),
         ),
       )
       .limit(1);
