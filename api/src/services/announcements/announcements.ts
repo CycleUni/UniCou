@@ -473,6 +473,17 @@ export async function deletedAnnouncementCourse(env: Env, id: string): Promise<s
   return row?.course_id ?? null;
 }
 
+/** What a deleted announcement was called; ask only after the role check through deletedAnnouncementCourse. */
+export async function deletedAnnouncement(env: Env, id: string): Promise<{ title: string }> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ title: announcements.title })
+    .from(announcements)
+    .where(and(eq(announcements.id, id), restorable()))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return row;
+}
+
 /** Title and text come back. Attachments and read marks went with the deletion; nobody is notified again. */
 export async function restoreAnnouncement(
   env: Env,

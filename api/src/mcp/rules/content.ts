@@ -84,6 +84,9 @@ export const CONTENT_CALLS: readonly McpCall[] = [
     '/activities/{id}/reasons',
     '/activities/{id}/transfer/suggestions',
     '/assignments/{id}/feedback-first',
+    '/activities/{id}/deleted',
+    '/assignments/{id}/deleted',
+    '/folders/{id}/deleted',
   ),
 
   // ── activities ──

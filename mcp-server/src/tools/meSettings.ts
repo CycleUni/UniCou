@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ToolError, type ToolApi } from './api';
 import { defineTool, empty, paging, uuid, type Tool } from './define';
+import { firstFew, oneLine, short, SHOWN, tryRead } from './names';
 import { pick, row, rows, type Row } from './shape';
 
 const time = z
@@ -155,10 +156,16 @@ export const settingsTools: Tool[] = [
     description: 'Mark every notification as read. It asks the user to confirm first, as it cannot be undone.',
     input: empty,
     effect: 'change',
+    untrusted: true,
     async confirm(_args, api) {
-      const body = await api.get('/notifications', { read: 'unread', limit: 50 });
-      const unread = rows(body.items).length;
-      return { action: 'Mark every notification as read. This cannot be undone.', unread: body.next_cursor ? 'more than 50' : unread };
+      const action = 'Mark every notification as read. This cannot be undone.';
+      const body = await tryRead(() => api.get('/notifications', { read: 'unread', limit: 50 }));
+      if (body === undefined) return { action, unread: 'could not be read' };
+      const items = rows(body.items);
+      const name = (n: Row) => short([n.course_name, n.title].map(oneLine).filter(Boolean).join(': '));
+      // With another page to come, how many are left is not known.
+      const newest = body.next_cursor ? [...items.slice(0, SHOWN).map(name), 'and more'] : firstFew(items, name);
+      return { action, unread: body.next_cursor ? 'more than 50' : items.length, ...(items.length ? { newest } : {}) };
     },
     async run(_args, api) {
       await api.post('/notifications/read-all');

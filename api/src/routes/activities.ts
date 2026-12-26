@@ -41,6 +41,7 @@ import {
   deleteActivity,
   duplicateActivity,
   found,
+  deletedActivity,
   restoreActivity,
   getActivityFor,
   viewedRead,
@@ -107,6 +108,8 @@ const lockScreenBody = z.object({
     .optional(),
 });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
+/** A deleted activity, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedActivity = requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'activities', c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
   return {
@@ -327,10 +330,22 @@ export const activityRoutes = new Hono<AppEnv>()
     '/:aid/restore',
     requireAuth(),
     validate('param', aidParam),
-    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'activities', c.req.param('aid') ?? '')),
+    byDeletedActivity,
     platformRateLimit('activities', '60/min'),
     noBody(),
     async (c) => c.json(await restoreActivity(c.env, c.req.valid('param').aid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  // What it was called, for whoever may put it back.
+  .get(
+    '/:aid/deleted',
+    requireAuth(),
+    validate('param', aidParam),
+    byDeletedActivity,
+    platformRateLimit('activities', '60/min'),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await deletedActivity(c.env, c.req.valid('param').aid, uiLocale(getAuth(c).locale)));
+    },
   )
   .post(
     '/:aid/keep-images',

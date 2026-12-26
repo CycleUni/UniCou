@@ -15,6 +15,8 @@ import {
   createTopic,
   deleteReply,
   deleteTopic,
+  deletedReply,
+  deletedTopic,
   deletedTopicCourse,
   restoreReply,
   restoreTopic,
@@ -173,6 +175,11 @@ export const discussionRoutes = new Hono<AppEnv>()
   .post('/:did/restore', requireAuth(), validate('param', didParam), byDeletedTopic, noBody(), async (c) =>
     c.json(await restoreTopic(c.env, c.req.valid('param').did, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
   )
+  // What was deleted, for whoever may put it back.
+  .get('/:did/deleted', requireAuth(), validate('param', didParam), byDeletedTopic, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await deletedTopic(c.env, c.req.valid('param').did));
+  })
   .post(
     '/:did/replies',
     signedInReplyTo.guard,
@@ -192,4 +199,9 @@ export const discussionRoutes = new Hono<AppEnv>()
   .post('/:did/replies/:replyId/restore', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
     const { did, replyId } = c.req.valid('param');
     return c.json(await restoreReply(c.env, getCourse(c).courseId, did, replyId, viewer(c), requestMeta(c)));
+  })
+  .get('/:did/replies/:replyId/deleted', requireAuth(), validate('param', replyParam), byTopic(MEMBER), async (c) => {
+    const { did, replyId } = c.req.valid('param');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await deletedReply(c.env, getCourse(c).courseId, did, replyId, viewer(c)));
   });

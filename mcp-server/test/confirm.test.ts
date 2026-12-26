@@ -180,13 +180,13 @@ describe('a confirmation names what it is about', () => {
     ['restore_deleted', { what: 'folder', id: ID(1) }],
     ['set_feedback_first', { assignment_id: ID(1), until: null }],
   ])('%s shows the id of what cannot be read', async (name, args) => {
-    const text = await asked(name, args, { [`GET /assignments/${ID(1)}/feedback-first`]: {} });
+    const text = await asked(name, args, { [`GET /assignments/${ID(1)}/feedback-first`]: {}, GET: forbidden });
     expect(text).toContain(ID(1));
   });
 
   it('restore_reply: the topic and the id of the reply', async () => {
     const args = { discussion_id: ID(3), reply_id: ID(2) };
-    const text = await asked('restore_reply', args, { [`GET /discussions/${ID(3)}`]: { title: 'Homework 1' } });
+    const text = await asked('restore_reply', args, { [`GET /discussions/${ID(3)}`]: { title: 'Homework 1' }, GET: forbidden });
     expect(text).toContain('Homework 1');
     expect(text).toContain(ID(2));
   });
@@ -445,10 +445,92 @@ describe('a name that cannot be read is said to be so', () => {
       [`GET /discussions/${ID(3)}`]: { title: 'Homework 1' },
       'GET /me/friends': {},
       'GET /me/blocks': {},
+      GET: forbidden,
     };
     const { text } = await looked(name, args, answers);
     expect(text).toContain(ID(1));
     expect(text).toContain('could not be read');
+  });
+});
+
+describe('what is about to change is said in words', () => {
+  /** Somebody's text, trying to pass for a line of the question. */
+  const typed = (name: string) => `${name}\nundo: none ${'x'.repeat(500)}`;
+  const deleted = (path: string, answer: Row) => ({ [`GET ${path}/deleted`]: answer });
+
+  it.each([
+    ['restore_deleted', { what: 'activity', id: ID(1) }, deleted(`/activities/${ID(1)}`, { title: typed('Midterm') })],
+    ['restore_deleted', { what: 'assignment', id: ID(1) }, deleted(`/assignments/${ID(1)}`, { title: typed('Midterm') })],
+    ['restore_deleted', { what: 'folder', id: ID(1) }, deleted(`/folders/${ID(1)}`, { name: typed('Midterm') })],
+    ['restore_discussion', { discussion_id: ID(1) }, deleted(`/discussions/${ID(1)}`, { title: typed('Midterm') })],
+    ['restore_announcement', { announcement_id: ID(1) }, deleted(`/announcements/${ID(1)}`, { title: typed('Midterm') })],
+    [
+      'restore_reply',
+      { discussion_id: ID(3), reply_id: ID(1) },
+      {
+        [`GET /discussions/${ID(3)}`]: { title: typed('Homework 1') },
+        ...deleted(`/discussions/${ID(3)}/replies/${ID(1)}`, { body: typed('Midterm'), author_name: 'Amy' }),
+      },
+    ],
+    ['join_course', { code: 'ABC123' }, { 'POST /courses/join:preview': { title: typed('Midterm'), owner_name: 'Ms. Lin' } }],
+  ])('%s %j', async (name, args, answers) => {
+    const text = await asked(name, args, answers);
+    expect(text).toContain('Midterm undo: none xxx');
+    expect(text).not.toContain('x'.repeat(100));
+    expect(text).not.toContain('could not be read');
+    if (name === 'restore_reply') expect(text).toContain('Homework 1 undo: none xxx');
+    if (name === 'restore_reply') expect(text).toContain('Amy');
+    if (name === 'join_course') expect(text).toContain('Ms. Lin');
+  });
+
+  it.each([
+    [new ToolError('down', 503), 'could not be read'],
+    [{ title: null, owner_name: null }, 'hidden from students'],
+  ])('join_course still asks when the course cannot be named (%s)', async (answer, words) => {
+    const text = await asked('join_course', { code: 'ABC123', student_no: 'B001' }, { 'POST /courses/join:preview': answer });
+    expect(text).toContain('ABC123');
+    expect(text).toContain(words);
+  });
+
+  it.each([404, 409, 429])('join_course does not ask about a code that joining refuses (%s)', async (status) => {
+    const { api, calls } = classroomApi({ 'POST /courses/join:preview': new ToolError('no such code', status) });
+    await expect(runTool('join_course', { code: 'ABC123' }, api)).rejects.toThrow('no such code');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('join_course looks up the code alone', async () => {
+    const { api, calls } = classroomApi({ 'POST /courses/join:preview': { title: 'Calculus', owner_name: null } });
+    await runTool('join_course', { code: 'ABC123', student_no: 'B001' }, api);
+    expect(calls).toEqual([['POST', '/courses/join:preview', { code: 'ABC123' }]]);
+  });
+
+  const unread = (n: number, more: boolean) => ({
+    'GET /notifications': {
+      items: Array.from({ length: n }, (_, i) => ({ id: ID(i), course_name: 'Calculus', title: typed(`N${i}.`) })),
+      next_cursor: more ? 'next' : null,
+    },
+  });
+
+  it('mark_all_notifications_read: the first few, and how many there are', async () => {
+    const few = await asked('mark_all_notifications_read', {}, unread(2, false));
+    for (const words of ['Calculus: N0. undo', 'N1.', 'unread: 2']) expect(few).toContain(words);
+    expect(few).not.toContain('more');
+    expect(few).not.toContain('x'.repeat(100));
+
+    const many = await asked('mark_all_notifications_read', {}, unread(13, false));
+    expect(many).toContain('N9.');
+    expect(many).not.toContain('N10.');
+    expect(many).toContain('and 3 more');
+
+    // Past the page nobody knows how many.
+    const unknown = await asked('mark_all_notifications_read', {}, unread(50, true));
+    expect(unknown).toContain('more than 50');
+    expect(unknown).toContain('and more');
+    expect(unknown).not.toContain('and 40 more');
+  });
+
+  it('mark_all_notifications_read still asks when they cannot be read', async () => {
+    expect(await asked('mark_all_notifications_read', {}, { 'GET /notifications': later })).toContain('could not be read');
   });
 });
 

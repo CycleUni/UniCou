@@ -83,6 +83,7 @@ const SHOWN = [...LIVE, 'closed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 
 import { localeOf } from '../accounts/users';
+import { restorable } from '../courses/membership';
 /** A user's stored locale: reuses the authenticated request context when possible, avoiding a repeat DB read. */
 export { localeOf };
 
@@ -1438,6 +1439,18 @@ export async function deleteActivity(env: Env, r: ActivityRow, actorId: string, 
   await notifyExamRow(env, r);
   if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
   if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
+}
+
+/** What a deleted activity was called; ask only after the role check through courseOfDeleted. */
+export async function deletedActivity(env: Env, id: string, locale: UiLocale): Promise<{ title: string }> {
+  const a = activities;
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ title: a.title, kind: a.titleKind, arg: a.titleArg })
+    .from(a)
+    .where(and(eq(a.id, id), restorable(a.deletedAt)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return { title: renderActivityTitle(row.title, row.kind, row.arg, locale) };
 }
 
 /**
