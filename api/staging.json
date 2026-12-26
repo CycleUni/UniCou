@@ -1,0 +1,23 @@
+{
+  "account_id": "b74f839e7706a8d8e249168846802c14",
+  "hyperdrive_id": "f7a41c237d0f4282ae25aebe6b77ff89",
+  "kv_id": "1c57eb4f4b764560b43c90110f24b7a3",
+  "database_host": "ep-spring-boat-bi2355bp.c-5.ap-southeast-1.aws.neon.tech",
+  "host": "staging.unicou.app",
+  "auth_service": "uniauth-staging",
+  "vars": {
+    "ENVIRONMENT": "staging",
+    "SITE_ORIGIN": "https://staging.unicou.app",
+    "ACCOUNT_CENTER_URL": "https://staging.cycleuni.com/account/",
+    "FCM_PROJECT_ID": "",
+    "FCM_WEB_API_KEY": "",
+    "FCM_WEB_APP_ID": "",
+    "FCM_WEB_SENDER_ID": "",
+    "FCM_WEB_VAPID_KEY": "",
+    "APPLE_CLIENT_IDS": "",
+    "APPLE_SERVICES_ID": "com.cycleuni.auth.staging",
+    "GA_MEASUREMENT_ID": "",
+    "CLARITY_PROJECT_ID": "",
+    "CF_WEB_ANALYTICS": ""
+  }
+}

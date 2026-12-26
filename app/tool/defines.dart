@@ -148,7 +148,9 @@ void main(List<String> args) {
   final production = args.contains('--production');
   final web = args.contains('--web');
   final api = Directory('../api');
-  final wrangler = parseJsonc(File('${api.path}/wrangler.jsonc').readAsStringSync());
+  // scripts/build-site.sh staging names the staging Worker's configuration here (docs/staging.md).
+  final config = Platform.environment['UNICOU_WRANGLER_CONFIG'] ?? '';
+  final wrangler = parseJsonc(File('${api.path}/${config.isEmpty ? 'wrangler.jsonc' : config}').readAsStringSync());
   var devVars = const <String, String>{};
   if (!production) {
     final local = File('${api.path}/.dev.vars');
