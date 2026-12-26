@@ -206,7 +206,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 
 ## Cloudflare 設定（`api/wrangler.jsonc`）
 
-- **一份設定**：就是正式環境（Worker `unicou`）。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
+- **一份設定**：就是正式環境（Worker `unicou`）。共用的 staging（Worker `unicou-staging`）由它自動產生設定，見 [`docs/staging.md`](docs/staging.md)。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
 - **網址**：
   - Worker 不設定任何網址，origin 取自請求。
   - 網域只由 `routes`（Custom Domain）決定。目前沒有網域，所以 `routes` 是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。

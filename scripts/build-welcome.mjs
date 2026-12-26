@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 /** The string value of one var in wrangler.jsonc (its vars are all flat strings, one per line). */
 function wranglerVar(name) {
-  const text = readFileSync(join(root, 'api/wrangler.jsonc'), 'utf8');
+  const text = readFileSync(join(root, 'api', process.env.UNICOU_WRANGLER_CONFIG || 'wrangler.jsonc'), 'utf8');
   const m = new RegExp(`^\\s*"${name}":\\s*("(?:[^"\\\\]|\\\\.)*")`, 'm').exec(text);
   return m ? JSON.parse(m[1]) : '';
 }
