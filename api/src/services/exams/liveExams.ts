@@ -104,8 +104,9 @@ export async function notifyExamRow(
 }
 
 /**
- * A closed exam's scores were shown to students or taken back: they read the exam and their grade again (scope `grades`), and
- * staff, whose grade table counts revealed exams only, read theirs (scope `exams`). Nothing when the flag did not move.
+ * A closed exam's scores were shown to students or taken back: students read the exam and their grade again, and staff, whose grade
+ * table counts revealed exams only, read theirs. Both audiences get scope `grades`: hints of one window key (`changed:<scope>`) must
+ * not carry another scope for the same audience, or the merge of held frames keeps only the first one. Nothing when the flag did not move.
  */
 export async function notifyExamReveal(
   env: Parameters<typeof notifyContent>[0],
@@ -113,8 +114,10 @@ export async function notifyExamReveal(
   after: { revealed: number },
 ): Promise<void> {
   if (before.kind !== 'exam' || before.revealed === after.revealed) return;
-  await notifyContent(env, before.course_id, 'course.changed', [
-    ...changedTargets(before.course_id, { scope: 'exams', audience: 'staff', id: before.id }),
-    ...changedTargets(before.course_id, { scope: 'grades', audience: 'students', id: before.id }),
-  ]);
+  await notifyContent(
+    env,
+    before.course_id,
+    'course.changed',
+    changedTargets(before.course_id, { scope: 'grades', audience: 'both', id: before.id }),
+  );
 }

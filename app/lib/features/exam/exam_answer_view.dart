@@ -340,6 +340,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _ => '',
   };
 
+  /// The paper is closed for me (set by build): only then can a `grades` hint mean a score to read.
+  bool _closedForMe = false;
+
   _Input _input(String itemId) => _inputs.putIfAbsent(itemId, _Input.new);
 
   @override
@@ -1589,7 +1592,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
     // My score moved (a grade, a correction, the results shown): the server hints only once I may see scores (docs/02-SDD.md 9.4.5).
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['grades']), (prev, next) {
-      if (next == null || next == prev) return;
+      if (next == null || next == prev || !_closedForMe) return; // a score can show only on a closed paper: never read a live one
       final named = ref.read(liveProvider(widget.courseId)).changedId['grades'] ?? '';
       if (named.isEmpty || named == _aid) spreadFetch(_loadIfMounted);
     });
@@ -1624,6 +1627,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     }
     final live = liveState.activities[_aid];
     final phase = live?.phase ?? a.status;
+    _closedForMe = phase == 'closed';
     final endsAt = examDeadline(a, live);
     _myEndsAt = endsAt;
     final myState = live?.myWindowState ?? a.myWindow?.state;
