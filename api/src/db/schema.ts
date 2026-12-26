@@ -74,6 +74,11 @@ export const users = pgTable(
     uniauthStandingVersion: integer('uniauth_standing_version'),
     /** Placeholder display name marker (migration 0012): 'guest' | 'deleted'; NULL = a chosen name, shown as stored. Last, as ALTER TABLE puts it. */
     displayNameKind: text('display_name_kind', { enum: ['guest', 'deleted'] }),
+    /** The account's picture and who sees it, copied from UniAuth (migration 0031); NULL = no picture. Last, as ALTER TABLE puts them. */
+    avatarUrl: text('avatar_url'),
+    avatarVisibility: text('avatar_visibility', { enum: ['self', 'friends', 'everyone'] })
+      .notNull()
+      .default('self'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),

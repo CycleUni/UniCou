@@ -712,15 +712,15 @@ export async function commitImport(
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
-      // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'private', friend_requests_open 1;
-      // the rest NULL (dismissed_hints_json, uniauth_standing_version and display_name_kind, the last columns, included), username, term_region, attendance_defaults_json and home_live_until included; invite_expires_at =
+      // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'private', friend_requests_open 1, avatar_visibility 'self';
+      // the rest NULL (dismissed_hints_json, uniauth_standing_version, display_name_kind and avatar_url included), username, term_region, attendance_defaults_json and home_live_until included; invite_expires_at =
       // INVITE_TTL from now: a pending invitation).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1, NULL, NULL,
-                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL, NULL, NULL, NULL
+                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL, NULL, NULL, NULL, NULL, 'self'
                 FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} WHERE ${committed}`,
         )
         .onConflictDoNothing(),

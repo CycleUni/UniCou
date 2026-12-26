@@ -13,7 +13,11 @@ export interface UniAuthUser {
   displayName: string;
   givenName: string | null;
   familyName: string | null;
+  /** For anyone to see; null unless the person shows it to everyone. */
   avatarUrl: string | null;
+  /** The picture itself and who may see it (the person always does). Absent from a UniAuth that has only `avatarUrl`. */
+  picture?: string | null;
+  avatarVisibility?: 'self' | 'friends' | 'everyone';
   /** UniAuth's own set; UniCou has no Hong Kong Chinese, so `localeHere` maps it before anything is stored. */
   locale: 'zh-TW' | 'zh-HK' | 'en';
   tokenVersion: number;

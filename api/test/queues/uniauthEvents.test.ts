@@ -44,6 +44,39 @@ describe('UniAuth events', () => {
     expect(await d1.prepare('SELECT 1 FROM device_tokens WHERE user_id = ?').bind(u.id).first()).toBeNull();
   });
 
+  it('profile.changed copies who sees the picture at once, and is tried again while UniAuth gives no answer', async () => {
+    const u = await createUser();
+    const picture = 'https://lh3.googleusercontent.com/a/x';
+    await d1.prepare("UPDATE users SET avatar_url = ?, avatar_visibility = 'everyone' WHERE id = ?").bind(picture, u.id).run();
+    const visibility = async () =>
+      (await d1.prepare('SELECT avatar_visibility AS v FROM users WHERE id = ?').bind(u.id).first<{ v: string }>())?.v;
+    const checkSession = vi.fn();
+    const uniauth = testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: { checkSession } as unknown as UniAuthRpc });
+    const event = ev({ type: 'profile.changed', userId: u.id });
+
+    checkSession.mockResolvedValue({ ok: false, code: 'common.errUnavailable' });
+    const first = batch(event);
+    await handleUniAuthEvents(first.b, uniauth);
+    expect(first.retried).toHaveLength(1);
+    expect(await visibility()).toBe('everyone');
+
+    const user = {
+      id: u.id,
+      email: u.email,
+      displayName: 'P',
+      username: null,
+      avatarUrl: null,
+      picture,
+      avatarVisibility: 'self',
+      locale: 'en',
+    };
+    checkSession.mockResolvedValue({ ok: true, data: { status: 'ok', tokenVersion: 0, consentsOutdated: false, user } });
+    const again = batch(event, ev({ type: 'profile.changed', userId: 'nobody-here' }));
+    await handleUniAuthEvents(again.b, uniauth);
+    expect(again.acked).toHaveLength(2);
+    expect(await visibility()).toBe('self');
+  });
+
   it('account.deleted is handled once even when delivered twice', async () => {
     const u = await createUser();
     const e = ev({ type: 'account.deleted', userId: u.id });
@@ -62,12 +95,14 @@ describe('UniAuth events', () => {
     const from = await createUser({ role: 'teacher' });
     const to = await createUser({ role: 'teacher' });
     const cid = await createCourse(from, { joinCode: null });
+    await d1.prepare("UPDATE users SET avatar_url = 'https://lh3.googleusercontent.com/a/x' WHERE id = ?").bind(from.id).run();
     const ackMerge = vi.fn().mockResolvedValue({ ok: true, data: { status: 'done' } });
     const { b, acked } = batch(ev({ type: 'account.merged', requestId: 'r1', fromUserId: from.id, toUserId: to.id }));
     await handleUniAuthEvents(b, testEnv({ UNICOU_AUTH: { ackMerge } as unknown as UniAuthRpc }));
     expect(ackMerge).toHaveBeenCalledWith({ requestId: 'r1', ok: true });
     expect(acked).toHaveLength(1);
     expect(await d1.prepare('SELECT owner_id FROM courses WHERE id = ?').bind(cid).first()).toEqual({ owner_id: to.id });
+    expect(await d1.prepare('SELECT avatar_url FROM users WHERE id = ?').bind(from.id).first()).toEqual({ avatar_url: null });
     expect(await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(from.id).first<{ deleted_at: number | null }>()).not.toEqual({
       deleted_at: null,
     });
@@ -348,9 +383,10 @@ describe('UniAuth events', () => {
     return message as unknown as UniAuthEventMessage;
   };
   const account = (id: string) =>
-    d1.prepare('SELECT email, username, display_name_kind, deleted_at FROM users WHERE id = ?').bind(id).first<{
+    d1.prepare('SELECT email, username, avatar_url, display_name_kind, deleted_at FROM users WHERE id = ?').bind(id).first<{
       email: string;
       username: string | null;
+      avatar_url: string | null;
       display_name_kind: string | null;
       deleted_at: number | null;
     }>();
@@ -358,15 +394,15 @@ describe('UniAuth events', () => {
   it("UniAuth's own account.deleted message clears the person here", async () => {
     const u = await createUser();
     await d1
-      .prepare('UPDATE users SET username = ? WHERE id = ?')
-      .bind(`n${u.id.slice(-12)}`, u.id)
+      .prepare('UPDATE users SET username = ?, avatar_url = ? WHERE id = ?')
+      .bind(`n${u.id.slice(-12)}`, 'https://lh3.googleusercontent.com/a/x', u.id)
       .run();
     const { b, acked, retried } = batch(deletedMessage(u.id, 7));
     await handleUniAuthEvents(b, env);
     expect(acked).toHaveLength(1);
     expect(retried).toHaveLength(0);
     const row = await account(u.id);
-    expect(row).toMatchObject({ email: `deleted+${u.id}@invalid.unicou`, username: null, display_name_kind: 'deleted' });
+    expect(row).toMatchObject({ email: `deleted+${u.id}@invalid.unicou`, username: null, avatar_url: null, display_name_kind: 'deleted' });
     expect(row?.deleted_at).not.toBeNull();
   });
 

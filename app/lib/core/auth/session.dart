@@ -309,7 +309,7 @@ class SessionService {
 
   DateTime? _lastSync;
 
-  /// `POST /me/sync`: the account center's name, address, language and username as they are now (they are changed there
+  /// `POST /me/sync`: the account center's name, picture, address, language and username as they are now (they are changed there
   /// only). At most once a minute; offline or refused leaves the account as it was.
   Future<void> syncMe() async {
     final before = _ref.read(authStateProvider);

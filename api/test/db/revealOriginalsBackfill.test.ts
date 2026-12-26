@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-/** The backfill of 0031_reveal_original_files.sql: which responses recorded before it get the full list of their originals (SDD §22.61). */
+/** The backfill of 0032_reveal_original_files.sql: which responses recorded before it get the full list of their originals (SDD §22.61). */
 import { expect, it } from 'vitest';
-import migration from '../../src/db/migrations/0031_reveal_original_files.sql?raw';
+import migration from '../../src/db/migrations/0032_reveal_original_files.sql?raw';
 import { d1, withClient } from '../pg';
 import { createCourse, createUser } from '../helpers/fixtures';
 
@@ -16,7 +16,7 @@ it('fills in the list where the submission is still the one the response was abo
     .bind(hid, cid, teacher.id)
     .run();
 
-  /** A student who handed in `n` files (`list`: as stored) and whose response, recorded before 0031, names `original`. */
+  /** A student who handed in `n` files (`list`: as stored) and whose response, recorded before 0032, names `original`. */
   const student = async (list: (ids: string[]) => string, original: (ids: string[]) => string | null) => {
     const { id: uid } = await createUser({ role: 'student' });
     const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];

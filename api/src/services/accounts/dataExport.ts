@@ -570,6 +570,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       email: user.email,
       display_name: user.displayName,
       username: user.username,
+      avatar_url: user.avatarUrl,
+      avatar_visibility: user.avatarVisibility,
       student_no: user.defaultStudentNo,
       role: user.role,
       school: school[0]?.name ?? null,
