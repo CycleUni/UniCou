@@ -3300,7 +3300,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **人工覆寫**：有正解的問答題仍可在批改頁人工給分（`PATCH /responses/{rid}/grade`、`grades:bulk`），寫入 `graded_by`／`graded_at`，`is_correct` 改為「是否給滿分」；人工分數優先於自動分。清除人工分數（`score: null`）會還原為依正解的自動分與對錯，不會變成未批改。
 - **作答後修改正解**：`PUT /activities/{aid}/items/{iid}/correct-text`（body `{correct_text, rev}`，`rev` 為考卷的 `activities.rev`）。
   - 可在 `draft`／`ready`／`scheduled`／`closed` 修改（這些狀態 DO 不持有考卷；每次開放／重新開放都由 D1 重建題目設定）。`open` 回 409 `exam.errKeyWhileOpen`（作答中的正解在 DO 裡，避免兩邊不一致），結算中回 409 `live.errSettling`。未開放前也可直接在編輯頁改（`items[].correct_text`）。
-  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`（上鎖順序見 §22.58.2）；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全）。回傳 `{activity, regraded, kept_manual}`。
+  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`（上鎖順序見 §22.58.2）；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答分數一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全），但 `grade_rev` 也 + 1：清除人工分數會還原成依正解的自動分，同時送出的清除讀到的可能是舊正解，所以回 `common.errConflict`，重讀後再清除（成績更正保留的人工分數也一樣）。回傳 `{activity, regraded, kept_manual}`。
   - 移除正解（`null`）：自動分清為 NULL，這些作答回到待批改，作答紀錄回到 `submitted`。
   - 只重算目前這一輪：重設前的舊輪已凍結（批改舊輪回 `exam.errStaleRun`），不受影響。重設後（`ready`、新一輪）可改正解，新一輪交卷即用新正解。
   - **重新開放同一輪**：DO 由 D1 重建題目（含新正解）並載回已存的作答；沒改的作答 flush 為 no-op，保留 D1 中重算過的分數；改過的作答由 DO 以新正解計分並清除人工分數（既有規則）。

@@ -567,6 +567,32 @@ describe('several graders at the same moment', () => {
     expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([2, 2]);
     expect(await responseOf(q, a, 0)).toMatchObject({ score: 2, is_correct: 1, graded_at: null });
   });
+
+  it.each(['new key', 'correction'])('a hand grade cleared during a %s is refused, and then cleared by the new key', async (what) => {
+    const { lc, q } = await twoPapers([TEXT]);
+    const [a] = lc.students as [TestUser];
+    await grade(lc, q, a, 0, 1);
+    let change = await newKey(lc, q, 0, 'Tainan');
+    if (what === 'correction') {
+      const add = { op: 'add_accepted', correct_text: 'Tainan' };
+      const { digest } = await (await preview(lc, q, 0, add)).json<Preview>();
+      change = () => send(lc, q, 0, { change: add, reason: 'both are right', digest });
+    }
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM submissions WHERE activity_id = $1 ORDER BY id FOR UPDATE`, [q.id]);
+    const changed = change();
+    await blocked();
+    // Reads the old key: the new one is written but not committed.
+    const clearing = await single(lc, q, a, 0, null);
+    const cleared = clearing();
+    await blocked(2);
+    await other.commit();
+    expect((await changed).status).toBe(200);
+    expect(await errCode(await cleared)).toBe('common.errConflict');
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 1, graded_by: lc.teacher.id });
+    expect((await (await single(lc, q, a, 0, null))()).status).toBe(200);
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 2, is_correct: 1, graded_at: null });
+  });
 });
 
 describe('another accepted answer', () => {

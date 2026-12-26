@@ -6,7 +6,7 @@
  * One D1 batch: key + rev (guarded) → rescored responses → submission totals → stats_rev → audit. Its rows are locked in the order of
  * every grading write (SDD §22.58.2): the exam, its answers by id, their papers by id, the course.
  */
-import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, raw, responses, runBatch, writtenRows, type Statement } from '../../db';
 import type { Env } from '../../env';
 import { normalizeTextKey, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
@@ -99,6 +99,11 @@ export async function setTextKey(
       // a statement of its own: a hand grade given or cleared at this moment is committed before the rescoring looks at `graded_at`.
       raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE ${inList(sql.raw('id'), ids)} ORDER BY id FOR NO KEY UPDATE) l`),
       rescoring,
+      // A grade given by hand stays, but clearing it falls back to the key: whoever read the old one has to read again.
+      db
+        .update(responses)
+        .set({ gradeRev: sql`${responses.gradeRev} + 1` })
+        .where(and(inArray(responses.id, ids), isNotNull(responses.gradedAt), applied)),
       ...examScoresForSubmissions(db, activityId, [...new Set(rows.map((x) => x.submission_id))]),
     );
   }
