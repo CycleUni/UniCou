@@ -74,14 +74,14 @@ npx wrangler secret put SECRET_KEY
 - [ ] Worker：部署一版後 `npx wrangler rollback`，確認 `/api/v1/health` 的 `version` 回到前一版（`version` 與各項檢查只對已登入的平台管理員顯示：帶管理員的 access token 去呼叫；匿名只回 `status`）
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] **順序：先 migrate，再 deploy。** `npm run deploy` 已依序執行 `deploy:check` → `build:site` → `migrate:remote` → `wrangler deploy`（`api/package.json`）；`migrate:remote` 用 `api/.dev.vars.neon` 的 `DATABASE_URL`（Neon **直連**字串，不是 pooled 也不是 Hyperdrive；一個 migration 是一個交易，記在 `schema_migrations`，已套用的不會重跑）。首次部署用 `npm run deploy:first`（先 deploy 再 migrate）。若改手動分步：`cd api && npm run migrate:remote`，成功後才 `npx wrangler deploy`
-- [ ] migration 一律寫成向後相容（新增欄位、資料表、索引；新版 migrate 後舊版 Worker 仍能執行），所以 Worker 回滾**不需要**回滾資料庫。**不向後相容的 migration（刪欄位、改型別、改限制）必須在它的 PR 與這份文件寫明**：用 `npm run deploy`（migrate 後立即 deploy），部署之後不可 `wrangler rollback` 到它之前的版本，要退版只能再發一版。目前 `src/db/migrations/` 的檔案沒有已知的這類 migration（負責人每次新增 migration 時複核：TODO）
+- [ ] migration 一律寫成向後相容（新增欄位、資料表、索引；新版 migrate 後舊版 Worker 仍能執行），所以 Worker 回滾**不需要**回滾資料庫。**不向後相容的 migration（刪欄位、改型別、改限制）必須在它的 PR 與這份文件寫明**：用 `npm run deploy`（migrate 後立即 deploy），部署之後不可 `wrangler rollback` 到它之前的版本，要退版只能再發一版。目前已知的這類 migration：`0008_calendar_feed_token_hash.sql`（刪除 `calendar_feeds.token`，不可退回它之前的版本）（負責人每次新增 migration 時複核：TODO）
 - **不可退回 2026-12-23 之前的版本**：課堂作答在 Durable Object 裡的主鍵改了（SDD §22.77），舊程式讀不了轉換後的資料，只能往前修
 - [ ] 新增的 migration 檔案若被文件引用，檔名必須真的存在：`test/lib/docMigrationRefs.test.ts` 在 CI 檢查
 
 ## 5. 部署後驗證
 
 - [ ] `curl -fsS $API_URL/api/v1/health` 回 `status: ok`
-- [ ] M1-B03：`npx playwright test smoke/auth-refresh.spec.ts`
+- [ ] M1-B03：在瀏覽器登入，放著超過存取權杖的期限（`ACCESS_TTL`，網頁 15 分鐘）再操作，仍保持登入（換發的規則由 `api/test/routes/auth.refresh.test.ts` 檢查）
 - [ ] M3-B07 負載測試：`loadtest/` 的腳本以密碼登入，正式環境沒有密碼登入（SDD §22.86），只能對本機帳號的 Worker 跑（`loadtest/lib.js`）。要量正式環境，得先替腳本改用其他取得登入的方式
 
 ## 6. 管理員兩步驟驗證與 workers.dev
@@ -111,7 +111,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | 延遲 p95／p99 | Analytics Engine `unicou_api` | 待填 | 待填 | 待填 |
 | `common.errThrottled`（429）暴增 | Analytics Engine | 待填 | 待填 | 待填 |
 | DLQ 有訊息 | `unicou-push-dlq`／`unicou-export-dlq` 深度 | 待填 | 待填 | 待填 |
-| cron 失敗或停止 | Sentry／Worker 日誌（每分鐘、每小時、每日排程） | 待填 | 待填 | 待填 |
+| cron 失敗或停止 | Sentry／Worker 日誌（`JobAlarm` 到期工作、每小時、每日排程） | 待填 | 待填 | 待填 |
 | Neon 容量／運算時數／連線數，Hyperdrive 每日查詢額度 | Neon 主控台、Cloudflare 儀表板 | 待填 | 待填 | 待填 |
 | `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`）；它會查資料庫，每分鐘探測會讓 Neon 不休眠，間隔見 `database.md`「成本與免費方案」 | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
@@ -143,13 +143,13 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 ### 外洩或遺失 `SECRET_KEY`
 
-`SECRET_KEY` 以 HKDF 導出的金鑰用於：access／refresh 等 JWT 簽章（info `unicou/v1/jwt/<type>`）、點名碼（`unicou/v1/attend-code`）、好友課表通行碼（`unicou/friend-pass`）、學校 SSO Client Secret 與選課 API 權杖的密封（`unicou/v1/school-sso-secret`、`unicou/v1/roster-source-token`）。
+`SECRET_KEY` 以 HKDF 導出的金鑰用於：access／refresh 等 JWT 簽章（info `unicou/v1/jwt/<type>`）、點名碼（`unicou/v1/attend-code`）、好友課表通行碼（`unicou/friend-pass`）、學校 SSO Client Secret 與選課 API 權杖的密封（`unicou/v1/school-sso-secret`、`unicou/v1/roster-source-token`）、SEB 監考密碼的密封（`seb-proctor-password-v1`）。
 
-- 遺失（沒有備份）：無法還原學校 SSO Client Secret 與選課 API 權杖，管理後台要重新填寫；所有登入狀態失效。請把 secret 放在團隊密碼管理員，不要只留在 Cloudflare
-- 輪替：換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效（舊金鑰一律不再驗證任何權杖或代碼）。已密封的學校 SSO Secret 與選課 API 權杖用雙金鑰過渡，不必重填。步驟：
+- 遺失（沒有備份）：無法還原學校 SSO Client Secret 與選課 API 權杖，管理後台要重新填寫；SEB 監考密碼也要由老師重新設定；所有登入狀態失效。請把 secret 放在團隊密碼管理員，不要只留在 Cloudflare
+- 輪替：換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效（舊金鑰一律不再驗證任何權杖或代碼）。已密封的學校 SSO Secret、選課 API 權杖與 SEB 監考密碼用雙金鑰過渡，不必重填。步驟：
   1. `npx wrangler secret put SECRET_KEY_PREVIOUS`，填**目前的**值
   2. `npx wrangler secret put SECRET_KEY`，填新值
-  3. 等一次每日清理（台北 03:00，cron `0 19 * * *`）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫
+  3. 等一次每日清理（台北 03:00，cron `0 19 * * *`）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫（監考密碼則由老師在該考卷的 SEB 設定重填）
   4. `npx wrangler secret delete SECRET_KEY_PREVIOUS`
 - 疑似外洩時照做同樣步驟，並考慮把各校的 Client Secret／權杖在對方系統換掉（舊金鑰外洩時，拿得到資料庫的人解得開舊的密文）
 - 輪替時段建議避開上課與考試
@@ -158,7 +158,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 回滾後的 Durable Object 與 Queue
 
 - `wrangler rollback` 只切換 Worker 程式版本：**不會回滾資料庫（Neon）、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
-- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**。**已知不能回滾**：SDD 22.77 改了 `live_answers` 的主鍵，回滾到更早的版本後，已轉換的課程無法作答，只能往前修
+- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1～v3）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`、`OAuthStore`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**。**已知不能回滾**：SDD 22.77 改了 `live_answers` 的主鍵，回滾到更早的版本後，已轉換的課程無法作答，只能往前修
 - 進行中的即時課堂（`CourseLive`／`UserLive`）在回滾或部署時連線會被切斷，客戶端會重連；避開上課時段
 - Queue：回滾後舊版 consumer 會處理新版已送出的訊息，訊息格式若有變動可能解析失敗並進 DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。回滾後檢查 DLQ 深度；問題修好後再重送。DLQ 訊息的保留期待確認（Cloudflare Queues 有保留期上限）
 - cron 在回滾後以舊版程式執行；`JobLock` 鎖由 Durable Object 持有，回滾不影響鎖狀態

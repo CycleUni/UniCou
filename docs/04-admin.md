@@ -36,7 +36,7 @@
 | 封存／取消封存課程 | ✓ | ✓（僅自己學校的課程） | 稽核 `course.archive`／`course.unarchive` |
 | 學校管理（新增／改名／學期制／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
 | 學校節次表 | ✓（任一間學校） | ✓（僅自己的學校） | `/admin/schools/{id}/periods`；未綁學校的 school_admin 得 `admin.errNoSchool` |
-| 平台預設節次表 | ✓ | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
+| 平台預設節次表 | ✓（僅超級管理員） | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
 | 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`） |
 | 稽核查詢 | ✓ | ✗ | 含 IP／裝置等維運資訊，只給平台管理者 |
 
@@ -55,11 +55,11 @@
 | `/teachers/` | 教師審核 | 教師申請列表（預設待審），篩選狀態、學校（A；含「未選學校」）、搜尋申請人；每列：申請人、Email、目前角色與學校、申請學校、送出時間；動作：核准（確認）、退回（必填理由 1–500 字）；已結案顯示結果、理由、審核者與結案來源（§4.5） | A、SA |
 | `/alerts/` | 學習預警 | 依系所／課程彙總期間內的學習預警（預警學生、各規則次數、已關懷／已處理比例），匯出 CSV／Excel，對應高教深耕「學習預警與輔導」（SDD 22.23）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/stats/` | 統計 | 活躍使用者（DAU／MAU／7・30 日活躍／黏著度）、使用趨勢、教學參與、學期留存（見 §4.4）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
-| `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
+| `/users/` | 使用者 | 搜尋（姓名／學校名稱／ID；超級管理員勾選顯示電子郵件後可搜 Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
 | `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態。SA 只列自己學校 | A、SA |
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
 | `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表、學期制）、新增／改名／設定學期制／刪除 | A |
-| `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選「平台預設」或任一學校；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
+| `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選任一學校（超級管理員另可選「平台預設」）；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
 | `/reports/` | 檢舉 | 檢舉列表（預設未處理），篩選狀態與類型、分頁；不顯示檢舉人（SDD §22.63） | A |
 | `/reports/detail/?id=` | 檢舉詳情 | 被檢舉的內容、理由、檢舉人、所屬帳號與課程；標記為已處理、關閉題目集的分享連結。每次打開寫稽核 | A |
 | `/audit/` | 稽核 | 依操作者、課程篩選，展開 details | A |
@@ -99,7 +99,7 @@
 - 使用者可在 App 自己選學校（或不選）；管理員也能指派。日後若綁學校 SSO，才由網域決定學校（不影響本設計）。
 - **節次表解析**：課程自訂／個人自訂 →「學校層」→ 內建。學校層 ＝ 所屬學校自己的表，沒有就用平台預設（`platform_settings.school.periods`），再沒有就是內建。課程用**開課教師所屬學校**的表，個人用自己所屬學校的表。回應的 `source` 語意不變（學校層一律 `school`，只有內建是 `default`），App 不用改；管理端另有 `own` 區分是不是該層自己設的。
 - **一致性**：現有課堂時段只存節次序號，所以任何會讓時段超出新表長度的變更都被拒絕（400 `fields.periods = courses.validation.periodsMeetingOutOfRange`，附 `course_count`）：改某校的表、改平台預設、使用者換學校（`fields.school_id`）。檢查與寫入在同一個 SQL 內，沒有競態。只計入「沒有自訂表、實際會用到該層」的課程。
-- **快取**：沿用單一 KV 版本 `school-periods`，任何學校層變更（任一校的表、平台預設、成員換校、刪校）都遞增，所有課程快取鍵一起換。
+- **快取**：沿用單一版本號 `school-periods`（資料庫 `cache_versions`），任何學校層變更（任一校的表、平台預設、成員換校、刪校）都遞增，所有課程快取鍵一起換。
 - 公開的 `GET /periods` 不帶參數時仍只回平台預設（登入前沒有學校脈絡）；帶 `school_id` 則回該校的學校層表。
 - 稽核：`school.create`／`school.update`／`school.delete`、`school.periods`（`details.count` 或 `cleared`）；平台預設仍是 `settings.periods`。
 
@@ -130,7 +130,7 @@
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校） | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
-| GET/PUT/DELETE | `/admin/settings/periods` | A | 平台預設節次表；改為僅平台管理員（原本兩種 scope 都可） |
+| GET/PUT/DELETE | `/admin/settings/periods` | A（僅超級管理員） | 平台預設節次表 |
 | GET | `/periods?school_id=` | 公開 | 不帶參數＝平台預設；帶 `school_id`＝該校的學校層表（自己的 → 平台預設 → 內建），未知學校 404、格式錯 400。App 的「從學校帶入」使用 |
 | GET | `/schools` | 公開 | 選學校用，`{results:[{id,name}]}`，`public, max-age=60` |
 | PATCH | `/me` | 本人 | 新增 `school_id`（uuid 或 `null`） |
@@ -155,7 +155,7 @@
 只回彙總數字，不回個別使用者或作答。SA 一律只看自己的學校（帶別校 `school_id` 得 403 `admin.errForbiddenTarget`，沒有學校得 `admin.errNoSchool`）；A 不帶 `school_id` 為全平台。人依 `users.school_id` 歸校，課程依開課教師的學校歸校。公開作答的訪客不算人。「一天」是台北時間的一天。
 
 - **期間** `days`：`1`（今天，從台北午夜起，圖表每小時一點）、`7`、`30`、`90`、`365`、`0`（全部；圖表只畫最近一年）。
-- **活躍使用者**（`services/admin/activity.ts`）：登入後的每個 API 請求，由 auth middleware 寫一筆到 Analytics Engine 資料集 `unicou_activity`（同一 isolate 每人每 5 分鐘最多一筆；管理後台、背景 refresh、即時連線的重連不算）。欄位：index＝使用者 id、blob1＝學校 id、blob2＝使用者 id、blob3＝角色。讀取用 Analytics Engine SQL API（`COUNT(DISTINCT blob2)`），需要 vars `CF_ACCOUNT_ID` 與 secret `CF_ANALYTICS_TOKEN`（Account Analytics: Read）；任一沒設或查詢失敗就回 `{available:false}`。結果在 KV 快取 10 分鐘；Analytics Engine 約保留 90 天，所以 `days` 上限 90。
+- **活躍使用者**（`services/admin/activity.ts`）：登入後的每個 API 請求，由 auth middleware 寫一筆到 Analytics Engine 資料集 `unicou_activity`（同一 isolate 每人每 5 分鐘最多一筆；管理後台、背景 refresh、即時連線的重連不算）。欄位：index＝使用者 id、blob1＝學校 id、blob2＝使用者 id、blob3＝角色。讀取用 Analytics Engine SQL API（`COUNT(DISTINCT blob2)`），需要 vars `CF_ACCOUNT_ID` 與 secret `CF_ANALYTICS_TOKEN`（Account Analytics: Read）；任一沒設或查詢失敗就回 `{available:false}`。結果在 Cache API 快取 10 分鐘；Analytics Engine 約保留 90 天，所以 `days` 上限 90。
 - **使用趨勢**：在 D1 依時間區間計數（一次查詢回每區間一列）。
 - **教學參與**：課程使用率＝期間內有活動／點名／作業的課程 ÷ 使用中的課程；作答率＝期間內已結束的個人作答活動，作答人數 ÷ 開始當下的課程學生數；作答時間＝活動開始到交卷（最多取最近 5000 筆）；出席率＝（準時＋遲到）÷ 已結束點名的全部紀錄。
 - **學期留存**：依第一次在 UniCou 有活動的學期分組（上學期 8–1 月、下學期 2–7 月，以民國學年標示），看之後每學期仍有活動的比例。學生的活動＝作答、簽到、繳交作業；教師的活動＝在自己的課程開始活動或點名。
@@ -175,7 +175,7 @@
 ## 5. 前端（admin/）
 
 - **Astro 5 靜態輸出**，TypeScript；不引入 UI 框架。每頁一支 `src/scripts/*.ts`，共用 `lib/api.ts`、`lib/auth.ts`、`lib/ui.ts`。
-- **登入**：`POST /auth/uniauth/exchange`（CycleUni 帳號）或 `POST /auth/google`（`client: "web"`，cookie 模式，`credentials: "include"`）。`GET /config` 的 `password_sign_in` 為 true（只有本機開發）才顯示密碼表單，走 `POST /auth/login`。
+- **登入**：`POST /auth/uniauth/exchange`（CycleUni 帳號；cookie 模式，`credentials: "include"`）。`GET /config` 的 `password_sign_in` 為 true（只有本機開發）才顯示密碼表單，走 `POST /auth/login`。
 - **Session**：access 過期（`auth.errTokenExpired`，或瀏覽器已在 Max-Age 到時丟掉 access cookie 而回 `common.errUnauthorized`、且 `uc_session` 提示還在）→ 同一頁共用一次 `POST /auth/refresh` 後重試，所以後台開著超過 15 分鐘也不用重新登入；refresh 回 400／401／403 才導向登入，5xx 或連不上只顯示暫時無法使用。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。
 - **守衛**：每頁載入先送出欠的登出（02-SDD §6.2），沒有欠才取 `GET /me`，角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
 - **減少請求**（比照 UniBooks 的 AuthStore：資料取一次，過期才重取）：後台每頁都是整頁載入，所以 `GET /me` 與 `GET /admin/schools` 存在分頁的 sessionStorage 5 分鐘（`cachedGet`，`lib/api.ts`），換頁不再重問。登入回應的 user 直接當作 `/me` 存起來；任何成功的變更請求（POST／PUT／PATCH／DELETE）、401／403、登出、進登入頁都會清空。學校頁一律重新取（它會改學校）並更新快取。統計頁只重抓請求網址真的變了的區塊（改期間不重抓留存；超過 90 天的期間是同一個活躍使用者請求）。這只是畫面上的捷徑，每個 `/admin/*` 請求伺服器仍會檢查權限。
