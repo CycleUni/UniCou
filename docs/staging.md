@@ -28,7 +28,9 @@ the same files; `staging-config.mjs` is identical in both.
 What differs from production:
 
 - No crons (the account has five). The daily jobs do not run.
-- No Google, Apple or push; no analytics. Turnstile uses Cloudflare's test key, which always passes.
+- No push and no analytics. Turnstile uses Cloudflare's test key, which always passes.
+- Google and Apple sign-in use clients of their own: "CycleUni Web staging" in the Google Cloud project "CycleUni", and the
+  Apple Services ID `com.cycleuni.auth.staging`. A person who signs in this way gets a new staging account.
 - UniAuth sends no mail: it writes each one, with its link, to the Worker's log (`ENVIRONMENT` is `development` there).
 - The staff rule "a password alone is not enough" is off in UniAuth, so that the test administrator can sign in.
 - UniBooks is switched off (`CLIENTS_OFF`).
