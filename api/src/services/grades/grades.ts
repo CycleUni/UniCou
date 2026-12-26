@@ -15,7 +15,8 @@
  *   peer         mean over closed peer reviews of the received score / max_score (inter mode: the student's
  *                snapshot group's score; intra mode: their own)
  * A component the course has no data for yet (no closed sheet, no exam…) is dropped and the other weights are
- * rescaled, so a fresh course is not graded out of 100 on work that never happened. Otherwise a student's missing
+ * rescaled, so a fresh course is not graded out of 100 on work that never happened. The same for attendance of a student
+ * whose every sheet is a leave that is left out: nothing says how they attend. Otherwise a student's missing
  * value (null) counts as 0. Total = Σ weight × fraction / Σ weights of available components × 100, 2 decimals.
  */
 import { and, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
@@ -301,7 +302,13 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
       homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
       peer: mean(peerByUser.get(userId) ?? []),
     });
-    return { scheme, available, of, homework: hw };
+    /** What counts for one student: not the attendance of somebody whose every sheet is a leave that is left out. */
+    const countsFor = (userId: string, inCourse: ReadonlySet<GradeComponent>): ReadonlySet<GradeComponent> => {
+      const c = attBy.get(userId);
+      if (c === undefined || attendanceFraction(c, scheme.attendance) !== null) return inCourse;
+      return new Set([...inCourse].filter((k) => k !== 'attendance'));
+    };
+    return { scheme, available, of, countsFor, homework: hw };
   });
 }
 
@@ -439,7 +446,7 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
         seat_no: r.seat_no,
         scores,
         homework: Object.fromEntries(hw.assignments.map((a) => [a.id, hw.of(r.user_id, a.id)])),
-        total: combine(scheme, available, scores),
+        total: combine(scheme, other.countsFor(r.user_id, available), scores),
       };
     }),
     next_cursor: page.next_cursor,
@@ -465,8 +472,9 @@ export async function myGrade(env: Env, courseId: string, userId: string, start?
       other: otherComponentsRead(db, courseId, sql`ARRAY[${userId}]::text[]`),
     }),
   );
-  const available = new Set(other.available);
-  if (mine.total_items > 0) available.add('answer_rate');
+  const inCourse = new Set(other.available);
+  if (mine.total_items > 0) inCourse.add('answer_rate');
+  const available = other.countsFor(userId, inCourse);
   const scores: ComponentScores = { ...other.of(userId), answer_rate: mine.answer_rate, correct_rate: mine.correct_rate };
   return {
     components: componentInfo(scheme, available),
