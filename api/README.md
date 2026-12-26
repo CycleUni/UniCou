@@ -4,10 +4,10 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 ## 技術架構
 
-| 部分                    | 技術                                                                                                                                                                                                | 目錄             |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 部分                    | 技術                                                                                                                                                                                                                         | 目錄             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 後端（Worker `unicou`） | Hono on Cloudflare Workers；Neon Postgres（Hyperdrive）、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Analytics Engine、Cache API；目前不寄 Email（邀請以 Google／Apple 登入認領，90 天到期，SDD §6.7） | `api/`（本目錄） |
-| 前端（Static Assets）   | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                                      | `app/`           |
+| 前端（Static Assets）   | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                                                               | `app/`           |
 
 - 一個 Worker 服務整個站（同 UniBooks）：App 在 `/`、管理後台在 `/admin/`（Static Assets，不經 Worker），API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`（`run_worker_first`）。
 - 整個站以 Custom Domain `unicou.app` 提供（`workers_dev: false`）。同源、CORS 關閉（`APP_ORIGINS=""`），Web 用 HttpOnly Cookie；原生 App 用 Bearer token。
