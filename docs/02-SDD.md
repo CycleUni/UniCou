@@ -1193,7 +1193,7 @@ erDiagram
 | GET | `/attendance-schedules/{sid}` | S；單一排程 | R | — | 11 §4.3.2 |
 | POST | `/attendance-schedules/{sid}/restore` | S；還原 30 天內刪除的排程，以及當時一併取消、開放時間仍未到的點名單 | 10/min | 未刪除回 404 | 11 §8 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
-| GET | `/courses/{cid}/attendance/export` | S | 10/min | — | 出缺席 CSV（含學號、姓名、email） |
+| GET | `/courses/{cid}/attendance/export` | S | 10/min | — | 出缺席 CSV（含學號、姓名、email）；先寫稽核 `attendance.export` 才送出檔案，寫不進去就不給檔案 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
 
 #### 成績統計與匯出（GRD）
@@ -1254,8 +1254,8 @@ erDiagram
 | DELETE | `/admin/reports/{rid}/share` | A（僅平台）＋近期登入 | 30/min（同上） | 天然冪等 | 關閉被檢舉題目集的分享（22.63、22.82） |
 | GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
 | GET | `/admin/settings/periods` | A（超級管理員） | R | — | 學校預設節次表（22.10） |
-| PUT | `/admin/settings/periods` | A（超級管理員；body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
-| DELETE | `/admin/settings/periods` | A（超級管理員；稽核 `settings.periods`） | 30/min | 天然冪等 | 回落內建節次表（22.10） |
+| PUT | `/admin/settings/periods` | A（超級管理員）＋近期登入（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
+| DELETE | `/admin/settings/periods` | A（超級管理員）＋近期登入（稽核 `settings.periods`） | 30/min | 天然冪等 | 回落內建節次表（22.10） |
 
 > v2 端點（回饋、討論區、作答監控、搶答）不在此列，屆時以同一慣例新增。
 
@@ -2081,7 +2081,6 @@ stateDiagram-v2
 | `EXAM_SUBMIT_LIMIT` | 10 / 分 per user | 建議 |
 | `CHECKIN_LIMIT` | 10 / 分 per user | 建議 |
 | `ATTEND_CODE_FAIL_LIMIT` | 失敗 10 次 / 10 分 per user | 建議 |
-| `UPLOAD_LIMIT` | 30 / 分 per user | 建議 |
 | `EXPORT_LIMIT` | 20 / 小時 per user | 建議 |
 | `WS_MSG_LIMIT` | 20 則 / 10 秒 per 連線 | UniBooks |
 | **請求與欄位** | | |
@@ -2922,7 +2921,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **登入時的綁定衝突**：Google／Apple 登入以帳號 ID（`sub`）比對；未綁定時才用已驗證的 Email 找帳號並自動綁上。若該 Email 的帳號已綁定同一家的另一個帳號，回 409 `auth.errGoogleAccountMismatch`／`auth.errAppleAccountMismatch`，附 `rebind_token`（10 分鐘，記下新舊 `sub`）、帳號 Email 與現有登入方式 `methods`。App 詢問是否更換綁定，使用者同意後須以帳號現有的登入方式（舊的 Google／Apple 或校園 SSO 密碼）驗證，`POST /auth/rebind` 才把舊的身分換成新的並登入；只憑 Email 不換綁，以防回收信箱接管帳號。權杖過期、或帳號的綁定已變動時回 `auth.errRebindTokenInvalid`。
 - **登入方式查詢與帳號合併**：`GET /me/identities` 回目前帳號的登入方式（重新驗證身分時供 App 選擇證明方式；`uniauth` 模式回 UniAuth 的）。UniCou 不提供連結／解除連結登入方式的 API：身分管理在 UniAuth，`local` 模式的登入方式在登入時自動連結（見上）。帳號合併只由 UniAuth 的 `account.merged` 事件觸發：`mergeData` 把被併入帳號 B 的課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）、封鎖（去重）與登入方式移到保留帳號 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。兩帳號同在一門課時逐筆合併（22.40）。拒絕條件：被併入帳號已停權或停用（`auth.errMergeSuspended`）、同一門課裡一個是教職員、一個是學生（`auth.errMergeRoleConflict`）、有進行中的點名或作答或未結束的考試時段（`auth.errMergeBusy`）。
 
-- **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段，以及早期預警裡關於本人的決定與老師說明（22.60）；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
+- **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段，早期預警裡關於本人的決定與老師說明（22.60），以及名單差異報告與校務同步錯誤紀錄裡的本人資料；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
 - **服務條款與隱私權政策同意**（migration 0001，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝改用說明中心的 `/terms`、`/privacy`），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件；登入頁按鈕下方寫「點擊登入即表示你同意我們的服務條款與隱私權政策。」。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
 - **密碼規則**（承襲 UniBooks）：常見密碼、全數字、與 Email／姓名過於相似皆拒絕（`auth.validation.passwordTooCommon|passwordNumeric|passwordTooSimilar`）。啟用與重設連結先讀取、通過檢查後才在同一個 batch 中作廢，密碼被拒或寫入失敗時連結仍可使用。
 
@@ -3017,8 +3016,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **資料列**：`{course_code, course_title, role: teacher|ta|student, email, name?, student_no?}`，一列一人一門課。課程以 `external_key = "<學期>|<課號>"` 對應：第一次出現時建立（第一位教師為主授教師，其餘教師為共同教師，助教加入為助教），之後沿用。沒有教師的課程不建立（`schools.validation.rosterNoTeacher`）。名單中尚無帳號的人建立待啟用帳號，之後以學校帳號、Google 或 Apple 登入時認領。
 - **退選**：同步只移出 `joined_via = 'import'` 且不在這次名單上的學生；以加課碼或由老師手動加入的學生、教師與助教不會被移除。
-- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows}`（學校管理員限自己的學校）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。管理後台在送出前列出學校、學期、課程數與列數請使用者確認；按下上傳時的學校用於每一批，上傳中不能切換學校、學期與檔案，切換學校會清掉已選的檔案。
-- **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
+- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows}`（學校管理員限自己的學校；近期登入）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。管理後台在送出前列出學校、學期、課程數與列數請使用者確認；按下上傳時的學校用於每一批，上傳中不能切換學校、學期與檔案，切換學校會清掉已選的檔案。分批送出途中若超過近期登入的時限，管理後台會導向重新登入：已送出的批次各自完整，其餘的課程不受影響；重新登入後再上傳同一個檔案即可完成，重複送出不會重複加入。
+- **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行（近期登入）。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
 
   ```
   GET {url}?term={學期}[&cursor={next_cursor}]
@@ -3027,7 +3026,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   ```
 
   同一門課的所有列必須在同一頁（同步會移出該課名單中沒有的學生）。失敗（非 2xx、逾時 15 秒、格式不符）記為 `admin.errRosterSourceFailed`，下一個整點從同一游標重試。
-- **紀錄**：每批寫入 `school_roster_syncs`（來源 upload／api、學期、摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；設定變更與上傳同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
+- **紀錄**：每批寫入 `school_roster_syncs`（來源 upload／api、學期、摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；摘要裡有問題的列附 Email，保留 90 天；本人刪除帳號時清除該 Email，問題本身保留。設定變更與上傳同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
 
 ### 22.21 匿名提問牆（T-INT-05、T-INT-06、S-INT-03、S-INT-04，D-22）
 
@@ -4547,7 +4546,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **考試保護**（22.45）：只含 `closed` 的活動與點名單；任何題目、選項、正解、詳解與圖片都不輸出（作答只有題目 id 與自己填的內容）。對錯與分數在公布（`revealed`）後才有；作業分數與評語在公布成績後才有。
 - **沿用畫面上的限制**：課程關閉「學生可看紀錄」（D-19）時不含該課出席，`courses[].attendance_included` 為 false；加權成績只列開放學生查看的課程。
 - **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。只有 id、供系統運作且到期即清的紀錄（`course_copies`、`merge_refusals`）與教職員的名單紀錄（`roster_freezes`、`roster_diffs`）也不含。
-- **帳號刪除**：複習進度、讀書提醒、考試日期、學校身分、自己的匯出格式一併刪除；名單差異報告裡以 email 與學號記錄的本人項目改為只剩帳號 id。**帳號合併**：考試日期、學校身分、匯出格式移到留下的帳號（兩邊都有同一份匯出格式時留下的帳號的優先）；複習進度與提醒時間不搬（複習日期由作答重新推算）。名單凍結與差異報告是當時的紀錄，裡面的舊 id 不改寫。
+- **帳號刪除**：複習進度、讀書提醒、考試日期、學校身分、自己的匯出格式一併刪除；名單差異報告裡以 email 與學號記錄的本人項目改為只剩帳號 id，校務同步錯誤紀錄裡的本人 email 清空。**帳號合併**：考試日期、學校身分、匯出格式移到留下的帳號（兩邊都有同一份匯出格式時留下的帳號的優先）；複習進度與提醒時間不搬（複習日期由作答重新推算）。名單凍結與差異報告是當時的紀錄，裡面的舊 id 不改寫。
 - **App**：「帳號 → 隱私」的「下載我的資料」。用 JSON 回應型別（不是 bytes），重新驗證身分的攔截器才讀得到錯誤碼。
 
 **測試**：`api/test/routes/dataExport.test.ts`、權限矩陣一列、`app/test/features/auth/data_export_test.dart`。

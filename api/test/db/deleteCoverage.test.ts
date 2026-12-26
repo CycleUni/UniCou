@@ -62,3 +62,103 @@ describe('account deletion: foreign keys to users', () => {
     expect([...known].filter((t) => !tables.includes(t))).toEqual([]);
   });
 });
+
+/**
+ * Names, e-mail addresses, student numbers and device tokens that no foreign key to `users` leads to: copies inside JSON, notes
+ * about somebody, and rows with a bare user id. For each, what deleteAccount does with it, or else why it may stay and until when.
+ */
+const PERSONAL_WITHOUT_KEY: Record<string, string> = {
+  // Erased by deleteAccount.
+  'live_activity_devices.device_token': 'goes with its device_tokens row (ON DELETE CASCADE)',
+  'live_activity_devices.apns_token': 'goes with its device_tokens row (ON DELETE CASCADE)',
+  'school_roster_syncs.summary_json': 'forgetAddress; the rest ROSTER_SYNC_RETENTION',
+  'roster_diffs.added_json': 'forgetAddress; the newest ROSTER_DIFFS_KEEP of a course',
+  'roster_diffs.removed_json': 'forgetAddress; the newest ROSTER_DIFFS_KEEP of a course',
+  'roster_diffs.missing_json': 'forgetAddress; the newest ROSTER_DIFFS_KEEP of a course',
+  'early_warning_reviews.reasons_json': 'deleted',
+  'early_warning_reviews.note': 'deleted',
+  'export_layouts.config_json': 'their own deleted; column choices only',
+  'content_reports.note': 'deleted with reports by them and of them; one of a reply they wrote: REPORT_RETENTION once handled',
+  'content_reports.snapshot': 'deleted with reports of their question sets',
+  // Short-lived.
+  'roster_imports.rows_json': 'ROSTER_IMPORT_RETENTION; committing it gives a deleted account nothing back (deleteAccount.test.ts)',
+  'roster_imports.summary_json': 'ROSTER_IMPORT_RETENTION',
+  'idempotency_keys.response': 'IDEMPOTENCY_TTL',
+  'export_jobs.params_json': 'names a file could not hold: EXPORT_JOB_RETENTION',
+  'ai_changes.title': 'their own deleted; of staff, about them: AI_CHANGE_RETENTION',
+  'ai_changes.before_json': 'their own deleted; of staff, about them: AI_CHANGE_RETENTION',
+  'ai_changes.after_json': 'their own deleted; of staff, about them: AI_CHANGE_RETENTION',
+  'ai_changes.undo_json': 'their own deleted; of staff, about them: AI_CHANGE_RETENTION',
+  'ai_changes.check_json': 'their own deleted; of staff, about them: AI_CHANGE_RETENTION',
+  // The audit log, by its own retention.
+  'audit_events.details_json': 'AUDIT_RETENTION_DAYS',
+  'audit_events.ip': 'AUDIT_RETENTION_DAYS',
+  'audit_events.ua': 'AUDIT_RETENTION_DAYS',
+  // Course records (header of deletion.ts): until the activity or the course is deleted.
+  'exam_windows.note': 'course record',
+  'seb_events.user_agent': 'course record',
+  'assignment_reveal_replies.note': 'course record',
+  'peer_reviews.comment': 'course record',
+  'responses.answer_json': 'course record',
+  'course_rosters.rows': "the course's own list, kept on purpose (SDD §22.89): SAVED_ROSTER_RETENTION",
+};
+/** JSON columns with nobody's name, address or number in them: settings, content, and bare ids. */
+const IMPERSONAL_JSON: readonly string[] = [
+  'activities.makeup_base_json',
+  'activities.settings_json',
+  'activities.tags_json',
+  'activity_items.spec_json',
+  'alert_settings.config_json',
+  'assignment_reveal_replies.original_file_ids_json',
+  'assignment_submissions.file_ids_json',
+  'course_copies.files_json',
+  'course_copies.result_json',
+  'courses.periods_json',
+  'courses.settings_json',
+  'grade_schemes.config_json',
+  'peer_criteria.descriptions_json',
+  'platform_settings.value_json',
+  'question_import_keys.result_json',
+  'question_sets.items_json',
+  'question_sets.progress_json',
+  'roster_freezes.student_ids_json',
+  'school_sso.claims_json',
+  'school_sso.email_domains_json',
+  'schools.periods_json',
+  'schools.staff_affiliations_json',
+  'schools.uniauth_domains_json',
+  'score_corrections.key_after_json',
+  'score_corrections.key_before_json',
+  'seb_settings.bek_json',
+  'seb_settings.ip_allow_json',
+  'seb_settings.options_json',
+  'seb_settings.tat_options_json',
+  'submissions.assigned_json',
+  'users.attendance_defaults_json',
+  'users.dismissed_hints_json',
+  'users.notify_prefs_json',
+  'users.periods_json',
+];
+
+describe('account deletion: personal data without a foreign key', () => {
+  const columns = async (where: string) =>
+    (
+      await d1
+        .prepare(
+          `SELECT table_name || '.' || column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND ${where} ORDER BY 1`,
+        )
+        .all<{ c: string }>()
+    ).results.map((r) => r.c);
+  const known = [...Object.keys(PERSONAL_WITHOUT_KEY), ...IMPERSONAL_JSON];
+
+  it('every JSON column is said to hold personal data or not', async () => {
+    const json = await columns(`(data_type IN ('json', 'jsonb') OR column_name LIKE '%\\_json')`);
+    expect(json.length).toBeGreaterThan(40); // the check is not vacuous
+    expect(json.filter((c) => !known.includes(c))).toEqual([]);
+  });
+
+  it('the lists name no column twice and none that is gone', async () => {
+    const all = await columns('true');
+    expect(known.filter((c, i) => !all.includes(c) || known.indexOf(c) !== i)).toEqual([]);
+  });
+});

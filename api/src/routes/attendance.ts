@@ -142,7 +142,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     platformRateLimit('attendance-export', '10/min'),
     async (c) => {
       const cid = getCourse(c).courseId;
-      return c.body(await attendanceCsv(c.env, cid, getAuth(c).userId), 200, {
+      return c.body(await attendanceCsv(c.env, cid, getAuth(c).userId, requestMeta(c)), 200, {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="attendance-${cid}.csv"`,
         'Cache-Control': 'private, no-store',

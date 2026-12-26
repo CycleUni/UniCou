@@ -1,9 +1,14 @@
 /** T-ATT-06 statistics and T-ATT-07 CSV export: only closed sheets count. */
 import { d1 } from '../pg';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setQueryProbe } from '../../src/db';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { checkIn, closeAndSettle, liveCourse, openSheet } from '../helpers/live';
+
+afterEach(() => {
+  setQueryProbe(undefined);
+});
 
 describe('attendance summary and export', () => {
   it('counts per student across closed sheets; live sheets are excluded', async () => {
@@ -49,6 +54,33 @@ describe('attendance summary and export', () => {
     expect(csv.status).toBe(200);
     const text = await csv.text();
     expect(text).toContain('Seat no.,Student no.,Name,Email,On time,Late,Absent,Leave');
+  });
+
+  it('leaves an audit row of who took which course, without anything from the file', async () => {
+    const lc = await liveCourse(1);
+    expect((await call('GET', `/courses/${lc.cid}/attendance/export`, { headers: lc.staffHeaders })).status).toBe(200);
+    const { results } = await d1
+      .prepare(
+        `SELECT actor_id, target_type, target_id, details_json FROM audit_events WHERE course_id = ? AND action = 'attendance.export'`,
+      )
+      .bind(lc.cid)
+      .all();
+    expect(results).toEqual([{ actor_id: lc.teacher.id, target_type: 'course', target_id: lc.cid, details_json: null }]);
+  });
+
+  it('sends no file when the audit row cannot be written', async () => {
+    const lc = await liveCourse(1);
+    setQueryProbe({
+      query: () => undefined,
+      batch: () => undefined,
+      sent: (q) => {
+        if (q.includes('audit_events')) throw new Error('no audit');
+      },
+    });
+    const res = await call('GET', `/courses/${lc.cid}/attendance/export`, { headers: lc.staffHeaders });
+    expect(res.status).toBe(500);
+    expect(res.headers.get('Content-Disposition')).toBeNull();
+    expect(await res.text()).not.toContain(lc.students[0]?.id ?? '-');
   });
 
   it('is staff-only', async () => {

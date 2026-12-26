@@ -2,13 +2,15 @@
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable, question sets and export layouts, devices,
  * links and sessions, the notification inbox and its push switch, the student number in every course they were ever
- * in (SDD §22.69) and the e-mail and student number kept in roster difference reports, and the early-warning
+ * in (SDD §22.69), the e-mail and student number kept in roster difference reports, the e-mail in the errors of school
+ * synchronisations, and the early-warning
  * decisions about them with the teacher's note (§22.60). Course records
- * (answers, attendance, submissions) stay for the course's grades, under a deleted-user placeholder name. A primary teacher must
+ * (answers, attendance, submissions) stay for the course's grades, under a deleted-user placeholder name, and so does the class
+ * list staff chose to keep (§22.89). A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
  * account deleted at the account center, which cannot be refused: its courses are archived first (SDD §22.39).
  */
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import {
   calendarFeeds,
   courseMembers,
@@ -27,6 +29,7 @@ import {
   personalTimetableHistory,
   refreshTokens,
   rosterDiffs,
+  schoolRosterSyncs,
   sessionSecondFactors,
   ssoHandoffs,
   userSchoolIdentities,
@@ -49,32 +52,58 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { kickUserLiveIfOpen } from '../live/homePresence';
 import type { DiffEntry } from '../roster/enrolment';
+import type { SyncSummary } from '../schools/rosterSync';
 import { evictFiles } from '../files/uploads';
 import { closePendingApplication } from './teacherApplications';
 
 /**
- * A frozen roster's difference reports (§22.43) name a student it did not take in by e-mail and student number: the
- * updates that turn this person's entries into the bare account id.
+ * Two kinds of record name a student by e-mail address without a link to the account: a frozen roster's difference reports
+ * (§22.43), where the entry becomes the bare account id, and the errors of the school's synchronisations (§22.20), where the
+ * entry and its error stay and only the address goes. The updates that do so, each table's in the order of its ids.
  */
-async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: string) {
+async function forgetAddress(db: ReturnType<typeof createDb>, userId: string) {
   const [account] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
   if (account === undefined) return [];
   const email = account.email.toLowerCase();
+  const isTheirs = (address: string) => address.toLowerCase() === email;
+  const names = (json: SQL) => sql`position(${email} IN lower(${json})) > 0`;
   const t = rosterDiffs;
-  const rows = await db
+  const y = schoolRosterSyncs;
+  const diffs = await db
     .select()
     .from(t)
-    .where(sql`position(${email} IN lower(${t.addedJson} || ${t.removedJson} || ${t.missingJson})) > 0`);
+    .where(names(sql`${t.addedJson} || ${t.removedJson} || ${t.missingJson}`))
+    .orderBy(asc(t.id));
+  const syncs = await db
+    .select({ id: y.id, json: y.summaryJson })
+    .from(y)
+    .where(names(sql`${y.summaryJson}`))
+    .orderBy(asc(y.id));
   const forget = (json: string) =>
-    JSON.stringify(
-      (JSON.parse(json) as DiffEntry[]).map((e) => ('email' in e && e.email.toLowerCase() === email ? { user_id: userId } : e)),
-    );
-  return rows.map((r) =>
-    db
-      .update(t)
-      .set({ addedJson: forget(r.addedJson), removedJson: forget(r.removedJson), missingJson: forget(r.missingJson) })
-      .where(eq(t.id, r.id)),
-  );
+    JSON.stringify((JSON.parse(json) as DiffEntry[]).map((e) => ('email' in e && isTheirs(e.email) ? { user_id: userId } : e)));
+  // Only a run with results names anybody: one that failed as a whole stores an error code.
+  const forgetErrors = (json: string) => {
+    const summary = JSON.parse(json) as SyncSummary;
+    const results = summary.results.map((r) => ({
+      ...r,
+      errors: r.errors.map((e) => (isTheirs(e.email) ? { ...e, email: '' } : e)),
+    }));
+    return JSON.stringify({ ...summary, results });
+  };
+  return [
+    ...diffs.map((r) =>
+      db
+        .update(t)
+        .set({ addedJson: forget(r.addedJson), removedJson: forget(r.removedJson), missingJson: forget(r.missingJson) })
+        .where(eq(t.id, r.id)),
+    ),
+    ...syncs.map((r) =>
+      db
+        .update(y)
+        .set({ summaryJson: forgetErrors(r.json) })
+        .where(eq(y.id, r.id)),
+    ),
+  ];
 }
 
 /**
@@ -154,7 +183,7 @@ export async function deleteAccount(
       .from(courseMembers)
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active')))
   ).map((r) => r.c);
-  const forgetDiffs = await forgetInRosterDiffs(db, userId);
+  const forgetAddresses = await forgetAddress(db, userId);
   // The placeholder name is marked (0012) and stored as the Chinese canonical text on the user row
   // (display_name is NOT NULL); it renders in each viewer's locale.
   const [account] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1);
@@ -214,7 +243,7 @@ export async function deleteAccount(
     db.delete(ssoHandoffs).where(eq(ssoHandoffs.userId, userId)),
     // Only their own layouts; the course's shared one has user_id ''.
     db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
-    ...forgetDiffs,
+    ...forgetAddresses,
     // The early-warning decisions about them, the teacher's note for the tutor included (SDD §22.60).
     db.delete(earlyWarningReviews).where(eq(earlyWarningReviews.userId, userId)),
     // Student number and affiliation from a school sign-in (SDD §22.42).

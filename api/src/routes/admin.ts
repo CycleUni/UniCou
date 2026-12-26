@@ -499,6 +499,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .post(
     '/schools/:schoolId/roster-sync',
     validate('param', params.schoolId),
+    requireRecentSignIn(),
     platformRateLimit('admin-roster-sync', '60/min'),
     validate('json', rosterSyncBody, { limit: 'rosterImport' }),
     async (c) => {
@@ -544,6 +545,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .post(
     '/schools/:schoolId/roster-source/run',
     validate('param', params.schoolId),
+    requireRecentSignIn(),
     platformRateLimit('admin-roster-sync', '60/min'),
     noBody(),
     async (c) => {
@@ -566,6 +568,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .put(
     '/schools/:schoolId/periods',
     validate('param', params.schoolId),
+    requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),
     validate('json', putPeriodsBody),
     async (c) => {
@@ -580,6 +583,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .delete(
     '/schools/:schoolId/periods',
     validate('param', params.schoolId),
+    requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),
     noBody(),
     async (c) => {
@@ -599,6 +603,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .put(
     '/settings/periods',
     requireSuperAdmin(),
+    requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),
     validate('json', putPeriodsBody),
     async (c) => {
@@ -606,7 +611,14 @@ export const adminRoutes = new Hono<AppEnv>()
       return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, c.req.valid('json').periods, requestMeta(c)));
     },
   )
-  .delete('/settings/periods', requireSuperAdmin(), platformRateLimit('admin-settings', '30/min'), noBody(), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, null, requestMeta(c)));
-  });
+  .delete(
+    '/settings/periods',
+    requireSuperAdmin(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, null, requestMeta(c)));
+    },
+  );

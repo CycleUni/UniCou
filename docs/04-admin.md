@@ -42,7 +42,7 @@
 
 **學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校，課程依開課教師的學校歸校；沒有學校的人與其課程不屬於任何 school_admin。
 
-所有寫入需要「近期登入」（`requireRecentSignIn`；標記檢舉為已處理除外，它不改動內容或帳號），超時後前端導向重新登入。
+所有寫入需要「近期登入」（`requireRecentSignIn`；標記檢舉為已處理除外，它不改動內容或帳號；`POST /admin/sso/discover` 也除外，它只讀取、不儲存；`test/authz/adminRecentSignIn.test.ts` 逐一檢查 `/admin` 的寫入路由），超時後前端導向重新登入。
 
 ## 3. 頁面
 
@@ -129,8 +129,8 @@
 | GET | `/admin/audit` | A | 既有，改為僅 admin |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
-| GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校） | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
-| GET/PUT/DELETE | `/admin/settings/periods` | A（僅超級管理員） | 平台預設節次表 |
+| GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校）；PUT、DELETE＋近期登入 | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
+| GET/PUT/DELETE | `/admin/settings/periods` | A（僅超級管理員）；PUT、DELETE＋近期登入 | 平台預設節次表 |
 | GET | `/periods?school_id=` | 公開 | 不帶參數＝平台預設；帶 `school_id`＝該校的學校層表（自己的 → 平台預設 → 內建），未知學校 404、格式錯 400。App 的「從學校帶入」使用 |
 | GET | `/schools` | 公開 | 選學校用，`{results:[{id,name}]}`，`public, max-age=60` |
 | PATCH | `/me` | 本人 | 新增 `school_id`（uuid 或 `null`） |
