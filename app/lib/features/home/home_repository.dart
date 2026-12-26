@@ -4,6 +4,8 @@ import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/time/clock.dart';
+import '../courses/course_models.dart' show CourseSummary;
+import '../courses/courses_repository.dart' show broughtCoursesProvider, coursesProvider;
 import '../notifications/notifications_repository.dart';
 import 'home_hints.dart';
 import 'home_models.dart';
@@ -13,8 +15,9 @@ class HomeRepository {
   final ApiClient _api;
   final DateTime Function() _clock;
 
-  Future<HomeSummary> get() => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/me/home');
+  /// [courses]: the course list comes along (one request, not two).
+  Future<HomeSummary> get({bool courses = false}) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/me/home', queryParameters: courses ? const {'courses': '1'} : null);
     return HomeSummary.fromJson(res.data ?? const {}, receivedAt: _clock().millisecondsSinceEpoch);
   });
 }
@@ -35,7 +38,16 @@ class HomeController extends AsyncNotifier<HomeSummary> {
     // must not be undone by its `has_unread` (see HasUnreadNotifications.seedFromHome).
     final dot = ref.read(hasUnreadNotificationsProvider(userId).notifier);
     final dotGeneration = dot.generation;
-    final summary = await ref.watch(homeRepositoryProvider).get();
+    // ignore: deprecated_member_use
+    final courses = userId != null && !ref.exists(coursesProvider);
+    final answer = ref.watch(homeRepositoryProvider).get(courses: courses);
+    // In place at once, not when it comes: a course joined meanwhile must be able to drop it.
+    if (courses) {
+      ref.read(broughtCoursesProvider)
+        ..expect(userId, answer.then<List<CourseSummary>?>((s) => s.courses, onError: (Object _) => null))
+        ..place(ref);
+    }
+    final summary = await answer;
     if (ref.mounted) {
       // The one reconcile of the course list's badges: the server's unread announcements per course.
       ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);

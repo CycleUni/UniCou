@@ -238,14 +238,22 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
     sql`${courseMembers.courseId} IN (SELECT ${courses.id} FROM ${courses} WHERE ${courses.archivedAt} < ${t - POLICY.STUDENT_NO_ARCHIVED_RETENTION})`,
     inArray(courseMembers.courseId, deletedCourseIds(db)),
   ];
-  let n = 0;
-  let more = false;
-  for (const rule of rules) {
-    const due = db
+  const dueOf = (rule: SQL, limit: number) =>
+    db
       .select({ r: sql`ctid` })
       .from(courseMembers)
       .where(and(sql`${courseMembers.studentNo} IS NOT NULL`, rule))
-      .limit(POLICY.CRON_BATCH_LIMIT);
+      .limit(limit);
+  // One read first: on most days no rule has a row, and each rule's writes are four statements.
+  const found = await runBatch(
+    db,
+    rules.map((rule) => dueOf(rule, 1)),
+  );
+  let n = 0;
+  let more = false;
+  for (const [i, rule] of rules.entries()) {
+    if (found[i]?.length === 0) continue;
+    const due = dueOf(rule, POLICY.CRON_BATCH_LIMIT);
     const [, res] = await runBatch(db, [
       db
         .update(courses)

@@ -9,8 +9,8 @@ import { POLICY } from '../../src/lib/policy';
 import { API_PREFIX, createApp } from '../../src/app';
 import { HOURLY_WORK_ROUTES } from '../../src/middleware/jobsWake';
 import { d1 } from '../pg';
-import { call } from '../helpers/app';
-import { bearer } from '../helpers/fixtures';
+import { call, testEnv } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
 import { advance, clock, liveCourse } from '../helpers/live';
 
 const HOUR = 3_600_000;
@@ -100,6 +100,21 @@ describe('hourly cron', () => {
     expect(await nextHourlyAt(env, t)).toBe(t + 2 * HOUR);
     await call('PUT', '/me/study-reminder', { headers, body: { enabled: true, hour } });
     expect(await nextHourlyAt(env, t)).toBe(start + HOUR);
+  });
+
+  it('PATCH /me makes work only when it touches the notification switches', async () => {
+    const headers = await bearer(await createUser());
+    const calls: number[] = [];
+    const stub = { hourlyWork: (t: number) => (calls.push(t), Promise.resolve()) };
+    const e = testEnv({ UNICOU_JOB_ALARM: { idFromName: () => 'id', get: () => stub } as unknown as typeof env.UNICOU_JOB_ALARM });
+    const patch = async (body: unknown) => {
+      expect((await call('PATCH', '/me', { headers, body, env: e })).status).toBe(200);
+      return calls.splice(0).length;
+    };
+    expect(await patch({ dismiss_hint: 'a.b' })).toBe(0);
+    expect(await patch({ locale: 'en' })).toBe(0);
+    expect(await patch({ notify_prefs: { study_reminder: true } })).toBe(1);
+    expect(await patch({ locale: 'zh-TW', notify_prefs: { announcement: false } })).toBe(1);
   });
 
   it('a deadline set after an idle run is still reminded of within the hour', async () => {

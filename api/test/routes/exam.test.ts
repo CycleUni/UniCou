@@ -394,6 +394,80 @@ describe('grading (T-EXAM-05)', () => {
     expect(one.results.every((r) => r.user_id === s1.id)).toBe(true);
   });
 
+  it('of two graders at once one wins; only a grade that applied leaves an audit row', async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const q = await createExam(lc);
+    await playQuestion(lc, q as unknown as Question);
+    for (const s of [s1, s2]) await handIn(s, q, [{ item_id: itemId(q, 2), answer: { text: 'x' } }]);
+    await settle(lc, q);
+    const r1 = (await responseOf(q.id, s1.id, itemId(q, 2)))?.id ?? '';
+    const r2 = (await responseOf(q.id, s2.id, itemId(q, 2)))?.id ?? '';
+    const audits = async (action: string) =>
+      (
+        await d1
+          .prepare(`SELECT details_json FROM audit_events WHERE course_id = ? AND action = ? ORDER BY created_at, id`)
+          .bind(lc.cid, action)
+          .all<{ details_json: string }>()
+      ).results.map((r) => JSON.parse(r.details_json) as Record<string, unknown>);
+    const one = (score: number, rev = 0) => call('PATCH', `/responses/${r1}/grade`, { body: { score, rev }, headers: lc.staffHeaders });
+    const both = await Promise.all([one(1), one(2), one(3)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    const won = [1, 2, 3][both.findIndex((r) => r.status === 200)];
+    expect(await responseOf(q.id, s1.id, itemId(q, 2))).toMatchObject({ score: won, grade_rev: 1 });
+    expect(await subOf(q.id, s1.id)).toMatchObject({ manual_score: won });
+    expect(await audits('exam.grade')).toEqual([expect.objectContaining({ user_id: s1.id, from: null, to: won })]);
+
+    const bulk = async (rows: { id: string; rev: number }[]) => {
+      const grades = rows.map(({ id, rev }) => ({ response_id: id, score: 2, rev }));
+      const res = await call('POST', `/activities/${q.id}/grades:bulk`, {
+        body: { item_id: itemId(q, 2), grades },
+        headers: lc.staffHeaders,
+      });
+      return res.json<{ updated: number; conflicts: { response_id: string; current_rev: number }[] }>();
+    };
+    const lost = [{ response_id: r1, current_rev: 1 }];
+    expect(await bulk([{ id: r1, rev: 0 }])).toMatchObject({ updated: 0, results: [], conflicts: lost });
+    expect(await audits('exam.grade_bulk')).toEqual([]);
+    const mixed = [
+      { id: r1, rev: 0 },
+      { id: r2, rev: 0 },
+    ];
+    const two = await Promise.all([bulk(mixed), bulk(mixed)]);
+    expect(two.map((r) => r.updated).sort()).toEqual([0, 1]);
+    expect(two.find((r) => r.updated === 1)?.conflicts).toEqual(lost);
+    expect(await audits('exam.grade_bulk')).toEqual([{ item_id: itemId(q, 2), count: 1 }]);
+
+    // One of each at the same moment, on the same answer.
+    const [single, all] = await Promise.all([one(3, 1), bulk([{ id: r1, rev: 1 }])]);
+    expect([single.status === 200, all.updated === 1].filter(Boolean)).toHaveLength(1);
+    expect((await audits('exam.grade')).length + (await audits('exam.grade_bulk')).length).toBe(3);
+  });
+
+  it('grading asks who is calling before anything about the answer', async () => {
+    const lc = await liveCourse(1);
+    const other = await liveCourse(0);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await createExam(lc);
+    await playQuestion(lc, q as unknown as Question);
+    await handIn(s1, q, [{ item_id: itemId(q, 2), answer: { text: 'x' } }]);
+    await settle(lc, q);
+    const rid = (await responseOf(q.id, s1.id, itemId(q, 2)))?.id ?? '';
+    // The body is refused too (400): the answer to who is calling comes first.
+    const grade = async (id: string, headers?: Record<string, string>) =>
+      (await call('PATCH', `/responses/${id}/grade`, { body: { score: 'x' }, ...(headers ? { headers } : {}) })).status;
+    expect(await grade(rid)).toBe(401);
+    expect(await grade(rid, other.staffHeaders)).toBe(404);
+    expect(await grade(rid, await bearer(s1))).toBe(403);
+    expect(await grade(crypto.randomUUID(), lc.staffHeaders)).toBe(404);
+    expect(await grade('nope', lc.staffHeaders)).toBe(404);
+    expect(await grade(rid, lc.staffHeaders)).toBe(400);
+    await d1.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
+    expect(await grade(rid, await bearer(s1))).toBe(404);
+    await d1.prepare(`UPDATE activities SET deleted_at = 1 WHERE id = ?`).bind(q.id).run();
+    expect(await grade(rid, lc.staffHeaders)).toBe(404);
+  });
+
   it('re-open keeps grades: what was handed in stays, a paper handed in only now is scored (SDD §10.3.7)', async () => {
     const lc = await liveCourse(3);
     const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher] = lc.students;

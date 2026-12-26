@@ -540,11 +540,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// Busy per action (`stop`, `extend`, `reveal`, …), never one lock for the whole console:
   /// one slow call must not freeze the other controls (or page turns) of this entity.
   final Set<String> _busy = {};
-  late final _answers = ReloadGate(_loadResponses);
+  late final _answers = ReloadGate(_loadResponses, steadyGap: const Duration(seconds: 10));
 
   /// T-QST-13: the "Other" texts per single-choice item that offers it, every page of that item.
   Map<String, List<String>> _otherTexts = const {};
-  late final _others = ReloadGate(_loadOtherTexts);
+  late final _others = ReloadGate(_loadOtherTexts, steadyGap: const Duration(seconds: 10));
   bool _loadingOther = false;
   bool _otherDirty = false;
 
@@ -561,6 +561,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(liveProvider(widget.courseId).notifier).showConsole();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Under the projector or behind another tab: the lists wait until they are seen again.
+    _answers.paused = _others.paused = !TickerMode.valuesOf(context).enabled;
   }
 
   @override
@@ -666,13 +673,19 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       );
     }
-    final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
-    // A changed answer keeps the count; the new stats say that the list moved too.
-    if (prev?.answeredCount != next.answeredCount || !identical(prev?.stats, next.stats) || otherMoved) {
-      _answers.poke();
+    if (prev != null && prev.phase != next.phase) {
+      // Answering ended or goes on: the lists as they are now, without waiting for the gap.
+      _answers.now();
+      _others.now();
+    } else {
+      final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
+      // A changed answer keeps the count; the new stats say that the list moved too.
+      if (prev?.answeredCount != next.answeredCount || !identical(prev?.stats, next.stats) || otherMoved) {
+        _answers.poke();
+      }
+      // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
+      if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
     }
-    // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
-    if (otherMoved || (prev?.stats == null) != (next.stats == null)) _others.poke();
     // The first live state of a page just opened is no change: only another run, or a question opened since it was read.
     if (prev == null ? a != null && (a.runNo != next.runNo || !a.isLive) : prev.runNo != next.runNo) {
       // Replayed / reset: a new run starts empty. A replay from here reads once it is done (see [_rerun]).

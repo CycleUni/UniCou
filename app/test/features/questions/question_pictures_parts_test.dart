@@ -225,6 +225,59 @@ void main() {
       expect(find.text(l10nZh.qsetPictureLimit(100)), findsOneWidget);
     });
 
+    testWidgets('addresses that come with a set are used; one that has ended is asked for again', (tester) async {
+      final b = SetBackend(
+        items: [_pictured('q1', '第一題', media: 'p1', optionMedia: 'p2')],
+      );
+      final routes = {
+        ...courseRoutes(),
+        ...b.routes(),
+        ..._files(['p1', 'p2']),
+      };
+      final read = routes['GET /me/question-sets/s1']!;
+      final api = await signedInApi({
+        ...routes,
+        'GET /me/question-sets/s1': (o) async => json({
+          ...(await read(o)).body! as Map<String, Object?>,
+          'pictures': {
+            'expires_in': 300,
+            'urls': {'p1': '/api/v1/files/p1?t=set', 'p2': '/api/v1/files/p2?t=old'},
+          },
+        }),
+        'GET /files/p1?t=set': (o) async => FakeResponse(200, null, {}, _png),
+        'GET /files/p2?t=old': (o) async => FakeResponse.error(404, 'upload.errNotAvailable'),
+      });
+      await bootApp(tester, api, location: '/questions/s1/practice');
+      expect(api.calls('POST', '/uploads/p1/download-url'), isEmpty);
+      expect(api.calls('POST', '/uploads/p2/download-url'), hasLength(1));
+      expect(api.calls('GET', '/files/p2'), hasLength(1));
+      expect(find.byKey(const ValueKey('media-p1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('media-p2')), findsOneWidget);
+    });
+
+    testWidgets('an address known to have ended is not tried', (tester) async {
+      final b = SetBackend(items: [_pictured('q1', '第一題', media: 'p1')]);
+      final routes = {
+        ...courseRoutes(),
+        ...b.routes(),
+        ..._files(['p1']),
+      };
+      final read = routes['GET /me/question-sets/s1']!;
+      final api = await signedInApi({
+        ...routes,
+        'GET /me/question-sets/s1': (o) async => json({
+          ...(await read(o)).body! as Map<String, Object?>,
+          'pictures': {
+            'expires_in': 5,
+            'urls': {'p1': '/api/v1/files/p1?t=set'},
+          },
+        }),
+      });
+      await bootApp(tester, api, location: '/questions/s1/practice');
+      expect(api.calls('POST', '/uploads/p1/download-url'), hasLength(1));
+      expect(api.calls('GET', '/files/p1'), hasLength(1));
+    });
+
     testWidgets('an import preview says which questions have pictures', (tester) async {
       final api = await signedInApi({
         ...courseRoutes(),

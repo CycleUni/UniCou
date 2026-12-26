@@ -3,7 +3,7 @@
  * that the paper was opened (in_progress, started_at, order_seed) and returns items and options in the
  * student's own stable order. Answers carry option ids, so scoring never depends on that order.
  */
-import { and, eq, exists, or, sql } from 'drizzle-orm';
+import { and, eq, exists, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, itemOptions, submissions, type Database } from '../../db';
 import { read, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
@@ -31,9 +31,15 @@ export interface MySubmission {
 
 type SettledPaper = { submission: MySubmission; assigned: string[] | null };
 
-/** The student's paper of the current run as Postgres has it (null: never opened). */
-export function settledPaperRead(db: Database, r: ActivityRow, userId: string): Read<SettledPaper | null> {
-  const { review } = examSettingsOf(r.settings_json);
+/**
+ * The student's paper of the activity's current run as Postgres has it (null: never opened): made with the activity's row, which
+ * says what of the scores they may see.
+ */
+export function settledPaperRead(
+  db: Database,
+  activityId: string,
+  userId: string,
+): Read<(r: Pick<ActivityRow, 'revealed' | 'settings_json'>) => SettledPaper | null> {
   return read(
     [
       db
@@ -49,28 +55,30 @@ export function settledPaperRead(db: Database, r: ActivityRow, userId: string): 
           total_score: submissions.totalScore,
         })
         .from(submissions)
-        .where(and(eq(submissions.activityId, r.id), eq(submissions.runNo, r.run_no), eq(submissions.respondentKey, `u:${userId}`)))
+        .innerJoin(activities, and(eq(activities.id, submissions.activityId), eq(activities.runNo, submissions.runNo)))
+        .where(and(eq(submissions.activityId, activityId), eq(submissions.respondentKey, `u:${userId}`)))
         .limit(1),
     ],
     ([[s]]) =>
-      s === undefined
-        ? null
-        : {
-            submission: {
-              submission_id: s.id,
-              rev: s.rev,
-              status: s.status,
-              started_at: s.started_at,
-              submitted_at: s.submitted_at,
-              // `exam.review = 'score'`: the total only (SDD §22.94).
-              ...(r.revealed === 1
-                ? review === 'score'
-                  ? { total_score: s.total_score }
-                  : { auto_score: s.auto_score, manual_score: s.manual_score, total_score: s.total_score }
-                : {}),
+      (r) =>
+        s === undefined
+          ? null
+          : {
+              submission: {
+                submission_id: s.id,
+                rev: s.rev,
+                status: s.status,
+                started_at: s.started_at,
+                submitted_at: s.submitted_at,
+                // `exam.review = 'score'`: the total only (SDD §22.94).
+                ...(r.revealed === 1
+                  ? examSettingsOf(r.settings_json).review === 'score'
+                    ? { total_score: s.total_score }
+                    : { auto_score: s.auto_score, manual_score: s.manual_score, total_score: s.total_score }
+                  : {}),
+              },
+              assigned: s.assigned_json === null ? null : (JSON.parse(s.assigned_json) as string[]),
             },
-            assigned: s.assigned_json === null ? null : (JSON.parse(s.assigned_json) as string[]),
-          },
   );
 }
 
@@ -131,7 +139,7 @@ async function myPaper(env: Env, a: FullActivity, userId: string, create: boolea
   if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled')
     return { submission: null, assigned: null, window: null, open: false };
   const db = createDb(env.UNICOU_DB);
-  const s = await runRead(db, settledPaperRead(db, r, userId));
+  const s = (await runRead(db, settledPaperRead(db, r.id, userId)))(r);
   const window = row !== null || LIVE.includes(r.status) ? windowStateOf(r, row, t, undefined, s?.submission.started_at ?? null) : null;
   if (s === null) return { submission: null, assigned: null, window, open: false };
   return { ...s, window, open: false };
@@ -200,22 +208,22 @@ export async function examStudentView<
   };
 }
 
-/**
- * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
- * when one of those items was drawn for them. SDD §22.94: a file of an exam with `review = 'score'` only while the student
- * writes, and an explanation of one that keeps its key never. Files used by any other item (or none) follow the usual
- * course rule.
- */
-export async function fileDrawnFor(env: Env, fileId: string, userId: string): Promise<boolean> {
-  const db = createDb(env.UNICOU_DB);
+/** The items that show the file (as their picture, their explanation or an option's picture): three index lookups, not one scan. */
+export const fileItemsStmt = (db: Database, fileId: string) => {
   const i = activityItems;
+  const using = db
+    .select({ id: i.id })
+    .from(i)
+    .where(eq(i.mediaFileId, fileId))
+    .unionAll(db.select({ id: i.id }).from(i).where(eq(i.explanationFileId, fileId)))
+    .unionAll(db.select({ id: itemOptions.itemId }).from(itemOptions).where(eq(itemOptions.mediaFileId, fileId)));
   const asOption = exists(
     db
       .select({ x: sql`1` })
       .from(itemOptions)
       .where(and(eq(itemOptions.itemId, i.id), eq(itemOptions.mediaFileId, fileId))),
   );
-  const refs = await db
+  return db
     .select({
       item_id: i.id,
       activity_id: i.activityId,
@@ -228,7 +236,16 @@ export async function fileDrawnFor(env: Env, fileId: string, userId: string): Pr
     })
     .from(i)
     .innerJoin(activities, eq(activities.id, i.activityId))
-    .where(or(eq(i.mediaFileId, fileId), eq(i.explanationFileId, fileId), asOption));
+    .where(sql`${i.id} = ANY(ARRAY(${using}))`);
+};
+
+/**
+ * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
+ * when one of those items was drawn for them. SDD §22.94: a file of an exam with `review = 'score'` only while the student
+ * writes, and an explanation of one that keeps its key never. Files used by any other item (or none) follow the usual
+ * course rule. `refs`: the file's items (`fileItemsStmt`).
+ */
+export async function fileDrawnFor(env: Env, refs: Awaited<ReturnType<typeof fileItemsStmt>>, userId: string): Promise<boolean> {
   const reviewOf = (r: (typeof refs)[number]) => (r.kind === 'exam' ? examSettingsOf(r.settings_json).review : 'full');
   const withheld = (r: (typeof refs)[number]) => reviewOf(r) === 'score' || (reviewOf(r) === 'paper' && !r.picture);
   const anyWithheld = refs.some(withheld);

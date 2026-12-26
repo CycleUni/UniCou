@@ -1,5 +1,7 @@
 import 'package:uuid/uuid.dart';
 
+import '../../shared/uploads/upload_repository.dart' show SignedUrls;
+
 List<Map<String, dynamic>> _list(Object? v) => [
   if (v is List)
     for (final e in v)
@@ -241,7 +243,13 @@ class QuestionSetSummary {
 
 /// `GET /me/question-sets/{id}`.
 class QuestionSet {
-  const QuestionSet({required this.meta, this.items = const [], this.progress = const {}, this.shareToken});
+  const QuestionSet({
+    required this.meta,
+    this.items = const [],
+    this.progress = const {},
+    this.shareToken,
+    this.pictures = const SignedUrls(),
+  });
 
   factory QuestionSet.fromJson(Map<String, dynamic> j) => QuestionSet(
     meta: QuestionSetSummary.fromJson(j),
@@ -251,6 +259,7 @@ class QuestionSet {
         if (e.value is Map) '${e.key}': ItemProgress.fromJson((e.value as Map).cast<String, dynamic>()),
     },
     shareToken: (j['share'] as Map?)?['token'] as String?,
+    pictures: SignedUrls.fromJson(j['pictures']),
   );
 
   static List<SetItem> itemsFromJson(Object? v) => [for (final i in _list(v)) SetItem.fromJson(i)];
@@ -261,6 +270,9 @@ class QuestionSet {
 
   /// The secret of the share link (SDD §22.82); null while the set is not shared.
   final String? shareToken;
+
+  /// Where its first pictures are, only as it was read: they end after minutes.
+  final SignedUrls pictures;
 
   QuestionSet copyWith({QuestionSetSummary? meta, List<SetItem>? items, SetProgress? progress}) =>
       QuestionSet(meta: meta ?? this.meta, items: items ?? this.items, progress: progress ?? this.progress, shareToken: shareToken);
@@ -278,6 +290,7 @@ class SharedSet {
     this.ownerName = '',
     this.items = const [],
     this.answered = const {},
+    this.pictures = const SignedUrls(),
   });
 
   factory SharedSet.fromJson(Map<String, dynamic> j) {
@@ -293,6 +306,7 @@ class SharedSet {
         for (final i in _list(j['items']))
           if (i['has_answer'] == true) '${i['id']}',
       },
+      pictures: SignedUrls.fromJson(j['pictures']),
     );
   }
 
@@ -309,6 +323,9 @@ class SharedSet {
 
   /// Ids of the questions whose answer comes with a copy.
   final Set<String> answered;
+
+  /// As in [QuestionSet.pictures].
+  final SignedUrls pictures;
 }
 
 /// `POST /me/question-sets/{id}/add-to-course`.

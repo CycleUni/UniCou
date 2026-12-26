@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
@@ -18,18 +19,23 @@ class _MediaMemoryCache {
   static const _maxTotalBytes = 16 * 1024 * 1024;
   static const _maxSingleBytes = 4 * 1024 * 1024;
 
-  final Map<String, String> _urlHints = {};
+  final Map<String, ({String url, DateTime? until})> _urlHints = {};
   final Map<String, Uint8List> _bytes = {};
   int _totalBytes = 0;
 
-  void registerUrlHint(String fileId, String? url) {
+  /// [until]: when the address stops working, if that is known.
+  void registerUrlHint(String fileId, String? url, {DateTime? until}) {
     if (url == null || url.isEmpty) return;
     _urlHints.remove(fileId);
-    _urlHints[fileId] = url;
+    _urlHints[fileId] = (url: url, until: until);
     if (_urlHints.length > _maxUrlHints) _urlHints.remove(_urlHints.keys.first);
   }
 
-  String? urlHintFor(String fileId) => _urlHints[fileId];
+  /// The address, unless it is known to have ended: asking with an old one would only cost a request more.
+  String? urlHintFor(String fileId, DateTime now) {
+    final hint = _urlHints[fileId];
+    return hint == null || (hint.until?.isBefore(now) ?? false) ? null : hint.url;
+  }
 
   void dropUrlHint(String fileId) => _urlHints.remove(fileId);
 
@@ -63,6 +69,29 @@ final _mediaMemoryCacheProvider = Provider<_MediaMemoryCache>((ref) {
   return _MediaMemoryCache();
 });
 
+void _remember(_MediaMemoryCache cache, SignedUrls signed, DateTime now) {
+  // A little early: a request takes time to arrive.
+  final until = now.add(signed.life - const Duration(seconds: 10));
+  signed.urls.forEach((fileId, url) => cache.registerUrlHint(fileId, url, until: until));
+}
+
+/// Addresses that came with something else (a question set): the pictures are then loaded without asking for one each.
+void rememberMediaUrls(Ref ref, SignedUrls signed) => _remember(ref.read(_mediaMemoryCacheProvider), signed, ref.read(clockProvider)());
+
+/// The bytes behind the address that is remembered for [fileId]; null when there is none or it does not work any more (the server
+/// answers 404 for a link that has ended), and then a new one is to be asked for.
+Future<Uint8List?> _fromHint(Ref ref, _MediaMemoryCache cache, UploadRepository repo, String fileId) async {
+  final hint = cache.urlHintFor(fileId, ref.read(clockProvider)());
+  if (hint == null) return null;
+  try {
+    return await repo.fetchUrl(hint);
+  } on AppError catch (e) {
+    if (e.status != 401 && e.status != 403 && e.status != 404) rethrow;
+    cache.dropUrlHint(fileId);
+    return null;
+  }
+}
+
 /// These pictures are not to be seen again (an exam that keeps its questions): nothing of them stays in memory.
 void forgetMedia(WidgetRef ref, Iterable<String> fileIds) {
   if (fileIds.isEmpty) return;
@@ -80,19 +109,7 @@ final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>(
   if (cached != null) return cached;
 
   final repo = ref.watch(uploadRepositoryProvider);
-  final hint = cache.urlHintFor(fileId);
-  Uint8List data;
-  if (hint != null) {
-    try {
-      data = await repo.fetchUrl(hint);
-    } on AppError catch (e) {
-      if (e.status != 401 && e.status != 403) rethrow;
-      cache.dropUrlHint(fileId);
-      data = await repo.download(fileId);
-    }
-  } else {
-    data = await repo.download(fileId);
-  }
+  final data = await _fromHint(ref, cache, repo, fileId) ?? await repo.download(fileId);
   cache.putBytes(fileId, data);
   return data;
 }, retry: (_, _) => null);
@@ -104,21 +121,13 @@ final sharedMediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, ({
   final cached = cache.getBytes(at.fileId);
   if (cached != null) return cached;
   final repo = ref.watch(uploadRepositoryProvider);
+  final now = ref.read(clockProvider);
   // The address is kept too: a picture too big for the cache is read again without asking the link for another.
-  Uint8List? data;
-  final hint = cache.urlHintFor(at.fileId);
-  if (hint != null) {
-    try {
-      data = await repo.fetchUrl(hint);
-    } on AppError catch (e) {
-      if (e.status != 401 && e.status != 403) rethrow;
-      cache.dropUrlHint(at.fileId);
-    }
-  }
+  var data = await _fromHint(ref, cache, repo, at.fileId);
   if (data == null) {
-    final url = await repo.sharedPictureUrl(at.token, at.fileId);
-    cache.registerUrlHint(at.fileId, url);
-    data = await repo.fetchUrl(url);
+    final signed = await repo.sharedPictureUrl(at.token, at.fileId);
+    _remember(cache, signed, now());
+    data = await repo.fetchUrl(signed.urls[at.fileId]!);
   }
   cache.putBytes(at.fileId, data);
   return data;

@@ -27,6 +27,21 @@ class UploadTicket {
   final DateTime expiresAt;
 }
 
+/// Signed addresses of pictures by file id, and how long they work.
+class SignedUrls {
+  const SignedUrls({this.urls = const {}, this.life = Duration.zero});
+
+  factory SignedUrls.fromJson(Object? j) => j is! Map
+      ? const SignedUrls()
+      : SignedUrls(
+          urls: {for (final e in ((j['urls'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
+          life: Duration(seconds: (j['expires_in'] as num?)?.toInt() ?? 0),
+        );
+
+  final Map<String, String> urls;
+  final Duration life;
+}
+
 /// Two-step uploads and download tokens (C-SYS-04; SDD §13).
 class UploadRepository {
   UploadRepository(this._api)
@@ -102,9 +117,12 @@ class UploadRepository {
 
   /// Like [downloadUrl], for a picture of somebody's question set behind its share link (SDD §22.95). The token goes
   /// in the body, so no address holds it.
-  Future<String> sharedPictureUrl(String token, String fileId) => apiCall(() async {
+  Future<SignedUrls> sharedPictureUrl(String token, String fileId) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/shared-question-sets/picture', data: {'token': token, 'file_id': fileId});
-    return res.data!['url'] as String;
+    return SignedUrls.fromJson({
+      ...res.data!,
+      'urls': {fileId: res.data!['url']},
+    });
   });
 
   /// The file's bytes, through a fresh download token.

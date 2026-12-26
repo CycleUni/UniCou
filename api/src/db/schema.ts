@@ -1187,7 +1187,7 @@ export const assignmentSubmissions = pgTable(
     /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId]. Last, as ALTER TABLE ADD COLUMN puts it. */
     fileIdsJson: text('file_ids_json').notNull().default('[]'),
   },
-  (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.assignmentId, t.userId] }), index('ix_as_user').on(t.userId), index('ix_as_file').on(t.fileId)],
 );
 
 // ── Weighted grades (T-GRD-08)────────────────────────────
@@ -1435,7 +1435,7 @@ export const examMonitorBeats = pgTable(
     beats: integer('beats').notNull().default(0),
     handedInAt: integer('handed_in_at'),
   },
-  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] })],
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_emb_user').on(t.userId)],
 );
 
 export const deviceTokens = pgTable('device_tokens', {

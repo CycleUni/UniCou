@@ -2,12 +2,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { getAuth, presentedAccessToken, requireAuth } from '../middleware/auth';
+import { getAuth, presentedAccessToken, requireAuth, signedInWith } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { verifyJwt } from '../lib/jwt';
 import { noBody, validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
-import { createDownloadUrl, createUpload, PURPOSE_NAMES, putUpload, serveFile } from '../services/files/uploads';
+import { createDownloadUrl, createUpload, downloadRead, PURPOSE_NAMES, putUpload, serveFile } from '../services/files/uploads';
 import { requestMeta } from './helpers';
 
 const createBody = z
@@ -32,6 +32,8 @@ const fidParam = z.object({ fid: uuid });
 /** The PUT body is raw bytes (checked while streaming); this marks the route as validated for zod-coverage. */
 const rawBody = Object.assign(async (_c: unknown, next: () => Promise<void>) => next(), { [Symbol.for('unicou.validates')]: 'json' });
 
+const signedInFile = signedInWith((db, userId, c) => downloadRead(db, c.req.param('fid') ?? '', userId));
+
 export const uploadRoutes = new Hono<AppEnv>()
   .post('/', requireAuth(), platformRateLimit('upload', '30/min'), validate('json', createBody), async (c) =>
     c.json(await createUpload(c.env, getAuth(c).userId, c.req.valid('json'), getAuth(c).exam), 201),
@@ -42,7 +44,7 @@ export const uploadRoutes = new Hono<AppEnv>()
   )
   .post(
     '/:fid/download-url',
-    requireAuth(),
+    signedInFile.guard,
     validate('param', fidParam),
     platformRateLimit('download-url', '120/min'),
     noBody(),
@@ -52,6 +54,7 @@ export const uploadRoutes = new Hono<AppEnv>()
           c.env,
           getAuth(c).userId,
           c.req.valid('param').fid,
+          signedInFile.of(c),
           { url: c.req.url, header: (n) => c.req.header(n) },
           getAuth(c).exam,
         ),

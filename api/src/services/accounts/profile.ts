@@ -1,20 +1,24 @@
 /** Personal settings (S-AUTH-02) and interface language (C-AUTH-05): PATCH /me. */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { courses, createDb, users } from '../../db';
+import { courses, createDb, users, type Database } from '../../db';
+import { readTogether } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { bumpVersions } from '../../lib/cache';
+import { wakeHourlyLater } from '../../lib/jobAlarm';
 import { now } from '../../lib/time';
 import { isReservedUsername } from '../../lib/username';
 import { isUniqueViolation } from '../roster/members';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
 import { setUserSchool } from '../schools/schools';
+import { noticeRead } from '../system/notice';
 import { pushProfile, uniauthEnabled, unwrapAuth } from './uniauth';
 import {
   findUserById,
   loadMe,
   MAX_DISMISSED_HINTS,
+  meRead,
   parseDismissedHints,
   parseNotifyPrefs,
   readMe,
@@ -35,6 +39,9 @@ export interface ProfilePatch {
   timetable_visibility?: TimetableVisibility | undefined;
   friend_requests_open?: boolean | undefined;
 }
+
+/** GET /me: the account, and the site notice for an App that starts with it. */
+export const mePageRead = (db: Database, userId: string) => readTogether({ me: meRead(db, userId), notice: noticeRead(db) });
 
 /** [user]: the account as the sign-in check of this request read it. */
 export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch) {
@@ -98,6 +105,8 @@ export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch
     if (patch.username != null && isUniqueViolation(e, 'users.username')) throw new AppError('users.errUsernameTaken');
     throw e;
   }
+  // The study reminder's switch is one of them (jobs/hourly.ts); nothing else in a profile makes work for the hourly jobs.
+  if (prefs !== null) wakeHourlyLater(env);
   // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
   if (displayName !== undefined && displayName !== user.display_name) await refreshOwnedCourseCaches(env, userId);
   const me = await readMe(env, userId);

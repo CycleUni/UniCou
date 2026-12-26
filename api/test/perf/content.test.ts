@@ -3,15 +3,21 @@
  * perf-budget.test.ts: every statement counts toward the daily allowance, BEGIN and COMMIT included). Pinned: a change that sends
  * more fails here and has to raise the number on purpose.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { setQueryProbe, withDb } from '../../src/db';
+import { POLICY } from '../../src/lib/policy';
 import { d1 } from '../pg';
 import { expireExports, processExport } from '../../src/services/exports/exports';
-import { call, errCode, testEnv } from '../helpers/app';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { advance, clock, liveCourse, uploadFile } from '../helpers/live';
 
 type Send = () => Promise<Response>;
+
+/** A course tells Home of what happened in it a few seconds later: waited for, or the next test on a busy machine counts it. */
+const homeTold = () => new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS + 1000));
+/** The exports a test asks for are not generated behind its back, where their statements would be counted too. */
+const noExports = () => testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue });
 
 async function counted(send: Send): Promise<{ status: number; statements: number; body: unknown }> {
   const sent: string[] = [];
@@ -35,8 +41,11 @@ async function within<T>(name: string, budget: number, send: Send, status = 200)
 }
 
 const DAY = 86_400_000;
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 describe('statements per request', () => {
+  afterEach(homeTold);
+
   it('announcements', async () => {
     const lc = await liveCourse(2);
     const headers = lc.staffHeaders;
@@ -45,7 +54,7 @@ describe('statements per request', () => {
     const file = await uploadFile(lc, lc.teacher, 'announcement', new TextEncoder().encode('%PDF-1.4'), 'application/pdf', 'a.pdf');
     const a = await within<{ id: string }>(
       'POST announcements',
-      5,
+      4,
       () => call('POST', url, { headers, body: { title: 'Hello', body: 'B' } }),
       201,
     );
@@ -59,6 +68,11 @@ describe('statements per request', () => {
     await within('PUT announcements read (nothing unread)', 1, () => call('PUT', `${url}/read`, { headers: sh }), 204);
     await call('POST', url, { headers, body: { title: 'Second' } });
     await within('PUT announcements read', 2, () => call('PUT', `${url}/read`, { headers: sh }), 204);
+    await within('POST download-url', 1, () => call('POST', `/uploads/${file}/download-url`, { headers: sh }));
+    const pic = await uploadFile(lc, lc.teacher, 'item_media', PNG, 'image/png', 'a.png');
+    const question = { kind: 'question', title: 'Q', items: [{ type: 'text', prompt: 'p', media_file_id: pic }] };
+    expect((await call('POST', `/courses/${lc.cid}/activities`, { headers, body: question })).status).toBe(201);
+    await within('POST download-url (question picture)', 1, () => call('POST', `/uploads/${pic}/download-url`, { headers: sh }));
     await within('DELETE announcement', 5, () => call('DELETE', at, { headers }), 204);
   });
 
@@ -71,7 +85,7 @@ describe('statements per request', () => {
     const [one, two] = [await uploadFile(lc, student, 'assignment_submission'), await uploadFile(lc, student, 'assignment_submission')];
     await within('POST assignments (draft)', 2, () => call('POST', url, { headers, body: { title: 'Draft' } }), 201);
     const body = { title: 'HW', status: 'published', max_score: 10, due_at: clock() + 60_000 };
-    const a = await within<{ id: string }>('POST assignments (published)', 5, () => call('POST', url, { headers, body }), 201);
+    const a = await within<{ id: string }>('POST assignments (published)', 4, () => call('POST', url, { headers, body }), 201);
     const at = `/assignments/${a.id}`;
     await within('PATCH assignment', 2, () => call('PATCH', at, { headers, body: { rev: 0, title: 'HW 2', max_score: 10 } }));
     await within('GET assignments (student)', 1, () => call('GET', url, { headers: sh }));
@@ -113,7 +127,7 @@ describe('statements per request', () => {
     await within('PATCH discussion', 2, () => call('PATCH', at, { headers, body: { title: 'T2' } }));
     const reply = await within<{ id: string }>(
       'POST replies',
-      4,
+      3,
       () => call('POST', `${at}/replies`, { headers: sh, body: { body: 'Hi' } }),
       201,
     );
@@ -142,7 +156,7 @@ describe('statements per request', () => {
     await within('POST question-imports (key)', 2, () => send('question-imports', key), 201);
     await within('POST question-imports (resend)', 1, () => send('question-imports', key));
     const job = { kind: 'attendance', format: 'csv' };
-    await within('POST exports', 2, () => call('POST', `${url}/exports`, { headers, body: job }), 202);
+    await within('POST exports', 2, () => call('POST', `${url}/exports`, { headers, body: job, env: noExports() }), 202);
     await within('GET question-sources', 1, () => call('GET', `${url}/question-sources`, { headers }));
     await within('GET exports', 1, () => call('GET', `${url}/exports`, { headers }));
     const teacher = await bearer(await createUser({ role: 'teacher' }));
@@ -163,7 +177,7 @@ describe('statements per job', () => {
     const headers = lc.staffHeaders;
     const request = async () => {
       const job = { kind: 'attendance', format: 'csv' };
-      return (await (await call('POST', `/courses/${lc.cid}/exports`, { headers, body: job })).json<{ id: string }>()).id;
+      return (await (await call('POST', `/courses/${lc.cid}/exports`, { headers, body: job, env: noExports() })).json<{ id: string }>()).id;
     };
     const ids = [await request(), await request(), await request()];
     const sent = async (run: () => Promise<unknown>) => {

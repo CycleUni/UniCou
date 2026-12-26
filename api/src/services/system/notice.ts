@@ -3,7 +3,8 @@
  * the status page). Kept in platform_settings; the audit log is its history. Plain text, never push.
  */
 import { and, asc, eq, gt, isNotNull, isNull, notLike } from 'drizzle-orm';
-import { createDb, platformSettings, users } from '../../db';
+import { createDb, platformSettings, users, type Database } from '../../db';
+import { read, type Read } from '../../db/read';
 import { notifyMany } from '../notify/inbox';
 import type { Env } from '../../env';
 import { bumpVersion, cached } from '../../lib/cache';
@@ -42,7 +43,21 @@ export async function storedNotice(env: Env): Promise<SiteNotice | null> {
 export async function activeNotice(env: Env): Promise<SiteNotice | null> {
   // Wrapped: cached() never stores null, and "no notice" is the usual answer. The end time is checked on every read.
   const { n } = await cached(env, NOTICE_NS, 'stored', CACHE_TTL_S, async () => ({ n: await storedNotice(env) }));
-  return n === null || (n.ends_at !== null && n.ends_at <= now()) ? null : n;
+  return current(n);
+}
+
+const current = (n: SiteNotice | null) => (n === null || (n.ends_at !== null && n.ends_at <= now()) ? null : n);
+
+/** `activeNotice`, to ride the statement that reads an account. A damaged value reads as none: it must not fail the account. */
+export function noticeRead(db: Database): Read<SiteNotice | null> {
+  const stored = db.select({ value_json: platformSettings.valueJson }).from(platformSettings).where(eq(platformSettings.key, KEY)).limit(1);
+  return read([stored], ([[row]]) => {
+    try {
+      return row === undefined ? null : current(JSON.parse(row.value_json) as SiteNotice | null);
+    } catch {
+      return null;
+    }
+  });
 }
 
 export async function publishNotice(env: Env, actorId: string, input: PutSiteNoticeBody, meta: RequestMeta): Promise<SiteNotice> {

@@ -399,6 +399,8 @@ export const POLICY = {
   /** Pictures in personal question sets (SDD §22.95): total bytes and file count per person. */
   QUESTION_SET_MEDIA_TOTAL_MAX_BYTES: 100 * MB,
   QUESTION_SET_MEDIA_FILES_MAX: 500,
+  /** Pictures whose address comes with an opened set; the App asks for the others when it shows them. Signing each costs CPU time. */
+  QUESTION_SET_PICTURE_URLS: 30,
   /**
    * A student's question set nobody has viewed for QUESTION_SET_UNUSED_AFTER gets a notice, and is deleted when it is still not viewed
    * QUESTION_SET_CLEAR_GRACE after that (SDD §22.97).
@@ -503,11 +505,13 @@ export const POLICY = {
   LIVE_FLUSH_TURN_BUDGET_MS: 2000,
   LIVE_FLUSH_CHUNKS_PER_EVALUATE: 16,
   /** At or below this many remaining rows, the rest of the flush and verify share one runBatch. */
-  LIVE_FLUSH_COMBINED_MAX_ROWS: 800,
+  LIVE_FLUSH_COMBINED_MAX_ROWS: 3000,
   LIVE_FLUSH_BACKOFF: { initialMs: 1 * SECOND, maxMs: 5 * MINUTE, jitter: 0.2 },
   LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
+  /** How much longer an activity's copy may wait for the rest of its class, to be dropped with it. Never an attendance sheet. */
+  LIVE_PURGE_WAIT_MAX: 6 * HOUR,
   /** Deleted / archived courses whose open units the sweeper tears down again, per run. */
   LIVE_TEARDOWN_RETRY_LIMIT: 20,
   LIVE_STATS_THROTTLE_MS: 500,

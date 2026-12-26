@@ -41,6 +41,10 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0024_question_set_pictures.sql',
   '0025_question_set_pictures_validate.sql',
   '0026_item_sections.sql',
+  '0027_item_file_indexes.sql',
+  '0028_submission_indexes.sql',
+  '0029_beat_user_index.sql',
+  '0030_scheduled_index.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

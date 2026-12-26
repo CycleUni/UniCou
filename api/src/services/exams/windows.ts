@@ -4,7 +4,7 @@
  * judgement, policies/exam.ts). A make-up of a closed exam starts as a restricted reopen (`openMakeup`): from the per-minute
  * cron, or at once when the student opens the paper inside their period. Only students still active in the course count.
  */
-import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { activities, courseMembers, courses, createDb, examWindows, submissions, users, type Database, runBatch } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
@@ -224,14 +224,18 @@ async function ownTimes(env: Env, row: ActivityRow, t: number) {
   };
 }
 
-/** Pending windows of the run: who, and the latest end known (null when one is open-ended). */
-export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user_ids: string[]; latest_end_at: number | null }> {
-  const t = now();
-  const own = await ownTimes(env, row, t);
+/**
+ * Of the run's `activeWindows`, the pending ones: who, and the latest end known (null when one is open-ended). `own`: `ownTimes`;
+ * null only for an exam that is not live.
+ */
+export function pendingOf(
+  row: ActivityRow,
+  windows: readonly WindowRecord[],
+  own: Awaited<ReturnType<typeof ownTimes>>,
+  t: number,
+): { user_ids: string[]; latest_end_at: number | null } {
   const makeupAhead = (r: WindowRecord) => r.makeup_ends_at !== null && t <= r.makeup_ends_at + POLICY.LIVE_SUBMIT_GRACE_MS;
-  const pending = (await activeWindows(createDb(env.UNICOU_DB), row)).filter(
-    (r) => isPending(row, r, t) && (makeupAhead(r) || own?.extensionOver(r.user_id) !== true),
-  );
+  const pending = windows.filter((r) => isPending(row, r, t) && (makeupAhead(r) || own?.extensionOver(r.user_id) !== true));
   const running = own?.running ?? [];
   const ends = pending.map((r) => {
     if (r.makeup_ends_at !== null) return r.makeup_ends_at;
@@ -249,7 +253,9 @@ export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user
 /** Reveal (and reset without confirm) waits for every pending window and running deadline: 409 `exam.errWindowsPending` with who and until when. */
 export async function assertNoPendingWindows(env: Env, row: ActivityRow): Promise<void> {
   if (row.kind !== 'exam') return;
-  const p = await pendingWindows(env, row);
+  const t = now();
+  const own = await ownTimes(env, row, t);
+  const p = pendingOf(row, await activeWindows(createDb(env.UNICOU_DB), row), own, t);
   if (p.user_ids.length > 0)
     throw new AppError('exam.errWindowsPending', { extra: { user_ids: p.user_ids, latest_end_at: p.latest_end_at } });
 }
@@ -868,18 +874,29 @@ export async function myWindowRows(
   userId: string,
 ): Promise<Map<string, WindowRecord>> {
   if (rows.length === 0) return new Map();
-  const found = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  return windowsOfRuns(
+    rows,
+    await myWindowsSelect(
+      db,
+      userId,
+      rows.map((r) => r.id),
+    ),
+  );
+}
+
+/** One student's windows of any run; `activityIds`: the ids, or a select of them. */
+export const myWindowsSelect = (db: Database, userId: string, activityIds: string[] | SQLWrapper) =>
+  db
     .select(windowCols)
     .from(w)
-    .where(
-      and(
-        eq(w.userId, userId),
-        inArray(
-          w.activityId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    );
+    .where(and(eq(w.userId, userId), inArray(w.activityId, activityIds)));
+
+/** The windows that belong to the current run of their activity, by activity. */
+export function windowsOfRuns(
+  rows: readonly Pick<ActivityRow, 'id' | 'run_no'>[],
+  found: readonly WindowRecord[],
+): Map<string, WindowRecord> {
   const runs = new Map(rows.map((r) => [r.id, r.run_no]));
   return new Map(found.filter((r) => runs.get(r.activity_id) === r.run_no).map((r) => [r.activity_id, r]));
 }

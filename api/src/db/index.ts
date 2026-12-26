@@ -37,6 +37,23 @@ export const asNumber = { to: 20, from: [20, 1700], serialize: (x: number) => St
 /** A boolean read back as 1 / 0, as SQLite gave the result of `x IS NOT NULL`, `EXISTS (…)`: every flag of this schema is a 0/1 BIGINT. */
 export const asFlag = { to: 16, from: [16], serialize: (x: unknown) => (x ? 't' : 'f'), parse: (x: string) => (x === 't' ? 1 : 0) };
 
+/** Postgres' own name for "not typed yet" (OID 705). */
+const UNKNOWN = 705;
+/**
+ * Values with their type written down as "unknown". Postgres then works out each parameter from its context, exactly as when no type
+ * is given (and answers the same errors), but postgres.js no longer asks for the types first: without this every statement with a
+ * parameter took TWO round trips (Parse and Describe, wait, then Bind and Execute), and a transaction one more per statement
+ * (test/db-flights.test.ts). Asking first is also what Hyperdrive's transaction pooling handles badly: it pins the connection while it
+ * waits. Every plain value travels as text, as it did before; anything else (an array, bytes) is left for postgres.js to describe.
+ */
+function typed(client: { typed: postgres.Sql['typed'] }, params: readonly unknown[]): never[] {
+  return params.map((v) => {
+    if (v === null) return client.typed(null, UNKNOWN);
+    const plain = typeof v === 'string' || typeof v === 'number' || typeof v === 'bigint' || typeof v === 'boolean';
+    return plain ? client.typed(String(v), UNKNOWN) : v;
+  }) as never[];
+}
+
 /** Tests only: told about every drizzle query, every `runBatch` and every statement actually sent (`sent`), to count round trips. */
 export interface QueryProbe {
   query(sql: string): void;
@@ -97,7 +114,7 @@ function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean,
     const start = () => {
       run ??= turn(() => {
         sent(query);
-        const q = raw.unsafe(query, params as never[], options);
+        const q = raw.unsafe(query, typed(raw, params ?? []), options);
         return values ? q.values() : q;
       });
       return run;
@@ -244,7 +261,7 @@ export async function runBatch(db: Database, statements: readonly Statement[]): 
   const { raw, turn, sent } = lineOf(db);
   const unsafe = (query: string, params: unknown[] = []) => {
     sent(query);
-    return raw.unsafe(query, params as never[]);
+    return raw.unsafe(query, typed(raw, params));
   };
   const send = (p: Prepared) => {
     const q = unsafe(p.queryString, p.params);
@@ -342,6 +359,12 @@ export function outer(column: AnyColumn): SQL {
 /** `.then(firstRow)` on a select or a `.returning()`: the first row, or undefined (what D1's `.get()` returned). */
 export function firstRow<T>(rows: T[]): T | undefined {
   return rows[0];
+}
+
+/** SQLSTATE class 22: a value the column's type does not take. */
+export function isDataError(e: unknown): boolean {
+  const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+  return typeof code === 'string' && code.startsWith('22');
 }
 
 /** A unique index refused the write (Postgres error 23505). */

@@ -8,6 +8,7 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { assignmentSubmissions, attachments, createDb, files, raw, runBatch, writtenRows, type Database } from '../../db';
 import { aiChanges } from '../../db/aiChanges';
 import { questionSets } from '../../db/questionSets';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -22,10 +23,10 @@ import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now, toIso } from '../../lib/time';
 import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { accessStmt, loadVisibleCourseAccess, visibleAccess, type CourseRole } from '../courses/membership';
-import { fileDrawnFor } from '../exams/exams';
+import { accessStmt, visibleAccess, type CourseRole } from '../courses/membership';
+import { fileDrawnFor, fileItemsStmt } from '../exams/exams';
 import { lockSets, setFileIds } from '../questionSets/media';
-import { assertSebFileAccess } from '../seb/access';
+import { assertSebFileAccess, sebFileActivitiesStmt } from '../seb/access';
 import { examCourseOnly, type ExamScope } from '../seb/examScope';
 import type { SebRequest } from '../seb/gate';
 
@@ -100,8 +101,10 @@ const fileCols = {
   committed_at: files.committedAt,
 };
 
+const fileStmt = (db: Database, id: string) => db.select(fileCols).from(files).where(eq(files.id, id)).limit(1);
+
 export async function getFile(env: Env, id: string): Promise<FileRow | null> {
-  const [f] = await createDb(env.UNICOU_DB).select(fileCols).from(files).where(eq(files.id, id)).limit(1);
+  const [f] = await fileStmt(createDb(env.UNICOU_DB), id);
   return f ?? null;
 }
 
@@ -398,8 +401,28 @@ interface DownloadExtra {
   fid: string;
 }
 
-export async function createDownloadUrl(env: Env, userId: string, fid: string, req: SebRequest, exam: ExamScope | null = null) {
-  const file = await getFile(env, fid);
+/** What the checks of `createDownloadUrl` need of the file, the viewer's place in its course, and the exams that use it. */
+export const downloadRead = (db: Database, fid: string, userId: string) =>
+  read(
+    [
+      fileStmt(db, fid),
+      accessStmt(db, 'courses', sql`(SELECT ${files.courseId} FROM ${files} WHERE ${files.id} = ${fid})`, userId),
+      fileItemsStmt(db, fid),
+      sebFileActivitiesStmt(db, fid),
+    ],
+    ([[file], [member], items, sebActivities]) => ({ file: file ?? null, access: visibleAccess(member, userId), items, sebActivities }),
+  );
+
+/** `found`: read with the sign-in check; every check on it is made here, in this order. */
+export async function createDownloadUrl(
+  env: Env,
+  userId: string,
+  fid: string,
+  found: ReturnType<ReturnType<typeof downloadRead>['of']>,
+  req: SebRequest,
+  exam: ExamScope | null = null,
+) {
+  const { file, access } = found;
   if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
   // Whose it is comes first: the exam-only refusal below would tell that somebody's file exists.
   if (file.purpose === 'set_media' && file.owner_id !== userId) throw new AppError('upload.errNotAvailable');
@@ -407,18 +430,17 @@ export async function createDownloadUrl(env: Env, userId: string, fid: string, r
   examCourseOnly(exam, file.course_id);
   if (file.purpose === 'set_media') return downloadUrlFor(env, userId, fid);
   if (file.course_id === null) throw new AppError('upload.errNotAvailable');
-  const access = await loadVisibleCourseAccess(env, file.course_id, userId);
   if (access === null) throw new AppError('upload.errNotAvailable');
   const staff = access.role !== 'student';
   // Personal uploads (answers, homework) are visible to their owner and staff only.
   if ((file.purpose === 'answer_image' || file.purpose === 'assignment_submission') && !staff && file.owner_id !== userId)
     throw new AppError('upload.errNotAvailable');
   // T-EXAM-13: pictures and explanations of items drawn for other students only.
-  if (!staff && DRAWN_PURPOSES.includes(file.purpose) && !(await fileDrawnFor(env, fid, userId)))
+  if (!staff && DRAWN_PURPOSES.includes(file.purpose) && !(await fileDrawnFor(env, found.items, userId)))
     throw new AppError('upload.errNotAvailable');
   // SDD §22.45: pictures of a running exam that requires SEB are only handed out inside it. The signed URL that
   // follows is not checked again (image loaders send no SEB keys).
-  if (!staff && DRAWN_PURPOSES.includes(file.purpose)) await assertSebFileAccess(env, fid, userId, file.course_id, req);
+  if (!staff && DRAWN_PURPOSES.includes(file.purpose)) await assertSebFileAccess(env, found.sebActivities, userId, file.course_id, req);
   // A drawn item's picture is only needed while its question is on screen: the link is short-lived.
   return downloadUrlFor(
     env,
@@ -501,8 +523,13 @@ async function orphanUnreferenced(env: Env): Promise<void> {
         eq(files.status, 'committed'),
         inArray(files.purpose, [...REFERENCED_PURPOSES]),
         lt(files.committedAt, now() - POLICY.UNREFERENCED_FILE_TTL),
-        sql`NOT EXISTS (SELECT 1 FROM ${attachments} a WHERE a.file_id = ${files.id})`,
-        sql`NOT EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.file_id = ${files.id} OR position(${files.id} IN s.file_ids_json) > 0)`,
+        // One set of every id in use, joined once: searching each submission's list for each file took minutes on a large school.
+        // The list is cut into words, not parsed as JSON, so ids in a damaged list still count and it cannot fail the run.
+        sql`NOT EXISTS (SELECT 1 FROM (
+          SELECT a.file_id FROM ${attachments} a
+          UNION ALL SELECT s.file_id FROM ${assignmentSubmissions} s
+          UNION ALL SELECT w.id FROM ${assignmentSubmissions} s, regexp_split_to_table(s.file_ids_json, '[^0-9A-Za-z_-]+') AS w(id)
+        ) used WHERE used.file_id = ${files.id})`,
       ),
     );
 }
@@ -518,8 +545,16 @@ const UUID_IN_TEXT = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  */
 async function orphanSetMedia(env: Env): Promise<boolean> {
   const t = now();
+  const db = createDb(env.UNICOU_DB);
+  // Most days none is that old: then this is all that is sent.
+  const [due] = await db
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.purpose, 'set_media'), eq(files.status, 'committed'), lt(files.committedAt, t - POLICY.UNREFERENCED_FILE_TTL)))
+    .limit(1);
+  if (due === undefined) return false;
   const batch = 'unicou.set_media_batch';
-  const [, res] = await runBatch(createDb(env.UNICOU_DB), [
+  const [, res] = await runBatch(db, [
     raw(sql`SELECT set_config(${batch}, COALESCE((SELECT string_agg(o.id, ',') FROM (
         SELECT id FROM files WHERE purpose = 'set_media' AND status = 'committed' AND committed_at < ${t - POLICY.UNREFERENCED_FILE_TTL}::bigint
          ORDER BY committed_at LIMIT ${POLICY.CRON_BATCH_LIMIT} FOR UPDATE SKIP LOCKED) o), ''), TRUE)`),

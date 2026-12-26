@@ -1,6 +1,7 @@
 /** Per-user defaults that follow the user across courses and devices. */
 import { and, eq, ne } from 'drizzle-orm';
-import { createDb, users } from '../../db';
+import { createDb, users, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -64,24 +65,26 @@ export function effectiveAttendanceDefaults(json: string | null | undefined): At
 
 export type AttendanceChoices = Partial<AttendanceDefaults> & { show_on_home?: boolean | undefined };
 
+/** The teacher's last choices, for `resolveAttendanceSettings`. */
+export const attendanceDefaultsRead = (db: Database, userId: string) =>
+  read(
+    [db.select({ show: users.attendanceShowOnHome, json: users.attendanceDefaultsJson }).from(users).where(eq(users.id, userId)).limit(1)],
+    ([[row]]) => row,
+  );
+
 /**
- * One read of the teacher's row for a new sheet or schedule: every setting the body left out comes from their last
+ * The settings of a new sheet or schedule, given the teacher's row ([row]): every setting the body left out comes from their last
  * explicit choice (then POLICY); every setting the body gave becomes the new choice. At most one D1 row is written,
  * and none when nothing changed. A window that ends up out of range is a 422 on `late_min`, as if the body said it.
  */
 export async function resolveAttendanceSettings(
   env: Env,
   userId: string,
+  row: ReturnType<ReturnType<typeof attendanceDefaultsRead>['of']>,
   explicit: AttendanceChoices,
   /** Manual sheets: nothing is timed, so the body's values are used but not remembered. */
   opts: { remember: boolean } = { remember: true },
 ): Promise<AttendanceDefaults & { show_on_home: boolean }> {
-  const db = createDb(env.UNICOU_DB);
-  const [row] = await db
-    .select({ show: users.attendanceShowOnHome, json: users.attendanceDefaultsJson })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
   const stored = parseAttendanceDefaults(row?.json);
   const given: Partial<AttendanceDefaults> = {};
   for (const k of ATTENDANCE_DEFAULT_KEYS) if (explicit[k] !== undefined) (given as Record<string, unknown>)[k] = explicit[k];
@@ -95,6 +98,6 @@ export async function resolveAttendanceSettings(
   if (opts.remember && (row?.json ?? null) !== nextJson) set.attendanceDefaultsJson = nextJson;
   if (opts.remember && explicit.show_on_home !== undefined && explicit.show_on_home !== row?.show)
     set.attendanceShowOnHome = explicit.show_on_home;
-  if (row !== undefined && Object.keys(set).length > 0) await db.update(users).set(set).where(eq(users.id, userId));
+  if (row !== undefined && Object.keys(set).length > 0) await createDb(env.UNICOU_DB).update(users).set(set).where(eq(users.id, userId));
   return { ...settings, show_on_home: show };
 }

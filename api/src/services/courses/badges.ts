@@ -4,9 +4,10 @@
  */
 import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { courseMembers, courseSeen, createDb, discussionReplies, discussionTopics, type Database, type Statement } from '../../db';
-import { read, readTogether, type Read } from '../../db/read';
+import { nothing, readTogether, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
+import { studentExamsRead } from '../activities/activities';
 import { unreadAcross } from '../announcements/announcements';
 import { studentTodo } from '../assignments/assignments';
 import { inviteSummary } from '../roster/invites';
@@ -79,12 +80,16 @@ export function courseBadges(db: Database, courseId: string, userId: string): Re
   };
 }
 
-/** What GET /courses/{cid} reads live beside its cached detail, whatever the role; `open`: the tab counts too. */
-export function coursePageRead(db: Database, courseId: string, userId: string, open: boolean) {
+/**
+ * What GET /courses/{cid} reads live beside its cached detail, whatever the role; `open`: the tab counts too, and with
+ * `examsSince` the exams of the live tab.
+ */
+export function coursePageRead(db: Database, courseId: string, userId: string, open: boolean, examsSince?: number) {
   return readTogether({
     versions: versionsRead(db, [courseNs(courseId), SCHOOL_PERIODS_NS]),
     staff: courseStaffRead(db, courseId, userId),
-    badges: open ? courseBadges(db, courseId, userId) : read([], () => null),
+    badges: open ? courseBadges(db, courseId, userId) : nothing(null),
+    exams: open && examsSince !== undefined ? studentExamsRead(db, courseId, userId, examsSince) : nothing(null),
   });
 }
 

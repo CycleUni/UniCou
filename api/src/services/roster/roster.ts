@@ -19,26 +19,26 @@ import {
   writtenRows,
   type Statement,
 } from '../../db';
-import { nothing, read, readTogether, runRead } from '../../db/read';
+import { nothing, read, readTogether, type Read } from '../../db/read';
 import type { Env } from '../../env';
-import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
+import { activateInvited, inviteId, inviteIdsFor } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { renderDisplayName } from '../../lib/defaultNames';
 import { AppError } from '../../lib/errors';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import { type UiLocale } from '../../lib/localeText';
 import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { normaliseEmail, localeOf } from '../accounts/users';
+import { normaliseEmail } from '../accounts/users';
 import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, type ParsedImport, parseImportSource } from './importParse';
 import { MATCH_MODE, previewMatch } from './matchImport';
 import { savedRows } from './savedRoster';
-import { courseNs, userCoursesNs } from '../courses/courses';
+import { userCoursesNs } from '../courses/courses';
 import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
@@ -95,8 +95,8 @@ const toMemberJson = (r: MemberRow, locale: UiLocale = 'zh-TW') => ({
   joined_at: r.created_at,
 });
 
-export async function listMembers(
-  env: Env,
+export function membersRead(
+  db: Database,
   cid: string,
   q: {
     role: 'student' | 'staff' | 'withdrawn';
@@ -104,14 +104,11 @@ export async function listMembers(
     limit: number;
     student_no_state?: 'claimed' | 'conflict' | undefined;
   },
-  viewerId?: string,
-): Promise<Page<MemberJson> & { invites: InviteSummary; student_no_conflicts: number }> {
-  const locale = viewerId === undefined ? uiLocale(undefined) : await localeOf(env, viewerId);
+): Read<(locale: UiLocale) => Page<MemberJson> & { invites: InviteSummary; student_no_conflicts: number }> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';
   const key = q.role === 'staff' ? courseMembers.createdAt : courseMembers.seatNo;
-  const db = createDb(env.UNICOU_DB);
   const rows = db
     .select({
       id: courseMembers.userId,
@@ -146,54 +143,49 @@ export async function listMembers(
     .select({ n: sql<number>`COUNT(*)` })
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
-  const found = await runRead(
-    db,
-    readTogether({
-      page: read([rows], ([r]): MemberRow[] => r),
-      refusals: mergeRefusals(db, cid),
-      invites: inviteSummary(db, cid),
-      // Matched across the whole course, so a twin on another page still shows.
-      duplicates: isStudent ? suspectedDuplicates(db, cid) : nothing(new Map<string, Duplicate[]>()),
-      // Read once per listing (the first page); later pages carry 0.
-      conflicts: isStudent && q.cursor === undefined ? read([conflicts], ([[r]]) => r?.n ?? 0) : nothing(0),
-    }),
-  );
-  const page = toPage(
-    found.page,
-    q.limit,
-    (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)),
-    (r) => toMemberJson(r, locale),
-  );
+  const all = readTogether({
+    page: read([rows], ([r]): MemberRow[] => r),
+    refusals: mergeRefusals(db, cid),
+    invites: inviteSummary(db, cid),
+    // Matched across the whole course, so a twin on another page still shows.
+    duplicates: isStudent ? suspectedDuplicates(db, cid) : nothing(new Map<string, Duplicate[]>()),
+    // Read once per listing (the first page); later pages carry 0.
+    conflicts: isStudent && q.cursor === undefined ? read([conflicts], ([[r]]) => r?.n ?? 0) : nothing(0),
+  });
   return {
-    ...page,
-    results: page.results.map((m) => ({
-      ...m,
-      duplicates: found.duplicates.get(m.user_id) ?? [],
-      merge_refused: found.refusals.get(m.user_id) ?? null,
-    })),
-    invites: found.invites,
-    /** Active students whose number is in conflict (SDD §22.69), the whole course: staff settle each. */
-    student_no_conflicts: found.conflicts,
+    statements: all.statements,
+    of: (sent) => (locale) => {
+      const found = all.of(sent);
+      const page = toPage(
+        found.page,
+        q.limit,
+        (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)),
+        (r) => toMemberJson(r, locale),
+      );
+      return {
+        ...page,
+        results: page.results.map((m) => ({
+          ...m,
+          duplicates: found.duplicates.get(m.user_id) ?? [],
+          merge_refused: found.refusals.get(m.user_id) ?? null,
+        })),
+        invites: found.invites,
+        /** Active students whose number is in conflict (SDD §22.69), the whole course: staff settle each. */
+        student_no_conflicts: found.conflicts,
+      };
+    },
   };
 }
 
 type MemberJson = ReturnType<typeof toMemberJson> & { duplicates: Duplicate[]; merge_refused: MergeRefusal | null };
 
 // ── shared account creation ─────────────────────────────
-/** An id per import row: UniAuth's for a new account when it is on (a few at a time), else a new one. */
+/** An id per import row: UniAuth's for a new account when it is on (asked for together), else a new one. */
 async function inviteIds(env: Env, rows: readonly PreviewRow[], activated: Set<string>): Promise<string[]> {
-  const ids: string[] = rows.map(() => uuidv7());
-  if (!uniauthEnabled(env)) return ids;
-  const fresh = rows.flatMap((r, i) => (r.status === 'new_account' ? [i] : []));
-  for (let k = 0; k < fresh.length; k += 10) {
-    await Promise.all(
-      fresh.slice(k, k + 10).map(async (i) => {
-        const r = rows[i];
-        if (r) ids[i] = await inviteId(env, r.email, r.name || placeholderName(r.email), activated);
-      }),
-    );
-  }
-  return ids;
+  const fresh = rows.filter((r) => r.status === 'new_account');
+  const people = fresh.map((r) => ({ email: r.email, displayName: r.name || placeholderName(r.email) }));
+  const invited = new Map((await inviteIdsFor(env, people, activated)).map((id, i) => [fresh[i], id]));
+  return rows.map((r) => invited.get(r) ?? uuidv7());
 }
 
 function placeholderName(email: string): string {
@@ -228,7 +220,7 @@ export async function invalidateCourse(
   o: { groups?: boolean; removed?: readonly string[] } = {},
 ): Promise<void> {
   await Promise.all([
-    bumpVersions(env, [courseNs(cid), ...userIds.map(userCoursesNs)]),
+    bumpVersions(env, userIds.map(userCoursesNs)),
     notifyRosterChanged(env, cid, {
       ...(o.groups === true ? { groups: true } : {}),
       ...(o.removed === undefined ? {} : { users: o.removed, kick: o.removed }),
@@ -294,7 +286,7 @@ export async function addMember(
     await oneWrite(db, writes, {
       first: lockCourse(cid),
       checks: [capacityCheck(cid, 'roster', 1)],
-      bump: [courseNs(cid), userCoursesNs(user.id)],
+      bump: [userCoursesNs(user.id)],
     });
   } catch (e) {
     if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
@@ -354,7 +346,7 @@ async function markRemoved(
     bumpStatsRev(db, cid),
     auditInsert(db, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
   ];
-  await oneWrite(db, writes, { bump: [courseNs(cid), userCoursesNs(userId)] });
+  await oneWrite(db, writes, { bump: [userCoursesNs(userId)] });
   await notifyRosterChanged(env, cid, { groups: true, users: [userId], kick: [userId] });
 }
 
@@ -916,7 +908,7 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
       ...meta,
     }),
   ];
-  await oneWrite(db, writes, { first: shift, bump: [courseNs(cid)] });
+  await oneWrite(db, writes, { first: shift });
   await notifyRosterChanged(env, cid);
   return { students: order.map((user_id, i) => ({ user_id, seat_no: i + 1 })) };
 }

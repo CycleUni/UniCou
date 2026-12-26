@@ -50,7 +50,7 @@ export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_s
 export const isSuper = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
 
 /** The menu's counts of waiting teacher applications and open reports, both from the overview; hidden at zero. */
-function showCounts(o: Overview): void {
+export function showCounts(o: Overview): void {
   const show = (key: string, n: number, label: string) => {
     for (const el of document.querySelectorAll<HTMLElement>(`[data-count="${key}"]`)) {
       el.textContent = n > 99 ? '99+' : String(n);
@@ -91,7 +91,8 @@ function labelCells(): void {
   }
 }
 
-export async function bootstrap(): Promise<Me> {
+/** `counts: false`: the page reads the overview itself and calls `showCounts` with it. */
+export async function bootstrap({ counts = true } = {}): Promise<Me> {
   let me: Me;
   try {
     // Cached for a few minutes (see cachedGet): moving between console pages does not ask again.
@@ -122,7 +123,7 @@ export async function bootstrap(): Promise<Me> {
   labelCells();
   // What is waiting, from the (cached) overview: shown beside 教師審核 and 檢舉 on every page.
   // (A school admin without a school gets 403 on every /admin call: nothing to count.)
-  if (isPlatform(me) || me.school)
+  if (counts && (isPlatform(me) || me.school))
     void cachedGet<Overview>('/admin/overview').then(showCounts, () => undefined);
   document.body.dataset.state = 'ready';
   return me;
