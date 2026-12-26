@@ -601,7 +601,9 @@ export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFol
     warnings: q.warnings,
   }));
   const errorCount = rows.filter((r) => r.errors.length > 0).length;
-  const newFolders = [...new Set(rows.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
+  const newFolders = [
+    ...new Set(rows.flatMap((q) => (q.errors.length === 0 && q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : []))),
+  ];
   return {
     preview: { format, total: rows.length, valid_count: rows.length - errorCount, error_count: errorCount, new_folders: newFolders, rows },
     media: new Map(pkg.questions.map((q) => [q.row, q])),
