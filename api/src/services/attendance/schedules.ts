@@ -8,6 +8,7 @@
 import { notifyCourseChanged } from '../live/liveClient';
 import { and, desc, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { attendanceSchedules, attendanceSessions, createDb, runBatch, type Database } from '../../db';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -175,19 +176,17 @@ const countsStmt = (db: Database, courseId: string, sid?: string) => {
     .groupBy(s.scheduleId);
 };
 
-export async function listSchedules(env: Env, courseId: string) {
+export function schedulesRead(db: Database, courseId: string) {
   const t = attendanceSchedules;
-  const db = createDb(env.UNICOU_DB);
-  const [rows, countRows] = await runBatch(db, [
-    db
-      .select()
-      .from(t)
-      .where(and(eq(t.courseId, courseId), isNull(t.deletedAt)))
-      .orderBy(desc(t.createdAt), desc(t.id)),
-    countsStmt(db, courseId),
-  ]);
-  const counts = new Map(countRows.map((r) => [r.schedule_id, r]));
-  return { results: rows.map((r) => toScheduleJson(toScheduleRow(r), counts.get(r.id) ?? NO_COUNTS)) };
+  const schedules = db
+    .select()
+    .from(t)
+    .where(and(eq(t.courseId, courseId), isNull(t.deletedAt)))
+    .orderBy(desc(t.createdAt), desc(t.id));
+  return read([schedules, countsStmt(db, courseId)], ([rows, countRows]) => {
+    const counts = new Map(countRows.map((r) => [r.schedule_id, r]));
+    return { results: rows.map((r) => toScheduleJson(toScheduleRow(r), counts.get(r.id) ?? NO_COUNTS)) };
+  });
 }
 
 export async function createSchedule(env: Env, courseId: string, actorId: string, input: ScheduleInput, meta: RequestMeta) {

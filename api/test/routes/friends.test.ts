@@ -281,6 +281,45 @@ describe('timetables and privacy', () => {
       }
     });
 
+    it('the picture is for its owner, their friends or everyone, as chosen in the account center', async () => {
+      const url = 'https://lh3.googleusercontent.com/a/face=s96-c';
+      const owner = await person();
+      const [stranger, asked, asking, friend, blocker] = [await person(), await person(), await person(), await person(), await person()];
+      const ask = (from: typeof owner, to: typeof owner) =>
+        call('POST', '/me/friends/requests', { headers: from.h, body: { username: to.username } });
+      await ask(owner, asked);
+      await ask(asking, owner);
+      await ask(friend, owner);
+      await call('POST', `/me/friends/${friend.u.id}/accept`, { headers: owner.h });
+      await call('POST', '/me/blocks', { headers: blocker.h, body: { user_id: owner.u.id } });
+      const viewers = {
+        signedOut: undefined,
+        stranger: stranger.h,
+        asked: asked.h,
+        asking: asking.h,
+        blocker: blocker.h,
+        friend: friend.h,
+      };
+      const nobody = { signedOut: null, stranger: null, asked: null, asking: null, blocker: null, friend: null };
+      const everyone = { signedOut: url, stranger: url, asked: url, asking: url, blocker: null, friend: url };
+      for (const [visibility, expected] of [
+        ['self', nobody],
+        ['friends', { ...nobody, friend: url }],
+        ['everyone', everyone],
+      ] as const) {
+        await d1.prepare('UPDATE users SET avatar_url = ?, avatar_visibility = ? WHERE id = ?').bind(url, visibility, owner.u.id).run();
+        const seen: Record<string, string | null> = {};
+        for (const [who, h] of Object.entries(viewers))
+          seen[who] = (await (await profile(owner.username, h)).json<{ avatar_url: string | null }>()).avatar_url;
+        expect(seen, visibility).toEqual(expected);
+        expect(await (await profile(owner.username, owner.h)).json()).toMatchObject({ avatar_url: url });
+        // The lists follow the same rule.
+        expect((await friendsOf(asked.h)).incoming).toMatchObject([{ user_id: owner.u.id, avatar_url: expected.asked }]);
+        expect((await friendsOf(asking.h)).outgoing).toMatchObject([{ user_id: owner.u.id, avatar_url: expected.asking }]);
+        expect((await friendsOf(friend.h)).friends).toMatchObject([{ user_id: owner.u.id, avatar_url: expected.friend }]);
+      }
+    });
+
     it('shows pending requests both ways, accepts any case and an encoded @', async () => {
       const a = await person();
       const b = await person({ friend_requests_open: false });

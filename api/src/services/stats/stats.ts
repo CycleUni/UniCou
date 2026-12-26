@@ -59,19 +59,20 @@ const currentRun = and(eq(activities.id, responses.activityId), eq(activities.ru
 const closedActivity = (courseId: string) =>
   and(eq(activities.courseId, courseId), eq(activities.status, 'closed'), isNull(activities.deletedAt));
 
-/** Responses in scope, counted up to one past STATS_SYNC_MAX_ROWS: above it the caller answers 202 and computes in the background. */
-export async function statsRowCount(env: Env, courseId: string): Promise<number> {
-  const db = createDb(env.UNICOU_DB);
-  const counted = db
-    .select({ one: sql<number>`1`.as('one') })
-    .from(responses)
-    .innerJoin(activities, currentRun)
-    .where(and(closedActivity(courseId), inClosedActivities(responses.activityId, courseId), notGuest(db)))
-    .limit(POLICY.STATS_SYNC_MAX_ROWS + 1)
-    .as('counted');
-  const [r] = await db.select({ n: sql<number>`COUNT(*)` }).from(counted);
-  return r?.n ?? 0;
-}
+/**
+ * About how many responses are in scope (guests' too; peer reviews are none), as each closed activity counted them when it settled: above STATS_SYNC_MAX_ROWS
+ * the caller answers 202 and computes in the background. Rides the sign-in check (routes/stats.ts).
+ */
+export const statsRowsRead = (db: Database, courseId: string) =>
+  read(
+    [
+      db
+        .select({ n: sql<number>`COALESCE(SUM(${activities.responseCount}), 0)` })
+        .from(activities)
+        .where(and(closedActivity(courseId), ne(activities.kind, 'peer'))),
+    ],
+    ([[r]]) => r?.n ?? 0,
+  );
 
 export const isLargeCourse = (rows: number): boolean => rows > POLICY.STATS_SYNC_MAX_ROWS;
 

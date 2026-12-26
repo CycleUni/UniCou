@@ -17,7 +17,7 @@ import { now } from '../../lib/time';
 import { blockRead } from '../safety/safety';
 import { onTimetable } from '../courses/terms';
 import { personalEntriesRead, weekOfUser } from '../timetable/personal';
-import type { TimetableVisibility } from '../accounts/users';
+import type { AvatarVisibility, TimetableVisibility } from '../accounts/users';
 
 const pair = (a: string, b: string) => (a < b ? { lo: a, hi: b } : { lo: b, hi: a });
 const mine = (uid: string) => or(eq(f.userLo, uid), eq(f.userHi, uid));
@@ -37,6 +37,9 @@ interface FriendUser {
   display_name: string;
 }
 
+/** Someone on the lists; the picture when this viewer may see it. */
+type ListedUser = FriendUser & { avatar_url: string | null; since: number };
+
 /** GET /me/friends: accepted friends, requests both ways, and how many wait for an answer (badge). */
 export function friendsRead(db: Database, userId: string) {
   const other = sql<string>`CASE WHEN ${f.userLo} = ${userId} THEN ${f.userHi} ELSE ${f.userLo} END`;
@@ -49,6 +52,8 @@ export function friendsRead(db: Database, userId: string) {
       accepted_at: f.acceptedAt,
       username: users.username,
       name: users.displayName,
+      avatar: users.avatarUrl,
+      avatar_visibility: users.avatarVisibility,
       visibility: users.timetableVisibility,
     })
     .from(f)
@@ -65,14 +70,17 @@ type FriendRow = {
   created_at: number;
   username: string | null;
   name: string;
+  avatar: string | null;
+  avatar_visibility: AvatarVisibility;
   visibility: string;
 };
 
 function friendsOf(rows: readonly FriendRow[], userId: string) {
-  const pick = (r: FriendRow): FriendUser & { since: number } => ({
+  const pick = (r: FriendRow): ListedUser => ({
     user_id: r.other,
     username: r.username,
     display_name: r.name,
+    avatar_url: avatarVisibleTo(r.avatar_visibility, r.status === 'accepted' ? 'friends' : 'none') ? r.avatar : null,
     since: r.created_at,
   });
   const incoming = rows.filter((r) => r.status === 'pending' && r.requested_by !== userId).map(pick);
@@ -222,6 +230,12 @@ export function timetableVisibleTo(visibility: TimetableVisibility, rel: Relatio
   return visibility === 'friends' && rel === 'friends';
 }
 
+/** self → only the owner; friends → the owner and accepted friends (a request is not one yet); everyone → anyone, signed in or not. */
+function avatarVisibleTo(visibility: AvatarVisibility, rel: Relationship | null): boolean {
+  if (rel === 'self' || visibility === 'everyone') return true;
+  return visibility === 'friends' && rel === 'friends';
+}
+
 /**
  * A user's week as others see it: the meetings of the active courses they can see (title, instructor, room, times
  * from each course's own table) and their hand-added classes. Nothing else of theirs.
@@ -268,6 +282,8 @@ export async function publicProfile(env: Env, viewerId: string | null, username:
       id: users.id,
       username: users.username,
       name: users.displayName,
+      avatar: users.avatarUrl,
+      avatarVisibility: users.avatarVisibility,
       open: users.friendRequestsOpen,
       visibility: users.timetableVisibility,
     })
@@ -289,6 +305,7 @@ export async function publicProfile(env: Env, viewerId: string | null, username:
     user_id: u.id,
     username: u.username,
     display_name: u.name,
+    avatar_url: !blocked && avatarVisibleTo(u.avatarVisibility, relationship) ? u.avatar : null,
     friend_requests_open: u.open,
     relationship,
     blocked,

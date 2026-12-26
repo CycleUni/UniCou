@@ -203,4 +203,6 @@ export const courseDetailQuery = z.object({
     .enum(['true', 'false'], 'common.errValidation')
     .optional()
     .transform((v) => v === 'true'),
+  /** With `open=true`, a student: also the exams opened at or after this time (epoch ms), for the live tab. */
+  exams_since: z.coerce.number().int().nonnegative().optional(),
 });

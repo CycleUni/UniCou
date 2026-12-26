@@ -291,6 +291,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
         passwordHash: null,
         passwordParams: null,
         username: null,
+        avatarUrl: null,
         tokenVersion: sql`${users.tokenVersion} + 1`,
         updatedAt: t,
       })

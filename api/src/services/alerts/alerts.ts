@@ -255,8 +255,24 @@ export interface RecentAnswerSet {
  * (newest first, as before) and an exam with draw groups is taken whole with its items per student, so every student has the
  * same denominator: `recent`, or a little more when a drawn exam is the last unit taken.
  */
-function recentAnswerRead(db: Database, courseId: string, recent: number): Read<RecentAnswerSet> {
-  const units = db
+function recentAnswerSet(units: readonly RecentUnitRow[], recent: number): RecentAnswerSet {
+  const set: RecentAnswerSet = { units: [], itemIds: [], drawnUnitIds: [], total: 0, oldest: Number.POSITIVE_INFINITY };
+  for (const u of units.slice(0, recent)) {
+    if (set.total >= recent) break;
+    set.oldest = Math.min(set.oldest, u.at);
+    const items = u.drawn > 0 ? [] : (u.item_ids?.split(',') ?? []).slice(0, recent - set.total);
+    const needed = u.drawn > 0 ? u.per_student : items.length;
+    if (u.drawn > 0) set.drawnUnitIds.push(u.id);
+    set.itemIds.push(...items);
+    set.total += needed;
+    if (needed > 0) set.units.push({ id: u.id, title: u.title, at: u.at, needed });
+  }
+  return set;
+}
+
+/** The course's last closed attributed activities, newest first: what `recentAnswerSet` walks. */
+function recentUnits(db: Database, courseId: string, limit: number) {
+  return db
     .select({
       id: sql<string>`a.id`,
       title: sql<string>`a.title`,
@@ -270,22 +286,9 @@ function recentAnswerRead(db: Database, courseId: string, recent: number): Read<
     .from(sql`activities a`)
     .where(sql`a.course_id = ${courseId} AND a.status = 'closed' AND a.deleted_at IS NULL AND a.anonymous = 0 AND a.kind <> 'peer'`)
     .orderBy(sql`COALESCE(a.closed_at, a.status_changed_at) DESC, a.id DESC`)
-    .limit(recent);
-  return read([units], ([rows]) => {
-    const set: RecentAnswerSet = { units: [], itemIds: [], drawnUnitIds: [], total: 0, oldest: Number.POSITIVE_INFINITY };
-    for (const u of rows) {
-      if (set.total >= recent) break;
-      set.oldest = Math.min(set.oldest, u.at);
-      const items = u.drawn > 0 ? [] : (u.item_ids?.split(',') ?? []).slice(0, recent - set.total);
-      const needed = u.drawn > 0 ? u.per_student : items.length;
-      if (u.drawn > 0) set.drawnUnitIds.push(u.id);
-      set.itemIds.push(...items);
-      set.total += needed;
-      if (needed > 0) set.units.push({ id: u.id, title: u.title, at: u.at, needed });
-    }
-    return set;
-  });
+    .limit(limit);
 }
+type RecentUnitRow = Awaited<ReturnType<typeof recentUnits>>[number];
 
 /** Per student, how many of the set's items they answered in each of its activities (`userId` only, when given). */
 export type Answered = ReadonlyMap<string, Readonly<Record<string, number>>>;
@@ -390,7 +393,9 @@ export function ruleRowsRead(db: Database, courseId: string, config: AlertConfig
   const attendance = config.consecutive_absence.enabled || config.absence_rate.enabled;
   return readTogether({
     attendance: attendance ? attendanceRead(db, courseId, userId) : read([], (): SheetRow[] => []),
-    answers: config.answer_rate.enabled ? recentAnswerRead(db, courseId, config.answer_rate.recent) : read([], () => null),
+    answers: config.answer_rate.enabled
+      ? read([recentUnits(db, courseId, config.answer_rate.recent)], ([units]) => recentAnswerSet(units, config.answer_rate.recent))
+      : read([], () => null),
     overdue: config.overdue_homework.enabled ? overdueRead(db, courseId, t, userId) : read([], (): OverdueRow[] => []),
   });
 }
@@ -405,14 +410,61 @@ export function ruleCandidates(students: readonly Student[], config: AlertConfig
   ];
 }
 
-/** Every rule that currently fires in the course. */
-export async function courseCandidates(env: Env, courseId: string, config: AlertConfig, t: number = now()): Promise<Candidate[]> {
+/** The most questions a course may set the answer-rate rule to look at. */
+const RECENT_MAX = alertConfig.shape.answer_rate.shape.recent.maxValue ?? 100;
+
+/**
+ * Everything an evaluation starts from, as one read: the course and its settings as they are now, its alerts, and what every rule
+ * (all but `grade`) judges. The settings arrive with the rows, so rules that are off are read too and dropped in `courseCandidates`.
+ */
+function evaluationRead(db: Database, courseId: string, t: number) {
+  return readTogether({
+    config: read(
+      [db.select({ configJson: alertSettings.configJson }).from(alertSettings).where(eq(alertSettings.courseId, courseId)).limit(1)],
+      ([[row]]) => parseAlertConfig(row?.configJson),
+    ),
+    course: read(
+      [
+        db
+          .select({ title: courses.title })
+          .from(courses)
+          .where(and(eq(courses.id, courseId), isNull(courses.deletedAt), isNull(courses.archivedAt)))
+          .limit(1),
+      ],
+      ([[row]]) => row,
+    ),
+    existing: read(
+      [
+        db
+          .select({
+            id: learningAlerts.id,
+            user_id: learningAlerts.userId,
+            rule: learningAlerts.rule,
+            cleared_at: learningAlerts.clearedAt,
+          })
+          .from(learningAlerts)
+          .where(eq(learningAlerts.courseId, courseId)),
+      ],
+      ([list]) => list,
+    ),
+    students: read([activeStudents(db, courseId)], ([list]) => list),
+    attendance: attendanceRead(db, courseId),
+    units: read([recentUnits(db, courseId, RECENT_MAX)], ([list]) => list),
+    overdue: overdueRead(db, courseId, t),
+  });
+}
+type Evaluation = ReturnType<ReturnType<typeof evaluationRead>['of']>;
+
+/** Every rule of [config] that currently fires in the course, from [found] when the caller has read it. */
+export async function courseCandidates(env: Env, courseId: string, config: AlertConfig, found?: Evaluation): Promise<Candidate[]> {
   const db = createDb(env.UNICOU_DB);
-  const { students, rows } = await runRead(
-    db,
-    readTogether({ students: read([activeStudents(db, courseId)], ([list]) => list), rows: ruleRowsRead(db, courseId, config, t) }),
-  );
+  const { students, attendance, units, overdue } = found ?? (await runRead(db, evaluationRead(db, courseId, now())));
   if (students.length === 0) return [];
+  const rows: RuleRows = {
+    attendance,
+    answers: config.answer_rate.enabled ? recentAnswerSet(units, config.answer_rate.recent) : null,
+    overdue: config.overdue_homework.enabled ? overdue : [],
+  };
   const answered = rows.answers === null ? NO_ANSWERS : await answeredOf(db, courseId, rows.answers, config.answer_rate.recent, students);
   return [...ruleCandidates(students, config, rows, answered), ...(await gradeCandidates(env, courseId, config))];
 }
@@ -474,24 +526,13 @@ function alertWrites(
 /** Reconcile one course's alert rows with its candidates (see the file comment), then notify the staff. */
 export async function evaluateCourse(env: Env, courseId: string, t: number = now()): Promise<EvaluateReport> {
   const db = createDb(env.UNICOU_DB);
-  const [[settingsRow], [course]] = await runBatch(db, [
-    db.select({ configJson: alertSettings.configJson }).from(alertSettings).where(eq(alertSettings.courseId, courseId)).limit(1),
-    db
-      .select({ title: courses.title })
-      .from(courses)
-      .where(and(eq(courses.id, courseId), isNull(courses.deletedAt), isNull(courses.archivedAt)))
-      .limit(1),
-  ]);
-  const config = parseAlertConfig(settingsRow?.configJson);
+  const found = await runRead(db, evaluationRead(db, courseId, t));
+  const { config, course, existing } = found;
   const report: EvaluateReport = { fired: 0, created: 0, cleared: 0, notified: 0 };
   if (!course || !config.enabled) return report;
 
-  const candidates = await courseCandidates(env, courseId, config, t);
+  const candidates = await courseCandidates(env, courseId, config, found);
   report.fired = candidates.length;
-  const existing = await db
-    .select({ id: learningAlerts.id, user_id: learningAlerts.userId, rule: learningAlerts.rule, cleared_at: learningAlerts.clearedAt })
-    .from(learningAlerts)
-    .where(eq(learningAlerts.courseId, courseId));
   const key = (u: string, r: string) => `${u}:${r}`;
   const rows = new Map(existing.map((r) => [key(r.user_id, r.rule), r]));
   const seen = new Set<string>();

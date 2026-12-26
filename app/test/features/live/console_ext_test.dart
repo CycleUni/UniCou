@@ -246,7 +246,7 @@ void main() {
 
   testWidgets('image answers appear in the answer list with their note (T-QST-08)', (tester) async {
     final api = await staffApi(
-      {},
+      {'GET /files/f1?t=x': (o) async => FakeResponse(200, null, {}, Uint8List(1))},
       activity: {
         ...activityJson(status: 'open'),
         'items': [setItemJson('i1', type: 'image')],

@@ -4,7 +4,7 @@ const cachedGet = vi.fn();
 vi.mock('../src/lib/api', async (orig) => ({ ...(await orig<typeof import('../src/lib/api')>()), cachedGet }));
 
 const { ApiError } = await import('../src/lib/api');
-const { bootstrap } = await import('../src/lib/shell');
+const { bootstrap, showCounts } = await import('../src/lib/shell');
 
 beforeEach(() => {
   document.body.innerHTML = '<main><h1>T</h1></main>';
@@ -49,6 +49,15 @@ describe('bootstrap(): the counts in the menu', () => {
     expect(count.hidden).toBe(false);
     expect(count.textContent).toBe('99+');
     expect(cachedGet.mock.calls.map(([p]) => p)).toEqual(['/me', '/admin/overview']);
+  });
+
+  it('the dashboard reads the overview itself: not asked twice, and its counts reach the menu', async () => {
+    document.body.innerHTML = '<nav><span data-count="open-reports" hidden></span></nav><main></main>';
+    cachedGet.mockResolvedValue({ id: 'a', role: 'admin', admin_scope: 'platform', display_name: 'A' });
+    await bootstrap({ counts: false });
+    expect(cachedGet.mock.calls.map(([p]) => p)).toEqual(['/me']);
+    showCounts({ pending_teachers: 0, open_reports: 3 } as Parameters<typeof showCounts>[0]);
+    expect(document.querySelector('span')!.textContent).toBe('3');
   });
 
   it('a school admin sees neither the page nor a count', async () => {

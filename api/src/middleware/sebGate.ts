@@ -12,15 +12,31 @@ import { getAuth, requireAuth } from './auth';
 import { getCourse, MEMBER, requireCourseRole } from './courseRole';
 import { assertSebAccess } from '../services/seb/access';
 import { loadSettings } from '../services/seb/settings';
+import type { OwnRead } from '../services/accounts/users';
+import { viewedRead } from '../services/activities/activities';
+import { myResponseRead } from '../services/activities/live';
+import { handInRead } from '../services/activities/operations';
 import { protectedActivity } from './firstRead';
 
 const done = () => Promise.resolve();
+
+/**
+ * What the route reads first, by the path's end (routes/activities.ts): it rides the sign-in made here, as the route's own guard then
+ * finds that done and cannot add one. The route uses it only after everything it checks.
+ */
+const ridingRead = (path: string, activityId: string): OwnRead | undefined => {
+  if (path.endsWith('/submission')) return (db) => handInRead(db, activityId);
+  if (path.endsWith('/my-response')) return (db, userId) => myResponseRead(db, activityId, userId);
+  if (path.endsWith(activityId)) return (db, userId) => viewedRead(db, activityId, userId);
+  return undefined;
+};
 
 export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const activityId = protectedActivity(c.req.method, c.req.path);
   if (activityId === null) return next();
   // The settings come with the sign-in check (middleware/firstRead.ts), which the route's own guard then finds done.
-  await requireAuth()(c, done);
+  const own = ridingRead(c.req.path, activityId);
+  await requireAuth(own ? { own } : {})(c, done);
   const read = c.get('first')?.seb;
   const settings = read === undefined ? await loadSettings(c.env, activityId) : read;
   if (settings === null || (settings.mode === 'off' && settings.tat.mode === 'off')) return next();

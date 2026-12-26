@@ -14,6 +14,7 @@ import '../../features/auth/account_page.dart' show roleLabel;
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 import 'language_menu.dart';
+import 'person_photo.dart';
 
 /// The account's place on every top-level page: the end of the page's head. Large windows open [UserMenuButton];
 /// smaller ones show the avatar alone, which opens the account page in one tap.
@@ -40,7 +41,9 @@ class AccountButton extends ConsumerWidget {
       builder: (context, s) {
         final face = SizedBox.square(
           dimension: context.ui.minTarget,
-          child: Center(child: _Avatar(name: _nameOf(me))),
+          child: Center(
+            child: _Avatar(name: _nameOf(me), photo: me.avatarUrl),
+          ),
         );
         return s.contains(WidgetState.focused) ? UFocusRing(child: face) : face;
       },
@@ -51,17 +54,23 @@ class AccountButton extends ConsumerWidget {
 String _nameOf(SignedIn me) => me.displayName.trim().isEmpty ? me.email : me.displayName.trim();
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.name});
+  const _Avatar({required this.name, required this.photo});
   final String name;
+  final String? photo;
+  static const _radius = 14.0;
 
   @override
-  Widget build(BuildContext context) => CircleAvatar(
-    radius: 14,
-    // The initial sits in a fixed disc: it does not grow out of it with the text size.
-    child: Text(
-      name.isEmpty ? '?' : String.fromCharCode(name.runes.first).toUpperCase(),
-      textScaler: TextScaler.noScaling,
-      style: Theme.of(context).textTheme.labelMedium,
+  Widget build(BuildContext context) => PersonPhoto(
+    url: photo,
+    size: _radius * 2,
+    initial: CircleAvatar(
+      radius: _radius,
+      // The initial sits in a fixed disc: it does not grow out of it with the text size.
+      child: Text(
+        name.isEmpty ? '?' : String.fromCharCode(name.runes.first).toUpperCase(),
+        textScaler: TextScaler.noScaling,
+        style: Theme.of(context).textTheme.labelMedium,
+      ),
     ),
   );
 }
@@ -110,14 +119,16 @@ class UserMenuButton extends ConsumerWidget {
       child: compact
           ? SizedBox.square(
               dimension: context.ui.minTarget,
-              child: Center(child: _Avatar(name: name)),
+              child: Center(
+                child: _Avatar(name: name, photo: me.avatarUrl),
+              ),
             )
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _Avatar(name: name),
+                  _Avatar(name: name, photo: me.avatarUrl),
                   const SizedBox(width: 8),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 160),

@@ -15,7 +15,7 @@ import type { Env } from '../../env';
 import { examSettingsOf, isKeyedText } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
-import { isSettling, loadActivity } from '../activities/activities';
+import { isSettling, type FullActivity } from '../activities/activities';
 import { countedResponse, notAuditor } from '../roster/counted';
 
 export interface AnalysisItem {
@@ -280,9 +280,9 @@ export function analyzeItem(item: AnalysisItem, items: readonly AnalysisItem[], 
   };
 }
 
-export async function itemAnalysis(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function itemAnalysis(env: Env, a: FullActivity) {
   const r = a.row;
+  const { id } = r;
   if (r.status === 'open') throw new AppError('live.errStillOpen');
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');

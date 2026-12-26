@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,9 +37,13 @@ class CoursesRepository {
     return _results(res.data).map(CourseSummary.fromJson).toList();
   });
 
-  /// [open]: the course page is opening, so its tab counts and a socket ticket come along (one request, not four).
+  /// [open]: the course page is opening, so its tab counts, a socket ticket and a student's exams of today come along (one
+  /// request, not five).
   Future<CourseDetail> get(String cid, {bool open = false}) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid', queryParameters: open ? const {'open': 'true'} : null);
+    final res = await _api.dio.get<Map<String, dynamic>>(
+      '/courses/$cid',
+      queryParameters: open ? {'open': 'true', 'exams_since': startOfToday()} : null,
+    );
     return CourseDetail.fromJson(res.data!, receivedAt: _clock().millisecondsSinceEpoch);
   });
 
@@ -243,12 +249,69 @@ final coursesRepositoryProvider = Provider<CoursesRepository>(
   (ref) => CoursesRepository(ref.watch(apiClientProvider), ref.watch(clockProvider)),
 );
 
+/// The course list `GET /me/home?courses=1` brings along while the list is not loaded yet, so the first page that shows it asks
+/// for nothing. Used once: whatever reloads the list afterwards asks for it.
+class BroughtCourses {
+  (String, Future<List<CourseSummary>?>)? _coming;
+
+  /// Home puts the list in place itself, before any page wants it.
+  bool _placing = false;
+
+  /// Home asked for it; null in the end = it did not come (an older server, a failed read).
+  void expect(String userId, Future<List<CourseSummary>?> list) => _coming = (userId, list);
+
+  Future<List<CourseSummary>?>? _take(String userId) {
+    final coming = _coming;
+    _coming = null;
+    return coming?.$1 == userId ? coming!.$2 : null;
+  }
+
+  /// Loads the list from what came: from here on it is a loaded list, which every change of a course drops.
+  void place(Ref ref) {
+    _placing = true;
+    try {
+      ref.read(coursesProvider);
+    } finally {
+      _placing = false;
+    }
+  }
+}
+
+final broughtCoursesProvider = Provider<BroughtCourses>((ref) => BroughtCourses());
+
+/// A brought list first looked at later than this shows at once and is read again.
+const broughtCoursesMaxAge = Duration(minutes: 1);
+
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
 final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   // Signed out (or the session not yet restored): nothing to ask for; asking would only end in a 401.
   if (userId == null) return const <CourseSummary>[];
-  return ref.watch(coursesRepositoryProvider).list();
+  final repo = ref.watch(coursesRepositoryProvider);
+  final brought = ref.read(broughtCoursesProvider);
+  final coming = brought._take(userId);
+  if (coming == null) return repo.list();
+  var seen = !brought._placing;
+  if (!seen) {
+    final clock = ref.read(clockProvider);
+    final at = clock();
+    ref.onAddListener(() {
+      if (seen || brought._placing) return;
+      seen = true;
+      if (clock().difference(at) < broughtCoursesMaxAge) return;
+      scheduleMicrotask(() {
+        if (ref.mounted) ref.invalidateSelf();
+      });
+    });
+  }
+  return coming.then((list) {
+    if (list == null && !seen && ref.mounted) {
+      // It did not come and nobody has looked yet: the first page that does asks for it.
+      ref.invalidateSelf();
+      throw StateError('no course list came with Home');
+    }
+    return list ?? repo.list();
+  });
 }, retry: noRetry);
 
 /// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
@@ -258,9 +321,20 @@ final archivedCoursesProvider = FutureProvider<List<CourseSummary>>((ref) {
   return ref.watch(coursesRepositoryProvider).listArchived();
 }, retry: noRetry);
 
+/// Local midnight (epoch ms): "today" as the student sees it.
+int startOfToday() {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
+}
+
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
 final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
+  // Read again for another account: the role, the socket ticket and a student's own exam times are the person's. Until that answers,
+  // `value` is still the copy before it (`future` waits). Signing out alone asks for nothing.
+  final auth = ref.read(authStateProvider);
+  final me = auth is SignedIn ? auth.userId : null;
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : me));
   final repo = ref.watch(coursesRepositoryProvider);
   // ignore: deprecated_member_use
   final open = !ref.exists(courseBadgesProvider(cid));

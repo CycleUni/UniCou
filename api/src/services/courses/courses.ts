@@ -884,6 +884,7 @@ export async function bumpMemberCourseLists(env: Env, cid: string | readonly str
 }
 
 // ── join codes (T-CRS-03) ───────────────────────────────
+// The code is read live for staff and is not in the cached detail (toCachedCourseView), so changing it drops no cache.
 export async function resetJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<{ join_code: string }> {
   const db = createDb(env.UNICOU_DB);
   for (let attempt = 0; ; attempt++) {
@@ -896,7 +897,7 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
           .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
         auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_reset', targetType: 'course', targetId: cid, ...meta }),
       ];
-      await oneWrite(db, writes, { bump: [courseNs(cid)] });
+      await oneWrite(db, writes);
       await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
       return { join_code: code };
     } catch (e) {
@@ -915,7 +916,7 @@ export async function disableJoinCode(env: Env, cid: string, actorId: string, me
       .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_disable', targetType: 'course', targetId: cid, ...meta }),
   ];
-  await oneWrite(db, writes, { bump: [courseNs(cid)] });
+  await oneWrite(db, writes);
   await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
 }
 
@@ -1034,7 +1035,8 @@ export async function joinByCode(
       await oneWrite(db, writes, {
         first: lockCourse(course.id),
         checks: [capacityCheck(course.id, 'roster', 1)],
-        bump: [userCoursesNs(user.id), courseNs(course.id)],
+        // Not the course's: its cached detail holds nothing about who is in it.
+        bump: [userCoursesNs(user.id)],
       });
     } catch (e) {
       if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');

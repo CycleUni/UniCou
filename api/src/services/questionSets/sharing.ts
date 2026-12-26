@@ -18,8 +18,8 @@ import { now, toIso } from '../../lib/time';
 import type { SetItem } from '../../schemas/questionSets';
 import { downloadUrlFor } from '../files/uploads';
 import { reachable } from '../friends/friends';
-import { distinctFileIds, lockSets, mediaRefsOf, normalizeSetItems, setHasMedia, setReferencesFile } from './media';
-import { insertWithPictures, picturesReady, setMediaKey, withPictures, type NewPicture } from './pictures';
+import { distinctFileIds, lockSets, mediaRefsOf, normalizeSetItems, setHasMedia, setReferencesFile, usablePictures } from './media';
+import { insertWithPictures, picturesReady, pictureUrls, setMediaKey, withPictures, type NewPicture } from './pictures';
 import { recordView, viewDue, viewedNow } from './views';
 import { assertSetRoom, encode, hasRoom, noRoom, owned, shareJson, type QuestionSetMeta, type ShareState } from './questionSets';
 
@@ -92,6 +92,7 @@ export async function openSharedSet(env: Env, viewer: string, token: string) {
       items: questionSets.itemsJson,
       owner_id: users.id,
       owner_name: users.displayName,
+      pictures: usablePictures,
       last_viewed_at: questionSets.lastViewedAt,
       clear_notified_at: questionSets.clearNotifiedAt,
     })
@@ -102,6 +103,7 @@ export async function openSharedSet(env: Env, viewer: string, token: string) {
   if (row === undefined || !(await recordView(env, row))) throw new AppError('qset.errShareNotFound');
   // Their own link: the App goes to the set itself.
   if (row.owner_id === viewer) return { mine: true as const, id: row.id };
+  const items = normalizeSetItems(row.items);
   return {
     mine: false as const,
     id: row.id,
@@ -109,7 +111,8 @@ export async function openSharedSet(env: Env, viewer: string, token: string) {
     item_count: row.item_count,
     updated_at: row.updated_at.getTime(),
     owner: { id: row.owner_id, display_name: row.owner_name },
-    items: normalizeSetItems(row.items).map(withoutAnswers),
+    items: items.map(withoutAnswers),
+    pictures: await pictureUrls(env, viewer, items, row.pictures),
   };
 }
 

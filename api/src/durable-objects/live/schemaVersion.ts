@@ -4,6 +4,7 @@
  * `meta.schema_v` differs; a woken object whose schema is current starts with one read.
  */
 import { SCHEMA } from './store';
+import { EXAM_DRAFT_SCHEMA } from './units/examDraft';
 import { PEER_SCHEMA } from './units/peerStore';
 import { FEEDBACK_SCHEMA } from './units/feedback';
 import { SCHEMA as PULSE_SCHEMA } from './units/pulse';
@@ -19,7 +20,9 @@ function fnv1a(text: string): string {
   return h.toString(36);
 }
 
-export const SCHEMA_VERSION = fnv1a([SCHEMA, PEER_SCHEMA, FEEDBACK_SCHEMA, PULSE_SCHEMA, QA_SCHEMA, EXAM_COLUMNS_SIGNATURE].join('\u0000'));
+export const SCHEMA_VERSION = fnv1a(
+  [SCHEMA, PEER_SCHEMA, EXAM_DRAFT_SCHEMA, FEEDBACK_SCHEMA, PULSE_SCHEMA, QA_SCHEMA, EXAM_COLUMNS_SIGNATURE].join('\u0000'),
+);
 
 /** True when this object's storage was last migrated by the current code. A brand-new object has no meta table yet: false. */
 export function schemaIsCurrent(sql: SqlStorage): boolean {

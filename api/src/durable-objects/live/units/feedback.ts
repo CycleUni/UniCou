@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS live_feedback (
   user_id TEXT PRIMARY KEY,
   choice TEXT NOT NULL,
   at INTEGER NOT NULL
-);
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS ix_lf_at ON live_feedback (at);
 CREATE TABLE IF NOT EXISTS live_feedback_trend (
   minute INTEGER PRIMARY KEY,

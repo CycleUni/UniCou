@@ -1,7 +1,7 @@
 /** /api/v1/courses/{cid}/attendance*, /api/v1/attendance/*, /api/v1/attendance-schedules/* (SDD §9.2, attendance). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
 import { getCourse, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
@@ -21,6 +21,7 @@ import {
 import { params, uuid } from '../schemas/common';
 import { z } from 'zod';
 import {
+  attendanceListRead,
   checkIn,
   closeAttendance,
   createAttendance,
@@ -28,25 +29,27 @@ import {
   deleteAttendance,
   deletedAttendanceCourse,
   readRecord,
+  recordRead,
   restoreAttendance,
-  listAttendance,
   listLocations,
   listRecords,
+  newSheetRead,
   openAttendance,
   patchRecord,
   readAttendance,
+  recordsRead,
   updateAttendance,
 } from '../services/attendance/attendance';
 import {
   createSchedule,
   deletedScheduleCourse,
   deleteSchedule,
-  listSchedules,
   readSchedule,
   restoreSchedule,
+  schedulesRead,
   updateSchedule,
 } from '../services/attendance/schedules';
-import { rememberAttendanceShowOnHome, resolveAttendanceSettings } from '../services/accounts/prefs';
+import { attendanceDefaultsRead, rememberAttendanceShowOnHome, resolveAttendanceSettings } from '../services/accounts/prefs';
 import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
 import type { Actor } from '../durable-objects/live/protocol';
@@ -61,18 +64,36 @@ function actorOf(c: Context<AppEnv>): Actor {
   return { userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' };
 }
 
+/** The sheet the path names, read with the sign-in check. */
+const sheetOf = (c: Context<AppEnv>) => c.get('first')?.attendance ?? undefined;
+
+// A query that does not parse is refused by the route's own validation.
+const signedInSheets = signedInWith((db, _userId, c) => {
+  const q = sheetListQuery.safeParse(c.req.query());
+  return q.success ? attendanceListRead(db, c.req.param('cid') ?? '', q.data) : undefined;
+});
+const signedInRecords = signedInWith((db, _userId, c) => {
+  const q = listQuery.safeParse(c.req.query());
+  return q.success ? recordsRead(db, c.req.param('atid') ?? '', q.data) : undefined;
+});
+const signedInRecord = signedInWith((db, _userId, c) => recordRead(db, c.req.param('atid') ?? '', c.req.param('uid') ?? ''));
+const signedInLocations = signedInWith((db, _userId, c) => recordsRead(db, c.req.param('atid') ?? ''));
+const signedInSchedules = signedInWith((db, _userId, c) => schedulesRead(db, c.req.param('cid') ?? ''));
+const signedInDefaults = signedInWith(attendanceDefaultsRead);
+const signedInNewSheet = signedInWith((db, userId, c) => newSheetRead(db, c.req.param('cid') ?? '', userId));
+
 export const courseAttendanceRoutes = new Hono<AppEnv>()
   .get(
     '/:cid/attendance',
-    requireAuth(),
+    signedInSheets.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     validate('query', sheetListQuery),
-    async (c) => c.json(await listAttendance(c.env, getCourse(c).courseId, c.req.valid('query'))),
+    (c) => c.json(signedInSheets.of(c)),
   )
   .post(
     '/:cid/attendance',
-    requireAuth(),
+    signedInNewSheet.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -81,9 +102,10 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     async (c) => {
       const uid = getAuth(c).userId;
       const body = c.req.valid('json');
-      // Left-out settings are the teacher's last choice; given ones become it (one users read, a write only on change).
-      const settings = await resolveAttendanceSettings(c.env, uid, body, { remember: body.mode !== 'manual' });
-      return c.json(await createAttendance(c.env, getCourse(c).courseId, uid, { ...body, ...settings }, requestMeta(c)), 201);
+      const { defaults, open } = signedInNewSheet.of(c);
+      // Left-out settings are the teacher's last choice; given ones become it (a write only on change).
+      const settings = await resolveAttendanceSettings(c.env, uid, defaults, body, { remember: body.mode !== 'manual' });
+      return c.json(await createAttendance(c.env, getCourse(c).courseId, uid, { ...body, ...settings }, requestMeta(c), open), 201);
     },
   )
   .get(
@@ -94,12 +116,12 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     viewerEdgeCache('attendance-summary'),
     async (c) => c.json(await attendanceSummary(c.env, getCourse(c).courseId)),
   )
-  .get('/:cid/attendance-schedules', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) =>
-    c.json(await listSchedules(c.env, getCourse(c).courseId)),
+  .get('/:cid/attendance-schedules', signedInSchedules.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) =>
+    c.json(signedInSchedules.of(c)),
   )
   .post(
     '/:cid/attendance-schedules',
-    requireAuth(),
+    signedInDefaults.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -108,7 +130,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     async (c) => {
       const uid = getAuth(c).userId;
       const body = c.req.valid('json');
-      const settings = await resolveAttendanceSettings(c.env, uid, body);
+      const settings = await resolveAttendanceSettings(c.env, uid, signedInDefaults.of(c), body);
       return c.json(await createSchedule(c.env, getCourse(c).courseId, uid, { ...body, ...settings }, requestMeta(c)), 201);
     },
   )
@@ -131,7 +153,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
 export const attendanceRoutes = new Hono<AppEnv>()
   .get('/:atid', requireAuth(), validate('param', atidParam), byAttendance(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await readAttendance(c.env, c.req.valid('param').atid));
+    return c.json(await readAttendance(c.env, c.req.valid('param').atid, sheetOf(c)));
   })
   .patch(
     '/:atid',
@@ -142,7 +164,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
     validate('json', updateAttendanceBody),
     async (c) => {
       const body = c.req.valid('json');
-      const updated = await updateAttendance(c.env, c.req.valid('param').atid, body);
+      const updated = await updateAttendance(c.env, c.req.valid('param').atid, body, sheetOf(c));
       // Flipping the switch on a sheet is also the teacher's new default for the next ones, in every course.
       if (body.show_on_home !== undefined) await rememberAttendanceShowOnHome(c.env, getAuth(c).userId, body.show_on_home);
       return c.json(updated);
@@ -156,7 +178,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
     platformRateLimit('attendance', '30/min'),
     noBody(),
     async (c) => {
-      await deleteAttendance(c.env, c.req.valid('param').atid, getAuth(c).userId, requestMeta(c));
+      await deleteAttendance(c.env, c.req.valid('param').atid, getAuth(c).userId, requestMeta(c), sheetOf(c));
       return c.body(null, 204);
     },
   )
@@ -178,7 +200,10 @@ export const attendanceRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('attendance', '30/min'),
     validate('json', openAttendanceBody, { optional: true }),
-    async (c) => c.json(await openAttendance(c.env, c.req.valid('param').atid, c.req.valid('json'))),
+    async (c) => {
+      const row = sheetOf(c);
+      return c.json(await openAttendance(c.env, c.req.valid('param').atid, c.req.valid('json'), row && { row }));
+    },
   )
   .post(
     '/:atid/close',
@@ -187,20 +212,27 @@ export const attendanceRoutes = new Hono<AppEnv>()
     byAttendance(STAFF),
     platformRateLimit('attendance', '30/min'),
     noBody(),
-    async (c) => c.json(await closeAttendance(c.env, c.req.valid('param').atid)),
+    async (c) => c.json(await closeAttendance(c.env, c.req.valid('param').atid, sheetOf(c))),
   )
-  .get('/:atid/records', requireAuth(), validate('param', atidParam), byAttendance(STAFF), validate('query', listQuery), async (c) => {
+  .get(
+    '/:atid/records',
+    signedInRecords.guard,
+    validate('param', atidParam),
+    byAttendance(STAFF),
+    validate('query', listQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await listRecords(c.env, c.req.valid('param').atid, signedInRecords.of(c), c.req.valid('query'), sheetOf(c)));
+    },
+  )
+  .get('/:atid/locations', signedInLocations.guard, validate('param', atidParam), byAttendance(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listRecords(c.env, getCourse(c).courseId, c.req.valid('param').atid, c.req.valid('query')));
+    return c.json(await listLocations(c.env, c.req.valid('param').atid, signedInLocations.of(c), sheetOf(c)));
   })
-  .get('/:atid/records/:uid', requireAuth(), validate('param', atidUidParam), byAttendance(STAFF), async (c) => {
+  .get('/:atid/records/:uid', signedInRecord.guard, validate('param', atidUidParam), byAttendance(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const p = c.req.valid('param');
-    return c.json(await readRecord(c.env, getCourse(c).courseId, p.atid, p.uid));
-  })
-  .get('/:atid/locations', requireAuth(), validate('param', atidParam), byAttendance(STAFF), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await listLocations(c.env, getCourse(c).courseId, c.req.valid('param').atid));
+    return c.json(await readRecord(c.env, p.atid, p.uid, signedInRecord.of(c), sheetOf(c)));
   })
   .patch(
     '/:atid/records/:uid',
@@ -211,7 +243,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
     validate('json', patchRecordBody),
     async (c) => {
       const p = c.req.valid('param');
-      return c.json(await patchRecord(c.env, p.atid, p.uid, actorOf(c), c.req.valid('json'), requestMeta(c)));
+      return c.json(await patchRecord(c.env, p.atid, p.uid, actorOf(c), c.req.valid('json'), requestMeta(c), sheetOf(c)));
     },
   )
   .post(
@@ -229,7 +261,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
         actorOf(c),
         c.req.valid('json'),
         c.get('idemKey') ?? '',
-        c.get('first')?.attendance ?? undefined,
+        sheetOf(c),
         c.get('receivedAt'),
       );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');
@@ -245,7 +277,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
     platformRateLimit('attendance-code', '30/min'),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await currentCode(c.env, c.req.valid('param').atid));
+      return c.json(await currentCode(c.env, c.req.valid('param').atid, sheetOf(c)));
     },
   );
 

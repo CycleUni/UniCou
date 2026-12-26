@@ -193,11 +193,13 @@ class CourseDetail {
     this.schoolManaged = false,
     this.badges,
     this.liveTicket,
+    this.examsToday,
+    this.receivedAt = 0,
     this.myStudentNo,
     this.myStudentNoState,
   });
 
-  /// [receivedAt] = local ms when the answer arrived (the ticket's clock).
+  /// [receivedAt] = local ms when the answer arrived.
   factory CourseDetail.fromJson(Map<String, dynamic> j, {int receivedAt = 0}) => CourseDetail(
     id: j['id'] as String,
     title: j['title'] as String,
@@ -224,6 +226,8 @@ class CourseDetail {
     isSample: j['is_sample'] as bool? ?? false,
     badges: j['badges'] is Map ? CourseBadges.fromJson(Map<String, dynamic>.from(j['badges'] as Map)) : null,
     liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
+    examsToday: j['exams_today'] is List ? [for (final e in j['exams_today'] as List<dynamic>) Map<String, dynamic>.from(e as Map)] : null,
+    receivedAt: receivedAt,
     myStudentNo: j['my_student_no'] as String?,
     myStudentNoState: j['my_student_no_state'] as String?,
   );
@@ -287,6 +291,13 @@ class CourseDetail {
 
   /// A course socket ticket brought along with [badges], for the first connect.
   final LiveTicket? liveTicket;
+
+  /// Students: the exams opened today, brought along with [badges] for the live tab (the rows of the exam list); null for
+  /// staff, on any other read and from an older server.
+  final List<Map<String, dynamic>>? examsToday;
+
+  /// Local ms when this was read.
+  final int receivedAt;
 
   /// D8: the viewer's own student number in this course and its state (`claimed` / `confirmed` / `conflict`,
   /// as on the roster row), so a student can be told to ask the teacher when it is not confirmed. Read from

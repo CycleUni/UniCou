@@ -1,7 +1,7 @@
 /**
  * Peer review rows in CourseLive DO storage (M5-B07; SDD §10.3). Like answers, reviews live only here
  * while the activity is open and are flushed to D1 when it settles; presenting-group switches
- * (T-PEER-03) are recorded here too and flushed with them.
+ * (T-PEER-03) are recorded here too and flushed with them. No index by `lseq`: a unit's rows are few enough to sort (store.ts).
  */
 
 export const PEER_SCHEMA = `
@@ -20,8 +20,7 @@ CREATE TABLE IF NOT EXISTS live_peer_reviews (
   submitted_at INTEGER NOT NULL,
   rev INTEGER NOT NULL,
   PRIMARY KEY (activity_id, run_no, reviewer_id, target_key, criterion_id)
-);
-CREATE INDEX IF NOT EXISTS ix_lpr_lseq ON live_peer_reviews (activity_id, lseq);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_peer_targets (
   activity_id TEXT NOT NULL,
   run_no INTEGER NOT NULL,
@@ -30,8 +29,7 @@ CREATE TABLE IF NOT EXISTS live_peer_targets (
   closed_at INTEGER,
   lseq INTEGER NOT NULL,
   PRIMARY KEY (activity_id, group_id, opened_at)
-);
-CREATE INDEX IF NOT EXISTS ix_lpt_lseq ON live_peer_targets (activity_id, lseq);
+) WITHOUT ROWID;
 `;
 
 export type PeerReviewRow = {

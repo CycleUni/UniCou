@@ -3,6 +3,7 @@ import { d1 } from '../pg';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matchers (expect.any) are typed `any` */
 /** GET /me/home — the App's home summary (SDD §22.10). */
 import { describe, expect, it } from 'vitest';
+import { setQueryProbe } from '../../src/db';
 import { taipeiWeekday } from '../../src/services/courses/meetings';
 import { notify } from '../../src/services/notify/inbox';
 import { call, testEnv } from '../helpers/app';
@@ -42,6 +43,43 @@ async function home(user: TestUser): Promise<Home> {
 const DAY = 86_400_000;
 
 describe('GET /me/home', () => {
+  it('?courses=1 adds what GET /courses answers, for no extra statement; without it nothing changes', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const student = await createUser();
+    const none = await createUser();
+    for (const visible of [true, true, false]) {
+      const cid = await createCourse(teacher);
+      await addMember(cid, student, 'student', 1);
+      if (!visible) await d1.prepare('UPDATE courses SET visible_to_students = 0 WHERE id = ?').bind(cid).run();
+    }
+    for (const [user, count] of [
+      [teacher, 3],
+      [student, 2],
+      [none, 0],
+    ] as const) {
+      const headers = await bearer(user);
+      const courses = await (await call('GET', '/courses', { headers })).text();
+      expect((JSON.parse(courses) as { results: unknown[] }).results).toHaveLength(count);
+      const ask = async (query: string) => {
+        const sent: string[] = [];
+        setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+        try {
+          return { text: await (await call('GET', `/me/home${query}`, { headers })).text(), statements: sent.length };
+        } finally {
+          setQueryProbe(undefined);
+        }
+      };
+      const plain = await ask('');
+      const more = await ask('?courses=1');
+      expect(more.statements).toBe(plain.statements);
+      const { courses: added, ...rest } = JSON.parse(more.text) as Record<string, unknown>;
+      expect(JSON.stringify(added)).toBe(courses);
+      expect(Object.keys(rest)).toEqual(Object.keys(JSON.parse(plain.text) as object));
+      expect(plain.text).not.toContain('"courses"');
+      expect((await ask('?courses=0')).text).not.toContain('"courses"');
+    }
+  });
+
   it('a user without courses gets empty lists', async () => {
     const h = await home(await createUser());
     expect(h).toEqual({

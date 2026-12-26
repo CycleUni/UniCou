@@ -218,6 +218,7 @@ class HomeSummary {
     this.hasUnread,
     this.liveTicket,
     this.study = const HomeStudy(),
+    this.courses,
   });
 
   /// [receivedAt] = local ms when the answer arrived; the difference to `server_now` drives countdowns.
@@ -245,6 +246,9 @@ class HomeSummary {
       hasUnread: j['has_unread'] is bool ? j['has_unread'] as bool : null,
       liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
       study: HomeStudy.fromJson(j['study']),
+      courses: j['courses'] is Map
+          ? [for (final c in (j['courses'] as Map)['results'] as List<dynamic>) CourseSummary.fromJson(Map<String, dynamic>.from(c as Map))]
+          : null,
     );
   }
 
@@ -312,4 +316,7 @@ class HomeSummary {
 
   /// A Home socket ticket handed out with the summary: the first connect needs no `POST /me/live/ticket`.
   final LiveTicket? liveTicket;
+
+  /// The course list, brought along when it was asked for (`courses=1`); null from an older server and once Home changed.
+  final List<CourseSummary>? courses;
 }

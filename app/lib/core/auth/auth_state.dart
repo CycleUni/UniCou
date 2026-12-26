@@ -89,6 +89,7 @@ class SignedIn extends AuthState {
     this.attendanceShowOnHome = true,
     this.attendanceDefaults = const AttendanceDefaults(),
     this.username,
+    this.avatarUrl,
     this.timetableVisibility = TimetableVisibility.private,
     this.friendRequestsOpen = true,
     this.dismissedHints = const [],
@@ -116,6 +117,7 @@ class SignedIn extends AuthState {
     attendanceShowOnHome: j['attendance_show_on_home'] as bool? ?? true,
     attendanceDefaults: AttendanceDefaults.fromJson(j['attendance_defaults']),
     username: j['username'] as String?,
+    avatarUrl: j['avatar_url'] as String?,
     timetableVisibility: TimetableVisibility.fromWire(j['timetable_visibility'] as String?),
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
     dismissedHints: [for (final h in (j['dismissed_hints'] as List?) ?? const []) h.toString()],
@@ -159,6 +161,9 @@ class SignedIn extends AuthState {
 
   /// `@username` for the share link `<site>/@username` (SDD §22.13); null until the user picks one.
   final String? username;
+
+  /// The CycleUni account's picture; null when it has none. Who else sees it is set in the account center.
+  final String? avatarUrl;
 
   /// Who sees my week (SDD §22.13).
   final TimetableVisibility timetableVisibility;
@@ -209,6 +214,7 @@ class SignedIn extends AuthState {
     attendanceShowOnHome: attendanceShowOnHome ?? this.attendanceShowOnHome,
     attendanceDefaults: attendanceDefaults ?? this.attendanceDefaults,
     username: username,
+    avatarUrl: avatarUrl,
     timetableVisibility: timetableVisibility,
     friendRequestsOpen: friendRequestsOpen,
     dismissedHints: dismissedHints,

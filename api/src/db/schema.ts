@@ -74,6 +74,11 @@ export const users = pgTable(
     uniauthStandingVersion: integer('uniauth_standing_version'),
     /** Placeholder display name marker (migration 0012): 'guest' | 'deleted'; NULL = a chosen name, shown as stored. Last, as ALTER TABLE puts it. */
     displayNameKind: text('display_name_kind', { enum: ['guest', 'deleted'] }),
+    /** The account's picture and who sees it, copied from UniAuth (migration 0031); NULL = no picture. Last, as ALTER TABLE puts them. */
+    avatarUrl: text('avatar_url'),
+    avatarVisibility: text('avatar_visibility', { enum: ['self', 'friends', 'everyone'] })
+      .notNull()
+      .default('self'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -1187,7 +1192,7 @@ export const assignmentSubmissions = pgTable(
     /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId]. Last, as ALTER TABLE ADD COLUMN puts it. */
     fileIdsJson: text('file_ids_json').notNull().default('[]'),
   },
-  (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.assignmentId, t.userId] }), index('ix_as_user').on(t.userId), index('ix_as_file').on(t.fileId)],
 );
 
 // ── Weighted grades (T-GRD-08)────────────────────────────
@@ -1435,7 +1440,7 @@ export const examMonitorBeats = pgTable(
     beats: integer('beats').notNull().default(0),
     handedInAt: integer('handed_in_at'),
   },
-  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] })],
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_emb_user').on(t.userId)],
 );
 
 export const deviceTokens = pgTable('device_tokens', {

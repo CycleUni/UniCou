@@ -15,6 +15,7 @@ import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList } from '../../lib/sql';
 import type { UniAuthSchool } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { writeTogether } from '../../lib/writeTogether';
@@ -191,9 +192,14 @@ export async function schoolForUniauthId(env: Env, uniauthId: string): Promise<S
 /** "Sign in with your school" buttons: the schools UniAuth can sign in, under their ids here. */
 export async function uniauthSsoSchools(env: Env): Promise<{ id: string; name: string; button_label: string | null }[]> {
   const r = await callAuth(() => env.UNICOU_AUTH.listSsoSchools(), { name: 'listSsoSchools', retries: READ_RETRIES });
+  const listed = unwrapAuth(r);
+  if (listed.length === 0) return [];
+  const ids = listed.map((s) => s.id);
+  const rows = await createDb(env.UNICOU_DB).select().from(schools).where(inList(schools.uniauthId, ids));
+  const known = new Map(rows.map((row) => [row.uniauthId, row]));
   const out: { id: string; name: string; button_label: string | null }[] = [];
-  for (const s of unwrapAuth(r)) {
-    const row = await schoolForUniauthId(env, s.id);
+  for (const s of listed) {
+    const row = known.get(s.id) ?? (await schoolForUniauthId(env, s.id));
     if (row !== null) out.push({ id: row.id, name: row.name, button_label: s.buttonLabel });
   }
   return out;

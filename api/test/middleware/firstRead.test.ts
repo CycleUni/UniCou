@@ -12,6 +12,8 @@ describe('what a path asks for', () => {
   it('names the resource of a course route, and nothing for any other path', () => {
     expect(firstReadOf('GET', `/api/v1/courses/${id}/announcements`)).toEqual({ resource: 'courses', id, seb: false });
     expect(firstReadOf('POST', `/api/v1/attendance/${id}/check-in`)).toEqual({ resource: 'attendance', id, seb: false });
+    expect(firstReadOf('PUT', `/api/v1/groups/${id}/members`)).toEqual({ resource: 'groups', id, seb: false });
+    expect(firstReadOf('PATCH', `/api/v1/attendance-schedules/${id}`)).toEqual({ resource: 'attendance-schedules', id, seb: false });
     for (const path of ['/api/v1/me/home', '/api/v1/courses/join', `/api/v1/public/activities/${id}`, `/api/v1/courses/${id}x`])
       expect(firstReadOf('GET', path)).toBeNull();
   });
