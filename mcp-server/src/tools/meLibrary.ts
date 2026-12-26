@@ -335,7 +335,10 @@ export const libraryTools: Tool[] = [
       return {
         action: 'Answer a review question. It moves the date it comes back and cannot be undone.',
         question: start(item.prompt),
-        answer: chosen.map((o) => o.label),
+        answer: [
+          ...chosen.map((o) => o.label),
+          ...option_ids.filter((id) => !chosen.some((o) => o.id === id)).map((id) => `id ${id} (not an option of this question)`),
+        ],
       };
     },
     run: async ({ item_id, option_ids }, api) =>
