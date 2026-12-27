@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/demo/demo_backend.dart';
 import 'package:unicou_app/demo/demo_world.dart';
@@ -99,6 +101,38 @@ void main() {
     expect((sDelMain, codeOf(delMainBody)), (403, 'client.errDemoReadOnly'));
     expect((await ask(b, 'DELETE', '/courses/${created.id}')).$1, 204);
     expect((await ask(b, 'GET', '/courses/${created.id}')).$1, 404);
+  });
+
+  test('a new course gets its students once its page is open; none come when the code is off', () {
+    fakeAsync((async) {
+      final b = DemoBackend(clock: () => DateTime.utc(2027, 3, 10).add(async.elapsed));
+      Map<String, dynamic> call(String method, String path, [Object? data]) {
+        late Object? body;
+        unawaited(b.handle(method, path, '', data).then((r) => body = r.$2));
+        async.flushMicrotasks();
+        return body == null ? const {} : Map<String, dynamic>.from(body! as Map);
+      }
+
+      void open(String cid) {
+        final c = b.connect(Uri.parse('wss://demo.invalid/api/v1/courses/$cid/live/ws'), const []);
+        unawaited(c.stream.drain<void>());
+        c.send(jsonEncode({'type': 'hello', 'data': <String, dynamic>{}}));
+        async.elapse(const Duration(seconds: 15));
+      }
+
+      final cid = call('POST', '/courses', {'title': 'New'})['id'] as String;
+      async.elapse(const Duration(seconds: 15));
+      expect(call('GET', '/courses/$cid')['student_count'], 0);
+      open(cid);
+      expect(call('GET', '/courses/$cid')['student_count'], 24);
+      expect((call('GET', '/courses/$cid/members')['results'] as List).length, 24);
+
+      final shut = call('POST', '/courses', {'title': 'Shut'})['id'] as String;
+      call('DELETE', '/courses/$shut/join-code');
+      open(shut);
+      expect(call('GET', '/courses/$shut')['student_count'], 0);
+      expect(async.pendingTimers, isEmpty);
+    });
   });
 
   test('courses: join by DEMO2026, existing code, wrong code, leave, copy-activities, question-picks', () async {

@@ -51,6 +51,9 @@ class DemoWorld {
   final members = <String, List<DemoJson>>{};
   List<DemoJson> studentsOf(String cid) => members[cid] ??= [];
 
+  /// The visitor has a course open: one they made themself gets its students now.
+  void entered(String cid) => _courseDesk._letIn(cid);
+
   static const cid = DemoBackend.courseId;
   static const otherId = 'demo-course-consumer';
   static const workshopId = 'demo-course-workshop';

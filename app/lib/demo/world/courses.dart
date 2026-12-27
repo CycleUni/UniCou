@@ -208,6 +208,28 @@ class _CourseDesk {
     return out;
   }
 
+  /// Courses the visitor made, waiting for their first students.
+  final _waiting = <String>{};
+
+  /// The class joins with the code, a few at a time, so that a new course can be taught at once.
+  void _letIn(String cid) {
+    if (w.student || !_waiting.remove(cid)) return;
+    final class_ = w.roster.take(24).toList();
+    Timer.periodic(const Duration(milliseconds: 1500), (timer) {
+      final c = w.courses[cid];
+      final open = c != null && c['archived_at'] == null && c['join_code_enabled'] == true && !_isFrozen(cid);
+      if (!open || class_.isEmpty) return timer.cancel();
+      final list = w.studentsOf(cid);
+      for (final s in class_.take(4).toList()) {
+        class_.remove(s);
+        if (list.any((m) => m['user_id'] == s['user_id'])) continue;
+        list.add({...s, 'seat_no': list.length + 1, 'joined_via': 'code', 'joined_at': w.now()});
+      }
+      _syncStudentCount(cid);
+      w.push(cid, 'roster.changed', const {});
+    });
+  }
+
   void _syncStudentCount(String cid) {
     final c = w.courses[cid];
     if (c != null) c['student_count'] = w.studentsOf(cid).length;
@@ -244,6 +266,7 @@ class _CourseDesk {
     if (_computeDates(r.body, at: t, out: course) case final err?) return err;
     w.courses[id] = course;
     w.members[id] = [];
+    _waiting.add(id);
     _staffMap[id] = [
       {'user_id': w.me['id'], 'display_name': w.me['display_name'], 'email': w.me['email'], 'level': 'primary', 'added_at': t},
     ];
@@ -508,6 +531,7 @@ class _CourseDesk {
     if (_computeDates(r.body, fallbackRegion: src['region'] as String?, at: t, out: course) case final err?) return err;
     w.courses[newId] = course;
     w.members[newId] = [];
+    _waiting.add(newId);
 
     // Copy non-auto-dated folders.
     final folderMap = <String, String>{};

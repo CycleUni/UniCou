@@ -109,6 +109,7 @@ class DemoBackend {
     final cid = c.course;
     if (cid == null) return c.push(_frame('snapshot', {'server_now': _now(), 'attendance': <Object>[], 'activities': <Object>[]}));
     c.push(_frame('snapshot', world.liveDesk.hello(cid)));
+    world.entered(cid);
   }
 
   int _projectorScreens(String cid) => _connections.where((c) => c.course == cid && c.view == 'projector').length;
