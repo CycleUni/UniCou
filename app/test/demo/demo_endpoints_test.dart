@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/demo/demo_backend.dart';
+import 'package:unicou_app/demo/demo_world.dart';
 
 /// Every request the App's source can make has a plan in the demo (DemoWorld.routes / DemoWorld.refused), so a new one
 /// is noticed here rather than as an error page on the help centre.
@@ -39,5 +40,17 @@ void main() {
         if (!elsewhere.contains(e.key) && !world.knows(e.key.split(' ').first, e.key.split(' ').last)) '${e.key}   (${e.value})',
     ];
     expect(missing, isEmpty, reason: '${missing.join('\n')}\nanswer it in DemoWorld.routes or list it in DemoWorld.refused');
+  });
+
+  test('what the demo refuses is only what a page alone cannot do', () {
+    final world = DemoBackend().world;
+    final both = world.routes.keys.where(DemoWorld.refused.contains);
+    expect(both, isEmpty, reason: 'answered and refused at once');
+    // Sign-in and the account itself, this device's push, secure browsers, slide decks, and files a server makes.
+    final kinds = RegExp(
+      r'^\w+ (/auth/|/me$|/me/(data-export|teacher-application|push-tokens)|/activities/:id/(seb|take-a-test|live-activity)/|'
+      r'/courses/:cid/(slides|gradebook/(inspect|preflight|fill)|question-exports/qti))',
+    );
+    expect(DemoWorld.refused.where((r) => !kinds.hasMatch(r)), isEmpty);
   });
 }

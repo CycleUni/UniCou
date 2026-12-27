@@ -216,6 +216,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('large: the open question follows what happens in class, and unsaved edits stay', (tester) async {
+    var q1 = activityJson();
+    final api = await staffApi({'GET /activities/q1': (o) async => json(q1)});
+    await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+    await tester.tap(find.byKey(const ValueKey('activity-q1')));
+    await tester.pumpAndSettle();
+    final status = find.descendant(of: find.byKey(const ValueKey('act-status')), matching: find.byType(Text));
+    expect(find.byKey(const ValueKey('act-play')), findsOneWidget);
+
+    api.live.last.push(
+      'activity.opened',
+      seq: 1,
+      data: {'id': 'q1', 'activity_id': 'q1', 'run_no': 2, 'kind': 'question', 'title': '1+1=?'},
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-console')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-play')), findsNothing);
+
+    // The run number moves on with the reading after the end: the form must not be built anew over the edits.
+    await tester.enterText(find.byKey(const ValueKey('act-title')), '改過的標題');
+    await tester.pumpAndSettle();
+    q1 = {...activityJson(status: 'closed'), 'run_no': 2};
+    api.live.last.push('activity.settled', seq: 2, data: {'activity_id': 'q1', 'run_no': 2, 'response_count': 3});
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(status).data, '已結束');
+    expect(find.byKey(const ValueKey('act-console')), findsNothing);
+    expect(find.text('改過的標題'), findsOneWidget);
+  });
+
   testWidgets('large: picking another question with unsaved edits asks before dropping them', (tester) async {
     final api = await staffApi({});
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
