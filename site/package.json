@@ -1,0 +1,33 @@
+{
+  "name": "unicou-site",
+  "version": "0.0.0",
+  "license": "PolyForm-Strict-1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "UniCou public pages (Astro static site: /status/). See README.md.",
+  "scripts": {
+    "dev": "astro dev --port 4322",
+    "build": "astro build",
+    "test": "vitest run",
+    "check": "astro check && npm run build && npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "astro": "7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "jsdom": "^31.3.0",
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
