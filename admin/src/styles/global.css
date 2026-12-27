@@ -120,7 +120,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; mar
 .btn.primary:disabled { background: var(--line); border-color: var(--line); }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
-.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
 .btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
 
 /* fields: underline-only by default (app InputDecorationTheme: 1px lineStrong, focus 2px accent); boxed inside dialogs and
