@@ -1030,4 +1030,11 @@ void main() {
       unawaited(projConn.close());
     });
   });
+
+  test('the class has given feedback when the teacher arrives', () async {
+    final (_, live) = await ask(DemoBackend(), 'GET', '/courses/$cid/live');
+    final feedback = (live! as Map)['feedback'] as Map;
+    expect(feedback['responders'], 24);
+    expect(feedback['counts'], {'ok': 17, 'lost': 3, 'fast': 3, 'slow': 1});
+  });
 }

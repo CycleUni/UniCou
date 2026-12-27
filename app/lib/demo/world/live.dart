@@ -64,6 +64,14 @@ class LiveDesk {
           round: _asInt(fb['round']) ?? 0,
           trend: _asMaps(fb['trend']),
         );
+        // The votes of the recording ran out before it was taken: the class has just voted again, the same way.
+        final counts = _asMap(_asMaps(fb['trend']).firstOrNull?['counts']) ?? const {};
+        final voters = w.roster.where((s) => s['user_id'] != w.me['id']).iterator;
+        for (final e in counts.entries) {
+          for (var n = 0; n < (e.value as int) && voters.moveNext(); n++) {
+            _feedback[DemoWorld.cid]!.votes[voters.current['user_id'] as String] = (choice: e.key, at: w.now());
+          }
+        }
       }
       final p = _asMap(live['pulse']);
       if (p != null) {
