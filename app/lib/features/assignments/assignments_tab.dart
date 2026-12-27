@@ -9,6 +9,7 @@ import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -71,16 +72,12 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (staff && !archived)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: UButton(
-                key: const ValueKey('hw-new'),
-                onPressed: () => _push('/courses/$_cid/assignments/new'),
-                icon: AppIcons.plus,
-                label: Text(l10n.hwNew),
-              ),
+          ActionBar(
+            primary: UButton(
+              key: const ValueKey('hw-new'),
+              onPressed: () => _push('/courses/$_cid/assignments/new'),
+              icon: AppIcons.plus,
+              label: Text(l10n.hwNew),
             ),
           ),
         if (news > 0)

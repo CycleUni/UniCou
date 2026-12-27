@@ -6243,3 +6243,29 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 其他頁面在前面時，連結會取代它。表單有未儲存的修改時先詢問（`BrowserLeaveGuard`），點推播通知則不會問。首頁這類最上層頁面的對話框或掃描頁開著時，加課連結的頁面在它下面，關掉才看得到。
 
 **測試**：App `test/core/routing/app_links_test.dart`、`guards_test.dart`、`test/core/config/app_config_start_test.dart`、`test/features/auth/login_test.dart`、`test/features/attendance/check_in_test.dart`、`test/features/courses/join_course_test.dart`、`test/features/friends/friends_social_test.dart`、`test/tool/gen_headers_test.dart`；`admin/test/appBanner.test.ts`。系統開啟連結與 Safari 橫幅只能用實機確認（`docs/runbook-launch.md` §14）。
+
+### 22.99 按鈕依功能分組、題目圖片全螢幕放大（2026-12-27；不需 migration）
+
+設計見 `docs/superpowers/specs/2026-12-27-grouped-actions-design.md`。只改 App 的排列，沒有移除功能，API 不變。與前面各節描述的按鈕位置不同時，以本節為準。
+
+**按鈕**（`app/lib/shared/widgets/action_bar.dart`）
+
+- 一個畫面最多一個主要按鈕，依狀態決定：題目作答中是「開啟控制台」，已結束的考卷是「批改」，其他是「開放作答／再次開放」。旁邊放少數常用的，其餘在「⋯」選單，選單有分類標題；不能復原的（清除紀錄、刪除）固定在選單最後、分隔線之後、紅色。
+- 手機上主要按鈕占整列，次要按鈕在下一列平分寬度。說明文字（排程時間、草稿為何不能開放）獨立成行，不混在按鈕之間。
+- **題目頁**：考卷的「匯出」合併匯出結果與匯出成績；個別考試時間、監控、統計、複製、保留圖片在「⋯」。
+- **題庫列表**：搜尋、篩選、「新增題目」；新增章節、匯入、匯出 QTI 在「⋯」。
+- **即時控制台**：上課要用的都留在畫面上，分「作答／顯示／考試／工具」四組並標出名稱；只有「清除紀錄」在「⋯」。
+- **考卷的檢討、監控、統計頁**：上層改為分段切換，下層才是該組的頁面。
+- 作業、公告、匯出、答案分群、個人題目集套用同一套規則。
+
+**版面**（`app/lib/shared/widgets/page_column.dart` 的 `PageColumn`）：寬視窗上每頁只有一欄，導覽、按鈕與內容共用左右邊緣；列表與紀錄 840、同一份考卷的各頁與表格 960、表單 752。手機維持整個螢幕寬。統計數字用 `StatTiles` 排成等寬格子。
+
+**窄畫面的按鈕文字不折行**（`app/lib/shared/ui/fit_row.dart` 的 `UFitRow`；`USegmented` 與 `ActionBar` 都用它）：並排的按鈕平分寬度放得下就平分，放不下就依文字長度分配，整列仍太長時左右滑動，分段切換會自動捲到選中的那一格。版面測試（`test/layout/`）在一般字級檢查每一頁：按鈕與分段的文字折成兩行就失敗。
+
+**題目圖片**（`app/lib/features/activities/media_viewer.dart`）
+
+- 點圖片會占滿整個視窗；雙指、滾輪、點兩下或按鈕縮放，最多 8 倍；Esc、返回或關閉鈕離開。圖片角落有放大標記。解碼上限為每邊 4096 px。
+- 選項圖片：點圖片是放大，點選項其他地方才是作答。熱點題點圖片就是作答，所以另有「放大圖片」按鈕；放大後只顯示標記，不接受作答。
+- 底下的頁面離開或被遮住時（考試結束、要求回到全螢幕），放大的圖片一起關閉。投影畫面不變。
+
+**測試**：`test/features/activities/media_viewer_test.dart`、`test/shared/widgets/action_bar_test.dart`。

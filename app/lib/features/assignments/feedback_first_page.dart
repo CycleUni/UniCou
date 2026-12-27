@@ -8,6 +8,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_download.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/page_column.dart';
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
@@ -127,73 +128,75 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                     padding: const EdgeInsets.all(16),
                     child: ErrorBanner(error: _error),
                   ))
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(l10n.hwFfIntro, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 12),
-                if (!o.enabled) ...[
-                  Text(l10n.hwFfOff, key: const ValueKey('hw-ff-off-state'), style: theme.textTheme.titleSmall),
-                  if (o.ungraded > 0) ...[
-                    const SizedBox(height: 4),
-                    Text(l10n.hwFfUngraded(o.ungraded), key: const ValueKey('hw-ff-ungraded'), style: theme.textTheme.bodyMedium),
-                  ],
+          : PageColumn(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(l10n.hwFfIntro, style: theme.textTheme.bodyMedium),
                   const SizedBox(height: 12),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: UButton(
-                      key: const ValueKey('hw-ff-enable'),
-                      onPressed: _busy ? null : () => _enable(o),
-                      icon: AppIcons.messageSquareText,
-                      label: Text(l10n.hwFfEnable),
-                    ),
-                  ),
-                ] else ...[
-                  Text(
-                    [
-                      if (o.until != null) l10n.hwFfUntil(dateTime(o.until!)),
-                      o.allowRevision ? l10n.hwFfRevisionOn : l10n.hwFfRevisionOff,
-                    ].join(' · '),
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.hwFfCounts(o.students, o.notOpened, o.opened, o.responded, o.toReview),
-                    key: const ValueKey('hw-ff-counts'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      UButton.secondary(
-                        key: const ValueKey('hw-ff-remind'),
-                        onPressed: _busy ? null : _remind,
-                        icon: AppIcons.bell,
-                        label: Text(l10n.hwFfRemind),
-                      ),
-                      UButton.secondary(
-                        key: const ValueKey('hw-ff-edit'),
-                        onPressed: _busy ? null : () => _enable(o),
-                        icon: AppIcons.clock,
-                        label: Text(l10n.hwFfEdit),
-                      ),
-                      UButton.secondary(
-                        key: const ValueKey('hw-ff-off'),
-                        onPressed: _busy ? null : _turnOff,
-                        icon: AppIcons.x,
-                        label: Text(l10n.hwFfTurnOff),
-                      ),
+                  if (!o.enabled) ...[
+                    Text(l10n.hwFfOff, key: const ValueKey('hw-ff-off-state'), style: theme.textTheme.titleSmall),
+                    if (o.ungraded > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(l10n.hwFfUngraded(o.ungraded), key: const ValueKey('hw-ff-ungraded'), style: theme.textTheme.bodyMedium),
                     ],
-                  ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: UButton(
+                        key: const ValueKey('hw-ff-enable'),
+                        onPressed: _busy ? null : () => _enable(o),
+                        icon: AppIcons.messageSquareText,
+                        label: Text(l10n.hwFfEnable),
+                      ),
+                    ),
+                  ] else ...[
+                    Text(
+                      [
+                        if (o.until != null) l10n.hwFfUntil(dateTime(o.until!)),
+                        o.allowRevision ? l10n.hwFfRevisionOn : l10n.hwFfRevisionOff,
+                      ].join(' · '),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.hwFfCounts(o.students, o.notOpened, o.opened, o.responded, o.toReview),
+                      key: const ValueKey('hw-ff-counts'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        UButton.secondary(
+                          key: const ValueKey('hw-ff-remind'),
+                          onPressed: _busy ? null : _remind,
+                          icon: AppIcons.bell,
+                          label: Text(l10n.hwFfRemind),
+                        ),
+                        UButton.secondary(
+                          key: const ValueKey('hw-ff-edit'),
+                          onPressed: _busy ? null : () => _enable(o),
+                          icon: AppIcons.clock,
+                          label: Text(l10n.hwFfEdit),
+                        ),
+                        UButton.secondary(
+                          key: const ValueKey('hw-ff-off'),
+                          onPressed: _busy ? null : _turnOff,
+                          icon: AppIcons.x,
+                          label: Text(l10n.hwFfTurnOff),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+                  if (o.results.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    for (final r in o.results) _ReplyTile(row: r, assignmentId: widget.assignmentId, busy: _busy, act: _act),
+                  ],
                 ],
-                if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
-                if (o.results.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  for (final r in o.results) _ReplyTile(row: r, assignmentId: widget.assignmentId, busy: _busy, act: _act),
-                ],
-              ],
+              ),
             ),
     );
   }

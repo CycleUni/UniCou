@@ -10,6 +10,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_page_nav.dart';
 import 'item_analysis.dart';
@@ -79,7 +80,7 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
     ];
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 840),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [

@@ -14,6 +14,7 @@ import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/page_column.dart';
 import 'groups_repository.dart';
 
 String _memberLabel(GroupMember m) => m.seatNo == null ? m.displayName : '${m.seatNo} ${m.displayName}';
@@ -148,22 +149,25 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (view != null)
-          ActionBar(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            primary: UButton(
-              key: const ValueKey('add-group'),
-              onPressed: _busy ? null : _add,
-              icon: AppIcons.userPlus,
-              label: Text(l10n.groupAdd),
-            ),
-            secondary: [
-              UButton.secondary(
-                key: const ValueKey('auto-group'),
-                onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
-                icon: AppIcons.shuffle,
-                label: Text(l10n.groupAuto),
+          PageColumn(
+            maxWidth: PageColumn.wide,
+            child: ActionBar(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              primary: UButton(
+                key: const ValueKey('add-group'),
+                onPressed: _busy ? null : _add,
+                icon: AppIcons.userPlus,
+                label: Text(l10n.groupAdd),
               ),
-            ],
+              secondary: [
+                UButton.secondary(
+                  key: const ValueKey('auto-group'),
+                  onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
+                  icon: AppIcons.shuffle,
+                  label: Text(l10n.groupAuto),
+                ),
+              ],
+            ),
           ),
         Expanded(
           child: AsyncView<GroupsView>(

@@ -138,26 +138,21 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
           children: [
             Text(l10n.actScheduleZone, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 8),
-            Row(
+            UFitRow(
               children: [
-                Expanded(
-                  child: UButton.secondary(
-                    key: const ValueKey('schedule-date'),
-                    expand: true,
-                    onPressed: _busy ? null : _pickDate,
-                    icon: AppIcons.calendar,
-                    label: Text(_dateText),
-                  ),
+                UButton.secondary(
+                  key: const ValueKey('schedule-date'),
+                  expand: true,
+                  onPressed: _busy ? null : _pickDate,
+                  icon: AppIcons.calendar,
+                  label: Text(_dateText),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: UButton.secondary(
-                    key: const ValueKey('schedule-time'),
-                    expand: true,
-                    onPressed: _busy ? null : _pickTime,
-                    icon: AppIcons.clock,
-                    label: Text(_timeText),
-                  ),
+                UButton.secondary(
+                  key: const ValueKey('schedule-time'),
+                  expand: true,
+                  onPressed: _busy ? null : _pickTime,
+                  icon: AppIcons.clock,
+                  label: Text(_timeText),
                 ),
               ],
             ),

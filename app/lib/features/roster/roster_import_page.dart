@@ -344,11 +344,12 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
         ),
       const SizedBox(height: 16),
       Align(
+        alignment: AlignmentDirectional.centerStart,
         child: _busy
             ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
             : UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
       ),
-      const FileDropHint(),
+      const FileDropHint(textAlign: TextAlign.start),
       const SizedBox(height: 16),
       // Below the button, so that it stays on a small screen.
       _templatesCard(l10n),

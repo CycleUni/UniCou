@@ -6,6 +6,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/page_column.dart';
 import 'course_badges.dart';
 import 'course_models.dart';
 import 'course_role_gate.dart';
@@ -143,6 +144,6 @@ class HubEntryPage extends StatelessWidget {
     leading: UBackButton(
       onPressed: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : context.go('/courses/$courseId/hub'),
     ),
-    body: child,
+    body: PageColumn(child: child),
   );
 }

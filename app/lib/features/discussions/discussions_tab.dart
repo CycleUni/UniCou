@@ -15,6 +15,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
@@ -228,19 +229,9 @@ class _TopicListState extends ConsumerState<_TopicList> {
       children: [
         if (news > 0) NewContentChip(label: l10n.liveNewTopics(news), onTap: _showIncoming),
         if (staff && !archived)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
-                  CourseReportsButton(courseId: widget.courseId),
-                ],
-              ),
-            ),
+          ActionBar(
+            primary: UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+            secondary: [CourseReportsButton(courseId: widget.courseId)],
           ),
         Expanded(
           child: URefresh(

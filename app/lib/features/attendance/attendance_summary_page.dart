@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -106,43 +107,46 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
           message: l10n.attSummaryEmpty,
           hint: l10n.emptyStatsHint,
         ),
-        data: (s) => ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(l10n.attClosedSessions(s.closedSessions)),
-            // UTable scrolls sideways by itself when names are long.
-            UTable(
-              key: const ValueKey('summary-table'),
-              // Phones: tighter columns so all five fit.
-              columnSpacing: WindowSize.of(context).isCompact ? 20 : 56,
-              horizontalMargin: WindowSize.of(context).isCompact ? 8 : 24,
-              sortColumn: _sortColumn,
-              sortAscending: _ascending,
-              columns: [
-                UColumn(label: l10n.fieldDisplayName, onSort: sort),
-                UColumn(label: l10n.attOnTime, numeric: true, onSort: sort),
-                UColumn(label: l10n.attLate, numeric: true, onSort: sort),
-                UColumn(label: l10n.attAbsent, numeric: true, onSort: sort),
-                UColumn(label: l10n.attLeave, numeric: true, onSort: sort),
-              ],
-              rows: [
-                for (final r in _sorted(s.rows))
-                  URowData(
-                    cells: [
-                      // Phones: a long name wraps, so the counts stay in sight.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: WindowSize.of(context).isCompact ? 120 : double.infinity),
-                        child: Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
-                      ),
-                      Text('${r.onTime}'),
-                      Text('${r.late}'),
-                      Text('${r.absent}'),
-                      Text('${r.leave}'),
-                    ],
-                  ),
-              ],
-            ),
-          ],
+        data: (s) => PageColumn(
+          maxWidth: PageColumn.wide,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(l10n.attClosedSessions(s.closedSessions)),
+              // UTable scrolls sideways by itself when names are long.
+              UTable(
+                key: const ValueKey('summary-table'),
+                // Phones: tighter columns so all five fit.
+                columnSpacing: WindowSize.of(context).isCompact ? 20 : 56,
+                horizontalMargin: WindowSize.of(context).isCompact ? 8 : 24,
+                sortColumn: _sortColumn,
+                sortAscending: _ascending,
+                columns: [
+                  UColumn(label: l10n.fieldDisplayName, onSort: sort),
+                  UColumn(label: l10n.attOnTime, numeric: true, onSort: sort),
+                  UColumn(label: l10n.attLate, numeric: true, onSort: sort),
+                  UColumn(label: l10n.attAbsent, numeric: true, onSort: sort),
+                  UColumn(label: l10n.attLeave, numeric: true, onSort: sort),
+                ],
+                rows: [
+                  for (final r in _sorted(s.rows))
+                    URowData(
+                      cells: [
+                        // Phones: a long name wraps, so the counts stay in sight.
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: WindowSize.of(context).isCompact ? 120 : double.infinity),
+                          child: Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
+                        ),
+                        Text('${r.onTime}'),
+                        Text('${r.late}'),
+                        Text('${r.absent}'),
+                        Text('${r.leave}'),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

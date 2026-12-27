@@ -15,6 +15,7 @@ import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/page_column.dart';
 import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
@@ -197,63 +198,65 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
       dateTime(a.publishedAt),
       if (a.edited) l10n.annEditedAt(dateTime(a.updatedAt)),
     ].join(' · ');
-    return Padding(
-      key: ValueKey('ann-view-${a.id}'),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AiMarked(
-            courseId: widget.courseId,
-            target: 'announcement',
-            id: a.id,
-            child: Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
-          ),
-          const SizedBox(height: 4),
-          Text(meta, key: const ValueKey('ann-view-meta'), style: theme.textTheme.bodySmall),
-          if (staff) ...[
-            const SizedBox(height: 8),
-            ActionBar.of(
-              padding: EdgeInsets.zero,
-              moreKey: const ValueKey('ann-more'),
-              actions: [
-                PageAction(key: const ValueKey('ann-edit'), onPressed: _busy ? null : _edit, icon: AppIcons.pencil, label: l10n.annEdit),
-                PageAction(
-                  key: const ValueKey('ann-delete'),
-                  destructive: true,
-                  onPressed: _busy ? null : _delete,
-                  icon: AppIcons.trash2,
-                  label: l10n.delete,
-                ),
-              ],
+    return PageColumn(
+      child: Padding(
+        key: ValueKey('ann-view-${a.id}'),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AiMarked(
+              courseId: widget.courseId,
+              target: 'announcement',
+              id: a.id,
+              child: Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
             ),
-          ],
-          ErrorBanner(error: _error),
-          if (a.body.isNotEmpty) ...[const SizedBox(height: 16), SelectableText(a.body, key: const ValueKey('ann-view-body'))],
-          if (a.attachments.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(l10n.annAttachments, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            for (final f in a.attachments)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('ann-attachment-${f.fileId}'),
-                  dense: true,
-                  leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
-                  title: Text(f.displayName),
-                  subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
-                  trailing: UIconButton(
-                    key: ValueKey('ann-download-${f.fileId}'),
-                    tooltip: l10n.uploadDownload,
-                    onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
-                    icon: AppIcons.download,
+            const SizedBox(height: 4),
+            Text(meta, key: const ValueKey('ann-view-meta'), style: theme.textTheme.bodySmall),
+            if (staff) ...[
+              const SizedBox(height: 8),
+              ActionBar.of(
+                padding: EdgeInsets.zero,
+                moreKey: const ValueKey('ann-more'),
+                actions: [
+                  PageAction(key: const ValueKey('ann-edit'), onPressed: _busy ? null : _edit, icon: AppIcons.pencil, label: l10n.annEdit),
+                  PageAction(
+                    key: const ValueKey('ann-delete'),
+                    destructive: true,
+                    onPressed: _busy ? null : _delete,
+                    icon: AppIcons.trash2,
+                    label: l10n.delete,
                   ),
-                  onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
-                ),
+                ],
               ),
+            ],
+            ErrorBanner(error: _error),
+            if (a.body.isNotEmpty) ...[const SizedBox(height: 16), SelectableText(a.body, key: const ValueKey('ann-view-body'))],
+            if (a.attachments.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(l10n.annAttachments, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              for (final f in a.attachments)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: UObjectRow(
+                    key: ValueKey('ann-attachment-${f.fileId}'),
+                    dense: true,
+                    leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
+                    title: Text(f.displayName),
+                    subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
+                    trailing: UIconButton(
+                      key: ValueKey('ann-download-${f.fileId}'),
+                      tooltip: l10n.uploadDownload,
+                      onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
+                      icon: AppIcons.download,
+                    ),
+                    onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

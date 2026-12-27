@@ -6,13 +6,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
-import 'package:unicou_app/core/theme/typography.dart';
 import 'package:unicou_app/core/theme/web_fonts.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../helpers/ai_changes_fixtures.dart';
 import '../helpers/fake_api.dart';
@@ -56,6 +57,18 @@ String _brief(FlutterErrorDetails d) {
   final all = d.toString();
   final where = RegExp(r'\S+:file:///\S*?/(lib/\S+)').firstMatch(all) ?? RegExp(r'(lib/[\w/]+\.dart:\d+)').firstMatch(all);
   return '${d.exceptionAsString().split('\n').first} [${where?.group(1) ?? 'unknown place'}]';
+}
+
+/// Labels of buttons and segments that take a second line or are cut: at the usual text size a control says its name on one.
+Iterable<String> _brokenLabels() sync* {
+  final texts = find.descendant(of: find.byWidgetPredicate((w) => w is UButton || w is USegmented), matching: find.byType(RichText));
+  for (final e in texts.evaluate()) {
+    final p = e.renderObject;
+    if (p is! RenderParagraph || !p.hasSize) continue;
+    final text = p.text.toPlainText();
+    final lines = p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length)).map((b) => b.top.round()).toSet();
+    if (lines.length > 1 || p.didExceedMaxLines) yield text;
+  }
 }
 
 void layoutMatrix(String lang, String role) {
@@ -120,6 +133,7 @@ void layoutMatrix(String lang, String role) {
           tester.platformDispatcher.textScaleFactorTestValue = scale;
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
+          if (scale == 1) found.addAll([for (final l in _brokenLabels()) '$at: the label "$l" is broken over two lines']);
         }
 
         for (final size in _sizes) {

@@ -7,7 +7,9 @@ import '../../core/realtime/changed_reader.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -307,7 +309,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
           ? const ULoading()
           : Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
+                constraints: const BoxConstraints(maxWidth: PageColumn.wide),
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
@@ -346,10 +348,13 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
                       const SizedBox(height: 8),
                       ..._keyInputs(l10n, theme, item),
                       const SizedBox(height: 12),
-                      UButton.secondary(
-                        key: const ValueKey('corr-preview'),
-                        onPressed: _busy ? null : _runPreview,
-                        label: Text(l10n.corrPreview),
+                      ActionBar(
+                        padding: EdgeInsets.zero,
+                        primary: UButton.secondary(
+                          key: const ValueKey('corr-preview'),
+                          onPressed: _busy ? null : _runPreview,
+                          label: Text(l10n.corrPreview),
+                        ),
                       ),
                     ],
                     ErrorBanner(error: _error),
@@ -505,10 +510,13 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),
-        UButton(
-          key: const ValueKey('corr-apply'),
-          onPressed: _busy || _reason.text.trim().isEmpty || (p.rosterFrozen && !_acknowledged) ? null : _apply,
-          label: Text(l10n.corrApply),
+        ActionBar(
+          padding: EdgeInsets.zero,
+          primary: UButton(
+            key: const ValueKey('corr-apply'),
+            onPressed: _busy || _reason.text.trim().isEmpty || (p.rosterFrozen && !_acknowledged) ? null : _apply,
+            label: Text(l10n.corrApply),
+          ),
         ),
       ],
     ];

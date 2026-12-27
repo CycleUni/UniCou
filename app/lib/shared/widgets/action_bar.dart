@@ -70,17 +70,6 @@ class ActionBar extends StatelessWidget {
           child: Padding(padding: padding, child: _buttons(context)),
         );
 
-  /// As wide as its cell; a label too long for it shrinks.
-  static Widget _cell(Widget child) => LayoutBuilder(
-    builder: (context, box) => FittedBox(
-      fit: BoxFit.scaleDown,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: box.maxWidth),
-        child: child,
-      ),
-    ),
-  );
-
   Widget _buttons(BuildContext context) {
     final primary = this.primary;
     final more = this.more;
@@ -104,10 +93,11 @@ class ActionBar extends StatelessWidget {
           if (primary != null || start > 0) const SizedBox(height: 8),
           Row(
             children: [
-              for (var i = start; i < start + perRow; i++) ...[
-                if (i > start) const SizedBox(width: 8),
-                Expanded(child: i < secondary.length ? _cell(secondary[i]) : const SizedBox.shrink()),
-              ],
+              Expanded(
+                child: UFitRow(
+                  children: [for (var i = start; i < start + perRow; i++) i < secondary.length ? secondary[i] : const SizedBox.shrink()],
+                ),
+              ),
               // Without a primary button the menu ends the first row.
               if (primary == null && start == 0 && more != null) ...[const SizedBox(width: 8), more],
             ],

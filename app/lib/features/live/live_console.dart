@@ -104,7 +104,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     final attendanceOpen = live.openAttendance?.isOpen ?? false;
     final archived = ref.watch(courseArchivedProvider(courseId));
     // The strips above the console. Start-attendance and the projector remote share one
-    // right-aligned row (a Wrap, so narrow widths and large text wrap instead of overflowing);
+    // row (a Wrap, so narrow widths and large text wrap instead of overflowing);
     // a running attendance sheet is a full-width banner and keeps its own row above the remote.
     final stripRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
@@ -115,7 +115,6 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: Wrap(
-            alignment: WrapAlignment.end,
             spacing: 8,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -443,10 +442,10 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                     ),
                   ),
                   if (!archived)
-                    Padding(
+                    ActionBar(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       // D21: the one primary action while nothing is playing; ready questions keep their row play buttons.
-                      child: UButton(
+                      primary: UButton(
                         key: const ValueKey('quick-question'),
                         onPressed: _busy == 'quick' ? null : _quick,
                         icon: AppIcons.zap,

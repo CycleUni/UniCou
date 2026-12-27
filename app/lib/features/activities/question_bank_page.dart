@@ -16,14 +16,15 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/paging/paged.dart';
 import '../../shared/paging/paged.dart' as paged show Page;
+import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
@@ -880,54 +881,57 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
       WidgetsBinding.instance.addPostFrameCallback((_) => report(a));
     }
     return UHeadBody(
-      head: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (a != null && report == null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
-            ),
-          if (a != null) ...[
-            _actionBar(l10n, a),
-            // D9: a draft cannot play; say why and where the way out is (the editor's save below), instead of a silently
-            // disabled play button. A scheduled one says when it opens.
-            for (final (key, text) in [
-              if (a.status == 'draft') ('act-draft-play-hint', l10n.actDraftPlayHint),
-              if (a.isScheduled && a.scheduledOpenAt != null) ('act-scheduled-at', l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!))),
-              if (a.isScheduled)
-                if (examClassEndOf(a) case final end?) ('act-scheduled-end', l10n.examTeachLatestEnd(examWindowTime(end))),
-            ])
+      head: PageColumn(
+        maxWidth: PageColumn.form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (a != null && report == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
+              ),
+            if (a != null) ...[
+              _actionBar(l10n, a),
+              // D9: a draft cannot play; say why and where the way out is (the editor's save below), instead of a silently
+              // disabled play button. A scheduled one says when it opens.
+              for (final (key, text) in [
+                if (a.status == 'draft') ('act-draft-play-hint', l10n.actDraftPlayHint),
+                if (a.isScheduled && a.scheduledOpenAt != null) ('act-scheduled-at', l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!))),
+                if (a.isScheduled)
+                  if (examClassEndOf(a) case final end?) ('act-scheduled-end', l10n.examTeachLatestEnd(examWindowTime(end))),
+              ])
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(text, key: ValueKey(key), style: Theme.of(context).textTheme.bodyMedium),
+                ),
+            ],
+            if (a?.imagesExpireAt case final at?)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(text, key: ValueKey(key), style: Theme.of(context).textTheme.bodyMedium),
+                child: Text(
+                  a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(dateTime(at).split(' ').first),
+                  key: const ValueKey('act-images-expiry'),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _error),
+              ),
+            // M5-F05: playing a peer review needs course groups (`fields.peer`).
+            if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  e,
+                  key: const ValueKey('play-peer-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
           ],
-          if (a?.imagesExpireAt case final at?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(
-                a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(dateTime(at).split(' ').first),
-                key: const ValueKey('act-images-expiry'),
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ErrorBanner(error: _error),
-            ),
-          // M5-F05: playing a peer review needs course groups (`fields.peer`).
-          if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                e,
-                key: const ValueKey('play-peer-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-        ],
+        ),
       ),
       body: ActivityEditor(
         key: ValueKey('editor-${a?.id ?? 'new'}-$_form'),

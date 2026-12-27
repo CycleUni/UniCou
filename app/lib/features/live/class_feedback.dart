@@ -497,17 +497,25 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                     child: UTappable(
                       key: const ValueKey('feedback-expand'),
                       onTap: () => setState(() => _expanded = !_expanded),
-                      builder: (context, _) => Row(
-                        children: [
-                          Expanded(child: FeedbackShareBar(feedback: f)),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.feedbackResponders(f.responders),
-                            key: const ValueKey('feedback-responders'),
-                            style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                          ),
-                        ],
-                      ),
+                      builder: (context, _) {
+                        final count = Text(
+                          l10n.feedbackResponders(f.responders),
+                          key: const ValueKey('feedback-responders'),
+                          style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                        );
+                        return LayoutBuilder(
+                          // The smallest phones have no room for the bar: the count alone, never into the button beside it.
+                          builder: (context, box) => box.maxWidth < 64
+                              ? FittedBox(fit: BoxFit.scaleDown, child: count)
+                              : Row(
+                                  children: [
+                                    Expanded(child: FeedbackShareBar(feedback: f)),
+                                    const SizedBox(width: 8),
+                                    count,
+                                  ],
+                                ),
+                        );
+                      },
                     ),
                   ),
                 ] else

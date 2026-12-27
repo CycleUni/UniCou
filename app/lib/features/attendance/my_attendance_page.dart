@@ -11,6 +11,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
+import '../../shared/widgets/page_column.dart';
 import '../stats/stats_models.dart' show formatRate;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -60,13 +61,15 @@ class MyAttendancePage extends ConsumerWidget {
                     hint: l10n.emptyStatsHint,
                   ),
                 )
-              : ListView(
-                  key: const ValueKey('my-attendance'),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  children: [
-                    _Totals(data: d),
-                    for (var i = 0; i < d.rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), _Row(row: d.rows[i])],
-                  ],
+              : PageColumn(
+                  child: ListView(
+                    key: const ValueKey('my-attendance'),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    children: [
+                      _Totals(data: d),
+                      for (var i = 0; i < d.rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), _Row(row: d.rows[i])],
+                    ],
+                  ),
                 ),
         ),
       ),

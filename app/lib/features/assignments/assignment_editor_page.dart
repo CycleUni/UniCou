@@ -455,8 +455,9 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                         label: Text(l10n.hwSaveDraft),
                       )
                     else
-                      UButton.secondary(
+                      UButton(
                         key: const ValueKey('hw-save'),
+                        variant: isDraft ? UButtonVariant.secondary : UButtonVariant.primary,
                         onPressed: enabled ? () => _save(publish: false) : null,
                         label: Text(l10n.save),
                       ),

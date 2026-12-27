@@ -11,6 +11,7 @@ import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -334,7 +335,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     final answering = a.status == 'open' || a.status == 'closing';
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 840),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [

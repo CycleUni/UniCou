@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/disabled_reason.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activity_page_nav.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
@@ -1059,7 +1060,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             ? const ULoading()
             : Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(maxWidth: PageColumn.wide),
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [

@@ -3111,7 +3111,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseDeleted => 'Course deleted';
 
   @override
-  String get copyActivities => 'Copy questions from another course';
+  String get copyActivities => 'Copy from another course';
 
   @override
   String get copyActivitiesHint => 'Copies become drafts; responses are not copied';
@@ -4067,7 +4067,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examExplanation => 'Explanation';
 
   @override
-  String get examExplanationAdd => 'Upload explanation (image or PDF)';
+  String get examExplanationAdd => 'Explanation (image or PDF)';
 
   @override
   String get examExplanationRemove => 'Remove explanation';
@@ -5071,7 +5071,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coursePeriodsHint => 'Meeting times are stored as periods; after changing the table every meeting shows the new period times.';
 
   @override
-  String get coursePeriodsCustomize => 'Customize this course\'s periods';
+  String get coursePeriodsCustomize => 'Customize course periods';
 
   @override
   String get coursePeriodsEditTitle => 'This course\'s periods';
@@ -6446,7 +6446,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpTemplateCsv => 'Download CSV template';
 
   @override
-  String get qimpPick => 'Choose a file (.xlsx / .csv / QTI)';
+  String get qimpPick => 'Choose .xlsx, .csv or QTI';
 
   @override
   String get qimpParsing => 'Checking the file…';
@@ -7269,7 +7269,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_titleRequired => 'Enter a title for the exam';
 
   @override
-  String get pickTitle => 'Add questions from another course';
+  String get pickTitle => 'Add from another course';
 
   @override
   String get pickSourceHint => 'Only same-school courses where you are a teacher or TA are listed, including archived courses';
@@ -10329,7 +10329,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportGainTooFew => 'Fewer than 5 students answered both';
 
   @override
-  String get patternsTitle => 'Responses recommended for review';
+  String get patternsTitle => 'Suggested for review';
 
   @override
   String get patternsNotice =>

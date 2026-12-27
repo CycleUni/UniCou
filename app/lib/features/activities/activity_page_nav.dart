@@ -1,8 +1,10 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/page_column.dart';
 
 /// The staff pages of one activity (`/courses/{cid}/activities/{aid}/{segment}`), in three groups.
 enum ActivityPageGroup { grade, monitor, stats }
@@ -70,88 +72,52 @@ class ActivityPageNav extends StatelessWidget {
     return Semantics(
       container: true,
       label: l10n.actNavLabel,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // The groups as a switch, their pages as chips under it: two rows of the same chips did not say which is which.
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: USegmented<ActivityPageGroup>(
+      child: PageColumn(
+        maxWidth: PageColumn.wide,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // The groups as a switch, their pages as chips under it: two rows of the same chips did not say which is which.
+              USegmented<ActivityPageGroup>(
                 segments: [
                   for (final g in ActivityPageGroup.values)
                     USegment(key: ValueKey('act-nav-group-${g.name}'), value: g, label: groupLabel(g)),
                 ],
                 selected: group,
+                // A phone: over the whole width.
+                expand: WindowSize.of(context).isCompact ? true : null,
                 showIcons: false,
                 // A group opens on its first page.
                 onChanged: (g) => g == group ? null : open(_pages[g]!.first),
               ),
-            ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final p in _pages[group]!)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: _InView(
-                        when: p == current,
-                        child: UChip(
-                          key: ValueKey('act-nav-$p'),
-                          label: _pageLabel(l10n, p),
-                          selected: p == current,
-                          showCheck: false,
-                          onSelected: (_) => open(p),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final p in _pages[group]!)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: UInView(
+                          when: p == current,
+                          child: UChip(
+                            key: ValueKey('act-nav-$p'),
+                            label: _pageLabel(l10n, p),
+                            selected: p == current,
+                            showCheck: false,
+                            onSelected: (_) => open(p),
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
-}
-
-/// Scrolls its row so that the chosen page's chip is on screen: on a phone the row is wider than the window.
-class _InView extends StatefulWidget {
-  const _InView({required this.when, required this.child});
-  final bool when;
-  final Widget child;
-
-  @override
-  State<_InView> createState() => _InViewState();
-}
-
-class _InViewState extends State<_InView> {
-  @override
-  void initState() {
-    super.initState();
-    _show();
-  }
-
-  @override
-  void didUpdateWidget(_InView old) {
-    super.didUpdateWidget(old);
-    if (!old.when) _show();
-  }
-
-  void _show() {
-    if (!widget.when) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final row = Scrollable.maybeOf(context, axis: Axis.horizontal);
-      final box = context.findRenderObject();
-      // Only this row: Scrollable.ensureVisible would also scroll the page around it.
-      if (row != null && box != null) row.position.ensureVisible(box, alignment: 0.5);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

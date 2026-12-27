@@ -17,6 +17,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -461,7 +462,7 @@ class ExamWindowsPanel extends ConsumerWidget {
     final rows = [...view.results]..sort((a, b) => (a.seatNo ?? 1 << 30).compareTo(b.seatNo ?? 1 << 30));
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1000),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           key: const ValueKey('exam-windows-panel'),
           padding: const EdgeInsets.all(16),
@@ -906,26 +907,21 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
             if (_makeup) ...[
               Text(l10n.examWindowZone, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 8),
-              Row(
+              UFitRow(
                 children: [
-                  Expanded(
-                    child: UButton.secondary(
-                      key: const ValueKey('window-makeup-date'),
-                      expand: true,
-                      onPressed: _busy ? null : _pickDate,
-                      icon: AppIcons.calendar,
-                      label: Text('${_start.year}-${two(_start.month)}-${two(_start.day)}'),
-                    ),
+                  UButton.secondary(
+                    key: const ValueKey('window-makeup-date'),
+                    expand: true,
+                    onPressed: _busy ? null : _pickDate,
+                    icon: AppIcons.calendar,
+                    label: Text('${_start.year}-${two(_start.month)}-${two(_start.day)}'),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: UButton.secondary(
-                      key: const ValueKey('window-makeup-time'),
-                      expand: true,
-                      onPressed: _busy ? null : _pickTime,
-                      icon: AppIcons.clock,
-                      label: Text('${two(_start.hour)}:${two(_start.minute)}'),
-                    ),
+                  UButton.secondary(
+                    key: const ValueKey('window-makeup-time'),
+                    expand: true,
+                    onPressed: _busy ? null : _pickTime,
+                    icon: AppIcons.clock,
+                    label: Text('${two(_start.hour)}:${two(_start.minute)}'),
                   ),
                 ],
               ),

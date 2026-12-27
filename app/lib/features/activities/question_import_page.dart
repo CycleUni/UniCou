@@ -258,11 +258,12 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         ErrorBanner(error: _error),
         const SizedBox(height: 16),
         Align(
+          alignment: AlignmentDirectional.centerStart,
           child: _busy
               ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.qimpParsing)])
               : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
         ),
-        const FileDropHint(),
+        const FileDropHint(textAlign: TextAlign.start),
         // Below the button, so that it stays on screen on a phone.
         const SizedBox(height: 16),
         Text(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
