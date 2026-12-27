@@ -292,8 +292,8 @@ class UChip extends StatelessWidget {
   }
 }
 
-/// An on/off switch: a button-radius track with a square-cornered knob (D40, no pills). Off is paper in a hairline frame with a gray knob; on
-/// fills ink-blue with a paper knob. The knob slides (and stretches a little while pressed).
+/// An on/off switch: a button-radius track with a square-cornered knob (D40, no pills). Off is a gray groove with a
+/// paper knob, so that it reads as a switch and not as an empty box; on fills ink-blue with the same knob. The knob slides (and stretches a little while pressed).
 class USwitch extends StatelessWidget {
   const USwitch({super.key, required this.value, required this.onChanged, this.semanticLabel});
 
@@ -316,12 +316,13 @@ class USwitch extends StatelessWidget {
         final focused = s.contains(WidgetState.focused);
         final pressed = s.contains(WidgetState.pressed);
         final duration = animate ? AppMotion.base : Duration.zero;
-        // Off is paper in a hairline frame with a gray knob; on fills ink-blue with a paper knob.
         // Pressed deepens the track one step (D43), on top of the knob stretch.
-        final base = value ? (off ? c.line : c.accent) : c.paper;
+        // Off and disabled is the only one with a hollow track.
+        final base = value ? (off ? c.line : c.accent) : (off ? c.paper : c.lineStrong);
         final track = pressed && !off ? uPressedGround(base, c.ink) : base;
-        final knob = value ? c.paper : (off ? c.line : c.muted);
-        final frame = focused ? c.accent : (value ? track : c.lineStrong);
+        final hollow = !value && off;
+        final knob = hollow ? c.line : c.paper;
+        final frame = focused ? c.accent : (hollow ? c.line : track);
         return SizedBox(
           width: context.ui.minTarget > 56 ? context.ui.minTarget : 56,
           height: context.ui.minTarget,

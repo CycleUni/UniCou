@@ -232,7 +232,8 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             onRefresh: _paged.reload,
             child: PagedListView<Announcement>(
               controller: _paged,
-              // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+              ruled: true,
+              // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
               // D22: staff create the first announcement from the empty state; students get the next step.
               empty: EmptyView(
@@ -304,36 +305,33 @@ class _AnnouncementTile extends StatelessWidget {
     final c = context.appColors;
     final a = announcement;
     final unread = !a.isRead;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: UObjectRow(
-        key: ValueKey('ann-${a.id}'),
-        selected: selected,
-        leading: unread
-            ? UBadge(key: ValueKey('ann-unread-${a.id}'), dot: true, child: const Icon(AppIcons.megaphone))
-            : const Icon(AppIcons.megaphone),
-        title: AiMarked(
-          courseId: courseId,
-          target: 'announcement',
-          id: a.id,
-          child: Text(
-            a.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: unread ? const TextStyle(fontWeight: FontWeight.bold) : null,
-          ),
+    return UListRow(
+      key: ValueKey('ann-${a.id}'),
+      selected: selected,
+      leading: unread
+          ? UBadge(key: ValueKey('ann-unread-${a.id}'), dot: true, child: const Icon(AppIcons.megaphone))
+          : const Icon(AppIcons.megaphone),
+      title: AiMarked(
+        courseId: courseId,
+        target: 'announcement',
+        id: a.id,
+        child: Text(
+          a.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: unread ? const TextStyle(fontWeight: FontWeight.bold) : null,
         ),
-        subtitle: Text(
-          [
-            if (a.authorName != null && a.authorName!.isNotEmpty) a.authorName!,
-            dateTime(a.publishedAt),
-            if (a.attachments.isNotEmpty) l10n.annAttachmentCount(a.attachments.length),
-            if (unread) l10n.annUnread,
-          ].join(' · '),
-          style: unread ? TextStyle(color: c.accent) : null,
-        ),
-        onTap: onTap,
       ),
+      subtitle: Text(
+        [
+          if (a.authorName != null && a.authorName!.isNotEmpty) a.authorName!,
+          dateTime(a.publishedAt),
+          if (a.attachments.isNotEmpty) l10n.annAttachmentCount(a.attachments.length),
+          if (unread) l10n.annUnread,
+        ].join(' · '),
+        style: unread ? TextStyle(color: c.accent) : null,
+      ),
+      onTap: onTap,
     );
   }
 }

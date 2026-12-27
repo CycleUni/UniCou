@@ -5,6 +5,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import '../paper/rule_divider.dart';
 import 'inset_ground.dart';
 import 'progress.dart';
 import 'tappable.dart';
@@ -163,10 +164,10 @@ class UObjectCard extends StatelessWidget {
 }
 
 /// One list object as a row: optional [leading], a [title] over a [subtitle], optional [trailing],
-/// on the shared rounded object card. This is the default form for list entries across the app
-/// (assignments, announcements, roster, question bank, files, notifications, admin lists);
-/// [URow] remains for grouped settings and menus, and true tables keep their grid inside an
-/// object-card frame. Callers own page margins and the 12 px gap between objects.
+/// on the shared rounded object card. For a single object that stands by itself or asks for an action
+/// now. Entries of a list the reader looks through (assignments, announcements, roster, notifications)
+/// are [UListRow]s; [URow] is for grouped settings and menus. Callers own page margins and the 12 px
+/// gap between objects.
 class UObjectRow extends StatelessWidget {
   const UObjectRow({
     super.key,
@@ -210,9 +211,7 @@ class UObjectRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    final text = Theme.of(context).textTheme;
     final pending = pendingLabel != null;
-    final fg = pending || !enabled ? c.muted : (selected ? c.accent : c.ink);
     return UObjectCard(
       onTap: pending ? null : onTap,
       onLongPress: pending ? null : onLongPress,
@@ -227,65 +226,225 @@ class UObjectRow extends StatelessWidget {
         AppSpacing.md,
         dense ? AppSpacing.md : AppSpacing.lg,
       ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: context.ui.minTarget - AppSpacing.lg),
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              IconTheme.merge(
-                data: IconThemeData(color: pending || !enabled ? c.muted : (selected ? c.accent : c.inkSoft), size: AppIconSize.lg),
-                child: leading!,
-              ),
-              const SizedBox(width: AppSpacing.md),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DefaultTextStyle(style: (dense ? text.bodyMedium! : text.bodyLarge!).tinted(fg), child: title),
-                  if (subtitle != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.xs),
-                      child: DefaultTextStyle(
-                        style: text.bodyMedium!.tinted(pending || !enabled ? c.muted : c.inkSoft),
-                        maxLines: threeLine ? 6 : 2,
-                        overflow: TextOverflow.ellipsis,
-                        child: subtitle!,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (pending) ...[
-              const SizedBox(width: AppSpacing.sm),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  USpinner(size: AppIconSize.sm, color: c.muted, semanticLabel: pendingLabel),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(pendingLabel!, style: text.bodyMedium!.tinted(c.muted)),
-                ],
-              ),
-            ] else if (trailing != null) ...[
-              const SizedBox(width: AppSpacing.sm),
-              // Large text: the end of the row wraps before it squeezes the title away.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-                child: trailing!,
-              ),
-            ],
-          ],
+      child: _EntryContent(
+        title: title,
+        subtitle: subtitle,
+        leading: leading,
+        trailing: trailing,
+        selected: selected,
+        dense: dense,
+        enabled: enabled,
+        threeLine: threeLine,
+        pendingLabel: pendingLabel,
+      ),
+    );
+  }
+}
+
+/// One entry of a list the reader looks through: the same parts as [UObjectRow] on the page itself, with a hairline
+/// under it instead of a card around it, on every window width. Each row draws its own line, so lazy lists stay lazy;
+/// the [first] one also draws the line above. Callers own the page margins and leave no gap between rows.
+class UListRow extends StatelessWidget {
+  const UListRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.onLongPress,
+    this.first = false,
+    this.selected = false,
+    this.dense = false,
+    this.enabled = true,
+    this.threeLine = false,
+    this.semanticLabel,
+    this.excludeFromSelection = true,
+    this.pendingLabel,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// The first row under a heading or at the top of the list: a line above it too.
+  final bool first;
+  final bool selected;
+  final bool dense;
+  final bool enabled;
+  final bool threeLine;
+  final String? semanticLabel;
+
+  /// See [UObjectRow.pendingLabel].
+  final String? pendingLabel;
+
+  /// See [UObjectRow.excludeFromSelection].
+  final bool excludeFromSelection;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = pendingLabel != null;
+    final chosen = selected && !pending;
+    final gap = dense ? AppSpacing.sm : AppSpacing.md;
+    Widget face(Set<WidgetState> s) => Stack(
+      children: [
+        Positioned.fill(
+          child: UInsetGround(
+            states: s,
+            selected: chosen,
+            inset: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            idleGround: pending ? context.appColors.paper : null,
+          ),
         ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: gap),
+          child: _EntryContent(
+            title: title,
+            subtitle: subtitle,
+            leading: leading,
+            trailing: trailing,
+            selected: selected,
+            dense: dense,
+            enabled: enabled,
+            threeLine: threeLine,
+            pendingLabel: pendingLabel,
+          ),
+        ),
+      ],
+    );
+    final label = semanticLabel ?? pendingLabel;
+    final body = onTap == null && onLongPress == null
+        ? Semantics(container: true, selected: chosen ? true : null, label: label, child: face(const {}))
+        : UTappable(
+            onTap: enabled && !pending ? onTap : null,
+            onLongPress: enabled && !pending ? onLongPress : null,
+            selected: chosen ? true : null,
+            semanticLabel: label,
+            excludeFromSelection: excludeFromSelection,
+            // The ring is drawn by the ground, at the ground's radius.
+            focusRing: false,
+            builder: (context, s) => face(s),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [if (first) const RuleDivider(), body, const RuleDivider()],
+    );
+  }
+}
+
+/// A result to read (a rate, a score, a total) with its label and details: a heavier line above and no frame, so that
+/// figures side by side read as one printed summary and not as buttons. Callers own the gap between blocks.
+class UFigureBlock extends StatelessWidget {
+  const UFigureBlock({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const RuleDivider(strong: true),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        child: child,
+      ),
+    ],
+  );
+}
+
+/// What [UObjectRow] and [UListRow] have in common: the parts of the entry, without its ground.
+class _EntryContent extends StatelessWidget {
+  const _EntryContent({
+    required this.title,
+    required this.subtitle,
+    required this.leading,
+    required this.trailing,
+    required this.selected,
+    required this.dense,
+    required this.enabled,
+    required this.threeLine,
+    required this.pendingLabel,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool selected;
+  final bool dense;
+  final bool enabled;
+  final bool threeLine;
+  final String? pendingLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final text = Theme.of(context).textTheme;
+    final pending = pendingLabel != null;
+    final fg = pending || !enabled ? c.muted : (selected ? c.accent : c.ink);
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: context.ui.minTarget - AppSpacing.lg),
+      child: Row(
+        children: [
+          if (leading != null) ...[
+            IconTheme.merge(
+              data: IconThemeData(color: pending || !enabled ? c.muted : (selected ? c.accent : c.inkSoft), size: AppIconSize.lg),
+              child: leading!,
+            ),
+            const SizedBox(width: AppSpacing.md),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DefaultTextStyle(style: (dense ? text.bodyMedium! : text.bodyLarge!).tinted(fg), child: title),
+                if (subtitle != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
+                    child: DefaultTextStyle(
+                      style: text.bodyMedium!.tinted(pending || !enabled ? c.muted : c.inkSoft),
+                      maxLines: threeLine ? 6 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      child: subtitle!,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (pending) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                USpinner(size: AppIconSize.sm, color: c.muted, semanticLabel: pendingLabel),
+                const SizedBox(width: AppSpacing.sm),
+                Text(pendingLabel!, style: text.bodyMedium!.tinted(c.muted)),
+              ],
+            ),
+          ] else if (trailing != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            // Large text: the end of the row wraps before it squeezes the title away.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+              child: trailing!,
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
 /// One line of a list (the ListTile of this app): optional [leading], a [title] over a [subtitle], optional
-/// [trailing]. Tappable rows tint to accent-soft on hover / press. Lists group by spacing and ground,
-/// not by ruled lines (D37): [ruled] is retained for call-site compatibility and now adds grouping
-/// space below the row instead of drawing a hairline. The tint is an inset rounded ground
+/// [trailing]. Tappable rows tint to accent-soft on hover / press. For settings and menus, which group by
+/// spacing and ground, not by ruled lines (D37; a list of entries is [UListRow]s): [ruled] is retained for
+/// call-site compatibility and now adds grouping space below the row instead of drawing a hairline. The tint is an inset rounded ground
 /// ([AppRadius.dialog] corners, inset from the row's edges; [selected] is the ground alone, no
 /// accent frame — the same selected language as [UObjectCard]), never a square full-bleed band, so a settings menu reads in
 /// the same object language as the cards beside it. Content position and the full-row touch target

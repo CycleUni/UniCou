@@ -936,7 +936,7 @@ erDiagram
 
 **question_import_keys**（migration 0001_init.sql，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
-**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()`（最後使用時間）與 `clear_notified_at NULL`（已通知即將清除的時間），用途見 22.97。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
+**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()`（最後使用時間）與 `clear_notified_at NULL`（已通知即將清除的時間），用途見 22.97。migration 0033 加 `history_json JSONB NULL`（練習歷史，見 22.99）。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
 
 **course_copies**（migration 0001_init.sql，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
@@ -5490,12 +5490,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
 | `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
-| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`share`（22.82）。AI 工具的請求 `share` 一律是 `null`，另附 `shared`（docs/11 §3） |
+| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`history`（22.99）、`share`（22.82）。AI 工具的請求 `share` 一律是 `null`，另附 `shared`（docs/11 §3） |
 | `GET /me/question-sets/{id}/share` | `{title, shared}`，不含連結；關閉分享的修改紀錄讀這個（docs/11 §8） |
 | `PUT /me/question-sets/{id}` `{title, items}` | 用同一個 id 整份放回，還原 AI 工具的修改或刪除用（docs/11 §8）。已刪除的只有 30 天內、由 AI 工具刪除的才能放回；別人的 id 與其他情況是 404；練習結果與分享連結不會回來 |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
-| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 500 筆；已不在題目集裡的題目讀取時略過 |
+| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}, sessions?, forget_sessions?}` | 204，`items` 整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 500 筆；已不在題目集裡的題目讀取時略過 |
 | `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
 | `POST`、`DELETE /me/question-sets/{id}/items` | 加上幾題、移除幾題，不必送整份（22.95） |
 | `POST`、`DELETE /me/question-sets/{id}/share` | 開啟、關閉分享連結（22.82） |
@@ -6244,3 +6244,25 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 其他頁面在前面時，連結會取代它。表單有未儲存的修改時先詢問（`BrowserLeaveGuard`），點推播通知則不會問。首頁這類最上層頁面的對話框或掃描頁開著時，加課連結的頁面在它下面，關掉才看得到。
 
 **測試**：App `test/core/routing/app_links_test.dart`、`guards_test.dart`、`test/core/config/app_config_start_test.dart`、`test/features/auth/login_test.dart`、`test/features/attendance/check_in_test.dart`、`test/features/courses/join_course_test.dart`、`test/features/friends/friends_social_test.dart`、`test/tool/gen_headers_test.dart`；`admin/test/appBanner.test.ts`。系統開啟連結與 Safari 橫幅只能用實機確認（`docs/runbook-launch.md` §14）。
+
+### 22.99 個人題目集的練習歷史（2026-12-27；migration 0033）
+
+每練完一輪記一筆：日期、有對錯結果的題數、答對題數。App 與 AI 工具（MCP）的練習都記。
+
+- **存放**：`question_sets.history_json`，新到舊，最多 `QUESTION_SET_HISTORY_MAX`（100）筆，每筆 `{id, at, scored, right, only_wrong, via}`。不另開資料表：刪除、一年沒用的清除、合併帳號都跟著題目集走，存一次練習仍是一句 `UPDATE`。
+- **寫入**：`PUT /me/question-sets/{id}/progress` 的 `sessions`（一次最多 20 筆，可省略；舊版 App 不送）。`id` 由用戶端產生，重送不會重複計；清單在 `UPDATE` 裡從該列算出，兩台裝置同時送都會留下。`via`（`app`／`mcp`）由伺服器依登入方式決定。
+- **`only_wrong`**：只練之前答錯的題目（含練完後「再練答錯的」）。正確率不能與整份練習相比，所以要標示。
+- **中途離開**：已有對錯結果的題目照樣記一筆。沒有結果的題目不計入 `scored`。
+- **復原**：還原 AI 工具記錄的練習時，用 `forget_sessions` 一併移除那幾筆歷史；AI 工具自己不能送這個欄位。
+- **誰看得到**：只有本人。分享連結與別人存的副本都不含；列入下載我的資料（`practice_history`）。
+- **MCP**：`save_question_set_progress` 每次呼叫記一輪，說明要求整場問完再呼叫一次；`get_question_set` 附最近 20 筆 `practice_history`。
+
+**測試**：`api/test/routes/questionSets.test.ts`、`api/test/mcp/me.test.ts`、`mcp-server/test/me.test.ts`、`app/test/features/questions/practice_history_test.dart`。
+
+### 22.100 實測後的小修（2026-12-27；不需 migration）
+
+- **名單匯入**：沒有姓名的新學生在預覽標示，並說明會先以 Email 開頭的文字顯示。同一個學號重複時一律說「學號重複」，不說 Email 重複。邀請相關文案寫明系統不會寄信。
+- **公布作業成績**：平時成績沒有開放給學生時，確認視窗說明要到哪裡開放。讀不到設定時不提，不擋公布。
+- **開關**：關閉是灰色凹槽加紙色滑塊，開啟是墨藍底加同樣的滑塊；只有停用且關閉時是空心框。
+- **點名時間**：點名單、簽到、截止與排程一律以台北時間顯示（`taipeiClock`、`taipeiDateTime`），與伺服器寫的點名標題一致。作業截止等其他時間仍依裝置時區，因為選擇器也是。
+- **作業滿分**：進入欄位時全選，直接輸入就會取代預設的 100。

@@ -529,7 +529,8 @@ async function previewAccounts(env: Env, cid: string, actorId: string, input: Pa
 
   const accountRole = new Map<string, string>(accounts.map((a) => [a.email, a.role]));
 
-  const seenEmails = new Set<string>();
+  /** E-mail → the student number of its first row. */
+  const seenEmails = new Map<string, string | null>();
   const seenNos = new Set<string>();
   const out: PreviewRow[] = parsed.map((p) => {
     const row: PreviewRow = { ...p, status: 'error' };
@@ -538,8 +539,14 @@ async function previewAccounts(env: Env, cid: string, actorId: string, input: Pa
     if (p.name.length > 50) return fail('roster.validation.nameTooLong');
     if (p.student_no !== null && p.student_no.length > 20) return fail('roster.validation.studentNoInvalid');
     if (p.group !== null && p.group.length > 30) return fail('roster.validation.groupNameTooLong');
-    if (seenEmails.has(p.email)) return fail('roster.validation.duplicateEmail');
-    seenEmails.add(p.email);
+    // The same student twice is said by number: an address made from the number is not something the teacher wrote.
+    if (seenEmails.has(p.email))
+      return fail(
+        p.student_no !== null && seenEmails.get(p.email) === p.student_no
+          ? 'roster.validation.duplicateStudentNo'
+          : 'roster.validation.duplicateEmail',
+      );
+    seenEmails.set(p.email, p.student_no);
     const role = memberEmails.get(p.email);
     if (role !== undefined) {
       if (role !== 'student') return fail('roster.validation.isStaff');

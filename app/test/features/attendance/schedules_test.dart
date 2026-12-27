@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/attendance/attendance_labels.dart';
 import 'package:unicou_app/features/attendance/create_schedule_dialog.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -17,7 +18,7 @@ Future<FakeApi> staffApi(List<Map<String, dynamic>> schedules, [Routes extra = c
 
 /// Leaves exactly [day] (0 = Sunday) selected, whatever weekday the dialog started with.
 Future<void> onlyWeekday(WidgetTester tester, int day) async {
-  final today = DateTime.now().weekday % 7;
+  final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
   if (today != day) {
     await tester.tap(find.byKey(ValueKey('weekday-$today')));
     await tester.pump();
@@ -39,7 +40,7 @@ void main() {
   });
 
   testWidgets('console → schedules: list shows the pattern, window and counts', (tester) async {
-    final next = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final next = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     final api = await staffApi([
       scheduleJson(weekdays: [2, 4], nextOpenAt: next),
     ]);
@@ -52,7 +53,7 @@ void main() {
     expect(find.text('2026-09-01 – 2027-01-10 · 快速點名'), findsOneWidget);
     expect(find.text('準時 3 分鐘、遲到 5 分鐘'), findsOneWidget);
     expect(find.text('待開放 10 · 已開放 2 · 已取消 0'), findsOneWidget);
-    expect(find.text('下次開放 ${dateTime(next)}'), findsOneWidget);
+    expect(find.text('下次開放 ${taipeiDateTime(next)}'), findsOneWidget);
   });
 
   testWidgets('empty list', (tester) async {
@@ -84,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // No day picked: the preview explains and the button is disabled.
-    final today = DateTime.now().weekday % 7;
+    final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
     await tester.tap(find.byKey(ValueKey('weekday-$today')));
     await tester.pumpAndSettle();
     expect(find.text('日期範圍內無符合所選星期的日期。請調整日期範圍或星期。'), findsOneWidget);
@@ -99,7 +100,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();
 
-    final now = DateTime.now();
+    final now = taipeiTime(DateTime.now().millisecondsSinceEpoch);
     final start = DateTime(now.year, now.month, now.day);
     expect(body, {
       'mode': 'quick',
@@ -141,7 +142,7 @@ void main() {
   });
 
   testWidgets('the card switch turns auto-open on; an off schedule shows no next open time', (tester) async {
-    final next = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final next = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     var list = [scheduleJson(nextOpenAt: next, autoOpen: false)];
     Map<String, dynamic>? body;
     final api = await staffApi([], {
@@ -155,12 +156,12 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     final toggle = find.byKey(const ValueKey('auto-open-sc1'));
     expect(tester.widget<USwitchRow>(toggle).value, isFalse);
-    expect(find.text('下次開放 ${dateTime(next)}'), findsNothing);
+    expect(find.text('下次開放 ${taipeiDateTime(next)}'), findsNothing);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(body, {'auto_open': true});
     expect(tester.widget<USwitchRow>(toggle).value, isTrue);
-    expect(find.text('下次開放 ${dateTime(next)}'), findsOneWidget);
+    expect(find.text('下次開放 ${taipeiDateTime(next)}'), findsOneWidget);
   });
 
   testWidgets('every day for a semester is over the 120-sheet limit', (tester) async {
@@ -168,7 +169,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     await tester.tap(find.byKey(const ValueKey('new-schedule')));
     await tester.pumpAndSettle();
-    final today = DateTime.now().weekday % 7;
+    final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
     for (final d in weekdayOrder) {
       if (d != today) {
         await tester.tap(find.byKey(ValueKey('weekday-$d')));
@@ -254,7 +255,7 @@ void main() {
   });
 
   testWidgets('history: a scheduled sheet shows when it will open', (tester) async {
-    final at = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final at = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     final api = await signedInApi(
       attendanceRoutes(
         history: [
@@ -264,11 +265,11 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/attendance', size: _wide);
     await connectLive(tester, api);
-    expect(find.text('預定 ${dateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
+    expect(find.text('預定 ${taipeiDateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
   });
 
   testWidgets('the sheets still to open are listed under the schedules, not in the history', (tester) async {
-    final at = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final at = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     final api = await staffApi(
       [scheduleJson()],
       {
@@ -283,7 +284,7 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     expect(find.text('尚未開放的點名單'), findsOneWidget);
-    expect(find.text('預定 ${dateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
+    expect(find.text('預定 ${taipeiDateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
     expect(find.text('0 筆'), findsNothing);
   });
 }

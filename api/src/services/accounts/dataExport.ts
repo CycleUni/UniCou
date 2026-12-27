@@ -472,6 +472,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       clear_notified_at: questionSets.clearNotifiedAt,
       questions: questionSets.itemsJson,
       progress: questionSets.progressJson,
+      practice_history: questionSets.historyJson,
       // Whether it is shared; the link itself is a secret and stays out of files.
       shared: sql<number>`${questionSets.shareToken} IS NOT NULL`,
     })

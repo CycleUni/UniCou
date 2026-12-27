@@ -17,6 +17,7 @@ import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
 import '../activities/question_import_page.dart' show questionImportMaxRows;
 import 'add_to_course_dialog.dart';
+import 'practice_history.dart';
 import 'question_set_models.dart';
 import 'question_sets_repository.dart';
 import 'question_sets_section.dart';
@@ -234,27 +235,28 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
     final parts = setParts(s.items);
     // A set without chapters has no headings.
     final headed = parts.any((p) => p.name != null);
-    Widget centred(Widget child) => Center(
+    Widget centred(Widget child, {bool gap = false}) => Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: SizedBox(
           width: double.infinity,
-          child: Padding(padding: const EdgeInsets.only(bottom: 12), child: child),
+          child: gap ? Padding(padding: const EdgeInsets.only(bottom: 12), child: child) : child,
         ),
       ),
     );
-    final slivers = <Widget>[SliverToBoxAdapter(child: centred(_head(l10n, s, parts)))];
+    final slivers = <Widget>[SliverToBoxAdapter(child: centred(_head(l10n, s, parts), gap: true))];
     var first = 0;
     for (final (n, p) in parts.indexed) {
       final start = first;
       if (headed) {
-        slivers.add(SliverToBoxAdapter(key: _headings[p.name] ??= GlobalKey(), child: centred(_partHead(l10n, n, p))));
+        final head = n > 0 ? Padding(padding: const EdgeInsets.only(top: 12), child: _partHead(l10n, n, p)) : _partHead(l10n, n, p);
+        slivers.add(SliverToBoxAdapter(key: _headings[p.name] ??= GlobalKey(), child: centred(head, gap: true)));
       }
       slivers.add(
         SliverList.builder(
           key: ValueKey('qset-part-${p.name}'),
           itemCount: p.items.length,
-          itemBuilder: (context, i) => centred(_row(l10n, s, p.items[i], start + i)),
+          itemBuilder: (context, i) => centred(_row(l10n, s, p.items[i], start + i, first: i == 0)),
         ),
       );
       first += p.items.length;
@@ -403,11 +405,12 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
           ],
         ),
         if (full) Text(l10n.qsetFull(max), style: text.bodyMedium),
+        if (s.history.isNotEmpty) PracticeHistory(s.history),
       ],
     );
   }
 
-  Widget _row(AppLocalizations l10n, QuestionSet s, SetItem item, int index) {
+  Widget _row(AppLocalizations l10n, QuestionSet s, SetItem item, int index, {required bool first}) {
     final picked = _picked;
     final progress = s.progress[item.id];
     final title = MathText('${index + 1}. ${item.prompt}', maxLines: 3, overflow: TextOverflow.ellipsis);
@@ -438,19 +441,25 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
             ],
           );
     if (picked != null) {
-      return UObjectCard(
-        selected: picked.contains(item.id),
-        child: UCheckRow(
+      final chosen = picked.contains(item.id);
+      return MergeSemantics(
+        child: UListRow(
           key: ValueKey('qset-pick-${item.id}'),
+          first: first,
+          selected: chosen,
+          threeLine: true,
+          leading: ExcludeFocus(
+            child: UCheckbox(value: chosen, onChanged: (v) => setState(() => v ? picked.add(item.id) : picked.remove(item.id))),
+          ),
           title: title,
           subtitle: subtitle,
-          value: picked.contains(item.id),
-          onChanged: (v) => setState(() => v ? picked.add(item.id) : picked.remove(item.id)),
+          onTap: () => setState(() => chosen ? picked.remove(item.id) : picked.add(item.id)),
         ),
       );
     }
-    return UObjectRow(
+    return UListRow(
       key: ValueKey('qset-item-${item.id}'),
+      first: first,
       title: title,
       subtitle: subtitle,
       threeLine: true,

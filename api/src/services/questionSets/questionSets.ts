@@ -5,6 +5,7 @@
  * uploads owned by the user (R2 key `u/{userId}/set_media/{id}`).
  */
 import { and, desc, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
+import type { z } from 'zod';
 import { courses, createDb, folders, raw, runBatch, writtenRows, type Database } from '../../db';
 import { aiChanges } from '../../db/aiChanges';
 import { read, type Read } from '../../db/read';
@@ -17,7 +18,14 @@ import type { UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now, toIso } from '../../lib/time';
-import { storable, type ProgressMap, type SetItem, type SetItemInput } from '../../schemas/questionSets';
+import {
+  storable,
+  type PracticeRound,
+  type ProgressMap,
+  type questionSetProgressBody,
+  type SetItem,
+  type SetItemInput,
+} from '../../schemas/questionSets';
 import { copySetMediaToCourse } from '../courses/mediaCopy';
 import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -100,6 +108,7 @@ export function questionSetRead(db: Database, userId: string, id: string) {
       ...metaCols,
       items: questionSets.itemsJson,
       progress: questionSets.progressJson,
+      history: questionSets.historyJson,
       token: questionSets.shareToken,
       shared_at: questionSets.sharedAt,
       last_viewed_at: questionSets.lastViewedAt,
@@ -118,12 +127,13 @@ export function questionSetRead(db: Database, userId: string, id: string) {
 type SetRow = MetaRow & {
   items: SetItem[];
   progress: ProgressMap | null;
+  history: PracticeRound[] | null;
   token: string | null;
   shared_at: Date | null;
 };
 
 function setJson(row: SetRow) {
-  const { items: rawItems, progress, token, shared_at, ...meta } = row;
+  const { items: rawItems, progress, history, token, shared_at, ...meta } = row;
   const items = normalizeSetItems(rawItems);
   // Results of questions edited out since the last practice are left out here instead of read and checked on every write.
   const kept: ProgressMap = {};
@@ -131,7 +141,7 @@ function setJson(row: SetRow) {
     const p = progress?.[it.id];
     if (p !== undefined) kept[it.id] = p;
   }
-  return { ...metaJson(meta), items, progress: kept, share: shareJson(token, shared_at) };
+  return { ...metaJson(meta), items, progress: kept, history: history ?? [], share: shareJson(token, shared_at) };
 }
 
 /** Ids for what came without one; ids sent by the client are kept (they are only unique within this set). */
@@ -443,11 +453,48 @@ export async function deleteQuestionSet(env: Env, userId: string, id: string): P
   if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
 }
 
-/** Replaces the results, once at the end of a practice. `rev` stays: practising never conflicts with editing. */
-export async function saveProgress(env: Env, userId: string, id: string, items: ProgressMap): Promise<void> {
+/**
+ * The stored rounds with `add` on top and without `forget`, the newest QUESTION_SET_HISTORY_MAX. Worked out from the row being written, so
+ * two devices saving at once both keep theirs; a round that is there already (a save sent again) stays as it is.
+ */
+function nextHistory(add: readonly PracticeRound[], forget: readonly string[]): SQL {
+  const stored = sql`jsonb_array_elements(COALESCE(${questionSets.historyJson}, '[]'::jsonb))`;
+  return sql`(SELECT COALESCE(jsonb_agg(h.e ORDER BY h.at DESC, h.id), '[]'::jsonb) FROM (
+    SELECT x.e, (x.e->>'at')::bigint AS at, x.e->>'id' AS id FROM (
+      SELECT o.e FROM ${stored} o(e)
+      UNION ALL
+      SELECT n.e FROM jsonb_array_elements(${JSON.stringify(add)}::jsonb) n(e)
+       WHERE NOT EXISTS (SELECT 1 FROM ${stored} s(e) WHERE s.e->>'id' = n.e->>'id')
+    ) x
+    WHERE NOT ${JSON.stringify(forget)}::jsonb @> jsonb_build_array(x.e->>'id')
+    ORDER BY at DESC, id LIMIT ${POLICY.QUESTION_SET_HISTORY_MAX}::int) h)`;
+}
+
+/**
+ * Replaces the results, once at the end of a practice, and writes its rounds into the history (SDD §22.99). `rev` stays: practising
+ * never conflicts with editing.
+ */
+export async function saveProgress(
+  env: Env,
+  userId: string,
+  id: string,
+  { items, sessions = [], forget_sessions: forget = [] }: z.output<typeof questionSetProgressBody>,
+  via: PracticeRound['via'],
+): Promise<void> {
   const res = await createDb(env.UNICOU_DB)
     .update(questionSets)
-    .set({ progressJson: sql`${JSON.stringify(items)}::jsonb`, ...viewedNow() })
+    .set({
+      progressJson: sql`${JSON.stringify(items)}::jsonb`,
+      ...(sessions.length + forget.length === 0
+        ? {}
+        : {
+            historyJson: nextHistory(
+              sessions.map((s) => ({ ...s, via })),
+              forget,
+            ),
+          }),
+      ...viewedNow(),
+    })
     .where(owned(userId, id));
   if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
 }

@@ -345,6 +345,16 @@ void main() {
       expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('hw-scored')));
       await tester.pumpAndSettle();
+      // Entered with a tap, the 100 is selected: typing replaces it. A second tap places the cursor.
+      final score = find.descendant(of: find.byKey(const ValueKey('hw-max-score')), matching: find.byType(EditableText));
+      TextSelection selection() => tester.widget<EditableText>(score).controller.selection;
+      await tester.tap(find.byKey(const ValueKey('hw-max-score')));
+      await tester.pumpAndSettle();
+      expect(selection(), const TextSelection(baseOffset: 0, extentOffset: 3));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('hw-max-score')));
+      await tester.pumpAndSettle();
+      expect(selection().isCollapsed, isTrue);
       await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '0');
       await tester.pumpAndSettle();
       // D51: the error shows on the submit attempt, and nothing is sent.
@@ -442,7 +452,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hw-release')));
       await tester.pumpAndSettle();
       expect(find.textContaining('還有 1 份已繳交但未批改'), findsOneWidget);
+      // How the course grade is shown could not be read: nothing is said about it.
+      expect(find.textContaining('學生看不到平時成績'), findsNothing);
     });
+
+    for (final visible in [false, true]) {
+      testWidgets('releasing says that the course grade is hidden: ${!visible}', (tester) async {
+        final api = await staffApi(
+          {
+            'GET /assignments/h1/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+            'GET /courses/c1/grade-scheme': (o) async => json({'visible_to_students': visible, 'rev': 1}),
+          },
+          list: [hwJson('h1', maxScore: 10)],
+        );
+        await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+        await tester.tap(find.byKey(const ValueKey('hw-release')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('confirm-ok')), findsOneWidget);
+        expect(find.textContaining('學生看不到平時成績'), visible ? findsNothing : findsOneWidget);
+      });
+    }
 
     testWidgets('a server-side rejection shows on the score field', (tester) async {
       final api = await staffApi(

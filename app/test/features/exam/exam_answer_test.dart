@@ -152,7 +152,7 @@ void main() {
     // Items come in the student's order from GET /activities/{aid}, with points.
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-prompt'))).data, '說明理由');
     expect(tester.widget<Text>(find.byKey(const ValueKey('item1-exam-prompt'))).data, '1+1=?');
-    expect(find.text('考卷 · 2 題 · 總分 10'), findsOneWidget);
+    expect(find.text('考卷 · 2 題 · 滿分 10'), findsOneWidget);
     expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為 1+1=2');

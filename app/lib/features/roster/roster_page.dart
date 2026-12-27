@@ -259,9 +259,10 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     Widget tile(int i, {Widget? trailing}) {
       final m = seats[i];
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: UObjectRow(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: UListRow(
           key: ValueKey('seat-${m.userId}'),
+          first: i == 0,
           leading: SeatNo(m.seatNo),
           title: Text(m.displayName),
           subtitle: m.studentNo == null ? null : Text(m.studentNo!),
@@ -383,8 +384,8 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final settle = !archived && student && (m.isClaimed || m.isConflict);
     final remove = UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: UObjectRow(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: UListRow(
         key: ValueKey('member-${m.userId}'),
         threeLine: true,
         leading: SeatNo(m.seatNo),
@@ -647,6 +648,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                 : PagedListView<Member>(
                     controller: _paged,
                     scroll: _scroll,
+                    ruled: true,
                     filter: _search.text.trim().isEmpty ? null : (m) => m.matches(_search.text),
                     // D22: no search match is not an empty roster; it offers clearing the search instead.
                     empty: _search.text.trim().isNotEmpty

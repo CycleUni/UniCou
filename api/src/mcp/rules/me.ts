@@ -7,7 +7,7 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const SET = '/me/question-sets/{id}';
 const setContent = { path: '/me/question-sets/{1}' };
 
-/** The set as it was, under its own id: after an edit, and after a deletion. Practice results and the share link do not return. */
+/** The set as it was, under its own id: after an edit, and after a deletion. Practice results, their history and the share link do not return. */
 const putSet = (id: string | undefined, before: Row | null): ChangeRequest | null =>
   before === null ? null : { method: 'PUT', path: `/me/question-sets/${id}`, body: before };
 
@@ -73,13 +73,22 @@ const LIBRARY: McpCall[] = [
     scopes: ['me:library'],
     method: 'PUT',
     path: `${SET}/progress`,
+    // Only taking a change back removes rounds from the history; that call does not pass here.
+    body: (body) => ('forget_sessions' in body ? null : body),
     write: {
       ...questionSet,
       action: 'edit',
       fields: ['title', 'progress'],
       read: setContent,
-      undo: ({ ids, before }) =>
-        before === null ? null : { method: 'PUT', path: `/me/question-sets/${ids[0]}/progress`, body: { items: before.progress } },
+      // The rounds it added to the history go as well.
+      undo: ({ ids, before, sent }) =>
+        before === null
+          ? null
+          : {
+              method: 'PUT',
+              path: `/me/question-sets/${ids[0]}/progress`,
+              body: { items: before.progress, forget_sessions: ((sent.sessions ?? []) as Row[]).map((s) => s.id) },
+            },
     },
   },
   {

@@ -2003,6 +2003,12 @@ abstract class AppLocalizations {
   /// **'題目'**
   String get tabActivities;
 
+  /// No description provided for @tabActivitiesStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目與考卷'**
+  String get tabActivitiesStaff;
+
   /// No description provided for @tabAttendance.
   ///
   /// In zh, this message translates to:
@@ -2060,7 +2066,7 @@ abstract class AppLocalizations {
   /// No description provided for @hubQuestionBank.
   ///
   /// In zh, this message translates to:
-  /// **'題目'**
+  /// **'題目與考卷'**
   String get hubQuestionBank;
 
   /// No description provided for @hubRoster.
@@ -2162,7 +2168,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberAddedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
+  /// **'已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
   String get memberAddedNewAccount;
 
   /// No description provided for @memberAlreadyIn.
@@ -2324,7 +2330,7 @@ abstract class AppLocalizations {
   /// No description provided for @importPendingInvitations.
   ///
   /// In zh, this message translates to:
-  /// **'其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
+  /// **'其中 {n} 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
   String importPendingInvitations(int n);
 
   /// No description provided for @importBackToRoster.
@@ -3572,7 +3578,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoReady.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。'**
+  /// **'尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。'**
   String get liveNoReady;
 
   /// No description provided for @liveStop.
@@ -4402,6 +4408,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？'**
   String get hwUnreleaseConfirm;
+
+  /// No description provided for @hwReleaseGradeHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前學生看不到平時成績總分。若要開放，請到「統計」的平時成績，開啟「學生可查看」。'**
+  String get hwReleaseGradeHidden;
 
   /// No description provided for @hwReleased.
   ///
@@ -5282,7 +5294,7 @@ abstract class AppLocalizations {
   /// No description provided for @taInvitedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
+  /// **'已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
   String get taInvitedNewAccount;
 
   /// No description provided for @taAlreadyMember.
@@ -7280,7 +7292,7 @@ abstract class AppLocalizations {
   /// No description provided for @examTotalPoints.
   ///
   /// In zh, this message translates to:
-  /// **'總分 {points}'**
+  /// **'滿分 {points}'**
   String examTotalPoints(String points);
 
   /// No description provided for @examShuffleItems.
@@ -16730,7 +16742,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepClassHint.
   ///
   /// In zh, this message translates to:
-  /// **'在「點名」開一次快速點名，或在「題目」出一題給學生作答。'**
+  /// **'在「點名」開一次快速點名，或在「題目與考卷」出一題給學生作答。'**
   String get onboardingStepClassHint;
 
   /// No description provided for @onboardingStepExport.
@@ -16832,7 +16844,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目與考卷」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17570,7 +17582,7 @@ abstract class AppLocalizations {
   /// No description provided for @remoteNothing.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。'**
+  /// **'尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於主控台建立快速題。'**
   String get remoteNothing;
 
   /// No description provided for @remoteConsoleOnly.
@@ -20738,7 +20750,7 @@ abstract class AppLocalizations {
   /// No description provided for @navQuestions.
   ///
   /// In zh, this message translates to:
-  /// **'題目'**
+  /// **'練習'**
   String get navQuestions;
 
   /// No description provided for @questionsReview.
@@ -20762,13 +20774,13 @@ abstract class AppLocalizations {
   /// No description provided for @qsetEmptyHint.
   ///
   /// In zh, this message translates to:
-  /// **'匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。'**
+  /// **'自己出題，或匯入 Excel、CSV、QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。'**
   String get qsetEmptyHint;
 
   /// No description provided for @qsetEmptyHintTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。'**
+  /// **'自己出題，或匯入 Excel、CSV、QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。'**
   String get qsetEmptyHintTeacher;
 
   /// No description provided for @qsetImport.
@@ -21370,6 +21382,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往課程題庫'**
   String get qsetOpenBank;
+
+  /// No description provided for @qsetHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習紀錄'**
+  String get qsetHistory;
+
+  /// No description provided for @qsetHistoryScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'{right}／{scored} 題，{percent}%'**
+  String qsetHistoryScore(int right, int scored, int percent);
+
+  /// No description provided for @qsetHistoryOnlyWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'只練答錯的'**
+  String get qsetHistoryOnlyWrong;
+
+  /// No description provided for @qsetHistoryViaAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 AI 工具'**
+  String get qsetHistoryViaAi;
+
+  /// No description provided for @qsetHistoryAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示全部（{n}）'**
+  String qsetHistoryAll(int n);
+
+  /// No description provided for @qsetHistoryLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收合'**
+  String get qsetHistoryLess;
 
   /// No description provided for @qsetNoneMissed.
   ///
@@ -22528,6 +22576,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。'**
   String get importFromZuvio;
+
+  /// No description provided for @importNoNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位沒有姓名，會先以 Email 開頭的文字顯示。可在檔案中補上姓名後重新匯入。'**
+  String importNoNames(int n);
+
+  /// No description provided for @importNoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有姓名，先顯示為「{name}」'**
+  String importNoName(String name);
 
   /// No description provided for @importUnclearNames.
   ///

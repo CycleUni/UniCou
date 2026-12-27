@@ -108,7 +108,7 @@ void topLevelShellTests() {
       expect(find.byType(HomePage), findsOneWidget);
       final bar = find.byType(UNavBar);
       expect(bar, findsOneWidget);
-      for (final label in ['首頁', '課程', '題目', '課表']) {
+      for (final label in ['首頁', '課程', '練習', '課表']) {
         expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget);
       }
     });

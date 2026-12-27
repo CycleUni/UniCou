@@ -233,40 +233,38 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
               ErrorBanner(error: error),
             const SizedBox(height: 24),
             if (list.decks.isEmpty) Text(l10n.slidesEmpty, key: const ValueKey('slides-empty'), style: muted),
-            for (final d in list.decks)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('slides-deck-${d.id}'),
-                  title: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(d.ready ? l10n.slidesDeckInfo(d.pageCount, _mb(d.bytes)) : l10n.slidesIncomplete),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (d.ready)
-                        UButton(
-                          key: ValueKey('slides-present-${d.id}'),
-                          compact: true,
-                          icon: AppIcons.presentation,
-                          label: Text(l10n.slidesPresent),
-                          onPressed: () => context.push('/courses/$_cid/live/slides/${d.id}'),
-                        ),
-                      if (d.ready && ref.watch(projectorWindowAvailableProvider))
-                        ProjectorWindowButton(
-                          key: ValueKey('slides-present-window-${d.id}'),
-                          location: '/courses/$_cid/live/slides/${d.id}',
-                          iconOnly: true,
-                        ),
-                      const SizedBox(width: 8),
-                      UButton.quiet(
-                        key: ValueKey('slides-delete-${d.id}'),
+            for (final (i, d) in list.decks.indexed)
+              UListRow(
+                key: ValueKey('slides-deck-${d.id}'),
+                first: i == 0,
+                title: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(d.ready ? l10n.slidesDeckInfo(d.pageCount, _mb(d.bytes)) : l10n.slidesIncomplete),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (d.ready)
+                      UButton(
+                        key: ValueKey('slides-present-${d.id}'),
                         compact: true,
-                        icon: AppIcons.trash2,
-                        label: Text(l10n.slidesDelete),
-                        onPressed: busy ? null : () => _delete(d),
+                        icon: AppIcons.presentation,
+                        label: Text(l10n.slidesPresent),
+                        onPressed: () => context.push('/courses/$_cid/live/slides/${d.id}'),
                       ),
-                    ],
-                  ),
+                    if (d.ready && ref.watch(projectorWindowAvailableProvider))
+                      ProjectorWindowButton(
+                        key: ValueKey('slides-present-window-${d.id}'),
+                        location: '/courses/$_cid/live/slides/${d.id}',
+                        iconOnly: true,
+                      ),
+                    const SizedBox(width: 8),
+                    UButton.quiet(
+                      key: ValueKey('slides-delete-${d.id}'),
+                      compact: true,
+                      icon: AppIcons.trash2,
+                      label: Text(l10n.slidesDelete),
+                      onPressed: busy ? null : () => _delete(d),
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: 12),

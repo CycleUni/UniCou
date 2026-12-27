@@ -682,7 +682,7 @@ class _StatusPanel extends StatelessWidget {
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)),
+                      l10n.attOnTimeUntil(taipeiClock(sheet.onTimeUntil)),
                       style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
                     ),
                   ),
@@ -906,7 +906,7 @@ class _Result extends StatelessWidget {
           children: [
             Row(
               children: [
-                StampMark(l10n.attStampChar, size: 92, subtitle: mine.checkedInAt == null ? null : clockTime(mine.checkedInAt!)),
+                StampMark(l10n.attStampChar, size: 92, subtitle: mine.checkedInAt == null ? null : taipeiClock(mine.checkedInAt!)),
                 const SizedBox(width: 20),
                 Expanded(
                   child: Column(
@@ -927,7 +927,7 @@ class _Result extends StatelessWidget {
                       if (mine.checkedInAt != null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          l10n.attCheckedInAt(clockTime(mine.checkedInAt!)),
+                          l10n.attCheckedInAt(taipeiClock(mine.checkedInAt!)),
                           style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
                         ),
                       ],

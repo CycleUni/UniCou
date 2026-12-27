@@ -987,6 +987,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabActivities => '題目';
 
   @override
+  String get tabActivitiesStaff => '題目與考卷';
+
+  @override
   String get tabAttendance => '點名';
 
   @override
@@ -1014,7 +1017,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubMyAttendance => '我的出席紀錄';
 
   @override
-  String get hubQuestionBank => '題目';
+  String get hubQuestionBank => '題目與考卷';
 
   @override
   String get hubRoster => '名單';
@@ -1065,7 +1068,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+  String get memberAddedNewAccount => '已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -1163,7 +1166,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importPendingInvitations(int n) {
-    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+    return '其中 $n 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
   }
 
   @override
@@ -1824,7 +1827,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。';
+  String get liveNoReady => '尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。';
 
   @override
   String get liveStop => '停止作答';
@@ -2297,6 +2300,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwUnreleaseConfirm => '取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？';
 
   @override
+  String get hwReleaseGradeHidden => '目前學生看不到平時成績總分。若要開放，請到「統計」的平時成績，開啟「學生可查看」。';
+
+  @override
   String get hwReleased => '成績已公布';
 
   @override
@@ -2759,7 +2765,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+  String get taInvitedNewAccount => '已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get taAlreadyMember => '此使用者已是本課程的助教';
@@ -3896,7 +3902,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String examTotalPoints(String points) {
-    return '總分 $points';
+    return '滿分 $points';
   }
 
   @override
@@ -9129,7 +9135,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目」出一題給學生作答。';
+  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目與考卷」出一題給學生作答。';
 
   @override
   String get onboardingStepExport => '匯出成績';
@@ -9181,7 +9187,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目與考卷」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -9593,7 +9599,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteUpNext => '可開放作答的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。';
+  String get remoteNothing => '尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於主控台建立快速題。';
 
   @override
   String get remoteConsoleOnly => '考試與互評請於主控台操作。';
@@ -11388,7 +11394,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseTermsLoadFailed => '無法載入學期選項。';
 
   @override
-  String get navQuestions => '題目';
+  String get navQuestions => '練習';
 
   @override
   String get questionsReview => '錯題複習';
@@ -11400,10 +11406,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetEmpty => '目前沒有題目集';
 
   @override
-  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
+  String get qsetEmptyHint => '自己出題，或匯入 Excel、CSV、QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
 
   @override
-  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
+  String get qsetEmptyHintTeacher => '自己出題，或匯入 Excel、CSV、QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
 
   @override
   String get qsetImport => '匯入題目';
@@ -11756,6 +11762,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetOpenBank => '前往課程題庫';
+
+  @override
+  String get qsetHistory => '練習紀錄';
+
+  @override
+  String qsetHistoryScore(int right, int scored, int percent) {
+    return '$right／$scored 題，$percent%';
+  }
+
+  @override
+  String get qsetHistoryOnlyWrong => '只練答錯的';
+
+  @override
+  String get qsetHistoryViaAi => '透過 AI 工具';
+
+  @override
+  String qsetHistoryAll(int n) {
+    return '顯示全部（$n）';
+  }
+
+  @override
+  String get qsetHistoryLess => '收合';
 
   @override
   String get qsetNoneMissed => '沒有答錯的題目';
@@ -12373,6 +12401,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importFromZuvio => '已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。';
+
+  @override
+  String importNoNames(int n) {
+    return '有 $n 位沒有姓名，會先以 Email 開頭的文字顯示。可在檔案中補上姓名後重新匯入。';
+  }
+
+  @override
+  String importNoName(String name) {
+    return '沒有姓名，先顯示為「$name」';
+  }
 
   @override
   String importUnclearNames(int n) {

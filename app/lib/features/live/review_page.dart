@@ -196,43 +196,39 @@ class _ReviewBody extends StatelessWidget {
             else if (group && r.groups != null) ...[
               Text(l10n.reviewByGroup, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
-              for (final g in r.groups!)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: UObjectRow(
-                    key: ValueKey('review-group-${g.id}'),
-                    dense: true,
-                    leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
-                    title: Text(g.name),
-                    subtitle: Text(
-                      [
-                        for (final s in r.students!)
-                          if (s.groupId == g.id) s.displayName,
-                      ].join(', '),
-                    ),
-                    trailing: Text(_score(l10n, g.answered, g.answeredItems, g.correctItems, r)),
+              for (final (i, g) in r.groups!.indexed)
+                UListRow(
+                  key: ValueKey('review-group-${g.id}'),
+                  first: i == 0,
+                  dense: true,
+                  leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
+                  title: Text(g.name),
+                  subtitle: Text(
+                    [
+                      for (final s in r.students!)
+                        if (s.groupId == g.id) s.displayName,
+                    ].join(', '),
                   ),
+                  trailing: Text(_score(l10n, g.answered, g.answeredItems, g.correctItems, r)),
                 ),
             ] else ...[
               Text(l10n.reviewByStudent, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
-              for (final s in r.students!)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: UObjectRow(
-                    key: ValueKey('review-student-${s.userId}'),
-                    dense: true,
-                    leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
-                    title: Text(s.displayName),
-                    subtitle: Text(
-                      [
-                        if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
-                        if (s.studentNo != null) s.studentNo!,
-                        if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
-                      ].join(' · '),
-                    ),
-                    trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
+              for (final (i, s) in r.students!.indexed)
+                UListRow(
+                  key: ValueKey('review-student-${s.userId}'),
+                  first: i == 0,
+                  dense: true,
+                  leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
+                  title: Text(s.displayName),
+                  subtitle: Text(
+                    [
+                      if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
+                      if (s.studentNo != null) s.studentNo!,
+                      if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
+                    ].join(' · '),
                   ),
+                  trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
                 ),
             ],
           ],

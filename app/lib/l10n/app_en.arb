@@ -334,6 +334,7 @@
   "folderDeleteConfirm": "Delete \"{name}\"? Questions in it are kept.",
   "tabLive": "Live",
   "tabActivities": "Questions",
+  "tabActivitiesStaff": "Questions & exams",
   "tabAttendance": "Attendance",
   "tabRoster": "Roster",
   "tabStats": "Stats",
@@ -343,7 +344,7 @@
   "hubActivityResults": "Answer results",
   "hubMyStats": "My stats",
   "hubMyAttendance": "My attendance",
-  "hubQuestionBank": "Questions",
+  "hubQuestionBank": "Questions & exams",
   "hubRoster": "Roster",
   "hubStats": "Stats",
   "hubSettings": "Settings",
@@ -360,7 +361,7 @@
   "memberAdd": "Add student",
   "memberAddAction": "Add",
   "memberAdded": "Added to the course",
-  "memberAddedNewAccount": "Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.",
+  "memberAddedNewAccount": "Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.",
   "memberAlreadyIn": "This student is already in the course",
   "memberRemove": "Remove",
   "memberRemoveConfirm": "Remove \"{name}\" from the course? Their answers and attendance are kept.",
@@ -387,7 +388,7 @@
   "importNotYetBanner": "Not imported yet: this is only a preview. Students on the roster will join the course after you select \"Confirm import\".",
   "importConfirm": "Import {n, plural, =1{1 student} other{{n} students}}",
   "importDone": "Added {n, plural, =1{1 student} other{{n} students}}, {created, plural, =1{1 new account} other{{created} new accounts}}",
-  "importPendingInvitations": "{n, plural, =1{1 invitation created} other{{n} invitations created}} for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster.",
+  "importPendingInvitations": "{n, plural, =1{1 invitation created} other{{n} invitations created}} for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.",
   "importBackToRoster": "Back to roster",
   "languageTitle": "Language",
   "languageSystem": "System default",
@@ -616,7 +617,7 @@
   "liveReadyToPlay": "Ready to open",
   "liveDraftToPlay": "Draft questions",
   "liveSaveAndPlay": "Save and open for responses",
-  "liveNoReady": "There are no questions ready to open. Add questions in Questions (on phones, under Manage > Questions).",
+  "liveNoReady": "There are no questions ready to open. Add questions in Questions & exams (on phones, under Manage).",
   "liveStop": "Stop",
   "liveExtend": "+{n} s",
   "liveReveal": "Reveal correct answer",
@@ -762,6 +763,7 @@
   "hwReleaseConfirm": "Students will see their own score and feedback, and the scores will count in the course grade. Release them?",
   "hwReleaseUngraded": "{n, plural, =1{1 submission is not graded yet; once released it counts as 0 in the course grade.} other{{n} submissions are not graded yet; once released they count as 0 in the course grade.}}",
   "hwUnreleaseConfirm": "Students will no longer see their score and feedback, and this assignment will not count in the course grade for now. Hide them?",
+  "hwReleaseGradeHidden": "Students cannot see their course grade yet. To show it, open the course grade under Statistics and turn on “Visible to students”.",
   "hwReleased": "Grades released",
   "hwNotReleased": "Grades not released — students cannot see them yet",
   "hwResubmitted": "Submitted again after grading — needs regrading",
@@ -915,7 +917,7 @@
   "tasEmpty": "No TAs yet",
   "taInvite": "Invite a TA",
   "taInvited": "TA added",
-  "taInvitedNewAccount": "TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.",
+  "taInvitedNewAccount": "TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.",
   "taAlreadyMember": "This user is already a TA in this course",
   "taRemove": "Remove TA",
   "taRemoveConfirm": "Remove \"{name}\" as a TA? They will no longer be able to manage this course.",
@@ -1271,7 +1273,7 @@
   "examPoints": "Points",
   "examPointsUnit": "pts",
   "examPointsValue": "{points} pts",
-  "examTotalPoints": "Total {points}",
+  "examTotalPoints": "Full marks {points}",
   "examShuffleItems": "Shuffle item order",
   "examShuffleOptions": "Shuffle option order",
   "examMultiScoring": "Multiple-choice scoring",
@@ -2919,7 +2921,7 @@
   "onboardingStepRoster": "Import your roster",
   "onboardingStepRosterHint": "In the course's Roster, import a roster file or paste the list.",
   "onboardingStepClass": "Run your first class",
-  "onboardingStepClassHint": "Take a quick roll call in Attendance, or ask a question from Questions.",
+  "onboardingStepClassHint": "Take a quick roll call in Attendance, or ask a question from Questions & exams.",
   "onboardingStepExport": "Export grades",
   "onboardingStepExportHint": "In Statistics, create an export and download CSV or Excel.",
   "onboardingGo": "Open",
@@ -3942,12 +3944,12 @@
   "notifyPushEnabledHint": "When this is off, this account will no longer receive push notifications. Notifications will still be kept in the notification center.",
   "autoUpdateStopped": "Automatic updates have stopped.",
   "courseTermsLoadFailed": "Could not load the term choices.",
-  "navQuestions": "Questions",
+  "navQuestions": "Practice",
   "questionsReview": "Review missed",
   "questionsMine": "My questions",
   "qsetEmpty": "No question sets yet",
-  "qsetEmptyHint": "Import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.",
-  "qsetEmptyHintTeacher": "Import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.",
+  "qsetEmptyHint": "Write your own questions or import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.",
+  "qsetEmptyHintTeacher": "Write your own questions or import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.",
   "qsetImport": "Import questions",
   "qsetNew": "New empty set",
   "qsetName": "Set name",
@@ -4093,6 +4095,32 @@
   "qsetAdded": "{n, plural, =1{1 question} other{{n} questions}} added to “{course}”",
   "qsetKeysDropped": "The accepted answers of {n, plural, =1{1 open question} other{{n} open questions}} were not carried over: only exams keep answers for open questions.",
   "qsetOpenBank": "Open the question bank",
+  "qsetHistory": "Practice history",
+  "qsetHistoryScore": "{right} of {scored} right, {percent}%",
+  "@qsetHistoryScore": {
+    "placeholders": {
+      "right": {
+        "type": "int"
+      },
+      "scored": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryOnlyWrong": "Missed questions only",
+  "qsetHistoryViaAi": "With an AI tool",
+  "qsetHistoryAll": "Show all ({n})",
+  "@qsetHistoryAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryLess": "Show fewer",
   "qsetNoneMissed": "No missed questions",
   "err_aiChanges_errAlreadyUndone": "This change was already undone",
   "err_aiChanges_errCannotUndo": "This change can't be undone",
@@ -4437,6 +4465,22 @@
   "importReportHint": "Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio's attendance file works too. Classes and absences are not imported.",
   "importFromChihlee": "Student IDs and names were read from the school report; classes and absences are not imported.",
   "importFromZuvio": "Student IDs and names were read from Zuvio's attendance file; school email addresses and attendance records are not imported.",
+  "importNoNames": "{n} students have no name and will be shown by the start of their email. Add the names to the file and import it again.",
+  "@importNoNames": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importNoName": "No name; shown as “{name}” for now",
+  "@importNoName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "importUnclearNames": "{n, plural, =1{1 name has} other{{n} names have}} a character that could not be read, shown as 〓. Correct the name in the file and import it again.",
   "importNameUnclear": "The name has a character that could not be read",
   "v_roster_validation_fileUnreadable": "This file could not be read. Download it again and retry",

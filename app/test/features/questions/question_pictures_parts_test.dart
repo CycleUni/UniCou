@@ -365,7 +365,7 @@ void main() {
       // A large body is otherwise decoded on another isolate, which a test's clock never hears from.
       api.client.dio.transformer = SyncTransformer();
       await bootApp(tester, api, location: '/questions/s1');
-      expect(find.byType(UObjectRow).evaluate().length, lessThan(20));
+      expect(find.byType(UListRow).evaluate().length, lessThan(20));
       await tapKey(tester, 'qset-jump-4');
       final head = find.byKey(const ValueKey('qset-part-head-4'));
       expect(head, findsOneWidget);

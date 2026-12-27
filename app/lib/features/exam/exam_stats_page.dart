@@ -281,49 +281,44 @@ class _StatsBody extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             for (var i = 0; i < s.items.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('exam-stat-item-$i'),
-                  threeLine: true,
-                  title: Text(
-                    [
-                      l10n.actItemNo(i + 1),
-                      actTypeLabel(l10n, s.items[i].type),
-                      l10n.examPointsValue(formatScore(s.items[i].points)),
-                    ].join(' · '),
-                    style: theme.textTheme.labelLarge,
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      // T-EXAM-13: a drawn item counts only the students who got it.
-                      if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
-                        Text(
-                          l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!),
-                          key: ValueKey('exam-stat-item-$i-drawn'),
-                        ),
-                      if (s.items[i].keyed)
-                        Text(
-                          l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
-                          key: ValueKey('exam-stat-item-$i-correct'),
-                        ),
+              UListRow(
+                key: ValueKey('exam-stat-item-$i'),
+                first: i == 0,
+                threeLine: true,
+                title: Text(
+                  [
+                    l10n.actItemNo(i + 1),
+                    actTypeLabel(l10n, s.items[i].type),
+                    l10n.examPointsValue(formatScore(s.items[i].points)),
+                  ].join(' · '),
+                  style: theme.textTheme.labelLarge,
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    // T-EXAM-13: a drawn item counts only the students who got it.
+                    if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
+                      Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
+                    if (s.items[i].keyed)
                       Text(
-                        s.items[i].isManual
-                            ? l10n.examItemGraded(
-                                s.items[i].gradedCount ?? 0,
-                                (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0),
-                              )
-                            : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
-                        key: ValueKey('exam-stat-item-$i-status'),
+                        l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                        key: ValueKey('exam-stat-item-$i-correct'),
                       ),
-                    ],
-                  ),
-                  trailing: Text(
-                    l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
-                    key: ValueKey('exam-stat-item-$i-avg'),
-                  ),
+                    Text(
+                      s.items[i].isManual
+                          ? l10n.examItemGraded(
+                              s.items[i].gradedCount ?? 0,
+                              (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0),
+                            )
+                          : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                      key: ValueKey('exam-stat-item-$i-status'),
+                    ),
+                  ],
+                ),
+                trailing: Text(
+                  l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
+                  key: ValueKey('exam-stat-item-$i-avg'),
                 ),
               ),
             const SizedBox(height: 20),

@@ -106,7 +106,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('member-student-no')), 'B9');
     await tester.tap(find.widgetWithText(UButton, '新增'));
     await tester.pumpAndSettle();
-    expect(find.text('已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
+    expect(find.text('已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
     expect(find.text('學生1'), findsOneWidget);
   });
 

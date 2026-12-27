@@ -222,6 +222,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
             child: ListDetail(
               list: PagedListView<AttendanceSheet>(
                 controller: _history,
+                ruled: true,
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 // D22: the first sheet starts from the empty state (an archived course offers none).
                 empty: EmptyView(
@@ -376,7 +377,7 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                       Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
                     ],
                   ),
-                  Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
+                  Text(l10n.attOnTimeUntil(taipeiClock(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
                 ],
               )
             else

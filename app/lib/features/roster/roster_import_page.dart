@@ -463,6 +463,10 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
               if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
               if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
               if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
+              if (p.rows.where(_nameless).length case final n when n > 0) ...[
+                const SizedBox(height: 8),
+                Text(l10n.importNoNames(n), key: const ValueKey('import-no-names')),
+              ],
               if (p.rows.any((r) => r.nameUnclear)) ...[
                 const SizedBox(height: 8),
                 Text(l10n.importUnclearNames(p.rows.where((r) => r.nameUnclear).length), key: const ValueKey('import-unclear-names')),
@@ -522,6 +526,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                             _statusLabel(l10n, r.status),
                             if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
                             if (r.nameUnclear) l10n.importNameUnclear,
+                            if (_nameless(r)) l10n.importNoName(r.email.split('@').first),
                           ].join('\n'),
                     style: r.isError ? TextStyle(color: scheme.error) : null,
                   ),
@@ -560,6 +565,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       ],
     );
   }
+
+  /// Gets an account named after its address: a name is missing, and nobody has one for it yet.
+  static bool _nameless(ImportRow r) => r.status == 'new_account' && (r.name ?? '').isEmpty;
 
   String _statusLabel(AppLocalizations l10n, String status) => switch (status) {
     'new_account' => l10n.importStatusNew,

@@ -67,7 +67,7 @@ void main() {
     await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.text('已加入 2 位學生，其中新建 1 個帳號'), findsOneWidget);
-    expect(find.text('其中 1 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
+    expect(find.text('其中 1 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
     await tester.tap(find.text('回到名單'));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses/c1/roster');
@@ -81,7 +81,7 @@ void main() {
       'POST /courses/c1/roster-imports': (o) async => json({
         'import_id': 'imp1',
         'expires_at': 1,
-        'summary': {'total': 1, 'new_accounts': 1, 'existing_accounts': 0, 'already_members': 0, 'errors': 0, 'claim_conflicts': 1},
+        'summary': {'total': 2, 'new_accounts': 2, 'existing_accounts': 0, 'already_members': 0, 'errors': 0, 'claim_conflicts': 1},
         'rows': [
           {
             'line': 2,
@@ -91,6 +91,7 @@ void main() {
             'status': 'new_account',
             'claim_conflict': {'user_id': 'u9', 'display_name': '陳同學'},
           },
+          {'line': 3, 'email': 'b2@example.edu', 'name': '', 'student_no': 'B2', 'status': 'new_account'},
         ],
       }, 201),
       'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 1, 'pending_invitations': 0}),
@@ -111,7 +112,10 @@ void main() {
     expect(find.text('學號衝突 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('import-conflicts-note')), findsOneWidget);
     expect(find.textContaining('與「陳同學」自填的學號相同'), findsOneWidget);
-    await tester.tap(find.text('確認匯入 1 位'));
+    // A name that is missing is said, on top and in its row.
+    expect(find.textContaining('有 1 位沒有姓名'), findsOneWidget);
+    expect(find.textContaining('先顯示為「b2」'), findsOneWidget);
+    await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('import-conflicts-done')), findsOneWidget);
   });

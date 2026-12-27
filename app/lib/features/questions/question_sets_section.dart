@@ -133,12 +133,12 @@ class QuestionSetsSection extends ConsumerWidget {
           itemBuilder: (context, i) => Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: i == 0
-                    ? Align(alignment: AlignmentDirectional.centerStart, child: actions(WrapAlignment.start))
-                    : _row(context, ref, l10n, value[i - 1]),
-              ),
+              child: i == 0
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Align(alignment: AlignmentDirectional.centerStart, child: actions(WrapAlignment.start)),
+                    )
+                  : _row(context, ref, l10n, value[i - 1], first: i == 1),
             ),
           ),
         ),
@@ -150,8 +150,9 @@ class QuestionSetsSection extends ConsumerWidget {
     );
   }
 
-  Widget _row(BuildContext context, WidgetRef ref, AppLocalizations l10n, QuestionSetSummary s) => UObjectRow(
+  Widget _row(BuildContext context, WidgetRef ref, AppLocalizations l10n, QuestionSetSummary s, {required bool first}) => UListRow(
     key: ValueKey('qset-${s.id}'),
+    first: first,
     title: Text(s.title),
     subtitle: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
