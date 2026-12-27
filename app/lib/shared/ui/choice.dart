@@ -318,7 +318,7 @@ class USwitch extends StatelessWidget {
         final duration = animate ? AppMotion.base : Duration.zero;
         // Pressed deepens the track one step (D43), on top of the knob stretch.
         // Off and disabled is the only one with a hollow track.
-        final base = value ? (off ? c.line : c.accent) : (off ? c.paper : c.muted);
+        final base = value ? (off ? c.line : c.accent) : (off ? c.paper : c.lineStrong);
         final track = pressed && !off ? uPressedGround(base, c.ink) : base;
         final hollow = !value && off;
         final knob = hollow ? c.line : c.paper;
