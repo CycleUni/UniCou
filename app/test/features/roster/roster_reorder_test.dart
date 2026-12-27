@@ -21,8 +21,8 @@ Map<String, dynamic> applyMove(List<String> order, Map<String, dynamic> body) {
 }
 
 List<String> shownOrder(WidgetTester tester) => [
-  for (final e in tester.widgetList<UObjectRow>(
-    find.descendant(of: find.byKey(const ValueKey('seat-list')), matching: find.byType(UObjectRow)),
+  for (final e in tester.widgetList<UListRow>(
+    find.descendant(of: find.byKey(const ValueKey('seat-list')), matching: find.byType(UListRow)),
   ))
     (e.title as Text).data!,
 ];

@@ -20768,13 +20768,13 @@ abstract class AppLocalizations {
   /// No description provided for @qsetEmptyHint.
   ///
   /// In zh, this message translates to:
-  /// **'匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。'**
+  /// **'自己出題，或匯入 Excel、CSV、QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。'**
   String get qsetEmptyHint;
 
   /// No description provided for @qsetEmptyHintTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。'**
+  /// **'自己出題，或匯入 Excel、CSV、QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。'**
   String get qsetEmptyHintTeacher;
 
   /// No description provided for @qsetImport.

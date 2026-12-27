@@ -91,7 +91,7 @@ void main() {
 
   testWidgets('an announcement opened beside the list is still open on a folded phone, with a way back', (tester) async {
     await boot(tester, '$_course/announcements', size: foldOpen);
-    await tester.tap(find.byType(UObjectRow).first);
+    await tester.tap(find.byType(UListRow).first);
     await frames(tester);
     expect(_key('detail-back'), findsNothing);
     final view = find.descendant(of: _key('detail-content'), matching: find.byType(Scrollable));
@@ -99,7 +99,7 @@ void main() {
 
     await resize(tester, foldClosed);
     expect(tester.state(view.first), same(state));
-    expect(find.byType(UObjectRow).hitTestable(), findsNothing);
+    expect(find.byType(UListRow).hitTestable(), findsNothing);
 
     await resize(tester, foldOpen);
     expect(tester.state(view.first), same(state));
@@ -107,17 +107,17 @@ void main() {
     await resize(tester, foldClosed);
     await tester.tap(_key('detail-back'));
     await frames(tester);
-    expect(find.byType(UObjectRow).hitTestable(), findsWidgets);
+    expect(find.byType(UListRow).hitTestable(), findsWidgets);
     expect(_key('detail-back'), findsNothing);
 
     // The system's back does the same and does not leave the course.
     await resize(tester, foldOpen);
-    await tester.tap(find.byType(UObjectRow).first);
+    await tester.tap(find.byType(UListRow).first);
     await frames(tester);
     await resize(tester, foldClosed);
     await tester.binding.handlePopRoute();
     await frames(tester);
-    expect(find.byType(UObjectRow).hitTestable(), findsWidgets);
+    expect(find.byType(UListRow).hitTestable(), findsWidgets);
     expect(router.routerDelegate.currentConfiguration.uri.path, '$_course/announcements');
     await close(tester);
   });

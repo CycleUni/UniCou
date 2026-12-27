@@ -11798,11 +11798,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetEmpty => 'No question sets yet';
 
   @override
-  String get qsetEmptyHint => 'Import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.';
+  String get qsetEmptyHint =>
+      'Write your own questions or import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.';
 
   @override
   String get qsetEmptyHintTeacher =>
-      'Import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.';
+      'Write your own questions or import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.';
 
   @override
   String get qsetImport => 'Import questions';

@@ -11403,10 +11403,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetEmpty => '目前沒有題目集';
 
   @override
-  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
+  String get qsetEmptyHint => '自己出題，或匯入 Excel、CSV、QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
 
   @override
-  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
+  String get qsetEmptyHintTeacher => '自己出題，或匯入 Excel、CSV、QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
 
   @override
   String get qsetImport => '匯入題目';

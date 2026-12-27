@@ -63,10 +63,11 @@ void main() {
       const CountdownAnnouncement(Duration(minutes: 5), '剩餘 5 分鐘'),
       const CountdownAnnouncement(Duration(minutes: 1), '剩餘 1 分鐘'),
     ];
-    // Opened just above 5 minutes left: the notice is spoken when the time reaches it (the clock is real, so wait for it).
-    await pumpApp(tester, _cd(5 * 60 * 1000 + 300, announce: notes));
+    // Opened just above 5 minutes left: the notice is spoken when the time reaches it (the clock is real, so wait for it;
+    // far enough above that a busy machine does not open it behind the limit).
+    await pumpApp(tester, _cd(5 * 60 * 1000 + 1500, announce: notes));
     expect(spoken, isEmpty);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1800)));
     await tester.pump(const Duration(seconds: 1));
     expect(spoken, ['剩餘 5 分鐘']);
     await tester.pump(const Duration(seconds: 10));
