@@ -2202,7 +2202,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get hwAddFile => '新增附件';
+  String get hwAdd => '新增';
+
+  @override
+  String get hwAddFile => '檔案';
+
+  @override
+  String get hwAddLinkItem => '連結';
 
   @override
   String get hwAddLink => '新增連結';

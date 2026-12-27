@@ -4241,11 +4241,23 @@ abstract class AppLocalizations {
   /// **'尚有 {count} 個檔案未加入，請確認後再新增'**
   String hwFilesNotAdded(int count);
 
+  /// No description provided for @hwAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增'**
+  String get hwAdd;
+
   /// No description provided for @hwAddFile.
   ///
   /// In zh, this message translates to:
-  /// **'新增附件'**
+  /// **'檔案'**
   String get hwAddFile;
+
+  /// No description provided for @hwAddLinkItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'連結'**
+  String get hwAddLinkItem;
 
   /// No description provided for @hwAddLink.
   ///

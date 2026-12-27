@@ -2247,7 +2247,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get hwAddFile => 'Add file';
+  String get hwAdd => 'Add';
+
+  @override
+  String get hwAddFile => 'File';
+
+  @override
+  String get hwAddLinkItem => 'Link';
 
   @override
   String get hwAddLink => 'Add link';

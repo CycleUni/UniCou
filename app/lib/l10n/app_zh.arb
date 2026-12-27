@@ -1045,7 +1045,9 @@
       }
     }
   },
-  "hwAddFile": "新增附件",
+  "hwAdd": "新增",
+  "hwAddFile": "檔案",
+  "hwAddLinkItem": "連結",
   "hwAddLink": "新增連結",
   "hwLinkLabel": "連結網址",
   "hwLinkHelp": "例如雲端硬碟文件、影片或網站。請先確認老師有權限開啟。",

@@ -115,7 +115,10 @@ function expiringBefore(db: ReturnType<typeof createDb>, before: number, more?: 
         more,
         isNull(r.expiredAt),
         sql`${expiry} < ${before}`,
-        sql`EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.assignment_id = ${assignments.id})`,
+        // Links alone leave nothing to remove (SDD §22.101); a response may still hold the files of an earlier hand-in.
+        sql`(EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.assignment_id = ${assignments.id} AND s.file_id IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM assignment_reveal_replies v WHERE v.assignment_id = ${assignments.id}
+            AND (v.original_file_id IS NOT NULL OR v.revision_file_id IS NOT NULL)))`,
       ),
     )
     .limit(BATCH + 1);

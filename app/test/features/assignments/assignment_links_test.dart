@@ -61,7 +61,11 @@ void main() {
         }),
       ],
     );
-    await tap(tester, 'hw-add-link');
+    // One button for files and links.
+    await tap(tester, 'hw-add');
+    expect(find.text('檔案'), findsOneWidget);
+    await tester.tap(find.text('連結'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('hw-link-field')), 'http://example.edu');
     await tap(tester, 'hw-link-add');
     expect(find.text('請輸入以 https:// 開頭的完整網址'), findsOneWidget);

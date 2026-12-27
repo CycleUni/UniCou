@@ -698,6 +698,21 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
     }
   }
 
+  /// One button for both; [button] is where its menu opens.
+  Future<void> _add(BuildContext button) async {
+    final l10n = AppLocalizations.of(context);
+    final box = button.findRenderObject()! as RenderBox;
+    final picked = await showUMenuAt<VoidCallback>(
+      button,
+      anchor: box.localToGlobal(Offset.zero) & box.size,
+      items: [
+        UMenuItem(value: _pickAndUpload, label: l10n.hwAddFile, icon: AppIcons.fileUp),
+        UMenuItem(value: _addLink, label: l10n.hwAddLinkItem, icon: AppIcons.link),
+      ],
+    );
+    if (mounted) picked?.value();
+  }
+
   Future<void> _addLink() async {
     final link = await askHwLink(context);
     if (link == null || !mounted || _links.contains(link) || _count >= maxSubmissionFiles) return;
@@ -938,18 +953,14 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            UButton.secondary(
-                              key: const ValueKey('hw-upload'),
-                              onPressed: uploading || _submitting || full ? null : _pickAndUpload,
-                              busy: uploading,
-                              icon: AppIcons.fileUp,
-                              label: Text(l10n.hwAddFile),
-                            ),
-                            UButton.secondary(
-                              key: const ValueKey('hw-add-link'),
-                              onPressed: _submitting || full ? null : _addLink,
-                              icon: AppIcons.link,
-                              label: Text(l10n.hwAddLink),
+                            Builder(
+                              builder: (context) => UButton.secondary(
+                                key: const ValueKey('hw-add'),
+                                onPressed: uploading || _submitting || full ? null : () => _add(context),
+                                busy: uploading,
+                                icon: AppIcons.plus,
+                                label: Text(l10n.hwAdd),
+                              ),
                             ),
                             UButton(
                               key: const ValueKey('hw-submit'),
