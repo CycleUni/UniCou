@@ -378,7 +378,7 @@ class _EditorState extends ConsumerState<_Editor> {
                               : null,
                         )
                       else ...[
-                        Text(_type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: text.bodyMedium),
+                        Text(_type == 'single' ? l10n.qsetOptionsSingleHint : l10n.actOptionsMultiHint, style: text.bodyMedium),
                         for (final (i, o) in _options.indexed)
                           Padding(
                             key: ValueKey(o.option.id),

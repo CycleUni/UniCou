@@ -1705,7 +1705,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMarkCorrect => '設為正確答案';
 
   @override
-  String get actOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
+  String get actOptionsSingleHint => '點選圓圈標記正確答案（可不設正確答案）';
 
   @override
   String get actOptionsMultiHint => '勾選所有正確答案（可不設正確答案）';
@@ -1824,7 +1824,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無可開放作答的題目。請至「題目」新增題目。';
+  String get liveNoReady => '尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。';
 
   @override
   String get liveStop => '停止作答';
@@ -5330,7 +5330,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
 
   @override
-  String get pulseButton => '30 秒脈衝';
+  String get pulseButton => '30 秒回饋';
 
   @override
   String pulseCollecting(int n) {
@@ -5414,7 +5414,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String pulseResultCount(int n) {
-    return '上一次脈衝 · $n 人回答';
+    return '上一次即時回饋 · $n 人回答';
   }
 
   @override
@@ -5426,7 +5426,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pulseHide => '收起';
 
   @override
-  String get err_feedback_errPulseOver => '這次脈衝已經結束';
+  String get err_feedback_errPulseOver => '這次即時回饋已經結束';
 
   @override
   String decisionThresholds(String version) {
@@ -12935,7 +12935,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examReceiptAnswered => '已作答';
 
   @override
-  String get examReceiptTotalPoints => '總分';
+  String get examReceiptTotalPoints => '滿分';
 
   @override
   String get examReceiptEarlyScore => '目前得分';
@@ -13042,6 +13042,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveProjectorNewWindowBlocked => '瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次';
+
+  @override
+  String get actNewExam => '新增考卷';
+
+  @override
+  String get examShowKey => '顯示正解';
+
+  @override
+  String get examHideKey => '隱藏正解';
+
+  @override
+  String get qsetOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

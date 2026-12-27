@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../exam/exam_fixtures.dart';
 
 const large = Size(1280, 900);
 
@@ -248,6 +250,126 @@ void main() {
     await tester.tap(find.text('復原（重新開放）'));
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/activities/q1/open'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('phone no-ready hint names both Manage and Questions', (tester) async {
+    final api = await signedInApi({...activityRoutes(list: const [])});
+    await bootApp(tester, api, location: '/courses/c1/live', size: const Size(390, 844), settle: false);
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('no-ready')), findsOneWidget);
+    expect(find.textContaining('管理'), findsWidgets);
+    expect(find.textContaining('題目'), findsWidgets);
+    expect(find.text('尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('open exam hides correct marks by default behind Show answer key toggle and resets on reopen', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(
+        list: [activityRow()],
+        activity: examJson(status: 'open'),
+        stats: {
+          'answered_count': 2,
+          'roster_count': 30,
+          'items': [
+            {
+              'item_id': 'i1',
+              'type': 'single',
+              'answered_count': 2,
+              'option_counts': {'i1a': 2, 'i1b': 0},
+              'correct_count': 2,
+              'answered_user_ids': ['s1', 's2'],
+            },
+          ],
+        },
+        responses: [
+          responseJson('r1', options: ['i1a'], correct: true),
+        ],
+      ),
+      'GET /activities/q1/windows': (o) async =>
+          json({'general_ended_at': null, 'extensions': <Object>[], 'makeup_open': false, 'makeup_now': <Object>[]}),
+      'GET /activities/q1/exam-stats': (o) async => json(examStatsJson()),
+    });
+    final openExamLive = liveActivity(
+      kind: 'exam',
+      phase: 'open',
+      withKey: true,
+      items: [
+        examItem('i1'),
+        examItem('i2', type: 'text', prompt: '說明理由'),
+      ],
+    );
+
+    await bootApp(tester, api, location: '/courses/c1/live/q1', size: large, settle: false);
+    await connectLive(tester, api, activities: [openExamLive]);
+    await settle(tester);
+
+    final toggle = find.byKey(const ValueKey('live-toggle-exam-key'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('顯示正解'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
+    expect(find.byKey(const ValueKey('correct-rate')), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('隱藏正解'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
+    expect(find.byKey(const ValueKey('correct-rate')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('顯示正解'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
+
+    // Reveal again, then reopen on a new run: toggle resets back to off.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('隱藏正解'), findsOneWidget);
+    api.live.last.push('activity.opened', seq: 2, data: {...openExamLive, 'run_no': 2});
+    await settle(tester);
+    expect(find.text('顯示正解'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('closed exam shows correct marks normally without the open-exam toggle', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(
+        list: [activityRow(status: 'closed')],
+        activity: examJson(status: 'closed'),
+        stats: {
+          'answered_count': 2,
+          'roster_count': 30,
+          'items': [
+            {
+              'item_id': 'i1',
+              'type': 'single',
+              'answered_count': 2,
+              'option_counts': {'i1a': 2, 'i1b': 0},
+              'correct_count': 2,
+              'answered_user_ids': ['s1', 's2'],
+            },
+          ],
+        },
+        responses: [
+          responseJson('r1', options: ['i1a'], correct: true),
+        ],
+      ),
+      'GET /activities/q1/windows': (o) async =>
+          json({'general_ended_at': null, 'extensions': <Object>[], 'makeup_open': false, 'makeup_now': <Object>[]}),
+      'GET /activities/q1/exam-stats': (o) async => json(examStatsJson()),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live/q1', size: large, settle: false);
+    await connectLive(tester, api);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('live-toggle-exam-key')), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
+    expect(find.byKey(const ValueKey('correct-rate')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

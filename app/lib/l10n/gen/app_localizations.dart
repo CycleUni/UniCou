@@ -3338,7 +3338,7 @@ abstract class AppLocalizations {
   /// No description provided for @actOptionsSingleHint.
   ///
   /// In zh, this message translates to:
-  /// **'勾選方框標記正確答案（可不設正確答案）'**
+  /// **'點選圓圈標記正確答案（可不設正確答案）'**
   String get actOptionsSingleHint;
 
   /// No description provided for @actOptionsMultiHint.
@@ -3572,7 +3572,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoReady.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請至「題目」新增題目。'**
+  /// **'尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。'**
   String get liveNoReady;
 
   /// No description provided for @liveStop.
@@ -9854,7 +9854,7 @@ abstract class AppLocalizations {
   /// No description provided for @pulseButton.
   ///
   /// In zh, this message translates to:
-  /// **'30 秒脈衝'**
+  /// **'30 秒回饋'**
   String get pulseButton;
 
   /// No description provided for @pulseCollecting.
@@ -9992,7 +9992,7 @@ abstract class AppLocalizations {
   /// No description provided for @pulseResultCount.
   ///
   /// In zh, this message translates to:
-  /// **'上一次脈衝 · {n} 人回答'**
+  /// **'上一次即時回饋 · {n} 人回答'**
   String pulseResultCount(int n);
 
   /// No description provided for @pulseTrend.
@@ -10010,7 +10010,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_feedback_errPulseOver.
   ///
   /// In zh, this message translates to:
-  /// **'這次脈衝已經結束'**
+  /// **'這次即時回饋已經結束'**
   String get err_feedback_errPulseOver;
 
   /// No description provided for @decisionThresholds.
@@ -23516,7 +23516,7 @@ abstract class AppLocalizations {
   /// No description provided for @examReceiptTotalPoints.
   ///
   /// In zh, this message translates to:
-  /// **'總分'**
+  /// **'滿分'**
   String get examReceiptTotalPoints;
 
   /// No description provided for @examReceiptEarlyScore.
@@ -23710,6 +23710,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次'**
   String get liveProjectorNewWindowBlocked;
+
+  /// No description provided for @actNewExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增考卷'**
+  String get actNewExam;
+
+  /// No description provided for @examShowKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示正解'**
+  String get examShowKey;
+
+  /// No description provided for @examHideKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱藏正解'**
+  String get examHideKey;
+
+  /// No description provided for @qsetOptionsSingleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'勾選方框標記正確答案（可不設正確答案）'**
+  String get qsetOptionsSingleHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

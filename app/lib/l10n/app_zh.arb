@@ -779,7 +779,7 @@
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
   "actMarkCorrect": "設為正確答案",
-  "actOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）",
+  "actOptionsSingleHint": "點選圓圈標記正確答案（可不設正確答案）",
   "actOptionsMultiHint": "勾選所有正確答案（可不設正確答案）",
   "actAnonymous": "匿名作答",
   "actAnonymousHint": "教師與助教看不到作答者；開放作答後不能改回記名",
@@ -825,7 +825,7 @@
   "liveReadyToPlay": "可開放作答的題目",
   "liveDraftToPlay": "草稿題目",
   "liveSaveAndPlay": "儲存並開放作答",
-  "liveNoReady": "尚無可開放作答的題目。請至「題目」新增題目。",
+  "liveNoReady": "尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",
   "liveReveal": "公布正確答案",
@@ -3262,7 +3262,7 @@
   "profileNamesInAccountCenter": "姓名和使用者名稱請至 CycleUni 帳號中心修改。",
   "profileNameInAccountCenter": "姓名請至 CycleUni 帳號中心修改。",
   "err_auth_errManagedByAccountCenter": "請到 CycleUni 帳號中心進行這項操作",
-  "pulseButton": "30 秒脈衝",
+  "pulseButton": "30 秒回饋",
   "pulseCollecting": "{n} 人已回答",
   "@pulseCollecting": {
     "placeholders": {
@@ -3334,7 +3334,7 @@
       }
     }
   },
-  "pulseResultCount": "上一次脈衝 · {n} 人回答",
+  "pulseResultCount": "上一次即時回饋 · {n} 人回答",
   "@pulseResultCount": {
     "placeholders": {
       "n": {
@@ -3351,7 +3351,7 @@
     }
   },
   "pulseHide": "收起",
-  "err_feedback_errPulseOver": "這次脈衝已經結束",
+  "err_feedback_errPulseOver": "這次即時回饋已經結束",
   "decisionThresholds": "閾值 {version}",
   "@decisionThresholds": {
     "placeholders": {
@@ -8547,7 +8547,7 @@
   "examReceiptResults": "教師公布後可查看得分與詳解。",
   "examReceiptSubmittedAt": "交卷時間",
   "examReceiptAnswered": "已作答",
-  "examReceiptTotalPoints": "總分",
+  "examReceiptTotalPoints": "滿分",
   "examReceiptEarlyScore": "目前得分",
   "examReceiptMyAnswers": "我的作答",
   "examMyDuration": "作答時間",
@@ -8617,5 +8617,9 @@
   "hwGradeOpenFile": "開啟檔案",
   "hwGradeNothingToOpen": "這份作業沒有附檔案或連結",
   "liveProjectorNewWindow": "在新視窗投影",
-  "liveProjectorNewWindowBlocked": "瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次"
+  "liveProjectorNewWindowBlocked": "瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次",
+  "actNewExam": "新增考卷",
+  "examShowKey": "顯示正解",
+  "examHideKey": "隱藏正解",
+  "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）"
 }

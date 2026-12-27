@@ -236,4 +236,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('改過的標題'), findsNothing);
   });
+
+  testWidgets('compact: new exam opens exam creation alongside new question; radio hint uses circle copy', (tester) async {
+    final api = await staffApi({});
+    await bootApp(tester, api, location: '/courses/c1/activities');
+    expect(find.byKey(const ValueKey('new-activity')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-exam')), findsOneWidget);
+    expect(find.text('新增題目'), findsOneWidget);
+    expect(find.text('新增考卷'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-exam')));
+    await tester.pumpAndSettle();
+    expect(find.text('新增考卷'), findsOneWidget);
+    expect(find.text('考卷必須有標題；開考前學生就看得到，請不要寫出題目內容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('item-add')), findsOneWidget);
+    expect(find.text('點選圓圈標記正確答案（可不設正確答案）'), findsOneWidget);
+  });
+
+  testWidgets('large: new exam opens exam editor in side-by-side detail panel', (tester) async {
+    final api = await staffApi({});
+    await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+    await tester.tap(find.byKey(const ValueKey('new-exam')));
+    await tester.pumpAndSettle();
+    expect(find.text('考卷必須有標題；開考前學生就看得到，請不要寫出題目內容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('item-add')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-activity')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('item-add')), findsNothing);
+    expect(find.text('點選圓圈標記正確答案（可不設正確答案）'), findsOneWidget);
+  });
 }
