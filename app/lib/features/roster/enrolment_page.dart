@@ -179,11 +179,12 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
                       ),
                     heading(l10n.enrolWithdrawn(d.withdrawn.length)),
                     if (d.withdrawn.isEmpty) note(l10n.enrolNoWithdrawn),
-                    for (final m in d.withdrawn)
+                    for (final (i, m) in d.withdrawn.indexed)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: UObjectRow(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: UListRow(
                           key: ValueKey('withdrawn-${m.userId}'),
+                          first: i == 0,
                           title: Text(m.displayName),
                           subtitle: Text([?m.studentNo, m.email].join(' · ')),
                         ),

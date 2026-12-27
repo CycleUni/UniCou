@@ -222,6 +222,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
             child: ListDetail(
               list: PagedListView<AttendanceSheet>(
                 controller: _history,
+                ruled: true,
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 // D22: the first sheet starts from the empty state (an archived course offers none).
                 empty: EmptyView(
