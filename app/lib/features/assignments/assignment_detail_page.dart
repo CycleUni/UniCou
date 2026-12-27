@@ -83,7 +83,7 @@ class _Brief extends ConsumerWidget {
         ],
         if (a.body.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(a.body, maxLines: maxBodyLines, overflow: maxBodyLines == null ? null : TextOverflow.ellipsis),
+          if (maxBodyLines == null) USelectableText(a.body) else Text(a.body, maxLines: maxBodyLines, overflow: TextOverflow.ellipsis),
         ],
         if (a.attachments.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -1042,7 +1042,7 @@ class _MyGrade extends StatelessWidget {
             if (max != null) const SizedBox(height: 8),
             Text(l10n.hwFeedback, style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
-            SelectableText(g.feedback, key: const ValueKey('hw-my-feedback')),
+            USelectableText(g.feedback, key: const ValueKey('hw-my-feedback')),
           ],
           if (previous) ...[
             const SizedBox(height: 8),

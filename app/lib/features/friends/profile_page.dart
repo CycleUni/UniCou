@@ -289,7 +289,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ? null
                   : () async {
                       final container = ProviderScope.containerOf(context, listen: false);
-                      if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(p.displayName))) return;
+                      if (!await confirm(
+                        context,
+                        title: l10n.friendsRemove,
+                        message: l10n.friendsRemoveConfirm(p.displayName),
+                        destructive: true,
+                      )) {
+                        return;
+                      }
                       await _act(() => repo.remove(p.userId));
                       container.invalidate(friendTimetableProvider(p.userId));
                     },

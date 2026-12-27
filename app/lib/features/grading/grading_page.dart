@@ -547,7 +547,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ],
       );
     }
-    if (a.text != null) return SelectableText(a.text!, key: ValueKey('grade-text-${r.responseId}'));
+    if (a.text != null) return USelectableText(a.text!, key: ValueKey('grade-text-${r.responseId}'));
     return Text(answerSummaryOrEmpty(l10n, a, item));
   }
 
