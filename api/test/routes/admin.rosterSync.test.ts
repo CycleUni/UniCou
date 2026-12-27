@@ -188,8 +188,8 @@ describe('roster sync', () => {
       row('MA201', 'student', 'b@example.edu'),
     ]);
     const cid = first.results[0]?.course_id ?? '';
-    const walkIn = await createUser({ email: 'walkin@example.edu' });
-    const auditor = await createUser({ email: 'audit@example.edu' });
+    const walkIn = await createUser({ email: 'dry-walkin@example.edu' });
+    const auditor = await createUser({ email: 'dry-audit@example.edu' });
     await d1
       .prepare(
         `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, status, created_at) VALUES (?, ?, 'student', 99, 'join_code', 'active', 0)`,
