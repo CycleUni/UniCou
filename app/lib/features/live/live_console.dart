@@ -222,6 +222,20 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
     _drafts.loadMore();
   }
 
+  bool? _shown;
+
+  /// The tab stays alive behind the others: a question written on the questions tab is here when the teacher comes back.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown && _shown == false) {
+      _ready.refresh((a) => a.id);
+      _drafts.refresh((a) => a.id);
+    }
+    _shown = shown;
+  }
+
   @override
   void dispose() {
     _ready.dispose();
