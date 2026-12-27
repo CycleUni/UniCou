@@ -2,8 +2,6 @@
 # The help centre /about/ is a separate Worker (CycleUni/UniCou-About) with its own sitemap.
 User-agent: *
 Allow: /$
-# Moved to /about/welcome: allowed so that search engines see the redirect.
-Allow: /welcome/
 Allow: /status/
 Allow: /about/
 Allow: /about$

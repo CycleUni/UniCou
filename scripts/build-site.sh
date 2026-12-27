@@ -6,7 +6,7 @@
 #   /.well-known/  The files that let links open the installed App (site/well-known/; not in app/web/, so not in the demo)
 #   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
 #             course in the page, no API
-#   _redirects  /@username answers with the App instead of a redirect to /%40username; /welcome/ leads to the help centre
+#   _redirects  /@username answers with the App instead of a redirect to /%40username
 #   _headers  App rules for /*; Admin rules for /admin/* and demo rules for /demo/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
@@ -93,13 +93,6 @@ mkdir -p "$OUT/roster"
 
 # A share link is /@username. Static Assets answers it with a redirect to /%40username, so the address changed twice on every
 # load; serving the App under the address asked for keeps it still (SDD §22.85).
-# The public page about UniCou moved to the help centre (UniCou-About); links to the old addresses still work.
-{
-  echo '/welcome /about/welcome 301'
-  echo '/welcome/ /about/welcome 301'
-  echo '/welcome/en /about/en/welcome 301'
-  echo '/welcome/en/ /about/en/welcome 301'
-  echo '/@* / 200'
-} > "$OUT/_redirects"
+echo '/@* / 200' > "$OUT/_redirects"
 
 echo "built site for $ENV into $OUT"
