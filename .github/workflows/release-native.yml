@@ -132,7 +132,9 @@ jobs:
   ios:
     needs: version
     if: github.event_name == 'release' || inputs.platform == 'ios'
-    runs-on: macos-latest
+    # Not macos-latest: that is macOS 26 with Xcode 26, and from April 2027 App Store Connect only takes builds made with the
+    # iOS 27 SDK (ITMS-90725).
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
