@@ -13,7 +13,7 @@ function colours(text: string): Record<string, string>[] {
 }
 const shapes = (text: string) => [...text.matchAll(/ d="([^"]+)"/g)].map(([, d]) => d);
 
-describe('the look the pages share with the public pages (site/shared)', () => {
+describe('the look the pages share with the status page (site/shared)', () => {
   it('has the same colours', async () => {
     const page = colours(await (await errorPage('en', 'terms_required', 400)).text());
     const shared = colours(css);
