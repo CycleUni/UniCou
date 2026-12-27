@@ -187,8 +187,8 @@ String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
   return meetings.map((m) => '${l.weekdayFull(weekdayLabel(l, m.weekday))} ${meetingPeriods(l, m)}').join(' · ');
 }
 
-/// My courses as rounded object cards ([UObjectCard]) with a 12 px gap, in a centered column
-/// (about the width of a handout) on wide windows.
+/// My courses: a ruled list on phones (like the Manage hub), or rounded shadowless cards ([UObjectCard])
+/// with a 12 px gap in a centred column (about the width of a handout) on wider windows.
 class CourseRuledList extends StatelessWidget {
   const CourseRuledList({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false, this.header});
   final List<CourseSummary> courses;
@@ -209,25 +209,40 @@ class CourseRuledList extends StatelessWidget {
     final showRole = courses.map((c) => c.role).toSet().length > 1;
     return LayoutBuilder(
       builder: (context, box) {
-        final side = compact ? AppSpacing.lg : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
+        final side = compact ? 0.0 : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
         return ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, AppSpacing.md + MediaQuery.paddingOf(context).bottom),
           itemCount: courses.length,
-          itemBuilder: (context, i) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (i == 0) ?header,
-              if (archived && (i == 0 || _term(courses[i]) != _term(courses[i - 1]))) _TermHeading(term: _term(courses[i])),
-              CourseRow(
-                key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
-                course: courses[i],
-                showRole: showRole,
-              ),
-              // Objects separate by the 12 px list rhythm; no ruled line between courses.
-              const SizedBox(height: AppSpacing.md),
-            ],
-          ),
+          itemBuilder: (context, i) {
+            final newTerm = archived && (i == 0 || _term(courses[i]) != _term(courses[i - 1]));
+            final row = CourseRow(
+              key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
+              course: courses[i],
+              showRole: showRole,
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The ruled rows run to the screen edges on phones; the guide above them is a card and keeps its margin.
+                if (i == 0 && header != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: compact ? AppSpacing.lg : 0),
+                    child: header,
+                  ),
+                if (newTerm) _TermHeading(term: _term(courses[i]), compact: compact),
+                if (compact) ...[
+                  if (i == 0 || newTerm) const RuleDivider(),
+                  row,
+                  const RuleDivider(),
+                ] else ...[
+                  row,
+                  // Objects separate by the 12 px list rhythm; no ruled line between courses.
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ],
+            );
+          },
         );
       },
     );
@@ -238,16 +253,18 @@ class CourseRuledList extends StatelessWidget {
 
 /// The heading above one term's archived courses; null = courses with no term (their rows show their own dates).
 class _TermHeading extends StatelessWidget {
-  const _TermHeading({required this.term});
+  const _TermHeading({required this.term, this.compact = false});
   final String? term;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final horizontal = compact ? AppSpacing.lg : AppSpacing.xs;
     return Padding(
       key: ValueKey('archived-term-${term ?? ''}'),
-      padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.xl, AppSpacing.xs, AppSpacing.md),
+      padding: EdgeInsets.fromLTRB(horizontal, AppSpacing.xl, horizontal, AppSpacing.md),
       child: Semantics(
         header: true,
         child: Text(term ?? l10n.courseTermNone, style: theme.textTheme.titleSmall?.copyWith(color: context.appColors.inkSoft)),
@@ -256,10 +273,11 @@ class _TermHeading extends StatelessWidget {
   }
 }
 
-/// One course as a rounded object card: raised ground (no fixed tint), an inset rounded spine bar in
-/// the course's colour (same as its timetable blocks), then the title, the semester (and instructor for
-/// students and TAs) and the meeting times. Tags only when they tell something apart: the role (when roles
-/// are mixed) and "hidden from students". Archived courses go grey and show the archive date.
+/// One course row: on phones a ruled list entry (no card border or shadow); on wider windows a rounded
+/// shadowless card ([UObjectCard]). Both keep the inset spine bar in the course's colour (same as its
+/// timetable blocks), then the title, the semester (and instructor for students and TAs) and the meeting
+/// times. Tags only when they tell something apart: the role (when roles are mixed) and "hidden from
+/// students". Archived courses go grey and show the archive date.
 class CourseRow extends StatelessWidget {
   const CourseRow({super.key, required this.course, this.showRole = true});
   final CourseSummary course;
@@ -290,83 +308,100 @@ class CourseRow extends StatelessWidget {
       if (!c.visibleToStudents) PaperTag(l10n.courseHiddenFromStudents, icon: AppIcons.eyeOff, variant: PaperTagVariant.muted),
     ];
     final hue = courseHue(c.id);
-    return UObjectCard(
-      onTap: () => context.go(Routes.course(c.id)),
-      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.md, AppSpacing.lg),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The inset spine: a rounded bar clear of the card's corners, as tall as the content.
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: CourseSpine(color: archived ? colors.lineStrong : hue.spineOf(theme.brightness), width: 6, rounded: true),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+    final body = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The inset spine: a rounded bar clear of the row's ends, as tall as the content.
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: CourseSpine(color: archived ? colors.lineStrong : hue.spineOf(theme.brightness), width: 6, rounded: true),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  c.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(color: archived ? colors.muted : colors.ink),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
-                    c.title,
-                    maxLines: 2,
+                    subtitle,
+                    maxLines: c.dateMode == CourseDateMode.term ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(color: archived ? colors.muted : colors.ink),
+                    style: theme.textTheme.bodyMedium!.copyWith(color: archived ? colors.muted : colors.inkSoft),
                   ),
-                  if (subtitle.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      subtitle,
-                      maxLines: c.dateMode == CourseDateMode.term ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium!.copyWith(color: archived ? colors.muted : colors.inkSoft),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.zero,
+                      child: Icon(footIcon, size: 14, color: colors.muted),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        footText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium!.copyWith(color: footColor),
+                      ),
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.zero,
-                        child: Icon(footIcon, size: 14, color: colors.muted),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          footText,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium!.copyWith(color: footColor),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (tags.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: tags),
-                  ],
-                ],
-              ),
-            ),
-            // What is new (live hints and the server's counts): a count, and the parts for a screen reader. Not on archived courses.
-            if (!archived)
-              Align(
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs, left: AppSpacing.sm),
-                  child: CourseNewBadge(courseId: c.id),
                 ),
-              ),
+                if (tags.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: tags),
+                ],
+              ],
+            ),
+          ),
+          // What is new (live hints and the server's counts): a count, and the parts for a screen reader. Not on archived courses.
+          if (!archived)
             Align(
               alignment: Alignment.topCenter,
               child: Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs, left: AppSpacing.sm),
-                child: Icon(AppIcons.chevronRight, size: 16, color: colors.muted),
+                child: CourseNewBadge(courseId: c.id),
               ),
             ),
-          ],
-        ),
+          Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs, left: AppSpacing.sm),
+              child: Icon(AppIcons.chevronRight, size: 16, color: colors.muted),
+            ),
+          ),
+        ],
       ),
+    );
+    if (WindowSize.of(context) == WindowSize.compact) {
+      return UTappable(
+        onTap: () => context.go(Routes.course(c.id)),
+        focusRing: false,
+        builder: (context, s) => UInsetGround(
+          states: s,
+          selectedFrame: false,
+          focusStyle: UInsetFocusStyle.ground,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: context.ui.minTarget),
+            child: Padding(padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.lg, AppSpacing.sm, AppSpacing.lg), child: body),
+          ),
+        ),
+      );
+    }
+    return UObjectCard(
+      shadow: false,
+      onTap: () => context.go(Routes.course(c.id)),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.md, AppSpacing.lg),
+      child: body,
     );
   }
 }
