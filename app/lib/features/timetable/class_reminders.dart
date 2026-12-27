@@ -296,6 +296,10 @@ class ClassReminderService {
   final Ref _ref;
   StreamSubscription<String>? _taps;
   bool _disposed = false;
+  AppLifecycleListener? _lifecycle;
+
+  /// The device's offset the plan was made with.
+  Duration? _offset;
 
   /// A tapped reminder that launched the app before the session was restored.
   String? _pendingRoute;
@@ -311,6 +315,8 @@ class ClassReminderService {
     if (!_local.supported) return;
     await _local.init();
     if (_disposed) return;
+    _offset = _offsetNow();
+    _lifecycle = AppLifecycleListener(onResume: _planForOffset);
     _taps = _local.onTap.listen(_open);
     // Android channels (course notifications for pushes, class reminders) exist from the first start, named in the app's language.
     _ref.listen<LanguagePref>(languageProvider, (_, _) => unawaited(_ensureChannels()));
@@ -327,6 +333,15 @@ class ClassReminderService {
     }, fireImmediately: true);
     final launched = await _local.launchRoute();
     if (launched != null && !_disposed) _open(launched);
+  }
+
+  Duration _offsetNow() => deviceUtcOffset(_ref.read(clockProvider)().millisecondsSinceEpoch);
+
+  /// The device came to another zone, or its clock changed for daylight saving time: the plan is made again.
+  void _planForOffset() {
+    if (_disposed || _offset == _offsetNow()) return;
+    _offset = _offsetNow();
+    _ref.invalidate(classReminderPlanProvider);
   }
 
   Future<void> _ensureChannels() async {
@@ -374,6 +389,7 @@ class ClassReminderService {
 
   void dispose() {
     _disposed = true;
+    _lifecycle?.dispose();
     unawaited(_taps?.cancel());
   }
 }

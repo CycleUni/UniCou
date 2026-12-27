@@ -80,6 +80,7 @@ class HomeToday {
     this.toLabel = '',
     this.location,
     this.personal = false,
+    this.moved = false,
   });
 
   factory HomeToday.fromJson(Map<String, dynamic> j) => HomeToday(
@@ -102,6 +103,9 @@ class HomeToday {
 
   /// A class the user added to their own timetable (no course to open; [courseTitle] is its name).
   final bool personal;
+
+  /// The course is on another clock: its periods do not say when this is here.
+  final bool moved;
 
   /// `HH:MM`.
   final String startTime;

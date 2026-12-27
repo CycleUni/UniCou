@@ -4,8 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/friends/friend_scanner.dart';
+import 'package:unicou_app/features/friends/friends_repository.dart';
 import 'package:unicou_app/features/friends/site_base.dart';
+import 'package:unicou_app/features/timetable/timetable_page.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -31,7 +34,7 @@ Map<String, dynamic> friendsJson({List<Object> friends = const [], List<Object> 
   'incoming_count': incoming.length,
 };
 
-Map<String, dynamic> weekJson(String id, String name) => {
+Map<String, dynamic> weekJson(String id, String name, {String? region}) => {
   'user_id': id,
   'display_name': name,
   'periods': periodTable(),
@@ -40,6 +43,7 @@ Map<String, dynamic> weekJson(String id, String name) => {
       'id': 'c9',
       'title': '資料庫管理系統',
       'owner_name': '鍾老師',
+      'region': region,
       'periods': periodTable(),
       'meetings': [meetingJson('m9', 1, 0, 1)],
     },
@@ -307,6 +311,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('friend-chip-$otherId')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('friend-timetable-hidden')), findsOneWidget);
+    });
+  });
+
+  group("someone else's course in another zone", () {
+    // Periods 1 and 2 in Tokyo, 08:10 there, on this device's clock.
+    void placed(FriendTimetable t) {
+      final e = readOnlyEntries(t, deviceTime(mondayMorning.millisecondsSinceEpoch)).single;
+      expect((e.meeting.weekday, e.meeting.startTime, e.meeting.endTime), (1, '07:10', '09:00'));
+      expect(e.readOnly, isTrue);
+    }
+
+    test("a friend's week", () => placed(FriendTimetable.fromJson(weekJson(friendId, '林同學', region: 'jp'))));
+
+    testWidgets('a public profile', (tester) async {
+      final api = FakeApi({
+        'GET /users/@lin.wei': (o) async =>
+            json({...profileJson(relationship: 'signedOut'), 'timetable': weekJson(friendId, '林同學', region: 'jp')}),
+      });
+      await bootApp(tester, api, location: '/@lin.wei', size: const Size(1280, 900), extra: extras());
+      placed(tester.widget<ReadOnlyWeek>(find.byKey(const ValueKey('profile-timetable'))).timetable);
     });
   });
 

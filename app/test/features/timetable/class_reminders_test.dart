@@ -144,9 +144,46 @@ void main() {
     expect(nextWeekly(monday10, 1, 10 * 60), tz.TZDateTime(taipei, 2026, 11, 30, 10));
     expect(nextWeekly(monday10, 0, 8 * 60), tz.TZDateTime(taipei, 2026, 11, 29, 8));
     expect(nextWeekly(monday10, 3, 13 * 60), tz.TZDateTime(taipei, 2026, 11, 25, 13));
+    // The clock changes on Sunday 2027-03-14 and 2027-11-07 in New York: the hour stays.
+    final ny = tz.getLocation('America/New_York');
+    expect(nextWeekly(tz.TZDateTime(ny, 2027, 3, 13, 12), 1, 10 * 60), tz.TZDateTime(ny, 2027, 3, 15, 10));
+    expect(nextWeekly(tz.TZDateTime(ny, 2027, 11, 6, 12), 6, 10 * 60), tz.TZDateTime(ny, 2027, 11, 13, 10));
   });
 
   group('scheduling', () {
+    testWidgets('back in the app in another zone: hand-added classes are planned again', (tester) async {
+      final before = deviceUtcOffset;
+      addTearDown(() => deviceUtcOffset = before);
+      final local = FakeLocalNotifier();
+      final mine = {...meetingJson('p1', 1, 0, 0), 'title': '晨練'};
+      await boot(
+        tester,
+        local,
+        saved: const ClassReminderSettings(enabled: true),
+        extra: {
+          'GET /me/timetable': (o) async => json({
+            'periods': periodTable(),
+            'entries': [mine],
+          }),
+        },
+      );
+      WeeklyNotification morning() => local.scheduled.values.firstWhere((n) => n.title == '晨練');
+      expect(morning().timeZone, 'Asia/Taipei');
+      deviceUtcOffset = (_) => const Duration(hours: -5);
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pumpAndSettle();
+      expect((morning().timeZone, morning().weekday, morning().minuteOfDay), ('UTC', 1, 13 * 60)); // 08:10 − 10 min, five hours behind UTC
+    });
+
     testWidgets('off by default: nothing is scheduled', (tester) async {
       final local = FakeLocalNotifier();
       await boot(tester, local);

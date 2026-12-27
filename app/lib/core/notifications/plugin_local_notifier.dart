@@ -11,11 +11,11 @@ import 'local_notifier.dart';
 
 /// The next instant at [minuteOfDay] on [weekday] (0 = Sunday) in [location], strictly after [now].
 tz.TZDateTime nextWeekly(tz.TZDateTime now, int weekday, int minuteOfDay) {
-  var t = tz.TZDateTime(now.location, now.year, now.month, now.day, minuteOfDay ~/ 60, minuteOfDay % 60);
-  final shift = (weekday - (t.weekday % 7) + 7) % 7;
-  t = t.add(Duration(days: shift));
-  if (!t.isAfter(now)) t = t.add(const Duration(days: 7));
-  return t;
+  // By calendar day, not by 24 hours: a change to or from daylight saving time in between must not move the hour.
+  tz.TZDateTime on(int days) => tz.TZDateTime(now.location, now.year, now.month, now.day + days, minuteOfDay ~/ 60, minuteOfDay % 60);
+  final shift = (weekday - (now.weekday % 7) + 7) % 7;
+  final t = on(shift);
+  return t.isAfter(now) ? t : on(shift + 7);
 }
 
 /// flutter_local_notifications on iOS / Android (C-FBK-02). Weekly repeats are matched on weekday + time

@@ -8,13 +8,17 @@ import '../timetable/personal_timetable.dart';
 import '../timetable/timetable_page.dart' show timetableEntries;
 import 'home_models.dart';
 
+/// Whether the device and every one of [courses] are at Taiwan's time, for which the server lists today's classes.
+bool allOnTaiwanTime(List<CourseSummary> courses, int nowMs) =>
+    !CourseZone.of(null).differs(nowMs) && !courses.any((c) => CourseZone.of(c.region).differs(nowMs));
+
 /// [s] with today's classes on the device's clock (SDD §22.103). The server makes that list for Taiwan's: it stays as it is where
 /// the device and every course are at that time, else it is made here from the course list, which came with Home.
 HomeSummary homeOnOwnClock(WidgetRef ref, HomeSummary s) {
   final nowMs = ref.watch(clockProvider)().millisecondsSinceEpoch + s.offsetMs;
   final courses = ref.watch(knownCoursesProvider);
   if (courses == null) return s;
-  if (!CourseZone.of(null).differs(nowMs) && !courses.any((c) => CourseZone.of(c.region).differs(nowMs))) return s;
+  if (allOnTaiwanTime(courses, nowMs)) return s;
   final personal = ref.watch(personalTimetableProvider).value;
   return s.copyWith(today: todayOnOwnClock(courses, personal, nowMs, served: s.today));
 }
@@ -52,6 +56,7 @@ List<HomeToday> todayOnOwnClock(
           toLabel: e.meeting.toLabel,
           location: e.meeting.location,
           personal: e.personal != null,
+          moved: e.inCourse != null,
         ),
   ]..sort((a, b) => a.startTime.compareTo(b.startTime));
 }

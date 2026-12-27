@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
+import 'package:unicou_app/features/home/home_repository.dart';
 import 'package:unicou_app/features/home/home_today.dart';
 import 'package:unicou_app/features/periods/period_models.dart';
 import 'package:unicou_app/features/timetable/own_week.dart';
@@ -11,6 +12,7 @@ import 'package:unicou_app/features/timetable/timetable_page.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../home/home_fixtures.dart';
 import 'timetable_test.dart' show withMeetings;
 
 /// Monday 2026-11-23 10:30 in Asia/Taipei.
@@ -90,5 +92,31 @@ void main() {
     expect(find.text('週一 09:20–11:10'), findsOneWidget);
     final theirs = tester.widget<Text>(find.byKey(const ValueKey('timetable-details-course-time'))).data!;
     expect(theirs, allOf(startsWith('課程時間 週一'), contains('10:20–12:10'), endsWith('（東京）')));
+  });
+
+  testWidgets('Home abroad: today follows the course list that comes with every read, with no request for it', (tester) async {
+    device(-5); // Sunday 21:30
+    var from = '10:20';
+    Map<String, dynamic> meeting() => {...meetingJson('m1', 1, 2, 3, location: 'R101'), 'start_time': from, 'end_time': '12:10'};
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /me/home': (o) async => json({
+        ...homeJson(serverNow: _now.millisecondsSinceEpoch, today: [today('m1', 2, 3, from, '12:10')]),
+        if (o.queryParameters['courses'] == '1')
+          'courses': {
+            'results': [
+              withMeetings(courseSummary('c1', '微積分'), [meeting()]),
+            ],
+          },
+      }),
+    });
+    final c = await bootApp(tester, api, extra: [clockProvider.overrideWithValue(() => _now)]);
+    expect(find.textContaining('21:20–23:10'), findsOneWidget);
+    expect(find.textContaining('第'), findsNothing, reason: 'the periods are those over there');
+    from = '11:20';
+    c.invalidate(homeProvider);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('22:20–23:10'), findsOneWidget);
+    expect(api.calls('GET', '/courses'), isEmpty);
   });
 }
