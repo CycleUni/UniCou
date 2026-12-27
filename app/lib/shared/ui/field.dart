@@ -10,6 +10,7 @@ import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'menu.dart';
+import 'selection.dart';
 import 'tappable.dart';
 
 /// D51: the required-field mark: the label followed by a danger-coloured asterisk. Screen readers
@@ -153,9 +154,10 @@ class ExamTextInput extends InheritedWidget {
         ],
       );
     }
-    return AdaptiveTextSelectionToolbar.buttonItems(
+    return uSelectionMenu(
+      context,
       anchors: field.contextMenuAnchors,
-      buttonItems: [
+      items: [
         for (final b in field.contextMenuButtonItems)
           if (_editing.contains(b.type)) b,
       ],
@@ -166,10 +168,10 @@ class ExamTextInput extends InheritedWidget {
   bool updateShouldNotify(ExamTextInput oldWidget) => false;
 }
 
-/// The system's own menu for the text selected in a field.
+/// The menu for the text selected in a field: the system's own where it can be shown.
 Widget _fieldMenu(BuildContext context, EditableTextState field) => SystemContextMenu.isSupportedByField(field)
     ? SystemContextMenu.editableText(editableTextState: field)
-    : AdaptiveTextSelectionToolbar.editableText(editableTextState: field);
+    : uSelectionMenu(context, anchors: field.contextMenuAnchors, items: field.contextMenuButtonItems);
 
 /// The UniCou text field. Editing, selection and the platform's text handles come from the engine; the look
 /// comes from [uFieldDecoration].

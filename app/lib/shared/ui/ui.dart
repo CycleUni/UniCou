@@ -23,6 +23,7 @@ export 'page.dart';
 export 'pickers.dart';
 export 'progress.dart';
 export 'save_shortcut.dart';
+export 'selection.dart';
 export 'surfaces.dart';
 export 'table.dart';
 export 'tappable.dart';

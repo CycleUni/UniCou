@@ -141,7 +141,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
                 const SizedBox(height: 8),
                 Text(l10n.hwFeedback, style: theme.textTheme.labelLarge),
                 const SizedBox(height: 4),
-                SelectableText(v.feedback),
+                USelectableText(v.feedback),
               ],
               if (v.response != null) ...[
                 const SizedBox(height: 8),

@@ -54,8 +54,8 @@ class UniCouApp extends ConsumerWidget {
       scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
       // One look and scroll feel on every platform (lib/shared/ui).
       scrollBehavior: const UScrollBehavior(),
-      // SDD §22.50.2: the platform's notice sits above every page. SelectionArea at the root makes
-      // text selectable/copyable everywhere (Flutter Web text is not selectable by default);
+      // SDD §22.50.2: the platform's notice sits above every page. UPageSelection at the root makes
+      // text selectable/copyable everywhere with a mouse (Flutter Web text is not selectable by default);
       // the student exam page opts out locally with SelectionContainer.disabled. SelectableRegion
       // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
       // above the Navigator's Overlay, so provide one here whose OverlayEntry reads the latest child
@@ -102,7 +102,7 @@ class _RootSelectionOverlay extends StatefulWidget {
 
 class _RootSelectionOverlayState extends State<_RootSelectionOverlay> {
   late final OverlayEntry _entry = OverlayEntry(
-    builder: (context) => SelectionArea(
+    builder: (context) => UPageSelection(
       child: SiteNoticeFrame(child: UpdateRequiredGate(child: _RootSelectionScope.of(context))),
     ),
   );

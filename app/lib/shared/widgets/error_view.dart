@@ -50,7 +50,7 @@ class ErrorView extends ConsumerWidget {
             // D53: unknown-code / request-id detail for support, selectable so it can be copied.
             if (ErrorCodeMapper.supportDetail(l10n, error) case final detail?) ...[
               const SizedBox(height: 8),
-              SelectableText(detail, key: const ValueKey('error-detail'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+              USelectableText(detail, key: const ValueKey('error-detail'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
             ],
             if (needsSignIn) ...[
               const SizedBox(height: 16),
