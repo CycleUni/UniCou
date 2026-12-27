@@ -26,7 +26,7 @@ class DemoBackend {
       for (final r in _list(_route('GET /attendance/$recordedSheetId/records?limit=100')?['results']))
         {'user_id': r['user_id'], 'display_name': r['display_name'], 'student_no': r['student_no'], 'seat_no': r['seat_no']},
     ];
-    world = DemoWorld(en: english, student: student, now: _now, recorded: _recorded, roster: _roster);
+    world = DemoWorld(en: english, student: student, now: _now, recorded: _recorded, roster: _roster, random: _random)..push = _pushTo;
   }
 
   /// The made-up data in English (`?lang=en`).
@@ -101,14 +101,14 @@ class DemoBackend {
   // ── the socket ────────────────────────────────────────────
 
   LiveConnection connect(Uri uri, List<String> protocols) {
-    // Only the played course has something going on: the personal channel and the other courses stay quiet.
-    final c = DemoLiveConnection(this, main: uri.path.contains('/courses/$courseId/'));
-    if (c.main) _connections.add(c);
+    // The personal channel has no course, and stays quiet.
+    final c = DemoLiveConnection(this, course: RegExp('/courses/([^/]+)/').firstMatch(uri.path)?[1]);
+    _connections.add(c);
     return c;
   }
 
   void _hello(DemoLiveConnection c) {
-    if (!c.main) return c.push(_frame('snapshot', {'server_now': _now(), 'attendance': <Object>[], 'activities': <Object>[]}));
+    if (c.course != courseId) return c.push(_frame('snapshot', {'server_now': _now(), 'attendance': <Object>[], 'activities': <Object>[]}));
     if (student && _sheet == null) _playTeacher();
     c.push(_frame('snapshot', {..._snapshot, ..._liveNow()}));
   }
@@ -123,10 +123,13 @@ class DemoBackend {
 
   Map<String, dynamic> _frame(String type, Map<String, dynamic> data) => {'v': 1, 'type': type, 'seq': ++_seq, 'ts': _now(), 'data': data};
 
-  void _push(String type, Map<String, dynamic> data) {
+  void _push(String type, Map<String, dynamic> data) => _pushTo(courseId, type, data);
+
+  /// A frame for everyone on one course's channel.
+  void _pushTo(String course, String type, Map<String, dynamic> data) {
     final f = _frame(type, data);
     for (final c in _connections) {
-      c.push(f);
+      if (c.course == course) c.push(f);
     }
   }
 
@@ -693,11 +696,11 @@ class DemoAdapter implements HttpClientAdapter {
 
 /// The live channel in the demo: answers `hello` with a snapshot and carries the backend's pushes.
 class DemoLiveConnection implements LiveConnection {
-  DemoLiveConnection(this._backend, {this.main = true});
+  DemoLiveConnection(this._backend, {this.course});
   final DemoBackend _backend;
 
-  /// The played course's channel.
-  final bool main;
+  /// The course whose channel this is; null for the personal one.
+  final String? course;
   final _frames = StreamController<Object?>();
 
   @override

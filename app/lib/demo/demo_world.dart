@@ -1,9 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'demo_backend.dart';
 
+part 'world/courses.dart';
+part 'world/live.dart';
+part 'world/work.dart';
+
 typedef DemoAnswer = (int, Object?);
 typedef DemoJson = Map<String, dynamic>;
+typedef DemoHandler = DemoAnswer Function(DemoRequest r);
 
 /// One request as a route handler sees it: [p] the path's ids in order, [q] the query, [body] the JSON sent.
 class DemoRequest {
@@ -16,7 +23,8 @@ class DemoRequest {
 /// Everything the recording (demo_fixtures.dart) does not hold: the rest of the App's reads, and the changes the demo
 /// keeps in memory. All of it is made up; times are relative to now, terms follow the calendar.
 class DemoWorld {
-  DemoWorld({required this.en, required this.student, required this.now, required this.recorded, required this.roster}) {
+  DemoWorld({required this.en, required this.student, required this.now, required this.recorded, required this.roster, Random? random})
+    : random = random ?? Random() {
     _build();
   }
 
@@ -29,6 +37,19 @@ class DemoWorld {
   /// The recorded answer of `GET <path>` ([DemoBackend]), a fresh copy; null when there is none.
   final Object? Function(String path) recorded;
   final List<Map<String, dynamic>> roster;
+  final Random random;
+
+  /// Sends one frame on a course's live channel; [DemoBackend] sets it. Nobody listening is fine.
+  void Function(String cid, String type, DemoJson data) push = (_, _, _) {};
+
+  /// What a visitor can do beyond reading, by area (lib/demo/world/). Their routes win over the ones below.
+  late final _courseDesk = _CourseDesk(this);
+  late final liveDesk = LiveDesk._(this);
+  late final _workDesk = _WorkDesk(this);
+
+  /// The students of each course, as `GET /courses/:cid/members` lists them: the one place that says who is in a course.
+  final members = <String, List<DemoJson>>{};
+  List<DemoJson> studentsOf(String cid) => members[cid] ??= [];
 
   static const cid = DemoBackend.courseId;
   static const otherId = 'demo-course-consumer';
@@ -317,6 +338,9 @@ class DemoWorld {
       students: 29,
       description: t('去年開的課，已封存。', 'Last year\'s course, archived.'),
     );
+    for (final c in courses.values) {
+      members[c['id'] as String] = _rows(recorded('/courses/$cid/members')).take((c['student_count'] as num).toInt()).toList();
+    }
     if (student) {
       for (final c in courses.values) {
         c['role'] = 'student';
@@ -726,6 +750,7 @@ class DemoWorld {
         'ends_at': row['closed_at'],
         'items': [?item],
         if (id == peerId) 'peer': _peerSettings(),
+        if (id == DemoBackend.examId || id == DemoBackend.questionId) ...recorded('/activities/$id')! as Map<String, dynamic>,
       };
     }
   }
@@ -739,13 +764,7 @@ class DemoWorld {
     if (student) 'my_group': {'group_id': 'demo-group-0', 'group_name': t('第 1 組', 'Group 1')},
   };
 
-  DemoJson? _activity(String id) {
-    if (id == DemoBackend.examId || id == DemoBackend.questionId) {
-      final a = recorded('/activities/$id');
-      return a == null ? null : DemoJson.from(a as Map);
-    }
-    return _activities[id];
-  }
+  DemoJson? _activity(String id) => _activities[id];
 
   /// Made-up answers of a finished question: the same ones on every read.
   List<DemoJson> _answers(DemoJson a) {
@@ -1284,7 +1303,16 @@ class DemoWorld {
   bool _isMain(String id) => id == cid;
 
   /// `METHOD /path/:id` → its answer. First match wins.
-  late final Map<String, DemoAnswer Function(DemoRequest r)> routes = {
+  late final Map<String, DemoHandler> routes = () {
+    final desks = {..._courseDesk.routes, ...liveDesk.routes, ..._workDesk.routes};
+    return {
+      ...desks,
+      for (final e in _base.entries)
+        if (!desks.containsKey(e.key)) e.key: e.value,
+    };
+  }();
+
+  late final Map<String, DemoHandler> _base = {
     // Me.
     'GET /config': (_) {
       final c = DemoJson.from(recorded('/config')! as Map);
@@ -1627,7 +1655,7 @@ class DemoWorld {
         for (final i in _rows(s, 'items'))
           if (ids.contains(i['id'])) i,
       ];
-      if (_isMain('${r.body['course_id']}')) _addQuestions(chosen, '${r.body['status']}', r.body['folder_id']);
+      _addQuestions('${r.body['course_id']}', chosen, '${r.body['status']}', r.body['folder_id']);
       return (201, {'created': chosen.length, 'text_keys_dropped': chosen.where((i) => i['type'] == 'text').length});
     },
 
@@ -1916,7 +1944,7 @@ class DemoWorld {
     },
 
     // Activities.
-    'GET /courses/:cid/activities': (r) => (200, _isMain(r.p[0]) ? _activityPage(r.q) : _page),
+    'GET /courses/:cid/activities': (r) => (200, _activityPage(r.p[0], r.q)),
     'GET /activities/:id': (r) => _activity(r.p[0]) == null ? _missing : (200, _activity(r.p[0])),
     'DELETE /activities/:id': (r) => r.p[0] != DemoBackend.examId && _activities.remove(r.p[0]) != null ? _gone : _missing,
     'GET /activities/:id/stats': (r) =>
@@ -2248,7 +2276,7 @@ class DemoWorld {
     'GET /courses/:cid/roster-imports/template': (r) => (200, csv(r.q['kind'] == 'numbers' ? _rosterCsv[en]!.$2 : _rosterCsv[en]!.$1)),
     'POST /courses/:cid/question-imports': (r) {
       final rows = _importRows();
-      if (_isMain(r.p[0])) _addQuestions(rows, r.q['status'] ?? 'draft', null);
+      _addQuestions(r.p[0], rows, r.q['status'] ?? 'draft', null);
       return (201, {'created': rows.length, 'folders_created': 0, 'status': r.q['status'] ?? 'draft', 'skipped': 0});
     },
 
@@ -2469,15 +2497,15 @@ class DemoWorld {
     };
   }
 
-  /// Questions added to the main course's bank, newest first.
-  void _addQuestions(List<DemoJson> items, String status, Object? folder) {
+  /// Questions added to a course's bank, newest first.
+  void _addQuestions(String course, List<DemoJson> items, String status, Object? folder) {
     final old = {..._activities};
     _activities.clear();
     for (final i in items) {
       final id = _id('activity');
       _activities[id] = {
         'id': id,
-        'course_id': cid,
+        'course_id': course,
         'kind': 'question',
         'title': i['prompt'],
         'status': status == 'ready' ? 'ready' : 'draft',
@@ -2509,10 +2537,11 @@ class DemoWorld {
 
   static const _itemOnly = {'items', 'peer', 'course_id', 'duration_sec', 'ends_at', 'public_code', 'public_enabled', 'close_reason'};
 
-  DemoJson _activityPage(Map<String, String> q) => {
+  DemoJson _activityPage(String course, Map<String, String> q) => {
     'results': [
       for (final a in _activities.values)
-        if ((q['status'] == null || q['status']!.split(',').contains(a['status'])) &&
+        if (a['course_id'] == course &&
+            (q['status'] == null || q['status']!.split(',').contains(a['status'])) &&
             (q['kind'] == null || q['kind']!.split(',').contains(a['kind'])) &&
             (q['folder'] == null || q['folder'] == a['folder_id'] || (q['folder'] == 'none' && a['folder_id'] == null)) &&
             (q['opened_since'] == null || ((a['opened_at'] as num?) ?? 0) >= int.parse(q['opened_since']!)) &&
