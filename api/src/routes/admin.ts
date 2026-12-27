@@ -70,7 +70,7 @@ import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, updateSch
 import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
-import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
+import { listRosterSyncs, previewRosterSync, syncRoster } from '../services/schools/rosterSync';
 import { secondFactorGate } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 import { getAdminReport, listAdminReports, stopReportedShare } from '../services/safety/adminReports';
@@ -500,12 +500,14 @@ export const adminRoutes = new Hono<AppEnv>()
     '/schools/:schoolId/roster-sync',
     validate('param', params.schoolId),
     requireRecentSignIn(),
-    platformRateLimit('admin-roster-sync', '60/min'),
+    // Every batch comes twice: the preview (dry_run), then the sync.
+    platformRateLimit('admin-roster-sync', '120/min'),
     validate('json', rosterSyncBody, { limit: 'rosterImport' }),
     async (c) => {
       const { schoolId } = c.req.valid('param');
       assertSchoolAccess(getAuth(c), schoolId);
       const body = c.req.valid('json');
+      if (body.dry_run) return c.json(await previewRosterSync(c.env, { schoolId, term: body.term, rows: body.rows }));
       return c.json(
         await syncRoster(
           c.env,

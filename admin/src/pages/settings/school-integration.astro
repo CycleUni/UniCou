@@ -60,7 +60,7 @@ import Layout from '../../layouts/Layout.astro';
       </form>
     </section>
 
-    <section class="card section">
+    <section id="upload-section" class="card section">
       <h2>上傳選課資料</h2>
       <p class="muted">從校務系統匯出選課名單（CSV，UTF-8 或 Big5），一列一人一門課。同一學期再次上傳會補上新加選的學生，並移出已退選的學生；用加課碼或老師手動加入的學生不受影響。</p>
       <div class="row">
@@ -82,7 +82,7 @@ import Layout from '../../layouts/Layout.astro';
 
     <section class="card section">
       <h2>校務 API 自動同步</h2>
-      <p class="muted">若學校提供選課資料 API，UniCou 每天自動同步一次。介面規格見文件 SDD §22.20。</p>
+      <p class="muted">若學校提供選課資料 API，UniCou 每天自動同步一次。介面格式請洽平台管理員。</p>
       <form id="source" class="stack" novalidate>
         <label class="f">API 網址<input name="url" type="url" required placeholder="https://…" /></label>
         <label class="f">存取權杖<input name="token" type="password" autocomplete="new-password" placeholder="留空＝不變更" /></label>
@@ -116,6 +116,8 @@ import Layout from '../../layouts/Layout.astro';
   .stack { display: grid; gap: 10px; }
   .grow { flex: 1 1 260px; }
   code { word-break: break-all; }
+  .section :global(.sso-fold > summary) { cursor: pointer; font-family: var(--serif); font-weight: 700; font-size: 17px; }
+  .section :global(.sso-fold[open] > summary) { margin-bottom: 8px; }
 </style>
 
 <script>
@@ -166,7 +168,17 @@ import Layout from '../../layouts/Layout.astro';
     $('#sso-shared').hidden = false;
     $('#shared-callback').textContent = `${center}api/sso/callback`;
   }
-  if (!platform) $('#sso-readonly').hidden = false;
+  if (!platform) {
+    $('#sso-readonly').hidden = false;
+    // School admins cannot edit sign-in settings: put enrolment upload first and fold sign-in into a closed <details>.
+    $('#sso-shared').before($('#upload-section'));
+    for (const sec of [$('#sso-shared'), $('#sso-local')]) {
+      sec.querySelector('h2')?.remove();
+      const fold = h('details', { class: 'sso-fold' }, h('summary', {}, tr('校務帳號登入（由平台管理員設定）')));
+      fold.append(...sec.childNodes);
+      sec.append(fold);
+    }
+  }
   const controls = (form: HTMLFormElement) => form.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button');
 
   // ── sign-in settings ──
@@ -285,11 +297,17 @@ import Layout from '../../layouts/Layout.astro';
     if (file === undefined) return;
     const parsed = await choice.pick(file);
     if (parsed === null) return;
-    $('#parsed').textContent = t('讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。', {
-      courses: String(parsed.courses),
-      rows: String(parsed.rows.length),
-      bad: String(parsed.problems.length),
-    });
+    $('#parsed').textContent =
+      parsed.problems.length === 0
+        ? tr('讀到 {courses} 門課、{rows} 列，沒有問題。', {
+            courses: String(parsed.courses),
+            rows: String(parsed.rows.length),
+          })
+        : t('讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。', {
+            courses: String(parsed.courses),
+            rows: String(parsed.rows.length),
+            bad: String(parsed.problems.length),
+          });
     showProblems(parsed.problems.map((p) => ({ where: t('第 {line} 列', { line: String(p.line) }), email: '', problem: tr(p.problem) })));
     uploadBtn.disabled = choice.rows.length === 0;
   });
@@ -304,7 +322,7 @@ import Layout from '../../layouts/Layout.astro';
         term: termInput.value.trim(),
         rows: choice.rows,
         controls: [select, termInput, fileInput],
-        progress: (done, of) => ($('#progress').textContent = t('同步中… {done}／{total} 批', { done: String(done), total: String(of) })),
+        progress: (text) => ($('#progress').textContent = text),
       });
       if (total === null) return;
       $('#progress').textContent = t('「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
