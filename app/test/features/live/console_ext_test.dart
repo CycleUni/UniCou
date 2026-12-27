@@ -310,6 +310,7 @@ void main() {
     }, activity: closedActivity());
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
+    await tapKey(tester, 'live-more');
     expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
     // Not beside review / export: a red text button of its own.
     expect(find.byKey(const ValueKey('live-export')), findsOneWidget);
@@ -343,6 +344,7 @@ void main() {
     }, activity: closedActivity());
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-export');
     await tester.tap(find.text('XLSX'));
     await tester.pump();
@@ -374,6 +376,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
+    await tapKey(tester, 'live-more');
     bool shown() => tester.widget<UChip>(find.byKey(const ValueKey('live-reveal'))).selected;
     final reads = api.calls('GET', '/activities/q1').length;
     expect(shown(), isFalse);
@@ -420,6 +423,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-draw');
     await tapKey(tester, 'draw-count-plus');
     expect(find.text('抽 2 人'), findsOneWidget);
@@ -460,6 +464,7 @@ void main() {
         liveActivity(items: [other]),
       ],
     );
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-draw');
     await tester.tap(find.text('選擇特定選項的學生'));
     await tester.pumpAndSettle();
@@ -484,6 +489,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-draw');
     await tester.tap(find.byKey(const ValueKey('draw-go')));
     await tester.pump();

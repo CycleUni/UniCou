@@ -372,4 +372,195 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('compact 390x844: open single choice shows status row, chart in first screen, stop in bottom bar, rest in More sheet', (
+    tester,
+  ) async {
+    final options = [
+      optionJson('o1', '2', correct: true),
+      optionJson('o2', '3', correct: false),
+      optionJson('o3', '4', correct: false),
+      optionJson('o4', '5', correct: false),
+    ];
+    final item = itemJson(options: options);
+    final activity = {
+      ...activityJson(status: 'open'),
+      'items': [item],
+    };
+    var allowRevise = false;
+    var revealed = false;
+    var showNames = false;
+    final patches = <Map<String, dynamic>>[];
+    final api = await staffApi({
+      'PATCH /activities/q1/live': (o) async {
+        final b = bodyOf(o);
+        patches.add(b);
+        if (b['allow_revise'] is bool) allowRevise = b['allow_revise'] as bool;
+        if (b['revealed'] is bool) revealed = b['revealed'] as bool;
+        if (b['show_names'] is bool) showNames = b['show_names'] as bool;
+        return json({
+          'activity_id': 'q1',
+          'run_no': 1,
+          'phase': 'open',
+          'opened_at': 0,
+          'ends_at': DateTime.now().millisecondsSinceEpoch + 120000,
+          'allow_revise': allowRevise,
+          'revealed': revealed,
+          'show_names': showNames,
+        });
+      },
+    }, activity: activity);
+    await bootApp(tester, api, location: '/courses/c1/live', size: const Size(390, 844), settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(withKey: true, answered: 3, items: [item]),
+      ],
+    );
+    api.live.last.push(
+      'stats.update',
+      seq: 2,
+      data: {
+        'activity_id': 'q1',
+        'run_no': 1,
+        'answered_count': 3,
+        'roster_count': 30,
+        'items': [
+          {
+            'item_id': 'i1',
+            'type': 'single',
+            'answered_count': 3,
+            'option_counts': {'o1': 2, 'o2': 1, 'o3': 0, 'o4': 0},
+            'correct_count': 2,
+            'answered_user_ids': ['s1', 's2', 's3'],
+          },
+        ],
+      },
+    );
+    await tester.pumpAndSettle();
+
+    // Status, countdown and answered count sit in one compact row at the top.
+    final phaseRect = tester.getRect(find.byKey(const ValueKey('live-phase')));
+    final cdRect = tester.getRect(find.byKey(const ValueKey('countdown')));
+    final countRect = tester.getRect(find.byKey(const ValueKey('answered-count')));
+    expect((phaseRect.center.dy - cdRect.center.dy).abs(), lessThan(20));
+    expect((phaseRect.center.dy - countRect.center.dy).abs(), lessThan(20));
+
+    // Chart is within the first screen above the pinned bottom bar; stop and More sit in the bottom bar.
+    final chartRect = tester.getRect(find.byKey(const ValueKey('vote-bars')));
+    final barRect = tester.getRect(find.byKey(const ValueKey('live-bottom-bar')));
+    final stopRect = tester.getRect(find.byKey(const ValueKey('live-stop')));
+    expect(chartRect.top, greaterThanOrEqualTo(0));
+    expect(chartRect.bottom, lessThanOrEqualTo(barRect.top));
+    expect(barRect.bottom, lessThanOrEqualTo(844));
+    expect(stopRect.top, greaterThanOrEqualTo(barRect.top));
+    expect(stopRect.bottom, lessThanOrEqualTo(barRect.bottom));
+    expect(find.byKey(const ValueKey('live-more')), findsOneWidget);
+
+    // Secondary controls are tucked behind More until opened.
+    expect(find.byKey(const ValueKey('live-extend-30')), findsNothing);
+    expect(find.byKey(const ValueKey('live-allow-revise')), findsNothing);
+    expect(find.byKey(const ValueKey('live-reveal')), findsNothing);
+    expect(find.byKey(const ValueKey('live-show-names')), findsNothing);
+    expect(find.byKey(const ValueKey('live-projector')), findsNothing);
+    expect(find.byKey(const ValueKey('live-draw')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('live-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-more-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-extend-30')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-extend-60')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-allow-revise')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-reveal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-show-names')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-projector')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-draw')), findsOneWidget);
+
+    // Controls work inside the sheet and toggle chips update live while the sheet stays open.
+    await tester.tap(find.byKey(const ValueKey('live-extend-30')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-allow-revise')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('live-allow-revise'))).selected, isTrue);
+    await tester.tap(find.byKey(const ValueKey('live-reveal')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('live-reveal'))).selected, isTrue);
+    await tester.tap(find.byKey(const ValueKey('live-show-names')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('live-show-names'))).selected, isTrue);
+    expect(patches, [
+      {'extend_sec': 30},
+      {'allow_revise': true},
+      {'revealed': true},
+      {'show_names': true},
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('compact 390x844: closed question puts reopen in bottom bar and other controls in More sheet', (tester) async {
+    final api = await staffApi(const {}, activity: activityJson(status: 'closed'));
+    await bootApp(tester, api, location: '/courses/c1/live/q1', size: const Size(390, 844), settle: false);
+    await connectLive(tester, api);
+    await settle(tester);
+
+    final barRect = tester.getRect(find.byKey(const ValueKey('live-bottom-bar')));
+    final reopenRect = tester.getRect(find.byKey(const ValueKey('live-reopen')));
+    expect(reopenRect.top, greaterThanOrEqualTo(barRect.top));
+    expect(reopenRect.bottom, lessThanOrEqualTo(barRect.bottom));
+    expect(find.byKey(const ValueKey('live-review')), findsNothing);
+    expect(find.byKey(const ValueKey('live-reset')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('live-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-reset')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-reveal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-show-names')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-draw')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-projector')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('compact: no overflow at text scale 1.3 and at 320 px width', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    for (final viewport in const [Size(390, 844), Size(320, 844)]) {
+      final api = await staffApi(const {});
+      await bootApp(tester, api, location: '/courses/c1/live', size: viewport, settle: false);
+      await connectLive(tester, api, activities: [liveActivity(withKey: true, answered: 3)]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-stop')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('live-more')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('live-more-sheet')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('wide screens cap stretched primary button to 360 px while phones keep full width', (tester) async {
+    final wideApi = await staffApi(const {});
+    await bootApp(tester, wideApi, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, wideApi);
+    final wideBtn = tester.getRect(find.byKey(const ValueKey('quick-question')));
+    final wideHeading = tester.getRect(find.byKey(const ValueKey('nothing-playing')));
+    expect(wideBtn.width, lessThanOrEqualTo(360));
+    expect(wideBtn.left, closeTo(wideHeading.left, 1));
+    await tester.pumpWidget(const SizedBox());
+
+    final phoneApi = await staffApi(const {});
+    await bootApp(tester, phoneApi, location: '/courses/c1/live', size: const Size(500, 844), settle: false);
+    await connectLive(tester, phoneApi);
+    final phoneBtn = tester.getRect(find.byKey(const ValueKey('quick-question')));
+    expect(phoneBtn.width, closeTo(500 - 32, 1));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

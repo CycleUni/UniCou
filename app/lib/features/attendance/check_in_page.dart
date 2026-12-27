@@ -577,19 +577,22 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                     ),
                   ),
                 const SizedBox(height: 4),
-                SizedBox(
-                  height: 52,
-                  child: SubmitButton(
-                    key: const ValueKey('check-in'),
-                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
-                    label: pending ? l10n.outboxRetryNow : (_locating ? l10n.attLocating : l10n.attCheckIn),
-                    busy: _busy,
-                    // Offline still presses (D1): the check-in queues and goes out when the connection returns.
-                    onPressed: pending
-                        ? () => unawaited(ref.read(outboxProvider.notifier).flush())
-                        : codeOk
-                        ? _submit
-                        : null,
+                UWidePrimary(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(
+                    height: 52,
+                    child: SubmitButton(
+                      key: const ValueKey('check-in'),
+                      // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                      label: pending ? l10n.outboxRetryNow : (_locating ? l10n.attLocating : l10n.attCheckIn),
+                      busy: _busy,
+                      // Offline still presses (D1): the check-in queues and goes out when the connection returns.
+                      onPressed: pending
+                          ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                          : codeOk
+                          ? _submit
+                          : null,
+                    ),
                   ),
                 ),
               ],

@@ -505,10 +505,13 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),
-        UButton(
-          key: const ValueKey('corr-apply'),
-          onPressed: _busy || _reason.text.trim().isEmpty || (p.rosterFrozen && !_acknowledged) ? null : _apply,
-          label: Text(l10n.corrApply),
+        UWidePrimary(
+          alignment: AlignmentDirectional.centerStart,
+          child: UButton(
+            key: const ValueKey('corr-apply'),
+            onPressed: _busy || _reason.text.trim().isEmpty || (p.rosterFrozen && !_acknowledged) ? null : _apply,
+            label: Text(l10n.corrApply),
+          ),
         ),
       ],
     ];
