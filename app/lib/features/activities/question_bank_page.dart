@@ -41,6 +41,7 @@ import 'schedule_dialog.dart';
 
 /// Marker for "new question" in the selection.
 const _newId = 'new';
+const _newExamId = 'new-exam';
 
 /// T-QST-01–06 staff question bank: folder filter, list, and the editor beside it from `expanded` up
 /// (SDD §16.5); on smaller windows a row opens its own page.
@@ -191,7 +192,10 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       return;
     }
     final away = _leaving();
-    await context.push('/courses/${widget.courseId}/activities/$id');
+    final location = id == _newExamId
+        ? '/courses/${widget.courseId}/activities/$_newId?kind=exam'
+        : '/courses/${widget.courseId}/activities/$id';
+    await context.push(location);
     if (mounted && (_anyLive || _ranSince || away.mayHaveChanged)) await _list.reload();
   }
 
@@ -310,12 +314,19 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         }
       },
     );
+    final newExamButton = UButton.secondary(
+      key: const ValueKey('new-exam'),
+      onPressed: () => _open(_newExamId),
+      icon: AppIcons.fileCheck,
+      label: Text(l10n.actNewExam),
+    );
     final newButton = UButton(
       key: const ValueKey('new-activity'),
       onPressed: () => _open(_newId),
       icon: AppIcons.plus,
       label: Text(l10n.actNew),
     );
+    final newButtons = Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [newExamButton, newButton]);
     // D15: keyword search and kind filter, so an exam can be found without scrolling the whole bank.
     final searchField = KeyedSubtree(
       key: _searchKey,
@@ -374,7 +385,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                   runSpacing: 8,
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [actions, if (!archived) newButton],
+                  children: [actions, if (!archived) newExamButton, if (!archived) newButton],
                 ),
               ],
             ),
@@ -404,7 +415,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                     Expanded(child: kindSelect),
                   ],
                 ),
-                if (!archived) ...[const SizedBox(height: 8), Align(alignment: Alignment.centerRight, child: newButton)],
+                if (!archived) ...[const SizedBox(height: 8), Align(alignment: Alignment.centerRight, child: newButtons)],
               ],
             ),
           );
@@ -420,7 +431,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                   Expanded(child: folderSelect),
                   const SizedBox(width: 12),
                   actions,
-                  if (!archived) ...[const SizedBox(width: 4), newButton],
+                  if (!archived) ...[const SizedBox(width: 4), newButtons],
                 ],
               ),
             ),
@@ -478,6 +489,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                       onPressed: () => _open(_newId),
                       icon: AppIcons.plus,
                       label: Text(l10n.actNew),
+                    ),
+                    UButton.secondary(
+                      key: const ValueKey('activities-empty-new-exam'),
+                      onPressed: () => _open(_newExamId),
+                      icon: AppIcons.fileCheck,
+                      label: Text(l10n.actNewExam),
                     ),
                     UButton.secondary(
                       key: const ValueKey('activities-empty-folder'),
@@ -556,7 +573,8 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
           : ActivityDetailPanel(
               key: ValueKey('detail-$sel'),
               courseId: widget.courseId,
-              activityId: sel == _newId ? null : sel,
+              activityId: sel == _newId || sel == _newExamId ? null : sel,
+              initialKind: sel == _newExamId ? 'exam' : 'question',
               onSaved: _onSaved,
               // The editor goes on to the next new question; the list shows the one just made.
               onSavedNext: (_) => _list.reload(),
@@ -581,6 +599,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
     super.key,
     required this.courseId,
     required this.activityId,
+    this.initialKind = 'question',
     required this.onSaved,
     this.onSavedNext,
     required this.onDeleted,
@@ -594,6 +613,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
 
   /// null = new question.
   final String? activityId;
+  final String initialKind;
   final ValueChanged<Activity> onSaved;
 
   /// A new question was saved and the editor stayed for another one ([ActivityEditor.onSavedNext]).
@@ -901,8 +921,9 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
         ],
       ),
       body: ActivityEditor(
-        key: ValueKey('editor-${a?.id ?? 'new'}-$_form'),
+        key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),
         courseId: widget.courseId,
+        initialKind: widget.initialKind,
         activity: a,
         onCancel: widget.onCancel,
         onDirtyChanged: (dirty) {
@@ -921,9 +942,10 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
 
 /// Compact-window page for one question (`/courses/{cid}/activities/{aid|new}`).
 class ActivityEditorPage extends StatefulWidget {
-  const ActivityEditorPage({super.key, required this.courseId, this.activityId});
+  const ActivityEditorPage({super.key, required this.courseId, this.activityId, this.initialKind = 'question'});
   final String courseId;
   final String? activityId;
+  final String initialKind;
 
   @override
   State<ActivityEditorPage> createState() => _ActivityEditorPageState();
@@ -936,16 +958,22 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final a = _activity;
+    final newTitle = widget.initialKind == 'exam' ? l10n.actNewExam : l10n.actNew;
     return UPage(
       title: a == null
-          ? Text(widget.activityId == null ? l10n.actNew : l10n.actEdit)
+          ? Text(widget.activityId == null ? newTitle : l10n.actEdit)
           : AiMarked(
               courseId: widget.courseId,
               target: 'activity',
               id: a.id,
               child: ActivityTitle(activity: a),
             ),
-      body: _EditorPageBody(courseId: widget.courseId, activityId: widget.activityId, onActivity: (a) => setState(() => _activity = a)),
+      body: _EditorPageBody(
+        courseId: widget.courseId,
+        activityId: widget.activityId,
+        initialKind: widget.initialKind,
+        onActivity: (a) => setState(() => _activity = a),
+      ),
     );
   }
 }
@@ -977,9 +1005,10 @@ class ActivityTitle extends StatelessWidget {
 }
 
 class _EditorPageBody extends StatefulWidget {
-  const _EditorPageBody({required this.courseId, this.activityId, required this.onActivity});
+  const _EditorPageBody({required this.courseId, this.activityId, this.initialKind = 'question', required this.onActivity});
   final String courseId;
   final String? activityId;
+  final String initialKind;
   final ValueChanged<Activity> onActivity;
 
   @override
@@ -994,6 +1023,7 @@ class _EditorPageBodyState extends State<_EditorPageBody> {
     key: ValueKey('page-detail-$_id'),
     courseId: widget.courseId,
     activityId: _id,
+    initialKind: widget.initialKind,
     onActivity: widget.onActivity,
     onCancel: () => Navigator.of(context).maybePop(),
     onSaved: (a) {

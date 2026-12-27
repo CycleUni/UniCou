@@ -49,7 +49,12 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
           settledWhileAway = true;
         }
       }
-      return s.copyWith(attendance: sheets, settlements: settlements, settledRevision: settledWhileAway ? s.settledRevision + 1 : null);
+      return s.copyWith(
+        attendance: sheets,
+        settlements: settlements,
+        settledRevision: settledWhileAway ? s.settledRevision + 1 : null,
+        closedRevision: settledWhileAway ? s.closedRevision + 1 : null,
+      );
     case 'attendance.opened' when attId != null:
       return s.copyWith(
         attendance: att((m) => m[attId] = LiveAttendance.fromJson(d, phase: 'open')),
@@ -127,6 +132,7 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
       return s.copyWith(
         attendance: att((m) => m.remove(attId)),
         settledRevision: s.settledRevision + 1,
+        closedRevision: s.closedRevision + 1,
         settlements: s.settlementFor('attendance', attId) == null
             ? null
             : ({...s.settlements}..remove(EntitySettlement.settlementKey('attendance', attId))),

@@ -637,4 +637,29 @@ void main() {
     expect(api.calls('GET', '/activities/q1'), hasLength(reads));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('submitted-exam receipt labels paper total as full marks rather than total score', (tester) async {
+    final submitted = examJson(
+      status: 'open',
+      student: true,
+      items: _studentItems,
+      endsAt: _now + 600000,
+      mySubmission: submissionJson(status: 'submitted', submittedAt: _now),
+    );
+    final api = await studentApi({
+      'GET /activities/q1/my-response': (o) async => json(
+        mine(
+          const [],
+          submission: submissionJson(status: 'submitted', submittedAt: _now),
+        ),
+      ),
+    }, exam: submitted);
+    await openLive(tester, api, [liveExam()]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-submitted')), findsOneWidget);
+    expect(find.text('滿分'), findsOneWidget);
+    expect(find.text('10 分'), findsOneWidget);
+    expect(find.text('總分'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -4,7 +4,8 @@ import 'tokens.dart';
 import 'web_fonts.dart';
 
 /// Serif display and headline text (Noto Serif TC Bold, 22 and above) over a sans title and body
-/// (Noto Sans TC). The wordmark, stamp and seat number keep the serif through [AppTypography.serifStyle].
+/// (Noto Sans TC). Figures that are read as numbers (countdowns, codes, scores, counts, times, seat numbers) are sans at
+/// any size: [AppTypography.numeralStyle] and [AppTextStyleX.numerals]. The stamp keeps the serif.
 /// Tabular figures everywhere so digits never jitter. Scale: headings 22-28, titles 14-18, body 14,
 /// captions 12.
 class AppTypography {
@@ -48,8 +49,11 @@ class AppTypography {
     fontFeatures: _tabular,
   );
 
-  /// Serif style at an explicit [size], reserved for display text and the wordmark, stamp and seat number.
+  /// Serif style at an explicit [size], reserved for display text and the stamp.
   static TextStyle serifStyle(double size, Color color, {double height = 1.3}) => _serif(size, height, color);
+
+  /// Bold sans at an explicit [size] for figures (countdown, code, seat number, time).
+  static TextStyle numeralStyle(double size, Color color, {double height = 1.3}) => _sans(size, FontWeight.w700, height, color);
 
   static TextTheme textTheme(AppPalette p) => TextTheme(
     displayLarge: _serif(40, 1.2, p.ink),
@@ -84,8 +88,24 @@ extension AppTextStyleX on TextStyle {
   /// w700: emphasis inside body text, the selected half of a pair.
   TextStyle strong([Color? color]) => copyWith(color: color, fontWeight: FontWeight.w700);
 
-  /// w800: wordmark and the selected sidebar entry.
+  /// w800: the selected sidebar entry.
   TextStyle extraStrong([Color? color]) => copyWith(color: color, fontWeight: FontWeight.w800);
+
+  /// The same style in the sans family, for text that is a figure. [copyWith] cannot clear a font family, so only a serif
+  /// style is rebuilt; any other comes back as it is.
+  TextStyle get numerals => fontFamily != AppTypography.serif
+      ? this
+      : TextStyle(
+          fontFamily: AppTypography.debugSans,
+          fontFamilyFallback: fontFamilyFallback,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          height: height,
+          letterSpacing: letterSpacing,
+          color: color,
+          decoration: decoration,
+          fontFeatures: fontFeatures,
+        );
 }
 
 /// Named ladder variants that are not plain Material slots (D41).

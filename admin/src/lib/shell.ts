@@ -63,6 +63,7 @@ export function showCounts(o: Overview): void {
   const reports = o.open_reports ?? 0;
   show('pending-teachers', teachers, t('{n} 筆待審', { n: teachers }));
   show('open-reports', reports, t('{n} 筆未處理', { n: reports }));
+  show('total-pending', teachers + reports, t('{n} 筆待處理', { n: teachers + reports }));
 }
 
 /** Reads the counts again (after handling something, which also drops the GET cache). Failures keep what is shown. */
@@ -123,6 +124,29 @@ async function leave(): Promise<void> {
   }
 }
 
+/** Wires up the mobile disclosure-style navigation button once per page load. */
+function initNavMenu(): void {
+  const nav = document.querySelector<HTMLElement>('nav.main-nav');
+  const toggle = nav?.querySelector<HTMLButtonElement>('.nav-toggle');
+  const panel = nav?.querySelector<HTMLElement>('.nav-panel');
+  if (!nav || !toggle || !panel || toggle.dataset.bound === '1') return;
+  toggle.dataset.bound = '1';
+  const setOpen = (open: boolean) => toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+  panel.addEventListener('click', (e) => {
+    if ((e.target as Element | null)?.closest('a')) setOpen(false);
+  });
+  nav.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (toggle.getAttribute('aria-expanded') === 'true' && !nav.contains(e.target as Node)) setOpen(false);
+  });
+}
+
 let watching = false;
 
 /** `counts: false`: the page reads the overview itself and calls `showCounts` with it. */
@@ -161,10 +185,14 @@ export async function bootstrap({ counts = true } = {}): Promise<Me> {
     if (location.pathname.replace(/\/$/, '') === new URL(who.getAttribute('href') ?? '', location.href).pathname.replace(/\/$/, '')) who.setAttribute('aria-current', 'page');
   }
   for (const el of document.querySelectorAll<HTMLElement>('[data-platform-only]')) el.hidden = !isPlatform(me);
+  for (const group of document.querySelectorAll<HTMLElement>('.nav-group')) {
+    group.hidden = ![...group.querySelectorAll<HTMLAnchorElement>('a')].some((a) => !a.hidden);
+  }
   const here = location.pathname.replace(/\/$/, '');
   for (const a of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
     if (a.pathname.replace(/\/$/, '') === here || (a.pathname !== `${BASE}/` && here.startsWith(a.pathname.replace(/\/$/, '')))) a.setAttribute('aria-current', 'page');
   }
+  initNavMenu();
   labelCells();
   // What is waiting, from the (cached) overview: shown beside 教師審核 and 檢舉 on every page.
   // (A school admin without a school gets 403 on every /admin call: nothing to count.)

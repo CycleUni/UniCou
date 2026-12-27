@@ -206,7 +206,7 @@ class _LiveFooterState extends ConsumerState<_LiveFooter> {
             Text(
               text,
               key: const ValueKey('countdown'),
-              style: theme.textTheme.headlineSmall?.copyWith(color: c.brick),
+              style: theme.textTheme.headlineSmall?.numerals.copyWith(color: c.brick),
             ),
           ],
         ),

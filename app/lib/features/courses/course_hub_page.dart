@@ -32,7 +32,7 @@ final studentHubEntries = [
   // teacher has released it yet (D28), so the entry is always here.
   HubEntry('grades', 'hub/grades', (l) => l.gradeTab, standalone: true),
   HubEntry('activities', 'hub/activities', (l) => l.hubActivityResults, standalone: true),
-  HubEntry('stats', 'hub/stats', (l) => l.hubMyStats, standalone: true),
+  HubEntry('stats', 'hub/stats', (l) => l.tabStats, standalone: true),
   HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance, standalone: true),
   HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];

@@ -31,7 +31,7 @@ import Layout from '../layouts/Layout.astro';
   <div class="table-wrap">
     <table>
       <caption class="sr-only">使用者清單</caption>
-      <thead><tr><th scope="col"><input id="pick-all" type="checkbox" aria-label="全選" /></th><th scope="col">UUID</th><th scope="col" id="email-col" hidden>Email</th><th scope="col">姓名</th><th scope="col" id="school-col">學校</th><th scope="col">狀態</th><th scope="col">啟用</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
+      <thead><tr><th scope="col"><input id="pick-all" type="checkbox" aria-label="全選" /></th><th scope="col">姓名</th><th scope="col" id="email-col" hidden>Email</th><th scope="col">角色</th><th scope="col" id="school-col">學校</th><th scope="col">啟用</th><th scope="col">建立時間</th><th scope="col">UUID</th><th scope="col"></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的使用者</div>
@@ -114,13 +114,13 @@ import Layout from '../layouts/Layout.astro';
             'tr',
             {},
             h('td', {}, pick),
-            h('td', { title: u.id, class: 'id-cell' }, u.id),
-            revealed() ? h('td', {}, shownEmail(u.email, true)) : null,
             h('td', {}, u.display_name),
-            platform ? h('td', {}, u.school?.name ?? '—') : null,
+            revealed() ? h('td', {}, shownEmail(u.email, true)) : null,
             h('td', {}, ...userBadges(u)),
+            platform ? h('td', {}, u.school?.name ?? '—') : null,
             h('td', {}, badge(t(u.is_active ? '是' : '否'), u.is_active ? 'success' : 'muted')),
             h('td', {}, fmtTime(u.created_at)),
+            h('td', { title: u.id, class: 'id-cell muted' }, u.id),
             h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload(), revealed()) }, t('編輯')) : null),
           ),
         );

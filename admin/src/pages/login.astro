@@ -1,4 +1,5 @@
 ---
+import Wordmark from '../components/Wordmark.astro';
 import Layout from '../layouts/Layout.astro';
 ---
 
@@ -9,7 +10,7 @@ import Layout from '../layouts/Layout.astro';
       <path d="M28 34 A8 8 0 0 1 36 26 H42 A8 8 0 0 1 50 34 V62 A10 10 0 0 0 70 62 V34 A8 8 0 0 1 78 26 H84 A8 8 0 0 1 92 34 V62 A32 32 0 0 1 28 62 Z" class="mark-body"></path>
       <g clip-path="url(#u)"><rect x="20" y="20" width="19" height="90" class="mark-spine"></rect></g>
     </svg>
-    <span>UniCou</span>
+    <Wordmark />
   </div>
   <p class="muted login-note">限網站管理員與校方管理者使用。</p>
   <div id="msg" class="alert bad" hidden></div>

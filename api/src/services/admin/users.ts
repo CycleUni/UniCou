@@ -245,6 +245,7 @@ export async function updateUser(
 interface AuditRow {
   id: string;
   actor_id: string | null;
+  actor_name: string | null;
   course_id: string | null;
   action: string;
   target_type: string | null;
@@ -268,6 +269,7 @@ export async function listAudit(
     .select({
       id: auditEvents.id,
       actor_id: auditEvents.actorId,
+      actor_name: users.displayName,
       course_id: auditEvents.courseId,
       action: auditEvents.action,
       target_type: auditEvents.targetType,
@@ -276,6 +278,7 @@ export async function listAudit(
       created_at: auditEvents.createdAt,
     })
     .from(auditEvents)
+    .leftJoin(users, eq(users.id, auditEvents.actorId))
     .where(where.length ? and(...where) : undefined)
     .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
     .limit(q.limit + 1);
@@ -286,6 +289,7 @@ export async function listAudit(
     (r) => ({
       id: r.id,
       actor_id: r.actor_id,
+      actor_name: r.actor_name ?? null,
       course_id: r.course_id,
       action: r.action,
       target_type: r.target_type,

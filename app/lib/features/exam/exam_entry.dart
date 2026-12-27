@@ -504,12 +504,15 @@ class _EntryPage extends StatelessWidget {
                   if (over)
                     Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-entry-over'), textAlign: TextAlign.center)
                   else
-                    UButton(
-                      key: const ValueKey('exam-entry-start'),
-                      onPressed: busy ? null : onStart,
-                      busy: busy,
-                      icon: AppIcons.chevronRight,
-                      label: Text(entry.monitor ? l10n.examMonitorGateAccept : l10n.examEntryStart),
+                    UWidePrimary(
+                      alignment: Alignment.center,
+                      child: UButton(
+                        key: const ValueKey('exam-entry-start'),
+                        onPressed: busy ? null : onStart,
+                        busy: busy,
+                        icon: AppIcons.chevronRight,
+                        label: Text(entry.monitor ? l10n.examMonitorGateAccept : l10n.examEntryStart),
+                      ),
                     ),
                   const SizedBox(height: 8),
                   UButton.quiet(key: const ValueKey('exam-entry-leave'), onPressed: onLeave, label: Text(l10n.examEntryLeave)),

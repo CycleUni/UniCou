@@ -37,7 +37,9 @@ void main() {
   testWidgets('logo shows the word and is announced as UniCou', (t) async {
     final handle = t.ensureSemantics();
     await t.pumpWidget(_host(const UniCouLogo()));
-    expect(find.text('UniCou'), findsOneWidget);
+    expect(find.byKey(const ValueKey('unicou-word')), findsOneWidget);
+    // Drawn, not typed: no font can change the brand.
+    expect(find.descendant(of: find.byType(UniCouLogo), matching: find.byType(Text)), findsNothing);
     expect(find.byType(UniCouMark), findsOneWidget);
     expect(find.bySemanticsLabel('UniCou'), findsOneWidget);
     handle.dispose();

@@ -62,7 +62,7 @@ class _ProjectorCountdownState extends State<ProjectorCountdown> {
     if (left <= 0) return _timeUp(context);
     final urgent = left <= widget.urgentMs;
     final large = left > 0 && left <= widget.largeMs;
-    final base = widget.style;
+    final base = widget.style?.numerals;
     final style = urgent
         ? base?.copyWith(color: c.brick, fontWeight: FontWeight.w800)
         : base?.copyWith(fontWeight: base.fontWeight ?? FontWeight.w700);

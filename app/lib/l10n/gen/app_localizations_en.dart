@@ -1741,7 +1741,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actMarkCorrect => 'Mark as correct';
 
   @override
-  String get actOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';
+  String get actOptionsSingleHint => 'Select the circle to mark the correct answer (optional)';
 
   @override
   String get actOptionsMultiHint => 'Tick every correct answer (optional)';
@@ -1865,7 +1865,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSaveAndPlay => 'Save and open for responses';
 
   @override
-  String get liveNoReady => 'There are no questions ready to open. Add questions under \"Questions\".';
+  String get liveNoReady => 'There are no questions ready to open. Add questions in Questions (on phones, under Manage > Questions).';
 
   @override
   String get liveStop => 'Stop';
@@ -5484,7 +5484,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
-  String get pulseButton => '30s pulse';
+  String get pulseButton => '30s feedback';
 
   @override
   String pulseCollecting(int n) {
@@ -5568,7 +5568,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pulseResultCount(int n) {
-    return 'Last pulse · $n answered';
+    return 'Last quick feedback · $n answered';
   }
 
   @override
@@ -5580,7 +5580,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pulseHide => 'Hide';
 
   @override
-  String get err_feedback_errPulseOver => 'This pulse is over';
+  String get err_feedback_errPulseOver => 'This quick feedback has ended';
 
   @override
   String decisionThresholds(String version) {
@@ -12650,10 +12650,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiDidFeedbackReset => 'Class feedback cleared';
 
   @override
-  String get aiDidPulse => '30-second pulse started';
+  String get aiDidPulse => '30-second quick feedback started';
 
   @override
-  String get aiDidPulseEnd => 'Pulse ended early';
+  String get aiDidPulseEnd => 'Quick feedback ended early';
 
   @override
   String get aiDidQa => 'Q&A wall';
@@ -13398,7 +13398,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examReceiptAnswered => 'Answered';
 
   @override
-  String get examReceiptTotalPoints => 'Total points';
+  String get examReceiptTotalPoints => 'Full marks';
 
   @override
   String get examReceiptEarlyScore => 'Score so far';
@@ -13514,4 +13514,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveProjectorNewWindowBlocked => 'The browser blocked the new window. Allow pop-ups for this site and try again';
+
+  @override
+  String get actNewExam => 'New exam';
+
+  @override
+  String get examShowKey => 'Show answer key';
+
+  @override
+  String get examHideKey => 'Hide answer key';
+
+  @override
+  String get qsetOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';
 }

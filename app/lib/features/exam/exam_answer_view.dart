@@ -1926,12 +1926,15 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                               onQuestion: _busy ? null : _goToQuestion,
                               message: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [notice, ?offline]),
                               handIn: UKeepClear(
-                                child: UButton(
-                                  key: const ValueKey('exam-hand-in'),
-                                  busy: _busy,
-                                  // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
-                                  onPressed: _submit,
-                                  label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                                child: UWidePrimary(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: UButton(
+                                    key: const ValueKey('exam-hand-in'),
+                                    busy: _busy,
+                                    // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
+                                    onPressed: _submit,
+                                    label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                                  ),
                                 ),
                               ),
                             )
@@ -2017,7 +2020,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         children: [
           Text(l10n.examMyScore, style: text.labelLarge?.copyWith(color: c.muted)),
           const SizedBox(height: AppSpacing.xs),
-          Text(examScoreOf(l10n, sub.totalScore, a.totalPoints), key: const ValueKey('exam-total-score'), style: text.headlineMedium),
+          Text(
+            examScoreOf(l10n, sub.totalScore, a.totalPoints),
+            key: const ValueKey('exam-total-score'),
+            style: text.headlineMedium?.numerals,
+          ),
           if (review != 'score') ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -2052,11 +2059,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 if (_minVersion != null)
                   Text(l10n.appUpdateMinVersion(_minVersion!), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 12),
-                UButton(
-                  key: const ValueKey('exam-update-show'),
-                  onPressed: () => showAppUpdateDialog(context, ref, minVersion: _minVersion),
-                  icon: AppIcons.download,
-                  label: Text(l10n.appUpdateShow),
+                UWidePrimary(
+                  alignment: Alignment.center,
+                  child: UButton(
+                    key: const ValueKey('exam-update-show'),
+                    onPressed: () => showAppUpdateDialog(context, ref, minVersion: _minVersion),
+                    icon: AppIcons.download,
+                    label: Text(l10n.appUpdateShow),
+                  ),
                 ),
               ],
             ),
@@ -2138,16 +2148,19 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         children: [
           ExamMonitorNotice(fullscreen: fullscreen),
           const SizedBox(height: 12),
-          UButton(
-            key: const ValueKey('exam-monitor-accept'),
-            onPressed: () {
-              if (fullscreen && !ref.read(examOnlySessionProvider)) unawaited(ref.read(examBrowserProvider)?.enter());
-              final who = '$_userId:$runNo';
-              setState(() => _acked = who);
-              unawaited(ref.read(examMonitorStoreProvider).acknowledge(_aid, _userId, runNo));
-            },
-            icon: AppIcons.chevronRight,
-            label: Text(l10n.examMonitorGateAccept),
+          UWidePrimary(
+            alignment: AlignmentDirectional.centerStart,
+            child: UButton(
+              key: const ValueKey('exam-monitor-accept'),
+              onPressed: () {
+                if (fullscreen && !ref.read(examOnlySessionProvider)) unawaited(ref.read(examBrowserProvider)?.enter());
+                final who = '$_userId:$runNo';
+                setState(() => _acked = who);
+                unawaited(ref.read(examMonitorStoreProvider).acknowledge(_aid, _userId, runNo));
+              },
+              icon: AppIcons.chevronRight,
+              label: Text(l10n.examMonitorGateAccept),
+            ),
           ),
         ],
       ),

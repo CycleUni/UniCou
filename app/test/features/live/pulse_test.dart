@@ -69,6 +69,8 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
+    expect(find.text('30 秒回饋'), findsOneWidget);
+    expect(find.textContaining('脈衝'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('pulse-start')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -104,6 +106,8 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('上一次即時回饋 · 10 人回答'), findsOneWidget);
+    expect(find.textContaining('脈衝'), findsNothing);
     expect(find.text('40% 學生表示不理解：建議以其他方式重新說明'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pulse-hide')));

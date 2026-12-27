@@ -36,9 +36,10 @@ void main() {
     expect(barLabels(tester), ['即時', '點名', '作業', '考試', '公告', '討論', '紀錄']);
     expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 6);
     expect(find.byType(CourseHubPage), findsOneWidget);
-    for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine', 'hub-settings']) {
+    for (final k in ['hub-grades', 'hub-activities', 'hub-stats', 'hub-attendance-mine', 'hub-settings']) {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
     }
+    expect(find.descendant(of: find.byKey(const ValueKey('hub-stats')), matching: find.text('統計')), findsOneWidget);
     expect(find.byKey(const ValueKey('hub-roster')), findsNothing);
     expect(find.byKey(const ValueKey('hub-alerts')), findsNothing); // students never see alerts
   });
@@ -95,7 +96,7 @@ void main() {
   });
 
   testWidgets("a student's records entries open as their own pages; back returns to records", (tester) async {
-    for (final (key, title) in [('hub-activities', '作答結果'), ('hub-stats', '我的統計'), ('hub-attendance-mine', '我的出缺席')]) {
+    for (final (key, title) in [('hub-activities', '作答結果'), ('hub-stats', '統計'), ('hub-attendance-mine', '我的出缺席')]) {
       final c = await boot(tester, 'student', '/courses/c1/hub');
       await tester.tap(find.byKey(ValueKey(key)));
       await pumpFrames(tester);

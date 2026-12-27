@@ -210,7 +210,7 @@ class ExamReceipt extends StatelessWidget {
                   Text(earlyLabel!, style: text.labelLarge?.copyWith(color: c.muted)),
                   const SizedBox(height: AppSpacing.xs),
                 ],
-                Text(earlyScore!, key: const ValueKey('exam-early-score'), style: text.headlineMedium),
+                Text(earlyScore!, key: const ValueKey('exam-early-score'), style: text.headlineMedium?.numerals),
                 if (earlyPending != null) ...[
                   const SizedBox(height: AppSpacing.xs),
                   Text(

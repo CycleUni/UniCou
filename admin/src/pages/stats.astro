@@ -146,7 +146,9 @@ import Layout from '../layouts/Layout.astro';
     mark('active', url);
     note.hidden = a.available;
     if (!a.available) {
-      note.textContent = t('尚未設定活躍使用者統計（需要 CF_ACCOUNT_ID 與 CF_ANALYTICS_TOKEN），或暫時無法讀取。');
+      note.textContent = isPlatform(me)
+        ? t('活躍使用者統計尚未啟用，或暫時無法讀取。請工程人員檢查分析服務設定。')
+        : t('活躍使用者統計尚未啟用，或暫時無法讀取。');
       return;
     }
     const r = a.by_role ?? {};

@@ -308,7 +308,7 @@ class FeedbackRows extends StatelessWidget {
     final c = context.appColors;
     final theme = Theme.of(context);
     final labelStyle = big ? theme.textTheme.headlineSmall : theme.textTheme.bodyMedium;
-    final valueStyle = (big ? theme.textTheme.headlineSmall : theme.textTheme.bodyMedium)?.copyWith(
+    final valueStyle = (big ? theme.textTheme.headlineSmall : theme.textTheme.bodyMedium)?.numerals.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
       color: c.inkSoft,
     );

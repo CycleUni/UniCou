@@ -125,7 +125,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
                         autofocus: true,
                         textAlign: TextAlign.center,
                         textCapitalization: TextCapitalization.characters,
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(letterSpacing: 6),
+                        style: Theme.of(context).textTheme.headlineSmall?.numerals.copyWith(letterSpacing: 6),
                         maxLength: length,
                         inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), _UpperCase()],
                         onChanged: (_) => setState(() {}),

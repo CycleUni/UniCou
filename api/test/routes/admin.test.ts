@@ -97,8 +97,12 @@ describe('admin routes', () => {
     expect(body).not.toHaveProperty('teacher_status');
     const audit = await (
       await call('GET', `/admin/audit?actor=${a.id}`, { headers: h })
-    ).json<Page<{ action: string; target_id: string }>>();
-    expect(audit.results[0]).toMatchObject({ action: 'admin.user_update', target_id: u.id });
+    ).json<Page<{ action: string; actor_name: string | null; target_id: string }>>();
+    expect(audit.results[0]).toMatchObject({
+      action: 'admin.user_update',
+      actor_name: `User ${a.id.slice(-4)}`,
+      target_id: u.id,
+    });
     // the new teacher can create courses right away (role re-read per request)
     expect((await call('POST', '/courses', { body: { title: 'x' }, headers: await bearer(u) })).status).toBe(201);
   });

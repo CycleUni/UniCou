@@ -965,7 +965,7 @@ class ProjectorStage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(title, style: theme.textTheme.displayMedium),
-            if (big != null) ...[const SizedBox(height: 16), Text(big!, style: theme.textTheme.headlineLarge)],
+            if (big != null) ...[const SizedBox(height: 16), Text(big!, style: theme.textTheme.headlineLarge?.numerals)],
           ],
         ),
       ),

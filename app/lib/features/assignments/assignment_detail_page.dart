@@ -949,7 +949,7 @@ class _MyGrade extends StatelessWidget {
             Text(
               g.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(g.score), formatScore(max)),
               key: const ValueKey('hw-my-score'),
-              style: theme.textTheme.headlineSmall,
+              style: theme.textTheme.headlineSmall?.numerals,
             ),
           if (g.feedback.isNotEmpty) ...[
             if (max != null) const SizedBox(height: 8),

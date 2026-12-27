@@ -577,19 +577,22 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                     ),
                   ),
                 const SizedBox(height: 4),
-                SizedBox(
-                  height: 52,
-                  child: SubmitButton(
-                    key: const ValueKey('check-in'),
-                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
-                    label: pending ? l10n.outboxRetryNow : (_locating ? l10n.attLocating : l10n.attCheckIn),
-                    busy: _busy,
-                    // Offline still presses (D1): the check-in queues and goes out when the connection returns.
-                    onPressed: pending
-                        ? () => unawaited(ref.read(outboxProvider.notifier).flush())
-                        : codeOk
-                        ? _submit
-                        : null,
+                UWidePrimary(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(
+                    height: 52,
+                    child: SubmitButton(
+                      key: const ValueKey('check-in'),
+                      // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                      label: pending ? l10n.outboxRetryNow : (_locating ? l10n.attLocating : l10n.attCheckIn),
+                      busy: _busy,
+                      // Offline still presses (D1): the check-in queues and goes out when the connection returns.
+                      onPressed: pending
+                          ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                          : codeOk
+                          ? _submit
+                          : null,
+                    ),
                   ),
                 ),
               ],
@@ -691,7 +694,7 @@ class _StatusPanel extends StatelessWidget {
           Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.serifStyle(52, c.ink, height: 1.1)),
+              child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.numeralStyle(52, c.ink, height: 1.1)),
             ),
           ),
           Center(
@@ -771,7 +774,7 @@ class _CodeBoxes extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     final text = controller.text;
-    final style = AppTypography.serifStyle(40, c.ink, height: 1.2);
+    final style = AppTypography.numeralStyle(40, c.ink, height: 1.2);
     return Stack(
       children: [
         // What was typed is the field's value; the cells only draw it.

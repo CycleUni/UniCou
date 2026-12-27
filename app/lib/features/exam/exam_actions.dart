@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,32 +34,43 @@ List<Widget> examStaffActions(
   required String courseId,
   required String activityId,
   bool monitor = false,
+  bool includeGrading = true,
+  VoidCallback? onBeforeNavigate,
 }) {
   final l10n = AppLocalizations.of(context);
+  Future<Object?> go(String location) {
+    onBeforeNavigate?.call();
+    return context.push(location);
+  }
+
   return [
-    UButton(
-      key: const ValueKey('exam-grading'),
-      onPressed: () => context.push('/courses/$courseId/activities/$activityId/grading'),
-      icon: AppIcons.messageSquareQuote,
-      label: Text(l10n.gradingTitle),
-    ),
+    if (includeGrading)
+      UButton(
+        key: const ValueKey('exam-grading'),
+        onPressed: () => go('/courses/$courseId/activities/$activityId/grading'),
+        icon: AppIcons.messageSquareQuote,
+        label: Text(l10n.gradingTitle),
+      ),
     UButton.secondary(
       key: const ValueKey('exam-stats'),
-      onPressed: () => context.push('/courses/$courseId/activities/$activityId/exam-stats'),
+      onPressed: () => go('/courses/$courseId/activities/$activityId/exam-stats'),
       icon: AppIcons.trophy,
       label: Text(l10n.examStatsTitle),
     ),
     if (monitor)
       UButton.secondary(
         key: const ValueKey('exam-monitor'),
-        onPressed: () => context.push('/courses/$courseId/activities/$activityId/monitor'),
+        onPressed: () => go('/courses/$courseId/activities/$activityId/monitor'),
         icon: AppIcons.eye,
         label: Text(l10n.examMonitorTitle),
       ),
-    examWindowsButton(context, courseId: courseId, activityId: activityId),
+    examWindowsButton(context, courseId: courseId, activityId: activityId, onBeforeNavigate: onBeforeNavigate),
     UButton.secondary(
       key: const ValueKey('exam-export'),
-      onPressed: () => showExamScoresExport(context, ref, courseId: courseId, activityId: activityId),
+      onPressed: () {
+        onBeforeNavigate?.call();
+        return showExamScoresExport(context, ref, courseId: courseId, activityId: activityId);
+      },
       icon: AppIcons.download,
       label: Text(l10n.examExportScores),
     ),
@@ -65,12 +78,16 @@ List<Widget> examStaffActions(
 }
 
 /// T-EXAM-14 individual windows: the windows page of an exam.
-Widget examWindowsButton(BuildContext context, {required String courseId, required String activityId}) => UButton.secondary(
-  key: const ValueKey('exam-windows'),
-  onPressed: () => context.push('/courses/$courseId/activities/$activityId/windows'),
-  icon: AppIcons.timer,
-  label: Text(AppLocalizations.of(context).examWindowsTitle),
-);
+Widget examWindowsButton(BuildContext context, {required String courseId, required String activityId, VoidCallback? onBeforeNavigate}) =>
+    UButton.secondary(
+      key: const ValueKey('exam-windows'),
+      onPressed: () {
+        onBeforeNavigate?.call();
+        unawaited(context.push('/courses/$courseId/activities/$activityId/windows'));
+      },
+      icon: AppIcons.timer,
+      label: Text(AppLocalizations.of(context).examWindowsTitle),
+    );
 
 /// Console line of a played exam: papers handed in (`exam.submitted`), the proctoring summary while it is
 /// being written (T-EXAM-09; only when on, T-EXAM-11) and, once settled, the staff actions.
@@ -82,6 +99,9 @@ class ExamConsoleBar extends ConsumerWidget {
     required this.phase,
     this.submittedCount,
     this.rosterCount,
+    this.showGrading = true,
+    this.showSubmittedCount = true,
+    this.onBeforeNavigate,
   });
 
   final String courseId;
@@ -89,6 +109,15 @@ class ExamConsoleBar extends ConsumerWidget {
   final String phase;
   final int? submittedCount;
   final int? rosterCount;
+
+  /// False on compact phones where the grading button sits in the bottom bar.
+  final bool showGrading;
+
+  /// False when the compact status row already displays the submitted count.
+  final bool showSubmittedCount;
+
+  /// Called before navigating or opening a dialog from inside a modal sheet.
+  final VoidCallback? onBeforeNavigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -103,17 +132,26 @@ class ExamConsoleBar extends ConsumerWidget {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (n != null)
+          if (showSubmittedCount && n != null)
             Text(
               rosterCount == null ? l10n.examSubmittedCount(n) : l10n.examSubmittedOf(n, rosterCount!),
               key: const ValueKey('exam-submitted-count'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
           SebSettingsButton(courseId: courseId, activityId: activityId),
-          if (phase == 'closed') ...examStaffActions(context, ref, courseId: courseId, activityId: activityId, monitor: monitor),
+          if (phase == 'closed')
+            ...examStaffActions(
+              context,
+              ref,
+              courseId: courseId,
+              activityId: activityId,
+              monitor: monitor,
+              includeGrading: showGrading,
+              onBeforeNavigate: onBeforeNavigate,
+            ),
           if (phase == 'open' && monitor) ExamMonitorSummary(courseId: courseId, activityId: activityId),
           // T-EXAM-14: individual time in any phase (set before, extend during, make-ups after).
-          if (phase != 'closed') examWindowsButton(context, courseId: courseId, activityId: activityId),
+          if (phase != 'closed') examWindowsButton(context, courseId: courseId, activityId: activityId, onBeforeNavigate: onBeforeNavigate),
           ExamWindowsConsoleSummary(courseId: courseId, activityId: activityId),
         ],
       ),

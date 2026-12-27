@@ -29,8 +29,9 @@ class UHeadEnd extends InheritedWidget {
 /// The head of a page, laid out like the top of a handout rather than an app bar.
 ///
 /// [large] (the default for [UPage] titles): a slim running-head row (back, actions) over a big serif title
-/// and a hairline. As the page scrolls ([collapse] goes 0 → 1) the big title folds away and a small centred
-/// title fades into the running head, so a scrolled page keeps only a thin header.
+/// and a hairline. As the page scrolls ([collapse] goes 0 → 1) the big title folds away and a small title
+/// fades into the running head (centred on phones; left-aligned at the same start edge on windows wider
+/// than 840 px), so a scrolled page keeps only a thin header.
 /// Not [large] (full-screen forms, pages that pass a whole `topBar`): the running head alone, small centred
 /// title. Shows a back button when the page can go back (unless [automaticallyImplyLeading] is false or a
 /// [leading] is given).
@@ -139,13 +140,17 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
   );
 
   /// The head at fold [t]. Open (t = 0) it is one line: back (if any), the big title, the actions. Folded
-  /// (t = 1) it is the slim running head: back, a small centred title, the actions. In between the big line
-  /// shrinks away under a running head that grows in; back and actions move across halfway, each fading.
+  /// (t = 1) it is the slim running head: back, a small title (centred on phones; aligned to the big title's
+  /// start edge on windows wider than 840 px), the actions. In between the big line shrinks away under a
+  /// running head that grows in; back and actions move across halfway, each fading.
   Widget _head(BuildContext context, Widget? lead, List<Widget> actions, double t) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
+    final width = MediaQuery.sizeOf(context).width;
     // Projector mode (×1.6 text): the big title keeps to one line.
     final oneLine = MediaQuery.textScalerOf(context).scale(10) > 14;
+    // Wide windows keep the folded title aligned with the big title's start edge; phones centre it.
+    final alignStart = large && width > 840;
     final up = t >= 0.5;
     Widget fade(double opacity, Widget child) => Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
     final leadBox = lead == null ? null : Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: lead);
@@ -158,22 +163,48 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
               style: text.barTitle.tinted(c.ink),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
+              textAlign: alignStart ? TextAlign.start : TextAlign.center,
               // The big title is the page heading; once it is gone the small one takes the role.
               child: Semantics(header: t >= 0.99, child: title ?? const SizedBox.shrink()),
             ),
           );
+    final runningContent = alignStart
+        ? Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(leadBox == null ? 20 : 0, 0, 4, 0),
+            child: Row(
+              children: [
+                if (leadBox != null)
+                  up
+                      ? (t >= 0.99 ? leadBox : fade(2 * t - 1, leadBox))
+                      // Its place only: until halfway the button itself is still on the big line.
+                      : SizedBox(width: 4 + context.ui.minTarget),
+                Expanded(
+                  child: title == null && heading != null
+                      ? _spokenHeading(24)
+                      : Align(alignment: AlignmentDirectional.centerStart, child: small ?? const SizedBox.shrink()),
+                ),
+                if (up && actions.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: width * 0.65),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox)),
+                  ),
+                ],
+              ],
+            ),
+          )
+        : NavigationToolbar(
+            leading: up && leadBox != null ? (t >= 0.99 ? leadBox : fade(2 * t - 1, leadBox)) : null,
+            middle: title == null && heading != null ? _spokenHeading(24) : small,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [if (up) t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox), const SizedBox(width: 4)],
+            ),
+            middleSpacing: 8,
+          );
     final running = IconTheme.merge(
       data: IconThemeData(color: c.ink),
-      child: NavigationToolbar(
-        leading: up && leadBox != null ? (t >= 0.99 ? leadBox : fade(2 * t - 1, leadBox)) : null,
-        middle: title == null && heading != null ? _spokenHeading(24) : small,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [if (up) t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox), const SizedBox(width: 4)],
-        ),
-        middleSpacing: 8,
-      ),
+      child: runningContent,
     );
     if (t >= 0.99) return SizedBox(height: height, child: running);
     final big = ConstrainedBox(
