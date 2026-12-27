@@ -164,9 +164,8 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
                 if (leadBox != null)
                   up
                       ? (t >= 0.99 ? leadBox : fade(2 * t - 1, leadBox))
-                      : ExcludeSemantics(
-                          child: IgnorePointer(child: Opacity(opacity: 0, child: leadBox)),
-                        ),
+                      // Its place only: until halfway the button itself is still on the big line.
+                      : SizedBox(width: 4 + context.ui.minTarget),
                 Expanded(
                   child: title == null && heading != null
                       ? _spokenHeading(24)

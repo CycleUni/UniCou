@@ -50,6 +50,7 @@ void main() {
       size: const Size(1280, 800),
     );
     final openCourseDx = tester.getTopLeft(find.text('微積分')).dx;
+    expect(find.byType(UBackButton), findsOneWidget, reason: 'one back button, also while the head is open');
 
     collapse.value = 0.6;
     await tester.pump();
