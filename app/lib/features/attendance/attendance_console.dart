@@ -377,7 +377,7 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                       Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
                     ],
                   ),
-                  Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
+                  Text(l10n.attOnTimeUntil(taipeiClock(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
                 ],
               )
             else

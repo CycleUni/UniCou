@@ -348,7 +348,7 @@ class _ScheduleCard extends StatelessWidget {
                 Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
                 if (s.autoOpen && s.nextOpenAt != null)
                   Text(
-                    l10n.attScheduleNext(dateTime(s.nextOpenAt!)),
+                    l10n.attScheduleNext(taipeiDateTime(s.nextOpenAt!)),
                     style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
                   ),
                 USwitchRow(

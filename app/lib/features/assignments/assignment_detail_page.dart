@@ -29,6 +29,7 @@ import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../courses/course_badges.dart';
 import '../exam/exam_models.dart' show formatScore;
+import '../grades/grades_repository.dart';
 import 'assignment_grade_dialog.dart';
 import 'assignment_labels.dart';
 import 'assignment_live.dart';
@@ -203,6 +204,16 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     );
   }
 
+  /// Students do not see the course grade, which this score goes into: releasing it here does not change that. Not known: not said.
+  Future<bool> _courseGradeHidden() async {
+    try {
+      final scheme = await ref.read(gradesRepositoryProvider).scheme(widget.assignment.courseId);
+      return !scheme.visibleToStudents;
+    } on Object {
+      return false;
+    }
+  }
+
   /// S-HW-02: students see their score and feedback only once released.
   Future<void> _setReleased(bool released) async {
     final l10n = AppLocalizations.of(context);
@@ -211,9 +222,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     final max = widget.assignment.maxScore;
     final ungraded = max == null || !_rows.done ? 0 : _rows.items.where((r) => r.submitted && !r.gradedFor(max)).length;
     final message = released
-        ? [l10n.hwReleaseConfirm, if (ungraded > 0) l10n.hwReleaseUngraded(ungraded)].join('\n\n')
+        ? [
+            l10n.hwReleaseConfirm,
+            if (ungraded > 0) l10n.hwReleaseUngraded(ungraded),
+            if (await _courseGradeHidden()) l10n.hwReleaseGradeHidden,
+          ].join('\n\n')
         : l10n.hwUnreleaseConfirm;
-    if (!await confirm(context, title: label, message: message, confirmLabel: label)) {
+    if (!mounted || !await confirm(context, title: label, message: message, confirmLabel: label)) {
       return;
     }
     if (!mounted) return;

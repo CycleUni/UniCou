@@ -128,7 +128,11 @@ class _Row extends StatelessWidget {
       leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(
-        [if (at != null) dateTime(at), if (r.checkedInAt != null) l10n.attCheckedInAt(clockTime(r.checkedInAt!)), ?r.leaveType].join(' · '),
+        [
+          if (at != null) taipeiDateTime(at),
+          if (r.checkedInAt != null) l10n.attCheckedInAt(taipeiClock(r.checkedInAt!)),
+          ?r.leaveType,
+        ].join(' · '),
       ),
       trailing: status == null
           ? Text(l10n.myNotOnRoster, style: TextStyle(color: scheme.outline))

@@ -412,7 +412,7 @@ class _PinSheet extends StatelessWidget {
             Text(
               [
                 attStatusLabel(l10n, p.status),
-                if (p.checkedInAt != null) clockTime(p.checkedInAt!),
+                if (p.checkedInAt != null) taipeiClock(p.checkedInAt!),
                 if (p.distanceM != null) l10n.gpsMapDistance(p.distanceM!.round()),
                 if (p.accuracyM != null) l10n.gpsMapAccuracy(p.accuracyM!.round()),
               ].join(' · '),

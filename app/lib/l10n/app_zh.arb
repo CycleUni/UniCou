@@ -420,7 +420,7 @@
   "memberAdd": "新增學生",
   "memberAddAction": "新增",
   "memberAdded": "已加入課程",
-  "memberAddedNewAccount": "已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
+  "memberAddedNewAccount": "已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "memberAlreadyIn": "這位學生已在課程中",
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
@@ -447,7 +447,7 @@
   "importNotYetBanner": "尚未匯入：目前僅為預覽。點選「確認匯入」後，名單中的學生才會加入課程。",
   "importConfirm": "確認匯入 {n} 位",
   "importDone": "已加入 {n} 位學生，其中新建 {created} 個帳號",
-  "importPendingInvitations": "其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
+  "importPendingInvitations": "其中 {n} 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "@importPendingInvitations": {
     "placeholders": {
       "n": {
@@ -1128,6 +1128,7 @@
     }
   },
   "hwUnreleaseConfirm": "取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？",
+  "hwReleaseGradeHidden": "目前學生看不到平時成績總分。若要開放，請到「統計」的平時成績，開啟「學生可查看」。",
   "hwReleased": "成績已公布",
   "hwNotReleased": "成績未公布，學生還看不到",
   "hwResubmitted": "批改後學生又重新繳交，待重新批改",
@@ -1442,7 +1443,7 @@
   "tasEmpty": "尚無助教",
   "taInvite": "邀請助教",
   "taInvited": "已加入助教",
-  "taInvitedNewAccount": "已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
+  "taInvitedNewAccount": "已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "taAlreadyMember": "此使用者已是本課程的助教",
   "taRemove": "移除助教",
   "taRemoveConfirm": "確定要移除助教「{name}」嗎？移除後，該助教將無法管理本課程。",
@@ -8175,6 +8176,22 @@
   "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。",
   "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。",
   "importFromZuvio": "已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。",
+  "importNoNames": "有 {n} 位沒有姓名，會先以 Email 開頭的文字顯示。可在檔案中補上姓名後重新匯入。",
+  "@importNoNames": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importNoName": "沒有姓名，先顯示為「{name}」",
+  "@importNoName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
   "@importUnclearNames": {
     "placeholders": {

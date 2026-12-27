@@ -91,6 +91,9 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   late final _maxScore = TextEditingController(
     text: widget.assignment?.maxScore == null ? '100' : formatScore(widget.assignment!.maxScore),
   );
+
+  /// Entered by a tap or by Tab: the score is selected, so that typing replaces the 100 that is there.
+  late final _maxScoreFocus = FocusNode()..addListener(_onMaxScoreFocus);
   late final List<HwAttachment> _kept = [...?widget.assignment?.attachments];
   final List<UploadController> _uploads = [];
   bool _busy = false;
@@ -143,6 +146,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     _title.dispose();
     _body.dispose();
     _maxScore.dispose();
+    _maxScoreFocus.dispose();
     _validation.dispose();
     for (final u in _uploads) {
       u.dispose();
@@ -224,6 +228,16 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   }
 
   /// Null when valid (or not scored), else a validation key.
+  /// After the frame: the tap that enters the field places its cursor in the same event.
+  void _onMaxScoreFocus() {
+    if (!_maxScoreFocus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _maxScoreFocus.hasFocus) {
+        _maxScore.selection = TextSelection(baseOffset: 0, extentOffset: _maxScore.text.length);
+      }
+    });
+  }
+
   String? get _maxScoreError {
     if (!_scored) return null;
     final p = parseScore(_maxScore.text);
@@ -389,6 +403,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                       child: UTextField(
                         key: const ValueKey('hw-max-score'),
                         controller: _maxScore,
+                        focusNode: _maxScoreFocus,
                         enabled: !_busy,
                         boxed: true,
                         required: true,

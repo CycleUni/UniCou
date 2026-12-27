@@ -6256,3 +6256,11 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **MCP**：`save_question_set_progress` 每次呼叫記一輪，說明要求整場問完再呼叫一次；`get_question_set` 附最近 20 筆 `practice_history`。
 
 **測試**：`api/test/routes/questionSets.test.ts`、`api/test/mcp/me.test.ts`、`mcp-server/test/me.test.ts`、`app/test/features/questions/practice_history_test.dart`。
+
+### 22.100 實測後的小修（2026-12-27；不需 migration）
+
+- **名單匯入**：沒有姓名的新學生在預覽標示，並說明會先以 Email 開頭的文字顯示。同一個學號重複時一律說「學號重複」，不說 Email 重複。邀請相關文案寫明系統不會寄信。
+- **公布作業成績**：平時成績沒有開放給學生時，確認視窗說明要到哪裡開放。讀不到設定時不提，不擋公布。
+- **開關**：關閉是灰色凹槽加紙色滑塊，開啟是墨藍底加同樣的滑塊；只有停用且關閉時是空心框。
+- **點名時間**：點名單、簽到、截止與排程一律以台北時間顯示（`taipeiClock`、`taipeiDateTime`），與伺服器寫的點名標題一致。作業截止等其他時間仍依裝置時區，因為選擇器也是。
+- **作業滿分**：進入欄位時全選，直接輸入就會取代預設的 100。

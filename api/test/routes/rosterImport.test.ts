@@ -49,6 +49,7 @@ describe('roster import (T-ROS-02)', () => {
       `壞信箱,not-an-email,`,
       `老師,${teacher.email},`,
       `撞學號,${n2},B2001`,
+      `同一人,${n1},B2001`,
     ].join('\n');
     const res = await preview(cid, h, csv);
     expect(res.status).toBe(201);
@@ -61,8 +62,9 @@ describe('roster import (T-ROS-02)', () => {
       [6, 'error', 'roster.validation.invalidEmail'],
       [7, 'error', 'roster.validation.notStudentAccount'],
       [8, 'error', 'roster.validation.duplicateStudentNo'],
+      [9, 'error', 'roster.validation.duplicateStudentNo'],
     ]);
-    expect(p.summary).toEqual({ total: 7, new_accounts: 1, existing_accounts: 1, already_members: 1, errors: 4, claim_conflicts: 0 });
+    expect(p.summary).toEqual({ total: 8, new_accounts: 1, existing_accounts: 1, already_members: 1, errors: 5, claim_conflicts: 0 });
 
     const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
     expect(commit.status).toBe(200);

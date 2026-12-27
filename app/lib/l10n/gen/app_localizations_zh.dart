@@ -1068,7 +1068,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+  String get memberAddedNewAccount => '已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -1166,7 +1166,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importPendingInvitations(int n) {
-    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+    return '其中 $n 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
   }
 
   @override
@@ -2300,6 +2300,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwUnreleaseConfirm => '取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？';
 
   @override
+  String get hwReleaseGradeHidden => '目前學生看不到平時成績總分。若要開放，請到「統計」的平時成績，開啟「學生可查看」。';
+
+  @override
   String get hwReleased => '成績已公布';
 
   @override
@@ -2762,7 +2765,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+  String get taInvitedNewAccount => '已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get taAlreadyMember => '此使用者已是本課程的助教';
@@ -12398,6 +12401,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importFromZuvio => '已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。';
+
+  @override
+  String importNoNames(int n) {
+    return '有 $n 位沒有姓名，會先以 Email 開頭的文字顯示。可在檔案中補上姓名後重新匯入。';
+  }
+
+  @override
+  String importNoName(String name) {
+    return '沒有姓名，先顯示為「$name」';
+  }
 
   @override
   String importUnclearNames(int n) {

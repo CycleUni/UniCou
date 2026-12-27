@@ -43,9 +43,9 @@ class AttendanceSheetRow extends StatelessWidget {
       subtitle: Text(
         [
           if (s.status == 'scheduled' && s.scheduledOpenAt != null)
-            l10n.attScheduledFor(dateTime(s.scheduledOpenAt!))
+            l10n.attScheduledFor(taipeiDateTime(s.scheduledOpenAt!))
           else
-            dateTime(s.openedAt ?? s.createdAt),
+            taipeiDateTime(s.openedAt ?? s.createdAt),
           attModeLabel(l10n, s.mode),
           attPhaseLabel(l10n, s.status),
         ].join(' · '),

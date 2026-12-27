@@ -1084,7 +1084,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memberAddedNewAccount =>
-      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
+      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.';
 
   @override
   String get memberAlreadyIn => 'This student is already in the course';
@@ -1190,7 +1190,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String importPendingInvitations(int n) {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations created', one: '1 invitation created');
-    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster.';
+    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.';
   }
 
   @override
@@ -2354,6 +2354,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Students will no longer see their score and feedback, and this assignment will not count in the course grade for now. Hide them?';
 
   @override
+  String get hwReleaseGradeHidden =>
+      'Students cannot see their course grade yet. To show it, open the course grade under Statistics and turn on “Visible to students”.';
+
+  @override
   String get hwReleased => 'Grades released';
 
   @override
@@ -2830,7 +2834,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taInvitedNewAccount =>
-      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
+      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.';
 
   @override
   String get taAlreadyMember => 'This user is already a TA in this course';
@@ -12818,6 +12822,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importFromZuvio =>
       'Student IDs and names were read from Zuvio\'s attendance file; school email addresses and attendance records are not imported.';
+
+  @override
+  String importNoNames(int n) {
+    return '$n students have no name and will be shown by the start of their email. Add the names to the file and import it again.';
+  }
+
+  @override
+  String importNoName(String name) {
+    return 'No name; shown as “$name” for now';
+  }
 
   @override
   String importUnclearNames(int n) {

@@ -8,6 +8,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/platform/location.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -73,8 +74,14 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
   final _createKey = CreateKey();
 
+  /// The wall clock of the class, which the days and the time of a schedule are in (as the pickers give theirs: without a zone).
+  static DateTime _now() {
+    final n = taipeiTime(DateTime.now().millisecondsSinceEpoch);
+    return DateTime(n.year, n.month, n.day, n.hour, n.minute);
+  }
+
   static DateTime _today() {
-    final n = DateTime.now();
+    final n = _now();
     return DateTime(n.year, n.month, n.day);
   }
 
@@ -85,7 +92,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
     super.dispose();
   }
 
-  int get _count => countScheduleDates(_start, _end, _weekdays, at: _time, now: DateTime.now());
+  int get _count => countScheduleDates(_start, _end, _weekdays, at: _time, now: _now());
   bool get _tooLong => _end.difference(_start).inDays > scheduleMaxSpanDays;
 
   /// The local reason the form cannot be sent, or null.
