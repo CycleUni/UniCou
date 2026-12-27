@@ -49,7 +49,12 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
           settledWhileAway = true;
         }
       }
-      return s.copyWith(activities: activities, settlements: settlements, settledRevision: settledWhileAway ? s.settledRevision + 1 : null);
+      return s.copyWith(
+        activities: activities,
+        settlements: settlements,
+        settledRevision: settledWhileAway ? s.settledRevision + 1 : null,
+        closedRevision: settledWhileAway ? s.closedRevision + 1 : null,
+      );
     case 'activity.opened' when actId != null:
       final opened = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open');
       return s.copyWith(
@@ -176,6 +181,7 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
       return s.copyWith(
         activities: act((m) => m.remove(actId)),
         settledRevision: s.settledRevision + 1,
+        closedRevision: s.closedRevision + 1,
         lastActivityChange: ActivityChange(
           activityId: actId,
           opened: false,

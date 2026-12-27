@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,8 +33,74 @@ String courseRoleLabel(AppLocalizations l10n, CourseRole r) => switch (r) {
 };
 
 /// S-CRS-02 / T-CRS-01: my courses as a spaced list, one course per group (D37).
-class CourseListPage extends ConsumerWidget {
+class CourseListPage extends ConsumerStatefulWidget {
   const CourseListPage({super.key});
+
+  @override
+  ConsumerState<CourseListPage> createState() => _CourseListPageState();
+}
+
+class _CourseListPageState extends ConsumerState<CourseListPage> {
+  GoRouterDelegate? _router;
+  CoursesFreshness? _freshness;
+  bool _onTop = true;
+  bool _tickerEnabled = false;
+  bool _visible = false;
+
+  bool _computeOnTop() {
+    final config = _router?.currentConfiguration;
+    return config == null || config.isEmpty || config.isError || config.last.matchedLocation == Routes.courses;
+  }
+
+  void _updateVisibility() {
+    final now = _tickerEnabled && _onTop;
+    final becameVisible = now && !_visible;
+    _visible = now;
+    if (becameVisible) _scheduleCheck();
+  }
+
+  void _onRoute() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onRoute());
+      return;
+    }
+    _onTop = _computeOnTop();
+    _updateVisibility();
+  }
+
+  void _onFreshnessSignal() {
+    if (mounted && _visible) _scheduleCheck();
+  }
+
+  void _scheduleCheck() {
+    scheduleMicrotask(() {
+      if (!mounted || !_visible) return;
+      if (ref.read(coursesProvider).isLoading) return;
+      if (ref.read(coursesFreshnessProvider).consumeStale()) {
+        ref.invalidate(coursesProvider);
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_router == null) {
+      _router = GoRouter.maybeOf(context)?.routerDelegate;
+      _router?.addListener(_onRoute);
+    }
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _onTop = _computeOnTop();
+    _updateVisibility();
+  }
+
+  @override
+  void dispose() {
+    _router?.removeListener(_onRoute);
+    _freshness?.removeListener(_onFreshnessSignal);
+    super.dispose();
+  }
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final created = await showCourseFormDialog(context);
@@ -42,7 +111,13 @@ class CourseListPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final freshness = ref.watch(coursesFreshnessProvider);
+    if (!identical(_freshness, freshness)) {
+      _freshness?.removeListener(_onFreshnessSignal);
+      _freshness = freshness;
+      freshness.addListener(_onFreshnessSignal);
+    }
     final l10n = AppLocalizations.of(context);
     final me = ref.watch(authStateProvider);
     final user = me is SignedIn ? me : null;

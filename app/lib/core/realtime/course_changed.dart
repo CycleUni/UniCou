@@ -106,6 +106,9 @@ void spreadChanged(String key, void Function() read) {
 @visibleForTesting
 Duration Function(Duration) liveMinInterval = (d) => d;
 
+/// [liveMinInterval] for a screen that keeps its own reader (`ChangedReader.gap`).
+Duration leastBetweenReads(Duration min) => liveMinInterval(min);
+
 /// key -> whether a hint came while the interval was running.
 final _cooling = <String, bool>{};
 

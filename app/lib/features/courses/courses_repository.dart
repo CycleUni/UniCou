@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_state.dart';
@@ -282,36 +283,101 @@ final broughtCoursesProvider = Provider<BroughtCourses>((ref) => BroughtCourses(
 /// A brought list first looked at later than this shows at once and is read again.
 const broughtCoursesMaxAge = Duration(minutes: 1);
 
+/// How old the course list must be before showing it again after app resume or Home socket reconnect re-reads it.
+const coursesRefreshMaxAge = Duration(minutes: 1);
+
+/// Tracks when the course list was last read and whether the app resumed or the Home socket reconnected since.
+/// Makes no request itself: [CourseListPage] consumes the flag only when it is actually on screen, so covered
+/// pages and other tabs never fetch unseen.
+class CoursesFreshness extends ChangeNotifier {
+  CoursesFreshness(this._clock) {
+    _lifecycle = AppLifecycleListener(onResume: markSignal);
+  }
+
+  final DateTime Function() _clock;
+  late final AppLifecycleListener _lifecycle;
+  DateTime? _lastReadAt;
+  bool _signalPending = false;
+
+  void recordRead(DateTime at) {
+    _lastReadAt = at;
+    _signalPending = false;
+  }
+
+  void clearSignal() => _signalPending = false;
+
+  void markSignal() {
+    if (_lastReadAt == null) return;
+    _signalPending = true;
+    notifyListeners();
+  }
+
+  /// Consumes any pending resume / reconnect signal while the list is on screen; returns true when the last read
+  /// is older than [coursesRefreshMaxAge] and should be read again.
+  bool consumeStale() {
+    if (!_signalPending) return false;
+    _signalPending = false;
+    final last = _lastReadAt;
+    return last != null && _clock().difference(last) > coursesRefreshMaxAge;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+}
+
+final coursesFreshnessProvider = Provider<CoursesFreshness>((ref) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final freshness = CoursesFreshness(ref.watch(clockProvider));
+  ref.onDispose(freshness.dispose);
+  return freshness;
+});
+
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
-final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
+final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   // Signed out (or the session not yet restored): nothing to ask for; asking would only end in a 401.
   if (userId == null) return const <CourseSummary>[];
   final repo = ref.watch(coursesRepositoryProvider);
+  final clock = ref.read(clockProvider);
+  final freshness = ref.read(coursesFreshnessProvider);
   final brought = ref.read(broughtCoursesProvider);
   final coming = brought._take(userId);
-  if (coming == null) return repo.list();
-  var seen = !brought._placing;
-  if (!seen) {
-    final clock = ref.read(clockProvider);
+  if (coming == null) {
     final at = clock();
+    final list = await repo.list();
+    if (ref.mounted) freshness.recordRead(at);
+    return list;
+  }
+  var seen = !brought._placing;
+  final at = clock();
+  if (!seen) {
     ref.onAddListener(() {
       if (seen || brought._placing) return;
       seen = true;
       if (clock().difference(at) < broughtCoursesMaxAge) return;
+      freshness.clearSignal();
       scheduleMicrotask(() {
         if (ref.mounted) ref.invalidateSelf();
       });
     });
   }
-  return coming.then((list) {
-    if (list == null && !seen && ref.mounted) {
-      // It did not come and nobody has looked yet: the first page that does asks for it.
-      ref.invalidateSelf();
-      throw StateError('no course list came with Home');
-    }
-    return list ?? repo.list();
-  });
+  final list = await coming;
+  if (list == null && !seen && ref.mounted) {
+    // It did not come and nobody has looked yet: the first page that does asks for it.
+    ref.invalidateSelf();
+    throw StateError('no course list came with Home');
+  }
+  if (list != null) {
+    if (ref.mounted) freshness.recordRead(at);
+    return list;
+  }
+  final readAt = clock();
+  final fetched = await repo.list();
+  if (ref.mounted) freshness.recordRead(readAt);
+  return fetched;
 }, retry: noRetry);
 
 /// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
