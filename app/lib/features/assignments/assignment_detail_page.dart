@@ -419,7 +419,8 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
             ),
             body: PagedListView<SubmissionRow>(
               controller: _rows,
-              // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+              ruled: true,
+              // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
               // D22: no submissions can arrive until the roster has students; send the teacher there.
               empty: EmptyView(
@@ -478,68 +479,65 @@ class _SubmissionTile extends ConsumerWidget {
             if (r.feedback.isNotEmpty) l10n.hwFeedbackLine(r.feedback),
           ].join(' · ');
     final regrade = r.submitted && r.resubmittedAfterGrade;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: UObjectRow(
-        key: ValueKey('sub-${r.userId}'),
-        leading: Icon(
-          !r.submitted
-              ? AppIcons.circle
-              : regrade
-              ? AppIcons.refreshCw
-              : AppIcons.circleCheck,
-          key: regrade ? ValueKey('sub-regrade-icon-${r.userId}') : null,
-          color: !r.submitted
-              ? theme.colorScheme.outline
-              : regrade
-              ? theme.colorScheme.error
-              : theme.colorScheme.primary,
-        ),
-        title: AiMarked(courseId: courseId, target: 'grade', id: '${assignment.id}/${r.userId}', child: Text(who)),
-        subtitle: _subtitle(
-          context,
-          regrade: regrade,
-          text: r.submitted
-              ? [
-                  if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
-                  if (!r.filesStale)
-                    if (r.allFiles.length > 1)
-                      l10n.hwFileCount(r.allFiles.length)
-                    else
-                      [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
-                  ?grade,
-                ].join('\n')
-              : l10n.hwNotSubmitted,
-        ),
-        threeLine: r.submitted,
-        onTap: r.submitted ? onGrade : null,
-        trailing: r.filesStale
-            ? UIconButton(key: ValueKey('sub-stale-${r.userId}'), tooltip: l10n.hwFilesStale, onPressed: onReload, icon: AppIcons.refreshCw)
-            : fileId == null
-            ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  UIconButton(key: ValueKey('sub-grade-${r.userId}'), tooltip: l10n.hwGrade, onPressed: onGrade, icon: AppIcons.pencil),
-                  if (r.allFiles.length > 1)
-                    UMenuButton<HwFile>(
-                      key: ValueKey('sub-download-${r.userId}'),
-                      tooltip: l10n.uploadDownload,
-                      icon: AppIcons.download,
-                      items: [for (final f in r.allFiles) UMenuItem(value: f, label: f.name ?? f.fileId, icon: AppIcons.paperclip)],
-                      onSelected: (f) =>
-                          downloadFile(context, ref, fileId: f.fileId, name: f.name ?? '${r.studentNo ?? r.userId}-${f.fileId}'),
-                    )
-                  else
-                    UIconButton(
-                      key: ValueKey('sub-download-${r.userId}'),
-                      tooltip: l10n.uploadDownload,
-                      onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
-                      icon: AppIcons.download,
-                    ),
-                ],
-              ),
+    return UListRow(
+      key: ValueKey('sub-${r.userId}'),
+      leading: Icon(
+        !r.submitted
+            ? AppIcons.circle
+            : regrade
+            ? AppIcons.refreshCw
+            : AppIcons.circleCheck,
+        key: regrade ? ValueKey('sub-regrade-icon-${r.userId}') : null,
+        color: !r.submitted
+            ? theme.colorScheme.outline
+            : regrade
+            ? theme.colorScheme.error
+            : theme.colorScheme.primary,
       ),
+      title: AiMarked(courseId: courseId, target: 'grade', id: '${assignment.id}/${r.userId}', child: Text(who)),
+      subtitle: _subtitle(
+        context,
+        regrade: regrade,
+        text: r.submitted
+            ? [
+                if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
+                if (!r.filesStale)
+                  if (r.allFiles.length > 1)
+                    l10n.hwFileCount(r.allFiles.length)
+                  else
+                    [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
+                ?grade,
+              ].join('\n')
+            : l10n.hwNotSubmitted,
+      ),
+      threeLine: r.submitted,
+      onTap: r.submitted ? onGrade : null,
+      trailing: r.filesStale
+          ? UIconButton(key: ValueKey('sub-stale-${r.userId}'), tooltip: l10n.hwFilesStale, onPressed: onReload, icon: AppIcons.refreshCw)
+          : fileId == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                UIconButton(key: ValueKey('sub-grade-${r.userId}'), tooltip: l10n.hwGrade, onPressed: onGrade, icon: AppIcons.pencil),
+                if (r.allFiles.length > 1)
+                  UMenuButton<HwFile>(
+                    key: ValueKey('sub-download-${r.userId}'),
+                    tooltip: l10n.uploadDownload,
+                    icon: AppIcons.download,
+                    items: [for (final f in r.allFiles) UMenuItem(value: f, label: f.name ?? f.fileId, icon: AppIcons.paperclip)],
+                    onSelected: (f) =>
+                        downloadFile(context, ref, fileId: f.fileId, name: f.name ?? '${r.studentNo ?? r.userId}-${f.fileId}'),
+                  )
+                else
+                  UIconButton(
+                    key: ValueKey('sub-download-${r.userId}'),
+                    tooltip: l10n.uploadDownload,
+                    onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
+                    icon: AppIcons.download,
+                  ),
+              ],
+            ),
     );
   }
 }

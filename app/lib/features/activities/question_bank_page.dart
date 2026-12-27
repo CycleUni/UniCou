@@ -454,7 +454,8 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       head: toolbar,
       body: PagedListView<Activity>(
         controller: _list,
-        // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+        ruled: true,
+        // Ruled rows inside the 16 px page margin.
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
         filter: _search.text.trim().isEmpty ? null : _matches,
         empty: EmptyView(
@@ -520,42 +521,39 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               ? l10n.actStatusClosed
               : actStatusLabel(l10n, a.status);
           final error = settlement?.error;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: UObjectRow(
-              key: ValueKey('activity-${a.id}'),
-              selected: a.id == _selected,
-              leading: Icon(actIcon(a)),
-              title: AiMarked(
-                courseId: widget.courseId,
-                target: 'activity',
-                id: a.id,
-                child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-              subtitle: Text(
-                [
-                  actKindLabel(l10n, a),
-                  status,
-                  if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
-                  if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
-                  if (a.anonymous) l10n.actAnonymousShort,
-                ].join(' · '),
-              ),
-              // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
-              // the row's one action. Other rows are unaffected either way.
-              pendingLabel: pending ? l10n.actStatusSettling : null,
-              trailing: failed
-                  ? UButton.secondary(
-                      key: ValueKey('retry-settle-${a.id}'),
-                      onPressed: () => _retrySettlement(a.id),
-                      icon: AppIcons.refreshCw,
-                      label: Text(l10n.retry),
-                    )
-                  : count == null
-                  ? null
-                  : Text(l10n.actResponseCount(count)),
-              onTap: pending || failed ? null : () => _open(a.id),
+          return UListRow(
+            key: ValueKey('activity-${a.id}'),
+            selected: a.id == _selected,
+            leading: Icon(actIcon(a)),
+            title: AiMarked(
+              courseId: widget.courseId,
+              target: 'activity',
+              id: a.id,
+              child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
+            subtitle: Text(
+              [
+                actKindLabel(l10n, a),
+                status,
+                if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
+                if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
+                if (a.anonymous) l10n.actAnonymousShort,
+              ].join(' · '),
+            ),
+            // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
+            // the row's one action. Other rows are unaffected either way.
+            pendingLabel: pending ? l10n.actStatusSettling : null,
+            trailing: failed
+                ? UButton.secondary(
+                    key: ValueKey('retry-settle-${a.id}'),
+                    onPressed: () => _retrySettlement(a.id),
+                    icon: AppIcons.refreshCw,
+                    label: Text(l10n.retry),
+                  )
+                : count == null
+                ? null
+                : Text(l10n.actResponseCount(count)),
+            onTap: pending || failed ? null : () => _open(a.id),
           );
         },
       ),

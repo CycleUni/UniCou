@@ -94,7 +94,8 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
     // Exams have their own tab; this list keeps questions, sets and peer reviews.
     return PagedListView<Activity>(
       controller: _list,
-      // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+      ruled: true,
+      // Ruled rows inside the 16 px page margin.
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       filter: (a) => a.kind != 'exam',
       // D22: students cannot create questions; the empty state states what will appear instead.
@@ -104,17 +105,14 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
         message: l10n.actStudentEmpty,
         hint: l10n.emptyStudentActHint,
       ),
-      itemBuilder: (context, a) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: UObjectRow(
-          key: ValueKey('activity-${a.id}'),
-          leading: Icon(actIcon(a)),
-          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
-          trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
-          // `go`, not `push`: from a page above the course frame, a pushed page of the frame came up blank.
-          onTap: () => context.go('/courses/${widget.courseId}/${a.status == 'open' ? 'live' : '${widget.base}/${a.id}'}'),
-        ),
+      itemBuilder: (context, a) => UListRow(
+        key: ValueKey('activity-${a.id}'),
+        leading: Icon(actIcon(a)),
+        title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
+        trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
+        // `go`, not `push`: from a page above the course frame, a pushed page of the frame came up blank.
+        onTap: () => context.go('/courses/${widget.courseId}/${a.status == 'open' ? 'live' : '${widget.base}/${a.id}'}'),
       ),
     );
   }

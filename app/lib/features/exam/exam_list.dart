@@ -260,7 +260,8 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
       key: const ValueKey('exams-tab'),
       child: PagedListView<Activity>(
         controller: _list,
-        // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+        ruled: true,
+        // Ruled rows inside the 16 px page margin.
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
         // D22: this is the student exam list; no create button, only the next step.
         empty: EmptyView(
@@ -269,20 +270,17 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
           message: l10n.examsEmpty,
           hint: l10n.emptyStudentExamHint,
         ),
-        itemBuilder: (context, a) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: UObjectRow(
-            key: ValueKey('exam-row-${a.id}'),
-            // A running exam stands out (it is also on live); the list keeps the newest-first order.
-            leading: Icon(AppIcons.fileCheck, color: a.status == 'open' ? Theme.of(context).colorScheme.primary : null),
-            title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status),
-              style: a.status == 'open' ? TextStyle(color: Theme.of(context).colorScheme.primary) : null,
-            ),
-            trailing: const Icon(AppIcons.chevronRight),
-            onTap: () => context.go(Routes.exam(widget.courseId, a.id, from: 'exams')),
+        itemBuilder: (context, a) => UListRow(
+          key: ValueKey('exam-row-${a.id}'),
+          // A running exam stands out (it is also on live); the list keeps the newest-first order.
+          leading: Icon(AppIcons.fileCheck, color: a.status == 'open' ? Theme.of(context).colorScheme.primary : null),
+          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status),
+            style: a.status == 'open' ? TextStyle(color: Theme.of(context).colorScheme.primary) : null,
           ),
+          trailing: const Icon(AppIcons.chevronRight),
+          onTap: () => context.go(Routes.exam(widget.courseId, a.id, from: 'exams')),
         ),
       ),
     );

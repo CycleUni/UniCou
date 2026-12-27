@@ -570,42 +570,44 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
       ];
     }
     return [
-      for (final e in v.events)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: UObjectRow(
-            key: ValueKey('exam-monitor-event-${e.id}'),
-            dense: true,
-            leading: Icon(
-              e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
-              color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
-            ),
-            title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  [
-                    monitorEventText(l10n, e),
-                    if (e.leftAt case final left?)
-                      l10n.examMonitorDeviceTime([clockTime(left), if (e.returnedAt case final back?) clockTime(back)].join('–')),
-                  ].join(' · '),
-                  key: ValueKey('exam-monitor-event-${e.id}-text'),
+      for (final (i, e) in v.events.indexed)
+        UListRow(
+          key: ValueKey('exam-monitor-event-${e.id}'),
+          first: i == 0,
+          dense: true,
+          leading: Icon(
+            e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
+            color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
+          ),
+          title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [
+                  monitorEventText(l10n, e),
+                  if (e.leftAt case final left?)
+                    l10n.examMonitorDeviceTime([clockTime(left), if (e.returnedAt case final back?) clockTime(back)].join('–')),
+                ].join(' · '),
+                key: ValueKey('exam-monitor-event-${e.id}-text'),
+              ),
+              if (monitorEventWhy(l10n, e) case final why?)
+                Text(why, key: ValueKey('exam-monitor-why-${e.id}'), style: theme.textTheme.bodySmall),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (e.suspicious || e.isMultiDevice) ...[
+                PaperTag(
+                  l10n.examMonitorSuspicious,
+                  variant: PaperTagVariant.brick,
+                  key: ValueKey('exam-monitor-flag-${e.id}'),
                 ),
-                if (monitorEventWhy(l10n, e) case final why?)
-                  Text(why, key: ValueKey('exam-monitor-why-${e.id}'), style: theme.textTheme.bodySmall),
+                const SizedBox(width: 8),
               ],
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (e.suspicious || e.isMultiDevice) ...[
-                  PaperTag(l10n.examMonitorSuspicious, variant: PaperTagVariant.brick, key: ValueKey('exam-monitor-flag-${e.id}')),
-                  const SizedBox(width: 8),
-                ],
-                Text(clockTime(e.receivedAt), style: theme.textTheme.bodySmall),
-              ],
-            ),
+              Text(clockTime(e.receivedAt), style: theme.textTheme.bodySmall),
+            ],
           ),
         ),
       if (v.truncated)
