@@ -9,7 +9,7 @@ import '../../helpers/fake_api.dart';
 Map<String, Object?> receipt({int rev = 1, bool revise = false}) => {
   'response_id': 'r1',
   'rev': rev,
-  'accepted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+  'accepted_at': DateTime.utc(2026, 11, 22, 2, 0, 5).millisecondsSinceEpoch,
   'ends_at': null,
   'revise_allowed': revise,
 };
@@ -208,7 +208,7 @@ void main() {
               'options': ['o1'],
             },
             'rev': 1,
-            'submitted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+            'submitted_at': DateTime.utc(2026, 11, 22, 2, 0, 5).millisecondsSinceEpoch,
           },
         ]),
       ),
