@@ -12167,6 +12167,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetOpenBank => 'Open the question bank';
 
   @override
+  String get qsetHistory => 'Practice history';
+
+  @override
+  String qsetHistoryScore(int right, int scored, int percent) {
+    return '$right of $scored right, $percent%';
+  }
+
+  @override
+  String get qsetHistoryOnlyWrong => 'Missed questions only';
+
+  @override
+  String get qsetHistoryViaAi => 'With an AI tool';
+
+  @override
+  String qsetHistoryAll(int n) {
+    return 'Show all ($n)';
+  }
+
+  @override
+  String get qsetHistoryLess => 'Show fewer';
+
+  @override
   String get qsetNoneMissed => 'No missed questions';
 
   @override

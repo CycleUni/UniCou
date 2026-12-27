@@ -11761,6 +11761,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetOpenBank => '前往課程題庫';
 
   @override
+  String get qsetHistory => '練習紀錄';
+
+  @override
+  String qsetHistoryScore(int right, int scored, int percent) {
+    return '$right／$scored 題，$percent%';
+  }
+
+  @override
+  String get qsetHistoryOnlyWrong => '只練答錯的';
+
+  @override
+  String get qsetHistoryViaAi => '透過 AI 工具';
+
+  @override
+  String qsetHistoryAll(int n) {
+    return '顯示全部（$n）';
+  }
+
+  @override
+  String get qsetHistoryLess => '收合';
+
+  @override
   String get qsetNoneMissed => '沒有答錯的題目';
 
   @override

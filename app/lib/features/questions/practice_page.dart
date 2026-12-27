@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
@@ -52,6 +53,12 @@ class _PracticePageState extends ConsumerState<PracticePage> {
   /// This round's scored answers by question id.
   final _outcomes = <String, bool>{};
 
+  /// Finished rounds whose results are not on the server yet.
+  final _rounds = <PracticeRound>[];
+
+  /// Asking only questions answered wrong before.
+  late bool _onlyWrong = widget.onlyWrong;
+
   /// Results not on the server yet.
   bool _unsent = false;
   _Saving _saving = _Saving.none;
@@ -85,7 +92,17 @@ class _PracticePageState extends ConsumerState<PracticePage> {
 
   SetProgress _merge() {
     if (_outcomes.isEmpty) return _progress;
-    _progress = mergeProgress(_progress, _outcomes, items: _all, at: _clock().millisecondsSinceEpoch);
+    final at = _clock().millisecondsSinceEpoch;
+    _progress = mergeProgress(_progress, _outcomes, items: _all, at: at);
+    _rounds.add(
+      PracticeRound(
+        id: const Uuid().v4(),
+        at: at,
+        scored: _outcomes.length,
+        right: _outcomes.values.where((v) => v).length,
+        onlyWrong: _onlyWrong,
+      ),
+    );
     _outcomes.clear();
     return _progress;
   }
@@ -93,12 +110,12 @@ class _PracticePageState extends ConsumerState<PracticePage> {
   /// The page is gone: a failure offers one more try in a toast, with the newest results by then (each send
   /// replaces all of them).
   Future<void> _sendInBackground(SetProgress progress) async {
-    final (repo, set, toast, l10n, id) = (_repo, _set, _toast, _l10n, widget.setId);
+    final (repo, set, toast, l10n, id, rounds) = (_repo, _set, _toast, _l10n, widget.setId, _rounds);
     // Not while the page is being taken down.
     await Future<void>.value();
-    set.showProgress(progress);
+    set.showProgress(progress, rounds);
     try {
-      await repo.saveProgress(id, progress);
+      await repo.saveProgress(id, progress, rounds);
     } on Object catch (e) {
       toast.showError(
         l10n,
@@ -114,10 +131,11 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     if (_saving == _Saving.busy) return;
     final progress = _merge();
     setState(() => _saving = _Saving.busy);
-    _set.showProgress(progress);
+    _set.showProgress(progress, _rounds);
     try {
-      await _repo.saveProgress(widget.setId, progress);
+      await _repo.saveProgress(widget.setId, progress, _rounds);
       _unsent = false;
+      _rounds.clear();
       if (mounted) setState(() => _saving = _Saving.done);
     } on Object {
       if (mounted) {
@@ -170,6 +188,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
 
   void _again() => setState(() {
     _round = _ordered(_missed);
+    _onlyWrong = true;
     _finished = false;
     _saving = _Saving.none;
     _index = 0;

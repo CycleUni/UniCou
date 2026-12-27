@@ -21377,6 +21377,42 @@ abstract class AppLocalizations {
   /// **'前往課程題庫'**
   String get qsetOpenBank;
 
+  /// No description provided for @qsetHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習紀錄'**
+  String get qsetHistory;
+
+  /// No description provided for @qsetHistoryScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'{right}／{scored} 題，{percent}%'**
+  String qsetHistoryScore(int right, int scored, int percent);
+
+  /// No description provided for @qsetHistoryOnlyWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'只練答錯的'**
+  String get qsetHistoryOnlyWrong;
+
+  /// No description provided for @qsetHistoryViaAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 AI 工具'**
+  String get qsetHistoryViaAi;
+
+  /// No description provided for @qsetHistoryAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示全部（{n}）'**
+  String qsetHistoryAll(int n);
+
+  /// No description provided for @qsetHistoryLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收合'**
+  String get qsetHistoryLess;
+
   /// No description provided for @qsetNoneMissed.
   ///
   /// In zh, this message translates to:

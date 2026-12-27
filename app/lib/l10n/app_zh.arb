@@ -7805,6 +7805,32 @@
     }
   },
   "qsetOpenBank": "前往課程題庫",
+  "qsetHistory": "練習紀錄",
+  "qsetHistoryScore": "{right}／{scored} 題，{percent}%",
+  "@qsetHistoryScore": {
+    "placeholders": {
+      "right": {
+        "type": "int"
+      },
+      "scored": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryOnlyWrong": "只練答錯的",
+  "qsetHistoryViaAi": "透過 AI 工具",
+  "qsetHistoryAll": "顯示全部（{n}）",
+  "@qsetHistoryAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryLess": "收合",
   "qsetNoneMissed": "沒有答錯的題目",
   "err_aiChanges_errAlreadyUndone": "這項修改已經還原過了",
   "err_aiChanges_errCannotUndo": "這項修改無法還原",

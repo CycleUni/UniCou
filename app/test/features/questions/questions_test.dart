@@ -90,11 +90,12 @@ Map<String, Object?> sharedSet({String title = '消費者行為重點'}) => {
 
 /// A backend with one set `s1`; [progress] is what the server holds.
 class SetBackend {
-  SetBackend({List<Map<String, Object?>>? items, this.progress = const {}})
+  SetBackend({List<Map<String, Object?>>? items, this.progress = const {}, this.history = const []})
     : items = items ?? [choice('q1', '第一題'), choice('q2', '投票', keyed: false), written('q3', '首都？', '台北\nTaipei'), written('q4', '心得')];
 
   List<Map<String, Object?>> items;
   Map<String, Object?> progress;
+  List<Map<String, Object?>> history;
   int rev = 0;
   String title = '期中複習';
   int saveStatus = 204;
@@ -114,6 +115,7 @@ class SetBackend {
       ..._meta,
       'items': items,
       'progress': progress,
+      'history': history,
       'share': shareToken == null ? null : {'token': shareToken, 'shared_at': 1},
     }),
     'POST /me/question-sets/s1/share': (o) async {
@@ -145,6 +147,12 @@ class SetBackend {
       if (held != null) await held.future;
       if (saveStatus != 204) return FakeResponse.error(saveStatus, 'common.errUnavailable');
       progress = (bodyOf(o)['items'] as Map).cast<String, Object?>();
+      final known = {for (final r in history) r['id']};
+      history = [
+        for (final r in (bodyOf(o)['sessions'] as List).cast<Map<String, dynamic>>())
+          if (!known.contains(r['id'])) {...r, 'via': 'app'},
+        ...history,
+      ];
       return const FakeResponse(204);
     },
   };
@@ -701,6 +709,8 @@ void main() {
       await tapKey(tester, 'qprac-next');
       expect(api.calls('PUT', saves), hasLength(2));
       expect((b.progress['q1']! as Map)['wrong_count'], 2);
+      // Both rounds arrive, the failed one too.
+      expect(b.history.map((r) => (r['scored'], r['right'], r['only_wrong'])), [(1, 0, false), (1, 0, true)]);
     });
   });
 

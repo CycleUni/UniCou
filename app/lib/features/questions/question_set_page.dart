@@ -17,6 +17,7 @@ import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
 import '../activities/question_import_page.dart' show questionImportMaxRows;
 import 'add_to_course_dialog.dart';
+import 'practice_history.dart';
 import 'question_set_models.dart';
 import 'question_sets_repository.dart';
 import 'question_sets_section.dart';
@@ -404,6 +405,7 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
           ],
         ),
         if (full) Text(l10n.qsetFull(max), style: text.bodyMedium),
+        if (s.history.isNotEmpty) PracticeHistory(s.history),
       ],
     );
   }

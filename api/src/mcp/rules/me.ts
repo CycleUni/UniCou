@@ -73,6 +73,8 @@ const LIBRARY: McpCall[] = [
     scopes: ['me:library'],
     method: 'PUT',
     path: `${SET}/progress`,
+    // Only taking a change back removes rounds from the history; that call does not pass here.
+    body: (body) => ('forget_sessions' in body ? null : body),
     write: {
       ...questionSet,
       action: 'edit',

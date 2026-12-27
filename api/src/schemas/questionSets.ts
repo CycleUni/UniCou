@@ -152,11 +152,13 @@ const practisedAt = z
   .min(1, progress)
   .refine((v) => v <= now() + DAY, progress);
 const count = z.number(progress).int(progress).max(POLICY.QUESTION_SET_ITEMS_MAX, progress);
+/** Compared as text in the stored history. */
+const sessionId = z.uuid(progress).toLowerCase();
 /** One finished round of practice (SDD §22.99). The client makes the id, so that sending it again does not count it twice. */
 const practiceSession = z
   .strictObject(
     {
-      id: z.uuid(progress),
+      id: sessionId,
       at: practisedAt,
       /** Questions with a result, and how many of them were right. */
       scored: count.min(1, progress),
@@ -192,7 +194,7 @@ export const questionSetProgressBody = z.strictObject({
     .refine((a) => new Set(a.map((s) => s.id)).size === a.length, progress)
     .optional(),
   /** Rounds to take out of it again: taking back what an AI tool recorded. */
-  forget_sessions: z.array(z.uuid(progress), progress).max(POLICY.QUESTION_SET_ROUNDS_PER_SAVE, progress).optional(),
+  forget_sessions: z.array(sessionId, progress).max(POLICY.QUESTION_SET_ROUNDS_PER_SAVE, progress).optional(),
 });
 
 export const addToCourseBody = z.strictObject({

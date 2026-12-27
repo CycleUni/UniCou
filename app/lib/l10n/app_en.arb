@@ -4094,6 +4094,32 @@
   "qsetAdded": "{n, plural, =1{1 question} other{{n} questions}} added to “{course}”",
   "qsetKeysDropped": "The accepted answers of {n, plural, =1{1 open question} other{{n} open questions}} were not carried over: only exams keep answers for open questions.",
   "qsetOpenBank": "Open the question bank",
+  "qsetHistory": "Practice history",
+  "qsetHistoryScore": "{right} of {scored} right, {percent}%",
+  "@qsetHistoryScore": {
+    "placeholders": {
+      "right": {
+        "type": "int"
+      },
+      "scored": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryOnlyWrong": "Missed questions only",
+  "qsetHistoryViaAi": "With an AI tool",
+  "qsetHistoryAll": "Show all ({n})",
+  "@qsetHistoryAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryLess": "Show fewer",
   "qsetNoneMissed": "No missed questions",
   "err_aiChanges_errAlreadyUndone": "This change was already undone",
   "err_aiChanges_errCannotUndo": "This change can't be undone",

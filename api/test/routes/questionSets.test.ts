@@ -471,7 +471,7 @@ describe('question sets: practice history', () => {
     const [first, second] = [round(at - 1000), round(at, { only_wrong: true })];
     expect(await save({ sessions: [first] })).toBe(204);
     // Sent again with the next round, as after a failure, and changed: what is there stays.
-    expect(await save({ sessions: [{ ...first, right: 1 }, second] })).toBe(204);
+    expect(await save({ sessions: [{ ...first, id: first.id.toUpperCase(), right: 1 }, second] })).toBe(204);
     const both = [
       { ...second, via: 'app' },
       { ...first, via: 'app' },
