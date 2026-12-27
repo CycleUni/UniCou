@@ -76,20 +76,3 @@ String optionCaption(String label, int i) {
 
 /// List / console icon of an activity: its kind for sets and exams, else the item type.
 IconData actIcon(Activity a) => actTypeIcon(a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : a.itemType)));
-
-/// Display zone is fixed UTC+8 (`Asia/Taipei`, SDD §8): a wall-clock `DateTime` built from an epoch, components only.
-DateTime taipeiWall(int epochMs) {
-  final t = DateTime.fromMillisecondsSinceEpoch(epochMs, isUtc: true).add(const Duration(hours: 8));
-  return DateTime(t.year, t.month, t.day, t.hour, t.minute);
-}
-
-/// The epoch (ms) of a Taipei wall-clock time given by [wall]'s components.
-int taipeiEpoch(DateTime wall) =>
-    DateTime.utc(wall.year, wall.month, wall.day, wall.hour, wall.minute).millisecondsSinceEpoch - const Duration(hours: 8).inMilliseconds;
-
-/// `yyyy-MM-dd HH:mm` in Taipei time.
-String taipeiText(int epochMs) {
-  final w = taipeiWall(epochMs);
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${w.year}-${two(w.month)}-${two(w.day)} ${two(w.hour)}:${two(w.minute)}';
-}

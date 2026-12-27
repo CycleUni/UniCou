@@ -10,11 +10,12 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/error_view.dart';
-import '../attendance/attendance_labels.dart' show clockTime, dateTime;
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../outbox/outbox_notices.dart';
 import '../seb/exam_protection.dart';
 import 'exam_fullscreen.dart';
@@ -348,6 +349,7 @@ class _ExamEntryGateState extends ConsumerState<ExamEntryGate> {
         );
       case _Show.entry:
         final live = ref.watch(liveProvider(widget.courseId));
+        final zone = ref.watch(courseZoneProvider(widget.courseId));
         final a = live.activities[widget.activityId];
         final e = _entry!;
         // An extension arrives over the live channel first. Where the time starts with the student there is no deadline yet:
@@ -359,6 +361,7 @@ class _ExamEntryGateState extends ConsumerState<ExamEntryGate> {
             : (a.myWindowState != null ? a.myEndsAt : a.endsAt);
         return _EntryPage(
           entry: e,
+          zone: zone,
           endsAt: endsAt,
           offsetMs: live.offsetMs,
           over: endsAt != null && live.serverNow() > endsAt,
@@ -390,6 +393,7 @@ _LiveView _viewOf(LiveState s, String aid) {
 class _EntryPage extends StatelessWidget {
   const _EntryPage({
     required this.entry,
+    required this.zone,
     required this.endsAt,
     required this.offsetMs,
     required this.over,
@@ -400,6 +404,7 @@ class _EntryPage extends StatelessWidget {
   });
 
   final ExamEntry entry;
+  final CourseZone zone;
   final int? endsAt;
   final int offsetMs;
   final bool over;
@@ -452,9 +457,9 @@ class _EntryPage extends StatelessWidget {
                           else if (entry.latestEndAt == null)
                             _Fact(l10n.examMyDuration, Text(l10n.examEntryNoLimit)),
                           if (entry.latestEndAt case final end?)
-                            _Fact(l10n.examMyLatestEnd, Text(_deadline(end), key: const ValueKey('exam-entry-latest'))),
+                            _Fact(l10n.examMyLatestEnd, Text(_deadline(l10n, zone, end), key: const ValueKey('exam-entry-latest'))),
                         ] else
-                          _Fact(l10n.examEntryEnds, Text(endsAt == null ? l10n.examEntryNoLimit : _deadline(endsAt!))),
+                          _Fact(l10n.examEntryEnds, Text(endsAt == null ? l10n.examEntryNoLimit : _deadline(l10n, zone, endsAt!))),
                         if (endsAt != null)
                           _Fact(
                             l10n.examTimeLeft,
@@ -528,12 +533,10 @@ class _EntryPage extends StatelessWidget {
   static String _length(AppLocalizations l10n, int sec) =>
       sec % 60 == 0 ? l10n.examMyDurationMinutes(sec ~/ 60) : l10n.examMyDurationSeconds(sec ~/ 60, sec % 60);
 
-  /// The time alone for today (by this device's clock), else with its date.
-  static String _deadline(int ms) {
-    final d = DateTime.fromMillisecondsSinceEpoch(ms);
-    final today = DateTime.now();
-    final sameDay = d.year == today.year && d.month == today.month && d.day == today.day;
-    return sameDay ? clockTime(ms) : dateTime(ms);
+  /// The time alone for today, else with its date; the course's own time follows where it differs.
+  static String _deadline(AppLocalizations l10n, CourseZone zone, int ms) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return zone.withCourse(l10n, ms, zone.sameDay(ms, now) ? zone.clockSeconds(ms) : zone.dateTime(ms));
   }
 }
 

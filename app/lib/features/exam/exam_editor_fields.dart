@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
-import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import 'exam_models.dart';
 import 'explanation_field.dart';
@@ -230,6 +230,7 @@ class ExamTimingFields extends StatelessWidget {
     super.key,
     required this.settings,
     required this.durationSec,
+    required this.zone,
     required this.onChanged,
     required this.enabled,
     this.latestEndError,
@@ -239,6 +240,7 @@ class ExamTimingFields extends StatelessWidget {
 
   /// The exam's length; null = no limit.
   final int? durationSec;
+  final CourseZone zone;
   final ValueChanged<ExamSettings> onChanged;
   final bool enabled;
 
@@ -282,6 +284,7 @@ class ExamTimingFields extends StatelessWidget {
           const SizedBox(height: 16),
           ExamLatestEndField(
             value: settings.latestEndAt,
+            zone: zone,
             error: latestEndError,
             onChanged: enabled ? (v) => onChanged(settings.copyWith(latestEndAt: () => v)) : null,
           ),
@@ -291,13 +294,14 @@ class ExamTimingFields extends StatelessWidget {
   }
 }
 
-/// The latest end of an exam whose time counts from the start: a date and time (Taipei), or empty = when the teacher
-/// ends it.
+/// The latest end of an exam whose time counts from the start: a date and time, or empty = when the
+/// teacher ends it.
 class ExamLatestEndField extends StatelessWidget {
-  const ExamLatestEndField({super.key, required this.value, required this.onChanged, this.error});
+  const ExamLatestEndField({super.key, required this.value, required this.zone, required this.onChanged, this.error});
 
   /// Epoch ms.
   final int? value;
+  final CourseZone zone;
 
   /// Null: fixed.
   final ValueChanged<int?>? onChanged;
@@ -308,8 +312,9 @@ class ExamLatestEndField extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final change = onChanged;
     final v = value;
-    final wall = v == null ? null : taipeiWall(v);
-    final today = DateUtils.dateOnly(taipeiWall(DateTime.now().millisecondsSinceEpoch));
+    final wall = v == null ? null : zone.wall(v);
+    final nowWall = zone.wall(DateTime.now().millisecondsSinceEpoch);
+    final today = DateTime(nowWall.year, nowWall.month, nowWall.day);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -318,12 +323,12 @@ class ExamLatestEndField extends StatelessWidget {
           label: l10n.examSetLatestEnd,
           hint: l10n.examSetLatestEndNone,
           value: wall,
-          valueText: v == null ? null : taipeiText(v),
+          valueText: v == null ? null : zone.text(l10n, v),
           // A stored end that is over must still be inside the picker's range.
           firstDate: wall != null && wall.isBefore(today) ? wall : today,
           lastDate: DateTime(today.year + 1, today.month, today.day),
           error: error,
-          onChanged: change == null ? null : (d) => change(taipeiEpoch(d)),
+          onChanged: change == null ? null : (d) => change(zone.epoch(d)),
           onClear: change == null ? null : () => change(null),
         ),
         Padding(

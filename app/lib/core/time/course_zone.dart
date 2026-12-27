@@ -8,6 +8,9 @@ Duration Function(int ms) deviceUtcOffset = systemUtcOffset;
 
 Duration systemUtcOffset(int ms) => DateTime.fromMillisecondsSinceEpoch(ms).timeZoneOffset;
 
+/// The device's clock at [ms]: read its fields only.
+DateTime deviceTime(int ms) => DateTime.fromMillisecondsSinceEpoch(ms + deviceUtcOffset(ms).inMilliseconds, isUtc: true);
+
 /// The zones of the course regions (`services/courses/terms.ts`).
 const _zones = {
   'tw': 'Asia/Taipei',
@@ -36,56 +39,79 @@ String _date(DateTime t) => '${t.year}-${_two(t.month)}-${_two(t.day)}';
 
 String _clock(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
 
-/// The clock a course runs by (SDD §22.103): that of its region, daylight saving time included. Deadlines and exam times are
-/// written and picked in it, so everyone in the class reads the same time; a device on another clock gets its own beside it.
+/// How the times of a course are shown (SDD §22.103): on the device's own clock, with the course's time beside it where that
+/// differs, daylight saving time included. The server keeps instants; what a teacher picks is on the device's clock too.
+/// Only a weekly pattern (attendance schedules) is on the course's clock, as the classes are.
 class CourseZone {
   /// Null or a region this version does not know: Taiwan.
   CourseZone.of(String? region) : region = _zones.containsKey(region) ? region! : 'tw';
 
+  /// By the zone's IANA name; null when no region has it.
+  static CourseZone? named(String name) {
+    for (final e in _zones.entries) {
+      if (e.value == name) return CourseZone.of(e.key);
+    }
+    return null;
+  }
+
   final String region;
 
-  late final tz.Location _at = _location(_zones[region]!);
+  /// The IANA name.
+  String get name => _zones[region]!;
 
-  DateTime _fields(int ms) => tz.TZDateTime.fromMillisecondsSinceEpoch(_at, ms);
+  late final tz.Location _at = _location(name);
 
-  static DateTime _device(int ms) => DateTime.fromMillisecondsSinceEpoch(ms + deviceUtcOffset(ms).inMilliseconds, isUtc: true);
+  DateTime _course(int ms) => tz.TZDateTime.fromMillisecondsSinceEpoch(_at, ms);
 
-  /// For the pickers only: a DateTime whose fields read as the course's date and time (it is no instant).
+  /// For the pickers only: a DateTime whose fields read as the device's date and time.
   DateTime wall(int ms) {
-    final t = _fields(ms);
+    final t = deviceTime(ms);
     return DateTime(t.year, t.month, t.day, t.hour, t.minute);
   }
 
-  /// The instant (epoch ms) at which the course's clock shows the fields of [wall].
-  int epoch(DateTime wall) => tz.TZDateTime(_at, wall.year, wall.month, wall.day, wall.hour, wall.minute).millisecondsSinceEpoch;
+  /// The instant (epoch ms) at which the device's clock shows the fields of [wall].
+  int epoch(DateTime wall) {
+    final fields = DateTime.utc(wall.year, wall.month, wall.day, wall.hour, wall.minute).millisecondsSinceEpoch;
+    // The offset is that of the instant looked for: a first guess tells it, except within hours of a change of the clock.
+    final guess = fields - deviceUtcOffset(fields).inMilliseconds;
+    return fields - deviceUtcOffset(guess).inMilliseconds;
+  }
+
+  /// Like [wall] and [epoch], on the course's clock.
+  DateTime courseWall(int ms) {
+    final t = _course(ms);
+    return DateTime(t.year, t.month, t.day, t.hour, t.minute);
+  }
+
+  int courseEpoch(DateTime wall) => tz.TZDateTime(_at, wall.year, wall.month, wall.day, wall.hour, wall.minute).millisecondsSinceEpoch;
 
   /// `yyyy-MM-dd`.
-  String date(int ms) => _date(_fields(ms));
+  String date(int ms) => _date(deviceTime(ms));
 
   /// `HH:mm`.
-  String clock(int ms) => _clock(_fields(ms));
+  String clock(int ms) => _clock(deviceTime(ms));
 
   /// `HH:mm:ss`.
-  String clockSeconds(int ms) => '${clock(ms)}:${_two(_fields(ms).second)}';
+  String clockSeconds(int ms) => '${clock(ms)}:${_two(deviceTime(ms).second)}';
 
-  /// `yyyy-MM-dd HH:mm`, without the device's own time.
+  /// `yyyy-MM-dd HH:mm`, without the course's time.
   String dateTime(int ms) => '${date(ms)} ${clock(ms)}';
 
-  /// `MM-dd HH:mm`, without the device's own time.
+  /// `MM-dd HH:mm`, without the course's time.
   String shortDateTime(int ms) => dateTime(ms).substring(5);
 
-  /// Whether [a] and [b] are on the same day of the course's clock.
+  /// Whether [a] and [b] are on the same day of the device's clock.
   bool sameDay(int a, int b) => date(a) == date(b);
 
-  /// Calendar days from [from] to [to] on the course's clock.
+  /// Calendar days from [from] to [to] on the device's clock.
   int daysBetween(int from, int to) {
-    final a = _fields(from);
-    final b = _fields(to);
+    final a = deviceTime(from);
+    final b = deviceTime(to);
     return DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   }
 
   /// The device's clock shows another time than the course's at [ms].
-  bool differs(int ms) => _fields(ms).timeZoneOffset != deviceUtcOffset(ms);
+  bool differs(int ms) => _course(ms).timeZoneOffset != deviceUtcOffset(ms);
 
   /// The name of the zone: "Taipei".
   String city(AppLocalizations l) => switch (region) {
@@ -99,20 +125,22 @@ class CourseZone {
     _ => l.zoneTaipei,
   };
 
-  /// [shown], a text of [ms] on the course's clock, with the zone and the device's own time after it where that differs.
-  /// The device's date is left out when it is the same.
-  String withOwn(AppLocalizations l, int ms, String shown) {
-    if (!differs(ms)) return shown;
-    final own = _device(ms);
-    final day = _date(own);
-    return l.zoneWithOwn(shown, city(l), day == date(ms) ? _clock(own) : '${day.substring(5)} ${_clock(own)}');
+  /// [shown], a text of [ms] on the device's clock, with the course's time after it where that differs. The course's date is
+  /// left out when it is the same.
+  String withCourse(AppLocalizations l, int ms, String shown) => differs(ms) ? l.zoneWithCourse(shown, courseTime(l, ms)) : shown;
+
+  /// `HH:mm (Taipei)`, with the date before it when the device has another one.
+  String courseTime(AppLocalizations l, int ms) {
+    final t = _course(ms);
+    final day = _date(t);
+    return l.zoneTimeIn(day == date(ms) ? _clock(t) : '${day.substring(5)} ${_clock(t)}', city(l));
   }
 
-  /// `yyyy-MM-dd HH:mm` ([withOwn]).
-  String text(AppLocalizations l, int ms) => withOwn(l, ms, dateTime(ms));
+  /// `yyyy-MM-dd HH:mm` ([withCourse]).
+  String text(AppLocalizations l, int ms) => withCourse(l, ms, dateTime(ms));
 
-  /// `MM-dd HH:mm` ([withOwn]).
-  String shortText(AppLocalizations l, int ms) => withOwn(l, ms, shortDateTime(ms));
+  /// `MM-dd HH:mm` ([withCourse]).
+  String shortText(AppLocalizations l, int ms) => withCourse(l, ms, shortDateTime(ms));
 
   @override
   bool operator ==(Object other) => other is CourseZone && other.region == region;

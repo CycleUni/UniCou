@@ -8,7 +8,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_download.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import 'assignment_labels.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 
@@ -117,6 +117,7 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
     );
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final o = _overview;
     return UPage(
       title: Text(l10n.hwFfTitle),
@@ -151,7 +152,7 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                 ] else ...[
                   Text(
                     [
-                      if (o.until != null) l10n.hwFfUntil(dateTime(o.until!)),
+                      if (o.until != null) l10n.hwFfUntil(zone.text(l10n, o.until!)),
                       o.allowRevision ? l10n.hwFfRevisionOn : l10n.hwFfRevisionOff,
                     ].join(' · '),
                     style: theme.textTheme.titleSmall,

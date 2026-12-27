@@ -53,7 +53,7 @@ void main() {
     expect(find.text('2026-09-01 – 2027-01-10 · 快速點名'), findsOneWidget);
     expect(find.text('準時 3 分鐘、遲到 5 分鐘'), findsOneWidget);
     expect(find.text('待開放 10 · 已開放 2 · 已取消 0'), findsOneWidget);
-    expect(find.text('下次開放 ${taipeiDateTime(next)}'), findsOneWidget);
+    expect(find.text('下次開放 ${dateTime(next)}'), findsOneWidget);
   });
 
   testWidgets('empty list', (tester) async {
@@ -108,6 +108,7 @@ void main() {
       'end_date': isoDate(DateTime(start.year, start.month, start.day + 7 * 18 - 1)),
       'weekdays': [2],
       'time_of_day': '08:10',
+      'timezone': 'Asia/Taipei',
       'on_time_min': 3,
       'late_min': 10,
       'record_late': true,
@@ -156,12 +157,12 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     final toggle = find.byKey(const ValueKey('auto-open-sc1'));
     expect(tester.widget<USwitchRow>(toggle).value, isFalse);
-    expect(find.text('下次開放 ${taipeiDateTime(next)}'), findsNothing);
+    expect(find.text('下次開放 ${dateTime(next)}'), findsNothing);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(body, {'auto_open': true});
     expect(tester.widget<USwitchRow>(toggle).value, isTrue);
-    expect(find.text('下次開放 ${taipeiDateTime(next)}'), findsOneWidget);
+    expect(find.text('下次開放 ${dateTime(next)}'), findsOneWidget);
   });
 
   testWidgets('every day for a semester is over the 120-sheet limit', (tester) async {
@@ -265,7 +266,7 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/attendance', size: _wide);
     await connectLive(tester, api);
-    expect(find.text('預定 ${taipeiDateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
+    expect(find.text('預定 ${dateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
   });
 
   testWidgets('the sheets still to open are listed under the schedules, not in the history', (tester) async {
@@ -284,7 +285,7 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     expect(find.text('尚未開放的點名單'), findsOneWidget);
-    expect(find.text('預定 ${taipeiDateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
+    expect(find.text('預定 ${dateTime(at)} 開放 · 快速點名 · 排程中'), findsOneWidget);
     expect(find.text('0 筆'), findsNothing);
   });
 }

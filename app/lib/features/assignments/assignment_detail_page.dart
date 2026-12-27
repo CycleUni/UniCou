@@ -28,6 +28,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../courses/course_badges.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_models.dart' show formatScore;
 import '../grades/grades_repository.dart';
 import 'assignment_grade_dialog.dart';
@@ -49,6 +50,7 @@ class _Brief extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(courseId));
     final a = assignment;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,14 +71,14 @@ class _Brief extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          [hwDueLabel(l10n, a.dueAt), if (a.maxScore != null) l10n.hwFullMarksOf(formatScore(a.maxScore))].join(' · '),
+          [hwDueLabel(l10n, a.dueAt, zone), if (a.maxScore != null) l10n.hwFullMarksOf(formatScore(a.maxScore))].join(' · '),
           key: const ValueKey('hw-due'),
           style: theme.textTheme.bodyMedium,
         ),
         if (a.filesExpireAt != null && a.status != 'draft') ...[
           const SizedBox(height: 2),
           Text(
-            a.filesExpired ? l10n.hwFilesExpired : l10n.hwFilesExpireOn(dateTime(a.filesExpireAt!).split(' ').first),
+            a.filesExpired ? l10n.hwFilesExpired : l10n.hwFilesExpireOn(zone.date(a.filesExpireAt!)),
             key: const ValueKey('hw-files-expiry'),
             style: theme.textTheme.bodyMedium,
           ),
@@ -482,6 +484,7 @@ class _SubmissionTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(courseId));
     final r = row;
     final who = [if (r.seatNo != null) '${r.seatNo}', ?r.studentNo, r.displayName].join(' ');
     // Everything that can be opened, files first.
@@ -526,7 +529,7 @@ class _SubmissionTile extends ConsumerWidget {
         regrade: regrade,
         text: r.submitted
             ? [
-                if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
+                if (r.submittedAt != null) l10n.hwSubmittedAt(zone.text(l10n, r.submittedAt!), r.version ?? 1),
                 if (!r.filesStale)
                   [
                     if (r.allFiles.length > 1)
@@ -792,6 +795,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final a = widget.assignment;
     final open = !_pastDue && a.acceptsSubmissions(DateTime.now());
     final mine = _mine;
@@ -828,7 +832,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                                 if (mine.allFiles.length == 1) ?mine.allFiles.single.name,
                                 mine.submittedAt == null
                                     ? l10n.hwVersion(mine.version)
-                                    : l10n.hwSubmittedAt(dateTime(mine.submittedAt!), mine.version),
+                                    : l10n.hwSubmittedAt(zone.text(l10n, mine.submittedAt!), mine.version),
                               ].join('\n'),
                             ),
                             trailing: mine.allFiles.length == 1

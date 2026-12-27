@@ -6,7 +6,7 @@ import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import 'exam_monitor_test.dart' show eventJson, viewJson;
 
-int at(int h, int m, [int s = 0]) => DateTime(2026, 12, 4, h, m, s).millisecondsSinceEpoch;
+int at(int h, int m, [int s = 0]) => DateTime.utc(2026, 12, 4, h - 8, m, s).millisecondsSinceEpoch;
 
 /// The teacher's page with what the exam integrity spec added, and without it (an older server).
 void main() {

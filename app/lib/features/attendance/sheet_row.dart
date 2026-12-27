@@ -1,14 +1,16 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../ai_changes/ai_mark.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 
 /// One attendance sheet in a list: the course's history, or the scheduled sheets still to come.
-class AttendanceSheetRow extends StatelessWidget {
+class AttendanceSheetRow extends ConsumerWidget {
   const AttendanceSheetRow({
     super.key,
     required this.courseId,
@@ -26,7 +28,8 @@ class AttendanceSheetRow extends StatelessWidget {
   final bool first;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final zone = ref.watch(courseZoneProvider(courseId));
     final l10n = AppLocalizations.of(context);
     final s = sheet;
     return UListRow(
@@ -43,9 +46,9 @@ class AttendanceSheetRow extends StatelessWidget {
       subtitle: Text(
         [
           if (s.status == 'scheduled' && s.scheduledOpenAt != null)
-            l10n.attScheduledFor(taipeiDateTime(s.scheduledOpenAt!))
+            l10n.attScheduledFor(zone.text(l10n, s.scheduledOpenAt!))
           else
-            taipeiDateTime(s.openedAt ?? s.createdAt),
+            zone.text(l10n, s.openedAt ?? s.createdAt),
           attModeLabel(l10n, s.mode),
           attPhaseLabel(l10n, s.status),
         ].join(' · '),
