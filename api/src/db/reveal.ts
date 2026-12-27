@@ -1,4 +1,4 @@
-/** Drizzle tables of migration 0001_init.sql (SDD §22.61), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of migrations 0001_init.sql and 0032_reveal_original_files.sql (SDD §22.61), kept out of schema.ts like the other independent modules. */
 import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
 
@@ -25,6 +25,8 @@ export const assignmentRevealReplies = pgTable(
     result: text('result', { enum: ['accepted', 'rejected'] }),
     resolvedBy: text('resolved_by'),
     resolvedAt: integer('resolved_at'),
+    /** Every file of the original submission, a JSON array of ids; NULL = `original_file_id` alone. */
+    originalFileIdsJson: text('original_file_ids_json'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] }), index('ix_assignment_reveal_replies_user').on(t.userId)],
 );

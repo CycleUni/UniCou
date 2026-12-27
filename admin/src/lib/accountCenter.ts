@@ -4,14 +4,14 @@
  * /auth/callback, the one address of UniCou registered there. The Worker passes the answer on to the part whose name is in front of the
  * `state` (api/src/lib/signInCallback.ts), here /admin/login/, and the code is exchanged at POST /auth/uniauth/exchange.
  */
-import { api, API_BASE, loginUrl, type Me } from './api';
+import { api, config, loginUrl, type Me } from './api';
+import { beforeSignInElsewhere, signIn } from './signOut';
 
 const KEY = 'uc-admin-pkce';
 
 /** The account centre's address, or '' when this deployment keeps its own accounts. */
 export async function accountCenterUrl(): Promise<string> {
-  const res = await fetch(`${API_BASE}/config`);
-  const { account_center_url: url = '' } = (await res.json()) as { account_center_url?: string };
+  const { account_center_url: url = '' } = await config<{ account_center_url?: string }>();
   return url.startsWith('https://') || url.startsWith('http://localhost') ? url.replace(/\/*$/, '/') : '';
 }
 
@@ -24,8 +24,9 @@ const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)
 const STATE_PREFIX = 'admin.';
 const redirectUri = (): string => `${location.origin}/auth/callback`;
 
-/** Leave for CycleUni; [next] is the console page to open afterwards. */
+/** Leave for CycleUni; [next] is the console page to open afterwards. Throws while a sign-out is owed and cannot be sent. */
 export async function goToAccountCenter(center: string, next: string | null): Promise<void> {
+  await beforeSignInElsewhere();
   const verifier = random();
   const state = STATE_PREFIX + random();
   sessionStorage.setItem(KEY, JSON.stringify({ verifier, state, next }));
@@ -44,24 +45,33 @@ export async function goToAccountCenter(center: string, next: string | null): Pr
 
 /**
  * Back from CycleUni with `?code&state`: sign in. Null when this page load is not that return, or the state is not the
- * one this tab sent (then nothing is exchanged).
+ * one this tab sent (then nothing is exchanged). Refused while a sign-out is owed and cannot be sent: the code and what this
+ * tab kept for it are then left alone, so loading the page again tries once more for as long as the code lives.
  */
 export async function finishAccountCenterSignIn(params: URLSearchParams): Promise<{ user: Me; next: string | null } | null> {
   const code = params.get('code');
   const saved = sessionStorage.getItem(KEY);
   if (!code || saved === null) return null;
-  sessionStorage.removeItem(KEY);
-  history.replaceState(null, '', location.pathname);
+  const spend = () => {
+    sessionStorage.removeItem(KEY);
+    history.replaceState(null, '', location.pathname);
+  };
   const { verifier, state, next } = JSON.parse(saved) as { verifier: string; state: string; next: string | null };
-  if (params.get('state') !== state) return null;
+  if (params.get('state') !== state) {
+    spend();
+    return null;
+  }
   // A login page loaded before /auth/callback existed left with its own address. Can go when UniAuth drops that one (docs/backlog.md).
   const redirect = state.startsWith(STATE_PREFIX) ? redirectUri() : new URL(loginUrl(), location.origin).href;
-  const { user } = await api<{ user: Me }>('POST', '/auth/uniauth/exchange', {
-    code,
-    code_verifier: verifier,
-    redirect_uri: redirect,
-    client: 'web',
-    device_label: 'admin-console',
+  const { user } = await signIn(() => {
+    spend();
+    return api<{ user: Me }>('POST', '/auth/uniauth/exchange', {
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirect,
+      client: 'web',
+      device_label: 'admin-console',
+    });
   });
   return { user, next };
 }

@@ -44,7 +44,7 @@ import Layout from '../layouts/Layout.astro';
   import { bootstrap, isPlatform } from '../lib/shell';
   import { canManage, canRevealEmail, editDialog, patchUser, shownEmail, userBadges } from '../lib/users';
   import { t } from '../lib/i18n';
-  import { $, badge, clear, confirmDialog, fmtTime, guarded, h, pager, toast } from '../lib/ui';
+  import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, pager, toast } from '../lib/ui';
 
   const me = await bootstrap();
   // School admins only ever see their own school: no school filter or column (the server confines them anyway).
@@ -54,8 +54,16 @@ import Layout from '../layouts/Layout.astro';
     $('#school-col').remove();
   }
   // Platform admins can assign schools; the list also feeds the filter.
-  const schools: AdminSchool[] = platform ? await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []) : [];
-  for (const s of schools) $('#school-filter').append(h('option', { value: s.id }, s.name));
+  const schools: AdminSchool[] | null = platform
+    ? await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then(
+        (r) => r.results,
+        (e: unknown) => {
+          toast(errText(e), 'error');
+          return null;
+        },
+      )
+    : [];
+  for (const s of schools ?? []) $('#school-filter').append(h('option', { value: s.id }, s.name));
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
 

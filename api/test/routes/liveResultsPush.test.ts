@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
-import { answer, connect, createQuestion, drainAlarms, liveCourse, opt, playQuestion, type TestSocket } from '../helpers/live';
+import { answer, connect, createQuestion, drainAlarms, hello, liveCourse, opt, playQuestion, type TestSocket } from '../helpers/live';
 
 type Opt = { is_correct?: boolean };
 
@@ -12,6 +12,7 @@ const sockets = async (lc: Awaited<ReturnType<typeof liveCourse>>) => {
   const out: TestSocket[] = [];
   for (const s of lc.students) {
     const w = (await connect(lc, s)).socket;
+    await hello(w);
     if (!w) throw new Error('socket');
     out.push(w);
   }

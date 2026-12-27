@@ -18,8 +18,8 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { auditWhen, oneWrite, wrote } from '../courses/oneWrite';
 import { enqueueDeliveries } from '../notify/push';
 import { notifyCourseChanged } from '../live/liveClient';
-import { effectiveStatus } from './assignments';
-import { type Reply, scoreVisible } from './reveal';
+import { effectiveStatus, submissionFileIds } from './assignments';
+import { notInOtherAssignment, type Reply, scoreVisible } from './reveal';
 
 const DAY = 86_400_000;
 /** The deadline is at most this far ahead. */
@@ -360,6 +360,7 @@ export function myFeedbackRead(db: Database, id: string, userId: string) {
     .select({
       ...headCols,
       file_id: s.fileId,
+      file_ids_json: s.fileIdsJson,
       score: s.score,
       feedback: s.feedback,
       graded_at: s.gradedAt,
@@ -403,7 +404,13 @@ function mine(own: MyFeedback) {
   return {
     a,
     gate: { until: a.until, allow_revision: a.allow_revision ?? false },
-    sub: { file_id: a.file_id, score: a.score, feedback: a.feedback, graded_at: a.graded_at },
+    sub: {
+      file_id: a.file_id,
+      file_ids: submissionFileIds({ fileId: a.file_id, fileIdsJson: a.file_ids_json ?? '[]' }),
+      score: a.score,
+      feedback: a.feedback,
+      graded_at: a.graded_at,
+    },
     reply,
   };
 }
@@ -485,14 +492,22 @@ export async function respondToFeedback(
           eq(files.courseId, a.course_id),
           eq(files.purpose, 'assignment_submission'),
           eq(files.status, 'committed'),
+          notInOtherAssignment(id, userId, files.id),
         ),
       )
       .limit(1);
-    if (!file || fileId === sub.file_id) throw new AppError('hw.errFileInvalid');
+    if (!file || sub.file_ids.includes(fileId)) throw new AppError('hw.errFileInvalid');
     fileName = file.name;
   }
   const r = assignmentRevealReplies;
-  const values = { respondedAt: t, point: input.point, note: input.note, originalFileId: sub.file_id, revisionFileId: fileId };
+  const values = {
+    respondedAt: t,
+    point: input.point,
+    note: input.note,
+    originalFileId: sub.file_id,
+    originalFileIdsJson: JSON.stringify(sub.file_ids),
+    revisionFileId: fileId,
+  };
   const [written] = await oneWrite(db, [
     db
       .insert(r)

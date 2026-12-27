@@ -12,6 +12,19 @@ export class ToolError extends Error {
   }
 }
 
+/**
+ * A name for a confirmation, where this connection may read it: undefined when it may not or there is nothing to read, and the
+ * confirmation shows the id instead.
+ */
+export async function ifReadable<T>(read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof ToolError && [403, 404, 'forbidden'].includes(error.status)) return undefined;
+    throw error;
+  }
+}
+
 /** Not a failure: the API computes statistics of large courses in the background. The caller says to come back. */
 export class Computing extends Error {
   static readonly note = 'UniCou is still computing this. Call the tool again in 5 seconds.';

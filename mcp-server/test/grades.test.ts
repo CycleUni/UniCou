@@ -93,7 +93,11 @@ describe('correct_answer_key', () => {
   const sent = (calls: readonly [string, string, unknown][]) => calls.filter(([, path]) => path === at).map(([, , body]) => body);
 
   it('shows who changes, then applies exactly what was previewed', async () => {
-    const { api, writes } = classroomApi({ [`POST ${at}:preview`]: preview, [`POST ${at}`]: { correction: { id: ID(7), changes: [{}] } } });
+    const { api, writes } = classroomApi({
+      [`GET /activities/${ID(4)}`]: { title: 'Midterm', items: [] },
+      [`POST ${at}:preview`]: preview,
+      [`POST ${at}`]: { correction: { id: ID(7), changes: [{}] } },
+    });
     const { will, result } = await twice('correct_answer_key', args, api, () => {
       expect(sent(writes())).toEqual([]);
     });
@@ -107,7 +111,11 @@ describe('correct_answer_key', () => {
   });
 
   it('needs an explicit yes for a frozen roster', async () => {
-    const { api, writes } = classroomApi({ [`POST ${at}:preview`]: { ...preview, roster_frozen: true }, [`POST ${at}`]: {} });
+    const { api, writes } = classroomApi({
+      [`GET /activities/${ID(4)}`]: { title: 'Midterm', items: [] },
+      [`POST ${at}:preview`]: { ...preview, roster_frozen: true },
+      [`POST ${at}`]: {},
+    });
     await expect(runTool('correct_answer_key', args, api)).rejects.toThrow('acknowledge_frozen');
     await twice('correct_answer_key', { ...args, acknowledge_frozen: true }, api);
     expect(sent(writes())).toMatchObject([{ acknowledge_frozen: true }]);
@@ -119,6 +127,7 @@ describe('scheme, rules and alerts', () => {
     const weights = { attendance: 40, answer_rate: 30, correct_rate: 0, exam: 30, homework: 0, peer: 0 };
     const now: Row = { weights, attendance: { late_credit: 50, leave_credit: 0 }, visible_to_students: false, rev: 3 };
     const { api, writes } = classroomApi({
+      [`GET /courses/${COURSE}`]: { title: 'Calculus' },
       [`GET /courses/${COURSE}/grade-scheme`]: now,
       [`GET /courses/${COURSE}/alert-settings`]: { enabled: true, grade: { enabled: true, below: 60 }, department: 'CS', rev: 1 },
       PUT: {},

@@ -3,9 +3,16 @@ import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
-import { advance, clock, liveCourse, uploadFile } from '../helpers/live';
+import { advance, clock, liveCourse, type LiveCourse, uploadFile } from '../helpers/live';
 
 type Hw = { id: string; status: string; rev: number; attachments: { file_id: string }[]; my_submission?: { version: number } | null };
+
+const published = async (lc: LiveCourse) =>
+  (
+    await (
+      await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'HW', status: 'published' }, headers: lc.staffHeaders })
+    ).json<Hw>()
+  ).id;
 
 describe('assignments', () => {
   it('staff create with a brief attachment; students see only published ones with their own status', async () => {
@@ -72,6 +79,51 @@ describe('assignments', () => {
     expect(subs.results).toHaveLength(2);
     expect(subs.results.find((r) => r.user_id === a?.id)).toMatchObject({ submitted: true, version: 2 });
     expect(subs.results.filter((r) => !r.submitted)).toHaveLength(1);
+  });
+
+  it('a file handed in for one assignment is refused for another; the same assignment still takes it again', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const sh = await bearer(st);
+    const [a, b] = [await published(lc), await published(lc)];
+    const put = (hid: string, ids: string[]) => call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: ids }, headers: sh });
+    const [f1, f2, f3] = [
+      await uploadFile(lc, st, 'assignment_submission'),
+      await uploadFile(lc, st, 'assignment_submission'),
+      await uploadFile(lc, st, 'assignment_submission'),
+    ];
+    expect((await put(a, [f1, f2])).status).toBe(200);
+    // The first file and the others alike.
+    expect(await errCode(await put(b, [f1]))).toBe('hw.errFileInvalid');
+    expect(await errCode(await put(b, [f3, f2]))).toBe('hw.errFileInvalid');
+    expect((await put(a, [f1, f2])).status).toBe(200);
+    expect((await put(a, [f2, f3])).status).toBe(200);
+  });
+
+  it('a file two assignments already share stays with the one that keeps it, and can be sent again there', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const sh = await bearer(st);
+    const put = (hid: string, ids: string[]) => call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: ids }, headers: sh });
+    const status = async (id: string) =>
+      (await d1.prepare('SELECT status FROM files WHERE id = ?').bind(id).first<{ status: string }>())?.status;
+    const [a, b] = [await published(lc), await published(lc)];
+    const upload = () => uploadFile(lc, st, 'assignment_submission');
+    const [first, second, own, next] = [await upload(), await upload(), await upload(), await upload()];
+    expect((await put(a, [first, second, own])).status).toBe(200);
+    await d1
+      .prepare(
+        `INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at, version) VALUES (?, ?, ?, ?, 1, 1)`,
+      )
+      .bind(b, st.id, first, JSON.stringify([first, second]))
+      .run();
+    expect(await (await put(b, [first, second])).json()).toMatchObject({ version: 1, replaced: false });
+    expect((await put(b, [second, first])).status).toBe(200);
+    expect((await put(a, [next])).status).toBe(200);
+    expect(await Promise.all([first, second, own, next].map(status))).toEqual(['committed', 'committed', 'orphaned', 'committed']);
+    // Nobody else holds them any more.
+    expect((await put(b, [await upload()])).status).toBe(200);
+    expect(await Promise.all([first, second].map(status))).toEqual(['orphaned', 'orphaned']);
   });
 
   it('late uploads are refused once due_at passes (D-15); extending the due date reopens it', async () => {

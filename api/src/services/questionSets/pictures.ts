@@ -9,12 +9,31 @@ import type { Env } from '../../env';
 import { forEachLimit } from '../../lib/concurrency';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { dropPendingFiles, insertPendingSetMedia, type PendingSetMediaSpec } from '../files/uploads';
-import { lockSets } from './media';
+import { POLICY } from '../../lib/policy';
+import type { SetItem } from '../../schemas/questionSets';
+import { downloadUrlFor, dropPendingFiles, insertPendingSetMedia, type PendingSetMediaSpec } from '../files/uploads';
+import { distinctFileIds, lockSets, mediaRefsOf } from './media';
 
 export interface NewPicture extends PendingSetMediaSpec {
   /** What to store; null = the original is gone, and the set goes without it. */
   body: () => Promise<ReadableStream | Uint8Array | null>;
+}
+
+export interface PictureUrls {
+  expires_in: number;
+  urls: Record<string, string>;
+}
+
+/**
+ * The addresses of the first pictures of a set `viewer` may see, so that showing it does not take a request for each. `usable`: the
+ * column `usablePictures`, read together with the set.
+ */
+export async function pictureUrls(env: Env, viewer: string, items: readonly SetItem[], usable: string): Promise<PictureUrls> {
+  const may = new Set(JSON.parse(usable) as string[]);
+  const ids = distinctFileIds(mediaRefsOf(items)).filter((id) => may.has(id));
+  const urls: Record<string, string> = {};
+  for (const id of ids.slice(0, POLICY.QUESTION_SET_PICTURE_URLS)) urls[id] = (await downloadUrlFor(env, viewer, id)).url;
+  return { expires_in: POLICY.DOWNLOAD_TOKEN_TTL / 1000, urls };
 }
 
 export const setMediaKey = (userId: string, id: string) => `u/${userId}/set_media/${id}`;

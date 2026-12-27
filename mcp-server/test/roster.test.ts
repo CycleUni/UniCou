@@ -6,7 +6,7 @@ const C = ID(9);
 const at = `/courses/${C}`;
 const [A, B, D] = [ID(1), ID(2), ID(3)];
 const people = [A, B, D].map((user_id, i) => ({ user_id, display_name: `S${i}`, seat_no: i + 1, email: 'secret@school.edu' }));
-const class_ = { [`GET ${at}/members`]: { results: people } };
+const class_ = { [`GET ${at}`]: { title: 'Course' }, [`GET ${at}/members`]: { results: people } };
 
 it('every tool that writes asks first', () => {
   const writing = TOOLS.filter((t) => t.scopes.includes('teacher:roster') && t.effect !== 'read');
@@ -64,7 +64,7 @@ describe('members', () => {
 
   it('says from whom a number is taken', async () => {
     const claimed = people.map((p) => (p.user_id === B ? { ...p, student_no: 'B1', student_no_state: 'claimed' } : p));
-    const { api } = classroomApi({ [`GET ${at}/members`]: { results: claimed }, PATCH: {} });
+    const { api } = classroomApi({ [`GET ${at}`]: {}, [`GET ${at}/members`]: { results: claimed }, PATCH: {} });
     const { will } = await twice('update_student', { course_id: C, user_id: A, student_no: 'B1' }, api);
     expect(will.takes_number_from).toMatchObject([{ user_id: B, student_no: 'B1' }]);
     expect((await twice('update_student', { course_id: C, user_id: A, student_no: 'B2' }, api)).will).not.toHaveProperty(
@@ -74,7 +74,7 @@ describe('members', () => {
 
   it('a large class is told that an order may be final', async () => {
     const many = Array.from({ length: 300 }, (_, i) => ({ user_id: ID(100 + i), seat_no: i + 1 }));
-    const { api } = classroomApi({ [`GET ${at}/members`]: { results: many }, POST: {} });
+    const { api } = classroomApi({ [`GET ${at}`]: {}, [`GET ${at}/members`]: { results: many }, POST: {} });
     const { will } = await twice('reorder_students', { course_id: C, user_ids: [ID(200)] }, api);
     expect(will.note).toContain('may not be possible');
   });
@@ -92,7 +92,8 @@ it('groups: says who comes from where and who is left without one', async () => 
       { id: ID(6), name: 'Blue', members: [people[1]] },
     ],
   };
-  const { api, writes } = classroomApi({ [`GET ${at}/groups`]: { ...groups, ungrouped: [people[2]] }, PUT: { id: ID(5) } });
+  const answers = { [`GET ${at}`]: {}, [`GET ${at}/groups`]: { ...groups, ungrouped: [people[2]] }, PUT: { id: ID(5) } };
+  const { api, writes } = classroomApi(answers);
   const { will } = await twice('set_group_members', { course_id: C, group_id: ID(5), user_ids: [B, D] }, api);
   expect(will).toMatchObject({
     group: 'Red',

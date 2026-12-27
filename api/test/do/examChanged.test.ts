@@ -324,6 +324,26 @@ describe('the exam list', () => {
   });
 });
 
+describe('windows of one scope never mix meanings', () => {
+  it('an exam edit and a reveal inside one window: the student still hears both (exams, then grades)', async () => {
+    const { lc, q } = await sat(1);
+    const [a] = lc.students as [TestUser];
+    const staff = await open(lc, lc.teacher);
+    const s = await open(lc, a);
+    await wait(POLICY.LIVE_CHANGED_COALESCE_MS + 300);
+    const rev = await revOf(q.id);
+    expect((await call('PUT', `/activities/${q.id}`, { body: { rev, title: 'Renamed' }, headers: lc.staffHeaders })).status).toBe(200);
+    expect(
+      (await call('PUT', `/activities/${q.id}`, { body: { rev: rev + 1, title: 'Renamed again' }, headers: lc.staffHeaders })).status,
+    ).toBe(200);
+    expect((await reveal(lc, q)).status).toBe(200);
+    await wait(POLICY.LIVE_CHANGED_COALESCE_MS + 600);
+    expect(of(s, 'course.changed').map((d) => d.scope)).toContain('grades');
+    expect(of(s, 'course.changed').map((d) => d.scope)).toContain('exams');
+    expect(of(staff, 'course.changed').map((d) => d.scope)).toContain('grades');
+  });
+});
+
 describe('grade scheme', () => {
   it('saving the scheme hints staff and students (scope grades)', async () => {
     const lc = await liveCourse(1);

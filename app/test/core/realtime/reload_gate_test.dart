@@ -8,12 +8,13 @@ void main() {
   void run(
     void Function(FakeAsync async, ReloadGate gate, List<Duration> reads) body, {
     Duration takes = const Duration(milliseconds: 100),
+    Duration? steadyGap,
   }) => fakeAsync((async) {
     final reads = <Duration>[];
     final gate = ReloadGate(() {
       reads.add(async.elapsed);
       return Future<void>.delayed(takes);
-    });
+    }, steadyGap: steadyGap);
     body(async, gate, reads);
     gate.dispose();
     async.elapse(const Duration(minutes: 1));
@@ -64,6 +65,55 @@ void main() {
         ..dispose();
       async.elapse(const Duration(seconds: 10));
       expect(reads, hasLength(1));
+    });
+  });
+
+  test('a steady gap: 0, 3, then every 10 seconds while changes go on; after a rest the first gap is short again', () {
+    run(steadyGap: const Duration(seconds: 10), (async, gate, reads) {
+      for (var i = 0; i < 60; i++) {
+        gate.poke();
+        async.elapse(const Duration(milliseconds: 500));
+      }
+      expect(reads.map((r) => r.inSeconds), [0, 3, 13, 23]);
+      async.elapse(const Duration(minutes: 1)); // the last change is read, then it is quiet
+      expect(reads.map((r) => r.inSeconds), [0, 3, 13, 23, 33]);
+      gate.poke();
+      async.elapse(const Duration(seconds: 1));
+      gate.poke();
+      async.elapse(const Duration(seconds: 3));
+      expect(reads, hasLength(7));
+    });
+  });
+
+  test('now during a steady gap reads at once', () {
+    run(steadyGap: const Duration(seconds: 10), (async, gate, reads) {
+      for (var i = 0; i < 10; i++) {
+        gate.poke();
+        async.elapse(const Duration(milliseconds: 500));
+      }
+      expect(reads, hasLength(2));
+      unawaited(gate.now());
+      expect(reads, hasLength(3));
+    });
+  });
+
+  test('paused: nothing is read, one read afterwards if something changed', () {
+    run((async, gate, reads) {
+      gate.paused = true;
+      for (var i = 0; i < 60; i++) {
+        gate.poke();
+        async.elapse(const Duration(milliseconds: 500));
+      }
+      unawaited(gate.now());
+      expect(reads, isEmpty);
+      gate.paused = false;
+      async.elapse(const Duration(minutes: 1));
+      expect(reads, hasLength(1));
+      gate.paused = true;
+      async.elapse(const Duration(seconds: 1));
+      gate.paused = false;
+      async.elapse(const Duration(minutes: 1));
+      expect(reads, hasLength(1), reason: 'nothing changed while it was paused');
     });
   });
 }

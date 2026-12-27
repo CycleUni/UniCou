@@ -324,4 +324,98 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     c.dispose();
   });
+
+  testWidgets('leaving the page sends what is unsent once more, and nothing when all was sent or the paper is held', (tester) async {
+    final sent = <String>[];
+    final store = _Store();
+    final c = make(store, upload: (d, _) async => sent.add(d.answers['i1']!.text!))..startUpload();
+    text = 'last';
+    c.changed();
+    c.dispose();
+    await tester.pump(const Duration(seconds: 60));
+    expect(sent, ['last']);
+    expect(store.saved.last.answers['i1']?.text, 'last');
+
+    final again = make(store, upload: (d, _) async => sent.add(d.answers['i1']!.text!));
+    again.changed();
+    again.syncRemote(force: true);
+    await tester.pump(const Duration(seconds: 1));
+    again.dispose();
+    final held = make(store, upload: (d, _) async => sent.add(d.answers['i1']!.text!))..hold();
+    held.changed();
+    held.dispose();
+    await tester.pump();
+    expect(sent, ['last', 'last']);
+  });
+
+  testWidgets('leaving while an upload is under way: what was typed since goes after it, read before the inputs go', (tester) async {
+    final gate = Completer<void>();
+    final sent = <(String, int?)>[];
+    final store = _Store();
+    final c = DraftController(
+      store: store,
+      userId: 's1',
+      activityId: 'q1',
+      snapshot: snap,
+      clock: () => 1000,
+      upload: (d, seq) async {
+        sent.add((d.answers['i1']!.text!, d.seq));
+        if (sent.length == 1) await gate.future;
+        return (seq: seq, rejected: const <String>{}, newer: null);
+      },
+    )..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    text = 'b';
+    c.changed();
+    c.dispose();
+    await tester.pump();
+    final writes = store.saved.length;
+    text = 'gone';
+    gate.complete();
+    await tester.pump(const Duration(seconds: 60));
+    expect(sent, [('a', null), ('b', 1000)]);
+    // A page opened again meanwhile may have saved something newer on the device.
+    expect(store.saved.length, writes);
+  });
+
+  testWidgets('leaving during an upload, then handed in: nothing more is sent', (tester) async {
+    final gate = Completer<void>();
+    var n = 0;
+    final c = make(
+      _Store(),
+      upload: (_, _) async {
+        if (++n == 1) await gate.future;
+      },
+    )..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    c.changed();
+    c.dispose();
+    unawaited(c.clear());
+    gate.complete();
+    await tester.pump(const Duration(seconds: 60));
+    expect(n, 1);
+  });
+
+  testWidgets('going to the background during an upload: what was typed since goes right after it', (tester) async {
+    final gate = Completer<void>();
+    final sent = <String>[];
+    final c = make(
+      _Store(),
+      upload: (d, _) async {
+        sent.add(d.answers['i1']!.text!);
+        if (sent.length == 1) await gate.future;
+      },
+    )..startUpload();
+    c.changed();
+    await tester.pump(c.uploadEvery);
+    text = 'b';
+    c.changed();
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    gate.complete();
+    await tester.pump();
+    expect(sent, ['a', 'b']);
+    c.dispose();
+  });
 }

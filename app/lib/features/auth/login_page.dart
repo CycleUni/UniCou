@@ -329,6 +329,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         message: Text(switch (notice) {
           SessionNotice.ended || SessionNotice.examEnded => l10n.sessionEnded,
           SessionNotice.signedOut => l10n.signedOutNotice,
+          SessionNotice.signOutOwed => l10n.signOutOwedNotice,
         }),
       ),
       const SizedBox(height: 12),

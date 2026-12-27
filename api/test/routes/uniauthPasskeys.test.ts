@@ -109,7 +109,7 @@ describe('passkeys with UniAuth accounts', () => {
   });
 });
 
-describe('renaming a local passkey', () => {
+describe('renaming and removing a local passkey', () => {
   it('renames the caller’s own and answers 404 for another person’s', async () => {
     const me = await createUser();
     const other = await createUser();
@@ -121,5 +121,24 @@ describe('renaming a local passkey', () => {
     expect(await mine.json()).toEqual({ id: 'pk-mine', name: 'After' });
     const theirs = await call('PATCH', '/me/passkeys/pk-mine', { headers: await bearer(other), body: { name: 'x' } });
     expect(theirs.status).toBe(404);
+  });
+
+  it('removing one by its id takes only the caller’s own away', async () => {
+    const me = await createUser();
+    const other = await createUser();
+    await d1
+      .prepare('INSERT INTO user_passkeys (id, user_id, name, public_key, counter, created_at) VALUES (?, ?, ?, ?, 0, 1)')
+      .bind('pk-kept', me.id, 'Mine', 'AQID')
+      .run();
+    const left = async () => (await d1.prepare('SELECT id FROM user_passkeys WHERE user_id = ?').bind(me.id).all()).results;
+    const recorded = async () =>
+      (await d1.prepare(`SELECT actor_id FROM audit_events WHERE action = 'auth.passkey_remove' AND target_id = 'pk-kept'`).all()).results;
+    await call('DELETE', '/me/passkeys/pk-kept', { headers: await bearer(other) });
+    expect(await left()).toEqual([{ id: 'pk-kept' }]);
+    // Nothing was removed, so nothing is recorded as removed.
+    expect(await recorded()).toEqual([]);
+    expect((await call('DELETE', '/me/passkeys/pk-kept', { headers: await bearer(me) })).status).toBe(204);
+    expect(await left()).toEqual([]);
+    expect(await recorded()).toEqual([{ actor_id: me.id }]);
   });
 });

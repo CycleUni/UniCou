@@ -65,14 +65,15 @@ export async function primeVersions(env: Env, namespaces: readonly string[]): Pr
 
 /** Bump every namespace in `namespaces` (duplicates are fine). Empty = nothing to do. */
 export async function bumpVersions(env: Env, namespaces: readonly string[]): Promise<void> {
-  const list = [...new Set(namespaces)];
+  // Rows are locked as they are written: one order for every caller, so two overlapping bumps cannot deadlock.
+  const list = [...new Set(namespaces)].sort();
   if (list.length === 0) return;
   const db = createDb(env.UNICOU_DB);
   for (let i = 0; i < list.length; i += BUMP_CHUNK) {
     const chunk = list.slice(i, i + BUMP_CHUNK);
     // `WHERE true` keeps SQLite from reading ON CONFLICT as part of the SELECT's join.
     await db.execute(
-      sql`INSERT INTO cache_versions (ns, version) SELECT value, 1 FROM ${listTable(chunk)} WHERE true ON CONFLICT (ns) DO UPDATE SET version = cache_versions.version + 1`,
+      sql`INSERT INTO cache_versions (ns, version) SELECT value, 1 FROM ${listTable(chunk)} WHERE true ORDER BY value ON CONFLICT (ns) DO UPDATE SET version = cache_versions.version + 1`,
     );
   }
   for (const ns of list) memo.delete(ns);

@@ -19,6 +19,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/language_menu.dart';
+import '../../shared/widgets/person_photo.dart';
 import '../ai_changes/ai_change_pages.dart';
 import '../ai_changes/ai_changes_notice.dart';
 import '../periods/personal_periods.dart';
@@ -230,7 +231,7 @@ class _AccountMenu extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: UObjectRow(
-            leading: const Icon(AppIcons.circleUser, size: 40),
+            leading: PersonPhoto(url: me.avatarUrl, size: 40, initial: const Icon(AppIcons.circleUser, size: 40)),
             title: Text(me.displayName),
             subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
           ),

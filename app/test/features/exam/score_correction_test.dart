@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
@@ -150,5 +152,65 @@ void main() {
       'option_ids': ['i1b'],
     });
     expect(find.text('作答或成績在試算後有變動，請重新試算'), findsOneWidget);
+  });
+
+  Future<List<Map<String, dynamic>>> open(
+    WidgetTester tester,
+    Future<FakeResponse> Function(Map<String, dynamic> body) preview, {
+    Map<String, dynamic>? item,
+  }) async {
+    final applied = <Map<String, dynamic>>[];
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json(examJson(status: 'closed', items: [item ?? examItem('i1')])),
+      'GET /activities/q1/corrections': (o) async => json(const {'results': <Object>[]}),
+      'POST /activities/q1/items/i1/corrections:preview': (o) async => preview(bodyOf(o)),
+      'POST /activities/q1/items/i1/corrections': (o) async {
+        applied.add(bodyOf(o));
+        return json({'correction': _record(), 'replayed': false});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/corrections', size: const Size(900, 2400));
+    return applied;
+  }
+
+  testWidgets('the typed key is locked while its preview is on the way, so the preview shown is the one of what is shown', (tester) async {
+    final gate = Completer<void>();
+    await open(
+      tester,
+      (body) async {
+        await gate.future;
+        return json(_preview());
+      },
+      item: {
+        ...examItem('i1', type: 'text'),
+        'correct_text': 'a',
+      },
+    );
+    UTextField field() => tester.widget<UTextField>(find.byKey(const ValueKey('corr-text')));
+    await tester.tap(find.byKey(const ValueKey('corr-preview')));
+    await tester.pump();
+    expect(field().enabled, isFalse);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(field().enabled, isTrue);
+    expect(find.byKey(const ValueKey('corr-summary')), findsOneWidget);
+  });
+
+  testWidgets('a replacement that could not be previewed is not applied: the tick goes back to what is on screen', (tester) async {
+    final applied = await open(tester, (body) async {
+      return (body['override_manual'] as List).isEmpty ? json(_preview()) : FakeResponse.error(503, 'common.errUnavailable');
+    });
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('corr-op')), matching: find.text('整題給滿分')));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'corr-preview');
+    await _tap(tester, 'corr-manual-s2');
+    expect(tester.widget<UCheckRow>(find.byKey(const ValueKey('corr-manual-s2'))).value, isFalse);
+    await tester.enterText(find.byKey(const ValueKey('corr-reason')), '題目有誤');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'corr-frozen-ack');
+    await _tap(tester, 'corr-apply');
+    await _tap(tester, 'corr-confirm');
+    expect(applied.single['override_manual'], <Object>[]);
   });
 }

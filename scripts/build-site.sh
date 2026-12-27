@@ -11,18 +11,25 @@
 #   _headers  App rules for /*; Admin rules for /admin/* and demo rules for /demo/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
+#   scripts/build-site.sh staging             # a production build with the vars of api/wrangler.staging.json (docs/staging.md)
 #   SKIP_DEMO=1 scripts/build-site.sh local   # without /demo/ (saves a second Flutter build when working locally)
 set -euo pipefail
 
-ENV="${1:?usage: scripts/build-site.sh local|production}"
+ENV="${1:?usage: scripts/build-site.sh local|production|staging}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/site"
+# The Worker configuration the build reads its public vars from, in api/ (app/tool/defines.dart, build-welcome.mjs).
+export UNICOU_WRANGLER_CONFIG=wrangler.jsonc
+if [[ "$ENV" == staging ]]; then
+  UNICOU_WRANGLER_CONFIG=wrangler.staging.json
+  ENV=production
+fi
 
 (cd "$ROOT/app" && tool/build_web.sh --mode root --env "$ENV")
 if [[ "${SKIP_DEMO:-}" != 1 ]]; then
   # The demo's policy names its origin (a path needs one): the deployed site's, or `wrangler dev`'s.
   if [[ "$ENV" == production ]]; then
-    ORIGINS=(--origin "$(sed -n 's/^ *"SITE_ORIGIN": *"\([^"]*\)".*/\1/p' "$ROOT/api/wrangler.jsonc")")
+    ORIGINS=(--origin "$(sed -n 's/^ *"SITE_ORIGIN": *"\([^"]*\)".*/\1/p' "$ROOT/api/$UNICOU_WRANGLER_CONFIG")")
   else
     ORIGINS=(--origin http://localhost:8787 --origin http://127.0.0.1:8787)
   fi

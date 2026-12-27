@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { course as courseFields } from './common';
 import { activityTools, UNDO } from './contentActivities';
 import { ToolError, type ToolApi } from './api';
+import { short, tryRead, unread } from './names';
 import { courseId, defineTool, empty, moment, toMs, uuid, type Tool } from './define';
 import { pick, row, rows, WEEKDAYS, type Row } from './shape';
 
@@ -53,6 +54,7 @@ const assignmentTools: Tool[] = [
                 : 'Students see the change at once.';
       return {
         action: told,
+        assignment: now.title,
         now,
         changes,
         ...(changes.max_score !== undefined && changes.max_score !== now.max_score
@@ -113,6 +115,8 @@ const assignmentTools: Tool[] = [
     async confirm({ assignment_id, until, allow_revision }, api) {
       const now = await api.get(`/assignments/${assignment_id}/feedback-first`);
       return {
+        // Nothing this connection may read gives its title without the course.
+        assignment: unread(assignment_id, 'its name'),
         action:
           until === null
             ? 'Switch it off. Students see their scores only once the teacher releases them.'
@@ -132,6 +136,8 @@ const assignmentTools: Tool[] = [
     },
   }),
 ];
+
+const PATHS = { activity: 'activities', assignment: 'assignments', folder: 'folders' } as const;
 
 const folder = (f: Row): Row => pick(f, 'id', 'name', 'sort');
 const folderId = uuid('Folder id, from list_folders.');
@@ -180,16 +186,20 @@ const folderTools: Tool[] = [
       'Put back an activity, assignment or folder deleted in the last 30 days, by its id. A scheduled activity comes back without its schedule.',
     input: z.object({ what: z.enum(['activity', 'assignment', 'folder']), id: uuid('Id of what was deleted.') }),
     effect: 'publish',
-    confirm: ({ what }) =>
-      Promise.resolve({
+    untrusted: true,
+    async confirm({ what, id }, api) {
+      const found = await tryRead(() => api.get(`/${PATHS[what]}/${id}/deleted`));
+      return {
         action: `Put this ${what} back into its course.`,
+        deleted: `${what}, ${short(found?.title ?? found?.name) || unread(id, 'its name')}`,
         ...(what === 'folder'
           ? {}
           : { students: 'If they could see it before it was deleted, they see it again at once, and its scores count again.' }),
         undo: UNDO,
-      }),
+      };
+    },
     async run({ what, id }, api) {
-      const back = await api.post(`/${{ activity: 'activities', assignment: 'assignments', folder: 'folders' }[what]}/${id}/restore`);
+      const back = await api.post(`/${PATHS[what]}/${id}/restore`);
       return { ...pick(back, 'id', 'course_id', 'title', 'name', 'status'), note: 'It is back.' };
     },
   }),
@@ -290,6 +300,7 @@ const courseSettingTools: Tool[] = [
       const dated = Object.keys(changes).some((k) => DATES.includes(k));
       return {
         action: 'Change this course for everyone in it, at once.',
+        course: now.title,
         now: pick(
           now,
           'title',

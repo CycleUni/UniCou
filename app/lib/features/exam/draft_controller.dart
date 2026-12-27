@@ -31,8 +31,9 @@ class DraftStatus {
 /// - [flush] writes now: before a hand-in, when the page is left ([dispose]) and when the app goes to the
 ///   background, so a debounce never costs an answer;
 /// - every write says whether it worked ([status]); a failure is shown, never swallowed;
-/// - with an [upload] (exams only) the draft also goes to the server every [uploadEvery] and on [syncRemote]
-///   (a question change), best effort: a failure or a slow server changes nothing for the student.
+/// - with an [upload] (exams only) the draft also goes to the server every [uploadEvery], on [syncRemote]
+///   (a question change), and once more when the page is left or the app goes to the background, best effort: a failure
+///   or a slow server changes nothing for the student.
 ///
 /// Drafts are keyed by user id + activity id. [snapshot] reads the paper as it is *now* (null: nothing to save yet).
 class DraftController with WidgetsBindingObserver {
@@ -43,6 +44,7 @@ class DraftController with WidgetsBindingObserver {
     required this.snapshot,
     this.upload,
     this.onNewer,
+    this.mayUploadLeft,
     this._held = false,
     this.debounce = const Duration(milliseconds: 400),
     this.uploadEvery = const Duration(seconds: 24),
@@ -62,6 +64,9 @@ class DraftController with WidgetsBindingObserver {
 
   /// The server holds a draft of another device and took nothing: the paper is to be merged with it ([took], [merged]).
   final void Function(ExamServerDraft newer)? onNewer;
+
+  /// Whether what a page that is gone left unsent may still go out: not once the account or the App went with the page.
+  final bool Function()? mayUploadLeft;
   final Duration debounce;
   final Duration uploadEvery;
   final int Function() _clock;
@@ -90,6 +95,11 @@ class DraftController with WidgetsBindingObserver {
   static const _nowEvery = Duration(seconds: 5);
   Timer? _soon;
   bool _nowAfter = false;
+
+  /// What is sent right after the upload under way: the app went to the background ([_again], the paper is read then), or
+  /// the page was left ([_left], read while its inputs were still there).
+  bool _again = false;
+  ExamDraft? _left;
 
   /// Nothing is sent before the server's own copy was read ([release]): the first answer on a new device would replace
   /// what another one saved.
@@ -161,6 +171,8 @@ class DraftController with WidgetsBindingObserver {
     _tried = {};
     _refusals = 0;
     _remoteDirty = false;
+    _left = null;
+    _again = false;
   }
 
   /// Local writes go one after another, so a clear can never be overtaken by an older save.
@@ -247,12 +259,16 @@ class DraftController with WidgetsBindingObserver {
 
   /// Best effort, never awaited by the paper: sends the current draft if it changed since the last upload.
   /// Non-forced calls coalesce bursts within 5s unless [force] is set (e.g. periodic tick or moving to background).
-  void syncRemote({bool force = false}) {
+  void syncRemote({bool force = false}) => _send(force: force);
+
+  /// [left]: the paper of a page that is gone, which is not read any more. It is written to this device only when it goes
+  /// out as the page goes ([record]): later a page opened again may already have saved something newer there.
+  void _send({required bool force, ExamDraft? left, bool record = false}) {
     final send = upload;
-    if (send == null || _disposed || _held || _uploading || !_remoteDirty) return;
+    if (send == null || (_disposed && left == null) || _held || _uploading || !_remoteDirty) return;
     final now = _clock();
     if (!force && _lastRemoteSentAt != null && now - _lastRemoteSentAt! < 5000) return;
-    final draft = snapshot()?.at(_known, _synced, _tried);
+    final draft = (left ?? snapshot())?.at(_known, _synced, _tried);
     if (draft == null) return;
     _remoteDirty = false;
     _uploading = true;
@@ -277,11 +293,17 @@ class DraftController with WidgetsBindingObserver {
           e.key: tries,
     };
     void write() {
+      if (_disposed) return;
       _dirty = true;
       unawaited(flush());
     }
 
-    write();
+    if (record) {
+      final written = left!.at(_known, _synced, _tried);
+      _chain = _chain.then((_) => store.save(userId, activityId, written));
+    } else {
+      write();
+    }
     unawaited(
       send(draft, seq)
           .then((saved) {
@@ -292,6 +314,8 @@ class DraftController with WidgetsBindingObserver {
               notStored();
               _refusals++;
               _remoteDirty = true;
+              // Another device's draft stands; the page that would merge it is gone.
+              _left = null;
               if (!_disposed) onNewer?.call(newer);
               return;
             }
@@ -304,7 +328,7 @@ class DraftController with WidgetsBindingObserver {
                 if (!saved.rejected.contains(e.key)) e.key: e.value,
             };
             _tried = {};
-            if (!_disposed) write();
+            write();
           })
           .catchError((Object e) {
             _skip = math.min(_failures++, 4);
@@ -317,11 +341,20 @@ class DraftController with WidgetsBindingObserver {
           })
           .whenComplete(() {
             _uploading = false;
+            final left = _left, again = _again;
+            _left = null;
+            _again = false;
+            if (left != null) return _sendLeft(left);
+            if (again) return syncRemote(force: true);
             if (!_nowAfter) return;
             _nowAfter = false;
             syncNow();
           }),
     );
+  }
+
+  void _sendLeft(ExamDraft left, {bool record = false}) {
+    if (mayUploadLeft?.call() ?? true) _send(force: true, left: left, record: record);
   }
 
   /// What was sent of a question without word, now that [answer] goes out with [seq].
@@ -352,13 +385,19 @@ class DraftController with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed || _disposed) return;
     // Going to the background can end the process: write and send what is there.
     unawaited(flush());
-    syncRemote(force: true);
+    if (_uploading) {
+      // Not through [syncNow]: its pause is a timer, which may never fire in the background.
+      _again = _remoteDirty;
+    } else {
+      syncRemote(force: true);
+    }
   }
 
   /// Leaving the page: the pending change is read now (before the page's inputs are gone) and written locally.
   void dispose() {
     if (_disposed) return;
-    // Only the local copy is written on the way out; the server copy has the periodic and background sends.
+    // The last of it goes to the server too, for another device: no tick comes after this.
+    final left = upload != null && _remoteDirty ? snapshot() : null;
     if (_dirty) unawaited(flush());
     _disposed = true;
     _debounce?.cancel();
@@ -367,5 +406,15 @@ class DraftController with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     // The notifier outlives this call by the last write only; nothing listens after the page is gone.
     status.dispose();
+    if (left == null) return;
+    if (_uploading) {
+      _left = left;
+    } else {
+      // Once the frame that took the page is over: only then is it known whether the account or the App went with it.
+      final paper = _paper;
+      scheduleMicrotask(() {
+        if (paper == _paper) _sendLeft(left, record: true);
+      });
+    }
   }
 }

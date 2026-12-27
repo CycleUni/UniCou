@@ -12,7 +12,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { app } from '../../src/app';
 import { POLICY } from '../../src/lib/policy';
 import { parseXml, XmlError } from '../../src/lib/xml';
-import { resolvePath } from '../../src/services/activities/qti/read';
+import { readQti, resolvePath } from '../../src/services/activities/qti/read';
 import { API, errCode, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
@@ -339,5 +339,71 @@ describe('QTI export', () => {
   it('says so when there is nothing to export', async () => {
     const { cid, headers } = await setup();
     expect(await errCode(await request('GET', `/courses/${cid}/question-exports/qti`, headers))).toBe('qimport.errNothingToExport');
+  });
+});
+
+describe('QTI import of damaged or hostile files', () => {
+  const single = (mapping: [string, number][]) =>
+    item(
+      `<p>Pick</p>${choices(1, 'a', 'b', 'c')}`,
+      `<qti-response-declaration identifier="RESPONSE" cardinality="single" base-type="identifier"><qti-mapping>${mapping
+        .map(([k, v]) => `<qti-map-entry map-key="${k}" mapped-value="${v}"/>`)
+        .join('')}</qti-mapping></qti-response-declaration>`,
+    );
+  const keys = (q: { options: { is_correct: boolean }[] } | undefined) => q?.options.map((o) => o.is_correct);
+
+  it('takes the highest mapped value as the key of a single choice, and refuses a tie', () => {
+    const { questions } = readQti(
+      pack([
+        single([
+          ['C1', 0.5],
+          ['C2', 1],
+        ]),
+        single([
+          ['C1', 1],
+          ['C3', 1],
+        ]),
+      ]),
+    );
+    expect(keys(questions[0])).toEqual([false, true, false]);
+    expect(questions[0]?.errors).toEqual([]);
+    expect(questions[1]?.errors).toContainEqual({ field: 'correct', message: 'qimport.validation.singleOneCorrect' });
+  });
+
+  it('lists an XML file it cannot read in a zip without a manifest, leaving macOS leftovers and other XML alone', () => {
+    const good = strToU8(item('<p>Q</p><qti-extended-text-interaction/>'));
+    const { questions } = readQti(
+      zipSync({
+        'a.xml': good,
+        'b.xml': strToU8('<not-closed'),
+        'other.xml': strToU8('<settings/>'),
+        '__MACOSX/._a.xml': new Uint8Array([0, 5, 22, 7]),
+        'sub/._a.xml': new Uint8Array([0, 5, 22, 7]),
+      }),
+    );
+    expect(questions.map((q) => [q.source, q.errors[0]?.message])).toEqual([
+      ['a.xml', undefined],
+      ['b.xml', 'qimport.validation.qtiUnreadableItem'],
+    ]);
+  });
+
+  it('applies the XML size cap to a bare XML upload', async () => {
+    const { cid, headers } = await setup();
+    const xml = strToU8(item(`<p>${' '.repeat(POLICY.QTI_XML_MAX_BYTES)}</p><qti-extended-text-interaction/>`));
+    expect(await errCode(await preview(cid, headers, xml, 'application/xml'))).toBe('qimport.errTooLarge');
+  });
+
+  it('creates no chapter for a question that is skipped', async () => {
+    const { cid, headers } = await setup();
+    const one = (ident: string, chapter: number, body: string) =>
+      `<item ident="${ident}" title="t"><class><chapter>${chapter}</chapter></class>${body}</item>`;
+    const essay =
+      '<presentation><material><mattext>Why?</mattext></material><response_str ident="FIB91"><render_fib prompt="Box"/></response_str></presentation>';
+    const xml = strToU8(`<questestinterop>${one('a', 1, essay)}${one('b', 2, '')}</questestinterop>`);
+    const p = await previewOk(cid, headers, zipSync({ 'bank.xml': xml }));
+    expect(p).toMatchObject({ valid_count: 1, error_count: 1, new_folders: [expect.stringContaining('1')] });
+    const res = await request('POST', `/courses/${cid}/question-imports?skip_invalid=1`, headers, xml, 'application/xml');
+    expect(await res.json()).toMatchObject({ created: 1, folders_created: 1, skipped: 1 });
+    expect(await d1.prepare('SELECT COUNT(*) AS n FROM folders WHERE course_id = ?').bind(cid).first('n')).toBe(1);
   });
 });

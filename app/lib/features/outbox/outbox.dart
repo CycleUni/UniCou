@@ -84,6 +84,9 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   }
 
   Future<void> _restore(String userId) async {
+    if (!ref.mounted || _userId != userId) return;
+    // Noted while they are signed in: the exam-ended page asks after the sign-out whose entries to read.
+    ref.read(sendReceiptsProvider.notifier).own(userId);
     final saved = await _store.all(userId: userId);
     if (!ref.mounted || _userId != userId) return;
     state = {
@@ -103,6 +106,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       await _put(OutboxEntry(s, SendState.waiting, queued: false));
       for (var attempt = 0; ; attempt++) {
         try {
+          // Withdrawn while it was being written down or waiting to be retried. No await between this and the post.
+          if (!_current(s)) return null;
           final receipt = await _post(s);
           await _delivered(s, null);
           return receipt;
@@ -127,7 +132,6 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
           }
           if (attempt >= retryDelays.length) break;
           await Future<void>.delayed(withJitter(retryDelays[attempt]));
-          if (!ref.mounted || !_current(s)) return null;
         } on Object {
           await _forget(s);
           rethrow;
@@ -192,6 +196,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     try {
       await _put(OutboxEntry(s, SendState.sending));
       if (!await _stillWanted(s)) return;
+      // The student may have changed the answer meanwhile. No await between this and the post.
+      if (!_current(s)) return;
       final receipt = await _post(s);
       await _delivered(s, receipt);
     } on AppError catch (e) {
@@ -475,16 +481,22 @@ final outboxProvider = NotifierProvider<Outbox, Map<String, OutboxEntry>>(Outbox
 class SendReceipts extends Notifier<Map<String, OutboxEntry>> {
   String? _owner;
 
+  /// Who was last signed in here, also after they signed out. Null when nobody has been since the app started.
+  String? get owner => _owner;
+
+  /// [userId] is signed in: another user's receipts go.
+  void own(String userId) {
+    if (_owner != null && _owner != userId) state = const {};
+    _owner = userId;
+  }
+
   @override
   Map<String, OutboxEntry> build() {
     final current = ref.read(authStateProvider);
     if (current is SignedIn) _owner = current.userId;
     ref.listen<AuthState>(authStateProvider, (prev, next) {
-      if (next is SignedIn) {
-        // Keep receipts across SignedOut (SEB ExamEndedPage), but clear immediately if another user signs in.
-        if (_owner != null && _owner != next.userId) state = const {};
-        _owner = next.userId;
-      }
+      // Keep receipts across SignedOut (SEB ExamEndedPage), but clear immediately if another user signs in.
+      if (next is SignedIn) own(next.userId);
     });
     return const {};
   }

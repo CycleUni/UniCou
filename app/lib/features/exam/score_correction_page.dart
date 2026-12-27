@@ -63,6 +63,9 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
   /// The proposal [_preview] was made for.
   Map<String, Object?>? _change;
   final Set<String> _override = {};
+
+  /// The hand grades [_preview] replaces: what is ticked, again, when a new preview fails.
+  Set<String> _previewed = {};
   bool _acknowledged = false;
   bool _busy = false;
   Object? _error;
@@ -151,6 +154,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
     _preview = null;
     _change = null;
     _override.clear();
+    _previewed = {};
     _acknowledged = false;
     _error = null;
   }
@@ -210,16 +214,26 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
       _busy = true;
       _error = null;
     });
+    final override = _override.toList();
     try {
-      final p = await _repo.previewCorrection(widget.activityId, item.id!, change, _override.toList());
+      final p = await _repo.previewCorrection(widget.activityId, item.id!, change, override);
       if (mounted) {
         setState(() {
           _preview = p;
           _change = change;
+          _previewed = override.toSet();
         });
       }
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted) {
+        setState(() {
+          _error = e;
+          // Applying sends what the preview on screen was made for.
+          _override
+            ..clear()
+            ..addAll(_previewed);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -380,7 +394,13 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
     }
     if (item.isNumeric) {
       return [
-        UTextField(key: const ValueKey('corr-formula'), controller: _formula, label: l10n.corrFormula, onChanged: (_) => _edit(() {})),
+        UTextField(
+          key: const ValueKey('corr-formula'),
+          controller: _formula,
+          enabled: !_busy,
+          label: l10n.corrFormula,
+          onChanged: (_) => _edit(() {}),
+        ),
         const SizedBox(height: 8),
         USegmented<String>(
           key: const ValueKey('corr-tolerance-mode'),
@@ -395,6 +415,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
         UTextField(
           key: const ValueKey('corr-tolerance'),
           controller: _tolerance,
+          enabled: !_busy,
           label: l10n.corrTolerance,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (_) => _edit(() {}),
@@ -405,6 +426,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
       UTextField(
         key: const ValueKey('corr-text'),
         controller: _text,
+        enabled: !_busy,
         label: add ? l10n.corrAlsoAccept : l10n.corrAcceptedAnswers,
         helper: l10n.corrOnePerLine,
         minLines: 2,

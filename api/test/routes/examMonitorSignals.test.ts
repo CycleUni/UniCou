@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { advance, connect, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { advance, connect, drainAlarms, hello, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 const ITEMS = [{ type: 'single', prompt: 'Q', points: 1, options: [{ label: 'a', is_correct: true }, { label: 'b' }] }];
 
@@ -50,6 +50,7 @@ describe('proctoring signals (0154)', () => {
     const [s1 = lc.teacher] = lc.students;
     const q = await openExam(lc);
     const { socket } = await connect(lc, lc.teacher);
+    await hello(socket);
     if (socket === null) throw new Error('no socket');
 
     const quiet = {

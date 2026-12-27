@@ -8,3 +8,5 @@ coverage/
 .DS_Store
 loadtest/seed.json
 loadtest/seed.sql
+# Written by scripts/staging.mjs
+wrangler.staging.json

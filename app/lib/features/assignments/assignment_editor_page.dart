@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
@@ -103,9 +104,11 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
 
   /// The revision this form was opened on. The list behind it follows the socket, so `widget.assignment` may move ahead while the
   /// form is open (someone else saved): saving still sends THIS one, and the server answers 409 instead of silently overwriting.
-  /// After that answer the reader has seen the notice and the next save sends the current one.
+  /// After that answer the page says that saving again overwrites, and only that next save sends the revision the answer named
+  /// ([_conflictRev]; a later change is refused again). Any other failure keeps [_baseRev].
   late final int _baseRev = widget.assignment?.rev ?? 0;
   bool _overwrite = false;
+  int? _conflictRev;
 
   /// The form as opened; any difference from it is an unsaved edit (D5).
   late String _baseline;
@@ -264,15 +267,19 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
         final stored = a.storedStatus ?? a.status;
         final reopens =
             a.status == 'closed' && stored != 'draft' && (draft.dueAt == null || draft.dueAt! > DateTime.now().millisecondsSinceEpoch);
-        await repo.update(a.id, rev: _overwrite ? (a.rev ?? 0) : _baseRev, draft: draft, status: publish || reopens ? 'published' : null);
+        final rev = _overwrite ? (_conflictRev ?? a.rev ?? 0) : _baseRev;
+        await repo.update(a.id, rev: rev, draft: draft, status: publish || reopens ? 'published' : null);
       }
       container.invalidate(assignmentsProvider(widget.courseId));
       if (mounted) context.pop();
     } on Object catch (e) {
       if (!mounted) return;
+      final conflict = a != null && e is AppError && e.code == 'common.errConflict';
+      final current = conflict ? e.extra['current_rev'] : null;
       setState(() {
         _error = e;
-        _overwrite = true;
+        _overwrite = conflict;
+        _conflictRev = current is num ? current.toInt() : null;
       });
       // Stale rev (409): pick up the server copy's rev for the next attempt.
       ref.invalidate(assignmentsProvider(widget.courseId));
@@ -429,6 +436,12 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                   ),
                 const SizedBox(height: 16),
                 ErrorBanner(error: _error),
+                if (_overwrite)
+                  Text(
+                    l10n.hwSaveOverwrites,
+                    key: const ValueKey('hw-save-overwrites'),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                  ),
                 const SizedBox(height: 16),
                 Wrap(
                   alignment: WrapAlignment.end,

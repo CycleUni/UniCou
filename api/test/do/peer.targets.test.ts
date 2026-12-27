@@ -7,8 +7,20 @@ import { d1 } from '../pg';
  */
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
+import { POLICY } from '../../src/lib/policy';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { connect, drainAlarms, evictDurableObject, failD1, healD1, liveCourse, unitPhase, type LiveCourse } from '../helpers/live';
+import {
+  clock,
+  connect,
+  drainAlarms,
+  evictDurableObject,
+  failD1,
+  healD1,
+  hello,
+  liveCourse,
+  unitPhase,
+  type LiveCourse,
+} from '../helpers/live';
 
 interface Group {
   id: string;
@@ -210,6 +222,40 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
     expect(await errCode(await review(s(1), a, { target_group_id: g2.id }, 5, 5))).toBe('live.errClosed');
   });
 
+  it('D1 outage: the reviews wait through flush_failed and a restart, and each arrives as it was given', async () => {
+    const { lc, s, g1, g2 } = await setup();
+    const a = await createPeer(lc, 'inter');
+    await open(lc, a);
+    await setTargets(lc, a, [g1.id, g2.id]);
+    const given = [
+      [s(0), g2, 7, 1],
+      [s(2), g1, 8, 4],
+      [s(4), g1, 6, 2],
+      [s(4), g2, 1, 5],
+    ] as const;
+    for (const [who, target, x, y] of given) expect((await review(who, a, { target_group_id: target.id }, x, y)).status).toBe(200);
+    expect((await call('POST', `/activities/${a.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    failD1((_op, sql) => /insert into "peer_reviews"/i.test(sql));
+    await drainAlarms(lc.stub, { until: clock() + POLICY.LIVE_FLUSH_FAILED_AFTER * 2 });
+    expect(await unitPhase(lc.stub, a.id)).toBe('flush_failed');
+    const stored = async () => {
+      const { results } = await d1
+        .prepare(`SELECT reviewer_id AS r, target_group_id AS g, criterion_id AS c, score, rev FROM peer_reviews WHERE activity_id = ?`)
+        .bind(a.id)
+        .all<{ r: string; g: string; c: string; score: number; rev: number }>();
+      return results.map((x) => [x.r, x.g, x.c, x.score, x.rev].join(' ')).sort();
+    };
+    expect(await stored()).toEqual([]);
+    await evict(lc);
+    healD1();
+    await drainAlarms(lc.stub);
+    expect(await d1Peer(a.id)).toEqual({ status: 'closed', response_count: 8, submission_count: 3, run_no: 1 });
+    const expected = given.flatMap(([who, target, x, y]) =>
+      sc(a, x, y).map((v) => [who.id, target.id, v.criterion_id, v.score, 1].join(' ')),
+    );
+    expect(await stored()).toEqual(expected.sort());
+  });
+
   it('re-open hydrates the run’s reviews (revise bumps rev); intra re-open opens every group; reset starts a new run', async () => {
     const { lc, s, g1, g2 } = await setup();
     const a = await createPeer(lc, 'intra');
@@ -221,6 +267,7 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
 
     // Re-open with revising: the earlier review is there (hydrated), a revision raises its rev.
     const { socket } = await connect(lc, s(0));
+    await hello(socket);
     await open(lc, a, { duration_sec: 30, allow_revise: true });
     const opened = await socket?.next('activity.opened');
     expect((opened?.data as { peer: { targets: { group_id: string }[] } }).peer.targets.map((t) => t.group_id).sort()).toEqual(

@@ -100,6 +100,9 @@ describe('visibility (S-LIVE-01, T-CRS-08)', () => {
     expect((await read()).every((o) => !('is_correct' in o))).toBe(true);
     expect((await call('GET', `/activities/${played.id}/stats`, { headers: sh })).status).toBe(403);
     await call('POST', `/activities/${played.id}/close`, { headers: lc.staffHeaders });
+    // Closing: hand-ins are still taken in the grace, so it stays hidden until the run settled.
+    expect((await read()).every((o) => !('is_correct' in o))).toBe(true);
+    await drainAlarms(lc.stub);
     expect((await read()).some((o) => o.is_correct === true)).toBe(true);
   });
 

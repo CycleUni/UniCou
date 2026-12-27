@@ -418,7 +418,7 @@ function reasonText(r: Reason, locale: UiLocale = 'zh-TW'): string {
     {
       consecutive_absence: `${r.value} consecutive absences`,
       absence_rate: `Absence rate ${r.value}% (absent ${r.record_count} of ${r.total ?? 0} attendance sheets)`,
-      answer_rate: `Response rate ${r.value}% on the latest ${r.total ?? 0} questions`,
+      answer_rate: `Answer rate ${r.value}% on the latest ${r.total ?? 0} questions`,
       correct_rate: `Correct rate ${r.value}% on the latest ${r.total ?? 0} questions`,
       overdue_homework: `${r.value} overdue assignments not submitted`,
     },

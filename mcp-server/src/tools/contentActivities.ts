@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ToolError, type ToolApi } from './api';
+import { firstFew, courseName, readList, short, SHOWN, tryRead, unread } from './names';
 import { activityId, courseId, defineTool, moment, toMs, uuid, type Tool } from './define';
 import { assertEditable, editedItems, importing, joining, newItem, questionChange, questionInput, replacing, section } from './questions';
 import { pick, row, rows, type Row } from './shape';
@@ -53,6 +54,57 @@ const get = (api: ToolApi, id: string) => api.get(`/activities/${id}`);
 /** What will be deleted or changed, by name: an id says nothing to the user. */
 const about = (a: Row): Row => pick(a, 'title', 'kind', 'status', 'response_count');
 const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
+
+/** Activities read to find the questions by their text: no list the API has holds the questions themselves. */
+const SEARCHED = 10;
+const AT_ONCE = 5;
+
+/** The question each id stands for, for those a confirmation shows. */
+async function questionTexts(api: ToolApi, course: string, ids: readonly string[]): Promise<(id: string) => string> {
+  const wanted = ids.slice(0, SHOWN);
+  const texts = new Map<unknown, string>();
+  const holds = (a: Row) => a.kind !== 'peer' && a.item_count !== 0;
+  // No further than the activities that will be searched; one more says that there are others.
+  const list = await readList(api, `/courses/${course}/activities`, (all) => all.filter(holds).length > SEARCHED);
+  const holding = list.found.filter(holds);
+  let complete = list.complete && holding.length <= SEARCHED;
+  const searched = holding.slice(0, SEARCHED);
+  for (let i = 0; i < searched.length && !wanted.every((id) => texts.has(id)); i += AT_ONCE) {
+    const batch = await Promise.all(searched.slice(i, i + AT_ONCE).map((a) => tryRead(() => get(api, String(a.id)))));
+    for (const found of batch) {
+      if (found === undefined) complete = false;
+      for (const q of rows(found?.items)) texts.set(q.id, short(q.prompt));
+    }
+  }
+  return (id) => {
+    const text = texts.get(id);
+    if (text !== undefined) return text || `id ${id} (a question without text)`;
+    return complete ? `id ${id} (not a question of the source course)` : unread(id, 'its text');
+  };
+}
+
+/** The activities by title; ids that the source course does not have are said to be so. */
+async function activityTitles(api: ToolApi, course: string, ids: readonly string[]): Promise<Row> {
+  const list = await readList(api, `/courses/${course}/activities`, (all) => ids.every((id) => all.some((a) => a.id === id)));
+  const titles = new Map(list.found.map((a) => [a.id, short(a.title)]));
+  const foreign = list.complete ? ids.filter((id) => !titles.has(id)).length : 0;
+  return {
+    activities: firstFew(ids, (id) => {
+      const title = titles.get(id);
+      if (title !== undefined) return title || `id ${id} (it has no title)`;
+      return list.complete ? `id ${id} (not an activity of the source course)` : unread(id, 'its title');
+    }),
+    // Those left out of the list above must not pass for activities of that course.
+    ...(foreign > 0 && ids.length > SHOWN ? { not_found: `${foreign} of these are not activities of the source course` } : {}),
+  };
+}
+
+async function folderName(api: ToolApi, course: string, id: string): Promise<string> {
+  const list = await tryRead(() => api.get(`/courses/${course}/folders`));
+  if (list === undefined) return unread(id);
+  const found = rows(list.results).find((f) => f.id === id);
+  return found === undefined ? `id ${id} (not a folder of the receiving course)` : short(found.name);
+}
 
 export const activityTools: Tool[] = [
   defineTool('teacher:content', 'create_exam', {
@@ -177,12 +229,22 @@ export const activityTools: Tool[] = [
       section: section.optional().describe('Heading of the part they go into. Omitted: the last part; null: none.'),
     }),
     effect: 'change',
-    async confirm({ activity_id, source_course_id, question_ids }, api) {
-      const [now, source] = await Promise.all([get(api, activity_id), api.get(`/courses/${source_course_id}`)]);
+    untrusted: true,
+    async confirm({ course_id, activity_id, source_course_id, question_ids }, api) {
+      const [now, from, text] = await Promise.all([
+        get(api, activity_id),
+        courseName(api, source_course_id),
+        questionTexts(api, source_course_id, question_ids),
+      ]);
       assertEditable(now);
       return {
         action: `Copy ${question_ids.length} questions to the end of this activity.`,
-        ...{ from: source.title, activity: now.title, status: now.status, questions_now: rows(now.items).length },
+        ...{ from, activity: now.title, status: now.status, questions_now: rows(now.items).length },
+        // The activity is changed by its own id, whatever course was named.
+        ...(typeof now.course_id === 'string' && now.course_id !== course_id
+          ? { activity_is_of: 'another course than the one named' }
+          : {}),
+        questions: firstFew(question_ids, text),
       };
     },
     async run({ course_id, activity_id, source_course_id, question_ids, points, section }, api) {
@@ -209,11 +271,18 @@ export const activityTools: Tool[] = [
       folder_id: folder.optional().describe('Folder of the receiving course.'),
     }),
     effect: 'create',
-    async confirm({ course_id, source_course_id, activity_ids }, api) {
-      const [to, from] = await Promise.all([api.get(`/courses/${course_id}`), api.get(`/courses/${source_course_id}`)]);
+    untrusted: true,
+    async confirm({ course_id, source_course_id, activity_ids, folder_id }, api) {
+      const [to, from, titles, folder] = await Promise.all([
+        courseName(api, course_id),
+        courseName(api, source_course_id),
+        activityTitles(api, source_course_id, activity_ids),
+        folder_id === undefined ? undefined : folderName(api, course_id, folder_id),
+      ]);
       return {
         action: `Copy ${activity_ids.length} activities. Students do not see the copies until they are opened.`,
-        ...{ from: from.title, to: to.title },
+        ...{ from, to, folder },
+        ...titles,
         undo: activity_ids.length === 1 ? UNDO : 'Copies of several activities have to be deleted one by one.',
       };
     },
@@ -334,12 +403,18 @@ export const activityTools: Tool[] = [
     }),
     effect: 'publish',
     async confirm({ activity_id, ...changes }, api) {
-      const now = await get(api, activity_id);
+      const linked = changes.transfer_activity_id;
+      const [now, other] = await Promise.all([get(api, activity_id), linked ? tryRead(() => get(api, linked)) : undefined]);
+      const second = () => {
+        if (!linked) return linked === null ? 'remove the link' : undefined;
+        if (other === undefined) return unread(linked, 'its title');
+        return other.course_id === now.course_id ? short(other.title) : `id ${linked} (an activity of another course)`;
+      };
       return {
         action: LIVE.includes(String(now.status))
           ? 'Change what this open question asks. Students who are answering it now see the difference at once.'
           : 'Change what this question asks when it is opened.',
-        ...{ ...about(now), changes, undo: UNDO },
+        ...{ ...about(now), changes, second_question: second(), undo: UNDO },
       };
     },
     async run({ activity_id, ask_reason, ...settings }, api) {

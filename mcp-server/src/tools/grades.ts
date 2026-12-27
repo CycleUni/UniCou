@@ -3,7 +3,7 @@ import { localPage, ToolError, type ToolApi } from './api';
 import { namesakes, person } from './common';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
 import { everyPage, oneByOne, PEOPLE } from './many';
-import { pick, row, rows, type Row } from './shape';
+import { pick, row, rows, start, type Row } from './shape';
 
 const itemId = uuid('Question id, from get_activity.');
 const studentId = uuid('Student id (user_id), from list_students or list_roster.');
@@ -213,7 +213,7 @@ export const gradeTools: Tool[] = [
       const item = rows(activity.items).find((i) => i.id === args.item_id);
       return {
         exam: activity.title,
-        question: pick(item, 'prompt', 'points'),
+        question: { ...pick(item, 'points'), prompt: start(item?.prompt) },
         students: of.map((g) => ({ ...person(g.now), score_now: g.now.score ?? null, new_score: g.score })),
         ...others,
         note: UNDO,
@@ -326,7 +326,10 @@ export const gradeTools: Tool[] = [
     untrusted: true,
     async confirm(args, api) {
       const { preview } = await correction(args, api);
+      const activity = await api.get(`/activities/${args.activity_id}`);
       return {
+        exam: activity.title,
+        question: start(rows(activity.items).find((i) => i.id === args.item_id)?.prompt) ?? `id ${args.item_id}`,
         ...pick(preview, 'key_before', 'key_after', 'counts', 'pending_windows', 'roster_frozen'),
         students: rows(preview.students).map((s) => ({
           ...person(s),
@@ -384,6 +387,7 @@ export const gradeTools: Tool[] = [
       const total = Object.values(next.weights).reduce<number>((sum, w) => sum + w, 0);
       if (Object.keys(next.weights).length > 0 && total !== 100) throw new ToolError(`The weights add up to ${total}, not 100.`, 400);
       return {
+        course: (await api.get(`/courses/${args.course_id}`)).title,
         now: scheme(now),
         new: next,
         note: `The grade of every student in the course is computed anew.${

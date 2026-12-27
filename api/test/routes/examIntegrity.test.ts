@@ -17,6 +17,7 @@ import {
   drainAlarms,
   failD1,
   healD1,
+  hello,
   liveCourse,
   playQuestion,
   type LiveCourse,
@@ -253,6 +254,7 @@ describe('a leave that did not come back', () => {
     const [s = lc.teacher] = lc.students;
     const q = await openExam(lc);
     const { socket } = await connect(lc, lc.teacher);
+    await hello(socket);
     if (socket === null) throw new Error('no socket');
     await start(s, q);
     advance(MIN);
@@ -405,6 +407,7 @@ describe('two devices, two tabs, a lost return', () => {
     const [a = lc.teacher, b = lc.teacher] = lc.students;
     const q = await openExam(lc);
     const { socket } = await connect(lc, lc.teacher);
+    await hello(socket);
     if (socket === null) throw new Error('no socket');
     for (const s of [a, b]) await start(s, q);
     advance(MIN);

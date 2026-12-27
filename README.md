@@ -14,7 +14,7 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 
 ## 平台特色與功能
 
-UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、提問、作答、正式考試、作業與成績匯出在同一門課程內完成，減少教師在多個工具之間搬移名單與分數。登入以 Google、Apple 或學校帳號為主，首次登入即建立帳號；CycleUni 統一帳號（UniAuth）於開發分支整合中，尚未切換上線。
+UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、提問、作答、正式考試、作業與成績匯出在同一門課程內完成，減少教師在多個工具之間搬移名單與分數。登入以 Google、Apple 或學校帳號為主，首次登入即建立帳號；正式環境設定為 CycleUni 統一帳號（UniAuth，`AUTH_BACKEND="uniauth"`）。
 
 > 狀態：主要功能模組已開發完成，公開服務部署進度見 `docs/runbook-launch.md`。
 
@@ -36,7 +36,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 - GPS 簽到：學生授權定位後由伺服器以距離判定，超出教室範圍標示為疑似場外，由教師人工確認，不自動判定到課。
 - 排程點名：依星期與時間排程點名單；到點自動開放為選用開關，預設關閉。
 - 人工補簽與請假、出缺席統計（準時、遲到、未到、請假次數與出席率），歷次點名可匯出 CSV／xlsx。
-- 簽到座標於課程最後一次點名 30 天後自動清除。
+- 簽到座標於該次點名結束 30 天後自動清除。
 
 #### 即時提問
 
@@ -77,7 +77,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 - 免安裝使用：Web 版以瀏覽器開啟即可簽到與作答，另有 iOS／Android App（Flutter）；介面提供繁體中文與英文。
 - 首頁即時總覽：進行中的簽到與活動、今日課程、作業待辦與最新公告一頁看完，課程開放簽到或活動時即時更新，不需手動重新整理。
 - 週課表依課程節次自動組成，可自訂新增其他課程，並產生 ICS 訂閱網址在 Google／Apple／Outlook 行事曆訂閱（可含作業截止日）；行動裝置可設定上課前本地提醒（Web 不支援）。
-- 零雜訊：介面以課程資訊為主，沒有廣告與動態牆；好友為選用功能，課表可見範圍可自行設定（目前預設為好友可見）。
+- 零雜訊：介面以課程資訊為主，沒有廣告與動態牆；好友為選用功能，課表可見範圍可自行設定（新帳號預設只有自己可見）。
 - 學生可查看自己的點名紀錄、出席率、作答率與答對率，課程開放時查看平時成績；教師也可控制學生是否能查看歷史紀錄。
 - 推播通知程式已完成，實機驗證尚未完成。
 
@@ -88,7 +88,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 - 作答監控：每份考卷可開關（預設關閉），記錄離開畫面、多裝置與裝置類型供教師即時查看；只記錄、不自動處置。
 - 校務整合：學校帳號登入採 OIDC／OAuth 2.0（授權碼＋PKCE）；選課名單可由管理員上傳 CSV 或每日呼叫學校 API 同步，自動建立課程並帶入教師、助教與學生，退選自動移出，同步與設定變更留稽核紀錄。
 - 投影模式：結果全螢幕投影，題組與考卷可逐題切換；開放式回答與圖片回答可投影瀏覽，問答可切換文字雲。
-- 學生資料不送第三方模型：平台本身不呼叫 AI API，智慧功能以規則與統計實現；作業系統內建的輔助功能由使用者自己的裝置提供，考試作答時關閉。
+- 學生資料不送第三方模型：平台本身不呼叫 AI API，智慧功能以規則與統計實現；作業系統內建的輔助功能由使用者自己的裝置提供；考試作答時只能關閉 macOS 的書寫工具、行內預測與自動完成。
 - 管理後台可要求兩步驟驗證（通行密鑰、Google、Apple 或學校帳號，不接受只用密碼）；重要操作留稽核紀錄，簽到座標等資料到期自動清除。
 
 ### 適用場景
@@ -153,9 +153,9 @@ App 沒有自己的設定檔。`app/tool/defines.dart` 從 `api/wrangler.jsonc` 
 
 | 建置 | `API_BASE`（App 呼叫的 API） | 來源 |
 | --- | --- | --- |
-| Web（本機或正式） | 空字串＝同源 | 固定；App 由同一個 Worker 提供，而且 Worker 會同時在 workers.dev 與正式網域服務，寫死網址會讓其中一邊壞掉 |
+| Web（本機或正式） | 空字串＝同源 | 固定；App 由同一個 Worker 提供 |
 | 原生 App，本機 | `http://localhost:8787` | `api/.dev.vars` 的 `SITE_ORIGIN` |
-| 原生 App，正式 | `SITE_ORIGIN` | `api/wrangler.jsonc` 的 `SITE_ORIGIN`；空著時正式建置會直接報錯 |
+| 原生 App，正式 | `SITE_ORIGIN` | `api/wrangler.jsonc` 的 `SITE_ORIGIN`（`https://unicou.app`）；空著時正式建置會直接報錯 |
 
 **為什麼原生 App 要 `SITE_ORIGIN`，而不是 `APP_ORIGINS`**：手機 App 沒有「頁面的 origin」可以推得 API 位址，必須在建置時知道伺服器網址，這就是 `SITE_ORIGIN`（UniBooks 也有同名的 var）。`APP_ORIGINS` 是瀏覽器跨 origin 的 CORS 白名單，原生 App 不送 `Origin`、用 Bearer token 登入，用不到它；部署環境裡它一律是空的。Worker 本身不讀 `SITE_ORIGIN`，它的 origin 取自每個請求（Origin 檢查、信件連結都是）。
 
@@ -206,10 +206,10 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 
 ## Cloudflare 設定（`api/wrangler.jsonc`）
 
-- **一份設定**：就是正式環境（Worker `unicou`）。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
+- **一份設定**：就是正式環境（Worker `unicou`）。共用的 staging（Worker `unicou-staging`）由它自動產生設定，見 [`docs/staging.md`](docs/staging.md)。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
 - **網址**：
   - Worker 不設定任何網址，origin 取自請求。
-  - 網域只由 `routes`（Custom Domain）決定。目前沒有網域，所以 `routes` 是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。
+  - 網域只由 `routes`（Custom Domain）決定。目前是 `unicou.app`；`workers_dev`、`preview_urls` 都關閉。
   - `SITE_ORIGIN` 只給原生 App 建置用（見上方）。
 - **資源依名稱自動建立**：設定裡沒有 KV ID（Hyperdrive 的 ID 要先 `wrangler hyperdrive create unicou …`），`npm run deploy:first` 時建立。
 
@@ -217,8 +217,8 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 
 | 值 | 位置 | 現況 |
 | --- | --- | --- |
-| `SITE_ORIGIN` | `api/wrangler.jsonc` vars | 空；填 `https://unicou.<帳號子網域>.workers.dev`，有網域後改成網域，再重新建置原生 App |
-| Custom Domain | `api/wrangler.jsonc` `routes` | 選填，目前空 |
+| `SITE_ORIGIN` | `api/wrangler.jsonc` vars | `https://unicou.app`；換網域時要重新建置原生 App |
+| Custom Domain | `api/wrangler.jsonc` `routes` | `unicou.app` |
 | Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
 | 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）、`CF_WEB_ANALYTICS`（`1`＝放行 Cloudflare Web Analytics 的腳本）；空著＝關閉 |
@@ -227,7 +227,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 
 ## Google 登入與分析（參照 UniBooks）
 
-- **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號（教師邀請的待啟用帳號，14 天內有效）會被認領（連結、啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼）。目前不寄任何 Email：沒有自行註冊、啟用連結與忘記密碼（SDD §6.7、§14.1）。一個帳號只連結一個 Google 帳號（`user_identities`，SDD §22.15）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
+- **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號（教師邀請的待啟用帳號，90 天內有效）會被認領（連結、啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼）。目前不寄任何 Email：沒有自行註冊、啟用連結與忘記密碼（SDD §6.7、§14.1）。一個帳號只連結一個 Google 帳號（`user_identities`，SDD §22.15）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
 - **後台統計**：`/admin/` 的「統計」頁，見 [`docs/04-admin.md`](docs/04-admin.md) §4.4。活躍使用者寫進 Analytics Engine（`unicou_activity`），讀取需要 `CF_ACCOUNT_ID` 與 `CF_ANALYTICS_TOKEN`。
 - **網站分析**：Web App 設了 `GA_MEASUREMENT_ID` 或 `CLARITY_PROJECT_ID` 才載入 GA4／Clarity（`app/web/analytics.js`），並自動放寬 CSP；路徑先去掉 query、`#token=` 與 id 才送出。事件：`login`、`sign_up`、`join_course`、`check_in`、`submit_answer`、`submit_assignment`。原生 App 不送。
 
@@ -237,7 +237,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 
 - 作答與簽到先在 `transactionSync` 寫進 DO 的 SQLite 才回覆；Cloudflare 的輸出閘門保證寫入確認前不會送出回應，寫入失敗就改回錯誤。客戶端以 Idempotency-Key 重試，不會重複計算。
 - 恢復所需的狀態都在 DO 儲存裡，不用 `setTimeout`。
-- alarm 出錯時自己以退避重排（平台只重試 6 次）；每分鐘的排程掃描是最後一道保險。寫回 D1 可重做，重啟測試在每一步後強制重啟仍會收斂。
+- alarm 出錯時自己以退避重排（平台只重試 6 次）；每小時的排程對帳是最後一道保險。寫回資料庫可重做，重啟測試在每一步後強制重啟仍會收斂。
 - 推播由 Worker 送出，每個收件人有去重鍵，DO 重置不會重複發送。
 - 重置會讓即時連線斷一次（部署或 Cloudflare 系統更新），App 會自動重連並續傳。
 

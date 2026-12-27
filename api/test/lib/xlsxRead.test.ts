@@ -47,6 +47,22 @@ describe('readXlsxRows (T-QST-14)', () => {
     expect(rows2).toEqual([]);
   });
 
+  it('drops phonetic runs and lists sheets in linear time when tags never close', () => {
+    const cell = (inner: string) => `<row r="1"><c r="A1" t="inlineStr"><is>${inner}</is></c></row>`;
+    expect(readXlsxRows(book(cell('<t>a</t><rPh sb="0"><t>x</t></rPh><t>b</t><rPh><t>c</t>')))).toEqual([['abc']]);
+    const t0 = performance.now();
+    expect(readXlsxRows(book(cell(`<t>k</t>${'<rPh '.repeat(40_000)}`)))).toEqual([['k']]);
+    const rels = '<Relationships></Relationships>';
+    const hostile = { 'xl/workbook.xml': '<sheet '.repeat(30_000), 'xl/_rels/workbook.xml.rels': rels };
+    expect(readXlsxRows(book(cell('<t>k</t>'), hostile))).toEqual([['k']]);
+    const links = {
+      'xl/workbook.xml': '<sheets><sheet r:id="r1"/></sheets>',
+      'xl/_rels/workbook.xml.rels': '<Relationship '.repeat(15_000),
+    };
+    expect(readXlsxRows(book(cell('<t>k</t>'), links))).toEqual([['k']]);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
   it('reads rows of formatting-only cells as blank (before the header and after the data)', () => {
     const rows = readXlsxRows(
       book(

@@ -40,8 +40,11 @@ import {
   createActivity,
   deleteActivity,
   duplicateActivity,
+  found,
+  deletedActivity,
   restoreActivity,
   getActivityFor,
+  viewedRead,
   listActivities,
   assertReleasedToAi,
   setMisconceptions,
@@ -50,15 +53,25 @@ import {
 import {
   activityResponses,
   activityStats,
+  activityToOpenRead,
   closeActivity,
   endCurrentClassSession,
   myResponse,
+  myResponseRead,
   openActivity,
   patchLive,
   submitAnswer,
 } from '../services/activities/live';
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
-import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
+import {
+  createQuick,
+  quickRead,
+  exportActivity,
+  handInRead,
+  resetActivity,
+  reviewActivity,
+  submitSet,
+} from '../services/activities/operations';
 import { commitQuestionImport, importRead, previewQuestionImport } from '../services/activities/questionImport';
 import { courseOfDeleted } from '../services/courses/membership';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
@@ -70,6 +83,15 @@ import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { examEntry } from '../services/exams/entry';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
+
+const signedInHandIn = signedInWith((db, _userId, c) => handInRead(db, c.req.param('aid') ?? ''));
+const signedInViewed = signedInWith((db, userId, c) => viewedRead(db, c.req.param('aid') ?? '', userId));
+const signedInMine = signedInWith((db, userId, c) => myResponseRead(db, c.req.param('aid') ?? '', userId));
+const signedInToOpen = signedInWith((db, _userId, c) => activityToOpenRead(db, c.req.param('aid') ?? ''));
+// The key as `optionalIdempotencyKey` takes it; a malformed one is refused there, before what this read is used.
+const signedInQuick = signedInWith((db, userId, c) =>
+  quickRead(db, c.req.param('cid') ?? '', userId, c.req.header(IDEMPOTENCY_HEADER)?.toLowerCase() || undefined),
+);
 
 const aidParam = z.object({ aid: uuid });
 const lockScreenParam = z.object({
@@ -86,6 +108,8 @@ const lockScreenBody = z.object({
     .optional(),
 });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
+/** A deleted activity, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedActivity = requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'activities', c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
   return {
@@ -234,7 +258,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   // T-QST-07: create + open in one tap (Idempotency-Key optional).
   .post(
     '/:cid/quick',
-    requireAuth(),
+    signedInQuick.guard,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -249,6 +273,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
         c.req.valid('json'),
         c.get('idemKey'),
         requestMeta(c),
+        signedInQuick.of(c),
       );
       if (replayed) c.header(REPLAYED_HEADER, 'true');
       return c.json(activity, replayed ? 200 : 201);
@@ -265,9 +290,9 @@ export const courseActivityRoutes = new Hono<AppEnv>()
   );
 
 export const activityRoutes = new Hono<AppEnv>()
-  .get('/:aid', requireAuth(), validate('param', aidParam), byActivity(MEMBER), releasedForAi, async (c) => {
+  .get('/:aid', signedInViewed.guard, validate('param', aidParam), byActivity(MEMBER), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getActivityFor(c.env, c.req.valid('param').aid, viewOf(c)));
+    return c.json(await getActivityFor(c.env, c.req.valid('param').aid, viewOf(c), signedInViewed.of(c)));
   })
   .put(
     '/:aid',
@@ -305,10 +330,22 @@ export const activityRoutes = new Hono<AppEnv>()
     '/:aid/restore',
     requireAuth(),
     validate('param', aidParam),
-    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'activities', c.req.param('aid') ?? '')),
+    byDeletedActivity,
     platformRateLimit('activities', '60/min'),
     noBody(),
     async (c) => c.json(await restoreActivity(c.env, c.req.valid('param').aid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  // What it was called, for whoever may put it back.
+  .get(
+    '/:aid/deleted',
+    requireAuth(),
+    validate('param', aidParam),
+    byDeletedActivity,
+    platformRateLimit('activities', '60/min'),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await deletedActivity(c.env, c.req.valid('param').aid, uiLocale(getAuth(c).locale)));
+    },
   )
   .post(
     '/:aid/keep-images',
@@ -331,13 +368,16 @@ export const activityRoutes = new Hono<AppEnv>()
   )
   .post(
     '/:aid/open',
-    signedInActivity.guard,
+    signedInToOpen.guard,
     validate('param', aidParam),
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', openActivityBody, { optional: true }),
-    async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c))),
+    async (c) => {
+      const { activity, opening } = signedInToOpen.of(c);
+      return c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), found(activity), opening));
+    },
   )
   // T-LIVE-14: scheduled play (ready ⇄ scheduled).
   .put(
@@ -413,14 +453,23 @@ export const activityRoutes = new Hono<AppEnv>()
   // T-QST-11: whole question-set submission (≤ 256 KB).
   .post(
     '/:aid/submission',
-    requireAuth(),
+    signedInHandIn.guard,
     validate('param', aidParam),
     byActivity(['student']),
     platformRateLimit('submission', '10/min'),
     requireIdempotencyKey(),
     validate('json', submissionBody, { limit: 'submission' }),
     async (c) => {
-      const result = await submitSet(c.env, c.req.valid('param').aid, actorOf(c), c.req.valid('json'), c.get('idemKey') ?? '');
+      const act = signedInHandIn.of(c);
+      const result = await submitSet(
+        c.env,
+        c.req.valid('param').aid,
+        act,
+        actorOf(c),
+        c.req.valid('json'),
+        c.get('idemKey') ?? '',
+        c.get('receivedAt'),
+      );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');
       const { replayed: _r, ...body } = result;
       return c.json(body);
@@ -502,9 +551,9 @@ export const activityRoutes = new Hono<AppEnv>()
     const { courseId, studentHistory } = getCourse(c);
     return c.json(await examEntry(c.env, c.req.valid('param').aid, { courseId, studentHistory, userId: getAuth(c).userId }));
   })
-  .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
+  .get('/:aid/my-response', signedInMine.guard, validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId));
+    return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId, signedInMine.of(c)));
   })
   .get('/:aid/stats', signedInActivity.guard, validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');

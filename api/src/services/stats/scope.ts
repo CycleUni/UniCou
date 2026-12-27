@@ -26,8 +26,12 @@ export const inAnswersOf = (responseId: SQLWrapper, courseId: string, userId: st
           JOIN responses gr ON gr.activity_id = gs.activity_id AND gr.run_no = gs.run_no AND gr.group_id = gs.group_id
           WHERE gs.user_id = ${userId} AND ${inClosedActivities(sql.raw('gs.activity_id'), courseId)}))`;
 
-/** Whether a student may ever know which answers of the activity were right: an exam's `review` may keep that (SDD §22.94). */
-export const keyShown: SQL = sql`(CASE WHEN ${activities.kind} = 'exam' THEN COALESCE(${activities.settingsJson}::jsonb->>'review', 'full') = 'full' ELSE TRUE END)`;
+/**
+ * Whether a student may know how many answers of the activity were right: of an exam only once it settled and its results are
+ * published, and never when its `review` keeps that (SDD §22.94). Only an exam's settings are read as JSON.
+ */
+export const keyShown: SQL = sql`(CASE WHEN ${activities.kind} = 'exam' THEN ${activities.revealed} = 1 AND ${activities.status} = 'closed'
+  AND COALESCE(${activities.settingsJson}::jsonb->>'review', 'full') = 'full' ELSE TRUE END)`;
 
 /** `countedResponse` (roster/counted.ts) with the auditors read once instead of looked up for every answer. */
 export const countedAnswer = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper): SQL =>

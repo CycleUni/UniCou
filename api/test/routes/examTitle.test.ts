@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HIDDEN_EXAM_TITLE, isAutoTitle } from '../../src/services/activities/titles';
 import { call } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { connect, createQuestion, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { connect, createQuestion, hello, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 const PROMPT = 'SECRET-PROMPT: which year did the treaty take effect, and who signed it?';
 const item = { type: 'single', prompt: PROMPT, points: 1, options: [{ label: 'A', is_correct: true }, { label: 'B' }] };
@@ -71,6 +71,7 @@ describe('an old automatic title', () => {
     const { lc, exam, student } = await oldExam();
     const sh = await bearer(student);
     const { socket } = await connect(lc, student);
+    await hello(socket);
     await playQuestion(lc, exam);
     const opened = await socket?.next('activity.opened');
     expect(JSON.stringify(opened)).toContain(HIDDEN_EXAM_TITLE);
@@ -102,6 +103,7 @@ describe('an old automatic title', () => {
     const staff = (await connect(lc, lc.teacher)).socket;
     const zh = (await connect(lc, zhStudent)).socket;
     const en = (await connect(lc, enStudent)).socket;
+    for (const ws of [staff, zh, en]) await hello(ws);
     await playQuestion(lc, exam);
     // No hello carries a locale (an old client sends none): the Worker supplied it at dial time.
     expect((await zh?.next('activity.opened'))?.data.title).toBe(HIDDEN_EXAM_TITLE);

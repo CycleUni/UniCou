@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { localPage, ToolError, type ToolApi } from './api';
 import { courseId, defineTool, empty, paging, uuid, type Tool } from './define';
 import { importing, pictureId, pictures } from './questions';
-import { pick, row, rows, type Row } from './shape';
+import { pick, row, rows, start, type Row } from './shape';
 
 const setId = uuid('Question set id, from list_question_sets.');
 const itemId = uuid('Question id, from get_question_set.');
@@ -175,7 +175,7 @@ export const libraryTools: Tool[] = [
         added: (args.add_questions ?? []).map((q) => q.prompt),
         changed: (args.change_questions ?? []).map(({ id, ...next }) => {
           const now = rows(set.items).find((i) => i.id === id);
-          return { question: now?.prompt, now: pick(now, ...Object.keys(next)), new: next };
+          return { question: start(now?.prompt), now: pick(now, ...Object.keys(next)), new: next };
         }),
         removed: prompts(args.remove_question_ids ?? []),
         ...(lost > 0 ? { pictures_removed: lost } : {}),
@@ -334,8 +334,11 @@ export const libraryTools: Tool[] = [
       const chosen = rows(item.options).filter((o) => option_ids.includes(String(o.id)));
       return {
         action: 'Answer a review question. It moves the date it comes back and cannot be undone.',
-        question: item.prompt,
-        answer: chosen.map((o) => o.label),
+        question: start(item.prompt),
+        answer: [
+          ...chosen.map((o) => o.label),
+          ...option_ids.filter((id) => !chosen.some((o) => o.id === id)).map((id) => `id ${id} (not an option of this question)`),
+        ],
       };
     },
     run: async ({ item_id, option_ids }, api) =>

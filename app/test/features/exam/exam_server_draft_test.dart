@@ -3,8 +3,11 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, EditableText, TextSelection;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/shared/forms/error_banner.dart';
 
 import '../../helpers/fake_api.dart';
@@ -27,6 +30,9 @@ class _Server {
   int seq;
   bool readFails = false;
   bool replyLost = false;
+
+  /// Nothing sent arrives: a page that is left sends what it has.
+  bool putFails = false;
   Set<String> rejects = {};
   FakeResponse? refusal;
   Completer<void>? readGate;
@@ -67,6 +73,7 @@ class _Server {
       return readFails ? FakeResponse.error(503, 'common.errUnavailable') : json({'draft': _held});
     },
     'PUT $_draft': (o) async {
+      if (putFails) return FakeResponse.error(503, 'common.errUnavailable');
       final b = bodyOf(o);
       bodies.add(b);
       final gate = putGate;
@@ -198,6 +205,28 @@ void main() {
     await tapKey(tester, 'exam-hand-in');
     expect(_Server.of(server.posts.single), {'i4': _text('手機寫的'), 'i1': _optionA});
     await leaveRoom(tester);
+  });
+
+  testWidgets('leaving the page right after typing: the last answer still reaches the server', (tester) async {
+    final server = _Server();
+    final api = await studentApi(server.routes, exam: roomExam(pageSize: null));
+    await openRoom(tester, api);
+    await tester.enterText(keyed('exam-text'), '最後一句');
+    GoRouter.of(tester.element(keyed('exam-text'))).go('/courses/c1');
+    await tester.pump();
+    await _some(tester);
+    expect(server.answers, {'i4': _text('最後一句')});
+  });
+
+  testWidgets('the page goes because the account signed out: nothing is sent', (tester) async {
+    final server = _Server();
+    final api = await studentApi(server.routes, exam: roomExam(pageSize: null));
+    await openRoom(tester, api);
+    await tester.enterText(keyed('exam-text'), '沒送出的');
+    ProviderScope.containerOf(tester.element(keyed('exam-text'))).read(authStateProvider.notifier).set(const SignedOut());
+    await _some(tester);
+    expect(keyed('exam-text'), findsNothing);
+    expect(server.bodies, isEmpty);
   });
 
   testWidgets('slow: the paper opens after 2 s; what is written before it arrives stays, the rest is filled, nothing is sent until then', (
@@ -1135,8 +1164,11 @@ void main() {
         await tester.enterText(keyed('exam-text'), '這台');
         await draftPause(tester);
         await leaveRoom(tester);
-        server.readFails = !read;
+        server
+          ..readFails = !read
+          ..putFails = true;
         await openRoom(tester, api, live: roomLive(endsAt: endsAt));
+        server.putFails = false;
         api.live.last.push('activity.updated', seq: 5, data: {'activity_id': 'q1', 'run_no': 1, 'ends_at': _now + 4000});
         await tester.pump();
         server
@@ -1174,7 +1206,9 @@ void main() {
       await tester.enterText(keyed('exam-text'), '只在這裡');
       await draftPause(tester);
       await leaveRoom(tester);
+      server.putFails = true;
       await openRoom(tester, api);
+      server.putFails = false;
       teacherEnds(api);
       await _some(tester);
       expect(server.handedIn, {'i4': _text('只在這裡')});

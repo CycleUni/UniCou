@@ -188,7 +188,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errClaimInvitation =>
-      'There is an unclaimed invitation for this student number. Check the number; if it is yours, sign in with your school address';
+      'There is an unclaimed invitation for this student ID. Check the ID; if it is yours, sign in with your school address';
 
   @override
   String get err_roster_errInviteNotPending => 'This member has no invitation waiting to be claimed, so there is nothing to renew';
@@ -209,7 +209,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_export_errExpired => 'The export has expired. Please export again.';
 
   @override
-  String get err_export_errNotReady => 'The export is not ready yet';
+  String get err_export_errNotReady => 'The export is not ready yet. Please try again shortly.';
 
   @override
   String get err_hw_errFileInvalid => 'The file is invalid. Please upload it again.';
@@ -296,7 +296,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_live_errTimeUp => 'Not submitted within the time limit';
 
   @override
-  String get err_roster_errCannotRemoveStaff => 'Teachers and TAs cannot be removed here';
+  String get err_roster_errCannotRemoveStaff => 'Teachers and TAs cannot be removed here. Manage them under \"Teachers & TAs\".';
 
   @override
   String get err_roster_errImportConflict => 'The roster changed during the import. Please preview again.';
@@ -629,7 +629,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errAppleAccountMismatch => 'The account with this email is linked to another Apple ID';
 
   @override
-  String get err_auth_errIdentityTaken => 'This sign-in method belongs to another account of yours';
+  String get err_auth_errIdentityTaken =>
+      'This sign-in method is linked to another account. Sign in with that account, or merge the accounts.';
 
   @override
   String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
@@ -646,6 +647,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A course of the other account has attendance or a question running, or an exam window still to come; merge when it ends';
 
   @override
+  String get err_auth_errMergeSuspended =>
+      'The other account is banned or deactivated, so it cannot be merged. An administrator has to look at it first';
+
+  @override
   String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
 
   @override
@@ -659,6 +664,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signedOutNotice => 'Signed out';
+
+  @override
+  String get signOutOwedNotice =>
+      'Signed out here, but the server could not be reached. The sign-out finishes by itself once you are online.';
 
   @override
   String get fieldEmail => 'Email';
@@ -2259,7 +2268,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hwFileCount(int count) {
-    return '$count files';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count files', one: '1 file');
+    return '$_temp0';
   }
 
   @override
@@ -2350,6 +2360,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwResubmitted => 'Submitted again after grading — needs regrading';
 
   @override
+  String get hwGradeHandedInAgain => 'The student handed in again, so nothing was saved. Check the files, then save again.';
+
+  @override
   String get hwUnscoreTitle => 'Turn off grading?';
 
   @override
@@ -2363,7 +2376,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwMyGrade => 'Grade';
 
   @override
-  String get hwGradePending => 'The score and feedback will appear here after the teacher publishes grades.';
+  String get hwGradePending => 'The score and feedback will appear here after the teacher releases grades.';
 
   @override
   String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
@@ -2376,14 +2389,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwFfIntro =>
-      'Once on, students read the feedback first and say what they will change (or upload one revised file) before they see the score. At the deadline every score shows by itself, and you can release scores at any time. Coursework grades still count only after release.';
+      'Once on, students read the feedback first and say what they will change (or upload one revised file) before they see the score. At the deadline every score shows by itself, and you can release scores at any time. Scores still count toward the course grade only after release.';
 
   @override
   String get hwFfOff => 'Feedback first is off for this assignment';
 
   @override
   String hwFfUngraded(int n) {
-    return '$n submissions have no score or written feedback yet; grade them all first';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n submissions have no score or written feedback yet; grade them all first',
+      one: '1 submission has no score or written feedback yet; grade it first',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2419,7 +2438,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
-    return '$students students: $notOpened not opened, $opened opened, $responded responded ($toReview to review)';
+    String _temp0 = intl.Intl.pluralLogic(students, locale: localeName, other: '$students students', one: '1 student');
+    return '$_temp0: $notOpened not opened, $opened opened, $responded responded ($toReview to review)';
   }
 
   @override
@@ -2427,7 +2447,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hwFfReminded(int n) {
-    return 'Reminded $n students';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return 'Reminded $_temp0';
   }
 
   @override
@@ -3336,6 +3357,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.';
 
   @override
+  String get hwSaveOverwrites => 'Nothing was saved. Saving again overwrites their change.';
+
+  @override
   String get annPickOne => 'Select an announcement to view its contents';
 
   @override
@@ -3631,7 +3655,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get err_live_errNoGroup => 'You are not in any group for this question';
+  String get err_live_errNoGroup =>
+      'You are not in any group for this question, so you cannot answer. Ask your teacher to check your group.';
 
   @override
   String get v_activities_validation_answerMode => 'Invalid answer mode';
@@ -4778,7 +4803,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_friends_errAlreadyFriends => 'You are already friends';
 
   @override
-  String get err_friends_errTooMany => 'The limit for friends and requests has been reached';
+  String get err_friends_errTooMany => 'The limit for friends and requests has been reached. Remove a friend or cancel a request first.';
 
   @override
   String get err_friends_errNotFriends => 'You are not friends and cannot view this timetable';
@@ -5251,10 +5276,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errArchived => 'This course is archived and is read-only';
 
   @override
-  String get err_courses_errOwnerDeleted => 'The main teacher deleted their account. A platform admin has to assign a new teacher first';
+  String get err_courses_errOwnerDeleted => 'The primary teacher deleted their account. A platform admin has to assign a new teacher first';
 
   @override
-  String get err_courses_errOwnerActive => 'This course still has its main teacher';
+  String get err_courses_errOwnerActive => 'This course still has its primary teacher';
 
   @override
   String get archivedCoursesTitle => 'Archived courses';
@@ -5444,7 +5469,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountCenterDeleteHint =>
-      'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
+      'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as primary teacher are archived.';
 
   @override
   String get usernameFirstHint => 'You can set it here only once.';
@@ -5691,7 +5716,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get decisionRepaired => 'Improved';
 
   @override
-  String get decisionNotRepaired => 'Not repaired yet: teach it again if you wish';
+  String get decisionNotRepaired => 'Not improved yet: teach it again if you wish';
 
   @override
   String get decisionRepairFew => 'Too few answers to tell';
@@ -6104,7 +6129,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertValueOverdue(int n) {
-    return '$n overdue assignments';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n overdue assignments', one: '1 overdue assignment');
+    return '$_temp0';
   }
 
   @override
@@ -6536,7 +6562,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_qimport_errTooManyRows => 'At most 200 questions per import; split the file';
 
   @override
-  String get err_qimport_errInvalidRows => 'Some rows have errors; nothing was imported';
+  String get err_qimport_errInvalidRows => 'Some rows have errors, so nothing was imported. Fix them and choose the file again.';
 
   @override
   String get v_activities_validation_allowOther => 'Invalid \"Other\" setting';
@@ -7195,7 +7221,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_keyText => 'Invalid answer key';
 
   @override
-  String get v_exam_validation_keyTooLong => 'The answer key is too long';
+  String get v_exam_validation_keyTooLong => 'The answer key is too long. Shorten it and try again.';
 
   @override
   String get v_exam_validation_keyTextOnly => 'Only text-answer items can have an answer key';
@@ -8483,12 +8509,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String courseCopySebWarning(int n) {
-    return 'Exam security settings were not copied for $n exams. Set them up again in the new course before the exam.';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Exam security settings were not copied for $n exams. Set them up again in the new course before the exam.',
+      one: 'Exam security settings were not copied for 1 exam. Set them up again in the new course before the exam.',
+    );
+    return '$_temp0';
   }
 
   @override
   String courseCopyFilesMissing(int n) {
-    return '$n files could not be found and were not copied. Check question pictures and assignment files in the new course.';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n files could not be found and were not copied.',
+      one: '1 file could not be found and was not copied.',
+    );
+    return '$_temp0 Check question pictures and assignment files in the new course.';
   }
 
   @override
@@ -8523,7 +8561,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String itemAnalysisBasis(int n) {
-    return 'Checked automatically from the answers of $n respondents. Use your own judgment.';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n respondents', one: '1 respondent');
+    return 'Checked automatically from the answers of $_temp0. Use your own judgment.';
   }
 
   @override
@@ -8803,10 +8842,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get dupReasonStudentNo => 'Same student number';
+  String get dupReasonStudentNo => 'Same student ID';
 
   @override
-  String get dupReasonName => 'Same name, and at least one has no student number (they may simply be two people with one name)';
+  String get dupReasonName => 'Same name, and at least one has no student ID (they may simply be two people with one name)';
 
   @override
   String get dupActivated => 'Signed in';
@@ -8856,44 +8895,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'A course had attendance or a question running, or an exam window was still to come. The student can try again afterwards.';
 
   @override
+  String get mergeRefusedSuspended =>
+      'These two accounts cannot be merged at the moment. The student should contact a UniCou administrator.';
+
+  @override
   String get mergeRefusedProvider => 'Each account links its own sign-in of the same kind. The student needs to unlink one and try again.';
 
   @override
   String get mergeRefusedOther => 'The merge was not accepted. The student can start it again.';
 
   @override
-  String get joinStudentNo => 'Student number';
+  String get joinStudentNo => 'Student ID';
 
   @override
   String get joinStudentNoHelp => 'The teacher matches the roster by student ID. Enter the student ID issued by your school.';
 
   @override
-  String get claimTitle => 'Check your student number first';
+  String get claimTitle => 'Check your student ID first';
 
   @override
   String claimCheck(String no) {
-    return 'The class list already has an unclaimed invitation for student number \"$no\". A typo can match someone else\'s invitation, so first make sure this number is yours.';
+    return 'The class list already has an unclaimed invitation for student ID \"$no\". A typo can match someone else\'s invitation, so first make sure this ID is yours.';
   }
 
   @override
   String get claimCheckNoNumber =>
-      'The class list already has an unclaimed invitation for your student number. First make sure the number on your account is right.';
+      'The class list already has an unclaimed invitation for your student ID. First make sure the ID on your account is right.';
 
   @override
   String claimSignIn(String domain) {
-    return 'If the number is right: sign out, then sign in with your school address ending in @$domain. You get into the course without a join code.';
+    return 'If the ID is right: sign out, then sign in with your school address ending in @$domain. You get into the course without a join code.';
   }
 
   @override
   String get claimSignInNoDomain =>
-      'If the number is right: sign out, then sign in with your school address. You get into the course without a join code.';
+      'If the ID is right: sign out, then sign in with your school address. You get into the course without a join code.';
 
   @override
   String get claimAskTeacher =>
       'If you do not have access to this email address, or the course still does not appear after sign-in, contact the teacher.';
 
   @override
-  String get claimEdit => 'Back to check the number';
+  String get claimEdit => 'Back to check the ID';
 
   @override
   String get claimSignOut => 'Sign out and use my school address';
@@ -9015,17 +9058,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String importPromotes(int count) {
-    return '$count auditors are in this file and will become enrolled students.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count auditors are in this file and will become enrolled students.',
+      one: '1 auditor is in this file and will become an enrolled student.',
+    );
+    return '$_temp0';
   }
 
   @override
   String importPromoted(int count) {
-    return '$count auditors became enrolled students';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count auditors became enrolled students',
+      one: '1 auditor became an enrolled student',
+    );
+    return '$_temp0';
   }
 
   @override
   String importMissing(int count) {
-    return '$count current students are not in this file';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count current students are not in this file',
+      one: '1 current student is not in this file',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -9045,7 +9106,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String enrolFreezeConfirm(int count) {
-    return '$count students count toward grades now. While frozen, enrolled students cannot be added or removed and auditing cannot be switched; people joining with the course code become auditors. A course teacher can unfreeze it.';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count students count', one: '1 student counts');
+    return '$_temp0 toward grades now. While frozen, enrolled students cannot be added or removed and auditing cannot be switched; people joining with the course code become auditors. A course teacher can unfreeze it.';
   }
 
   @override
@@ -9053,12 +9115,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String enrolNotFrozen(int count) {
-    return 'Not frozen. $count students count toward grades.';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count students count', one: '1 student counts');
+    return 'Not frozen. $_temp0 toward grades.';
   }
 
   @override
   String enrolFrozen(String time, String name, int count) {
-    return 'Frozen $time by $name with $count students.';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count students', one: '1 student');
+    return 'Frozen $time by $name with $_temp0.';
   }
 
   @override
@@ -9115,7 +9179,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gbIntro =>
-      'Upload the Excel gradebook (.xlsx) from your school, then choose the student-number column and the columns to fill. Scores are matched by student number and everything else stays as it is. Read the check report before downloading.';
+      'Upload the Excel gradebook (.xlsx) from your school, then choose the student ID column and the columns to fill. Scores are matched by student ID and everything else stays as it is. Read the check report before downloading.';
 
   @override
   String get gbPick => 'Choose an .xlsx file';
@@ -9135,7 +9199,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get gbIdColumn => 'Student number column';
+  String get gbIdColumn => 'Student ID column';
 
   @override
   String get gbFills => 'Scores to fill in';
@@ -9160,14 +9224,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String gbSummary(int students, int changes, int issues) {
-    return '$students students in the file, $changes cells to fill, $issues things to look at.';
+    String _temp0 = intl.Intl.pluralLogic(students, locale: localeName, other: '$students students', one: '1 student');
+    String _temp1 = intl.Intl.pluralLogic(changes, locale: localeName, other: '$changes cells', one: '1 cell');
+    String _temp2 = intl.Intl.pluralLogic(issues, locale: localeName, other: '$issues things', one: '1 thing');
+    return '$_temp0 in the file, $_temp1 to fill, $_temp2 to look at.';
   }
 
   @override
   String get gbMissingScore => 'Missing score (left as is)';
 
   @override
-  String get gbDuplicate => 'Duplicate student number';
+  String get gbDuplicate => 'Duplicate student ID';
 
   @override
   String get gbWithdrawn => 'Withdrawn';
@@ -9182,7 +9249,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gbFormula => 'Cell holds a formula (not overwritten)';
 
   @override
-  String get gbUnknown => 'Student number not in this course';
+  String get gbUnknown => 'Student ID not in this course';
 
   @override
   String get gbAuditor => 'Auditor (not filled)';
@@ -9341,7 +9408,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_gradebook_validation_columnTwice => 'A column can only be filled once';
 
   @override
-  String get v_gradebook_validation_idColumn => 'Scores cannot go into the student-number column';
+  String get v_gradebook_validation_idColumn => 'Scores cannot go into the student ID column';
 
   @override
   String get v_gradebook_validation_file => 'Choose an .xlsx file';
@@ -9447,7 +9514,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqExportA =>
-      'Open exports from the course\'s Statistics: attendance, grade summary, answers and coursework grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
+      'Open exports from the course\'s Statistics: attendance, grade summary, answers and course grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
 
   @override
   String get faqDeleteQ => 'Is the data gone when I delete a course?';
@@ -9638,7 +9705,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String learnLevelRight(String level, int percent, int count) {
-    return '\"$level\": right $percent% of the time ($count answers)';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count answers', one: '1 answer');
+    return '\"$level\": right $percent% of the time ($_temp0)';
   }
 
   @override
@@ -9750,7 +9818,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String learnTransferMatched(int count) {
-    return 'Same $count students';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: 'Same $count students', one: 'Same 1 student');
+    return '$_temp0';
   }
 
   @override
@@ -9907,7 +9976,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String slidesDeckInfo(int pages, String size) {
-    return '$pages pages · $size MB';
+    String _temp0 = intl.Intl.pluralLogic(pages, locale: localeName, other: '$pages pages', one: '1 page');
+    return '$_temp0 · $size MB';
   }
 
   @override
@@ -9954,7 +10024,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get slidesAskMulti => 'Multiple choice';
 
   @override
-  String get slidesAskText => 'Short answer';
+  String get slidesAskText => 'Open answer';
 
   @override
   String get slidesResults => 'View results';
@@ -10172,7 +10242,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String reportSummary(String participation, String correct, int students) {
-    return 'Participation $participation · Correct $correct · $students students';
+    String _temp0 = intl.Intl.pluralLogic(students, locale: localeName, other: '$students students', one: '1 student');
+    return 'Participation $participation · Correct $correct · $_temp0';
   }
 
   @override
@@ -10443,7 +10514,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clusterSummary(int total, int groups, int pool, int percent) {
-    return '$total answers · $groups groups · $pool unclustered ($percent%)';
+    String _temp0 = intl.Intl.pluralLogic(total, locale: localeName, other: '$total answers', one: '1 answer');
+    String _temp1 = intl.Intl.pluralLogic(groups, locale: localeName, other: '$groups groups', one: '1 group');
+    return '$_temp0 · $_temp1 · $pool unclustered ($percent%)';
   }
 
   @override
@@ -10452,7 +10525,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clusterSkipped(int n) {
-    return '$n more answers are over the limit and were left out';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n more answers are over the limit and were left out',
+      one: '1 more answer is over the limit and was left out',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -10579,7 +10658,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clusterGradeFilled(int n, int kept) {
-    return 'Filled $n drafts, kept $kept existing scores';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n drafts', one: '1 draft');
+    String _temp1 = intl.Intl.pluralLogic(kept, locale: localeName, other: '$kept existing scores', one: '1 existing score');
+    return 'Filled $_temp0, kept $_temp1';
   }
 
   @override
@@ -10605,7 +10686,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String reasonTooFew(int n, int min) {
-    return 'Only $n reasons; fewer than $min stay hidden so nobody can be picked out';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n reasons', one: '1 reason');
+    return 'Only $_temp0; fewer than $min stay hidden so nobody can be picked out';
   }
 
   @override
@@ -10688,7 +10770,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String corrSummary(int papers, int changed, int up, int down) {
-    return '$changed of $papers papers change ($up up, $down down)';
+    String _temp0 = intl.Intl.pluralLogic(papers, locale: localeName, other: '$papers papers change', one: '1 paper changes');
+    return '$changed of $_temp0 ($up up, $down down)';
   }
 
   @override
@@ -10701,7 +10784,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String corrPendingWindows(int count) {
-    return '$count students still have a make-up ahead; they will be scored with the corrected answer but are not part of this record';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count students still have a make-up ahead; they will be scored with the corrected answer but are not part of this record',
+      one: '1 student still has a make-up ahead; they will be scored with the corrected answer but are not part of this record',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -10750,7 +10839,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String corrConfirmBody(int count) {
-    return '$count students\' scores will change. The change is recorded.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count students\' scores will change.',
+      one: '1 student\'s score will change.',
+    );
+    return '$_temp0 The change is recorded.';
   }
 
   @override
@@ -10764,7 +10859,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String corrChangedCount(int count) {
-    return '$count scores changed';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count scores changed', one: '1 score changed');
+    return '$_temp0';
   }
 
   @override
@@ -11071,7 +11167,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ewRecords(int n) {
-    return 'Based on $n records';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n records', one: '1 record');
+    return 'Based on $_temp0';
   }
 
   @override
@@ -11814,7 +11911,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qsetPracticeParts(int n) {
-    return 'Practise chosen parts ($n)';
+    return 'Practice chosen parts ($n)';
   }
 
   @override
@@ -12304,7 +12401,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiFieldMembers => 'Members';
 
   @override
-  String get aiFieldStudentNo => 'Student number';
+  String get aiFieldStudentNo => 'Student ID';
 
   @override
   String get aiFieldRole => 'Role';
@@ -12532,7 +12629,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiFieldUser => 'Person';
 
   @override
-  String get aiFieldNumberState => 'Student number state';
+  String get aiFieldNumberState => 'Student ID state';
 
   @override
   String get aiFieldStudents => 'Students';
@@ -12939,11 +13036,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorDataOk => 'Complete';
 
   @override
-  String get examMonitorDataUnknown => 'Not reported by the App';
+  String get examMonitorDataUnknown => 'Not reported by the app';
 
   @override
   String get examMonitorDataHelp =>
-      'No data or missing data does not mean cheating: the network may have been unstable, the device asleep, the browser paused by the system, or the App an older version.';
+      'No data or missing data does not mean cheating: the network may have been unstable, the device asleep, the browser paused by the system, or the app an older version.';
 
   @override
   String examMonitorLastSeen(String time) {
@@ -13009,12 +13106,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examMonitorAfterLeaves(int count, String duration) {
-    return 'left the paper $count times, $duration in all';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count times', one: 'once');
+    return 'left the paper $_temp0, $duration in all';
   }
 
   @override
   String examMonitorAfterSignals(int count) {
-    return '$count other records';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count other records', one: '1 other record');
+    return '$_temp0';
   }
 
   @override
@@ -13044,7 +13143,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examEntryName => 'Name';
 
   @override
-  String get examEntryStudentNo => 'Student number';
+  String get examEntryStudentNo => 'Student ID';
 
   @override
   String get examEntryStudentNoNone => 'Not set';
@@ -13131,22 +13230,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examSetReviewFullHint =>
-      'After handing in: the questions and their own answers. Once results are published: also scores, the key and explanations.';
+      'After handing in: the questions and their own answers. Once results are revealed: also scores, the key and explanations.';
 
   @override
   String get examSetReviewPaperHint =>
-      'After handing in: the questions and their own answers. Once results are published: also the total and each question\'s score. The key and explanations are never shown.';
+      'After handing in: the questions and their own answers. Once results are revealed: also the total and each question\'s score. The key and explanations are never shown.';
 
   @override
   String get examSetReviewScoreHint =>
-      'After handing in, the questions and answers are no longer shown. Once results are published: the total score only.';
+      'After handing in, the questions and answers are no longer shown. Once results are revealed: the total score only.';
 
   @override
   String get examSetScoreOnSubmit => 'Show the score right after handing in';
 
   @override
   String get examSetScoreOnSubmitHint =>
-      'Counts only what is marked automatically and says how many questions wait for you. The key stays hidden until results are published.';
+      'Counts only what is marked automatically and says how many questions wait for you. The key stays hidden until results are revealed.';
 
   @override
   String get examTeachClassEndTitle => 'The latest end has passed';
@@ -13212,7 +13311,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examTeachRevealRunning =>
-      'Some students still have time left, extra time or a make-up. Results can be published once it is over.';
+      'Some students still have time left, extra time or a make-up. Results can be revealed once it is over.';
 
   @override
   String get examTeachTimeUp => 'Time up, not handed in';

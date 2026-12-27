@@ -4,15 +4,14 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 ## 技術架構
 
-| 部分                    | 技術                                                                                                                                                                                                | 目錄             |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 後端（Worker `unicou`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Analytics Engine、Cache API；目前不寄 Email（邀請以 Google／Apple 登入認領，14 天到期，SDD §6.7） | `api/`（本目錄） |
-| 前端（Static Assets）   | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                                      | `app/`           |
+| 部分                    | 技術                                                                                                                                                                                                                         | 目錄             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 後端（Worker `unicou`） | Hono on Cloudflare Workers；Neon Postgres（Hyperdrive）、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Analytics Engine、Cache API；目前不寄 Email（邀請以 Google／Apple 登入認領，90 天到期，SDD §6.7） | `api/`（本目錄） |
+| 前端（Static Assets）   | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                                                               | `app/`           |
 
 - 一個 Worker 服務整個站（同 UniBooks）：App 在 `/`、管理後台在 `/admin/`（Static Assets，不經 Worker），API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`（`run_worker_first`）。
-- 上線前（W 階段）：整個站在 `unicou.<acct>.workers.dev`。
-- 上線後（D 階段）：以 Custom Domain 掛整個網域。兩個階段都同源、CORS 關閉（`APP_ORIGINS=""`），Web 用 HttpOnly Cookie；原生 App 用 Bearer token。
-- 每門課一個 Durable Object，以 hibernation WebSocket 推送題目、統計與點名狀態。作答與簽到在開放期間只存 DO，結束後分批轉存 D1 並驗證筆數；成績統計以 Cache API 版本鍵快取。
+- 整個站以 Custom Domain `unicou.app` 提供（`workers_dev: false`）。同源、CORS 關閉（`APP_ORIGINS=""`），Web 用 HttpOnly Cookie；原生 App 用 Bearer token。
+- 每門課一個 Durable Object，以 hibernation WebSocket 推送題目、統計與點名狀態。作答與簽到在開放期間只存 DO，結束後分批轉存資料庫並驗證筆數；成績統計以 Cache API 版本鍵快取。
 - 安全與最佳化設計承襲 UniBooks 後端，並補上 secureHeaders、Idempotency-Key、cursor 分頁、ESLint 與全面 zod 驗證。
 
 ## 文件索引
@@ -30,7 +29,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 實作中（後端）：
 
 - M0 完成 B01～B11。M0-B12（W 階段 same-site 驗證）已不需要：App、管理後台與 API 改為同一個 Worker，兩個階段都同源。
-- M1 完成 B01～B09：JWT／cookie／認證中介層、註冊／驗證信／登入／登出／改密碼、refresh 旋轉與重放偵測、帳號啟用、課程角色守衛與權限矩陣測試、課程／加課碼／資料夾、名單與 CSV 匯入、admin、寄信 Queue（Mailjet）。M1-B03 的 staging smoke（`smoke/auth-refresh.spec.ts`）同樣待部署後執行。
+- M1 完成 B01～B09：JWT／cookie／認證中介層、註冊／驗證信／登入／登出／改密碼、refresh 旋轉與重放偵測、帳號啟用、課程角色守衛與權限矩陣測試、課程／加課碼／資料夾、名單與 CSV 匯入、admin、寄信 Queue（Mailjet）。M1-B03 部署後在瀏覽器手動確認（`docs/runbook-launch.md` §5）。
 
 - M2 完成 B01～B07：migration 0002（課堂、點名單、紀錄、排程表）、CourseLive DO（hibernation WebSocket、ticket 握手、事件 ring buffer 與補送、關閉碼、alarm 多工）、結束判定與轉存引擎（closing → flushing → closed、分批冪等 upsert、驗證語句、退避與 flush_failed、status outbox、purge、收養孤兒單位、live sweeper）、點名服務（快速／GPS／人工、簽到經 DO 與 Idempotency-Key、覆寫與請假、動態點名碼）、出缺席統計與 CSV 匯出、點名推送事件與每日一致性檢查。
 
@@ -52,12 +51,12 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 ```bash
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
-npm run migrate
-node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／pending（教師申請待審）／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
+node --env-file=.dev.vars scripts/migrate.mjs
+node --env-file=.dev.vars scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／pending（教師申請待審）／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
 
-資料庫遷移目前只有一個基準檔 `src/db/migrations/0001_init.sql`：遠端 D1 還沒部署過，早期的增量遷移（第一次的 0001～0021，與之後的 0002～0015）都已合併成它（等於當時全部遷移跑完後的最終結構）。之後的結構變更從 `0002_*.sql` 開始加。以前建過的本機 D1 不用重建（基準檔同名，已套用的不會再跑）。
+資料庫遷移在 `src/db/migrations/`：基準檔 `0001_init.sql`，其後的結構變更是 `0002_*.sql` 起的檔案，依序套用（Postgres，見 [`docs/database.md`](../docs/database.md)）。
 
 整站在一個 port：`npm start`（先 `scripts/build-site.sh local` 再 `wrangler dev`，`http://localhost:8787` 的 `/`、`/admin/`、`/api/v1`）。前端熱重載開發時，App 以 `http://localhost:8080` 開啟（與本機 `APP_ORIGINS` 一致）；登入用 `seed-local.mjs` 建立的 Email 與密碼（只有本機有這個表單）。
 
@@ -84,5 +83,5 @@ npm run dev                      # http://localhost:8787/api/v1/health
 ### 設定與部署
 
 - 設定的結構、命名規則、第一次部署與 secrets 見根目錄 [README](../README.md) 的「Cloudflare 設定」。
-- Custom Domain（`routes`）是選填，目前為空。
+- Custom Domain（`routes`）目前是 `unicou.app`。
 - Queue consumer 的 binding 等對應 handler 實作時（M1-B09 起）才加入 `wrangler.jsonc`。

@@ -54,6 +54,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_auth_errMergeProviderConflict' => l.err_auth_errMergeProviderConflict,
   'err_auth_errMergeRoleConflict' => l.err_auth_errMergeRoleConflict,
   'err_auth_errMergeSharedCourse' => l.err_auth_errMergeSharedCourse,
+  'err_auth_errMergeSuspended' => l.err_auth_errMergeSuspended,
   'err_auth_errMergeTokenInvalid' => l.err_auth_errMergeTokenInvalid,
   'err_auth_errNoPassword' => l.err_auth_errNoPassword,
   'err_auth_errPasskeyChallenge' => l.err_auth_errPasskeyChallenge,

@@ -259,6 +259,49 @@ describe('daily evaluation', () => {
     expect(await course(12)).toEqual(await course(2));
   });
 
+  it('with every rule on, a course with nothing new costs four statements: one read, the answers, the grades, the write', async () => {
+    const lc = await liveCourse(2);
+    await backdate(lc);
+    for (let i = 0; i < 5; i++) await question(lc, [true, false]);
+    await sheet(lc, ['on_time', 'absent']);
+    await sheet(lc, ['on_time', 'absent']);
+    await overdueAssignment(lc);
+    const first = await evaluateCourse(env, lc.cid);
+    expect(first.created).toBeGreaterThan(0);
+    const sent: string[] = [];
+    const second = await withDb(undefined, async () => {
+      setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+      try {
+        return await evaluateCourse(env, lc.cid);
+      } finally {
+        setQueryProbe(undefined);
+      }
+    });
+    expect(second).toMatchObject({ fired: first.fired, created: 0, cleared: 0 });
+    expect(new Set((await alertRows(lc.cid)).map((r) => r.rule))).toEqual(
+      new Set(['consecutive_absence', 'answer_rate', 'grade', 'overdue_homework']),
+    );
+    expect(sent).toHaveLength(4);
+  });
+
+  it('settings and the course are read at evaluation: a rule switched off clears its alerts, an archived course is left alone', async () => {
+    const lc = await liveCourse(1);
+    await backdate(lc);
+    for (let i = 0; i < 5; i++) await question(lc, [false]);
+    await sheet(lc, ['absent']);
+    await sheet(lc, ['absent']);
+    await overdueAssignment(lc);
+    await evaluateCourse(env, lc.cid);
+    await only(lc, { consecutive_absence: { enabled: true, count: 2 } });
+    expect(await evaluateCourse(env, lc.cid)).toMatchObject({ fired: 1, created: 0 });
+    const active = async () => (await alertRows(lc.cid)).filter((r) => r.cleared_at === null).map((r) => r.rule);
+    expect(await active()).toEqual(['consecutive_absence']);
+    await run(`UPDATE courses SET archived_at = 1 WHERE id = ?`, lc.cid);
+    await sheet(lc, ['on_time']);
+    expect(await evaluateCourse(env, lc.cid)).toEqual({ fired: 0, created: 0, cleared: 0, notified: 0 });
+    expect(await active()).toEqual(['consecutive_absence']);
+  });
+
   it('refreshes, clears, re-opens and adds in one run, leaving what staff wrote on the others', async () => {
     const lc = await liveCourse(4);
     await backdate(lc);

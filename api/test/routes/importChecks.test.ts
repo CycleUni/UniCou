@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { app } from '../../src/app';
-import { normalizeText, questionChecks, type CheckedQuestion } from '../../src/services/activities/importChecks';
+import { checkImport, normalizeText, questionChecks, type CheckedQuestion } from '../../src/services/activities/importChecks';
 import { API, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
@@ -103,5 +103,26 @@ describe('import check (P2-23)', () => {
     const other = await setup();
     const clean = await (await post(`/courses/${other.cid}/question-imports/preview`, other.headers, first)).json<Preview>();
     expect(clean.rows[0]?.checks).toEqual([]);
+  });
+});
+
+describe('import check on hostile text', () => {
+  it('trims closing punctuation in linear time', () => {
+    expect(normalizeText('a. .')).toBe('a.');
+    expect(normalizeText('好嗎。.?:')).toBe('好嗎');
+    const t0 = performance.now();
+    expect(normalizeText(`${'.'.repeat(200_000)}x`)).toHaveLength(200_001);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it('checks no row that already has errors', () => {
+    const bad = { ...q('哪個？', ['鈉', '鉀'], []), errors: [{ field: 'x' }] };
+    const good = { ...q('哪個？', ['鈉', '鉀']), row: 2 };
+    expect(checkImport([bad, good], [])).toEqual(
+      new Map([
+        [1, []],
+        [2, []],
+      ]),
+    );
   });
 });

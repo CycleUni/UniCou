@@ -24,13 +24,12 @@ CREATE TABLE IF NOT EXISTS live_qa_question (
   pinned INTEGER NOT NULL DEFAULT 0,
   hidden INTEGER NOT NULL DEFAULT 0,
   dirty INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS ix_lqq_user ON live_qa_question (user_id, created_at);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_qa_vote (
   question_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   PRIMARY KEY (question_id, user_id)
-);
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_qa_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   open INTEGER NOT NULL,

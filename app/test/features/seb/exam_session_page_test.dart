@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/network/providers.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/seb/exam_session_page.dart';
 
@@ -104,6 +109,44 @@ void main() {
       await pumpFrames(tester);
       expect(currentPath(c), '/exam-session');
     });
+  });
+
+  testWidgets('a hand-in still waiting when the exam-only session ends is said there, and nobody else\'s', (tester) async {
+    Map<String, Object> left(String user, String target) => {
+      'uc.v1.u.$user.outbox.$target': jsonEncode({
+        'send': {'kind': 'exam', 'target': target, 'course': 'c1', 'user': user, 'key': 'k-$user'},
+        'state': 'waiting',
+      }),
+    };
+    SharedPreferences.setMockInitialValues({...left('s1', 'q1'), ...left('s2', 'q2')});
+    final endsAt = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch;
+    // No answer before the session is over, so no receipt is kept: only the device's storage knows of the hand-in.
+    final never = Completer<void>();
+    final api = await studentApi({
+      'GET /me': (o) async => json({
+        ...meJson(id: 's1', role: 'student'),
+        'exam_session': {'activity_id': 'q1', 'course_id': 'c1', 'ends_at': endsAt},
+      }),
+      'GET /activities/q1/my-response': (o) async {
+        await never.future;
+        return json(mine(const []));
+      },
+    });
+    final c = await bootApp(tester, api, location: '/exam-session', settle: false, size: const Size(600, 1600));
+    await pumpFrames(tester);
+    c.read(sessionEndedProvider.notifier).signal();
+    await pumpFrames(tester);
+    expect(currentPath(c), '/exam-ended');
+    expect(find.byKey(const ValueKey('exam-ended-outbox-q1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-ended-outbox-q2')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-ended-no-pending')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with nobody known to have sat the exam here, it does not claim that nothing is waiting', (tester) async {
+    await pumpApp(tester, const ExamEndedPage());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-ended-no-pending')), findsNothing);
   });
 
   testWidgets('an exam-only session follows the exam\'s rules: its own length before the start, no question after the hand-in', (

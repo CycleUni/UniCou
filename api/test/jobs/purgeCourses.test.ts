@@ -3,9 +3,9 @@ import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
-import { PURGED_TABLES } from '../../src/jobs/purgeCourses';
+import { purgeDeletedCourses, PURGED_TABLES } from '../../src/jobs/purgeCourses';
 import { call } from '../helpers/app';
-import { createUser } from '../helpers/fixtures';
+import { createCourse, createUser } from '../helpers/fixtures';
 import { createQuestion, drainAlarms, liveCourse, openSheet, opt, playQuestion, answer, type LiveCourse } from '../helpers/live';
 
 const db = d1;
@@ -300,6 +300,63 @@ describe('cleanup: a deleted course is purged whole', () => {
     await db.prepare(`UPDATE course_copies SET result_json = '{}' WHERE source_course_id = ?`).bind(lc.cid).run();
     expect((await cleanup(env)).coursesPurged).toBe(1);
     expect(await exists(f.key)).toBe(false);
+  });
+
+  it.each(['closing', 'flushing', 'flush_failed'])(
+    'waits for an attendance sheet that is %s: its records are still on their way',
+    async (status) => {
+      const lc = await liveCourse(1);
+      const sheet = await openSheet(lc);
+      await db.prepare(`UPDATE courses SET deleted_at = ? WHERE id = ?`).bind(now(), lc.cid).run();
+      await db.prepare(`UPDATE attendance_sessions SET status = ? WHERE id = ?`).bind(status, sheet.id).run();
+      expect((await cleanup(env)).coursesPurged).toBe(0);
+      expect(await courseRow(lc.cid)).toBe(1);
+      await db.prepare(`UPDATE attendance_sessions SET status = 'closed', flushed_at = ? WHERE id = ?`).bind(now(), sheet.id).run();
+      expect((await cleanup(env)).coursesPurged).toBe(1);
+      expect(await courseRow(lc.cid)).toBe(0);
+    },
+  );
+
+  it('more deleted courses than one run takes: the rest are reported and go in the next', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cids: string[] = [];
+    for (let i = 0; i < 5; i++) cids.push(await createCourse(teacher));
+    for (const [i, cid] of cids.entries())
+      await db
+        .prepare(`UPDATE courses SET deleted_at = ? WHERE id = ?`)
+        .bind(now() + i, cid)
+        .run();
+    const left = async () => {
+      const rows = await Promise.all(cids.map(courseRow));
+      return cids.filter((_, i) => rows[i] === 1);
+    };
+    expect(await cleanup(env)).toMatchObject({ coursesPurged: 3, backlog: true });
+    expect(await left()).toEqual(cids.slice(3)); // the longest deleted first
+    expect(await cleanup(env)).toMatchObject({ coursesPurged: 2, backlog: false });
+    expect(await left()).toEqual([]);
+  });
+
+  it('a run that may not send more statements stops, and the next goes on where it was', async () => {
+    const lc = await liveCourse(1);
+    const seeded = await seed(lc);
+    await drainAlarms(lc.stub);
+    await db.prepare(`UPDATE courses SET deleted_at = ? WHERE id = ?`).bind(now(), lc.cid).run();
+    const count = async (sql: string) => (await db.prepare(sql).bind(lc.cid).first<{ n: number }>())?.n;
+    const activities = () => count(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ?`);
+    const files = () => count(`SELECT COUNT(*) AS n FROM files WHERE course_id = ?`);
+
+    // Among the answer tables: the rest is untouched.
+    expect(await purgeDeletedCourses(env, 5)).toEqual({ courses: 0, objects: 0, backlog: true });
+    expect(await activities()).toBeGreaterThan(0);
+    // After the seven answer tables and the files with a row: what has none is still there, and so is the course.
+    expect(await purgeDeletedCourses(env, 9)).toMatchObject({ courses: 0, backlog: true });
+    expect([await activities(), await files()]).toEqual([0, 0]);
+    expect(await env.UNICOU_R2_EXPORTS.head(seeded.exportKey)).not.toBeNull();
+    expect(await courseRow(lc.cid)).toBe(1);
+
+    expect(await purgeDeletedCourses(env)).toMatchObject({ courses: 1, backlog: false });
+    expect(await env.UNICOU_R2_EXPORTS.head(seeded.exportKey)).toBeNull();
+    expect(await courseRow(lc.cid)).toBe(0);
   });
 
   it('leaves a live or archived course alone', async () => {

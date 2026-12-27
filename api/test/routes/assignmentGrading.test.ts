@@ -1,12 +1,17 @@
 /** T-HW-03 assignment grading / S-HW-02 viewing assignment grades (SDD §22.26) and their effect on the weighted course grade (T-GRD-08, §22.19). */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createDb } from '../../src/db';
+import { runRead } from '../../src/db/read';
+import type { Env } from '../../src/env';
 import worker from '../../src/index';
+import { gradeRead, gradeSubmission } from '../../src/services/assignments/assignments';
 import { countsInGrade, homeworkFraction } from '../../src/services/grades/grades';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { advance, clock, liveCourse, type LiveCourse, uploadFile } from '../helpers/live';
+import { d1 } from '../pg';
 
 interface Hw {
   id: string;
@@ -125,6 +130,47 @@ describe('assignment grading', () => {
     // a resubmission keeps the grade
     await submit(lc, hw.id, 0);
     expect((await mine(lc, 0))[0]?.my_submission).toMatchObject({ version: 2, grade: { score: 9.5 } });
+  });
+
+  it('a grade given for a version that has been replaced is refused and leaves nothing behind', async () => {
+    const lc = await liveCourse(1);
+    const hw = await create(lc, { max_score: 10 });
+    const uid = lc.students[0]?.id ?? '';
+    const audits = async () =>
+      (
+        await d1
+          .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'assignment.grade' AND target_id = ?`)
+          .bind(hw.id)
+          .first<{ n: number }>()
+      )?.n;
+    const stored = () => d1.prepare(`SELECT score, version FROM assignment_submissions WHERE assignment_id = ?`).bind(hw.id).first();
+    await submit(lc, hw.id, 0);
+    expect((await grade(lc, hw.id, 0, { score: 5, version: 1 })).status).toBe(200);
+    const db = createDb(env.UNICOU_DB);
+    const read = await runRead(db, gradeRead(db, hw.id, uid));
+    await submit(lc, hw.id, 0);
+
+    const stale = await grade(lc, hw.id, 0, { score: 9, version: 1 });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: 'common.errConflict', current_version: 2 } });
+    // Replaced after the grade's own read: the write itself refuses.
+    const notified = vi.fn();
+    const quiet = testEnv({ UNICOU_COURSE_LIVE: { idFromName: notified } as unknown as Env['UNICOU_COURSE_LIVE'] });
+    const input = { score: 9, feedback: '', version: 1 };
+    await expect(gradeSubmission(quiet, hw.id, uid, read, lc.teacher.id, input, {})).rejects.toMatchObject({
+      code: 'common.errConflict',
+      extra: { current_version: 2 },
+    });
+    expect(notified).not.toHaveBeenCalled();
+    expect(await stored()).toEqual({ score: 5, version: 2 });
+    expect(await audits()).toBe(1);
+
+    expect((await grade(lc, hw.id, 0, { score: 9, version: 2 })).status).toBe(200);
+    // An older App and the MCP server send no version.
+    expect((await grade(lc, hw.id, 0, { score: 8 })).status).toBe(200);
+    expect(await stored()).toEqual({ score: 8, version: 2 });
+    expect(await audits()).toBe(3);
+    for (const version of [0, 1.5, '1']) expect((await grade(lc, hw.id, 0, { score: 8, version })).status).toBe(400);
   });
 
   it('validates scores, full marks and who can be graded', async () => {

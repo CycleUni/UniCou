@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
+import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import 'exam_answer_test.dart' show liveExam, studentApi;
 
@@ -74,6 +75,23 @@ void main() {
       ...activityJson(id: id, title: title, status: status),
       'kind': 'exam',
     };
+
+    testWidgets('live tab: today\'s exams come with the course page, without a request of their own', (tester) async {
+      final api = await studentApi({
+        'GET /courses/c1': (o) async => json({
+          ...courseDetail(role: 'student'),
+          'badges': {'announcements': 0, 'assignments': 0, 'discussions': 0},
+          'exams_today': [examRow('am', 'Morning test', 'closed')],
+        }),
+      });
+      await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, api);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('live-exam-am')), findsOneWidget);
+      expect(api.calls('GET', '/courses/c1').first.queryParameters['exams_since'], isA<int>());
+      expect(api.calls('GET', '/courses/c1/activities'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('live tab: an exam that ended today stays listed to look at; the exams tab lists every exam', (tester) async {
       final api = await studentApi({

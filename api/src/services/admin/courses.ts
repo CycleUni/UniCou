@@ -153,10 +153,7 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
   await staffBatch(db, [
     lockCourse(cid),
     staffGuard(cid, user.id, { ifTaught: true }),
-    db
-      .update(courses)
-      .set({ ownerId: user.id, ownerDeletedAt: null, updatedAt: t, rev: sql`${courses.rev} + 1` })
-      .where(and(eq(courses.id, cid), isNotNull(courses.ownerDeletedAt))),
+    // The member before the course, as whoever changes a class list takes them.
     db
       .insert(courseMembers)
       .values({ courseId: cid, userId: user.id, courseRole: 'owner', joinedVia: 'invite', status: 'active', createdAt: t })
@@ -165,6 +162,10 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
         set: { courseRole: 'owner', status: 'active', removedAt: null },
         setWhere: sql`${courseMembers.courseRole} IN ('ta', 'owner')`,
       }),
+    db
+      .update(courses)
+      .set({ ownerId: user.id, ownerDeletedAt: null, updatedAt: t, rev: sql`${courses.rev} + 1` })
+      .where(and(eq(courses.id, cid), isNotNull(courses.ownerDeletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'admin.course_teacher_assign', targetType: 'user', targetId: user.id, ...meta }),
   ]);
   await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);

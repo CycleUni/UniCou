@@ -31,7 +31,16 @@ import {
   type Parsed,
 } from '../activities/questionImport';
 import type { QtiImage } from '../activities/qti/read';
-import { allSetMediaValid, distinctFileIds, lockSets, mediaRefsOf, mediaValidationError, normalizeSetItems, touchSetMedia } from './media';
+import {
+  allSetMediaValid,
+  distinctFileIds,
+  lockSets,
+  mediaRefsOf,
+  mediaValidationError,
+  normalizeSetItems,
+  touchSetMedia,
+  usablePictures,
+} from './media';
 import { recordView, viewedNow } from './views';
 import { insertWithPictures, picturesReady, setMediaKey, withPictures, type NewPicture } from './pictures';
 
@@ -94,14 +103,15 @@ export function questionSetRead(db: Database, userId: string, id: string) {
       token: questionSets.shareToken,
       shared_at: questionSets.sharedAt,
       last_viewed_at: questionSets.lastViewedAt,
+      pictures: usablePictures,
     })
     .from(questionSets)
     .where(owned(userId, id))
     .limit(1);
   return read([set], ([[row]]) => {
     if (row === undefined) return undefined;
-    const { last_viewed_at, ...rest } = row;
-    return { set: setJson(rest), seen: { id: row.id, last_viewed_at, clear_notified_at: row.clear_notified_at } };
+    const { last_viewed_at, pictures, ...rest } = row;
+    return { set: setJson(rest), pictures, seen: { id: row.id, last_viewed_at, clear_notified_at: row.clear_notified_at } };
   });
 }
 
@@ -346,31 +356,36 @@ export async function appendQuestionSetItems(
   const nextBytes = sql<number>`(CASE WHEN ${questionSets.itemCount} = 0 THEN ${bytes}::int ELSE ${questionSets.bytes} + ${bytes - 1}::int END)`;
   const t = now();
   for (let attempt = 0; attempt <= RACE_RETRIES; attempt++) {
-    const [, usable, [row]] = await runBatch(db, [
-      lockSets(userId),
-      touchSetMedia(userId, uniqueIds, t),
-      db
-        .update(questionSets)
-        .set({
-          itemsJson: sql`${questionSets.itemsJson} || ${json}::jsonb`,
-          itemCount: sql`${questionSets.itemCount} + ${added.length}::int`,
-          bytes: nextBytes,
-          rev: sql`${questionSets.rev} + 1`,
-          updatedAt: new Date(t),
-          ...viewedNow(),
-        })
-        .where(
-          and(
-            owned(userId, id),
-            sql`${questionSets.itemCount} + ${added.length}::int <= ${POLICY.QUESTION_SET_ITEMS_MAX}`,
-            sql`${nextBytes} <= ${POLICY.QUESTION_SET_MAX_BYTES}`,
-            sql`${usedBytes(userId)} - ${questionSets.bytes} + ${nextBytes} <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES}`,
-            uniqueIds.length === 0 ? undefined : allSetMediaValid(userId, uniqueIds),
-            sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements(${questionSets.itemsJson}) AS e WHERE ${inList(sql`(e ->> 'id')`, givenIds)})`,
-          ),
-        )
-        .returning(metaCols),
-    ]);
+    const append = db
+      .update(questionSets)
+      .set({
+        itemsJson: sql`${questionSets.itemsJson} || ${json}::jsonb`,
+        itemCount: sql`${questionSets.itemCount} + ${added.length}::int`,
+        bytes: nextBytes,
+        rev: sql`${questionSets.rev} + 1`,
+        updatedAt: new Date(t),
+        ...viewedNow(),
+      })
+      .where(
+        and(
+          owned(userId, id),
+          sql`${questionSets.itemCount} + ${added.length}::int <= ${POLICY.QUESTION_SET_ITEMS_MAX}`,
+          sql`${nextBytes} <= ${POLICY.QUESTION_SET_MAX_BYTES}`,
+          sql`${usedBytes(userId)} - ${questionSets.bytes} + ${nextBytes} <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES}`,
+          uniqueIds.length === 0 ? undefined : allSetMediaValid(userId, uniqueIds),
+          sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements(${questionSets.itemsJson}) AS e WHERE ${inList(sql`(e ->> 'id')`, givenIds)})`,
+        ),
+      )
+      .returning(metaCols);
+    let row: MetaRow | undefined;
+    let usable: { id: string }[] = [];
+    if (uniqueIds.length === 0) {
+      [row] = (await runBatch(db, [lockSets(userId), append]))[1];
+    } else {
+      const [, rows, appended] = await runBatch(db, [lockSets(userId), touchSetMedia(userId, uniqueIds, t), append]);
+      usable = rows as { id: string }[];
+      [row] = appended;
+    }
     if (row !== undefined) return { ...metaJson(row), item_ids: added.map((it) => it.id) };
 
     const [cur] = await db
@@ -379,8 +394,7 @@ export async function appendQuestionSetItems(
       .where(owned(userId, id))
       .limit(1);
     if (cur === undefined) throw new AppError('common.errNotFound');
-    const found = usable as { id: string }[];
-    if (found.length < uniqueIds.length) throw mediaValidationError(refs, found);
+    if (usable.length < uniqueIds.length) throw mediaValidationError(refs, usable);
     const refused = (message: string) => new AppError('common.errValidation', { extra: { fields: { items: message } } });
     if (cur.items.some((it) => givenIds.includes(it.id))) throw refused('qset.validation.duplicateItem');
     if (cur.count + added.length > POLICY.QUESTION_SET_ITEMS_MAX) throw refused('qset.validation.tooManyItems');

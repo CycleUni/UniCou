@@ -5,6 +5,7 @@
  */
 import { imageRetentionJson } from './imageRetention';
 import { notifyExamRow } from '../exams/liveExams';
+import { isLive, keyHeld, LIVE } from '../../durable-objects/live/policies/keyLock';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
@@ -29,6 +30,7 @@ import {
 } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
+import type { ExamTimeFor } from '../../durable-objects/live/CourseLive';
 import { peerConfigOf, peerCriteriaStmt } from '../../durable-objects/live/units/peer';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
@@ -56,20 +58,32 @@ import {
   type UpdateActivityInput,
 } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { viewerTitle, withStudentTitles } from './titles';
+import { promptCols, studentTitles, viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
-import { liveExamTimes, makeupToOpen, myWindowRead, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
+import {
+  liveExamTimes,
+  makeupToOpen,
+  myWindowRead,
+  myWindowRows,
+  myWindowsSelect,
+  startMakeup,
+  studentExamStatus,
+  windowsOfRuns,
+  type WindowRecord,
+} from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
 import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
 import { nothing } from '../../db/read';
 import { myPeerGroup, peerAsInput, peerCriteriaInsert, peerSettingsJson, replacePeer, type PeerConfig } from '../peer/peer';
 
-export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
+export { isLive, LIVE };
+/** What a student may see of an activity's life: from its opening on. */
+const SHOWN = [...LIVE, 'closed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
-export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
 
 import { localeOf } from '../accounts/users';
+import { restorable } from '../courses/membership';
 /** A user's stored locale: reuses the authenticated request context when possible, avoiding a repeat DB read. */
 export { localeOf };
 
@@ -388,7 +402,7 @@ function specView(i: ItemRow, view: 'staff' | 'student', showCorrect: boolean, s
   };
 }
 
-/** Staff see everything; students never see correct answers before `revealed`, nor while it is still open (S-LIVE, T-LIVE-07). */
+/** Staff see everything; students never see correct answers before `revealed`, nor before it settled (S-LIVE, T-LIVE-07). */
 export function toActivityJson(
   a: FullActivity,
   view: 'staff' | 'student',
@@ -413,12 +427,12 @@ export function toActivityJson(
           : null
         : `u:${extra.userId}`;
   const seed = respondent === null ? null : valueSeed(r.id, r.run_no, respondent);
-  // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
+  // Not settled: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
   const settings = examSettingsOfRow(r);
   // SDD §22.94: only `full` ever shows an exam's key and explanations.
   const showCorrect =
     view === 'staff' ||
-    (r.revealed === 1 && (r.status !== 'open' || extra.answered === true) && (settings === null || settings.review === 'full'));
+    (r.revealed === 1 && !keyHeld(r.kind, r.status, extra.answered === true) && (settings === null || settings.review === 'full'));
   // Draw groups (titles, picks) are staff only (SDD §22.32.12): a student sees items_per_student and their own items.
   const exam = settings !== null && view === 'student' ? omitDrawGroups(settings) : settings;
   return {
@@ -851,8 +865,11 @@ export async function insertActivity(
   actorId: string,
   input: CreateActivityInput,
   meta: RequestMeta,
-  /** `titleKind`/`titleArg`: a caller-made default title (quick, duplicate), marked as the system's (0012). */
-  extra: { settingsJson?: string; titleKind?: DefaultTitleKind | null; titleArg?: string | null } = {},
+  /**
+   * `titleKind`/`titleArg`: a caller-made default title (quick, duplicate), marked as the system's (0012).
+   * `stored`: the items are another activity's, not a teacher's input (readinessErrors).
+   */
+  extra: { settingsJson?: string; titleKind?: DefaultTitleKind | null; titleArg?: string | null; stored?: boolean } = {},
 ): Promise<FullActivity> {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
@@ -868,6 +885,7 @@ export async function insertActivity(
       promptOptional: input.kind === 'quick',
       exam: input.kind === 'exam',
       anonymous: input.anonymous,
+      stored: extra.stored === true,
     });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
@@ -943,24 +961,14 @@ export async function assertReleasedToAi(env: Env, id: string, studentHistory: b
   if (row === undefined) throw new AppError('common.errNotFound');
 }
 
-export async function listActivities(
-  env: Env,
-  courseId: string,
-  /** `released`: the list is for an AI tool, so a student gets only what `releasedToAi` allows. */
-  view: { staff: boolean; studentHistory: boolean; userId?: string; released?: boolean },
-  q: {
-    folder?: string | undefined;
-    status?: string | undefined;
-    kind?: string | undefined;
-    opened_since?: number | undefined;
-    cursor?: Cursor | undefined;
-    limit: number;
-  },
-): Promise<Page<Record<string, unknown>>> {
+/** `released`: the list is for an AI tool, so a student gets only what `releasedToAi` allows. */
+type ListView = { staff: boolean; studentHistory: boolean; userId?: string; released?: boolean };
+
+/** An activity list's rows, newest first. */
+function listSelect(db: Database, where: SQL | undefined, limit: number) {
   const a = activities;
   const i = activityItems;
-  const db = createDb(env.UNICOU_DB);
-  const results = await db
+  return db
     .select({
       ...activityRowCols,
       item_type: sql<
@@ -971,41 +979,95 @@ export async function listActivities(
       item_count: sql<number>`(SELECT COUNT(*) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)})`.as('item_count'),
     })
     .from(a)
-    .where(
-      and(
-        eq(a.courseId, courseId),
-        isNull(a.deletedAt),
-        view.staff
-          ? undefined
-          : or(
-              inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
-              // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
-              view.userId === undefined
-                ? undefined
-                : and(
-                    eq(a.kind, 'exam'),
-                    eq(a.status, 'closed'),
-                    exists(
-                      db
-                        .select({ x: sql`1` })
-                        .from(examWindows)
-                        .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
-                    ),
-                  ),
-            ),
-        view.staff || view.released !== true ? undefined : view.studentHistory ? releasedToAi() : sql`false`,
-        q.folder ? eq(a.folderId, q.folder) : undefined,
-        q.status ? sql`${a.status} = ${q.status}` : undefined,
-        q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
-        q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
-        // The cursor key is bound as decoded (string or number), as before.
-        q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
-      ),
-    )
+    .where(where)
     .orderBy(desc(a.createdAt), desc(a.id))
-    .limit(q.limit + 1);
-  // T-EXAM-14 (SDD §22.32.3): students see each exam as it is for them.
-  const t = now();
+    .limit(limit);
+}
+type ListRow = Awaited<ReturnType<typeof listSelect>>[number];
+
+/**
+ * The JSON of a list row; students see each exam as it is for them (T-EXAM-14, SDD §22.32.3): `windows` theirs, `own` what
+ * liveExamTimes says of their time.
+ */
+const listJson =
+  (view: ListView, windows: ReadonlyMap<string, WindowRecord>, own: ReadonlyMap<string, ExamTimeFor> | undefined, t: number) =>
+  (r: ListRow) => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    status: r.status,
+    ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t, own?.get(r.id)) ?? {})),
+    answer_mode: r.answer_mode,
+    folder_id: r.folder_id,
+    item_type: r.item_type,
+    item_count: r.item_count,
+    anonymous: r.anonymous === 1,
+    opened_at: r.opened_at,
+    closed_at: r.closed_at,
+    run_no: r.run_no,
+    created_at: r.created_at,
+    ...(view.staff
+      ? {
+          response_count: r.response_count,
+          submission_count: r.submission_count,
+          rev: r.rev,
+          scheduled_open_at: r.scheduled_open_at,
+          scheduled_close_at: r.scheduled_close_at,
+          tags: tagsOf(r.tags_json),
+          // T-EXAM-11: the bank shows the proctoring log of a settled exam only when proctoring was on.
+          ...(r.kind === 'exam' ? { exam: examSettingsOf(r.settings_json) } : {}),
+        }
+      : {}),
+  });
+
+export async function listActivities(
+  env: Env,
+  courseId: string,
+  view: ListView,
+  q: {
+    folder?: string | undefined;
+    status?: string | undefined;
+    kind?: string | undefined;
+    opened_since?: number | undefined;
+    cursor?: Cursor | undefined;
+    limit: number;
+  },
+): Promise<Page<Record<string, unknown>>> {
+  const a = activities;
+  const db = createDb(env.UNICOU_DB);
+  const results = await listSelect(
+    db,
+    and(
+      eq(a.courseId, courseId),
+      isNull(a.deletedAt),
+      view.staff
+        ? undefined
+        : or(
+            inArray(a.status, view.studentHistory ? [...SHOWN] : [...LIVE]),
+            // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
+            view.userId === undefined
+              ? undefined
+              : and(
+                  eq(a.kind, 'exam'),
+                  eq(a.status, 'closed'),
+                  exists(
+                    db
+                      .select({ x: sql`1` })
+                      .from(examWindows)
+                      .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
+                  ),
+                ),
+          ),
+      view.staff || view.released !== true ? undefined : view.studentHistory ? releasedToAi() : sql`false`,
+      q.folder ? eq(a.folderId, q.folder) : undefined,
+      q.status ? sql`${a.status} = ${q.status}` : undefined,
+      q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
+      q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
+      // The cursor key is bound as decoded (string or number), as before.
+      q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
+    ),
+    q.limit + 1,
+  );
   const windows =
     view.staff || view.userId === undefined
       ? new Map<string, never>()
@@ -1022,34 +1084,44 @@ export async function listActivities(
       : await withStudentTitles(db, results, viewerLocale),
     q.limit,
     (r) => r.created_at,
-    (r) => ({
-      id: r.id,
-      kind: r.kind,
-      title: r.title,
-      status: r.status,
-      ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t, own?.get(r.id)) ?? {})),
-      answer_mode: r.answer_mode,
-      folder_id: r.folder_id,
-      item_type: r.item_type,
-      item_count: r.item_count,
-      anonymous: r.anonymous === 1,
-      opened_at: r.opened_at,
-      closed_at: r.closed_at,
-      run_no: r.run_no,
-      created_at: r.created_at,
-      ...(view.staff
-        ? {
-            response_count: r.response_count,
-            submission_count: r.submission_count,
-            rev: r.rev,
-            scheduled_open_at: r.scheduled_open_at,
-            scheduled_close_at: r.scheduled_close_at,
-            tags: tagsOf(r.tags_json),
-            // T-EXAM-11: the bank shows the proctoring log of a settled exam only when proctoring was on.
-            ...(r.kind === 'exam' ? { exam: examSettingsOf(r.settings_json) } : {}),
-          }
-        : {}),
-    }),
+    listJson(view, windows, own, now()),
+  );
+}
+
+/**
+ * The student's exams opened since a time, as `listActivities` with `kind=exam&opened_since=` gives them on its first page, for a read
+ * that goes out before the course role and settings are known (the course page opening): the answer is made for a student whose
+ * course shows its history or not.
+ */
+export function studentExamsRead(
+  db: Database,
+  courseId: string,
+  userId: string,
+  since: number,
+): Read<(env: Env, studentHistory: boolean, locale: UiLocale) => Promise<Record<string, unknown>[]>> {
+  const a = activities;
+  const exams = and(
+    eq(a.courseId, courseId),
+    isNull(a.deletedAt),
+    eq(a.kind, 'exam'),
+    inArray(a.status, [...SHOWN]),
+    gte(a.openedAt, since),
+  );
+  const ids = db.select({ id: a.id }).from(a).where(exams);
+  return read(
+    [
+      listSelect(db, exams, POLICY.PAGE_LIMIT_DEFAULT),
+      myWindowsSelect(db, userId, ids),
+      db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, ids)),
+    ],
+    ([rows, found, prompts]) =>
+      async (env, studentHistory, locale) => {
+        const windows = windowsOfRuns(rows, found);
+        const seen = rows.filter((r) => studentHistory || r.status !== 'closed' || windows.has(r.id));
+        // Asks the course's object only while an exam whose time counts from the student's start is live.
+        const own = await liveExamTimes(env, seen, userId);
+        return studentTitles(seen, prompts, locale).map(listJson({ staff: false, studentHistory, userId }, windows, own, now()));
+      },
   );
 }
 
@@ -1082,8 +1154,9 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
 }
 
 /** An activity with what a student's view of it may need besides (their group in the run, their exam window), in one statement. */
-const studentRead = (db: Database, id: string, userId: string) =>
+export const viewedRead = (db: Database, id: string, userId: string) =>
   readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), window: myWindowRead(db, id, userId) });
+type Viewed = ReturnType<ReturnType<typeof viewedRead>['of']>;
 
 export async function getActivityFor(
   env: Env,
@@ -1097,16 +1170,13 @@ export async function getActivityFor(
     /** The viewer's language when the caller knows it (a guest's); otherwise it is looked up. */
     locale?: UiLocale;
   },
-  /** The activity when the caller has just read it: one played alone and no exam, so there is no group or window to read. */
-  known?: FullActivity,
+  /** `viewedRead`, or the activity alone when it is one played alone and no exam: there is no group or window to read. */
+  own: Pick<Viewed, 'activity'> & Partial<Viewed>,
 ) {
-  const db = createDb(env.UNICOU_DB);
-  const own =
-    known === undefined && !view.staff && view.userId !== undefined ? await runRead(db, studentRead(db, id, view.userId)) : undefined;
-  let a = known ?? (own === undefined ? await loadActivity(env, id) : found(own.activity));
+  let a = found(own.activity);
   if (!view.staff) {
     // T-EXAM-14: a student with a window on this run still sees a closed exam when history is off (their make-up card).
-    const window = a.row.kind === 'exam' ? (own?.window ?? null) : null;
+    const window = a.row.kind === 'exam' ? (own.window ?? null) : null;
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
     const locale = view.locale ?? (view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId));
@@ -1128,8 +1198,8 @@ export async function getActivityFor(
         a = await loadActivity(env, id);
       }
     }
-    // Revealed while open: whether this student (or their group) has answered decides if the key shows.
-    if (a.row.revealed === 1 && a.row.status === 'open' && view.userId !== undefined && a.row.kind !== 'exam' && a.row.kind !== 'peer') {
+    // Revealed before it settled: whether this student (or their group) has answered decides if the key shows.
+    if (a.row.revealed === 1 && isLive(a.row.status) && view.userId !== undefined && a.row.kind !== 'exam' && a.row.kind !== 'peer') {
       const mine = unwrap(
         await liveStub(env, a.row.course_id).readActivity({ courseId: a.row.course_id, activityId: id, view: 'mine', userId: view.userId }),
       );
@@ -1139,7 +1209,7 @@ export async function getActivityFor(
           userId: view.userId,
           answered,
           locale,
-          myGroup: own?.group(locale) ?? null,
+          myGroup: own.group?.(locale) ?? null,
         });
       return toActivityJson(a, 'student', { userId: view.userId, answered, locale });
     }
@@ -1158,7 +1228,7 @@ export async function getActivityFor(
       return toActivityJson(a, 'student', {
         userId: view.userId,
         locale,
-        myGroup: own?.group(locale) ?? null,
+        myGroup: own.group?.(locale) ?? null,
       });
     // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
     if (a.row.kind === 'peer' && view.userId !== undefined)
@@ -1371,6 +1441,18 @@ export async function deleteActivity(env: Env, r: ActivityRow, actorId: string, 
   if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
 }
 
+/** What a deleted activity was called; ask only after the role check through courseOfDeleted. */
+export async function deletedActivity(env: Env, id: string, locale: UiLocale): Promise<{ title: string }> {
+  const a = activities;
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ title: a.title, kind: a.titleKind, arg: a.titleArg })
+    .from(a)
+    .where(and(eq(a.id, id), restorable(a.deletedAt)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return { title: renderActivityTitle(row.title, row.kind, row.arg, locale) };
+}
+
 /**
  * Puts a deleted activity back with its answers and scores. What the hourly cleanup has removed since (exam monitoring, guests and their
  * answers, old answer pictures) stays gone. A scheduled one comes back unscheduled, so that it never opens by surprise.
@@ -1428,6 +1510,7 @@ export async function duplicateActivity(env: Env, a: FullActivity, actorId: stri
       titleKind:
         a.row.title_kind === 'untitled' || a.row.title_kind === 'untitled_peer' || a.row.title_kind === 'quick' ? a.row.title_kind : null,
       titleArg: a.row.title_arg ?? null,
+      stored: true,
     },
   );
   return toActivityJson(copy, 'staff', { locale: await localeOf(env, actorId) });

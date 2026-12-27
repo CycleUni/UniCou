@@ -5,8 +5,9 @@
  */
 import { notifyExamReveal } from '../exams/liveExams';
 import { assertOrderingEnabled } from './ordering';
+import { keyHeld } from '../../durable-objects/live/policies/keyLock';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
-import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -21,6 +22,8 @@ import {
   responses,
   users,
   type Database,
+  raw,
+  rowsOf,
   runBatch,
 } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
@@ -38,6 +41,7 @@ import {
 import type { Actor } from '../../durable-objects/live/protocol';
 import { choiceCorrectness, type Answer } from '../../durable-objects/live/policies/acceptAnswer';
 import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
+import { withStatsBump } from '../../durable-objects/live/units/adapter';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { renderDisplayName } from '../../lib/defaultNames';
@@ -51,11 +55,12 @@ import { reasonStmt } from '../learning/explainSetting';
 import { confidenceStmt } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { imagesExpired } from './imageRetention';
-import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, refusedWith, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
 import { myAssigned, myPaperUnopened, settledPaperRead, type MySubmission } from '../exams/exams';
 import { assertNoPendingWindows } from '../exams/windows';
+import { oneWrite } from '../courses/oneWrite';
 import { activeStudentCountStmt, bumpStatsRev } from '../roster/members';
 import {
   activityRowCols,
@@ -83,15 +88,15 @@ function taipeiDate(ms: number): string {
 }
 
 /** Today's auto-dated folder (SDD §11.1: an activity played without a folder lands there), if it exists. */
-const dateFolderFind = (db: Database, courseId: string, date: string) =>
+const dateFolderFind = (db: Database, courseId: string | SQL, date: string) =>
   db
     .select({ id: folders.id })
     .from(folders)
     .where(and(eq(folders.courseId, courseId), eq(folders.autoDate, date), isNull(folders.deletedAt)))
     .limit(1);
 
-async function createDateFolder(db: Database, courseId: string, date: string): Promise<string> {
-  const [made] = await db
+const dateFolderInsert = (db: Database, courseId: string, date: string) =>
+  db
     .insert(folders)
     .values({
       id: uuidv7(),
@@ -103,31 +108,76 @@ async function createDateFolder(db: Database, courseId: string, date: string): P
     })
     .onConflictDoNothing()
     .returning({ id: folders.id });
-  // Nothing inserted: another request has just made it.
-  const folder = made ?? (await dateFolderFind(db, courseId, date))[0];
-  if (!folder) throw new AppError('common.errInternal');
-  return folder.id;
-}
 
 /** The course's current class session (one open per course; SDD §8.3 class_sessions). */
-const classSessionFind = (db: Database, courseId: string) =>
+const classSessionFind = (db: Database, courseId: string | SQL) =>
   db
     .select({ id: classSessions.id })
     .from(classSessions)
     .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
     .limit(1);
 
-/** Starts one; like attendance's `ensureClassSession`, for a caller that has already looked. */
-async function startClassSession(db: Database, courseId: string): Promise<string> {
-  const t = now();
-  const [made] = await db
+const classSessionInsert = (db: Database, courseId: string, t: number) =>
+  db
     .insert(classSessions)
     .values({ id: uuidv7(), courseId, date: taipeiDate(t), startedAt: t })
     .onConflictDoNothing()
     .returning({ id: classSessions.id });
-  const session = made ?? (await classSessionFind(db, courseId))[0];
-  if (!session) throw new AppError('common.errInternal');
-  return session.id;
+
+/** What an opening needs besides the activity. */
+export interface Opening {
+  date: string;
+  session: string | undefined;
+  /** The folder of `date`. */
+  folder: string | undefined;
+  roster: number;
+  confidence: boolean;
+  reason: boolean;
+}
+
+/** Rides the sign-in check of the routes that open one. `activityId`: none for a question not made yet, which has no learning switches. */
+export function openingRead(db: Database, courseId: string | SQL, activityId?: string): Read<Opening> {
+  const date = taipeiDate(now());
+  const roster = db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
+  return readTogether({
+    date: nothing(date),
+    session: read([classSessionFind(db, courseId)], ([rows]) => rows[0]?.id),
+    folder: read([dateFolderFind(db, courseId, date)], ([rows]) => rows[0]?.id),
+    roster: read([roster], ([rows]) => rows[0]?.n ?? 0),
+    confidence:
+      activityId === undefined ? nothing(false) : read([confidenceStmt(db, activityId)], ([rows]) => rows[0]?.confidence === true),
+    reason: activityId === undefined ? nothing(false) : read([reasonStmt(db, activityId)], ([rows]) => rows.length > 0),
+  });
+}
+
+/** An activity with what opening it needs, in one read. */
+export const activityToOpenRead = (db: Database, id: string) =>
+  readTogether({
+    activity: activityRead(db, id),
+    opening: openingRead(db, sql`(SELECT ${activities.courseId} FROM ${activities} WHERE ${activities.id} = ${id})`, id),
+  });
+
+/** The class session and folder an activity is played in. The first question of the class (and of the day) makes them. */
+async function placeOf(db: Database, courseId: string, o: Opening, own: string | null): Promise<{ session: string; folder: string }> {
+  let { session } = o;
+  let folder = own ?? o.folder;
+  if (session === undefined && folder === undefined) {
+    const [made] = await rowsOf<{ session: string | null; folder: string | null }>(
+      db,
+      sql`WITH s AS ${classSessionInsert(db, courseId, now())}, f AS ${dateFolderInsert(db, courseId, o.date)}
+          SELECT (SELECT id FROM s) AS session, (SELECT id FROM f) AS folder`,
+    );
+    session = made?.session ?? undefined;
+    folder = made?.folder ?? undefined;
+  }
+  // Nothing inserted: another request has just made it.
+  session ??= (await classSessionInsert(db, courseId, now()))[0]?.id ?? (await classSessionFind(db, courseId))[0]?.id;
+  folder ??= (await dateFolderInsert(db, courseId, o.date))[0]?.id ?? (await dateFolderFind(db, courseId, o.date))[0]?.id;
+  if (session === undefined || folder === undefined) throw new AppError('common.errInternal');
+  return { session, folder };
 }
 
 /**
@@ -236,8 +286,12 @@ export async function openActivity(
   },
   /** The activity when the caller has just read it. */
   known?: FullActivity,
+  /** And what opening it needs, when read with it. */
+  opening?: Opening,
 ): Promise<ActivityLiveState> {
-  const a = known ?? (await loadActivity(env, id));
+  const db = createDb(env.UNICOU_DB);
+  const own = known === undefined ? await runRead(db, activityToOpenRead(db, id)) : undefined;
+  const a = known ?? found(own?.activity ?? null);
   const r = a.row;
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   if (r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
@@ -272,30 +326,22 @@ export async function openActivity(
   const classEnd = personal ? classEndOf(r, exam, input) : null;
   const over =
     !personal && input.close_at != null ? { ...input, duration_sec: Math.max(1, Math.floor((input.close_at - now()) / 1000)) } : input;
-  const db = createDb(env.UNICOU_DB);
-  const date = taipeiDate(now());
-  // Everything the opening needs, in one statement: groups, class session, folder, roster and the two learning switches.
-  const pre = await runRead(
+  const ready = opening ?? own?.opening;
+  const { groups, pre } = await runRead(
     db,
     readTogether({
       groups: r.answer_mode === 'group' || r.kind === 'peer' ? groupsForPlay(db, a) : nothing<LiveGroup[]>([]),
-      session: read([classSessionFind(db, r.course_id)], ([rows]) => rows[0]?.id),
-      folder: r.folder_id ? nothing(r.folder_id) : read([dateFolderFind(db, r.course_id, date)], ([rows]) => rows[0]?.id),
-      roster: read([activeStudentCountStmt(db, r.course_id)], ([rows]) => rows[0]?.n ?? 0),
-      confidence: read([confidenceStmt(db, id)], ([rows]) => rows[0]?.confidence === true),
-      reason: read([reasonStmt(db, id)], ([rows]) => rows.length > 0),
+      pre: ready === undefined ? openingRead(db, r.course_id, id) : nothing(ready),
     }),
   );
-  const { groups, roster, confidence, reason } = pre;
+  const { roster, confidence, reason } = pre;
   // A group activity without any (non-empty) group could never be answered.
   if (r.answer_mode === 'group' && groups.length === 0)
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
   // M5-B07: peer reviews rate groups (inter) or teammates (intra) — both need groups.
   if (r.kind === 'peer' && groups.length === 0)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.noGroups' } } });
-  // The first question of the class (and of the day) makes them.
-  const classSessionId = pre.session ?? (await startClassSession(db, r.course_id));
-  const folderId = pre.folder ?? (await createDateFolder(db, r.course_id, date));
+  const place = await placeOf(db, r.course_id, pre, r.folder_id);
   const state = unwrap(
     await liveStub(env, r.course_id).openActivity({
       courseId: r.course_id,
@@ -303,12 +349,12 @@ export async function openActivity(
       runNo: r.run_no,
       reopen: r.status === 'closed',
       config: {
-        ...configOf(a, over, classSessionId, roster, groups),
+        ...configOf(a, over, place.session, roster, groups),
         ...(personal ? { exam: { ...exam, latest_end_at: classEnd } } : {}),
         ...(confidence ? { confidence: true } : {}),
         ...(reason ? { reason: true } : {}),
       },
-      folderId,
+      folderId: place.folder,
     }),
   );
   await enqueuePush(env, { event: 'activity', course_id: r.course_id, ref_id: id, run: state.run_no }); // D-18
@@ -376,11 +422,17 @@ export async function patchLive(
     if (key !== undefined) await setClosedKey(env, a, key);
     // An undefined flag is not SET (= the former COALESCE(NULL, col)). RETURNING is the response row; the
     // full loadActivity re-read it used to do is gone (a 0-row write falls back to one fresh row read).
-    const [updated] = await createDb(env.UNICOU_DB)
+    const db = createDb(env.UNICOU_DB);
+    const flags = db
       .update(activities)
       .set({ revealed: input.revealed, showNames: input.show_names, ...firstReveal, updatedAt: now() })
       .where(and(eq(activities.id, id), eq(activities.status, 'closed'), isNull(activities.makeupBaseJson)))
       .returning(activityRowCols);
+    // Whether an exam's marks are in the students' own statistics follows `revealed` (SDD §22.94), and those are cached per stats_rev.
+    const [[updated]] = await runBatch(
+      db,
+      r.kind === 'exam' && input.revealed !== undefined ? [flags, bumpStatsRev(db, r.course_id)] : [flags],
+    );
     const fresh = updated ?? (await getActivityRow(env, id)) ?? r;
     // Notification center: revealing a settled exam publishes its grades.
     if (r.kind === 'exam' && input.revealed === true && r.revealed !== 1 && fresh.revealed === 1)
@@ -408,35 +460,44 @@ export async function patchLive(
     };
   }
   if (!isLive(r.status)) throw new AppError('live.errClosed');
-  const state = unwrap(
-    await liveStub(env, r.course_id).updateActivityLive({
-      courseId: r.course_id,
-      activityId: id,
-      ...(input.revealed !== undefined ? { revealed: input.revealed } : {}),
-      ...(input.show_names !== undefined ? { showNames: input.show_names } : {}),
-      ...(input.allow_revise !== undefined ? { allowRevise: input.allow_revise } : {}),
-      ...(input.extend_sec !== undefined ? { extendSec: input.extend_sec } : {}),
-      ...(key !== undefined ? { correctOptionIds: key.optionIds } : {}),
-    }),
-  );
+  const result = await liveStub(env, r.course_id).updateActivityLive({
+    courseId: r.course_id,
+    activityId: id,
+    ...(input.revealed !== undefined ? { revealed: input.revealed } : {}),
+    ...(input.show_names !== undefined ? { showNames: input.show_names } : {}),
+    ...(input.allow_revise !== undefined ? { allowRevise: input.allow_revise } : {}),
+    ...(input.extend_sec !== undefined ? { extendSec: input.extend_sec } : {}),
+    ...(key !== undefined ? { correctOptionIds: key.optionIds } : {}),
+  });
+  // It settled since the activity was read: a closed one is changed in the database, as above.
+  if (refusedWith(result, 'live.errClosed')) {
+    const settled = await loadActivity(env, id);
+    if (settled.row.status === 'closed') return patchLive(env, id, input, settled);
+  }
+  const state = unwrap(result);
   // Mirror for D1 readers; the verify statement writes the final values again at `closed`. The answers' marks
-  // reach D1 with the flush (the DO re-marked them).
+  // reach D1 with the flush (the DO re-marked them). It may be written late, so: only what was asked for, only to this run, and
+  // publishing an exam not once it is closed. The settle wrote that already, and staff may have taken the results back since.
+  const published = r.kind === 'exam' ? sql`CASE WHEN ${activities.status} = 'closed' THEN ${activities.revealed} ELSE 1 END` : true;
   const db = createDb(env.UNICOU_DB);
   const mirror = db
     .update(activities)
     .set({
-      revealed: state.revealed,
-      showNames: state.show_names,
-      allowRevise: state.allow_revise,
-      endsAt: state.ends_at,
-      ...(state.timing === 'personal'
+      ...(input.revealed !== undefined ? { revealed: state.revealed ? published : false } : {}),
+      ...(input.show_names !== undefined ? { showNames: state.show_names } : {}),
+      ...(input.allow_revise !== undefined ? { allowRevise: state.allow_revise } : {}),
+      ...(input.extend_sec !== undefined ? { endsAt: state.ends_at } : {}),
+      ...(input.extend_sec !== undefined && state.timing === 'personal'
         ? { settingsJson: playedSettingsJson(examSettingsOf(r.settings_json), state.ends_at, state.added_sec ?? 0) }
         : {}),
-      ...(state.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
+      ...(input.revealed === true ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
       updatedAt: now(),
     })
-    .where(eq(activities.id, id));
+    .where(and(eq(activities.id, id), eq(activities.runNo, state.run_no)));
   if (key !== undefined) await writeTogether(db, [mirror, optionKey(db, key)]);
+  // A settle whose answer was lost closed the exam as it was before: then a take-back here moves the marks out of the statistics.
+  else if (r.kind === 'exam' && input.revealed !== undefined)
+    await runBatch(db, [withStatsBump(mirror.returning({ id: activities.id }), r.course_id)]);
   else await mirror;
   // Notification center: a revealed exam's grades, and a moved exam end time (push held for students in the exam).
   if (r.kind === 'exam' && state.revealed && r.revealed !== 1)
@@ -492,16 +553,22 @@ async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>
     id: r.id,
     ok: choiceCorrectness((JSON.parse(r.answer_json) as { options?: string[] }).options ?? [], key.optionIds),
   }));
-  await writeTogether(db, [
-    optionKey(db, key),
-    db
-      .update(responses)
-      .set({
-        isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks), 'j', ['id', 'ok'])} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
-      })
-      .where(eq(responses.itemId, key.itemId)),
-    bumpStatsRev(db, a.row.course_id),
-  ]);
+  await oneWrite(
+    db,
+    [
+      optionKey(db, key),
+      db
+        .update(responses)
+        .set({
+          isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks), 'j', ['id', 'ok'])} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
+        })
+        .where(eq(responses.itemId, key.itemId)),
+      bumpStatsRev(db, a.row.course_id),
+    ],
+    // One statement takes its rows in no order one can rely on. The answers first and by id, the course after them, as every write
+    // that touches scores (SDD §22.58.2): no deadlock with an account merge.
+    { first: raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE item_id = ${key.itemId} ORDER BY id FOR NO KEY UPDATE) l`) },
+  );
 }
 
 export async function endCurrentClassSession(env: Env, courseId: string): Promise<{ class_session_id: string | null; closed: string[] }> {
@@ -673,8 +740,8 @@ export async function activityStats(
   const review = viewer.staff ? 'full' : (examSettingsOfRow(r)?.review ?? 'full');
   if (review === 'score') return { source: 'none', phase: r.status, stats: null };
   const shown = (stats: ActivityStats) => (review === 'full' ? stats : statsWithoutKey(stats));
-  // Revealed while still open: only students who have answered see the class's answers (CourseLive.keyLocked).
-  if (!viewer.staff && r.status === 'open') {
+  // Revealed before it settled: only students who have answered see the class's answers (CourseLive.keyLocked).
+  if (!viewer.staff && isLive(r.status)) {
     // Exams: nothing of the class's results while the paper is still being written (CourseLive.keyLocked).
     if (r.kind === 'exam') throw new AppError('live.errNotRevealed');
     const mine = unwrap(
@@ -847,6 +914,26 @@ export async function activityResponses(
   };
 }
 
+/**
+ * What the student (or their group) answered in the activity's current run, as Postgres has it, found through their one submission:
+ * `responses` is indexed by activity, and reading it that way goes through the whole class's answers.
+ */
+function settledAnswersRead(db: Database, id: string, userId: string) {
+  const mine = sql`(SELECT s.id FROM activities a JOIN submissions s ON s.activity_id = a.id AND s.run_no = a.run_no
+    WHERE a.id = ${id} AND s.respondent_key = CASE WHEN a.answer_mode = 'group'
+      THEN 'g:' || (SELECT g.group_id FROM activity_group_snapshots g WHERE g.activity_id = a.id AND g.run_no = a.run_no AND g.user_id = ${userId})
+      ELSE ${`u:${userId}`} END)`;
+  return read(
+    [
+      db
+        .select({ ...answerCols, score: responses.score })
+        .from(responses)
+        .where(eq(responses.submissionId, mine)),
+    ],
+    ([rows]) => rows,
+  );
+}
+
 /** `exam.score_on_submit`: the total of what is marked so far; no question by itself (SDD §22.94). */
 async function earlyScore(
   env: Env,
@@ -859,10 +946,8 @@ async function earlyScore(
   let answers = rows.map((x) => ({ item_id: x.item_id, score: x.score ?? null }));
   if (isLive(r.status) && answers.some((x) => x.score === null)) {
     // Answers of before a reopening keep their marks in Postgres; the DO loads them without.
-    const kept = await createDb(env.UNICOU_DB)
-      .select({ item_id: responses.itemId, score: responses.score })
-      .from(responses)
-      .where(and(eq(responses.activityId, r.id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, `u:${userId}`)));
+    const db = createDb(env.UNICOU_DB);
+    const kept = await runRead(db, settledAnswersRead(db, r.id, userId));
     const scores = new Map(kept.map((k) => [k.item_id, k.score]));
     answers = answers.map((x) => ({ ...x, score: x.score ?? scores.get(x.item_id) ?? null }));
   }
@@ -873,19 +958,22 @@ async function earlyScore(
   );
 }
 
+const settledRead = (db: Database, id: string, userId: string) =>
+  readTogether({ rows: settledAnswersRead(db, id, userId), paper: settledPaperRead(db, id, userId) });
+
+/** What `myResponse` answers from; rides the sign-in check (middleware/sebGate.ts). */
+export const myResponseRead = (db: Database, id: string, userId: string) =>
+  readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), settled: settledRead(db, id, userId) });
+type OwnResponse = ReturnType<ReturnType<typeof myResponseRead>['of']>;
+
 export async function myResponse(
   env: Env,
   id: string,
   userId: string,
-  /** The activity when the caller has just read it: one answered alone, so there is no group to read. */
-  known?: FullActivity,
+  /** `myResponseRead`, or the activity alone when it is one answered alone: there is no group to read. */
+  own: Pick<OwnResponse, 'activity'> & Partial<OwnResponse>,
 ) {
-  const db = createDb(env.UNICOU_DB);
-  const own =
-    known === undefined
-      ? await runRead(db, readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId) }))
-      : undefined;
-  const a = known ?? found(own?.activity ?? null);
+  const a = found(own.activity);
   const r = a.row;
   let rows: LiveAnswer[] = [];
   let source: Source = 'none';
@@ -899,32 +987,23 @@ export async function myResponse(
   }
   // Group activities: the group's answer, whoever sent it (S-LIVE-08); no group in the snapshot → nothing.
   const group =
-    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? (own?.group(await localeOf(env, userId)) ?? null) : null;
+    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? (own.group?.(await localeOf(env, userId)) ?? null) : null;
   // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
   let submission: MySubmission | null = null;
   let assigned: string[] | null = null;
   let replaceableMs = 0;
   if (source === 'none' && (r.status === 'closed' || (isLive(r.status) && !live_))) {
-    const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
-    const mine = db
-      .select({ ...answerCols, score: responses.score })
-      .from(responses)
-      .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, rk ?? '')));
-    const settled = await runRead(
-      db,
-      readTogether({
-        // rk null (group run, not in the snapshot): nobody's answers.
-        rows: rk === null ? nothing([]) : read([mine], ([list]) => list),
-        paper: r.kind === 'exam' ? settledPaperRead(db, r, userId) : nothing(null),
-      }),
-    );
+    const db = createDb(env.UNICOU_DB);
+    const settled = own.settled ?? (await runRead(db, settledRead(db, id, userId)));
     rows = settled.rows;
-    submission = settled.paper?.submission ?? null;
-    assigned = settled.paper?.assigned ?? null;
+    const paper = r.kind === 'exam' ? settled.paper(r) : null;
+    submission = paper?.submission ?? null;
+    assigned = paper?.assigned ?? null;
     source = 'd1';
   } else if (r.kind === 'exam') ({ submission, assigned, replaceable_ms: replaceableMs = 0 } = await myPaperUnopened(env, a, userId, null));
-  // Exams: no marks while the paper is still being written, even revealed (SDD §22.25, CourseLive.keyLocked).
-  const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
+  // Exams: no marks before the run settled, even revealed (SDD §22.25, CourseLive.keyLocked). In any other kind a
+  // row is an answer given.
+  const revealed = r.revealed === 1 && !keyHeld(r.kind, r.status, true);
   const exam = r.kind === 'exam';
   const settings = examSettingsOfRow(r);
   // SDD §22.94: until the results are out, what is marked so far; then the published score takes its place.

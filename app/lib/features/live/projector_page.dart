@@ -7,6 +7,7 @@ import '../../core/config/app_config.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/realtime/reload_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -65,12 +66,12 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   Activity? _activity;
   ActivityStats? _stats;
   List<ResponseEntry> _wall = const [];
-  bool _loadingWall = false;
-  bool _wallDirty = false;
+  late final _wallGate = ReloadGate(_loadWall);
 
   /// T-QST-13: the "Other" texts of the item on screen ([_otherItem]), every page.
   List<String> _other = const [];
   String? _otherItem;
+  late final _otherGate = ReloadGate(_loadOther);
   bool _loadingOther = false;
   bool _otherDirty = false;
 
@@ -127,7 +128,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       _index = next;
       _wall = const [];
     });
-    if (_currentNeedsWall) _loadWall();
+    if (_currentNeedsWall) _wallGate.now();
     if (_currentNeedsOther) _loadOther();
   }
 
@@ -167,6 +168,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   void dispose() {
     // Back to the console view (no projector-only pushes while nobody projects).
     _live?.leaveProjector();
+    _wallGate.dispose();
+    _otherGate.dispose();
     _wallScroll.dispose();
     super.dispose();
   }
@@ -182,7 +185,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         _stats = s;
         _sync = _sync.ok();
       });
-      await Future.wait([if (_currentNeedsWall) _loadWall(), if (_currentNeedsOther) _loadOther()]);
+      await Future.wait([if (_currentNeedsWall) _wallGate.now(), if (_currentNeedsOther) _loadOther()]);
     } on Object {
       // Keep what is on screen (the next live change refreshes) but say the data may be stale.
       _markFailed();
@@ -194,36 +197,23 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   Future<void> _loadWall() async {
-    if (_loadingWall) {
-      _wallDirty = true;
-      return;
-    }
-    _loadingWall = true;
+    final id = widget.activityId;
+    final item = _wallItem;
     try {
-      do {
-        _wallDirty = false;
-        final item = _wallItem;
-        // Every page: a large class has more than one (100 answers each).
-        final entries = await loadItemResponses(_repo, widget.activityId, item, view: 'projector');
-        if (!mounted) return;
-        // Stepped to another item meanwhile: drop these answers, the loop loads the new item's.
-        if (item != _wallItem) {
-          _wallDirty = true;
-          continue;
-        }
-        setState(() {
-          _wall = entries;
-          _sync = _sync.ok();
-        });
-      } while (_wallDirty && mounted);
+      // Every page: a large class has more than one (100 answers each).
+      final entries = await loadItemResponses(_repo, id, item, view: 'projector');
+      // Stepped to another item meanwhile: drop these answers, the step has asked for the new item's.
+      if (!mounted || id != widget.activityId || item != _wallItem) return;
+      setState(() {
+        _wall = entries;
+        _sync = _sync.ok();
+      });
     } on Object {
       _markFailed(); // keep the wall
-    } finally {
-      _loadingWall = false;
     }
   }
 
-  /// Coalesced like [_loadWall]: the "Other" texts of the item on screen, every page, never names (D-05).
+  /// The "Other" texts of the item on screen, every page, never names (D-05); a change during a read is one more after it.
   Future<void> _loadOther() async {
     if (_loadingOther) {
       _otherDirty = true;
@@ -271,12 +261,21 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
           showNames: next.showNames != prev?.showNames ? next.showNames : null,
         ),
       );
-      if (next.showNames != prev?.showNames || prev?.answeredCount != next.answeredCount) {
-        if (_currentNeedsWall) _loadWall();
+      if (_currentNeedsWall) {
+        // Names must come and go at once, and the last answers with the end; one answer after another shares a read.
+        if (next.showNames != prev?.showNames || next.phase != prev?.phase) {
+          _wallGate.now();
+        } else if (prev?.answeredCount != next.answeredCount) {
+          _wallGate.poke();
+        }
       }
       // T-QST-13: a student switching to or from "Other" keeps the answer count but moves the "Other" count.
-      if (_currentNeedsOther && (prev?.answeredCount != next.answeredCount || otherCountsKey(prev?.stats) != otherCountsKey(next.stats))) {
-        _loadOther();
+      if (_currentNeedsOther) {
+        if (otherCountsKey(prev?.stats) != otherCountsKey(next.stats) || next.phase != prev?.phase) {
+          _otherGate.now();
+        } else if (prev?.answeredCount != next.answeredCount) {
+          _otherGate.poke();
+        }
       }
       // A quick question's key may be set at reveal time (or changed later): fetch the options again.
       if ((next.revealed && !(prev?.revealed ?? false)) || (prev != null && !identical(next.items, prev.items))) _refresh();

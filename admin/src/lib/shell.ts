@@ -1,10 +1,11 @@
 /** Page bootstrap: session guard + role-aware navigation. Every protected page awaits `bootstrap()`. */
-import { api, ApiError, BASE, cachedGet, loginUrl, remember, type Me, type Overview } from './api';
+import { api, ApiError, BASE, cachedGet, forgetAll, loginUrl, remember, type Me, type Overview } from './api';
 import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguagePref } from './i18n';
-import { h, showOffline } from './ui';
+import { finishOwedSignOut, signOut, watchSignOutElsewhere } from './signOut';
+import { clear, h, showOffline } from './ui';
 
 /**
- * C-AUTH-05, as the App's locale_sync.dart: a console that follows the browser language takes the account's language
+ * C-AUTH-05, as the web App's locale_sync.dart: a console that follows the browser language takes the account's language
  * (and keeps it, like a choice made here); a language chosen here is saved to the account (`PATCH /me` `locale`).
  * Resolves false when the page reloads into the account's language. Failures are silent.
  */
@@ -50,7 +51,7 @@ export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_s
 export const isSuper = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
 
 /** The menu's counts of waiting teacher applications and open reports, both from the overview; hidden at zero. */
-function showCounts(o: Overview): void {
+export function showCounts(o: Overview): void {
   const show = (key: string, n: number, label: string) => {
     for (const el of document.querySelectorAll<HTMLElement>(`[data-count="${key}"]`)) {
       el.textContent = n > 99 ? '99+' : String(n);
@@ -91,18 +92,63 @@ function labelCells(): void {
   }
 }
 
-export async function bootstrap(): Promise<Me> {
+/** Someone signed this browser out while the page was open: what it shows is no longer anybody's to see. */
+let over = false;
+let leaving = false;
+/** As a page load with a sign-out owed (bootstrap), after taking away what is already on the screen. */
+async function leave(): Promise<void> {
+  over = true;
+  if (leaving) return;
+  leaving = true;
+  forgetAll();
+  document.body.dataset.state = 'loading';
+  const who = document.getElementById('who');
+  if (who) {
+    who.textContent = '';
+    who.hidden = true;
+  }
+  const main = document.querySelector('main');
+  const title = main?.querySelector('h1');
+  if (main) clear(main);
+  if (title) main?.append(title);
+  for (const el of document.querySelectorAll('dialog, #toasts')) el.remove();
+  try {
+    // Whether it was still owed or the other tab was done already, the session is over.
+    await finishOwedSignOut();
+    location.assign(loginUrl());
+  } catch (e) {
+    showOffline(e);
+  } finally {
+    leaving = false;
+  }
+}
+
+let watching = false;
+
+/** `counts: false`: the page reads the overview itself and calls `showCounts` with it. */
+export async function bootstrap({ counts = true } = {}): Promise<Me> {
   let me: Me;
   try {
-    // Cached for a few minutes (see cachedGet): moving between console pages does not ask again.
+    // Nobody may come back in on the cookies of someone who signed out, here or in the App: before anything of that session is shown.
+    if (await finishOwedSignOut()) {
+      location.assign(loginUrl());
+      return new Promise<Me>(() => undefined);
+    }
+    if (!watching) watchSignOutElsewhere(() => void leave());
+    watching = true;
+    // Cached for a minute (see cachedGet): moving between console pages does not ask again.
     me = await cachedGet<Me>('/me');
+    if (over) {
+      forgetAll(); // the answer has just been stored
+      return new Promise<Me>(() => undefined);
+    }
   } catch (e) {
     // Any failed first request (unreachable, 5xx, or a refusal such as 403 or 429): say so instead of leaving a blank page.
     if (e instanceof ApiError) showOffline(e);
     throw e;
   }
   if (me.role !== 'admin') {
-    await api('POST', '/auth/logout').catch(() => undefined);
+    await signOut().catch(() => undefined);
     location.assign(loginUrl('?denied=1'));
     return new Promise<Me>(() => undefined);
   }
@@ -122,7 +168,7 @@ export async function bootstrap(): Promise<Me> {
   labelCells();
   // What is waiting, from the (cached) overview: shown beside 教師審核 and 檢舉 on every page.
   // (A school admin without a school gets 403 on every /admin call: nothing to count.)
-  if (isPlatform(me) || me.school)
+  if (counts && (isPlatform(me) || me.school))
     void cachedGet<Overview>('/admin/overview').then(showCounts, () => undefined);
   document.body.dataset.state = 'ready';
   return me;

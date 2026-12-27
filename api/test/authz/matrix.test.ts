@@ -258,6 +258,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/terms', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: courseCreator, body: () => ({ title: 'Matrix' }) },
   { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
+  { method: 'POST', path: '/api/v1/courses/join:preview', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
   // sample course (SDD §22.44); the fixture course is not a sample, so even its owner gets 409.
   { method: 'POST', path: '/api/v1/courses/sample', expect: courseCreator },
   { method: 'DELETE', path: '/api/v1/courses/:cid/sample', expect: { ...ownerOnly, owner: 409 } },
@@ -280,6 +281,8 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
   // Only what is deleted (mcp/content.test.ts).
   { method: 'POST', path: '/api/v1/folders/:fid/restore', expect: { ...all(404), anon: 401 } },
+  // Of what is not deleted, staff get 404 like everyone; test/mcp has who may read what is.
+  { method: 'GET', path: '/api/v1/folders/:fid/deleted', expect: { ...all(404), anon: 401 } },
   // courses v1.1 (M5-B02)
   { method: 'DELETE', path: '/api/v1/courses/:cid', expect: ownerOnly },
   // course archive (SDD §22.11)
@@ -507,6 +510,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
   // Only what is deleted (mcp/content.test.ts).
   { method: 'POST', path: '/api/v1/activities/:aid/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/activities/:aid/deleted', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/activities/:aid/duplicate', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/open', expect: staff, activity: 'ready' },
   {
@@ -858,6 +862,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/assignments/:hid', expect: staff },
   // Only what is deleted (mcp/content.test.ts).
   { method: 'POST', path: '/api/v1/assignments/:hid/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/assignments/:hid/deleted', expect: { ...all(404), anon: 401 } },
   {
     method: 'PUT',
     path: '/api/v1/assignments/:hid/my-submission',
@@ -921,8 +926,11 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent', body: () => ({ body: 'Hi' }) },
   // Nothing in the fixture is deleted, so there is nothing to put back (behaviour: test/mcp/messages.test.ts).
   { method: 'POST', path: '/api/v1/discussions/:did/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/discussions/:did/deleted', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/discussions/:did/replies/:replyId/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/discussions/:did/replies/:replyId/deleted', expect: { ...all(404), anon: 401 } },
   { method: 'POST', path: '/api/v1/announcements/:nid/restore', expect: { ...all(404), anon: 401 } },
+  { method: 'GET', path: '/api/v1/announcements/:nid/deleted', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/discussions/:did', expect: member },
   { method: 'PATCH', path: '/api/v1/discussions/:did', expect: staff, body: () => ({ replies_open: false }) },
   { method: 'DELETE', path: '/api/v1/discussions/:did', expect: staff },

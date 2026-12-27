@@ -1,7 +1,7 @@
 /** User lookups shared by auth middleware and account services. */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
-import { createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
+import { isDataError, createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { AppEnv, Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -22,6 +22,8 @@ export type AdminScope = 'super' | 'platform' | 'school';
 /** Reaches every school (super and platform admins), unlike a school admin. */
 export const reachesAllSchools = (scope: AdminScope): boolean => scope !== 'school';
 
+/** Who sees the picture, chosen in the account center; the owner always does. */
+export type AvatarVisibility = (typeof users.$inferSelect)['avatarVisibility'];
 export type TimetableVisibility = 'private' | 'friends' | 'public';
 
 export interface AuthUser {
@@ -84,7 +86,22 @@ export async function loadAuthSession(
   path: FirstRead | null = null,
   own?: OwnRead,
 ): Promise<AuthSession | null> {
-  return readAuthUser(env, id, familyId, path, own);
+  try {
+    return await readAuthUser(env, id, familyId, path, own);
+  } catch (e) {
+    // A value in the request that no column takes (a letter where a number goes in a cursor, a NUL in an id) fails the whole
+    // statement: sign in without the route's read, whose error then comes where the route reads it, after its checks.
+    if (own === undefined || !isDataError((e as AppError).cause)) throw e;
+    const session = await readAuthUser(env, id, familyId, path);
+    return (
+      session && {
+        ...session,
+        own: () => {
+          throw e;
+        },
+      }
+    );
+  }
 }
 
 function firstRowsRead(db: Database, path: FirstRead, userId: string): Read<FirstRows> {
@@ -191,6 +208,9 @@ export interface UserRow {
   attendance_defaults_json: string | null;
   /** SDD §22.13 (migration 0001). */
   username: string | null;
+  /** Copied from UniAuth (migration 0031); NULL = none. */
+  avatar_url: string | null;
+  avatar_visibility: AvatarVisibility;
   timetable_visibility: TimetableVisibility;
   friend_requests_open: boolean;
   /** The terms version in force, and when this user accepted it (migration 0001); NULL = not yet. */
@@ -230,6 +250,8 @@ export const userRowCols = {
   attendance_show_on_home: users.attendanceShowOnHome,
   attendance_defaults_json: users.attendanceDefaultsJson,
   username: users.username,
+  avatar_url: users.avatarUrl,
+  avatar_visibility: users.avatarVisibility,
   timetable_visibility: users.timetableVisibility,
   friend_requests_open: users.friendRequestsOpen,
   terms_version: effectiveTermsVersion,
@@ -327,6 +349,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     id: u.id,
     email: u.email,
     display_name: u.display_name,
+    avatar_url: u.avatar_url,
     /** SDD §22.13: public handle (null until chosen) and privacy settings. */
     username: u.username,
     timetable_visibility: u.timetable_visibility,

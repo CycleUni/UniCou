@@ -29,14 +29,51 @@ function escape(s: string): string {
 
 type Token = { open: string; selfClose: boolean } | { close: string } | { text: string };
 
+/** A tag's `<`, slash and name; the name must be followed by space, `/>` or `>`. */
+const TAG_START = /<(\/?)([A-Za-z]+)(?=\s|\/?>)/y;
+
+/**
+ * Text and tags; comments, processing instructions and the doctype are skipped, and a `<` that opens nothing is
+ * dropped. By indexOf, and a terminator that is once missing is not searched for again: lazy regexes rescan to the
+ * end of the input from every unclosed `<!--`, `<?` or tag (quadratic).
+ */
 function tokenize(xml: string): Token[] {
   const out: Token[] = [];
-  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>|<(\/?)([A-Za-z]+)(?:\s[^>]*?)?(\/?)>|([^<]+)/g;
-  for (let m = re.exec(xml); m !== null; m = re.exec(xml)) {
-    if (m[2] !== undefined) {
-      if (m[1] === '/') out.push({ close: m[2] });
-      else out.push({ open: m[2], selfClose: m[3] === '/' });
-    } else if (m[4] !== undefined) out.push({ text: m[4] });
+  const missing = new Set<string>();
+  const find = (end: string, from: number): number => {
+    if (missing.has(end)) return -1;
+    const at = xml.indexOf(end, from);
+    if (at === -1) missing.add(end);
+    return at;
+  };
+  /** Reads the markup at `lt` and returns where it ends; a `<` that is none of it is passed over. */
+  const markup = (lt: number): number => {
+    for (const [open, close] of [
+      ['<!--', '-->'],
+      ['<?', '?>'],
+      ['<!DOCTYPE', '>'],
+    ] as const) {
+      if (!xml.startsWith(open, lt)) continue;
+      const end = find(close, lt + open.length);
+      return end === -1 ? lt + 1 : end + close.length;
+    }
+    TAG_START.lastIndex = lt;
+    const m = TAG_START.exec(xml);
+    if (m === null) return lt + 1;
+    const gt = find('>', TAG_START.lastIndex);
+    if (gt === -1) return lt + 1;
+    const name = m[2] as string;
+    if (m[1] === '/') out.push({ close: name });
+    else out.push({ open: name, selfClose: xml.charAt(gt - 1) === '/' });
+    return gt + 1;
+  };
+  let pos = 0;
+  while (pos < xml.length) {
+    const lt = xml.indexOf('<', pos);
+    const textEnd = lt === -1 ? xml.length : lt;
+    if (textEnd > pos) out.push({ text: xml.slice(pos, textEnd) });
+    if (lt === -1) break;
+    pos = markup(lt);
   }
   return out;
 }

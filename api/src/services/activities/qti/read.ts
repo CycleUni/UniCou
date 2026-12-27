@@ -55,6 +55,8 @@ export interface QtiPackage {
 const OPTION_MAX_CHARS = 500;
 const IMAGE_NAME = /\.(jpe?g|png|webp|hei[cf])$/i;
 const XML_NAME = /\.(xml|qti)$/i;
+/** What macOS adds beside the files of a zip it makes. */
+const MAC_LEFTOVER = /(^|\/)(__MACOSX\/|\._[^/]*$)/;
 
 // ── zip ─────────────────────────────────────────────────
 function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
@@ -327,15 +329,22 @@ const values = (e: XmlElement | undefined) =>
         .map((v) => rawText(v).trim())
         .filter((v) => v !== '');
 
-/** Correct responses of a declaration: `<correctResponse>`, else the mapping entries worth points. */
-function correctValues(declaration: XmlElement | undefined): { correct: string[]; mapped: string[] } {
-  if (declaration === undefined) return { correct: [], mapped: [] };
+/**
+ * Correct responses of a declaration: `<correctResponse>`, else the mapping entries worth points. `best` is the one
+ * worth the most, the key of a single choice; a tie gives them all, which the check of a single choice then refuses.
+ */
+function correctValues(declaration: XmlElement | undefined): { correct: string[]; mapped: string[]; best: string[] } {
+  if (declaration === undefined) return { correct: [], mapped: [], best: [] };
   const mapping = child(declaration, 'mapping');
-  const mapped = (mapping === undefined ? [] : children(mapping, 'mapentry'))
-    .filter((m) => Number(attr(m, 'mappedvalue')) > 0)
-    .map((m) => (attr(m, 'mapkey') ?? '').trim())
-    .filter((v) => v !== '');
-  return { correct: values(child(declaration, 'correctresponse')), mapped };
+  const scored = (mapping === undefined ? [] : children(mapping, 'mapentry'))
+    .map((m) => ({ key: (attr(m, 'mapkey') ?? '').trim(), points: Number(attr(m, 'mappedvalue')) }))
+    .filter((e) => e.points > 0 && e.key !== '');
+  const top = Math.max(...scored.map((e) => e.points));
+  return {
+    correct: values(child(declaration, 'correctresponse')),
+    mapped: scored.map((e) => e.key),
+    best: scored.filter((e) => e.points === top).map((e) => e.key),
+  };
 }
 
 const letter = (i: number) => String.fromCharCode(65 + (i % 26));
@@ -389,7 +398,7 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
   const declarations = children(root, 'responsedeclaration');
   const identifier = interaction === undefined ? undefined : attr(interaction, 'responseidentifier');
   const declaration = declarations.find((d) => attr(d, 'identifier') === identifier) ?? declarations[0];
-  const { correct, mapped } = correctValues(declaration);
+  const { correct, mapped, best } = correctValues(declaration);
   const rendered: Rendered[] = [prompt];
 
   if (interaction === undefined) err('type', 'qtiNoInteraction');
@@ -398,7 +407,7 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
     const max = Number(attr(interaction, 'maxchoices') ?? '1');
     const cardinality = declaration === undefined ? undefined : attr(declaration, 'cardinality');
     q.type = cardinality === 'multiple' || (cardinality !== 'single' && max !== 1) ? 'multi' : 'single';
-    const keys = new Set(correct.length > 0 ? correct : q.type === 'multi' ? mapped : mapped.slice(0, 1));
+    const keys = new Set(correct.length > 0 ? correct : q.type === 'multi' ? mapped : best);
     const choices = children(interaction, 'simplechoice');
     const known = new Set<string>();
     choices.forEach((c, i) => {
@@ -501,7 +510,8 @@ const labelFragment = (label: XmlElement): Fragment => {
 };
 
 interface ConditionValues {
-  equals: { respident: string | undefined; value: string }[];
+  /** `points`: what the condition scores; NaN when it does not say. */
+  equals: { respident: string | undefined; value: string; points?: number }[];
   subsets: string[];
 }
 
@@ -528,19 +538,22 @@ function conditionValues(condition: XmlElement): ConditionValues {
 /**
  * The correct-answer conditions of an item: those marked Correct/AllCorrect (title or feedback link) or scoring
  * points; when nothing is marked, every condition that asserts an answer. Partial-credit and wrong-answer
- * conditions are not the key.
+ * conditions are not the key, and neither is one that takes points away.
  */
 function correctValues12(item: XmlElement): ConditionValues {
   const conditions = [...descendants(item)].filter((e) => tag(e) === 'respcondition');
-  const scored = conditions.map((c) => {
+  const scored = conditions.flatMap((c) => {
     const title = attr(c, 'title') ?? '';
     const link = [...descendants(c)].find((d) => tag(d) === 'displayfeedback');
     const linkId = link === undefined ? '' : (attr(link, 'linkrefid') ?? '');
-    const setvar = [...descendants(c)].find((d) => tag(d) === 'setvar');
+    const setvars = [...descendants(c)].filter((d) => tag(d) === 'setvar');
+    const setvar = setvars.find((d) => (attr(d, 'action') ?? '').toLowerCase() !== 'subtract');
+    if (setvar === undefined && setvars.length > 0) return [];
     const points = setvar === undefined ? NaN : Number(rawText(setvar).trim());
     const marked =
       (/correct/i.test(title) && !/incorrect/i.test(title)) || (/correct/i.test(linkId) && !/incorrect/i.test(linkId)) || points > 0;
-    return { marked, values: conditionValues(c) };
+    const { equals, subsets } = conditionValues(c);
+    return [{ marked, values: { equals: equals.map((e) => ({ ...e, points })), subsets } }];
   });
   const has = (s: (typeof scored)[number]) => s.values.equals.length > 0 || s.values.subsets.length > 0;
   const chosen = scored.some((s) => s.marked && has(s)) ? scored.filter((s) => s.marked && has(s)) : scored.filter(has);
@@ -548,6 +561,24 @@ function correctValues12(item: XmlElement): ConditionValues {
     equals: chosen.flatMap((s) => s.values.equals),
     subsets: chosen.flatMap((s) => s.values.subsets),
   };
+}
+
+/**
+ * `((answer))` → ＿＿, with the answers: what `/\(\(([\s\S]*?)\)\)/g` finds, without its rescan to the end from every
+ * `((` that never closes.
+ */
+function hideBlanks(s: string): { text: string; answers: string[] } {
+  let text = '';
+  let from = 0;
+  const answers: string[] = [];
+  for (let start = s.indexOf('(('); start !== -1; start = s.indexOf('((', from)) {
+    const end = s.indexOf('))', start + 2);
+    if (end === -1) break;
+    text += `${s.slice(from, start)}＿＿`;
+    answers.push(s.slice(start + 2, end));
+    from = end + 2;
+  }
+  return { text: text + s.slice(from), answers };
 }
 
 /** `wm:class` (five numeric levels, 0 = unclassified) and `wm:hardlevel` → folder name and tags (docs/09 §14.8). */
@@ -676,7 +707,9 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
   });
   const titleRaw = (attr(item, 'title') ?? '').trim();
   // Fill-in answers are embedded in the title as ((answer)); a prompt taken from it shows the blank, not the answer.
-  const title = stripHtml(titleRaw.replace(/\(\([\s\S]*?\)\)/g, '＿＿'), []).slice(0, 200);
+  const blanked = hideBlanks(titleRaw);
+  // Cut before the markup goes: the tag patterns rescan a long text from every `<`.
+  const title = stripHtml(blanked.text.slice(0, TEXT_MAX), []).slice(0, 200);
   const presentation = child(item, 'presentation') ?? [...descendants(item)].find((e) => tag(e) === 'presentation');
   const responses =
     presentation === undefined
@@ -757,17 +790,22 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     const idents = labels.map((l) => (attr(l, 'ident') ?? '').trim());
     const lidIdent = attr(lid, 'ident');
     const own = key.equals.filter((e) => e.respident === undefined || lidIdent === undefined || e.respident === lidIdent);
-    const keys = new Set((own.length > 0 ? own : key.equals).map((e) => e.value));
+    let answers = own.length > 0 ? own : key.equals;
     const prompt = presentationPrompt(presentation, false);
     const trueFalse = labels.length === 2 && idents.every((id) => id === 'T' || id === 'F') && new Set(idents).size === 2;
+    q.type = !trueFalse && (attr(lid, 'rcardinality') ?? '').toLowerCase() === 'multiple' ? 'multi' : 'single';
+    // Only one answer can be chosen: an answer scoring less than another is partial credit, not the key.
+    if (q.type === 'single') {
+      const top = Math.max(0, ...answers.map((e) => e.points ?? 0).filter((n) => Number.isFinite(n)));
+      answers = answers.filter((e) => !((e.points ?? 0) > 0) || e.points === top);
+    }
+    const keys = new Set(answers.map((e) => e.value));
     if (trueFalse) {
-      q.type = 'single';
       q.options = [
         { label: localized(ctx.locale, '是', 'True'), is_correct: keys.has('T'), image: null },
         { label: localized(ctx.locale, '否', 'False'), is_correct: keys.has('F'), image: null },
       ];
     } else {
-      q.type = (attr(lid, 'rcardinality') ?? '').toLowerCase() === 'multiple' ? 'multi' : 'single';
       labels.forEach((l, i) => {
         const frag = labelFragment(l);
         const image = firstPicture(ctx, frag.images, (n) => {
@@ -801,11 +839,11 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     return (attr(s, 'ident') ?? '') === 'FIB91' || (fib !== undefined && (attr(fib, 'prompt') ?? '').toLowerCase() === 'box');
   });
   const prompt = presentationPrompt(presentation, !essay);
-  prompt.text = prompt.text.replace(/\(\([\s\S]*?\)\)/g, '＿＿');
+  prompt.text = hideBlanks(prompt.text).text;
   const byRespident = new Map(key.equals.filter((e) => e.respident !== undefined).map((e) => [e.respident as string, e.value]));
   const ordered = strs.map((s) => byRespident.get(attr(s, 'ident') ?? '')).filter((v): v is string => v !== undefined);
   const answers = ordered.length > 0 ? ordered : key.equals.map((e) => e.value);
-  const fromTitle = [...titleRaw.matchAll(/\(\(([\s\S]*?)\)\)/g)].map((m) => (m[1] ?? '').trim()).filter((v) => v !== '');
+  const fromTitle = blanked.answers.map((v) => v.trim()).filter((v) => v !== '');
   const dropped = [...new Set(answers.length > 0 ? answers : fromTitle)];
   if (dropped.length > 0) warn12(q, { code: 'textKeyDropped', detail: dropped.join(' / ').slice(0, 300) });
   finish12(q, prompt, title, ctx);
@@ -886,6 +924,7 @@ export function readQti(bytes: Uint8Array, locale: UiLocale = 'zh-TW'): QtiPacka
 
   const tooMany = () => new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
   if (!isZip(bytes)) {
+    if (bytes.byteLength > POLICY.QTI_XML_MAX_BYTES) throw new AppError('qimport.errTooLarge');
     const root = parseDocument(bytes);
     if (root === null) throw new AppError('qimport.errUnreadable');
     if (tag(root) === 'questestinterop') {
@@ -911,11 +950,12 @@ export function readQti(bytes: Uint8Array, locale: UiLocale = 'zh-TW'): QtiPacka
   const roots = new Map<string, XmlElement | null>();
   if (listed.length === 0) {
     // No manifest (or one that names no items): every XML file that is an item, QTI 1.2 banks included
-    // (a Wisdom Master export zip holds one questestinterop XML beside its CSV, which is not read).
+    // (a Wisdom Master export zip holds one questestinterop XML beside its CSV, which is not read). One that cannot
+    // be parsed may be an item, so it is listed and reported.
     for (const [path, data] of files) {
-      if (!XML_NAME.test(path) || path === manifestPath) continue;
+      if (!XML_NAME.test(path) || path === manifestPath || MAC_LEFTOVER.test(path)) continue;
       const root = parseDocument(data);
-      if (root !== null && (tag(root) === 'assessmentitem' || tag(root) === 'questestinterop')) {
+      if (root === null || tag(root) === 'assessmentitem' || tag(root) === 'questestinterop') {
         listed.push(path);
         roots.set(path, root);
       }

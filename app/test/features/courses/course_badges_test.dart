@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:unicou_app/core/errors/app_error.dart';
 import 'package:unicou_app/features/courses/course_badges.dart';
+import 'package:unicou_app/features/courses/courses_repository.dart' show startOfToday;
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 
@@ -56,7 +57,7 @@ void main() {
     }, me: meJson(id: 's1', role: 'student'));
     final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await pumpFrames(tester);
-    expect(api.calls('GET', '/courses/c1').single.queryParameters, {'open': 'true'});
+    expect(api.calls('GET', '/courses/c1').single.queryParameters, {'open': 'true', 'exams_since': startOfToday()});
     expect(find.byKey(const ValueKey('nav-badge-公告')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-badge-作業')), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/badges'), isEmpty);

@@ -36,6 +36,34 @@ export class ApiError extends Error {
 
 }
 
+/** How long a request may take, answer included. Reading, a refresh and a sign-out; signOut.ts holds a lock meanwhile. */
+export const READ_LIMIT_MS = 30_000;
+/** Changes, uploads and file downloads: the API may really work this long. */
+export const CHANGE_LIMIT_MS = 120_000;
+
+/**
+ * Every request of the console: `fetch`, and [read] of its answer, within [limitMs]. A server that does not finish in time
+ * is an outage, like no network. Giving up aborts the request, so an answer that comes later cannot touch the cookies either.
+ */
+async function request<T>(limitMs: number, path: string, init: RequestInit, read: (res: Response) => Promise<T>): Promise<T> {
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), limitMs);
+  try {
+    const answer = await read(await fetch(`${API_BASE}${path}`, { ...init, signal: giveUp.signal }));
+    // A [read] that makes do without a body (toError) must not turn half an answer into a whole one.
+    if (!giveUp.signal.aborted) return answer;
+  } catch (e) {
+    // A whole answer that is not JSON is no outage.
+    if (e instanceof SyntaxError) throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new ApiError(0, 'common.errUnavailable');
+}
+
+/** `GET /config`: how this deployment signs in. Public, so nothing of `api()`'s session handling. */
+export const config = <T>(): Promise<T> => request(READ_LIMIT_MS, '/config', {}, (res) => res.json() as Promise<T>);
+
 export const loginUrl = (extra = ''): string => `${BASE}/login/${extra}`;
 
 /** `ok`: rotated. `gone`: the session really ended (sign in again). `down`: an outage or no network, not a sign-out. */
@@ -43,8 +71,9 @@ type Refreshed = 'ok' | 'gone' | 'down';
 let refreshing: Promise<Refreshed> | null = null;
 /** One refresh shared by every call of this page that finds its token expired at the same time. */
 function refreshSession(): Promise<Refreshed> {
-  refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((r): Refreshed => (r.ok ? 'ok' : r.status === 400 || r.status === 401 || r.status === 403 ? 'gone' : 'down'))
+  refreshing ??= request(READ_LIMIT_MS, '/auth/refresh', { method: 'POST', credentials: 'include' }, async (r): Promise<Refreshed> =>
+    r.ok ? 'ok' : r.status === 400 || r.status === 401 || r.status === 403 ? 'gone' : 'down',
+  )
     .catch((): Refreshed => 'down')
     .finally(() => {
       refreshing = null;
@@ -138,19 +167,29 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     init.body = JSON.stringify(body);
     (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
-  let res: Response;
+  let err: ApiError | null;
+  let value: unknown;
   try {
-    res = await fetch(`${API_BASE}${path}`, init);
-  } catch {
-    throw new ApiError(0, 'common.errUnavailable');
-  }
-  if (res.ok) {
+    err = await request(method === 'GET' || path === '/auth/logout' ? READ_LIMIT_MS : CHANGE_LIMIT_MS, path, init, async (res) => {
+      if (!res.ok) return toError(res);
+      if (res.status !== 204) value = await res.json();
+      return null;
+    });
+  } catch (e) {
+    // The change may have been made all the same.
     if (method !== 'GET') forgetAll();
-    return (res.status === 204 ? undefined : await res.json()) as T;
+    throw e;
   }
-  const err = await toError(res);
+  if (err === null) {
+    if (method !== 'GET') forgetAll();
+    return value as T;
+  }
   if (err.status === 401 || err.status === 403) forgetAll();
-  const expired = err.code === 'auth.errTokenExpired' || (err.code === 'common.errUnauthorized' && mayHaveSession());
+  const expired =
+    err.code === 'auth.errTokenExpired' ||
+    (err.code === 'common.errUnauthorized' && mayHaveSession()) ||
+    // Whatever the hint says: a sign-out counts as done only when the refresh cookie brings no session back either (signOut.ts).
+    (err.status === 401 && path === '/auth/logout');
   if (expired && !retried) {
     const refreshed = await refreshSession();
     if (refreshed === 'ok') return api<T>(method, path, body, true);
@@ -187,18 +226,14 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
  * two-step verification; a failure here is thrown as an ApiError like any other call.
  */
 export async function apiDownload(path: string, fallbackName: string): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
-  } catch {
-    throw new ApiError(0, 'common.errUnavailable');
-  }
-  if (!res.ok) throw await toError(res);
-  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
-  const url = URL.createObjectURL(await res.blob());
+  const file = await request(CHANGE_LIMIT_MS, path, { credentials: 'include' }, async (res) =>
+    res.ok ? { blob: await res.blob(), name: /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] } : toError(res),
+  );
+  if (file instanceof ApiError) throw file;
+  const url = URL.createObjectURL(file.blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = name;
+  a.download = file.name ?? fallbackName;
   document.body.append(a);
   a.click();
   a.remove();

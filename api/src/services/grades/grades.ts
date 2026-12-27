@@ -4,7 +4,9 @@
  * attributed (D-05). Every component is a fraction 0..1 per student:
  *   attendance   Σ credit / counted sheets — on time 1, late late_credit %, absent 0, leave leave_credit % or (null)
  *                left out of the denominator; sheets taken before the student joined (no record) are left out
- *   answer_rate and correct_rate, as in stats.ts
+ *   answer_rate  as in stats.ts
+ *   correct_rate as in stats.ts, but an exam's answers count only once the student may see which were right (`keyShown`):
+ *                published, and `review` = full. Until then they count like answers without a key
  *   exam         mean over closed, revealed exams of total_score / full marks per student (no hand-in = 0)
  *   homework     mean over counted assignments (published or closed, not deleted) of the student's fraction:
  *                with full marks (T-HW-03) score / max_score, counted only once staff release the scores (not
@@ -13,7 +15,8 @@
  *   peer         mean over closed peer reviews of the received score / max_score (inter mode: the student's
  *                snapshot group's score; intra mode: their own)
  * A component the course has no data for yet (no closed sheet, no exam…) is dropped and the other weights are
- * rescaled, so a fresh course is not graded out of 100 on work that never happened. Otherwise a student's missing
+ * rescaled, so a fresh course is not graded out of 100 on work that never happened. The same for attendance of a student
+ * no sheet counts for (only on a leave that is left out, or joined after the last one): nothing says how they attend. Otherwise a student's missing
  * value (null) counts as 0. Total = Σ weight × fraction / Σ weights of available components × 100, 2 decimals.
  */
 import { and, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
@@ -42,8 +45,8 @@ import { DEFAULT_GRADE_CONFIG, GRADE_COMPONENTS, gradeConfig, type GradeComponen
 import { type RequestMeta } from '../admin/audit';
 import { auditWhen, oneWriteRow, wrote } from '../courses/oneWrite';
 import { myStatsRead } from '../stats/me';
-import { inClosedActivities, inClosedSheets } from '../stats/scope';
-import { studentPageIds, studentStatsRead } from '../stats/stats';
+import { inClosedActivities, inClosedSheets, keyShown } from '../stats/scope';
+import { shownTally, studentPageIds, studentStatsRead } from '../stats/stats';
 import { itemShare } from '../stats/applicable';
 import { notAuditor } from '../roster/counted';
 import { membershipStmt } from '../roster/members';
@@ -214,7 +217,7 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
       .groupBy(activities.id),
     homeworkList(db, courseId),
     homeworkSubmissions(db, courseId, userIds),
-    // correct_rate needs at least one answer to a keyed item somewhere in the course (the units of stats.ts attributedActs).
+    // correct_rate needs at least one answer whose mark counts (`shownTally`) somewhere in the course (the units of stats.ts attributedActs).
     db
       .select({ one: sql<number>`1`.as('one') })
       .from(responses)
@@ -227,6 +230,7 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
           ne(activities.kind, 'peer'),
           eq(activities.anonymous, false),
           isNotNull(responses.isCorrect),
+          keyShown,
           inClosedActivities(responses.activityId, courseId),
         ),
       )
@@ -289,16 +293,20 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
     if (counted.length > 0) available.add('homework');
     if (peerRows.length > 0) available.add('peer');
 
+    const attendanceOf = (userId: string) => {
+      const c = attBy.get(userId);
+      return closedSheets === 0 || c === undefined ? null : attendanceFraction(c, scheme.attendance);
+    };
     const of = (userId: string) => ({
-      attendance:
-        closedSheets === 0
-          ? null
-          : attendanceFraction(attBy.get(userId) ?? { on_time: 0, late: 0, absent: 0, leave: 0 }, scheme.attendance),
+      attendance: attendanceOf(userId),
       exam: graded.length === 0 ? null : mean(graded.map((e) => clamp01((examScores.get(`${e.id}:u:${userId}`) ?? 0) / e.full))),
       homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
       peer: mean(peerByUser.get(userId) ?? []),
     });
-    return { scheme, available, of, homework: hw };
+    /** What counts for one student: not the attendance of somebody no sheet counts for. */
+    const countsFor = (userId: string, inCourse: ReadonlySet<GradeComponent>): ReadonlySet<GradeComponent> =>
+      attendanceOf(userId) === null ? new Set([...inCourse].filter((k) => k !== 'attendance')) : inCourse;
+    return { scheme, available, of, countsFor, homework: hw };
   });
 }
 
@@ -414,7 +422,7 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
   const { page, other } = await runRead(
     db,
     readTogether({
-      page: studentStatsRead(db, courseId, q),
+      page: studentStatsRead(db, courseId, q, shownTally),
       other: otherComponentsRead(db, courseId, studentPageIds(db, courseId, q)),
     }),
   );
@@ -436,7 +444,7 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
         seat_no: r.seat_no,
         scores,
         homework: Object.fromEntries(hw.assignments.map((a) => [a.id, hw.of(r.user_id, a.id)])),
-        total: combine(scheme, available, scores),
+        total: combine(scheme, other.countsFor(r.user_id, available), scores),
       };
     }),
     next_cursor: page.next_cursor,
@@ -462,8 +470,9 @@ export async function myGrade(env: Env, courseId: string, userId: string, start?
       other: otherComponentsRead(db, courseId, sql`ARRAY[${userId}]::text[]`),
     }),
   );
-  const available = new Set(other.available);
-  if (mine.total_items > 0) available.add('answer_rate');
+  const inCourse = new Set(other.available);
+  if (mine.total_items > 0) inCourse.add('answer_rate');
+  const available = other.countsFor(userId, inCourse);
   const scores: ComponentScores = { ...other.of(userId), answer_rate: mine.answer_rate, correct_rate: mine.correct_rate };
   return {
     components: componentInfo(scheme, available),

@@ -1,10 +1,11 @@
 import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { setQueryProbe, withDb } from '../../src/db';
 import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
 import { PUSH_TOKEN_STALE } from '../../src/services/notify/push';
 import { POLICY } from '../../src/lib/policy';
+import { setClock } from '../../src/lib/time';
 import { call } from '../helpers/app';
 import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 
@@ -85,6 +86,109 @@ describe('cleanup cron: unreferenced homework files', () => {
       await d1.prepare(`SELECT id FROM files WHERE id IN (?, ?, ?)`).bind(loose.id, recent.id, attached.id).all<{ id: string }>()
     ).results.map((r) => r.id);
     expect(left.sort()).toEqual([recent.id, attached.id].sort());
+  });
+
+  it('an orphaned file still in use is put back instead of failing the run; one nothing uses, and any other purpose, goes', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const mk = async (purpose: string) => {
+      const f = await file(u.id, cid, 'orphaned', Date.now());
+      await d1.prepare(`UPDATE files SET purpose = ? WHERE id = ?`).bind(purpose, f.id).run();
+      return f;
+    };
+    const [submitted, listed, original, alsoOriginal, revision, attached] = [
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('assignment_submission'),
+      await mk('announcement'),
+    ];
+    const gone = [await mk('assignment_submission'), await mk('announcement'), await mk('assignment_brief'), await mk('set_media')];
+    const hw = crypto.randomUUID();
+    await d1
+      .prepare(
+        `INSERT INTO assignments (id, course_id, title, status, due_at, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, 1, 1)`,
+      )
+      .bind(hw, cid, Date.now(), u.id)
+      .run();
+    await d1
+      .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at) VALUES (?, ?, ?, ?, 1)`)
+      .bind(hw, u.id, submitted.id, JSON.stringify([submitted.id, listed.id]))
+      .run();
+    await d1
+      .prepare(
+        `INSERT INTO assignment_reveal_replies (assignment_id, user_id, opened_at, original_file_id, original_file_ids_json, revision_file_id) VALUES (?, ?, 1, ?, ?, ?)`,
+      )
+      .bind(hw, u.id, original.id, JSON.stringify([original.id, alsoOriginal.id]), revision.id)
+      .run();
+    await d1
+      .prepare(`INSERT INTO attachments (owner_type, owner_id, file_id, sort) VALUES ('announcement', ?, ?, 0)`)
+      .bind(crypto.randomUUID(), attached.id)
+      .run();
+    expect((await cleanup(env)).failedSteps).toEqual([]);
+    const statusOf = async (id: string) =>
+      (await d1.prepare(`SELECT status FROM files WHERE id = ?`).bind(id).first<{ status: string }>())?.status;
+    for (const f of [submitted, listed, original, alsoOriginal, revision, attached]) {
+      expect(await statusOf(f.id)).toBe('committed');
+      expect(await env.UNICOU_R2_FILES.head(f.key)).not.toBeNull();
+    }
+    for (const f of gone) {
+      expect(await statusOf(f.id)).toBeUndefined();
+      expect(await env.UNICOU_R2_FILES.head(f.key)).toBeNull();
+    }
+  });
+
+  it('a file is kept while any submission names it, also in a damaged list; a damaged list never stops the run', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const old = Date.now() - POLICY.UNREFERENCED_FILE_TTL - 1000;
+    const mk = async () => {
+      const f = await file(u.id, cid, 'committed', old);
+      await d1.prepare(`UPDATE files SET purpose = 'assignment_submission' WHERE id = ?`).bind(f.id).run();
+      return f.id;
+    };
+    const hw = crypto.randomUUID();
+    await d1
+      .prepare(
+        `INSERT INTO assignments (id, course_id, title, status, due_at, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', 1, ?, 1, 1)`,
+      )
+      .bind(hw, cid, u.id)
+      .run();
+    /** Hands in with [list] as the stored file list; returns the file in `file_id`. */
+    const handIn = async (list: string) => {
+      const first = await mk();
+      await d1
+        .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at) VALUES (?, ?, ?, ?, 1)`)
+        .bind(hw, (await createUser()).id, first, list)
+        .run();
+      return first;
+    };
+    const [second, third, truncated, unquoted, loose] = [await mk(), await mk(), await mk(), await mk(), await mk()];
+    const kept = [
+      await handIn('[]'),
+      await handIn(JSON.stringify([second, third])),
+      await handIn(`["${truncated}`),
+      await handIn(`${unquoted}, x`),
+      await handIn(''),
+      await handIn('null'),
+      await handIn('{"a":'),
+      second,
+      third,
+      truncated,
+      unquoted,
+    ];
+    const { failedSteps } = await cleanup(env);
+    // Homework retention (its own step) parses the lists as JSON: leave no damaged one to the tests below.
+    await d1.prepare(`UPDATE assignment_submissions SET file_ids_json = '[]' WHERE assignment_id = ?`).bind(hw).run();
+    expect(failedSteps).not.toContain('files');
+    const { results } = await d1
+      .prepare(`SELECT id, status FROM files WHERE course_id = ?`)
+      .bind(cid)
+      .all<{ id: string; status: string }>();
+    expect(results.map((r) => r.id).sort()).toEqual([...kept].sort());
+    expect(results.map((r) => r.id)).not.toContain(loose);
+    expect(new Set(results.map((r) => r.status))).toEqual(new Set(['committed']));
   });
 });
 
@@ -261,6 +365,22 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     expect(await rev(cid)).toBe(before + 1);
   });
 
+  it('asks once whether any rule has a row: a day with nothing to clear sends one statement for it', async () => {
+    await cleanup(env);
+    const sent: string[] = [];
+    await withDb(undefined, async () => {
+      setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
+      try {
+        await cleanup(env);
+      } finally {
+        setQueryProbe(undefined);
+      }
+    });
+    console.log(`statements idle cleanup: ${sent.length}`);
+    expect(sent.filter((q) => q.includes('"student_no"'))).toHaveLength(1);
+    expect(sent.filter((q) => /^(begin|commit)/i.test(q))).toEqual([]);
+  });
+
   it('clears every member of a deleted course and of one archived > 365 days ago; a younger archive keeps its numbers', async () => {
     const t = await createUser({ role: 'teacher' });
     const mk = async (col: 'deleted_at' | 'archived_at', days: number) => {
@@ -309,6 +429,132 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
       .bind(cid)
       .first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+});
+
+describe('cleanup cron: what is kept for a time goes after it, and not before', () => {
+  /** Puts a row that is `id` in its table and as old (or as long expired) as `at` says. */
+  type Put = (id: string, at: number, user: string) => Promise<unknown>;
+  const put =
+    (sql: string, args: (id: string, at: number, user: string) => (string | number)[]): Put =>
+    (id, at, user) =>
+      d1
+        .prepare(sql)
+        .bind(...args(id, at, user))
+        .run();
+  const iso = (at: number) => new Date(at).toISOString();
+
+  it.each<[table: string, key: string, kept: number, put: Put]>([
+    [
+      'merge_refusals',
+      'request_id',
+      POLICY.MERGE_REFUSAL_RETENTION,
+      put(`INSERT INTO merge_refusals (request_id, from_user_id, to_user_id, reason, created_at) VALUES (?, ?, ?, 'r', ?)`, (id, at, u) => [
+        id,
+        u,
+        u,
+        at,
+      ]),
+    ],
+    [
+      'question_import_keys',
+      'idem_key',
+      POLICY.IDEMPOTENCY_TTL,
+      put(
+        `INSERT INTO question_import_keys (actor_id, idem_key, course_id, body_hash, result_json, created_at) VALUES (?, ?, 'c', 'h', '{}', ?)`,
+        (id, at, u) => [u, id, at],
+      ),
+    ],
+    [
+      'course_copies',
+      'idem_key',
+      POLICY.IDEMPOTENCY_TTL,
+      put(
+        `INSERT INTO course_copies (actor_id, idem_key, source_course_id, body_hash, new_course_id, created_at) VALUES (?, ?, 'c', 'h', 'n', ?)`,
+        (id, at, u) => [u, id, at],
+      ),
+    ],
+    [
+      'personal_timetable_history',
+      'id',
+      POLICY.TIMETABLE_HISTORY_RETENTION,
+      put(
+        `INSERT INTO personal_timetable_history (id, user_id, entry_id, action, title, weekday, period_from, period_to, created_at, removed_at) VALUES (?, ?, 'e', 'delete', 'Piano', 1, 1, 1, 1, ?)`,
+        (id, at, u) => [id, u, iso(at)],
+      ),
+    ],
+    [
+      'ai_changes',
+      'id',
+      POLICY.AI_CHANGE_RETENTION,
+      put(`INSERT INTO ai_changes (id, actor_id, target, action, created_at) VALUES (?, ?, 'timetable', 'edit', ?)`, (id, at, u) => [
+        id,
+        u,
+        iso(at),
+      ]),
+    ],
+    // These say themselves when they end.
+    [
+      'idempotency_keys',
+      'key',
+      0,
+      put(`INSERT INTO idempotency_keys (user_id, key, request_hash, expires_at) VALUES (?, ?, 'h', ?)`, (id, at, u) => [u, id, iso(at)]),
+    ],
+    [
+      'sso_flows',
+      'state_hash',
+      0,
+      put(
+        `INSERT INTO sso_flows (state_hash, school_id, nonce, code_verifier, client, binding_hash, expires_at, created_at) VALUES (?, 's', 'n', 'v', 'web', 'b', ?, 1)`,
+        (id, at) => [id, at],
+      ),
+    ],
+    [
+      'sso_handoffs',
+      'code_hash',
+      0,
+      put(`INSERT INTO sso_handoffs (code_hash, user_id, binding_hash, expires_at, created_at) VALUES (?, ?, 'b', ?, 1)`, (id, at, u) => [
+        id,
+        u,
+        at,
+      ]),
+    ],
+  ])('%s', async (table, key, kept, insert) => {
+    const user = await createUser();
+    const t = Date.now();
+    onTestFinished(setClock(() => t));
+    await insert('past', t - kept - 1000, user.id);
+    await insert('within', t - kept + 1000, user.id);
+    expect((await cleanup(env)).failedSteps).toEqual([]);
+    const { results } = await d1.prepare(`SELECT ${key} AS id FROM ${table} WHERE ${key} IN ('past', 'within')`).all<{ id: string }>();
+    expect(results.map((r) => r.id)).toEqual(['within']);
+  });
+
+  it('a finished export: its file can be fetched until it expires, then the file goes and the job says so', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const t = Date.now();
+    onTestFinished(setClock(() => t));
+    for (const [id, at] of [
+      ['export-past', t - 1000],
+      ['export-within', t + 1000],
+    ] as const) {
+      await d1
+        .prepare(
+          `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'xlsx', 'done', ?, 1, ?)`,
+        )
+        .bind(id, cid, u.id, `exports/${cid}/${id}`, at)
+        .run();
+      await env.UNICOU_R2_EXPORTS.put(`exports/${cid}/${id}`, new Uint8Array([1]));
+    }
+    expect((await cleanup(env)).exportsExpired).toBe(1);
+    const { results } = await d1.prepare(`SELECT id, status FROM export_jobs WHERE course_id = ? ORDER BY id`).bind(cid).all();
+    expect(results).toEqual([
+      { id: 'export-past', status: 'expired' },
+      { id: 'export-within', status: 'done' },
+    ]);
+    expect(await env.UNICOU_R2_EXPORTS.head(`exports/${cid}/export-past`)).toBeNull();
+    expect(await env.UNICOU_R2_EXPORTS.head(`exports/${cid}/export-within`)).not.toBeNull();
   });
 });
 

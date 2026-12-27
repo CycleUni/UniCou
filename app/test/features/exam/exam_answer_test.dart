@@ -598,4 +598,43 @@ void main() {
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a grades hint re-reads a closed paper (and my corrections); one for another exam, or while writing, reads nothing', (
+    tester,
+  ) async {
+    final closed = examJson(
+      status: 'closed',
+      revealed: true,
+      student: true,
+      items: _studentItems,
+      mySubmission: submissionJson(status: 'graded', total: 5),
+    );
+    final api = await studentApi({
+      'GET /activities/q1/corrections': (o) async => json({'results': <Object>[]}),
+    }, exam: closed);
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', settle: false, size: const Size(600, 1600));
+    await connectLive(tester, api);
+    await tester.pump();
+    final reads = api.calls('GET', '/activities/q1').length;
+    final corrections = api.calls('GET', '/activities/q1/corrections').length;
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'grades', 'id': 'other'});
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/activities/q1'), hasLength(reads));
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'grades', 'id': 'q1'});
+    await tester.pumpAndSettle();
+    // One hint: the paper is read again and so is my corrections list (each at most twice: the page's reload also rebuilds the card).
+    expect(api.calls('GET', '/activities/q1').length, inInclusiveRange(reads + 1, reads + 2));
+    expect(api.calls('GET', '/activities/q1/corrections').length, inInclusiveRange(corrections + 1, corrections + 2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a grades hint without an id (the scheme was saved) never reads a paper that is still being written', (tester) async {
+    final api = await studentApi(const {});
+    await openLive(tester, api, [liveExam()]);
+    final reads = api.calls('GET', '/activities/q1').length;
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'grades'});
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/activities/q1'), hasLength(reads));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

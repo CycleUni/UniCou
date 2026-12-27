@@ -1,5 +1,22 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm';
 import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
@@ -18,7 +35,7 @@ import { activeStudentCountStmt, bumpStatsRev, isUniqueViolation, upsertStudent 
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
-import { isStaffOf, type CourseRole } from './membership';
+import { isStaffOf, restorable, type CourseRole } from './membership';
 import { auditWhen, oneWrite, wrote } from './oneWrite';
 import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import {
@@ -884,6 +901,7 @@ export async function bumpMemberCourseLists(env: Env, cid: string | readonly str
 }
 
 // ── join codes (T-CRS-03) ───────────────────────────────
+// The code is read live for staff and is not in the cached detail (toCachedCourseView), so changing it drops no cache.
 export async function resetJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<{ join_code: string }> {
   const db = createDb(env.UNICOU_DB);
   for (let attempt = 0; ; attempt++) {
@@ -896,7 +914,7 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
           .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
         auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_reset', targetType: 'course', targetId: cid, ...meta }),
       ];
-      await oneWrite(db, writes, { bump: [courseNs(cid)] });
+      await oneWrite(db, writes);
       await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
       return { join_code: code };
     } catch (e) {
@@ -915,7 +933,7 @@ export async function disableJoinCode(env: Env, cid: string, actorId: string, me
       .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_disable', targetType: 'course', targetId: cid, ...meta }),
   ];
-  await oneWrite(db, writes, { bump: [courseNs(cid)] });
+  await oneWrite(db, writes);
   await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
 }
 
@@ -954,29 +972,98 @@ const unclaimedInvitation = (db: Database, courseId: SQL, userId: string, studen
     )
     .limit(1);
 
+/** Whoever may try a code, and the count of their failed tries: one for joining and for its preview. */
+async function codeGuard(env: Env, user: { id: string; role: string }) {
+  // Everyone but a global ta account may join as a student (C-AUTH-03): a teacher or an admin can take someone else's
+  // course. In it they are a student like any other; the global role gives nothing there.
+  if (user.role === 'ta') throw new AppError('courses.errNotStudentAccount');
+  const guard = outcomeGuard(env, 'join-code-fail', POLICY.JOIN_CODE_FAIL_LIMIT, user.id);
+  await guard.check();
+  return guard;
+}
+
+const byJoinCode = (code: string) => and(eq(courses.joinCode, code), eq(courses.joinCodeEnabled, true), isNull(courses.deletedAt));
+const activeStudents = sql<number>`(SELECT COUNT(*) FROM course_members m WHERE m.course_id = ${outer(courses.id)} AND m.course_role = 'student' AND m.status = 'active')`;
+
+/** Refuses a code that does not let this person in, in this order; `member`: they are in the course already, which is no refusal. */
+async function assertCodeOpens<C extends { archived_at: number | null; students: number }>(
+  guard: Awaited<ReturnType<typeof codeGuard>>,
+  course: C | undefined,
+  member: boolean,
+  joined: number,
+): Promise<C> {
+  if (!course) {
+    await guard.fail();
+    throw new AppError('courses.errJoinCodeInvalid');
+  }
+  if (member) return course;
+  // SDD §22.11: an archived course keeps its join code but refuses new members (existing ones are unaffected).
+  if (course.archived_at !== null) throw new AppError('courses.errArchived');
+  if (course.students >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+  assertCap('joined_courses', joined, 1);
+  return course;
+}
+
+/**
+ * What a join code opens, before joining: the course's title and its teacher. Writes nothing but a failed try. A student number is
+ * not looked at: here, unlike in joining, a wrong guess at who is on the roster would cost nothing.
+ */
+export async function previewJoin(
+  env: Env,
+  user: { id: string; role: string },
+  code: string,
+): Promise<{ title: string | null; owner_name: string | null }> {
+  const guard = await codeGuard(env, user);
+  const db = createDb(env.UNICOU_DB);
+  const [found] = await db
+    .select({
+      title: courses.title,
+      owner_name: users.displayName,
+      visible: courses.visibleToStudents,
+      archived_at: courses.archivedAt,
+      students: activeStudents,
+      member: exists(
+        db
+          .select({ one: sql`1` })
+          .from(courseMembers)
+          .where(
+            and(
+              sql`${courseMembers.courseId} = ${outer(courses.id)}`,
+              eq(courseMembers.userId, user.id),
+              eq(courseMembers.status, 'active'),
+            ),
+          ),
+      ).mapWith(Boolean),
+      joined: capCount('joined_courses', user.id),
+    })
+    .from(courses)
+    .leftJoin(users, and(eq(users.id, courses.ownerId), isNull(users.deletedAt)))
+    .where(byJoinCode(code))
+    .limit(1);
+  const course = await assertCodeOpens(guard, found, found?.member ?? false, found?.joined ?? 0);
+  // Joining a course hidden from students does not show it to them either (T-CRS-06).
+  return course.visible ? { title: course.title, owner_name: course.owner_name } : { title: null, owner_name: null };
+}
+
 export async function joinByCode(
   env: Env,
   user: { id: string; role: string },
   code: string,
   input: { studentNo?: string | undefined; appHeader?: string | undefined } = {},
 ): Promise<{ course_id: string; already_member: boolean }> {
-  // Everyone but a global ta account may join as a student (C-AUTH-03): a teacher or an admin can take someone else's
-  // course. In it they are a student like any other; the global role gives nothing there.
-  if (user.role === 'ta') throw new AppError('courses.errNotStudentAccount');
-  const guard = outcomeGuard(env, 'join-code-fail', POLICY.JOIN_CODE_FAIL_LIMIT, user.id);
-  await guard.check();
+  const guard = await codeGuard(env, user);
 
   const db = createDb(env.UNICOU_DB);
   // Everything the checks below need, in one read; they are decided in this order.
-  const byCode = and(eq(courses.joinCode, code), eq(courses.joinCodeEnabled, true), isNull(courses.deletedAt));
+  const byCode = byJoinCode(code);
   const cid = sql`(${db.select({ id: courses.id }).from(courses).where(byCode).limit(1)})`;
   const no = sql`COALESCE(${input.studentNo ?? null}::text, (SELECT p.default_student_no FROM users p WHERE p.id = ${user.id}))`;
-  const [[course], [existing], [profile], [invited], [holder]] = await runBatch(db, [
+  const [[found], [existing], [profile], [invited], [holder]] = await runBatch(db, [
     db
       .select({
         id: courses.id,
         archived_at: courses.archivedAt,
-        students: sql<number>`(SELECT COUNT(*) FROM course_members m WHERE m.course_id = ${outer(courses.id)} AND m.course_role = 'student' AND m.status = 'active')`,
+        students: activeStudents,
       })
       .from(courses)
       .where(byCode)
@@ -999,19 +1086,10 @@ export async function joinByCode(
       .where(and(sql`${courseMembers.courseId} = ${cid}`, sql`${courseMembers.studentNo} = ${no}`, eq(courseMembers.status, 'active')))
       .limit(1),
   ]);
-  if (!course) {
-    await guard.fail();
-    throw new AppError('courses.errJoinCodeInvalid');
-  }
-  // SDD §22.11: an archived course keeps its join code but refuses new members (existing ones are unaffected).
-  if (course.archived_at !== null) {
-    if (existing?.status === 'active') return { course_id: course.id, already_member: true };
-    throw new AppError('courses.errArchived');
-  }
-  if (existing?.status === 'active') return { course_id: course.id, already_member: true };
-  if (course.students >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+  const member = existing?.status === 'active';
+  const course = await assertCodeOpens(guard, found, member, profile?.joined ?? 0);
+  if (member) return { course_id: course.id, already_member: true };
 
-  assertCap('joined_courses', profile?.joined ?? 0, 1);
   const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
   // A teacher or an admin taking a course need not have a student number.
   if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
@@ -1034,7 +1112,8 @@ export async function joinByCode(
       await oneWrite(db, writes, {
         first: lockCourse(course.id),
         checks: [capacityCheck(course.id, 'roster', 1)],
-        bump: [userCoursesNs(user.id), courseNs(course.id)],
+        // Not the course's: its cached detail holds nothing about who is in it.
+        bump: [userCoursesNs(user.id)],
       });
     } catch (e) {
       if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
@@ -1135,6 +1214,17 @@ export async function updateFolder(env: Env, fid: string, input: { name?: string
   if (!row) throw new AppError('common.errNotFound');
   await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
   return toFolderJson(row);
+}
+
+/** What a deleted folder was called; ask only after the role check through courseOfDeleted. */
+export async function deletedFolder(env: Env, fid: string): Promise<{ name: string }> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ name: folders.name })
+    .from(folders)
+    .where(and(eq(folders.id, fid), restorable(folders.deletedAt)))
+    .limit(1);
+  if (row === undefined) throw new AppError('common.errNotFound');
+  return row;
 }
 
 /** Puts a deleted folder back, with the activities that were in it (they kept its id). */

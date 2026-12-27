@@ -22,7 +22,8 @@ const run = (name: string, args: Row, api: ReturnType<typeof fakeApi>['api']) =>
   if (!tool) throw new Error(`no tool ${name}`);
   return tool.run(tool.input.parse(args), api);
 };
-const writes = (calls: McpCallInput[]) => calls.filter((c) => c.method !== 'GET');
+/** A preview is sent as POST and changes nothing. */
+const writes = (calls: McpCallInput[]) => calls.filter((c) => c.method !== 'GET' && !c.path.endsWith(':preview'));
 
 describe('asking first', () => {
   const assignments = () => ({ results: [{ id: ID, title: 'Essay' }] });

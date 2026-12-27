@@ -638,6 +638,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errMergeBusy => '另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併';
 
   @override
+  String get err_auth_errMergeSuspended => '另一個帳號已被停權或停用，不能合併；請先由管理員處理';
+
+  @override
   String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
 
   @override
@@ -651,6 +654,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signedOutNotice => '已登出';
+
+  @override
+  String get signOutOwedNotice => '已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出';
 
   @override
   String get fieldEmail => 'Email';
@@ -2300,6 +2306,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwResubmitted => '批改後學生又重新繳交，待重新批改';
 
   @override
+  String get hwGradeHandedInAgain => '學生又重新繳交了，這次沒有儲存。請確認檔案後再儲存一次。';
+
+  @override
   String get hwUnscoreTitle => '關閉批改？';
 
   @override
@@ -3253,6 +3262,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwEditedElsewhere => '你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。';
 
   @override
+  String get hwSaveOverwrites => '這次沒有儲存。再儲存一次會覆蓋對方的修改。';
+
+  @override
   String get annPickOne => '請選擇一則公告以查看內容';
 
   @override
@@ -4177,7 +4189,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String gradingSynced(int n) {
-    return '已同步其他老師的批改（$n 筆）';
+    return '已同步其他教師的批改（$n 筆）';
   }
 
   @override
@@ -4193,7 +4205,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String gradingTheirsAnnounce(int n) {
-    return '$n 題的分數已被其他老師修改，你的修改保留中';
+    return '$n 題的分數已被其他教師修改，你的修改保留中';
   }
 
   @override
@@ -8409,7 +8421,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get itemGroupsSame => '高分組和低分組的答對率一樣。';
 
   @override
-  String get itemMultiShares => '複選題可以選多個，各選項比例加起來會超過 100%。';
+  String get itemMultiShares => '多選題可以選多個，各選項比例加起來會超過 100%。';
 
   @override
   String itemOptionNumber(int n) {
@@ -8608,6 +8620,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mergeRefusedBusy => '當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。';
+
+  @override
+  String get mergeRefusedSuspended => '這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。';
 
   @override
   String get mergeRefusedProvider => '兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。';
@@ -9166,7 +9181,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -9683,10 +9698,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get slidesAskSingle => '出單選題';
 
   @override
-  String get slidesAskMulti => '出複選題';
+  String get slidesAskMulti => '出多選題';
 
   @override
-  String get slidesAskText => '出簡答題';
+  String get slidesAskText => '出問答題';
 
   @override
   String get slidesResults => '檢視結果';

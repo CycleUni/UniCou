@@ -13,7 +13,11 @@ export interface UniAuthUser {
   displayName: string;
   givenName: string | null;
   familyName: string | null;
+  /** For anyone to see; null unless the person shows it to everyone. */
   avatarUrl: string | null;
+  /** The picture itself and who may see it (the person always does). Absent from a UniAuth that has only `avatarUrl`. */
+  picture?: string | null;
+  avatarVisibility?: 'self' | 'friends' | 'everyone';
   /** UniAuth's own set; UniCou has no Hong Kong Chinese, so `localeHere` maps it before anything is stored. */
   locale: 'zh-TW' | 'zh-HK' | 'en';
   tokenVersion: number;
@@ -71,6 +75,15 @@ export interface UniAuthExchange {
 /** UniCou's language for a UniAuth one: zh-HK is shown as UniCou's Traditional Chinese. */
 export const localeHere = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === 'en' ? 'en' : 'zh-TW');
 
+/** What UniAuth answers for one invitation. `activated`: the address already had a real account, which was left alone. */
+export interface UniAuthInviteResult {
+  userId: string;
+  created: boolean;
+  activated: boolean;
+  /** Null for a real account; an older UniAuth leaves it out. */
+  expiresAt?: number | null;
+}
+
 export interface UniAuthRpc {
   ping(): Promise<UniAuthResult<{ client: string; env: string }>>;
   signInWithIdToken(input: {
@@ -120,7 +133,17 @@ export interface UniAuthRpc {
     email: string;
     displayName?: string | undefined;
     expiresAt?: number | undefined;
-  }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean; expiresAt?: number | null }>>;
+  }): Promise<UniAuthResult<UniAuthInviteResult>>;
+  /**
+   * `createInvite` for up to 200 people at once; `data` holds what it answers for each, in input order. All or nothing in the
+   * answer: one refused is the whole call refused. A UniAuth deployed before it has no such method (services/accounts/uniauth.ts
+   * inviteIdsFor then asks one by one).
+   */
+  createInvites(input: {
+    invites: { email: string; displayName?: string | undefined }[];
+    expiresAt?: number | undefined;
+    locale?: 'zh-TW' | 'zh-HK' | 'en' | undefined;
+  }): Promise<UniAuthResult<UniAuthInviteResult[]>>;
   /**
    * Extend up to 500 pending invites of this product. Ids in neither list are unknown to UniAuth. An `expiresAt` that is
    * not in the future extends nothing: the invitation cleanup calls it that way to learn who has activated.

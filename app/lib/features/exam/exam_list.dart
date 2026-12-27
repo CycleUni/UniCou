@@ -7,6 +7,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
@@ -16,12 +17,10 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/live_rows.dart';
+import '../courses/courses_repository.dart' show courseProvider, startOfToday;
 
-/// Local midnight: "today" as the student sees it.
-int _startOfToday() {
-  final n = DateTime.now();
-  return DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
-}
+/// The course details whose brought-along exams were used: they are fresh only as the page opens.
+final _usedExams = Expando<bool>();
 
 /// One exam in a list: what it is called, whether it runs (and how long it has left) and the way to its page.
 class _ExamEntry {
@@ -62,7 +61,7 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _first();
     ref.listenManual(liveProvider(widget.courseId).select((s) => s.activities), _seeOpen, fireImmediately: true);
     // Back from a gap the channel could not replay: what ended meanwhile is only in D1.
     ref.listenManual(liveProvider(widget.courseId).select((s) => s.resyncRevision), (_, _) => spreadFetch(_load));
@@ -82,10 +81,33 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
     }
   }
 
+  /// The course page opening brings today's exams along with the course: used once, instead of a request of their own.
+  Future<void> _first() async {
+    final opened = await _openedExams();
+    if (opened == null) return _load();
+    if (mounted) setState(() => _today = opened);
+  }
+
+  Future<List<Activity>?> _openedExams() async {
+    try {
+      // Only a course already being read: this never starts a read of the course just for its exams.
+      // ignore: deprecated_member_use
+      if (!ref.exists(courseProvider(widget.courseId))) return null;
+      final detail = await ref.read(courseProvider(widget.courseId).future);
+      final exams = detail.examsToday;
+      if (exams == null || _usedExams[detail] == true || !mounted) return null;
+      if (ref.read(clockProvider)().millisecondsSinceEpoch - detail.receivedAt > 60000) return null;
+      _usedExams[detail] = true;
+      return [for (final e in exams) Activity.fromJson(e)];
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _load() async {
     if (!mounted) return; // a spread re-read can come due after the tab closed
     try {
-      final page = await ref.read(activitiesRepositoryProvider).list(widget.courseId, kind: 'exam', openedSince: _startOfToday());
+      final page = await ref.read(activitiesRepositoryProvider).list(widget.courseId, kind: 'exam', openedSince: startOfToday());
       if (mounted) setState(() => _today = page.items);
     } on Object {
       // The open ones still come from the live channel; the list is read again after the next gap.

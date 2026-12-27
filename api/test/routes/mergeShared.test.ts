@@ -730,3 +730,78 @@ describe('still refused, and safe to repeat', () => {
     expect(await rows('SELECT total_score FROM submissions WHERE user_id = ?', t.personal.id)).toEqual([{ total_score: 6 }]);
   });
 });
+
+describe('blocks', () => {
+  const block = (blocker: string, blocked: string, at: number) =>
+    insert('user_blocks', { blocker_id: blocker, blocked_id: blocked, created_at: at });
+  const blocksOf = (...ids: string[]) =>
+    rows<{ blocker_id: string; blocked_id: string; created_at: number }>(
+      `SELECT blocker_id, blocked_id, created_at FROM user_blocks
+        WHERE blocker_id IN (${ids.map(() => '?').join(', ')}) OR blocked_id IN (${ids.map(() => '?').join(', ')}) ORDER BY created_at`,
+      ...ids,
+      ...ids,
+    );
+  const people = async () => ({ keep: (await createUser()).id, gone: (await createUser()).id, x: (await createUser()).id });
+
+  it('follow the account, both the ones it made and the ones made against it', async () => {
+    const { keep, gone, x } = await people();
+    const y = (await createUser()).id;
+    await block(gone, x, 1);
+    await block(y, gone, 2);
+    await mergeData(env, keep, gone, {});
+    expect(await blocksOf(keep, gone)).toEqual([
+      { blocker_id: keep, blocked_id: x, created_at: 1 },
+      { blocker_id: y, blocked_id: keep, created_at: 2 },
+    ]);
+  });
+
+  it('a block both accounts have, in either direction, is kept once', async () => {
+    const { keep, gone, x } = await people();
+    await block(keep, x, 1);
+    await block(gone, x, 2);
+    await block(x, keep, 3);
+    await block(x, gone, 4);
+    await mergeData(env, keep, gone, {});
+    expect(await blocksOf(keep, gone)).toEqual([
+      { blocker_id: keep, blocked_id: x, created_at: 1 },
+      { blocker_id: x, blocked_id: keep, created_at: 3 },
+    ]);
+  });
+
+  it('ends a friendship the other account had with somebody blocked, whoever did the blocking', async () => {
+    const { keep, gone, x } = await people();
+    const y = (await createUser()).id;
+    const z = (await createUser()).id;
+    const friends = async (a: string, b: string) => {
+      const [lo, hi] = a < b ? [a, b] : [b, a];
+      await insert('friendships', { user_lo: lo, user_hi: hi, requested_by: a, status: 'accepted', created_at: 1, accepted_at: 1 });
+    };
+    await friends(gone, x);
+    await friends(keep, y);
+    await friends(gone, z);
+    await block(keep, x, 1);
+    await block(y, gone, 2);
+    await mergeData(env, keep, gone, {});
+    const left = await rows<{ user_lo: string; user_hi: string }>(
+      'SELECT user_lo, user_hi FROM friendships WHERE user_lo IN (?, ?) OR user_hi IN (?, ?)',
+      keep,
+      gone,
+      keep,
+      gone,
+    );
+    expect(left.map((r) => [r.user_lo, r.user_hi].sort())).toEqual([[keep, z].sort()]);
+  });
+
+  it('the two accounts having blocked each other leaves nobody blocking themselves', async () => {
+    const { keep, gone, x } = await people();
+    await block(keep, gone, 1);
+    await block(gone, keep, 2);
+    await block(gone, x, 3);
+    await block(x, gone, 4);
+    await mergeData(env, keep, gone, {});
+    expect(await blocksOf(keep, gone)).toEqual([
+      { blocker_id: keep, blocked_id: x, created_at: 3 },
+      { blocker_id: x, blocked_id: keep, created_at: 4 },
+    ]);
+  });
+});

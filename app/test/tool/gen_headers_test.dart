@@ -28,8 +28,15 @@ void main() {
   });
 
   test('ACCOUNT_CENTER_URL lets the browser ask CycleUni who is signed in (FedCM)', () {
-    expect(csp(const {'ACCOUNT_CENTER_URL': 'https://cycleuni.com/account/'}), contains("connect-src 'self' blob: https://cycleuni.com;"));
+    expect(csp(const {'ACCOUNT_CENTER_URL': 'https://cycleuni.com/account/'}), contains("connect-src 'self' blob: https://cycleuni.com "));
     expect(csp(const {}), isNot(contains('cycleuni')));
+  });
+
+  test('ACCOUNT_CENTER_URL allows the accounts\' pictures, read with a request or shown by an <img>', () {
+    const hosts = 'https://*.googleusercontent.com https://assets.unibooks.app';
+    final directives = cspFor(const {'ACCOUNT_CENTER_URL': 'https://cycleuni.com/account/'});
+    expect(directives.where((d) => d.contains(hosts)).map((d) => d.split(' ').first), ['img-src', 'connect-src']);
+    expect(csp(const {}), isNot(contains('unibooks')));
   });
 
   test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {

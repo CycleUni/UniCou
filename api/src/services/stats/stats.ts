@@ -28,7 +28,7 @@ import type { Env } from '../../env';
 import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
 import { POLICY } from '../../lib/policy';
 import { itemShare, shareCount } from './applicable';
-import { countedAnswer, inClosedActivities, inClosedSheets } from './scope';
+import { countedAnswer, inClosedActivities, inClosedSheets, keyShown } from './scope';
 import { countedStudents } from '../roster/counted';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -59,19 +59,20 @@ const currentRun = and(eq(activities.id, responses.activityId), eq(activities.ru
 const closedActivity = (courseId: string) =>
   and(eq(activities.courseId, courseId), eq(activities.status, 'closed'), isNull(activities.deletedAt));
 
-/** Responses in scope, counted up to one past STATS_SYNC_MAX_ROWS: above it the caller answers 202 and computes in the background. */
-export async function statsRowCount(env: Env, courseId: string): Promise<number> {
-  const db = createDb(env.UNICOU_DB);
-  const counted = db
-    .select({ one: sql<number>`1`.as('one') })
-    .from(responses)
-    .innerJoin(activities, currentRun)
-    .where(and(closedActivity(courseId), inClosedActivities(responses.activityId, courseId), notGuest(db)))
-    .limit(POLICY.STATS_SYNC_MAX_ROWS + 1)
-    .as('counted');
-  const [r] = await db.select({ n: sql<number>`COUNT(*)` }).from(counted);
-  return r?.n ?? 0;
-}
+/**
+ * About how many responses are in scope (guests' too; peer reviews are none), as each closed activity counted them when it settled: above STATS_SYNC_MAX_ROWS
+ * the caller answers 202 and computes in the background. Rides the sign-in check (routes/stats.ts).
+ */
+export const statsRowsRead = (db: Database, courseId: string) =>
+  read(
+    [
+      db
+        .select({ n: sql<number>`COALESCE(SUM(${activities.responseCount}), 0)` })
+        .from(activities)
+        .where(and(closedActivity(courseId), ne(activities.kind, 'peer'))),
+    ],
+    ([[r]]) => r?.n ?? 0,
+  );
 
 export const isLargeCourse = (rows: number): boolean => rows > POLICY.STATS_SYNC_MAX_ROWS;
 
@@ -100,6 +101,16 @@ export const answerTally = {
   keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL THEN 1 ELSE 0 END)`.as('keyless'),
 };
 
+/**
+ * As `answerTally`, but answers whose marks the student may not see count like those without a key (SDD §22.94): the student's own
+ * statistics, and the course grade on both sides, so that staff and student get the same one (§22.19).
+ */
+export const shownTally: typeof answerTally = {
+  answered: answerTally.answered,
+  correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 AND ${keyShown} THEN 1 ELSE 0 END)`.as('correct'),
+  keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL OR NOT ${keyShown} THEN 1 ELSE 0 END)`.as('keyless'),
+};
+
 export interface StudentPage {
   cursor?: Cursor | undefined;
   limit: number;
@@ -124,11 +135,12 @@ export const studentPageIds = (db: Database, courseId: string, q: StudentPage): 
   return sql`ARRAY(${ids.getSQL()})`;
 };
 
-/** T-GRD-01: per student, optionally limited to one folder; cursor-paged by seat. */
+/** T-GRD-01: per student, optionally limited to one folder; cursor-paged by seat. `counts`: which marks are in the correct rate. */
 export function studentStatsRead(
   db: Database,
   courseId: string,
   q: StudentPage & { folder?: string | undefined },
+  counts = answerTally,
 ): Read<Page<StudentStats>> {
   const scope = attributedActivity(courseId, q.folder);
   const page = db
@@ -146,7 +158,7 @@ export function studentStatsRead(
     .as('page');
   // The course's answers counted once, not once per student.
   const tally = db
-    .select({ user_id: sql<string>`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId})`.as('tally_user'), ...answerTally })
+    .select({ user_id: sql<string>`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId})`.as('tally_user'), ...counts })
     .from(responses)
     .innerJoin(activities, currentRun)
     .leftJoin(activityGroupSnapshots, groupExpandOn)

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { namesakes, person } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
+import { courseName, oneLine, tryRead, unread } from './names';
 import { everyPage, oneByOne, PEOPLE } from './many';
 import { pick, row, rows, type Row } from './shape';
 
@@ -59,6 +60,12 @@ function moving({ groups, ungrouped }: { groups: Row[]; ungrouped: Row[] }, ids:
   const gone = ids.filter((id) => !now.has(id));
   if (gone.length > 0) throw new ToolError(`Not a student of this course: ${gone.join(', ')}`, 404);
   return ids.map((id) => row(now.get(id)));
+}
+async function groupName(api: ToolApi, course_id: string, id: string): Promise<string> {
+  const all = await tryRead(() => groupsOf(api, course_id));
+  if (all === undefined) return unread(id);
+  const found = all.groups.find((g) => g.id === id);
+  return found === undefined ? `id ${id} (not a group of this course)` : oneLine(found.name);
 }
 /** The whole class is written down with such a change, which has to fit the change log (64 KB). */
 const LARGE = 200;
@@ -155,8 +162,8 @@ export const rosterTools: Tool[] = [
     }),
     effect: 'publish',
     async confirm({ course_id, students: added }, api) {
-      const { title } = await api.get(`/courses/${course_id}`);
-      return { course: title, add: added, count: added.length, note: `${NO_MAIL} ${UNDO}` };
+      const course = await courseName(api, course_id);
+      return { course, add: added, count: added.length, note: `${NO_MAIL} ${UNDO}` };
     },
     run: async ({ course_id, students: added }, api) =>
       oneByOne(
@@ -173,9 +180,10 @@ export const rosterTools: Tool[] = [
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, user_ids }, api) {
-      const all = await membersOf(api, course_id);
+      const [course, all] = await Promise.all([courseName(api, course_id), membersOf(api, course_id)]);
       const found = await students(api, course_id, user_ids);
       return {
+        course,
         remove: found.map(person),
         count: found.length,
         ...namesakes(found, all),
@@ -199,9 +207,16 @@ export const rosterTools: Tool[] = [
     }),
     effect: 'publish',
     untrusted: true,
-    async confirm({ course_id, user_id }, api) {
+    async confirm({ course_id, user_id, group_id }, api) {
+      const [course, found, group] = await Promise.all([
+        courseName(api, course_id),
+        student(api, course_id, user_id, 'withdrawn'),
+        group_id === undefined ? undefined : groupName(api, course_id, group_id),
+      ]);
       return {
-        bring_back: person(await student(api, course_id, user_id, 'withdrawn')),
+        course,
+        bring_back: person(found),
+        group,
         note: `They have access to the course again at once. ${UNDO}`,
       };
     },
@@ -223,13 +238,14 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, user_id, auditing, student_no }, api) {
-      const all = await membersOf(api, course_id);
+      const [course, all] = await Promise.all([courseName(api, course_id), membersOf(api, course_id)]);
       const now = all.find((m) => m.user_id === user_id);
       if (now === undefined) throw new ToolError(`Not a student of this course: ${user_id}`, 404);
       const others = student_no == null ? [] : all.filter((m) => m.user_id !== user_id && m.student_no === student_no);
       if (auditing === undefined && student_no === undefined) throw new ToolError('Give auditing, student_no or both.', 400);
       const claim = student_no !== undefined && now.student_no_state !== 'confirmed' && now.student_no != null;
       return {
+        course,
         now: member(now),
         new: { ...(auditing === undefined ? {} : { auditing }), ...(student_no === undefined ? {} : { student_no }) },
         ...(others.length > 0
@@ -262,9 +278,9 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, user_ids, after_user_id }, api) {
-      const { order } = await newOrder(api, course_id, user_ids, after_user_id);
+      const [course, { order }] = await Promise.all([courseName(api, course_id), newOrder(api, course_id, user_ids, after_user_id)]);
       const changed = order.map(seat).filter((m) => m.seat_now !== m.new_seat);
-      return { changed, count: changed.length, note: undoFor(order.length) };
+      return { course, changed, count: changed.length, note: undoFor(order.length) };
     },
     async run({ course_id, user_ids, after_user_id }, api) {
       const { order } = await newOrder(api, course_id, user_ids, after_user_id);
@@ -280,6 +296,7 @@ export const rosterTools: Tool[] = [
     async confirm({ course_id }, api) {
       const { invites } = await api.get(`/courses/${course_id}/members`, { limit: 1 });
       return {
+        course: await courseName(api, course_id),
         invitations: pick(invites, 'pending', 'expiring_soon', 'earliest_expires_at'),
         note: 'Their time to sign in starts again. Nobody is notified. This cannot be taken back.',
       };
@@ -293,9 +310,8 @@ export const rosterTools: Tool[] = [
     input: z.object({ course_id: courseId, email, display_name: displayName.optional() }),
     effect: 'publish',
     async confirm({ course_id, email: address, display_name }, api) {
-      const { title } = await api.get(`/courses/${course_id}`);
       return {
-        course: title,
+        course: await courseName(api, course_id),
         new_assistant: { email: address, display_name },
         note: `They see every student, answer and grade of the course. ${NO_MAIL} ${UNDO}`,
       };
@@ -312,10 +328,14 @@ export const rosterTools: Tool[] = [
     input: z.object({ course_id: courseId, user_id: uuid('Id of the assistant, from list_staff.') }),
     effect: 'publish',
     untrusted: true,
-    confirm: async ({ course_id, user_id }, api) => ({
-      remove: pick(await staffMember(api, course_id, user_id, 'assistant'), 'user_id', 'display_name', 'level'),
-      note: `They lose access to the course at once. ${UNDO}`,
-    }),
+    async confirm({ course_id, user_id }, api) {
+      const [course, found] = await Promise.all([courseName(api, course_id), staffMember(api, course_id, user_id, 'assistant')]);
+      return {
+        course,
+        remove: pick(found, 'user_id', 'display_name', 'level'),
+        note: `They lose access to the course at once. ${UNDO}`,
+      };
+    },
     async run({ course_id, user_id }, api) {
       await api.delete(`/courses/${course_id}/tas/${user_id}`);
       return { removed: true };
@@ -328,9 +348,8 @@ export const rosterTools: Tool[] = [
     input: z.object({ course_id: courseId, email }),
     effect: 'publish',
     async confirm({ course_id, email: address }, api) {
-      const { title } = await api.get(`/courses/${course_id}`);
       return {
-        course: title,
+        course: await courseName(api, course_id),
         new_teacher: { email: address },
         note: `They may change everything in the course, its students and grades. ${UNDO} If they are an assistant now, it cannot be taken back.`,
       };
@@ -347,10 +366,14 @@ export const rosterTools: Tool[] = [
     input: z.object({ course_id: courseId, user_id: uuid('Id of the teacher, from list_staff.') }),
     effect: 'publish',
     untrusted: true,
-    confirm: async ({ course_id, user_id }, api) => ({
-      remove: pick(await staffMember(api, course_id, user_id, 'teacher'), 'user_id', 'display_name', 'level'),
-      note: `They lose access to the course at once. ${UNDO}`,
-    }),
+    async confirm({ course_id, user_id }, api) {
+      const [course, found] = await Promise.all([courseName(api, course_id), staffMember(api, course_id, user_id, 'teacher')]);
+      return {
+        course,
+        remove: pick(found, 'user_id', 'display_name', 'level'),
+        note: `They lose access to the course at once. ${UNDO}`,
+      };
+    },
     async run({ course_id, user_id }, api) {
       await api.delete(`/courses/${course_id}/teachers/${user_id}`);
       return { removed: true };
@@ -368,8 +391,10 @@ export const rosterTools: Tool[] = [
     input: z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
-      const now = joinCode(await api.get(`/courses/${course_id}`));
+      const course = await api.get(`/courses/${course_id}`);
+      const now = joinCode(course);
       return {
+        course: course.title,
         now,
         note:
           now.join_code_enabled === true
@@ -384,10 +409,14 @@ export const rosterTools: Tool[] = [
     description: 'Turn joining by code off. Members stay. The code is gone for good; turning it on again makes a new one.',
     input: z.object({ course_id: courseId }),
     effect: 'change',
-    confirm: async ({ course_id }, api) => ({
-      now: joinCode(await api.get(`/courses/${course_id}`)),
-      note: 'Nobody can join with this code any more. It cannot be brought back, only replaced by a new one.',
-    }),
+    async confirm({ course_id }, api) {
+      const course = await api.get(`/courses/${course_id}`);
+      return {
+        course: course.title,
+        now: joinCode(course),
+        note: 'Nobody can join with this code any more. It cannot be brought back, only replaced by a new one.',
+      };
+    },
     async run({ course_id }, api) {
       await api.delete(`/courses/${course_id}/join-code`);
       return { join_code_enabled: false };
@@ -412,7 +441,7 @@ export const rosterTools: Tool[] = [
     async confirm({ course_id }, api) {
       const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
       if (frozen) throw new ToolError('The roster is frozen already.', 409);
-      return { note: `From now on no graded student can join or be added. ${UNDO}` };
+      return { course: await courseName(api, course_id), note: `From now on no graded student can join or be added. ${UNDO}` };
     },
     run: async ({ course_id }, api) => ({ frozen: freeze((await api.post(`/courses/${course_id}/roster-freeze`)).frozen) }),
   }),
@@ -424,6 +453,7 @@ export const rosterTools: Tool[] = [
     async confirm({ course_id }, api) {
       const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
       return {
+        course: await courseName(api, course_id),
         frozen: freeze(frozen),
         note: `Graded students can join again. Taking it back freezes the roster as it is by then. ${UNDO}`,
       };
@@ -455,7 +485,12 @@ export const rosterTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id, name, user_ids }, api) {
       const all = await groupsOf(api, course_id);
-      return { name: name ?? 'the next number', members: moving(all, user_ids), note: noticed(all) };
+      return {
+        course: await courseName(api, course_id),
+        name: name ?? 'the next number',
+        members: moving(all, user_ids),
+        note: noticed(all),
+      };
     },
     run: async ({ course_id, name, user_ids }, api) =>
       inGroup(await api.post(`/courses/${course_id}/groups`, { user_ids, ...(name === undefined ? {} : { name }) })),
@@ -469,7 +504,13 @@ export const rosterTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id, group_count }, api) {
       const all = await groupsOf(api, course_id);
-      return { new_groups: group_count, students: classSize(all), replaces: all.groups.map(inGroup), note: noticed(all) };
+      return {
+        course: await courseName(api, course_id),
+        new_groups: group_count,
+        students: classSize(all),
+        replaces: all.groups.map(inGroup),
+        note: noticed(all),
+      };
     },
     run: async ({ course_id, group_count }, api) => ({
       groups: rows((await api.post(`/courses/${course_id}/groups/auto`, { group_count })).groups).map(inGroup),
@@ -482,8 +523,8 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_id, name }, api) {
-      const all = await group(api, course_id, group_id);
-      return { name_now: all.found.name, new_name: name, note: noticed(all) };
+      const [course, all] = await Promise.all([courseName(api, course_id), group(api, course_id, group_id)]);
+      return { course, name_now: all.found.name, new_name: name, note: noticed(all) };
     },
     run: async ({ group_id, name }, api) => pick(await api.patch(`/groups/${group_id}`, { name }), 'id', 'name'),
   }),
@@ -495,8 +536,9 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_id, user_ids }, api) {
-      const all = await group(api, course_id, group_id);
+      const [course, all] = await Promise.all([courseName(api, course_id), group(api, course_id, group_id)]);
       return {
+        course,
         group: all.found.name,
         members: moving(all, user_ids),
         leaving: rows(all.found.members)
@@ -514,8 +556,8 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_id }, api) {
-      const all = await group(api, course_id, group_id);
-      return { delete: inGroup(all.found), note: noticed(all) };
+      const [course, all] = await Promise.all([courseName(api, course_id), group(api, course_id, group_id)]);
+      return { course, delete: inGroup(all.found), note: noticed(all) };
     },
     async run({ group_id }, api) {
       await api.delete(`/groups/${group_id}`);
@@ -530,7 +572,12 @@ export const rosterTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id }, api) {
       const all = await groupsOf(api, course_id);
-      return { delete: all.groups.map(inGroup), count: all.groups.length, note: noticed(all) };
+      return {
+        course: await courseName(api, course_id),
+        delete: all.groups.map(inGroup),
+        count: all.groups.length,
+        note: noticed(all),
+      };
     },
     async run({ course_id }, api) {
       await api.delete(`/courses/${course_id}/groups`);

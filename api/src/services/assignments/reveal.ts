@@ -8,7 +8,7 @@
  */
 import { and, type AnyColumn, eq, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Database } from '../../db';
-import { files } from '../../db';
+import { assignmentSubmissions, files } from '../../db';
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -95,6 +95,17 @@ export function myReveals(
   };
 }
 
+/**
+ * SQL condition: nothing the student handed in for another assignment (a submission, or a response's originals and revision) is this file.
+ * One file belongs to one assignment: replacing it there, or its expiry, would otherwise take it from the other one too.
+ */
+export function notInOtherAssignment(assignmentId: string, userId: string, fileId: SQLWrapper): SQL {
+  return sql`(NOT EXISTS (SELECT 1 FROM ${assignmentSubmissions} os WHERE os.user_id = ${userId} AND os.assignment_id <> ${assignmentId}
+      AND (os.file_id = ${fileId} OR position(${fileId} IN os.file_ids_json) > 0))
+    AND NOT EXISTS (SELECT 1 FROM ${assignmentRevealReplies} rr WHERE rr.user_id = ${userId} AND rr.assignment_id <> ${assignmentId}
+      AND (rr.original_file_id = ${fileId} OR rr.revision_file_id = ${fileId} OR position(${fileId} IN rr.original_file_ids_json) > 0)))`;
+}
+
 /** SQL condition: no response record of the student points at this file (a column), so a resubmission may orphan it (the original version is kept). */
 export function notKeptByReply(db: Database, userId: string, fileId: AnyColumn) {
   const r = assignmentRevealReplies;
@@ -102,6 +113,11 @@ export function notKeptByReply(db: Database, userId: string, fileId: AnyColumn) 
     db
       .select({ id: r.assignmentId })
       .from(r)
-      .where(and(eq(r.userId, userId), or(eq(r.originalFileId, fileId), eq(r.revisionFileId, fileId)))),
+      .where(
+        and(
+          eq(r.userId, userId),
+          or(eq(r.originalFileId, fileId), eq(r.revisionFileId, fileId), sql`position(${fileId} IN ${r.originalFileIdsJson}) > 0`),
+        ),
+      ),
   );
 }

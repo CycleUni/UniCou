@@ -35,6 +35,12 @@ const frames = (s: HomeSock) => s.messages.filter((m) => m.type === 'home.hint')
 // App can insert it without a re-read; the no-body rule is therefore checked on the hint frames only.
 const hintText = (s: HomeSock) => JSON.stringify(frames(s));
 
+/** A whole window, and then until `n` frames have come: on a busy machine the hint is later than the window says. */
+async function heard(s: HomeSock, n: number) {
+  await wait(WINDOW);
+  for (let i = 0; i < 100 && frames(s).length < n; i++) await wait(100);
+}
+
 async function inCourse(lc: LiveCourse, user: TestUser) {
   const s = (await connect(lc, user)).socket;
   if (s === null) throw new Error('no course socket');
@@ -64,7 +70,7 @@ describe('home hints: announcements', () => {
     });
     const made = await res.json<{ id: string }>();
     expect(res.status).toBe(201);
-    await wait(WINDOW);
+    await heard(sAway, 1);
     expect(hints(sAway)).toEqual([
       expect.objectContaining({
         course_id: lc.cid,
@@ -92,7 +98,7 @@ describe('home hints: announcements', () => {
         headers: { ...lc.staffHeaders, ...idem() },
       })
     ).json<{ id: string; rev: number }>();
-    await wait(WINDOW);
+    await heard(s, 1);
     expect(hints(s)).toHaveLength(1);
     await call('PATCH', `/announcements/${made.id}`, { body: { rev: made.rev, body: 'y' }, headers: lc.staffHeaders });
     await call('DELETE', `/announcements/${made.id}`, { headers: lc.staffHeaders });
@@ -121,7 +127,7 @@ describe('home hints: announcements', () => {
     const s = await home(st);
     for (const title of ['one', 'two', 'three'])
       await call('POST', `/courses/${lc.cid}/announcements`, { body: { title, body: 'x' }, headers: { ...lc.staffHeaders, ...idem() } });
-    await wait(WINDOW);
+    await heard(s, 1);
     expect(frames(s)).toHaveLength(1);
     expect(hints(s)).toEqual([expect.objectContaining({ kind: 'announcement', n: 3, title: 'three' })]);
   });
@@ -137,14 +143,14 @@ describe('home hints: direct messages', () => {
     const st = await home(lc.teacher);
     await call('PUT', `/courses/${lc.cid}/messages/open`, { body: { open: true }, headers: lc.staffHeaders });
     await call('POST', `/courses/${lc.cid}/messages/${a.id}`, { body: { body: 'secret to a' }, headers: await as(lc.teacher) });
-    await wait(WINDOW);
+    await heard(sa, 1);
     expect(hints(sa)).toEqual([expect.objectContaining({ kind: 'message', n: 1, student_id: a.id, author_id: lc.teacher.id })]);
     expect(hints(sb)).toEqual([]);
     expect(hints(st)).toEqual([]); // the sender
     expect(hintText(sa)).not.toContain('secret to a');
     // a answers: the staff hear it, b still hears nothing.
     await call('POST', `/courses/${lc.cid}/messages/${a.id}`, { body: { body: 'thanks' }, headers: await as(a) });
-    await wait(WINDOW);
+    await heard(st, 1);
     expect(hints(st)).toEqual([expect.objectContaining({ kind: 'message', n: 1, student_id: a.id, author_id: a.id })]);
     expect(hints(sb)).toEqual([]);
     expect(hints(sa)).toHaveLength(1);
@@ -169,11 +175,11 @@ describe('home hints: replies', () => {
       bystander: await home(bystander),
       blocker: await home(blocker),
     };
-    await wait(WINDOW); // the earlier replies' own window is over
+    await heard(socks.teacher, 1); // the earlier replies' own window is over
     for (const s of Object.values(socks)) s.messages.length = 0;
     for (const i of [1, 2, 3])
       await call('POST', `/discussions/${topic.id}/replies`, { body: { body: `r${i}` }, headers: await as(replier) });
-    await wait(WINDOW);
+    for (const who of ['teacher', 'earlier'] as const) await heard(socks[who], 1);
     for (const who of ['teacher', 'earlier'] as const) {
       expect(frames(socks[who])).toHaveLength(1);
       expect(hints(socks[who])).toEqual([
@@ -214,12 +220,12 @@ describe('home hints: assignments', () => {
         headers: lc.staffHeaders,
       })
     ).json<{ rev: number }>();
-    await wait(WINDOW);
+    await heard(s, 1);
     expect(hints(s)).toEqual([
       expect.objectContaining({ kind: 'assignment', op: 'create', id: draft.id, title: 'HW1', due_at: 5_000_000_000_000 }),
     ]);
     await call('PATCH', `/assignments/${draft.id}`, { body: { rev: pub.rev, due_at: 5_000_000_100_000 }, headers: lc.staffHeaders });
-    await wait(WINDOW);
+    await heard(s, 2);
     expect(hints(s).at(-1)).toMatchObject({ kind: 'assignment', op: 'due', due_at: 5_000_000_100_000 });
     expect(hints(t)).toEqual([]);
   });

@@ -104,6 +104,28 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(await username()).toBeNull();
   });
 
+  it('the picture and who sees it are stored at the first sign-in and follow every change', async () => {
+    const login = (over: Partial<ReturnType<typeof au>>) =>
+      call('POST', '/auth/google', { body, env: fakeAuth({ ok: true, data: { user: au(over) } }).env });
+    const [one, two] = ['https://lh3.googleusercontent.com/a/one=s96-c', 'https://lh3.googleusercontent.com/a/two=s96-c'];
+    for (const [sent, avatar_url, avatar_visibility] of [
+      [{ avatarUrl: null, picture: one, avatarVisibility: 'friends' }, one, 'friends'],
+      [{ avatarUrl: two, picture: two, avatarVisibility: 'everyone' }, two, 'everyone'],
+      [{ avatarUrl: null, picture: two, avatarVisibility: 'self' }, two, 'self'],
+      [{ avatarUrl: null, picture: null, avatarVisibility: 'self' }, null, 'self'],
+      // A UniAuth from before the choice sends only what everyone may see; a choice added there later is nobody else's here.
+      [{ avatarUrl: one }, one, 'everyone'],
+      [{ avatarUrl: null, picture: one, avatarVisibility: 'class' as 'self' }, one, 'self'],
+    ] as const) {
+      const res = await login(sent);
+      expect(await d1.prepare("SELECT avatar_url, avatar_visibility FROM users WHERE id = 'ua-user-1'").first()).toEqual({
+        avatar_url,
+        avatar_visibility,
+      });
+      expect(await res.json()).toMatchObject({ user: { avatar_url } }); // its owner always sees it
+    }
+  });
+
   it('POST /me/sync pulls name, address, language and username from the account centre at once; unreachable or locked changes nothing', async () => {
     const user = await createUser({ email: 'sync-before@example.com' });
     const headers = await bearer(user);
@@ -113,13 +135,17 @@ describe('AUTH_BACKEND=uniauth', () => {
         env: testEnv({ AUTH_BACKEND: backend, UNICOU_AUTH: { checkSession: () => Promise.resolve(check) } as unknown as UniAuthRpc }),
       });
     const row = () =>
-      d1.prepare('SELECT email, display_name, locale, username FROM users WHERE id = ?').bind(user.id).first<Record<string, unknown>>();
+      d1
+        .prepare('SELECT email, display_name, locale, username, avatar_url FROM users WHERE id = ?')
+        .bind(user.id)
+        .first<Record<string, unknown>>();
     const changed = au({
       id: user.id,
       email: 'sync-after@example.com',
       displayName: 'Changed Name',
       locale: 'zh-TW',
       username: 'changed_name',
+      avatarUrl: 'https://lh3.googleusercontent.com/a/new=s96-c',
     });
 
     // Locked or unknown there: nothing is written.
@@ -140,9 +166,14 @@ describe('AUTH_BACKEND=uniauth', () => {
       display_name: 'Changed Name',
       locale: 'zh-TW',
       username: 'changed_name',
+      avatar_url: 'https://lh3.googleusercontent.com/a/new=s96-c',
     });
-    const body = await res.json<{ email: string; display_name: string; username: string }>();
-    expect(body).toMatchObject({ email: 'sync-after@example.com', display_name: 'Changed Name', username: 'changed_name' });
+    expect(await res.json()).toMatchObject({
+      email: 'sync-after@example.com',
+      display_name: 'Changed Name',
+      username: 'changed_name',
+      avatar_url: 'https://lh3.googleusercontent.com/a/new=s96-c',
+    });
   });
 
   it("UniAuth's refusals pass through; unknown codes become 503", async () => {

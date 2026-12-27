@@ -6,11 +6,23 @@ import { d1 } from '../pg';
  */
 import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { scheduledActivityPlay } from '../../src/jobs/scheduledActivities';
+import { POLICY } from '../../src/lib/policy';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { advance, clock, drainAlarms, liveCourse, playQuestion, unitPhase, type LiveCourse, type Question } from '../helpers/live';
+import {
+  advance,
+  clock,
+  drainAlarms,
+  failD1,
+  healD1,
+  liveCourse,
+  playQuestion,
+  unitPhase,
+  type LiveCourse,
+  type Question,
+} from '../helpers/live';
 
 interface ExamItem {
   id: string;
@@ -211,6 +223,33 @@ describe('restricted make-up reopen (SDD §22.32.10 #1, #4)', () => {
     expect(await responseOf(q.id, b.id, item(q, 2))).toMatchObject({ is_correct: 0, score: 0 });
   });
 
+  it('an answer of the make-up the database lost is noticed before the exam counts as closed; the class keeps its grades', async () => {
+    const lc = await liveCourse(3);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    const q = await gradedExam(lc);
+    const graded = [await responseOf(q.id, a.id, item(q, 1)), await subOf(q.id, a.id)];
+    await setMakeup(lc, q, b);
+    advance(61_000);
+    await scheduledActivityPlay(testEnv());
+    expect((await handIn(b, q, [{ item_id: item(q, 0), answer: { options: [opt(q, 'Taipei')] } }])).status).toBe(200);
+    // Answers and verify in one batch, as for a small class, could not differ: apart, as for a large one.
+    const policy = POLICY as { LIVE_FLUSH_COMBINED_MAX_ROWS: number };
+    const cap = policy.LIVE_FLUSH_COMBINED_MAX_ROWS;
+    policy.LIVE_FLUSH_COMBINED_MAX_ROWS = 0;
+    onTestFinished(() => void (policy.LIVE_FLUSH_COMBINED_MAX_ROWS = cap));
+    failD1((_op, sql) => /update "activities" set .*"flushed_at"/i.test(sql));
+    advance(600_000);
+    await drainAlarms(lc.stub, { max: 6 });
+    expect(await responseOf(q.id, b.id, item(q, 0))).toMatchObject({ score: 2 });
+    expect((await d1Activity(q.id))?.status).not.toBe('closed');
+    await d1.prepare(`DELETE FROM responses WHERE activity_id = ? AND user_id = ?`).bind(q.id, b.id).run();
+    healD1();
+    await drainAlarms(lc.stub);
+    expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', makeup_base_json: null });
+    expect(await responseOf(q.id, b.id, item(q, 0))).toMatchObject({ score: 2, is_correct: 1 });
+    expect([await responseOf(q.id, a.id, item(q, 1)), await subOf(q.id, a.id)]).toEqual(graded);
+  });
+
   it('a student opening the paper inside the make-up starts it at once (idempotent with the cron)', async () => {
     const lc = await liveCourse(3);
     const [, b = lc.teacher] = lc.students;
@@ -350,6 +389,25 @@ describe('extensions (T-EXAM-14)', () => {
       headers: lc.staffHeaders,
     });
     expect(await errCode(again)).toBe('exam.errEverRevealed');
+  });
+
+  it('no more time for a paper already handed in, and none for a class that is over; a make-up still is possible', async () => {
+    const lc = await liveCourse(2);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    const q = await createExam(lc);
+    await playQuestion(lc, q as unknown as Question);
+    expect((await handIn(a, q, [{ item_id: item(q, 0), answer: { options: [opt(q, 'Tainan')] } }])).status).toBe(200);
+    const put = (s: TestUser, body: Record<string, unknown>) =>
+      call('PUT', `/activities/${q.id}/windows/${s.id}`, { body: { ...body, reason: 'leave' }, headers: lc.staffHeaders });
+    const makeup = () => ({ makeup_starts_at: clock() + 60_000, makeup_ends_at: clock() + 600_000 });
+    const refused = async (res: Response) => [res.status, res.ok ? null : await errCode(res)];
+    expect(await refused(await put(a, { extra_sec: 300 }))).toEqual([409, 'exam.errAlreadySubmitted']);
+    await settle(lc, q);
+    expect(await refused(await put(a, makeup()))).toEqual([409, 'exam.errAlreadySubmitted']);
+    expect(await refused(await put(b, { extra_sec: 300 }))).toEqual([409, 'exam.errWindowExpired']);
+    const windows = await d1.prepare(`SELECT COUNT(*) AS n FROM exam_windows WHERE activity_id = ?`).bind(q.id).first<{ n: number }>();
+    expect(windows?.n).toBe(0);
+    expect((await put(b, makeup())).status).toBe(200);
   });
 
   it('validates windows and keeps them to staff', async () => {

@@ -11,7 +11,7 @@ import { asFlag, asNumber } from '../src/db';
 type Row = Record<string, unknown>;
 export type Value = unknown;
 
-async function withClient<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+export async function withClient<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(env.UNICOU_DB.connectionString, {
     max: 1,
     fetch_types: false,

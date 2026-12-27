@@ -279,8 +279,10 @@ export async function deletePasskey(env: Env, user: { id: string; role: string }
   ) {
     throw new AppError('auth.errPasskeyLast');
   }
-  await createDb(env.UNICOU_DB)
+  const gone = await createDb(env.UNICOU_DB)
     .delete(userPasskeys)
-    .where(and(eq(userPasskeys.id, id), eq(userPasskeys.userId, user.id)));
+    .where(and(eq(userPasskeys.id, id), eq(userPasskeys.userId, user.id)))
+    .returning({ id: userPasskeys.id });
+  if (gone.length === 0) return;
   await audit(env, { actorId: user.id, action: 'auth.passkey_remove', targetType: 'passkey', targetId: id, ...meta });
 }

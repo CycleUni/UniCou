@@ -66,6 +66,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
 
   List<GradeEntry> _rows = const [];
   bool _loadingRows = false;
+
+  /// Counts [_loadRows]: the answer to any but the latest changes nothing.
+  int _rowsLoad = 0;
   Object? _rowsError;
   final Map<String, TextEditingController> _scores = {};
 
@@ -182,26 +185,34 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   }
 
   Future<void> _loadRows() async {
+    final load = ++_rowsLoad;
     final item = _mode == 'item' ? _itemId : null;
     final user = _mode == 'student' ? _userId : null;
     if (item == null && user == null) {
-      setState(() => _rows = const []);
+      setState(() {
+        _rows = const [];
+        _loadingRows = false;
+        _rowsError = null;
+      });
       _recount();
       return;
     }
     setState(() {
       _loadingRows = true;
       _rowsError = null;
+      // The rows of before go at once, or Save would still send them. Their controllers stay until new rows replace them.
+      _rows = const [];
+      _serverErrors.clear();
+      _typed.clear();
+      _theirs.clear();
+      _liveNote = null;
     });
+    _recount();
     try {
       final rows = await _repo.responses(_aid, item: item, user: user);
-      if (!mounted) return;
+      if (!mounted || load != _rowsLoad) return;
       setState(() {
         _rows = rows;
-        _serverErrors.clear();
-        _typed.clear();
-        _theirs.clear();
-        _liveNote = null;
         for (final c in _scores.values) {
           c.dispose();
         }
@@ -211,9 +222,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       });
       _recount();
     } on Object catch (e) {
-      if (mounted) setState(() => _rowsError = e);
+      if (mounted && load == _rowsLoad) setState(() => _rowsError = e);
     } finally {
-      if (mounted) setState(() => _loadingRows = false);
+      if (mounted && load == _rowsLoad) setState(() => _loadingRows = false);
     }
   }
 

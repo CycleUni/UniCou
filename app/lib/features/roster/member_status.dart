@@ -27,6 +27,7 @@ String mergeRefusalText(AppLocalizations l10n, MergeRefusal r) => l10n.mergeRefu
   'auth.errMergeSharedCourse' => l10n.mergeRefusedSharedCourse,
   'auth.errMergeRoleConflict' => l10n.mergeRefusedRole,
   'auth.errMergeBusy' => l10n.mergeRefusedBusy,
+  'auth.errMergeSuspended' => l10n.mergeRefusedSuspended,
   'auth.errMergeProviderConflict' => l10n.mergeRefusedProvider,
   _ => l10n.mergeRefusedOther,
 });

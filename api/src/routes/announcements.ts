@@ -16,6 +16,7 @@ import {
   anyUnreadRead,
   createAnnouncement,
   deleteAnnouncement,
+  deletedAnnouncement,
   deletedAnnouncementCourse,
   restoreAnnouncement,
   getAnnouncement,
@@ -140,6 +141,18 @@ export const announcementRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) =>
       c.json(await restoreAnnouncement(c.env, c.req.valid('param').nid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  // What it was called, for whoever may put it back.
+  .get(
+    '/:nid/deleted',
+    requireAuth(),
+    validate('param', nidParam),
+    byDeletedAnnouncement,
+    platformRateLimit('announcements', '30/min'),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await deletedAnnouncement(c.env, c.req.valid('param').nid));
+    },
   )
   .put(
     '/:nid/read',

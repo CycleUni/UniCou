@@ -12,6 +12,7 @@ import {
   connect,
   createQuestion,
   drainAlarms,
+  hello,
   liveCourse,
   opt,
   playQuestion,
@@ -76,6 +77,7 @@ describe('decision card', () => {
     await playQuestion(lc, q, { duration_sec: 60 });
     const [last] = lc.students.slice(-1) as [TestUser];
     const phone = (await connect(lc, lc.students[13] as TestUser)).socket;
+    await hello(phone);
     if (!phone) throw new Error('socket');
     // 13 answer (7 right, 5 on A, 1 on C); one more is connected and silent; one never joined.
     await votes(lc, q, 'BBBBBBBAAAAAC');

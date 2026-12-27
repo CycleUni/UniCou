@@ -39,9 +39,9 @@ const EXPORT_LABELS: Record<
 > = {
   attendance: { 'zh-TW': '點名', en: 'Attendance' },
   grade_summary: { 'zh-TW': '成績總表', en: 'Grade summary' },
-  activity_result: { 'zh-TW': '作答結果', en: 'Response results' },
+  activity_result: { 'zh-TW': '作答結果', en: 'Answer results' },
   exam_scores: { 'zh-TW': '考卷成績', en: 'Exam scores' },
-  weighted_grades: { 'zh-TW': '平時成績', en: 'Coursework grades' },
+  weighted_grades: { 'zh-TW': '平時成績', en: 'Course grade' },
 };
 
 /** Render one notification's title/body frame in `locale`; content parameters pass through as given. */
@@ -57,9 +57,9 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
     case 'assignment_due_soon':
       return { title: en ? `Assignment due soon: ${text.name}` : `作業即將截止：${text.name}`, body: null };
     case 'grade_published':
-      return { title: en ? `Grades published: ${text.name}` : `成績已發布：${text.name}`, body: null };
+      return { title: en ? `Grades released: ${text.name}` : `成績已公布：${text.name}`, body: null };
     case 'grade_scheme_published':
-      return { title: en ? 'Coursework grades published' : '平時成績已發布', body: null };
+      return { title: en ? 'Course grade released' : '平時成績已公布', body: null };
     case 'export_done': {
       const label = EXPORT_LABELS[text.exportKind][locale];
       return { title: en ? `Export complete: ${label}` : `匯出完成：${label}`, body: null };
@@ -83,20 +83,18 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
       };
     case 'student_no_conflict_join':
       return {
-        title: en
-          ? 'Student number conflict: a student joined with a student number already in use'
-          : '學號衝突待裁決：有學生以已被使用的學號加入',
+        title: en ? 'Student ID conflict: a student joined with a student ID already in use' : '學號衝突待裁決：有學生以已被使用的學號加入',
         body: null,
       };
     case 'join_pending':
       return {
-        title: en ? 'A student joined the course; student number confirmation pending' : '有學生加入課程，學號待確認',
+        title: en ? 'A student joined the course; student ID confirmation pending' : '有學生加入課程，學號待確認',
         body: null,
       };
     case 'student_no_conflict_roster':
       return {
         title: en
-          ? `Student number conflicts to resolve (${text.count} ${text.count === 1 ? 'student' : 'students'})`
+          ? `Student ID conflicts to resolve (${text.count} ${text.count === 1 ? 'student' : 'students'})`
           : `學號衝突待裁決（${text.count} 人）`,
         body: null,
       };

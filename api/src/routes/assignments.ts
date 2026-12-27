@@ -19,6 +19,7 @@ import {
   gradeRead,
   gradeSubmission,
   listAssignments,
+  deletedAssignment,
   restoreAssignment,
   MAX_SUBMISSION_FILES,
   mySubmissionRead,
@@ -72,10 +73,14 @@ const gradeBody = z
   .object({
     score: z.number('hw.validation.scoreRange').min(0, 'hw.validation.scoreRange').max(1000, 'hw.validation.scoreRange').nullable(),
     feedback: z.string().trim().max(2000).default(''),
+    /** The hand-in that was graded; older Apps and the MCP server do not send it. */
+    version: z.number().int().min(1).optional(),
   })
   .strict();
 export const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, { resource: 'assignments', id: (c) => c.req.param('hid') });
+/** A deleted assignment, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedAssignment = requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'assignments', c.req.param('hid') ?? ''));
 
 // What each route reads rides the sign-in check (SDD §22.77); its answer is used after the course role was checked.
 const signedInList = signedInWith((db, userId, c) => assignmentsRead(db, c.req.param('cid') ?? '', userId));
@@ -132,10 +137,22 @@ export const assignmentRoutes = new Hono<AppEnv>()
     '/:hid/restore',
     requireAuth(),
     validate('param', hidParam),
-    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'assignments', c.req.param('hid') ?? '')),
+    byDeletedAssignment,
     platformRateLimit('assignments', '30/min'),
     noBody(),
     async (c) => c.json(await restoreAssignment(c.env, c.req.valid('param').hid, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  // What it was called, for whoever may put it back.
+  .get(
+    '/:hid/deleted',
+    requireAuth(),
+    validate('param', hidParam),
+    byDeletedAssignment,
+    platformRateLimit('assignments', '30/min'),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await deletedAssignment(c.env, c.req.valid('param').hid));
+    },
   )
   .put(
     '/:hid/my-submission',

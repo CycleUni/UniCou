@@ -3,15 +3,16 @@
  * (closed, or ready again after a reset) — and rescore the current run. Only automatic scores move: a
  * response graded by hand (graded_at set) keeps its score. Refused while the exam is open or settling (the
  * DO holds the key of the running paper; it is rebuilt from D1 at every open / re-open).
- * One D1 batch: key + rev (guarded) → rescored responses → submission totals → stats_rev → audit.
+ * One D1 batch: key + rev (guarded) → rescored responses → submission totals → stats_rev → audit. Its rows are locked in the order of
+ * every grading write (SDD §22.58.2): the exam, its answers by id, their papers by id, the course.
  */
-import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, responses, runBatch, writtenRows, type Statement } from '../../db';
+import { and, eq, exists, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { activities, activityItems, createDb, raw, responses, runBatch, writtenRows, type Statement } from '../../db';
 import type { Env } from '../../env';
 import { normalizeTextKey, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
 import { AppError } from '../../lib/errors';
-import { jsonCol, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { getActivityRow, isSettling, loadActivity, toActivityJson, type FullActivity } from '../activities/activities';
@@ -82,26 +83,28 @@ export async function setTextKey(
       .set({ correctText: key })
       .where(and(eq(activityItems.id, itemId), applied)),
   ];
+  let rescoring: Statement | undefined;
   if (rescored.length > 0) {
+    const ids = rescored.map((x) => x.id);
     const json = JSON.stringify(rescored);
     const pick = (col: string) =>
       sql`(SELECT ${jsonCol('j', col)} FROM ${jsonRows(json, 'j', ['id'])} WHERE ${jsonCol('j', 'id')} = ${responses.id})`;
     // Hand-graded responses (graded_at set) are left alone, also when graded between the read and this batch.
+    rescoring = db
+      .update(responses)
+      .set({ score: pick('sc'), isCorrect: pick('ok'), gradeRev: sql`${responses.gradeRev} + 1` })
+      .where(and(inArray(responses.id, ids), isNull(responses.gradedAt), applied));
     stmts.push(
+      // By id, as grading.ts and corrections.ts take them: in any other order two of them could wait for each other. All of them, and in
+      // a statement of its own: a hand grade given or cleared at this moment is committed before the rescoring looks at `graded_at`.
+      raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE ${inList(sql.raw('id'), ids)} ORDER BY id FOR NO KEY UPDATE) l`),
+      rescoring,
+      // A grade given by hand stays, but clearing it falls back to the key: whoever read the old one has to read again.
       db
         .update(responses)
-        .set({ score: pick('sc'), isCorrect: pick('ok'), gradeRev: sql`${responses.gradeRev} + 1` })
-        .where(
-          and(
-            inArray(
-              responses.id,
-              rescored.map((x) => x.id),
-            ),
-            isNull(responses.gradedAt),
-            applied,
-          ),
-        ),
-      examScoresForSubmissions(db, activityId, [...new Set(rows.map((x) => x.submission_id))]),
+        .set({ gradeRev: sql`${responses.gradeRev} + 1` })
+        .where(and(inArray(responses.id, ids), isNotNull(responses.gradedAt), applied)),
+      ...examScoresForSubmissions(db, activityId, [...new Set(rows.map((x) => x.submission_id))]),
     );
   }
   if (r.status === 'closed') stmts.push(bumpStatsRev(db, r.course_id));
@@ -112,7 +115,7 @@ export async function setTextKey(
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'exam.errKeyWhileOpen');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  const regraded = rescored.length > 0 ? writtenRows(res[2]) : 0;
+  const regraded = rescoring === undefined ? 0 : writtenRows(res[stmts.indexOf(rescoring)]);
   await auditInsert(db, {
     actorId,
     courseId: r.course_id,

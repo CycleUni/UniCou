@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
@@ -213,5 +213,74 @@ describe('proctor password (encrypted settings files)', () => {
     const res = await call('GET', `/activities/${x.aid}/seb/config`, { headers: x.lc.staffHeaders });
     expect(res.status).toBe(409);
     expect((await launchFile(x.aid, x.student)).status).toBe(409);
+  });
+});
+
+describe('hostile settings files', () => {
+  /** Runs `fn` counting the bytes every DecompressionStream puts out. */
+  async function inflated(fn: () => Promise<unknown>): Promise<number> {
+    const Real = DecompressionStream;
+    let produced = 0;
+    vi.stubGlobal(
+      'DecompressionStream',
+      class {
+        readonly writable: WritableStream;
+        readonly readable: ReadableStream;
+        constructor(format: 'gzip') {
+          const inner = new Real(format);
+          this.writable = inner.writable;
+          this.readable = inner.readable.pipeThrough(
+            new TransformStream<Uint8Array, Uint8Array>({
+              transform(chunk, controller) {
+                produced += chunk.byteLength;
+                controller.enqueue(chunk);
+              },
+            }),
+          );
+        }
+      },
+    );
+    try {
+      await fn();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    return produced;
+  }
+  const gz = (b: Uint8Array) => pipe(b, new CompressionStream('gzip'));
+  const prefixed = (prefix: string, body: Uint8Array) => {
+    const out = new Uint8Array(prefix.length + body.length);
+    out.set(enc.encode(prefix), 0);
+    out.set(body, prefix.length);
+    return out;
+  };
+
+  it('stops inflating at the size limit, in either gzip layer', async () => {
+    const zeros = new Uint8Array(64 * 1024 * 1024);
+    const refused = (file: Uint8Array) =>
+      inflated(() => expect(readSebFile(file)).rejects.toMatchObject({ extra: { reason: 'seb.template' } }));
+    expect(await refused(await gz(zeros))).toBeLessThan(8 * 1024 * 1024);
+    expect(await refused(await gz(prefixed('plnd', await gz(zeros))))).toBeLessThan(8 * 1024 * 1024);
+  });
+
+  it('refuses a truncated gzip file', async () => {
+    const file = await writeSebFile(SAMPLE);
+    await expect(readSebFile(file.slice(0, file.length - 12))).rejects.toMatchObject({ extra: { reason: 'seb.template' } });
+  });
+
+  it('skips comments, processing instructions and the doctype, and drops a `<` that opens nothing', () => {
+    const xml =
+      '<?xml version="1.0"?><!DOCTYPE plist><!-- <dict> ?> --><plist version="a>' +
+      '<dict ><key>a</key><string>x<!-- c -->y</string><key>b</key><true /></dict></plist><!-- never closed <? <!DOCTYPE <a ';
+    expect({ ...parsePlist(xml) }).toEqual({ a: 'xy', b: true });
+    expect({ ...parsePlist('<plist><dict><key>a</key><string><!--></string></dict></plist>') }).toEqual({ a: '!-->' });
+  });
+
+  it('reads unclosed comments, instructions, doctypes and tags in linear time', () => {
+    const t0 = performance.now();
+    for (const open of ['<!--', '<?', '<!DOCTYPE', '<a ']) {
+      expect(() => parsePlist(open.repeat(Math.ceil(200_000 / open.length)))).toThrow('not a property list');
+    }
+    expect(performance.now() - t0).toBeLessThan(1000);
   });
 });

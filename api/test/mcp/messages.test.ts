@@ -99,6 +99,63 @@ describe('discussions', () => {
     expect((await changes(teacher, cid))[0]).toMatchObject({ target: 'discussion', action: 'create', title: 'Week 1' });
   });
 
+  it('a deleted topic or announcement is named only to whoever may put it back', async () => {
+    const { teacher, ta, student, outsider, cid } = await classroom();
+    for (const kind of ['discussions', 'announcements']) {
+      const { id } = await (await post(teacher, `/courses/${cid}/${kind}`, { title: 'Week 1', body: 'TEXT' })).json<{ id: string }>();
+      const path = `/${kind}/${id}`;
+      const name = async (u: TestUser) => call('GET', `${path}/deleted`, { headers: await bearer(u) });
+      expect((await name(teacher)).status).toBe(404);
+      expect((await via(teacher, TEACH, 'DELETE', path)).status).toBe(204);
+      const res = await name(ta);
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(await res.json()).toEqual({ title: 'Week 1' });
+      expect(await via(teacher, TEACH, 'GET', `${path}/deleted`)).toEqual({ status: 200, body: { title: 'Week 1' } });
+      expect((await name(outsider)).status).toBe(404);
+      expect((await name(student)).status).toBe(403);
+      expect((await via(student, LEARN, 'GET', `${path}/deleted`)).status).toBe(403);
+      expect((await via(teacher, ['teacher:read'], 'GET', `${path}/deleted`)).status).toBe(403);
+      await d1
+        .prepare(`UPDATE ${kind === 'discussions' ? 'discussion_topics' : kind} SET deleted_at = ? WHERE id = ?`)
+        .bind(Date.now() - 31 * 86_400_000, id)
+        .run();
+      expect((await name(teacher)).status).toBe(404);
+    }
+  });
+
+  it('a deleted reply is shown to staff, and to its author only when they deleted it themselves', async () => {
+    const { teacher, ta, student, other, outsider, cid } = await classroom();
+    const topic = async () => (await (await post(teacher, `/courses/${cid}/discussions`, { title: 'T' })).json<{ id: string }>()).id;
+    const [did, elsewhere] = [await topic(), await topic()];
+    const { id: rid } = await (await post(student, `/discussions/${did}/replies`, { body: 'My words' })).json<{ id: string }>();
+    const path = `/discussions/${did}/replies/${rid}`;
+    const text = async (u: TestUser, at = path) => call('GET', `${at}/deleted`, { headers: await bearer(u) });
+    for (const u of [teacher, student]) expect((await text(u)).status).toBe(404);
+
+    expect((await via(student, LEARN, 'DELETE', path)).status).toBe(204);
+    const shown = await (await text(ta)).json<Record<string, unknown>>();
+    expect(shown).toEqual({ body: 'My words', author_name: expect.any(String) as string });
+    expect(await via(student, LEARN, 'GET', `${path}/deleted`)).toEqual({ status: 200, body: shown });
+    expect((await via(student, ['student:read'], 'GET', `${path}/deleted`)).status).toBe(403);
+    // Somebody else's, or under another topic: as if it did not exist.
+    const missing = await (await text(other, `/discussions/${did}/replies/${crypto.randomUUID()}`)).json<{ error: unknown }>();
+    for (const res of [await text(other), await text(outsider), await text(teacher, `/discussions/${elsewhere}/replies/${rid}`)]) {
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(missing);
+    }
+
+    expect((await post(student, `${path}/restore`)).status).toBe(200);
+    expect((await via(teacher, TEACH, 'DELETE', path)).status).toBe(204);
+    // Removed by the teacher: not the author's to put back.
+    expect((await text(student)).status).toBe(404);
+    expect((await text(teacher)).status).toBe(200);
+    await d1
+      .prepare('UPDATE discussion_replies SET deleted_at = ? WHERE id = ?')
+      .bind(Date.now() - 31 * 86_400_000, rid)
+      .run();
+    expect((await text(teacher)).status).toBe(404);
+  });
+
   it('a deletion older than 30 days stays', async () => {
     const { teacher, cid } = await classroom();
     const made = await (await post(teacher, `/courses/${cid}/discussions`, { title: 'Old' })).json<{ id: string }>();

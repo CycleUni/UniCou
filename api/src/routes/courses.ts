@@ -15,6 +15,7 @@ import {
   createCourseBody,
   createFolderBody,
   joinBody,
+  joinPreviewBody,
   courseDetailQuery,
   listCoursesQuery,
   putCoursePeriodsBody,
@@ -38,6 +39,7 @@ import { createSampleCourse, deleteSampleCourse, sampleRead } from '../services/
 import {
   createCourse,
   createFolder,
+  deletedFolder,
   deleteFolder,
   restoreFolder,
   disableJoinCode,
@@ -45,6 +47,7 @@ import {
   joinByCode,
   listFolders,
   listMyCourses,
+  previewJoin,
   replaceMeetings,
   resetJoinCode,
   setCoursePeriods,
@@ -57,13 +60,22 @@ import { courseOfDeleted } from '../services/courses/membership';
 import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
+/** A deleted folder, for the roles that may delete it (requireCourseRole finds live ones only). */
+const byDeletedFolder = requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'folders', c.req.param('fid') ?? ''));
 const folderCourse = requireCourseRole(STAFF, { resource: 'folders', id: (c) => c.req.param('fid') });
 
 // The versions of what these routes read through the cache ride the sign-in check (SDD §22.77), so a hit is one statement.
 const signedInList = signedInWith((db, userId) => versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]));
 // So does everything a course page shows that is read live, whoever asks; the route checks the role before it answers with any of it.
+// The query is not checked yet: one that is not valid reads nothing here and is refused below.
 const signedInCourse = signedInWith((db, userId, c) =>
-  coursePageRead(db, c.req.param('cid') ?? '', userId, c.req.query('open') === 'true'),
+  coursePageRead(
+    db,
+    c.req.param('cid') ?? '',
+    userId,
+    c.req.query('open') === 'true',
+    courseDetailQuery.safeParse({ exams_since: c.req.query('exams_since') }).data?.exams_since,
+  ),
 );
 const signedInNewDiscussions = signedInWith((db, userId, c) => newDiscussionsRead(db, c.req.param('cid') ?? '', userId));
 const signedInBadges = signedInWith((db, userId, c) => courseBadges(db, c.req.param('cid') ?? '', userId));
@@ -115,8 +127,16 @@ export const courseRoutes = new Hono<AppEnv>()
     return c.json(result, result.already_member ? 200 : 201);
   })
 
+  // What the code opens, before joining. The same limits and the same count of failed tries as joining: no extra guesses.
+  .post('/join:preview', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinPreviewBody), async (c) => {
+    const auth = getAuth(c);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await previewJoin(c.env, { id: auth.userId, role: auth.role }, c.req.valid('json').code));
+  })
+
   // `open=true`, sent as the course page opens: the tab counts and a socket ticket come along, so entering a course
-  // is one request instead of four (detail, badges, ticket, announcements' unread count).
+  // is one request instead of four (detail, badges, ticket, announcements' unread count). `exams_since=` adds a student's
+  // `exams_today`: what GET /courses/{cid}/activities?kind=exam&opened_since= has under `results`.
   .get(
     '/:cid',
     signedInCourse.guard,
@@ -131,7 +151,16 @@ export const courseRoutes = new Hono<AppEnv>()
       const body = student ? detail : { ...detail, is_primary: course.primary };
       if (live.badges === null) return c.json(body);
       c.header('Cache-Control', 'private, no-store');
-      return c.json({ ...body, badges: live.badges(student), live_ticket: await courseTicket(c, course.courseId) });
+      const auth = getAuth(c);
+      // Only for whom GET /courses/{cid}/activities would answer: not staff's page, and not an exam-only session's to list.
+      // (An AI tool, which sees released exams only, may not send `open`: mcp/scope.ts.)
+      const exams = student && auth.exam === null ? await live.exams?.(c.env, course.studentHistory, auth.locale) : undefined;
+      return c.json({
+        ...body,
+        badges: live.badges(student),
+        live_ticket: await courseTicket(c, course.courseId),
+        ...(exams ? { exams_today: exams } : {}),
+      });
     },
   )
 
@@ -387,8 +416,20 @@ export const folderRoutes = new Hono<AppEnv>()
     '/:fid/restore',
     requireAuth(),
     validate('param', params.fid),
-    requireCourseRole(STAFF, (c) => courseOfDeleted(c.env, 'folders', c.req.param('fid') ?? '')),
+    byDeletedFolder,
     platformRateLimit('folders', '60/min'),
     noBody(),
     async (c) => c.json(await restoreFolder(c.env, c.req.valid('param').fid)),
+  )
+  // What it was called, for whoever may put it back.
+  .get(
+    '/:fid/deleted',
+    requireAuth(),
+    validate('param', params.fid),
+    byDeletedFolder,
+    platformRateLimit('folders', '60/min'),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await deletedFolder(c.env, c.req.valid('param').fid));
+    },
   );

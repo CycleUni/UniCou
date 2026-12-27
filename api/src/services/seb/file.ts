@@ -17,21 +17,46 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await out.arrayBuffer());
 }
 const gzip = (b: Uint8Array) => pipe(b, new CompressionStream('gzip'));
-const gunzip = (b: Uint8Array) => pipe(b, new DecompressionStream('gzip'));
 const isGzip = (b: Uint8Array) => b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
 
 const bad = (reason: string) => new AppError('common.errValidation', { extra: { reason } });
 
 /** The unlimited-expansion guard: a settings file is small, so refuse anything that inflates past this. */
 const MAX_INFLATED = 4 * 1024 * 1024;
+/** Compressed bytes handed over at a time: one slice can inflate a thousandfold before it can be counted. */
+const SLICE = 1024;
 async function safeGunzip(b: Uint8Array): Promise<Uint8Array> {
-  let out: Uint8Array;
+  let at = 0;
+  const input = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (at >= b.length) controller.close();
+      else controller.enqueue(b.slice(at, (at += SLICE)));
+    },
+  });
+  // Read chunk by chunk, so what is too big is dropped at the limit, not after it is all in memory.
+  const reader = input.pipeThrough(new DecompressionStream('gzip')).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
   try {
-    out = await gunzip(b);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_INFLATED) {
+        reader.cancel().catch(() => undefined);
+        throw bad('seb.template');
+      }
+      chunks.push(value);
+    }
   } catch {
     throw bad('seb.template');
   }
-  if (out.length > MAX_INFLATED) throw bad('seb.template');
+  const out = new Uint8Array(size);
+  let end = 0;
+  for (const c of chunks) {
+    out.set(c, end);
+    end += c.byteLength;
+  }
   return out;
 }
 

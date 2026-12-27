@@ -56,7 +56,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           redirectFor(
             auth,
             state.uri,
-            forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut,
+            forgetTarget: const {SessionNotice.signedOut, SessionNotice.signOutOwed}.contains(ref.read(sessionNoticeProvider)),
             examEnded: ref.read(sessionNoticeProvider) == SessionNotice.examEnded,
             examBrowser: ref.read(examBrowserProvider),
             examOpenBook: exam != null && ref.read(openBookExamsProvider).contains(exam.activityId),

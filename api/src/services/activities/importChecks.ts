@@ -34,20 +34,26 @@ export interface CheckedQuestion {
   options: readonly { label: string; is_correct: boolean; has_image?: boolean }[];
   allow_other: boolean;
   has_image?: boolean;
+  /** A row with errors is not imported, so it is not checked. */
+  errors?: readonly unknown[];
 }
+
+const refused = (q: CheckedQuestion) => (q.errors?.length ?? 0) > 0;
 
 /**
  * What is left of a text once differences that do not make it another question are gone: full / half width, spacing
  * and closing punctuation. Case, digits and symbols stay (Co / CO, x² / x2).
  */
 export function normalizeText(s: string): string {
-  return s
+  const t = s
     .replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/(?<=[\u2e80-\u9fff\uf900-\ufaff]) | (?=[\u2e80-\u9fff\uf900-\ufaff])/g, '')
-    .replace(/[。.?:]+$/, '')
-    .trim();
+    .replace(/(?<=[\u2e80-\u9fff\uf900-\ufaff]) | (?=[\u2e80-\u9fff\uf900-\ufaff])/g, '');
+  // By hand: `/[。.?:]+$/` can rescan a run of dots from each of them.
+  let end = t.length;
+  while (end > 0 && '。.?:'.includes(t.charAt(end - 1))) end--;
+  return t.slice(0, end).trim();
 }
 
 interface Signature {
@@ -118,6 +124,10 @@ export function checkImport(rows: readonly CheckedQuestion[], bank: readonly Ban
   const seen = new Map<string, Signature & { row: number }>();
   const out = new Map<number, ImportCheck[]>();
   for (const q of rows) {
+    if (refused(q)) {
+      out.set(q.row, []);
+      continue;
+    }
     const checks = questionChecks(q);
     // Two questions about different pictures can share every word.
     if (q.prompt !== '' && q.has_image !== true && !q.options.some((o) => o.has_image === true)) {
@@ -139,7 +149,7 @@ export function checkImport(rows: readonly CheckedQuestion[], bank: readonly Ban
  * picture, then the options of those whose text matches.
  */
 export async function bankMatches(env: Env, courseId: string, rows: readonly CheckedQuestion[]): Promise<BankQuestion[]> {
-  const wanted = new Set(rows.map((r) => normalizeText(r.prompt)));
+  const wanted = new Set(rows.filter((r) => !refused(r)).map((r) => normalizeText(r.prompt)));
   const db = createDb(env.UNICOU_DB);
   const items = await db
     .select({ id: activityItems.id, prompt: activityItems.prompt, title: activities.title })

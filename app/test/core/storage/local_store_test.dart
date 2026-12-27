@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages — the storage itself, as another tab writes it.
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:unicou_app/core/storage/local_store.dart';
 
 void main() {
@@ -34,6 +36,15 @@ void main() {
     SharedPreferences.setMockInitialValues({'old_key': 'old', 'uc.v1.g.a': 'x'});
     await store.remove(k);
     expect(await keys(), isEmpty);
+  });
+
+  test('a fresh read sees what another browser tab stored since', () async {
+    SharedPreferences.setMockInitialValues({});
+    const k = StoreKey.global('f');
+    expect(await store.getBool(k), isNull);
+    await SharedPreferencesStorePlatform.instance.setValue('Bool', 'flutter.${k.physical}', true);
+    expect(await store.getBool(k), isNull);
+    expect(await store.getBool(k, fresh: true), isTrue);
   });
 
   test('names() adopts a legacy prefix and lists session names', () async {

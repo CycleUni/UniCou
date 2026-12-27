@@ -96,6 +96,9 @@ export const joinBody = z.object({
   student_no: studentNo.optional(),
 });
 
+/** A preview names the course the code opens; it takes no student number. */
+export const joinPreviewBody = joinBody.pick({ code: true });
+
 const folderName = z.string().trim().min(1, 'folders.validation.nameRequired').max(50, 'folders.validation.nameTooLong');
 export const createFolderBody = z.object({ name: folderName, sort: z.number().int().min(0).max(1_000_000).optional() });
 export const updateFolderBody = z
@@ -203,4 +206,6 @@ export const courseDetailQuery = z.object({
     .enum(['true', 'false'], 'common.errValidation')
     .optional()
     .transform((v) => v === 'true'),
+  /** With `open=true`, a student: also the exams opened at or after this time (epoch ms), for the live tab. */
+  exams_since: z.coerce.number().int().nonnegative().optional(),
 });

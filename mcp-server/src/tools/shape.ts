@@ -9,6 +9,10 @@ export const MAX_LIMIT = 50;
 export const row = (value: unknown): Row => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : {});
 export const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.map(row) : []);
 
+/** The first words of a text that only says which one is meant, so that it does not push the rest out of a confirmation. */
+export const start = (text: unknown, max = 200): unknown =>
+  typeof text === 'string' && text.length > max ? `${text.slice(0, max)}…` : text;
+
 /** An allow-list, so a field added to the API later does not reach an AI app by itself. */
 export function pick(value: unknown, ...keys: string[]): Row {
   const from = row(value);

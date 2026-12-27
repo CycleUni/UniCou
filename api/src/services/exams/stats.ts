@@ -8,8 +8,9 @@ import { courseMembers, createDb, responses, submissions, users, runBatch } from
 import type { Env } from '../../env';
 import { examSettingsOf, isKeyedText, isManualType, roundScore } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
-import { isSettling, itemsPerStudent, loadActivity, totalPoints } from '../activities/activities';
-import { pendingWindows } from './windows';
+import { now } from '../../lib/time';
+import { isSettling, itemsPerStudent, totalPoints, type FullActivity } from '../activities/activities';
+import { activeWindows, pendingOf } from './windows';
 import { countedStudents, notAuditor } from '../roster/counted';
 
 const BUCKETS = 10;
@@ -27,23 +28,24 @@ export function distribution(scores: readonly number[], total: number): { from: 
   const width = total / BUCKETS;
   const out = Array.from({ length: BUCKETS }, (_, k) => ({ from: roundScore(k * width), to: roundScore((k + 1) * width), count: 0 }));
   for (const s of scores) {
-    const k = Math.min(BUCKETS - 1, Math.max(0, Math.floor(s / width)));
+    // 0.3 / 0.1 is just below 3 in binary: a score on a boundary belongs to the bucket that starts there.
+    const k = Math.min(BUCKETS - 1, Math.max(0, Math.floor(s / width + 1e-9)));
     const b = out[k];
     if (b) b.count++;
   }
   return out;
 }
 
-export async function examStats(env: Env, id: string) {
-  const a = await loadActivity(env, id);
+export async function examStats(env: Env, a: FullActivity) {
   const r = a.row;
+  const { id } = r;
   if (r.kind !== 'exam') throw new AppError('exam.errNotExam');
   if (r.status === 'open') throw new AppError('live.errStillOpen');
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');
 
   const db = createDb(env.UNICOU_DB);
-  const [subs, resps, roster] = await runBatch(db, [
+  const [subs, resps, roster, windowRows] = await runBatch(db, [
     db
       .select({
         id: submissions.id,
@@ -79,6 +81,7 @@ export async function examStats(env: Env, id: string) {
       .innerJoin(users, eq(users.id, courseMembers.userId))
       .where(countedStudents(r.course_id))
       .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId),
+    activeWindows(db, r),
   ]);
 
   const total = totalPoints(a);
@@ -90,7 +93,7 @@ export async function examStats(env: Env, id: string) {
   const papers = subs.map((s) => ({ s, mine: assignedOf(s) }));
   const drew = (itemId: string, drawGroup: string | null, p: (typeof papers)[number]) =>
     drawGroup === null || draws.length === 0 || p.mine === null || p.mine.has(itemId);
-  const windows = await pendingWindows(env, r);
+  const windows = pendingOf(r, windowRows, null, now());
   const scores = handedIn.map((s) => s.total_score ?? 0);
   const mean = scores.length === 0 ? null : roundScore(scores.reduce((x, y) => x + y, 0) / scores.length);
   const stdev = mean === null ? null : roundScore(Math.sqrt(scores.reduce((acc, x) => acc + (x - mean) ** 2, 0) / scores.length));

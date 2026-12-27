@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
-import { connect, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question, type TestSocket } from '../helpers/live';
+import { connect, drainAlarms, hello, liveCourse, playQuestion, type LiveCourse, type Question, type TestSocket } from '../helpers/live';
 
 const PROMPT = 'Secret-prompt';
 const OPTION = 'Secret-option';
@@ -49,6 +49,7 @@ describe('an exam before the student starts it', () => {
     const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
     const student = await socketOf(lc, s1);
     const staff = await socketOf(lc, lc.teacher);
+    for (const s of [student, staff]) await hello(s);
     const q = await createExam(lc);
     await playQuestion(lc, q);
 

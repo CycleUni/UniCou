@@ -54,7 +54,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   Object? _error;
   bool _busy = false;
   Object? _loadError;
-  late final _reload = ReloadGate(_load);
+  late final _reload = ReloadGate(_load, steadyGap: const Duration(seconds: 10));
   int _seconds = 120;
 
   String get _aid => widget.activity.id;
@@ -64,6 +64,12 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   void initState() {
     super.initState();
     _reload.now();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reload.paused = !TickerMode.valuesOf(context).enabled;
   }
 
   @override

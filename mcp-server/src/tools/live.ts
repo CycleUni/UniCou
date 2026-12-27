@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { activityId, courseId, defineTool, moment, paging, toMs, uuid, type Tool } from './define';
-import { pick, row, rows, taipei, WEEKDAYS, type Row } from './shape';
+import { short, tryRead, unread } from './names';
+import { pick, row, rows, taipei, WEEKDAYS, start, type Row } from './shape';
 
 /** Running a class, attendance and schedules. No check-in code, location or socket ticket ever leaves these. */
 const LIVE = 'teacher:live';
@@ -100,8 +101,47 @@ async function windowsNow(api: ToolApi, id: string): Promise<Row[]> {
 
 /** Names of the exam's students, whether or not they have a window yet. */
 async function namesIn(api: ToolApi, id: string): Promise<(userId: string) => unknown> {
-  const students = rows((await api.get(`/activities/${id}/monitor`)).students);
-  return (userId) => students.find((s) => s.user_id === userId)?.display_name ?? userId;
+  const monitor = await tryRead(() => api.get(`/activities/${id}/monitor`));
+  return (userId) =>
+    rows(monitor?.students).find((s) => s.user_id === userId)?.display_name ??
+    (monitor === undefined ? unread(userId) : `id ${userId} (not among the students of this exam)`);
+}
+
+interface Draw {
+  scope: string;
+  activity_id?: string | undefined;
+  option_id?: string | undefined;
+  other_item_id?: string | undefined;
+}
+
+/** The activity, option and question a draw takes its students from, which only ids say. */
+async function drawnFrom(api: ToolApi, course: string, { scope, activity_id, option_id, other_item_id }: Draw): Promise<Row> {
+  if ((scope !== 'answered' && scope !== 'option') || activity_id === undefined) return {};
+  const found = await tryRead(() => api.get(`/activities/${activity_id}`));
+  // Nothing of another course is shown as if it belonged here.
+  const activity = found?.course_id === course ? found : undefined;
+  const part = (id: string | undefined, all: Row[], text: string, what: string) => {
+    if (id === undefined) return undefined;
+    if (activity === undefined) return unread(id, 'its text');
+    const one = all.find((x) => x.id === id);
+    return one === undefined ? `id ${id} (not ${what} of this activity)` : short(one[text]);
+  };
+  const items = rows(activity?.items);
+  return {
+    question_from:
+      found === undefined
+        ? unread(activity_id, 'its title')
+        : activity === undefined
+          ? `id ${activity_id} (an activity of another course)`
+          : short(activity.title),
+    option: part(
+      option_id,
+      items.flatMap((i) => rows(i.options)),
+      'label',
+      'an option',
+    ),
+    other_question: part(other_item_id, items, 'prompt', 'a question'),
+  };
 }
 
 const scheduleTimes = (s: Row) => `${String(s.start_date)} to ${String(s.end_date)} at ${String(s.time_of_day)}`;
@@ -386,6 +426,7 @@ export const liveTools: Tool[] = [
       return {
         action: 'Remove their individual time. If it is running, it ends at once.',
         ...about,
+        ...(current === undefined ? { student: (await namesIn(api, activity_id))(student_id) } : {}),
         removed: current === undefined ? 'this student has none' : windowOut(current),
       };
     },
@@ -706,7 +747,8 @@ export const liveTools: Tool[] = [
     }),
     effect: 'publish',
     async confirm({ course_id, ...draw }, api) {
-      return { action: "Draw at random and show the names on the class's screens.", ...(await courseNow(api, course_id)), ...draw };
+      const [about, from] = await Promise.all([courseNow(api, course_id), drawnFrom(api, course_id, draw)]);
+      return { action: "Draw at random and show the names on the class's screens.", ...about, ...draw, ...from };
     },
     async run({ course_id, scope, count, activity_id, option_id, other_item_id }, api) {
       const from = scope === 'answered' || scope === 'option' ? { activity_id, option_id, other_item_id } : {};
@@ -811,7 +853,15 @@ export const liveTools: Tool[] = [
     untrusted: true,
     async confirm({ course_id, question_id, ...wanted }, api) {
       const { about, live } = await channelNow(api, course_id);
-      return { action: 'Change this question for the class.', ...about, question: questionOf(live, question_id).text, changes: wanted };
+      return {
+        action: 'Change this question for the class.',
+        ...about,
+        question:
+          questionOf(live, question_id).id === undefined
+            ? `id ${question_id} (not a question on this course's wall)`
+            : start(questionOf(live, question_id).text),
+        changes: wanted,
+      };
     },
     async run({ course_id, question_id, ...wanted }, api) {
       const changes = changedFlags(questionOf(await api.get(`/courses/${course_id}/live`), question_id), wanted);

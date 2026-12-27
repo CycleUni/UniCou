@@ -7,7 +7,7 @@
  *     that sign-in is refused (common.errConflict) until invitations are created through UniAuth's createInvite.
  *   - An account whose e-mail was never confirmed is refused (auth.errEmailNotVerified): UniAuth lets it sign in, but
  *     anyone can register somebody else's address, and the mirror would give them that person's courses.
- *   - Name, e-mail and language are UniAuth's: they are copied here on sign-in and refresh, and edits go there first.
+ *   - Name, picture, e-mail and language are UniAuth's: they are copied here on sign-in and refresh, and edits go there first.
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
@@ -16,14 +16,14 @@ import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { localeHere, type UniAuthResult, type UniAuthUser } from '../../lib/uniauth';
+import { localeHere, type UniAuthResult, type UniAuthRpc, type UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { currentTermsVersion } from './termsVersion';
 import { ask } from './uniauthSession';
 import { isUniqueViolation } from '../roster/members';
-import { mergeData } from './linking';
-import { findUserById, findUserByIdOrEmail, normaliseEmail, type UserRow } from './users';
+import { mergeData, mergeTargetEmail } from './linking';
+import { findUserById, findUserByIdOrEmail, normaliseEmail, type AvatarVisibility, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
@@ -58,17 +58,34 @@ export function assertEmailVerified(au: UniAuthUser): void {
   if (!au.emailVerified) throw new AppError('auth.errEmailNotVerified');
 }
 
-/** True when it wrote (the name, address, language or username changed). */
+/** The picture and who may see it. An older UniAuth sends only one that is for everyone; a value not known here is for nobody else. */
+function avatarOf(au: UniAuthUser): { avatarUrl: string | null; avatarVisibility: AvatarVisibility } {
+  if (au.avatarVisibility === undefined) return { avatarUrl: au.avatarUrl, avatarVisibility: au.avatarUrl === null ? 'self' : 'everyone' };
+  const known = users.avatarVisibility.enumValues.includes(au.avatarVisibility);
+  return { avatarUrl: au.picture ?? null, avatarVisibility: known ? au.avatarVisibility : 'self' };
+}
+
+/** True when it wrote (the name, picture, address, language or username changed). */
 export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<boolean> {
   const email = normaliseEmail(au.email);
   const locale = localeHere(au.locale);
   const username = au.username ?? null;
-  const baseSame = existing.email === email && existing.display_name === au.displayName && existing.locale === locale;
+  const avatar = avatarOf(au);
+  const baseSame =
+    existing.email === email &&
+    existing.display_name === au.displayName &&
+    existing.locale === locale &&
+    existing.avatar_url === avatar.avatarUrl &&
+    existing.avatar_visibility === avatar.avatarVisibility;
   const nameSame = existing.username === username;
   if (baseSame && nameSame) return false;
   const db = createDb(env.UNICOU_DB);
   try {
-    if (!baseSame) await db.update(users).set({ email, displayName: au.displayName, locale, updatedAt: now() }).where(eq(users.id, au.id));
+    if (!baseSame)
+      await db
+        .update(users)
+        .set({ email, displayName: au.displayName, locale, ...avatar, updatedAt: now() })
+        .where(eq(users.id, au.id));
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     throw new AppError('common.errConflict');
@@ -87,7 +104,7 @@ export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser
 }
 
 /**
- * Pull what the account center holds now (name, address, language, username) into this account, without waiting for the
+ * Pull what the account center holds now (name, picture, address, language, username) into this account, without waiting for the
  * next sign-in or token rotation. Best effort: UniAuth being slow or unreachable, or an account it does not have, leaves
  * the local copy as it was. Does nothing without AUTH_BACKEND=uniauth. True when [existing] may be out of date now.
  */
@@ -103,7 +120,20 @@ export async function syncFromAccountCenter(env: Env, existing: UserRow): Promis
   }
 }
 
-/** The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, address, locale) after. */
+/**
+ * UniAuth said this person's profile changed (`profile.changed`): the same pull, but it has to happen, since a picture that is no longer
+ * for everyone is shown to others until it does. Throws when UniAuth gives no answer, so that the queue tries again.
+ */
+export async function syncProfileOnEvent(env: Env, userId: string): Promise<void> {
+  if (!uniauthEnabled(env)) return;
+  const existing = await findUserById(env, userId);
+  if (existing === null) return;
+  const check = await ask(env, userId);
+  if (check === 'unreachable' || check === 'refused') throw new Error(`uniauth ${check}`);
+  if (check.status === 'ok' && check.user !== undefined) await refreshMirror(env, existing, check.user);
+}
+
+/** The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, picture, address, locale) after. */
 export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: UserRow; created: boolean }> {
   assertEmailVerified(au); // before anything is written: this also claims invitations
   const db = createDb(env.UNICOU_DB);
@@ -128,6 +158,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: Use
       passwordParams: null,
       displayName: au.displayName,
       username: au.username ?? null,
+      ...avatarOf(au),
       locale: localeHere(au.locale),
       role: 'student',
       emailVerifiedAt: t,
@@ -166,6 +197,59 @@ export async function inviteId(env: Env, email: string, displayName?: string, ac
   return r.userId;
 }
 
+/** createInvites takes this many at most. */
+const INVITE_CHUNK = 200;
+/** Without it: this many createInvite calls at a time. */
+const INVITES_AT_ONCE = 10;
+
+/**
+ * `inviteId` for many people, in their order. One refused or failed call fails them all, as with one call each: what UniAuth
+ * made by then is a pending account, which the next try gets back.
+ */
+export async function inviteIdsFor(
+  env: Env,
+  people: readonly { email: string; displayName: string }[],
+  activated: Set<string>,
+): Promise<string[]> {
+  if (!uniauthEnabled(env)) return people.map(() => uuidv7());
+  const ids: string[] = [];
+  for (let k = 0; k < people.length; k += INVITE_CHUNK) {
+    const invites = people.slice(k, k + INVITE_CHUNK);
+    const r = await callAuth(() => createInvites(env, { invites, expiresAt: now() + POLICY.INVITE_TTL }), {
+      name: 'createInvites',
+      // Up to 200 accounts in one call, where the usual limit was for one.
+      timeoutMs: 4 * POLICY.UNIAUTH_TIMEOUT,
+    });
+    // This UniAuth has no batch: the first chunk finds out.
+    if (r === null) break;
+    const found = unwrapAuth(r);
+    if (found.length !== invites.length) throw new AppError('common.errUnavailable', { extra: { reason: 'uniauth_invites' } });
+    for (const one of found) {
+      if (one.activated) activated.add(one.userId);
+      ids.push(one.userId);
+    }
+  }
+  for (let k = ids.length; k < people.length; k += INVITES_AT_ONCE) {
+    const some = people.slice(k, k + INVITES_AT_ONCE);
+    ids.push(...(await Promise.all(some.map((p) => inviteId(env, p.email, p.displayName, activated)))));
+  }
+  return ids;
+}
+
+/**
+ * Null when the bound UniAuth is older than the method (the two Workers deploy at different times). Caught inside callAuth's call,
+ * so it is an answer there, not a failure that counts towards the breaker. Only this method's own message: a TypeError out of
+ * UniAuth's code also arrives as a TypeError.
+ */
+async function createInvites(env: Env, input: Parameters<UniAuthRpc['createInvites']>[0]) {
+  try {
+    return await env.UNICOU_AUTH.createInvites(input);
+  } catch (e) {
+    if (e instanceof TypeError && e.message.includes('does not implement the method "createInvites"')) return null;
+    throw e;
+  }
+}
+
 /** Mark rows made for people UniAuth already knows as active: activated now, no invitation expiry. */
 export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promise<void> {
   if (ids.size === 0) return;
@@ -181,8 +265,9 @@ export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promi
 
 /**
  * UniAuth's `account.merged`: move [from]'s UniCou data into [to] with the same rules as the in-app merge, then tell
- * UniAuth. If UniCou only knows [from], [to] gets a row first (its address is fixed at its next sign-in). A refusal
- * (staff in one account and student in the other, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
+ * UniAuth. If UniCou only knows [from], [to] gets a row first (its address is fixed at its next sign-in): a plain student,
+ * because the row stays when the merge is refused; the merge itself carries the role over. A refusal (a banned account, staff in
+ * one account and student in the other, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
  */
 export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserId: string; toUserId: string }): Promise<void> {
   const src = await findUserById(env, e.fromUserId);
@@ -194,9 +279,9 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
           .insert(users)
           .values({
             id: e.toUserId,
-            email: `merged-target+${e.toUserId}@invalid.unicou`,
+            email: mergeTargetEmail(e.toUserId),
             displayName: src.display_name,
-            role: src.role,
+            role: 'student',
             schoolId: src.school_id,
             locale: src.locale,
             activatedAt: t,

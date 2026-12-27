@@ -1,6 +1,7 @@
 /**
  * A student's own history (S-ATT-03, S-GRD-01; T-CRS-08 / D-19 gate enforced by the route).
- * Same rules as the staff statistics (stats.ts): only `closed`, non-deleted activities and sheets count;
+ * Same rules as the staff statistics (stats.ts), except that an exam's marks count only once the student may see them
+ * (`shownTally`): only `closed`, non-deleted activities and sheets count;
  * anonymous activities are excluded from per-student numbers (D-05); GPS coordinates are never returned.
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
@@ -17,8 +18,8 @@ import {
 } from '../../db';
 import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
-import { attributedActivity, groupExpandOn } from './stats';
-import { inAnswersOf, keyShown } from './scope';
+import { attributedActivity, groupExpandOn, shownTally } from './stats';
+import { inAnswersOf } from './scope';
 import { itemShare, shareCount } from './applicable';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -75,13 +76,6 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
   };
 }
 
-/** As `answerTally` (stats.ts), but answers whose marks the student may not see count like those without a key (SDD §22.94). */
-const ownTally = {
-  answered: sql<number>`COUNT(*)`.as('answered'),
-  correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 AND ${keyShown} THEN 1 ELSE 0 END)`.as('correct'),
-  keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL OR NOT ${keyShown} THEN 1 ELSE 0 END)`.as('keyless'),
-};
-
 /** S-GRD-01: own answering and attendance rates, overall and per folder. */
 export async function myStats(env: Env, courseId: string, userId: string) {
   const db = createDb(env.UNICOU_DB);
@@ -99,7 +93,7 @@ export function myStatsRead(db: Database, courseId: string, userId: string) {
     .groupBy(activities.folderId)
     .as('items');
   const resp = db
-    .select({ folder_id: activities.folderId, ...ownTally })
+    .select({ folder_id: activities.folderId, ...shownTally })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
     .leftJoin(activityGroupSnapshots, groupExpandOn)

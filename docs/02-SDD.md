@@ -147,24 +147,27 @@ flowchart LR
 | production | `https://unicou.<acct>.workers.dev`（整站） | `https://<domain>`（Custom Domain，整站） | 正式 |
 
 - **W 階段**：整站在 workers.dev 主機，同源；`APP_ORIGINS` 為空，CORS 完全關閉。
-- **D 階段**：Worker 以 Custom Domain（`api/wrangler.jsonc` 的 `routes`：`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。網域尚未購買，`routes` 目前為空；加上即進入 D 階段，不需改其他設定。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
+- **D 階段**：Worker 以 Custom Domain（`api/wrangler.jsonc` 的 `routes`：`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。`routes` 目前是 `unicou.app`，已是 D 階段。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
 
 - **切換（W → D）**：API Worker 在過渡期同時保留 `workers_dev: true`，讓已發佈的原生 App（API base URL 指向 workers.dev）在 `min_app_version` 強制更新前仍可用；過渡期 `APP_ORIGINS` 保留舊 App origin。Cookie 為 host-only，Web 使用者在新網域需重新登入一次（R-21）。過渡期長度見 A-22。
 
 ### 4.2 Binding 清單
 
-**Worker `unicou`**（`api/wrangler.jsonc`，只有一份設定，同 UniBooks）。Binding 一律 `UNICOU_*`、資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 區隔；D1／KV 不寫 ID，首次部署依名稱自動建立。
+**Worker `unicou`**（`api/wrangler.jsonc`，只有一份設定，同 UniBooks）。Binding 一律 `UNICOU_*`、資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 區隔；KV 不寫 ID，首次部署依名稱自動建立（Hyperdrive 先手動建立，見 `docs/database.md`）。
 
 | 類別 | Binding 名稱 | 資源名稱（production） | 用途 |
 |---|---|---|---|
-| D1 | `UNICOU_DB` | `unicou` | 主資料庫，migrations 於 `src/db/migrations` |
-| KV | `UNICOU_KV` | 自動建立 | FCM OAuth token 快取（課程讀穿快取見 12.1：D1 版本號＋Cache API） |
+| Hyperdrive | `UNICOU_DB` | `unicou` | Neon Postgres（`docs/database.md`），migrations 於 `src/db/migrations` |
+| KV | `UNICOU_KV` | 自動建立 | FCM OAuth token 快取（課程讀穿快取見 12.1：資料庫版本號＋Cache API） |
 | R2 | `UNICOU_R2_FILES` | `unicou-files` | 題目附圖、作答圖片、公告附件、作業檔（全部私有，不開公開網域） |
 | R2 | `UNICOU_R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
 | Durable Objects | `UNICOU_COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
 | Durable Objects | `UNICOU_RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
 | Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，每次 cron 執行只取一把 `cron:<排程>` 鎖，同一排程重疊時第二次整批不跑；每個工作只掛在一個排程）、匯入名單 mutex |
 | Durable Objects | `UNICOU_JOB_ALARM` | class `JobAlarm` | 時間驅動工作的計時器：DO alarm 設在下次到期時間，沒事就不設，取代每分鐘 cron（10.3.6） |
+| Durable Objects | `UNICOU_MCP_OAUTH` | class `OAuthStore` | MCP 的 OAuth 狀態（`docs/11-mcp-server.md`） |
+| Service Binding | `UNICOU_AUTH` | `uniauth`（`UniCouClient`） | CycleUni 帳號（22.39） |
+| Queues（consumer） | — | `uniauth-events-unicou`（DLQ `uniauth-events-unicou-dlq`） | UniAuth 帳號事件 |
 | Queues（producer） | `UNICOU_PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
 | Queues（producer） | `UNICOU_EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
 | Rate Limiting | `UNICOU_API_READ_LIMIT` | namespace 2001 | 全域讀取，未登入（或 token 無法歸屬）per IP |
@@ -176,6 +179,9 @@ flowchart LR
 | Rate Limiting | `UNICOU_LIMIT_30_PER_MIN` | namespace 2005 | 路由層共用 |
 | Rate Limiting | `UNICOU_LIMIT_60_PER_MIN` | namespace 2006 | 路由層共用 |
 | Rate Limiting | `UNICOU_LIMIT_120_PER_MIN` | namespace 2007 | 路由層共用 |
+| Rate Limiting | `UNICOU_LIMIT_300_PER_MIN`／`UNICOU_LIMIT_6000_PER_MIN` | namespace 2011／2010 | 公開加入／未登入的登入與換發上限（per IP） |
+| Rate Limiting | `UNICOU_MCP_AUTHORIZE_LIMIT`／`UNICOU_MCP_TOKEN_LIMIT`／`UNICOU_MCP_USER_LIMIT` | namespace 2012／2013／2014 | MCP server |
+| Analytics Engine | `UNICOU_ACTIVITY_EVENTS` | dataset `unicou_activity` | 活躍使用者（後台統計） |
 | Analytics Engine | `UNICOU_API_METRICS` | dataset `unicou_api` | 每請求延遲、狀態碼、路由 |
 | Analytics Engine | `UNICOU_LIVE_METRICS` | dataset `unicou_live` | 連線數、作答吞吐、結算與轉存延遲 |
 | Static Assets | `UNICOU_ASSETS` | `../build/site` | Flutter Web（`/`）與管理後台（`/admin/`），`run_worker_first: ["/api/*"]` |
@@ -183,21 +189,21 @@ flowchart LR
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
 | Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。沒有事要做的那一小時不碰資料庫（22.77）；其他工作都是每日 |
-| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
+| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（72 小時）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
 | Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教；學生一年沒用的個人題目集：通知與清除（22.97） |
-| Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
-| Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
+| Observability | — | `observability`：Workers Logs，取樣 10%，`invocation_logs: false`（22.76） | Workers Logs |
+| Routes | — | `workers_dev: false`；Custom Domain `unicou.app` | 見 4.4 |
 
 > namespace_id 是本帳號內自選的標籤，不得與 UniBooks（1001～1009）重複，因此改用 2001 起。
 > 目前不寄任何 Email（14.1）：沒有寄信的 Queue、binding 或 secret。
 
-**Static Assets**（同一個 Worker，`assets` 在每個 env 重複寫）
+**Static Assets**（同一個 Worker）
 
 | 類別 | 設定 | 用途 |
 |---|---|---|
-| Static Assets | `assets.directory: "../build/site"`、`binding: "ASSETS"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`、`run_worker_first`: `/api/*` 與 MCP server 的路徑（22.80） | `/` 為 Flutter Web、`/admin/` 為管理後台；`_headers` 由 `scripts/build-site.sh` 合併（App 的 `/*` 規則；`/admin/*` 先移除再設定 Admin 自己的 CSP） |
-| Routes | W 階段：`workers_dev: true`；D 階段：Custom Domain `<domain>` | 見 4.1 |
+| Static Assets | `assets.directory: "../build/site"`、`binding: "UNICOU_ASSETS"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`、`run_worker_first`: `/api/*` 與 MCP server 的路徑（22.80） | `/` 為 Flutter Web、`/admin/` 為管理後台；`_headers` 由 `scripts/build-site.sh` 合併（App 的 `/*` 規則；`/admin/*` 先移除再設定 Admin 自己的 CSP） |
+| Routes | `workers_dev: false`；Custom Domain `unicou.app` | 見 4.1 |
 
 ### 4.3 Vars 與 Secrets
 
@@ -280,7 +286,6 @@ UniCou/
 ├─ eslint.config.js        # typescript-eslint strict + import 規則（新增）
 ├─ .prettierrc             # singleQuote, printWidth 140, trailingComma all（承襲）
 ├─ vitest.config.ts        # @cloudflare/vitest-pool-workers
-├─ playwright.config.ts    # 只跑 smoke/（部署後的跨 origin 認證檢查，6.8）
 ├─ src/
 │  ├─ index.ts             # export default { fetch, queue, scheduled } + DO class exports
 │  ├─ app.ts               # Hono app、全域中介層、路由掛載
@@ -328,7 +333,6 @@ UniCou/
 │  └─ jobs/ index.ts scheduledOpen.ts liveSweeper.ts cleanup.ts consistency.ts
 ├─ test/                   # 對應 src 結構；helpers/ 放登入、建課、假時鐘
 ├─ scripts/ export-error-codes.ts
-├─ smoke/                  # Playwright：cross-origin.spec.ts（M0）、auth-refresh.spec.ts（M1）、route-mode.spec.ts（D 階段）
 ├─ loadtest/               # k6 腳本（M3）
 └─ docs/
 ```
@@ -376,6 +380,9 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
    - 兩個 header 都沒有則放行（承襲：非瀏覽器、不帶 cookie）。Bearer 請求即使來自瀏覽器也安全，因為第三方頁面拿不到 token。
 5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 20 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
 6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
+   - **web 登出時連不上伺服器**：HttpOnly cookie 只有伺服器能清除，所以 App 在瀏覽器留下「尚欠一次登出」的記號（`sign_out_owed`，整個瀏覽器共用，不含個人資料），送達後才移除。記號還在時，啟動一律先送登出、不呼叫 `/me`，送不出去也維持登出；恢復連線或回到頁面時再送，其他分頁也在這時登出。access cookie 已過期時先 refresh 再送，refresh 也被拒絕（401）才算工作階段已不存在。
+   - 有新的登入時，先送出欠的登出再登入，新的工作階段建立後移除記號；同一分頁的登入與登出依序進行，遲到的登出不會結束新的工作階段。學校登入（整頁轉址，由伺服器設定 cookie）必須等欠的登出送達才離開頁面。瀏覽器不能儲存資料時沒有記號，只在本機登出。
+   - **管理後台共用同一個記號**：後台與 App 同源、共用 cookie，所以讀寫同一個記號（localStorage `flutter.uc.v1.g.sign_out_owed`，值為 JSON `true`；`admin/src/lib/signOut.ts`）。後台登出先寫記號再送，伺服器確認（成功，或 refresh 也被拒絕後的 401）才移除；沒送達時登入頁會說明，並在載入、恢復連線或回到頁面時再送。後台各分頁的登入與登出以 Web Locks（`navigator.locks`，名稱 `uc.session`）依序進行，遲到的登出回應不會清掉另一個分頁剛登入的 cookie；登出在等待鎖之前就先寫記號，輪到時記號已不在（別的分頁已送達，或已重新登入）就不再送。瀏覽器不支援或拒絕 Web Locks 時，只保證同一分頁內的順序。App 目前不使用這個鎖。記號還在時，後台每頁先送登出，不讀 `/me` 也不用它的快取：送達後回登入頁，送不出去顯示離線畫面。已開著的後台頁面在其他分頁或 App 寫下記號時（`storage` 事件），或回到頁面時（`visibilitychange`、從上一頁快取恢復的 `pageshow`）發現記號，會立即清除畫面上的資料與快取，再照同樣方式處理；正在登出的分頁不受影響。在後台登入（CycleUni 或密碼）必須等欠的登出送達，否則以「服務暫時無法使用」拒絕；從 CycleUni 帶回的授權碼這時不兌換也不清除，重新整理即可再試。例外是前一個帳號已停用（登出回 403 `auth.errAccountDisabled`）：它的工作階段本來就不能用，登入照常進行。登入成功後移除記號。瀏覽器不能儲存資料且伺服器也連不上時，後台帳號頁顯示登出失敗。
 7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
 
 ### 6.3 Token 類型（HKDF 分型）
@@ -458,7 +465,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 - 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0001）＝現在＋`POLICY.INVITE_TTL`（**90 天**，寒假匯入的名單開學時仍可認領）；再次邀請、教職員手動續期、課程有在上課都會延長期限，且只延後不提前（22.36）。
 - 受邀者以 **Google 或 Apple 登入**，且供應商回報的 Email 已驗證（Google `email_verified=true`）並與待啟用帳號相同 → 認領該帳號：連結登入方式、設定 `activated_at`、清除 `invite_expires_at`，登入的就是這個帳號（不會另建一個）。已過期的邀請不認領：先比照清理工作刪除，再當作新 Email 處理。
-- 過期邀請由每日的清理工作（cron `0 19 * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
+- 過期邀請由每日的清理工作（cron `0 19 * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。有其他帳號併入的待啟用帳號不再到期（合併時清掉 `invite_expires_at`），因為裡面已有真人的紀錄；本人仍可登入認領。
 - 待啟用帳號沒有密碼也無法取得密碼，只能用 Google／Apple 登入；`POST /auth/login` 對它回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉）。
 
 ### 6.8 兩個部署階段的認證與 CORS（A-08、A-20）
@@ -739,7 +746,7 @@ erDiagram
 | settings_json | TEXT | 其他非索引設定（例如投影預設不顯示姓名 D-21） |
 | periods_json | TEXT | NULL＝沿用學校預設→內建；課程自己的節次表（JSON `[{label, start_time, end_time}]`，migration 0001，22.10） |
 | archived_at | INTEGER | NULL＝使用中；非 NULL＝封存時間（migration 0001，22.11）。封存課程不出現在預設的「我的課程」、首頁與課表，且為唯讀 |
-| stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
+| stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、已結束考卷的公布與收回、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
 | rev | INTEGER | 樂觀並發（與 `stats_rev` 無關，`stats_rev` 遞增不檢查 `rev`） |
 | created_at, updated_at, deleted_at | INTEGER | 刪除＝軟刪除（T-CRS-05） |
 
@@ -759,7 +766,7 @@ erDiagram
 | created_at, removed_at | INTEGER | |
 
 索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL AND student_no_state IS NOT 'conflict'`（衝突中的兩列可暫時同號，22.69）；`ix_cm_removed_no (removed_at) WHERE status='removed' AND student_no IS NOT NULL`（學號保留期限）。
-約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
+約束：主授教師是 `courses.owner_id`；共同教師的 `course_role` 也是 `owner`，沒有唯一索引（22.14）。
 
 **course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0001 移除舊欄位，舊資料換算見 22.10）。
 
@@ -808,14 +815,14 @@ erDiagram
 | rev | INTEGER | |
 | created_by, created_at, updated_at, deleted_at | | |
 
-索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status='scheduled'`（cron）。
+索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status IN ('scheduled','ready') AND scheduled_open_at IS NOT NULL`（cron、找下一個排程開放時間；migration 0027 起含 `ready`）。
 約束：`CHECK (status <> 'closed' OR flushed_at IS NOT NULL)`。
 
 **公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
 
-**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）、`section NULL`（1～100 字，所屬部分的標題，migration 0026，22.96）。索引：`ix_items_activity (activity_id, sort)`。
+**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）、`section NULL`（1～100 字，所屬部分的標題，migration 0026，22.96）。索引：`ix_items_activity (activity_id, sort)`；`ix_items_media_file (media_file_id)`、`ix_items_explanation_file (explanation_file_id)`，都只含非 NULL（migration 0027：每次取檔案連結都要找用到該檔的題目）。
 
-**item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
+**item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`；`ix_opts_media_file (media_file_id) WHERE media_file_id IS NOT NULL`（migration 0027）。快問快答直接產生 A～D 四個選項列（T-QST-07）。
 
 **activity_group_snapshots**（D-14）：`activity_id`、`run_no`、`group_id`、`group_name`、`user_id`；PK `(activity_id, run_no, user_id)`。播放時由 `group_members` 複製，之後分組異動不影響。
 
@@ -871,7 +878,7 @@ erDiagram
 | center_lat, center_lng, center_accuracy_m | D-03：開放時記錄教師裝置座標 |
 | radius_m | INTEGER；預設 `ATT_GPS_RADIUS_M`（100），教師可在建立或開放時逐張設定，範圍 `ATT_GPS_RADIUS_MIN_M`～`ATT_GPS_RADIUS_MAX_M`（50～500，建議值；以 zod 驗證，DB 只放寬鬆的 `CHECK (radius_m BETWEEN 10 AND 5000)` 防呆）。開放後不可修改（D-03） |
 | scheduled_open_at | 排程（T-ATT-09） |
-| opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX`，同時是點名單的硬上限） |
+| opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX_MIN`，同時是點名單的硬上限） |
 | close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝DO 端 rev ≥ 1 的紀錄筆數 |
 | schedule_id NULL | |
 | show_on_home INTEGER | 預設 1；0＝開放中不列入學生的 `GET /me/home`（學生要點開課程才看得到），staff 首頁不受影響；任何狀態皆可切換；由排程展開的點名單繼承排程的值（migration 0001，22.10） |
@@ -907,7 +914,7 @@ erDiagram
 
 **assignments**（v1.1 T-HW-01）：`id PK`、`course_id`、`title`、`body`、`due_at NULL`（NULL＝無期限）、`status CHECK IN ('draft','published','closed')`、`created_by`、`created_at`、`updated_at`、`deleted_at`；`max_score REAL NULL`（滿分，NULL＝不評分）、`scores_released`（0／1，22.26）。索引：`ix_hw_course (course_id, due_at)`。
 
-**assignment_submissions**（S-HW-01）：`assignment_id`、`user_id`（PK 複合）、`file_id`、`submitted_at`、`version INTEGER`（重傳 +1，只保留最後一筆；舊檔標 `orphaned` 由 cron 刪除）；`score REAL NULL`、`feedback`（最多 2000 字）、`graded_by`、`graded_at`（22.26，重傳時保留）。
+**assignment_submissions**（S-HW-01）：`assignment_id`、`user_id`（PK 複合）、`file_id`、`submitted_at`、`version INTEGER`（重傳 +1，只保留最後一筆；舊檔標 `orphaned` 由 cron 刪除）；一個檔案只能屬於一份作業，別份作業的繳交或回饋先行回應用過的檔案回 400 `hw.errFileInvalid`；`score REAL NULL`、`feedback`（最多 2000 字）、`graded_by`、`graded_at`（22.26，重傳時保留）。索引（migration 0028，刪除檔案與帳號時的外鍵檢查）：`ix_as_user (user_id)`、`ix_as_file (file_id)`、`ix_as_graded_by (graded_by) WHERE graded_by IS NOT NULL`。
 
 #### 同儕互評（v1.1）
 
@@ -925,7 +932,7 @@ erDiagram
 
 **teacher_applications**（migration 0001_init.sql，T-AUTH-01／S-AUTH-04／C-AUTH-10，A-07，22.33）：`id PK`、`user_id → users ON DELETE CASCADE`、`school_id NULL → schools`（審核單位；NULL＝平台 admin 審核，含學校被刪除後）、`status CHECK IN ('pending','approved','rejected','withdrawn') DEFAULT 'pending'`、`reject_reason NULL`（`1–500`；`CHECK (status='rejected') = (reject_reason IS NOT NULL)`）、`reviewed_by NULL → users`（核准／退回的 admin；自動關閉時為觸發者或 NULL）、`reviewed_at NULL`（結案時間）、`closed_via NULL CHECK IN ('self','admin','sso','roster','merge','ban','delete')`（`CHECK (status='pending') = (closed_via IS NULL)`）、`created_at`、`updated_at`。索引：`ux_teacher_apps_pending (user_id) WHERE status='pending'` UNIQUE（每人同時最多一筆待審）、`ix_teacher_apps_user (user_id, created_at)`、`ix_teacher_apps_status (status, school_id, created_at)`。不改 `users` 任何欄位，既有教師不受影響。原有的 `unit_title`（單位／職稱）與 `note`（備註）兩欄已由 migration 0001_init.sql 移除（連同既有內容），申請不再收集申請人自填的個人資料（22.33）。帳號刪除時關閉待審；帳號合併時移到併入後的帳號。已結案的申請在結案滿 `TEACHER_APPLICATION_RETENTION`（183 天）後由每日清理刪除（22.33「資料保存」）。
 
-**calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token`（43 字 base64url、32 bytes 隨機，`CHECK length = 43`；保持可讀，讓本人能再次複製網址）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token (token)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
+**calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token_hash`（43 字 base64url、32 bytes 隨機 token 的 SHA-256，`CHECK length = 64`；token 本身不存，migration 0008）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token_hash (token_hash)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
 
 **question_import_keys**（migration 0001_init.sql，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
@@ -946,7 +953,7 @@ erDiagram
 
 **exam_monitor_signals**（migration 0001_init.sql，22.68）：離開以外的監控訊號。`id INTEGER PK`（rowid，不另建索引）、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('clipboard','fullscreen_exit','blur','multi_window','screenshot','recording')`、`action NULL CHECK IN ('paste','copy','cut')`（只有 `clipboard` 有）、`client_id`（用戶端事件 id）、`device_id NULL`、`client NULL`、`at`（第一次發生的裝置時間，僅供參考）、`count CHECK 1～1000`（App 合併的次數）、`suspicious CHECK IN (0,1)`、`received_at`。唯一索引 `ux_ems_client (activity_id, run_no, user_id, client_id)`（去重，也是依輪次讀取的前綴）。每則寫入兩列（表＋索引）。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。0154 另給 `exam_monitor_events` 加 `picker NULL CHECK = 1`（在 UniCou 自己的選取視窗開始、且超過 2 分鐘的離開），並刪除 `seb_settings.browser_json`（SEB 頁舊的瀏覽器行為記錄設定，22.68）。migration 0023 給本表加 `duration_ms NULL`（失焦、不在全螢幕、使用選取視窗的總長）、`internal NULL CHECK = 1`（貼上的是本卷內複製的內容）、`after_submit NULL CHECK = 1`，`kind` 加 `no_fullscreen` 與 `picker`，`action` 加 `unsupported`。
 
-**exam_monitor_beats**（migration 0023，22.28「監控資料是否完整」）：每位學生每輪一列。PK `(activity_id, run_no, user_id)`、`first_seen_at`／`last_seen_at NULL`（第一次與最近一次收到回報）、`gap_ms`（已確定的缺漏總長）、`beats CHECK IN (0,1)`（這個 App 是否送過心跳）、`handed_in_at NULL`（第一次交卷），全為伺服器時間。兩個外鍵為 `ON DELETE CASCADE`：前一版的課程清除不認得這張表，退版後仍要能刪除考卷與課程；本版仍自行刪除。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。
+**exam_monitor_beats**（migration 0023，22.28「監控資料是否完整」）：每位學生每輪一列。PK `(activity_id, run_no, user_id)`、`first_seen_at`／`last_seen_at NULL`（第一次與最近一次收到回報）、`gap_ms`（已確定的缺漏總長）、`beats CHECK IN (0,1)`（這個 App 是否送過心跳）、`handed_in_at NULL`（第一次交卷），全為伺服器時間。索引：`ix_emb_user (user_id)`（migration 0029，刪除帳號時的外鍵檢查）。兩個外鍵為 `ON DELETE CASCADE`：前一版的課程清除不認得這張表，退版後仍要能刪除考卷與課程；本版仍自行刪除。保存、刪除、匯出與帳號合併同 `exam_monitor_events`。
 
 **exam_windows**（migration 0001_init.sql，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
 
@@ -973,7 +980,7 @@ erDiagram
 | `events` | 最近 N 則推送事件（ring buffer，重連補送用） |
 
 - `lseq` 只在 `open`／`closing` 期間寫入時遞增；`flushing` 開始後資料集已封存不再變動，`flush_cursor` 因此可以安全地「續傳」。
-- DO 重啟後從 `live_units` 的 `phase` 與 `flush_cursor` 繼續，不依賴記憶體；`closed` 且過了 `purge_after` 的單位連同其作答／簽到列一起刪除。
+- DO 重啟後從 `live_units` 的 `phase` 與 `flush_cursor` 繼續，不依賴記憶體；點名單位過了 `purge_after` 即逐列刪除（含簽到座標）。其他單位等到全部單位都到期時一起以 DROP TABLE 清除（幾乎不算寫入列數），最多再等 `LIVE_PURGE_WAIT_MAX`（6 小時），逾時改逐列刪除。
 
 ---
 
@@ -1032,9 +1039,14 @@ erDiagram
 | GET | `/users/@{username}` | pub（選擇性登入） | 60/min | — | 公開個人頁與可見的課表（22.13） |
 | PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
 | DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
+| GET | `/notifications?course_id=&read=&cursor=` | auth | R | — | 通知中心（自己的列；`read`＝all／unread／read） |
+| GET | `/notifications/unread-count`、`/notifications/has-unread` | auth | R | — | 未讀紅點 `{has_unread}`（兩者相同） |
+| GET | `/notifications/preferences` | auth | R | — | 通知偏好 |
+| PUT | `/notifications/preferences` | auth（body `{push_enabled}`） | 30/min | 天然冪等 | |
+| POST | `/notifications/read-all`、`/notifications/{id}/read` | auth | 60/min | 天然冪等 | |
 | PUT | `/activities/{aid}/live-activity/{device_token}` | auth（課程學生，自己的裝置 token；body `{run_no, apns_token?}`） | 30/min | 天然冪等（PUT） | 鎖定畫面「題目開放中」試做（22.8） |
 | DELETE | `/activities/{aid}/live-activity/{device_token}` | auth（課程學生） | 30/min | 天然冪等 | 同上 |
-| GET | `/me/calendar-feed` | auth | R | — | 行事曆訂閱狀態與網址 `{enabled, url, include_assignments, created_at, last_fetched_at}`（C-FBK-03，22.29） |
+| GET | `/me/calendar-feed` | auth | R | — | 行事曆訂閱狀態 `{enabled, url, include_assignments, created_at, last_fetched_at}`（`url` 只在開啟或重設的回應有值，其餘為 null）（C-FBK-03，22.29） |
 | POST | `/me/calendar-feed` | auth（body `{include_assignments?}`） | 10/min | 每次都換新 token | 開啟訂閱或重設網址（舊網址立即失效）（22.29） |
 | PATCH | `/me/calendar-feed` | auth（body `{include_assignments}`） | 10/min | 天然冪等 | 是否包含作業截止日；未開啟 404 `calendar.errFeedNotFound`（22.29） |
 | DELETE | `/me/calendar-feed` | auth | 10/min | 天然冪等 | 停用訂閱（22.29） |
@@ -1046,7 +1058,7 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses?archived=` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10；`owner_name`，22.12；`archived_at`，預設只列使用中課程，`archived=true` 只列封存課程，22.11） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
-| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12）。`?open=true`（App 開啟課程頁時）另回 `badges`（同 `/courses/{cid}/badges`）與 `live_ticket`（同 `POST /courses/{cid}/live/ticket`），進課程一個請求即可，`Cache-Control: private, no-store` |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12）。`?open=true`（App 開啟課程頁時）另回 `badges`（同 `/courses/{cid}/badges`）與 `live_ticket`（同 `POST /courses/{cid}/live/ticket`），進課程一個請求即可，`Cache-Control: private, no-store`。再加 `&exams_since=<ms>`：學生另回 `exams_today`（同 `GET /courses/{cid}/activities?kind=exam&opened_since=` 的 `results`，最多 20 筆）；教職員與考試專用工作階段不回 |
 | PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，節次範圍，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
 | PUT | `/courses/{cid}/periods` | S（body `{periods, meetings?}`） | 60/min | 天然冪等（PUT 覆蓋） | 課程節次表（22.10） |
 | DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
@@ -1057,10 +1069,12 @@ erDiagram
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
 | DELETE | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（停用） |
 | POST | `/courses/join` | auth（全域 `ta` 除外） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
+| POST | `/courses/join:preview` | auth（全域 `ta` 除外） | 與 `/courses/join` 共用：10/min；DO fail:10/時 | — | 加入前預覽，body 只有 `code`：回 `{title, owner_name}`（課程名稱與主授教師），不寫入；`/courses/join` 會拒絕的代碼以同樣的錯誤拒絕，對學生隱藏的課程兩者皆為 null；docs/11 §4.2 |
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
 | POST | `/folders/{fid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；裡面的活動不會自動移回；已有同一天的日期資料夾時，還原成一般資料夾） | 60/min | — | T-CRS-04 |
+| GET | `/folders/{fid}/deleted` | S（同還原） | 60/min | — | 已刪除、還能還原的資料夾名稱 `{name}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
 | POST | `/courses/{cid}/copy` | 主授教師 | 60/min | 必填 | 整門課複製到新學期（22.34） |
 | POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S、同一學校；目標未封存） | 10/min | — | T-CRS-07、T-ROS-12（附圖複製見 22.31） |
 | GET | `/courses/{cid}/question-sources` | S | R | — | T-EXAM-08（22.31） |
@@ -1104,8 +1118,11 @@ erDiagram
 | PUT | `/activities/{aid}` | S（需 `rev`；open 時只能改不影響作答的欄位） | 60/min | 樂觀鎖 | T-QST-06 |
 | DELETE | `/activities/{aid}` | S（`open`～`flush_failed` 期間回 409 `live.errStillOpen`，需先停止並結算） | 60/min | — | T-QST-06 |
 | POST | `/activities/{aid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；原本排定開放的還原成 `ready`，不會自動開放） | 60/min | — | T-QST-06 |
+| GET | `/activities/{aid}/deleted` | S（同還原） | 60/min | — | 已刪除、還能還原的活動標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
 | POST | `/activities/{aid}/duplicate` | S | 30/min | — | T-QST-06、T-ROS-12 |
 | POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
+| PUT | `/activities/{aid}/schedule` | S | 60/min | 天然冪等 | 排程播放（T-LIVE-14）；封存課程 409 |
+| DELETE | `/activities/{aid}/schedule` | S | 60/min | 天然冪等 | 取消排程 |
 | POST | `/activities/{aid}/close` | S；body 可選 `{force}`；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成；考卷有延時學生時只結束班級時段，回 `open` 與 `general_ended_at`，22.32.12） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
 | PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
 | PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、無圖片題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
@@ -1176,6 +1193,7 @@ erDiagram
 | GET | `/attendance-schedules/{sid}` | S；單一排程 | R | — | 11 §4.3.2 |
 | POST | `/attendance-schedules/{sid}/restore` | S；還原 30 天內刪除的排程，以及當時一併取消、開放時間仍未到的點名單 | 10/min | 未刪除回 404 | 11 §8 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
+| GET | `/courses/{cid}/attendance/export` | S | 10/min | — | 出缺席 CSV（含學號、姓名、email）；先寫稽核 `attendance.export` 才送出檔案，寫不進去就不給檔案 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
 
 #### 成績統計與匯出（GRD）
@@ -1206,14 +1224,18 @@ erDiagram
 | POST | `/courses/{cid}/announcements` | S | 30/min | — | T-FBK-01、C-FBK-01 |
 | PATCH / DELETE | `/announcements/{nid}` | S | 30/min | — | T-FBK-01 |
 | POST | `/announcements/{nid}/restore` | S | 30/min | — | 刪除後 30 天內還原標題與內文（附件與已讀紀錄不回來，不再通知）；docs/11 §8 |
+| GET | `/announcements/{nid}/deleted` | S（同還原） | 30/min | — | 已刪除、還能還原的公告標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.5 |
+| GET | `/discussions/{did}/deleted` | S（同還原） | R | — | 已刪除、還能還原的主題標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.5 |
+| GET | `/discussions/{did}/replies/{replyId}/deleted` | S / 作者本人且是自己刪的（同還原） | R | — | 已刪除、還能還原的留言 `{body, author_name}`；其他人、沒被刪除或逾期一律 404；docs/11 §4.3.5 |
 | GET | `/courses/{cid}/assignments` | S / M | R | — | T-HW-01 |
 | POST | `/courses/{cid}/assignments` | S | 30/min | — | T-HW-01 |
 | PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
 | POST | `/assignments/{hid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；不重發通知） | 30/min | — | T-HW-01 |
+| GET | `/assignments/{hid}/deleted` | S（同還原） | 30/min | — | 已刪除、還能還原的作業標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
 | PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
 | GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
 | GET | `/assignments/{hid}/submissions/{uid}/grade` | S（一位學生的分數與評語，不含檔案） | R | — | docs/11 §8 |
-| PUT | `/assignments/{hid}/submissions/{uid}/grade` | S（body: score、feedback；22.26） | 120/min | 天然冪等（PUT 覆蓋） | T-HW-03 |
+| PUT | `/assignments/{hid}/submissions/{uid}/grade` | S（body: score、feedback、version（選填）；22.26） | 120/min | 天然冪等（PUT 覆蓋） | T-HW-03 |
 
 #### 平台管理（admin）
 
@@ -1231,9 +1253,9 @@ erDiagram
 | POST | `/admin/reports/{rid}/resolve` | A（僅平台） | 30/min（與 `/admin/users` 共用） | 天然冪等 | 檢舉（22.63） |
 | DELETE | `/admin/reports/{rid}/share` | A（僅平台）＋近期登入 | 30/min（同上） | 天然冪等 | 關閉被檢舉題目集的分享（22.63、22.82） |
 | GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
-| GET | `/admin/settings/periods` | A | R | — | 學校預設節次表（22.10） |
-| PUT | `/admin/settings/periods` | A（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
-| DELETE | `/admin/settings/periods` | A（稽核 `settings.periods`） | 30/min | 天然冪等 | 回落內建節次表（22.10） |
+| GET | `/admin/settings/periods` | A（超級管理員） | R | — | 學校預設節次表（22.10） |
+| PUT | `/admin/settings/periods` | A（超級管理員）＋近期登入（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
+| DELETE | `/admin/settings/periods` | A（超級管理員）＋近期登入（稽核 `settings.periods`） | 30/min | 天然冪等 | 回落內建節次表（22.10） |
 
 > v2 端點（回饋、討論區、作答監控、搶答）不在此列，屆時以同一慣例新增。
 
@@ -1293,6 +1315,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 
 - `seq`：該課程 DO 單調遞增的事件序號；用戶端記錄最後收到的 seq。
 - `ts`：伺服器時間；用戶端以此估算時鐘偏移（C-SYS-03）。
+- `replay`：只在重連補送的已儲存事件出現，值為 `true`；這時 `ts` 是事件當初發生的時間，用戶端不可用來估算時鐘偏移。
 
 **用戶端 → 伺服器**
 
@@ -1316,7 +1339,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `activity.settle_delayed` | staff | activity_id、attempts（進入 `flush_failed`；結果仍可由 DO 讀取） | 技術需求 |
 | `activity.reset` | 全體 | activity_id、run_no | T-LIVE-13 |
 | `stats.update` | staff；revealed 後含學生 | answered_count、roster_count、option_counts、answered_user_ids（記名題、staff 限定） | T-LIVE-04、T-LIVE-05 |
-| `answer.accepted` | 作答者本人的其他裝置 | item_id、rev | S-LIVE-05（多裝置同步） |
+| `answer.accepted` | 作答者本人的其他裝置（不寫入 `events`，`seq` 0；重連時依目前作答補送：關閉的題目在 `activity.closed` 之前，第一輪投票在開始討論的 `activity.updated`（`discussion_started: true`）之前，其餘在重播之後） | item_id、rev | S-LIVE-05（多裝置同步） |
 | `attendance.opened` | 全體 | attendance_id、mode、closes_at、on_time_until、code_required | T-ATT-03、S-ATT-01 |
 | `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
@@ -1336,6 +1359,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 |---|---|---|
 | 1000 | 正常關閉 | 不重連 |
 | 1001 / 1006 | 伺服器重啟、網路中斷 | 退避重連 |
+| 1011 | `hello` 答覆失敗（例如資料庫暫時讀不到） | 退避重連 |
 | 4001 | ticket／連線壽命到期 | 重新取 ticket 後重連 |
 | 4003 | 無權限（被移出課程、停權） | 不重連，導回課程列表 |
 | 4008 | 訊息頻率超限 | 退避重連（最少 10 秒） |
@@ -1433,7 +1457,7 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 - 滿分或「公布成績」改變，會讓學生自己那一列的內容變（成績可見與否），推不了內容，所以學生另收一個 `course.changed assignments` 提示，重讀列表一次（隨機錯開 0–2 秒，一個畫面一次）。回饋先行開關、保留檔案也送 `assignments` 提示。
 - 繳交：學生繳交時，老師收到該列的 `submit`（誰、何時、第幾版）；`PUT` 內容與上次相同（沒有變化）不送。檔名不在事件裡，老師端該列標為「檔案已更新」，並出現重新載入按鈕（讀一次列表），不顯示舊檔。學生的繳交不會送給任何學生。
 - 打分：其他老師立即看到分數與評語；學生**只在**成績已公布（或回饋先行已揭露給他）時才收到 `user:<他>` 的 `course.changed assignments` 提示，由重讀的 REST 套用公布規則；未公布前不送任何東西（測試：成績未公布時學生的 socket 收不到分數、評語或提示）。
-- 列表：新作業在列表上以「有 N 份新作業，點此顯示」晶片提供（live region），不在手指下重排；編輯與刪除就地套用；課程分頁徽章（待繳作業數）對新作業直接加一，刪除、改期限、關閉時讀一次 `/badges`（錯開 0–2 秒、合併）。作業編輯頁開著時，列表被別人更新，頁面顯示提醒並仍以開啟時的 `rev` 儲存（伺服器回 409，不會無聲覆蓋）。
+- 列表：新作業在列表上以「有 N 份新作業，點此顯示」晶片提供（live region），不在手指下重排；編輯與刪除就地套用；課程分頁徽章（待繳作業數）對新作業直接加一，刪除、改期限、關閉時讀一次 `/badges`（錯開 0–2 秒、合併）。作業編輯頁開著時，列表被別人更新，頁面顯示提醒並仍以開啟時的 `rev` 儲存（伺服器回 409，不會無聲覆蓋）。只有在這個 409 之後、頁面說明「再儲存一次會覆蓋對方的修改」時，下一次儲存才改用回應的 `current_rev`（之後又有人修改會再回 409）；網路中斷等其他錯誤一律維持開啟時的 `rev`。
 - 公告詳情頁（窄螢幕的獨立頁）與討論主題頁也跟著 9.4.1 的事件更新（編輯就地套用、刪除回報找不到、重新連線讀一次；回覆開關 `replies_open` 隨 `topic_update` 改變）。
 
 **App 端**：`LiveState.changedRevision[scope]`（每收到一個提示加一）、`changedId[scope]`、`changedRev[scope]`（`reduceCourseChanged`，與 `rosterRevision` 同型）。畫面一行接上：`listenCourseChanged(ref, courseId, 'groups', reload)`（在 `build()`；notifier 內用 `listenCourseChangedRef`）。它在一次提示後隨機等 0–2 秒（`liveChangedSpread`）才呼叫 `reload`，同一畫面同一範圍等待中的第二個提示不再排程。畫面沒開就沒有 listener，也就沒有讀取。
@@ -1475,7 +1499,7 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 |---|---|---|
 | `grade.changed`（內容事件） | 只有老師 | `{course_id, id（考卷）, op: grade, updated_at, author_id, rows: [{response_id, item_id, user_id, score, graded_by, graded_at, grade_rev, total_score}]}`：與 `GET /activities/{aid}/responses` 的批改欄位相同，**沒有作答內容**。每次 `PATCH /responses/{rid}/grade` 成功後送一個。 |
 | `course.changed exam_grading` `id=考卷` | 老師 | 整批批改（`grades:bulk`，只在至少一列套用時）、改文字題答案、成績更正之後。一次呼叫、不論幾列，一個提示。 |
-| `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，學生收 `grades`、老師收 `exams`。 |
+| `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，老師與學生都收 `grades`（同一個合併窗口裡，同一受眾不能混不同範圍）。學生的考卷頁只在考卷已結束時才因此重讀，作答中不讀。 |
 | `course.changed exams` `id=考卷` | 老師；學生（考卷是開放中、結算中或已結束時） | 建立、編輯、排程、取消排程、刪除、複製考卷。草稿與「待命」只給老師；刪除、取消公開會送給刪除前看得到它的學生。學生自己的延長／補考視窗沿用既有的 `exam.window`（不另送提示）。 |
 | `course.changed grades` | 老師與學生 | 儲存成績設定（權重、「學生看得到成績」）。 |
 
@@ -1595,7 +1619,7 @@ interface CourseLiveRpc {
 | 閒置上限（`hard_close_at`：最後一次作答或教師操作後 `LIVE_IDLE_CLOSE`，12 小時；`close_reason = hard_cap`） | DO alarm（sweeper 備援） | `hard_close_at` | **全部活動，含不限時**。算作「動作」的：學生送出／修改答案、題組與測驗作答（含開始作答）、互評評分與設定評分對象、教師的即時控制（公布、延長、開放修改、顯示姓名、設定正解）。只開著畫面不算。延長本身也是動作，延長後的 `ends_at` 不得超過 `now + LIVE_IDLE_CLOSE`（否則 422 `live.errExtendBeyondCap`）。用意是忘了關的活動會自動結束，不是限制使用時間。點名單的上限仍為 `ATT_WINDOW_MAX` |
 | 課堂結束（`POST /class-sessions/current/end`，或課堂開始滿 12 小時由 sweeper 結束） | DO `endClassSession` | 呼叫時間 | 該課堂中 `question`、`quick` 類活動（含不限時）；`set`／`exam`／`peer` 可跨課堂，只受教師停止、倒數與閒置上限約束 |
 | 課程刪除（T-CRS-05） | DO `teardown` | 呼叫時間 | 全部 live 單位；結算照常完成（軟刪除保留資料），之後 kick 4010 |
-| 活動刪除、清除紀錄（T-LIVE-13） | — | — | 不是觸發：`open`～`flush_failed` 期間一律 409，需先停止並等結算完成 |
+| 活動刪除、清除紀錄（T-LIVE-13） | — | — | 不是觸發：`open` 時 409，需先停止；`closing`～`flush_failed` 時先記下要求，結算驗證完成（`closed`）後立即執行，失敗則退避重試。還沒執行完之前不能再次開放：開放（含補考）時先完成它並回 409 `live.errSettling`，所以絕不會套用到下一輪 |
 
 **不限時活動的規則**：一定會在「教師停止、課堂結束（僅 question／quick）、閒置上限」三者最早者結束；閒置上限保證忘了關的活動在最後一次作答或教師操作 12 小時後結束。WebSocket 全部斷線、教師離線都不是結束條件，也不算動作。
 
@@ -1657,13 +1681,15 @@ UPDATE courses SET stats_rev = stats_rev + 1
 WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status = 'closed' AND flushed_at = ?now);
 ```
 
+**與公布、收回同時發生**：驗證語句也寫入 `revealed`、`show_names`、`allow_revise`，值是送出當下 DO 的設定。因此驗證已送出、結果未知時，`PATCH /activities/{aid}/live` 在 DO 內等它結束：寫入成功 → 活動已 `closed`，API 改走已結束的路徑直接改資料庫；寫入失敗 → DO 收下變更，由下一次驗證帶入。DO 收下變更後 API 才寫資料庫鏡像，可能晚到，所以鏡像只寫這次要求的欄位、只寫同一個 `run_no`；考卷已 `closed` 時晚到的公布不再改 `revealed`，晚到的收回照寫（兩者衝突時以不公布為準）。
+
 - `changes = 1` → DO 標 `phase=closed`、`purge_after = now + LIVE_PURGE_AFTER`（24 小時），推送 `activity.settled`。
 - `changes = 0` → 讀回 D1 列：已是 `closed` 且 `flushed_at` 有值（前一次驗證成功但 DO 未記錄就重啟）→ 視為成功；否則為不一致 → 寫 Sentry `live.flushMismatch`、`flush_cursor` 歸零從頭重跑（冪等），計入失敗次數。
-- **清除（purge）**：只有 `phase=closed` 且過了 `purge_after`，DO 才刪除該單位的 `live_answers`、`live_submissions`／`live_checkins` 與相關 `idem` 列。保留 24 小時是為了涵蓋讀取路由的競態窗口（10.6）與排查；`closed` 之後 DO 副本不再被修改，也不作為再次開放的資料來源。
+- **清除（purge）**：只有 `phase=closed` 且過了 `purge_after`，DO 才刪除該單位的 `live_answers`、`live_submissions`／`live_checkins` 與相關 `idem` 列；點名以外的單位最多再等 `LIVE_PURGE_WAIT_MAX`，與同課其他單位一起清除（見 8.4）。保留 24 小時是為了涵蓋讀取路由的競態窗口（10.6）與排查；`closed` 之後 DO 副本不再被修改，也不作為再次開放的資料來源。
 
 #### 10.3.6 重試、status outbox 與 sweeper
 
-- **退避**：轉存或驗證失敗 → `next_retry_at = now + min(LIVE_FLUSH_BACKOFF_MAX, 1 秒 × 2^attempts) ± 20%`（1、2、4…上限 5 分鐘），掛在 alarm 多工表（10.5）。自封存起超過 `LIVE_FLUSH_FAILED_AFTER`（5 分鐘）→ `flush_failed`、Sentry、`LIVE_METRICS` 告警、推送 `activity.settle_delayed` 給 staff；重試永不停止。
+- **退避**：轉存或驗證失敗 → `next_retry_at = now + min(LIVE_FLUSH_BACKOFF.maxMs, 1 秒 × 2^attempts) ± 20%`（1、2、4…上限 5 分鐘），掛在 alarm 多工表（10.5）。自封存起超過 `LIVE_FLUSH_FAILED_AFTER`（5 分鐘）→ `flush_failed`、Sentry、`LIVE_METRICS` 告警、推送 `activity.settle_delayed` 給 staff；重試永不停止。
 - **status outbox**：每次轉移在同一個 DO 交易內寫入 `status_outbox`（目標狀態與允許的前一狀態），再嘗試 `UPDATE … SET status=? , status_changed_at=? WHERE id=? AND status IN (<前一狀態>)`；成功、或 D1 已在目標或更後的狀態 → 刪除該筆；失敗 → 下次 alarm 重試。D1 狀態因此可能短暫落後 DO，但不會超前（`closed` 例外：它只能由驗證語句寫入）。
 - **開放是同步的**：`openActivity` 先在 DO 寫入 `open`，再以條件式 UPDATE 寫 D1（`ready/scheduled/closed → open`，同時寫 `opened_at`、`ends_at`、`hard_close_at`）；D1 失敗 → DO 撤回本地 `open` 並回 503，教師可重試；成功才推送 `activity.opened`。DO 在兩步之間重啟 → 本地已是 `open`，由 outbox 補寫 D1。
 - **時間驅動工作的計時器**（`durable-objects/JobAlarm.ts`）：sweeper、排程點名、排程活動不再掛每分鐘 cron，改由單例 DO 的 alarm 執行。alarm 設在下次可能有事的時間（`jobs/nextDue.ts` 一次查詢），沒有到期工作就不設 alarm（閒置時 0 請求、0 寫入、0 查詢）。alarm 觸發時先查下次到期；還沒到就只重設 alarm，到了才跑三個工作，跑完再查一次並重設。工作留下待辦（積壓、失敗、等待中的點名單）→ 一分鐘後再跑。平台對同一個 DO 一次只跑一個 alarm，因此三個工作不需 JobLock。會產生到期工作的寫入要喚醒它（只在把 alarm 提前時寫入）：CourseLive 的開放、關閉、改期限類 RPC 由 `services/live/liveClient.ts` 統一喚醒；排程、補考時段、課程刪除與封存由 `middleware/jobsWake.ts` 在路由後喚醒。執行中收到的喚醒先記在記憶體，重設時套用。`17 * * * *` cron 執行時重算一次當保險（遺失的喚醒、平台放棄重試的 alarm）；沒有事的時段最多 6 小時執行一次，喚醒失敗會記在 KV，下一個整點就補跑（22.77）。
@@ -1693,7 +1719,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 
 - 建立點名單時在 D1 為全班插入 `absent`（`rev=0`）；DO 只保存有簽到或覆寫的人（`rev ≥ 1`），轉存只有 `records` 一步，`rev ≥ 1` 的列一定蓋過預設列。
 - 驗證語句比對 `COUNT(*) … WHERE attendance_id=? AND rev >= 1` 與 `SUM(rev)`，並寫入 `record_count`、`flushed_at`。
-- 結束觸發：教師停止、`closes_at` 到期（`closes_at ≤ opened_at + ATT_WINDOW_MAX`，即硬上限）、課程刪除；不受課堂結束影響。
+- 結束觸發：教師停止、`closes_at` 到期（`closes_at ≤ opened_at + ATT_WINDOW_MAX_MIN`，即硬上限）、課程刪除；不受課堂結束影響。
 - `closing`～`flush_failed` 期間覆寫回 409 `attendance.errSettling`；`closed` 後覆寫、請假、GPS 確認直接寫 D1 並遞增 `stats_rev`。點名單不支援再次開放（11.2）。
 - 人工點名（T-ATT-02）建立即為 `closed`（`flushed_at = created_at`，不經 DO）。
 
@@ -1736,7 +1762,7 @@ API 層每次讀取都已為授權載入 `activities`（或 `attendance_sessions
 **競態窗口**
 
 - D1 `status` 由 DO 在轉移時寫回（10.3.6），可能短暫落後 DO，但 `closed` 只在 D1 資料驗證完整後才會出現（10.3.5）。
-- API 讀到 `flushing`、DO 隨即完成 `closed`：DO 在 `purge_after`（24 小時）前仍保有完整副本並照常回答。
+- API 讀到 `flushing`、DO 隨即完成 `closed`：DO 在 `purge_after`（24 小時，點名以外最多 30 小時）前仍保有完整副本並照常回答。
 - API 讀到 `closed`：D1 已完整，直接讀 D1。
 - API 讀到 `open`／`closing` 但 DO 已清除該單位（只可能在 D1 寫回嚴重落後 24 小時以上）：DO 回 `{gone: true}`，API 改讀 D1，並寫 Sentry `live.statusLag`。
 - API 讀到 `ready` 但 DO 正在開放（開放是先 DO 後 D1，10.3.6）：回空結果，數百毫秒內 D1 即為 `open`；前端以 WS `activity.opened` 為準重新查詢。
@@ -1748,6 +1774,7 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 ### 10.7 統計推送節流
 
 - 每筆作答只更新 DO 記憶體計數並標記 dirty；`LIVE_STATS_THROTTLE_MS`（500 ms）內最多推一次 `stats.update`。
+- 作答期間的 `stats.update` 由記憶體計時器推送，不寫入 `events`（`seq` 為 0）；公布答案與結束時的統計由 alarm 推送並寫入。以重播方式重連時補送目前的統計。
 - 推送對象：staff（console／projector）。學生只在 `revealed=1` 後收到分布。
 - 記名題才帶 `answered_user_ids`；匿名題只帶計數（D-05）。投影模式在 `show_names=0` 時不帶姓名（D-21）。
 - hibernation 喚醒後記憶體計數會遺失：喚醒時以 `SELECT item_id, answer_json FROM live_answers WHERE activity_id=?` 重建（300 列，< 5 ms）。
@@ -1762,13 +1789,15 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 - 連線壽命 `LIVE_CONN_MAX_AGE`（2 小時）到期以 4001 關閉，強迫重新取 ticket（因此停權、退選最晚 2 小時生效；`kick()` 可立即生效）。
 - 每人在同一門課（CourseLive）與自己的首頁頻道（UserLive）最多 `LIVE_CONN_PER_USER`（5）條連線；第 6 條連上時，最舊的一條以 4009 關閉（App 不會自動重連，使用者回到該頁時才連），所以斷網重連不會被擋，單一帳號也堆不了連線。
 - 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。`hello.device_id` 是每次開啟 App（每個瀏覽器分頁）各自的代號，不是裝置代號：同一瀏覽器的主控台與投影、或開了兩次的考卷都要能同時連線。
-- `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則。
+- `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則；分廣播與個人兩個 ring，滿了就覆寫最舊的一列。
+- 連線接受後、`hello` 答覆完成前，不送任何有 `seq` 的事件（`attachment.waiting`）：否則用戶端會把它當成最新進度，漏掉的事件不再補送。這段期間的事件由 `hello` 的補送或 snapshot 帶到；`seq` 為 0 的訊框照送。`hello` 答覆失敗時以 1011 關閉，由用戶端重連。
+- 用戶端訊息超過 2048（字元或位元組）不解析，回 `error` `live.errBadMessage`（首頁頻道同樣的上限，直接忽略）。
 
 **用戶端（Flutter `LiveSocket`）**
 
 ```
 connect → 送 hello{last_seq}
-  ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件
+  ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件（帶 `replay: true`，不用來校正時鐘）
   └─ DO：超出範圍或 DO 重啟（buffer 起點 > last_seq） → 送 snapshot
 斷線 → 退避：App 為 2s、4s、8s… 上限 30s，全範圍隨機、最短 1s，連續 8 次後等回到前景或手動重連（§22.78）
 只在介面活躍時重撥：畫面可見（App 前景／分頁可見）、有網路、10 分鐘內有操作；否則這次重連「欠著」，等使用者回來（可見、恢復網路、視窗取得焦點、閒置後第一次操作）才在 0～3s 內隨機重撥
@@ -1893,7 +1922,7 @@ stateDiagram-v2
 - `open` 進入時：決定 `class_session_id`（無進行中課堂則建立）、快照分組（D-14）、若無 folder 則歸入當日自動資料夾。
 - 狀態轉移一律條件式 UPDATE：`UPDATE activities SET status='open', ... WHERE id=? AND status IN ('ready','closed','scheduled')`。
 - `open` 之後的所有轉移（含 `closed → open`）只由 CourseLive DO 寫 D1（10.3.6）；API 與 cron 不直接改這些狀態。`closed` 只能由驗證語句寫入（10.3.5）。
-- `closing`／`flushing`／`flush_failed` 期間：拒絕編輯、刪除、清除紀錄、再次開放、批改（409 `live.errSettling`）；讀取由 DO 回答（10.6）。
+- `closing`／`flushing`／`flush_failed` 期間：拒絕編輯、再次開放、批改（409 `live.errSettling`）；刪除與清除紀錄先記下，結算完成後執行（10.3.2）；讀取由 DO 回答（10.6）。
 - 結算時間的目標：單題 < 5 秒、300 人 × 50 題考卷 < 30 秒（10.9）。
 
 **交卷（submission）子狀態**（exam／set）
@@ -1953,7 +1982,7 @@ stateDiagram-v2
 
 | namespace | 內容 | 失效時機 |
 |---|---|---|
-| `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`bumpVersion(env, courseNs(cid))`） |
+| `course:<cid>` | 課程詳情中所有人都看得到的欄位（含節次表、上課時段與老師姓名）；不含加入碼、學生人數等只給教師看的欄位，那些每次直接讀資料庫 | 上述欄位變更時：課程設定、上課時段或節次表、封存／取消封存、刪除、擁有者或其姓名變更。學生加入、旁聽標記、加入碼重設或停用都不影響內容，不需要失效 |
 | `user-courses:<uid>` | 我的課程清單（含節次表與上課時段） | 加入／退選／課程可見性變更／上課時段或課程節次表變更（22.10） |
 | `announcements:<cid>`（鍵是修訂號，沒有版本號） | 已發布公告的內文與附件清單，1 小時 | 不需要：鍵含每則公告的 id 與 `rev`，改了就是另一個鍵（22.77） |
 | `school-periods` | 只有版本號，沒有項目 | 學校預設節次表變更（`PUT`／`DELETE /admin/settings/periods`） |
@@ -1987,8 +2016,8 @@ stateDiagram-v2
    - student 視角：鍵**必含** `u/<user_id>`，每位學生一份，絕不共用。
    - 只有回應內容真的與觀看者無關時才可省略 user id；新增端點預設必須帶 user id，例外要在程式碼註解與測試中列出。
    - 匿名題（D-05）的去識別在產生回應時完成，快取的是已去識別內容。
-3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
-4. **TTL**：寫入 Cache API 的回應帶 `Cache-Control: public, max-age=STATS_CACHE_TTL`（600 秒；只對 Cache API 生效，因為版本鍵已保證新鮮度，TTL 只負責回收空間）。
+3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、已結束考卷的公布與收回（22.94）、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
+4. **TTL**：寫入 Cache API 的回應帶 `Cache-Control: public, max-age=STATS_CACHE_TTL_SECONDS`（600 秒；只對 Cache API 生效，因為版本鍵已保證新鮮度，TTL 只負責回收空間）。
 5. **對瀏覽器**：實際回應一律 `Cache-Control: private, no-store` 與 `Vary: Cookie, Authorization`（W 階段另有 `Vary: Origin`），瀏覽器與任何中間層都不得保存。
 6. **大型課程**：`STATS_SYNC_MAX_ROWS` 以上改 Queue 背景計算（A-12），計算結果以相同鍵 `put` 進 Cache API；前端收到 202 後輪詢。因 per-colo，背景結果只預熱 consumer 所在 colo，其他 colo 第一次讀取仍會同步計算（有上限保護：同一鍵正在計算時回 202）。
 7. 快取失敗（`caches.default` 例外）→ 直接計算回傳，不影響正確性。
@@ -2031,15 +2060,12 @@ stateDiagram-v2
 | `UPLOAD_TOKEN_TTL` | 15 分 | UniBooks |
 | `DOWNLOAD_TOKEN_TTL` | 5 分 | 建議 |
 | `INVITE_TTL` | 90 天 | 邀請（待啟用帳號）效期，再次邀請即延長（6.7、22.36） |
-| `RESET_TOKEN_TTL` | 1 小時 | 建議 |
-| `VERIFY_EMAIL_TTL` | 24 小時 | 建議 |
 | `PBKDF2_ITERATIONS` | 100,000 | UniBooks（Workers 上限） |
 | `SECRET_KEY_MIN_LEN` | 32 字元 | UniBooks |
-| `PASSWORD_MIN_LEN` | 8 | 建議 |
 | **部署與跨 origin（6.8）** | | |
 | `APP_ORIGINS` | 部署的 env 一律為空＝CORS 關閉（整站同源）；只有本機（熱重載開發的 8080、4321）與 W→D 過渡期使用（精確比對，不接受 `*`） | 建議（環境變數，非常數） |
 | `APP_BASE_PATH` | `/`（根模式，A-21）；route 模式才會是前綴 | 建議 |
-| `CORS_MAX_AGE` | 600 秒（預檢快取） | 建議 |
+| `CORS_MAX_AGE_SECONDS` | 7,200 秒（預檢快取） | 建議 |
 | `WEB_AUTH_MODE` | `cookie`；`bearer` 只在 same-site 驗證失敗時用於 W 階段 | 建議（A-20） |
 | **限流** | | |
 | `API_USER_READ_LIMIT` | 1,200 / 60 秒 per user（已登入） | 建議（單一用戶端最壞一分鐘：首頁約 20 個 GET＋輪詢 12 次＋教師儀表板） |
@@ -2050,14 +2076,11 @@ stateDiagram-v2
 | `LOGIN_IP_LIMIT` | 6,000 / 分 per IP（`/auth/login`、`/auth/google`、`/auth/apple`） | 建議：開學第一天早上全校首次登入，每 IP 約 5,000 人（同上）；真正的 per-identity 防線是 UniAuth 自己的限制與 Google／Apple 簽章 |
 | `AUTH_IP_LIMIT` | 6,000 / 分 per IP，只計無法歸屬的 refresh token | 建議：簽章正確者改以 refresh family 計（30/min）；此值與 `LOGIN_IP_LIMIT` 同級，避免輪替 `SECRET_KEY` 時全校變成 429 而不是 401 |
 | `LOGIN_FAIL_LIMIT` | 失敗 5 次 / 15 分 per email | 建議 |
-| `REGISTER_LIMIT` | 5 / 小時 per IP | 建議 |
-| `MAIL_SEND_LIMIT` | 3 / 小時 per email（啟用、重設） | 建議 |
 | `JOIN_CODE_FAIL_LIMIT` | 失敗 10 次 / 小時 per user | 建議 |
 | `ANSWER_SUBMIT_LIMIT` | 30 / 分 per user | 建議 |
 | `EXAM_SUBMIT_LIMIT` | 10 / 分 per user | 建議 |
 | `CHECKIN_LIMIT` | 10 / 分 per user | 建議 |
 | `ATTEND_CODE_FAIL_LIMIT` | 失敗 10 次 / 10 分 per user | 建議 |
-| `UPLOAD_LIMIT` | 30 / 分 per user | 建議 |
 | `EXPORT_LIMIT` | 20 / 小時 per user | 建議 |
 | `WS_MSG_LIMIT` | 20 則 / 10 秒 per 連線 | UniBooks |
 | **請求與欄位** | | |
@@ -2082,10 +2105,10 @@ stateDiagram-v2
 | `GROUP_DEFAULT_NAME` | 「第 01 組」 | 研究 |
 | `PAGE_LIMIT_DEFAULT` / `MAX` | 20 / 100 | 建議 |
 | **課程與點名** | | |
-| `JOIN_CODE_FORMAT` | 6 碼大寫英數，排除 0、O、1、I；無效期 | 功能清單 D-10（已決定） |
+| `JOIN_CODE_LENGTH` / `JOIN_CODE_ALPHABET` | 6 碼大寫英數，排除 0、O、1、I；無效期 | 功能清單 D-10（已決定） |
 | `ATT_ON_TIME_MIN_DEFAULT` | 3 分 | 功能清單 D-09（已決定；研究範例為 1 分） |
 | `ATT_LATE_MIN_DEFAULT` | 5 分 | 功能清單 D-09（已決定；研究範例為 2～3 分） |
-| `ATT_WINDOW_MAX` | 180 分（準時＋遲到；也是點名單的硬上限，10.3.8） | 建議 |
+| `ATT_WINDOW_MAX_MIN` | 180 分（準時＋遲到；也是點名單的硬上限，10.3.8） | 建議 |
 | `ATT_GPS_RADIUS_M` | 預設 100 公尺，教師可逐張調整；超出標「疑似場外」，人工確認 | 功能清單 D-03（已決定） |
 | `ATT_GPS_RADIUS_MIN_M` / `MAX_M` | 50 / 500 公尺 | 建議值 |
 | `ATT_GPS_MAX_ACCURACY_M` | 200 公尺（超過標 low_accuracy） | 建議（待確認） |
@@ -2093,7 +2116,7 @@ stateDiagram-v2
 | `ATT_CODE_STEP` / `ATT_CODE_GRACE_MS` / `ATT_CODE_LEAD_MS` / `ATT_CODE_BATCH` | 10 秒一組；換碼後 5 秒內仍收前一組，提前 1 秒收下一組；投影一次拿 6 組（§10.11） | 2026-12-15 使用者確認 10 秒 |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
-| `ATT_SCHEDULE_BATCH_LIMIT` | 排程點名 cron 每分鐘最多開 500 張 | 建議 |
+| `ATT_SCHEDULE_BATCH_LIMIT` | 排程點名每次執行最多開 500 張 | 建議 |
 | `ATT_SCHEDULE_OPEN_CONCURRENCY` | 排程點名同時開啟 25 張 | 建議 |
 | `ATT_SCHEDULE_LAG_GRACE` | 排程點名遲開寬限 2 分鐘 | 建議 |
 | **即時互動（DO）** | | |
@@ -2103,10 +2126,11 @@ stateDiagram-v2
 | `LIVE_FLUSH_CHUNK_ROWS` | 200 列 / chunk（一個語句） | 建議 |
 | `LIVE_FLUSH_CHUNK_BYTES` | 256 KB / chunk（JSON 綁定參數大小） | 建議（M2 實測確認） |
 | `LIVE_FLUSH_CHUNKS_PER_TURN` | 4 個 chunk / alarm 回合（一個 `db.batch`） | 建議 |
-| `LIVE_FLUSH_BACKOFF_MAX` | 1 秒起倍增、上限 5 分鐘、±20% 抖動 | 建議 |
+| `LIVE_FLUSH_BACKOFF` | 1 秒起倍增、上限 5 分鐘、±20% 抖動 | 建議 |
 | `LIVE_FLUSH_FAILED_AFTER` | 封存後 5 分鐘未完成 → `flush_failed` 並告警（持續重試） | 建議 |
 | `LIVE_SWEEP_STUCK_AFTER` | 2 分鐘（sweeper 判定卡住） | 建議 |
 | `LIVE_PURGE_AFTER` | `closed` 後 24 小時清除 DO 本地副本 | 建議 |
+| `LIVE_PURGE_WAIT_MAX` | 點名以外的副本最多再等 6 小時，與同課其他單位一起清除 | 建議 |
 | `LIVE_STATS_THROTTLE_MS` | 500 | 建議 |
 | `LIVE_EVENT_BUFFER` | 200 則 | 建議 |
 | `LIVE_CONN_MAX_AGE` | 2 小時 | 建議 |
@@ -2121,13 +2145,13 @@ stateDiagram-v2
 | `PEER_MAX_SCORE` | 1～30，預設 10 | 功能清單 D-01 |
 | `DRAW_COUNT_MAX` | 10 人 / 次 | 建議（研究：建議 2～3 位） |
 | `STATS_SYNC_MAX_ROWS` | 50,000 筆作答以上改背景計算 | 建議 |
-| `STATS_CACHE_TTL` | 600 秒（只用於 Cache API 項目回收；新鮮度由 `stats_rev` 版本鍵保證） | 建議 |
+| `STATS_CACHE_TTL_SECONDS` | 600 秒（只用於 Cache API 項目回收；新鮮度由 `stats_rev` 版本鍵保證） | 建議 |
 | **檔案** | | |
 | `IMAGE_TYPES` | jpg、png、webp、heic | 功能清單 D-15（研究：jpg、bmp、tif、png） |
 | `IMAGE_MAX_BYTES` | 10 MB | 功能清單 D-15 |
 | `AUDIO_TYPES` / `MAX` | mp3、wav / 20 MB（v2） | 研究（格式）＋建議（大小） |
 | `DOC_TYPES` / `MAX` | pdf（詳解、公告附件）/ 20 MB | 研究（pdf）＋建議（大小） |
-| `HOMEWORK_MAX_BYTES` | 100 MB / 檔，格式不限 | 研究 |
+| `HOMEWORK_MAX_BYTES` | 95 MiB / 檔（低於 Cloudflare 的請求內容上限 100 MB），格式不限 | 研究 |
 | `HOMEWORK_LATE` | 逾期禁止上傳 | 功能清單 D-15 |
 | `ANNOUNCEMENT_ATTACH_MAX` | 5 個 / 公告 | 建議 |
 | `PENDING_UPLOAD_TTL` | 24 小時未 commit 刪除 | 建議 |
@@ -2141,7 +2165,6 @@ stateDiagram-v2
 | `QUEUE_DEDUPE_TTL` | 7 天 | 建議 |
 | `CRON_BATCH_LIMIT` | 200 筆 / 次 | 建議（UniBooks 有上限概念） |
 | `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
-| `EMAIL_SEND_TIMEOUT` | 10 秒（超過視為暫時失敗重試） | UniBooks |
 
 **資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每日清理移除（刪除是軟刪除；活動在 30 天內可還原，但下列紀錄沒有緩衝期，清掉後還原也不會回來；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
 
@@ -2156,7 +2179,7 @@ stateDiagram-v2
 - **資料列**：所有活動與其題目／選項／作答／交卷／同儕互評／補考視窗／SEB 設定與事件／考試監控／成績更正／學習與決策卡；點名單與點名紀錄、點名排程、課堂；作業、繳交、揭露、附件；公告、已讀；討論與回覆；私訊、學習警示、早期預警；成績設定、匯出版面與匯出紀錄、題庫匯入金鑰；簡報；名單匯入與差異、分組、章節、上課時間、成員（連座號與學號）、已讀標記；該課的檢舉；課程複製紀錄；快取版本。公開作答訪客連同其合成的 `users` 列一併刪除。
 - **帳號不動**：註冊帳號本身（`users`）、其他課程的任何紀錄不受影響。`audit_events` 沒有內容、依 `AUDIT_RETENTION_DAYS` 另行到期，不在此清。
 - **何時才清**：該課還有開放／結算中的活動或點名單時等待（結算照常完成，不丟已收下的作答）；還有課程複製工作讀取它的檔案（`course_copies.result_json IS NULL`）時等待。每次執行最多處理 3 門課，大表（作答、交卷、點名紀錄、監控事件）每 5000 列一批，整次執行有語句預算，沒做完的下次續跑；每一步都可重跑。
-- **不涵蓋**：只刪除活動、作業或公告（課程還在）時的檔案處理不變——公告換掉的附件與作業重繳的舊檔標 `orphaned` 由每日清理刪除；刪除活動本身仍只清上表「活動」列，題目圖片留到課程刪除時一起清，作答圖片依 §12.7 到期。每門課的 Durable Object 本地副本沿用 `LIVE_PURGE_AFTER`（24 小時）清除。
+- **不涵蓋**：只刪除活動、作業或公告（課程還在）時的檔案處理不變——公告換掉的附件與作業重繳的舊檔標 `orphaned` 由每日清理刪除；已刪除作業的繳交檔照原期限到期（§12.6）；刪除活動本身仍只清上表「活動」列，題目圖片留到課程刪除時一起清，作答圖片依 §12.7 到期。每門課的 Durable Object 本地副本沿用 `LIVE_PURGE_AFTER`（24 小時，點名以外最多 30 小時）清除。
 - **防漏**：`test/jobs/purgeCourses.test.ts` 以 `information_schema` 檢查每個有 `course_id`／`activity_id` 等欄位的資料表都在清除清單內（`PURGED_TABLES`），新增資料表若沒有加進清單，測試會失敗。
 
 以下沿用 2026-12-10 的決定，**只適用於刪除單一活動**：註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 72 小時後刪除（`GUEST_RETENTION`）。
@@ -2168,8 +2191,8 @@ stateDiagram-v2
 使用者決定（2026-12-18）：學生繳交的作業檔**保存一年**，到期後只刪檔案，成績、評語與繳交紀錄保留。
 
 - **起算**：作業截止日起 `HW_FILE_RETENTION_DAYS`（365 天）；沒有截止日的作業從建立日起算（不從上傳日，否則老師延長截止會讓檔案提早到期）。
-- **到期**：每日清理（`services/assignments/fileRetention.ts` 的 `expireSubmissionFiles`，接在 `cleanup()` 裡，每次最多 50 份作業，超過回報 `backlog`）刪除該作業每份繳交的**所有**檔案（`file_id` 與 `file_ids_json`）的 R2 物件，並把 `files` 列標為 `expired`。列不刪：`assignment_submissions.file_id` 是外鍵，且檔名留作紀錄。R2 刪除失敗時整份作業留待下次重試，不會先標記。`expired` 的檔案不再可下載（`upload.errNotAvailable`），列表中不再出現。
-- **通知**：到期前 `HW_FILE_NOTICE_DAYS`（30 天），課程的老師與助教（有裝置者）收到一次推播（`hwfiles`，只含作業標題；不需開關）。每份作業只通知一次，延長後重新計算。
+- **到期**：每日清理（`services/assignments/fileRetention.ts` 的 `expireSubmissionFiles`，接在 `cleanup()` 裡，每次最多 50 份作業，超過回報 `backlog`）刪除該作業每份繳交的**所有**檔案（`file_id` 與 `file_ids_json`），以及回饋先行回應記下的所有原繳交檔與修訂檔（22.61）的 R2 物件，並把 `files` 列標為 `expired`。列不刪：`assignment_submissions.file_id` 是外鍵，且檔名留作紀錄。R2 每次最多刪 1000 個物件，超過的分批刪；任何一批失敗時整份作業留待下次重試，不會先標記，其他作業照常處理，最後才回報失敗。已刪除（軟刪除）的作業照同一個日期到期。`expired` 的檔案不再可下載（`upload.errNotAvailable`），列表中不再出現。
+- **通知**：到期前 `HW_FILE_NOTICE_DAYS`（30 天），課程的老師與助教（有裝置者）收到一次推播（`hwfiles`，只含作業標題；不需開關）。每份作業只通知一次，延長後重新計算；已刪除的作業不通知。
 - **延長**：老師或助教可在作業頁「延長保存一年」（`POST /assignments/:hid/keep-files`），**最多到截止日後 `HW_FILE_MAX_KEEP_DAYS`（730 天）**；超過回 409 `hw.errKeepMax`，已刪除回 409 `hw.errFilesExpired`。每次都寫稽核 `assignment.keep_files`。
 - **狀態**：`assignment_file_retention`（`keep_until`、`notified_at`、`expired_at`），有事發生才有列；課程刪除時隨課程一併清除（見 12.5）。作業列表 JSON 帶 `files_expire_at`、`files_expired`，App 在作業頁顯示保存期限。
 - **資料匯出**：「我的資料」的每筆繳交列出所有檔名（`file_names`）與 `files_expired`。
@@ -2211,8 +2234,8 @@ sequenceDiagram
 ```
 
 - 作答圖片（S-LIVE-07）：只能引用 `owner_id = 自己`、`purpose='answer_image'`、`committed` 的檔案；DO 在接受答案時檢查。
-- 100 MB 作業檔：Workers 單一請求 body 上限依方案為 100 MB 以上（付費方案 100 MB／500 MB），`HOMEWORK_MAX_BYTES=100MB` 剛好在邊界；若需更大或要支援斷點續傳，改用 R2 multipart（A-13）。
-- `pending` 超過 24 小時由 cron 刪除；被覆蓋的作業舊檔標 `orphaned` 後刪除（每次最多 `CRON_BATCH_LIMIT` 筆，超過的由下一輪清理續刪）。
+- 100 MB 作業檔：Workers 單一請求 body 上限依方案為 100 MB 以上（付費方案 100 MB／500 MB），`HOMEWORK_MAX_BYTES` 因此是 95 MiB；若需更大或要支援斷點續傳，改用 R2 multipart（A-13）。
+- `pending` 超過 24 小時由 cron 刪除；被覆蓋的作業舊檔標 `orphaned` 後刪除（每次最多 `CRON_BATCH_LIMIT` 筆，超過的由下一輪清理續刪）。作業與公告檔案標了 `orphaned` 但仍有附件、繳交或回饋先行回應指著的，刪除前改回 `committed`。
 - **作業繳交檔**：截止後一年刪除檔案（列標 `expired`），見 12.6。
 - **課程刪除時**：該課所有 `files` 列與 R2 物件（含沒有列的殘留物件、簡報頁面、匯出檔）一併刪除，見 12.5「課程刪除＝整門清除」。
 
@@ -2318,7 +2341,7 @@ sequenceDiagram
 | `_headers` | `/*` 套用 7.1 的 CSP（W 階段 API origin） | `/*` 套用 7.1 的 CSP（D 階段） |
 
 **為何選「資產放在前綴路徑下」而不是「Worker 剝掉前綴」**：Workers Route 不改寫路徑，`<domain>/app/main.dart.js` 進到 App Worker 時路徑仍是 `/app/main.dart.js`。把資產實際放在 `build/site/app/` 讓 Static Assets 直接命中，**不需要任何 Worker 程式**（不設 `run_worker_first`，靜態檔請求不計 Worker 呼叫、沒有自寫路徑處理的錯誤面），`_headers` 也照常生效。剝前綴需要 `run_worker_first: true` 與自寫 `fetch` 轉送 `env.ASSETS.fetch`，每個靜態檔都要跑 Worker，換來的只是少一份 `index.html` 複本，不划算。
-- 驗證：`smoke/route-mode.spec.ts`（D 階段）與 M0-F07 的完成條件檢查深層連結 `/app/courses/x` 回傳的 HTML 含 `<base href="/app/">`、`/app/main.dart.js` 回 200。
+- 驗證：M0-F07 的完成條件檢查深層連結 `/app/courses/x` 回傳的 HTML 含 `<base href="/app/">`、`/app/main.dart.js` 回 200。
 - 建置命令：`flutter build web --wasm --no-web-resources-cdn --base-href <base> --dart-define-from-file=build/dart-defines.json`；`tool/build_web.sh` 依模式搬移產物、產生 `_headers`。
 - Web 與 API 同一個 Worker，一起部署與回滾（18）。
 
@@ -2432,14 +2455,14 @@ dio
 - `LiveSocket(courseId)`：狀態 `idle → connecting → open → reconnecting → closed`，以 `StreamController<LiveEvent>` 對外。
 - 連線：先 `POST /api/v1/courses/{cid}/live/ticket`，再以 `WebSocketChannel.connect(uri, protocols: ['unicou.v1', 'ticket.$jwt'])`（Web 與原生同一 API）；`uri` 由 `API_BASE` 推導（16.1），永遠在 `/api/v1` 下。
 - 重連策略、seq 補送、輪詢後援見 10.8；`AppLifecycleState.resumed` 與 `connectivity_plus` 連線恢復時立即重連並送 `hello{last_seq}`。
-- 時鐘偏移：每則訊息 `ts` 與本機時間差取中位數，倒數顯示用 `server_now = local_now + offset`（C-SYS-03）。
+- 時鐘偏移：每則訊息 `ts` 與本機時間差取中位數（補送的事件 `replay: true` 與重複而丟棄的事件不算），倒數顯示用 `server_now = local_now + offset`（C-SYS-03）。
 - 原生 App 進入背景超過 30 秒主動斷線（省電，iOS 也會中斷），回前景時重連並取 snapshot。
 
 ### 16.8 離線與錯誤處理
 
 - **不支援離線作答／簽到**：作答與簽到依賴伺服器時間（C-SYS-03），離線時按鈕停用並顯示「目前離線」。按下之後才斷線的送出意圖會保存並補送（22.47）。
 - **送出重試**：作答、交卷、簽到在呼叫端先產生 Idempotency-Key 並保存於 provider 狀態；網路錯誤或 5xx 時自動重試 3 次（1、2、4 秒），使用者手動重試也沿用同一 key；仍連不上時改由背景補送（22.47），是否逾時由伺服器收到時判定。
-- 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：以 userId + activityId 為 key（同一台裝置換帳號不互相覆蓋）、輸入停頓 400 ms 後才寫入（離開頁面、App 進背景與交卷前立即寫入）；寫入失敗要顯示警告而非吞掉；作答列顯示「已儲存 hh:mm」。考卷另以每 24 秒及換題時把草稿送到伺服器（22.70，盡力而為、不阻擋作答）。原規則：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
+- 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：以 userId + activityId 為 key（同一台裝置換帳號不互相覆蓋）、輸入停頓 400 ms 後才寫入（離開頁面、App 進背景與交卷前立即寫入）；寫入失敗要顯示警告而非吞掉；作答列顯示「已儲存 hh:mm」。考卷另以每 24 秒、換題、App 進背景及離開頁面時把草稿送到伺服器（22.70，盡力而為、不阻擋作答）。原規則：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
 - 唯讀資料（課程列表、題庫）只做記憶體快取（Riverpod `keepAlive` + 5 分鐘），不做持久化離線快取（A-18 之外不擴充）。
 - 429：讀 `retryAfter` 顯示倒數並暫停該操作。
 - 503 `common.errUnavailable`：不登出，顯示「服務暫時無法使用」並允許重試。
@@ -2496,7 +2519,7 @@ dio
 | 單元 | vitest（Node 環境） | `lib/`、DO `policies/` 純函式：遲到分類、計分（全對／獨立計分、小數）、GPS 距離、動態碼、cursor、CSV 公式注入、作答接受規則 |
 | 整合 | `@cloudflare/vitest-pool-workers` | `app.request(path, init, env)` 打真實路由；`applyD1Migrations` 於 setup；D1、KV、R2、DO、Queue 皆為 Miniflare 實體 |
 | DO | `runInDurableObject`、`runDurableObjectAlarm` | 結束觸發（手動、倒數、閒置上限、課堂結束、課程刪除）、closing 寬限邊界、封存、分批轉存與 cursor 續傳、驗證與 mismatch 重跑、status outbox、purge、alarm 多工、hibernation 後計數重建、重啟恢復、idempotency |
-| 部署後 smoke | Playwright（`smoke/`，Chromium／WebKit／Firefox） | W 階段 same-site cookie（6.8.3）、真實登入 refresh、D 階段 route 模式深層連結 |
+| 部署後 smoke | 手動（`docs/runbook-launch.md` §5） | 真實登入 refresh、深層連結 |
 | 權限矩陣 | 表格驅動 | 每條路由 × {匿名、student、課程 student、ta、owner、他課 owner、admin}，期望狀態碼表與路由表同步（缺列即失敗） |
 | 合約 | zod schema 快照 | 回應形狀變更需同步更新前端 |
 | 壓力 | k6（`loadtest/`） | 見 17.4 |
@@ -2670,7 +2693,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | R-14 | 個人資料保護（學號、姓名、座標、作答） | 中／高 | 最小化日誌；座標保留期限；匿名去識別；R2 全私有；audit 匯出行為；保存期限政策需與學校確認 |
 | R-15 | 匿名承諾被誤解（後端仍保留 user_id） | 中／中 | D-05 預設寫入使用者說明；admin 也無查詢介面；資料庫直接存取權限限縮 |
 | R-16 | UniBooks 設計搬移時沿用了舊 HKDF info 或 cookie 名稱，造成跨專案 token 互通 | 低／高 | info 與 cookie 名稱寫入測試斷言（`unicou/v1/`、`uc_`）；兩專案禁止共用 `SECRET_KEY` |
-| R-17 | 結算流程的邊界錯誤：DO 在轉存中重啟、cursor 與 D1 不一致、重複關閉、結算中再次開放、DO 儲存遺失 | 中／高 | 轉存冪等（rev 條件 upsert、batch 交易、cursor 只在成功後前進）；驗證語句同時比對筆數與 rev 總和；`closeActivity` 冪等；結算中拒絕再次開放、刪除、清除紀錄；`closed` 後再次開放一律從 D1 hydrate；sweeper 收養孤兒單位；以 `runDurableObjectAlarm` 注入每一步重啟的測試（17.1）；DO 儲存遺失屬平台級殘餘風險 |
+| R-17 | 結算流程的邊界錯誤：DO 在轉存中重啟、cursor 與 D1 不一致、重複關閉、結算中再次開放、DO 儲存遺失 | 中／高 | 轉存冪等（rev 條件 upsert、batch 交易、cursor 只在成功後前進）；驗證語句同時比對筆數與 rev 總和；`closeActivity` 冪等；結算中拒絕再次開放，刪除與清除紀錄則記下、驗證完成後才執行；`closed` 後再次開放一律從 D1 hydrate；sweeper 收養孤兒單位；以 `runDurableObjectAlarm` 注入每一步重啟的測試（17.1）；DO 儲存遺失屬平台級殘餘風險 |
 | R-18 | W 階段 same-site 假設不成立（`workers.dev` 的 PSL 列法與預期不同，或瀏覽器政策改變），cookie 在跨 origin `fetch` 中不送出 | 中／中 | M0-B12 在三種瀏覽器引擎執行 smoke；失敗即切 `WEB_AUTH_MODE=bearer`（A-20），代價是重新整理需重新登入與較大的 XSS 影響；D 階段同源不受影響 |
 | R-19 | Cache API 為 per-colo 且無全域清除，舊統計在其他 colo 殘留 | 中／低 | 不依賴清除：版本鍵含 D1 `stats_rev`，版本一變舊鍵即不可達；TTL 只回收空間；讀取前一律先讀 `stats_rev` 與授權 |
 | R-20 | W 階段同帳號下的其他 `*.<acct>.workers.dev` Worker（例如 UniBooks）與 UniCou 同 site：可發 same-site 請求或以 `Domain=<acct>.workers.dev` 植入 cookie | 低／中 | sameOriginGuard 對 `same-site` 只接受 `APP_ORIGINS`；CORS 精確白名單；access cookie 用 `__Host-`（不能被覆寫）；收到多個 `uc_rt` 即拒絕；同帳號 workers.dev 不部署不受信任的程式；D 階段改為同源後消失 |
@@ -2797,6 +2820,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 **首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。與課程內容有關的提示（新公告、私訊、作業、討論回覆）走新的 `home.hint`，見 9.4.2。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
 
 **首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
+- `GET /me` 與 `/auth/refresh` 回應的 `user` 帶 `site_notice`（與 `GET /status` 的 `notice` 相同，沒有公告為 null），與帳號同一句查詢讀出。`GET /me/home?courses=1` 另帶 `courses`，內容即 `GET /courses` 的回應。
 
 ```jsonc
 {
@@ -2864,12 +2888,12 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
 - **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己，新帳號預設，§22.46）｜`friends`（自己與已接受的好友）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
 - **好友**（`friendships`；沒有好友碼，由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
-  - `GET /me/friends`：`{friends[], incoming[], outgoing[], incoming_count}`，每人 `{user_id, username, display_name, since}`，`friends` 另含 `timetable_visible`（對方設為 private 時為 false）；不再回傳 `code`。`incoming_count` 供徽章使用。
+  - `GET /me/friends`：`{friends[], incoming[], outgoing[], incoming_count}`，每人 `{user_id, username, display_name, avatar_url, since}`（頭像見 22.39），`friends` 另含 `timetable_visible`（對方設為 private 時為 false）；不再回傳 `code`。`incoming_count` 供徽章使用。
   - `POST /me/friends/requests {username}` 或 `{pass}`（恰好一個，每人 10/min），回 `{status: 'pending'|'accepted', user}`。以使用者名稱：查無（含已刪除、停權、停用、未認領的邀請帳號）404 `friends.errUserNotFound`；對方 `friend_requests_open` 為 false 時 403 `friends.errRequestsClosed`（但對方已邀請自己時仍會直接接受）。以通行碼：不受 `friend_requests_open` 限制，同樣只建立待確認邀請；格式錯誤、簽章不符或持有人已不可用 400 `friends.errPassInvalid`；持有人 `friend_requests_open` 為 true 時，簽章正確即接受（即使時間步已過）；為 false 時時間步須為目前 ±1，否則 410 `friends.errPassExpired`。自己 409 `friends.errSelf`；已是好友 409 `friends.errAlreadyFriends`；已邀請過則不變（回 `pending`）。舊的 `POST /me/friends/code/reset` 與 `{code}` 已移除。
   - `GET /me/friends/pass`（30/min）：`{token, step_seconds, expires_in_ms, username}`。好友通行碼（QR，移植自 UniBooks 會員通行碼，`src/lib/friendPass.ts`）：`<user id>.<時間步>.<HMAC-SHA256("<user id>:<時間步>") 前 16 bytes 的 hex>`，時間步 30 秒，金鑰為 HKDF(SECRET_KEY, info `unicou/friend-pass`)，與 JWT 及點名碼金鑰分開，常數時間比對，不儲存任何東西。驗證回傳原因（`malformed`／`bad_signature`／`expired` 附持有人），由呼叫端依持有人的設定判斷。
   - `POST /me/friends/{uid}/accept`、`DELETE /me/friends/{uid}`（刪除好友、拒絕或取消邀請）。
   - `GET /me/friends/{uid}/timetable`：只限已接受的好友（否則 403 `friends.errNotFriends`），且對方未設為 private（否則 403 `friends.errTimetableHidden`）。內容為對方可見的使用中課程（課名、老師、上課時間與教室）與自訂課表，不含加課碼或任何其他資料。
-- **公開個人頁** `GET /users/@{username}`（選擇性登入；Hono 無法在路徑段內放字面前綴，以 `/:handle{(?:@|%40)[^/]+}` 比對，`@` 也可編碼為 `%40`；名稱不分大小寫；每位使用者或每個 IP 60/min；`Cache-Control: private, no-store`）：`{user_id, username, display_name, friend_requests_open, relationship, timetable}`。`relationship` 對登入者為 `self`｜`friends`｜`outgoing`｜`incoming`｜`none`，未登入為 `null`。`timetable` 與好友課表同格式，可見時才帶：public → 任何人；friends → 好友與本人；private → 只有本人；否則為 `null`。已刪除、停權、停用或未認領的邀請帳號，以及格式不符的名稱，一律 404。
+- **公開個人頁** `GET /users/@{username}`（選擇性登入；Hono 無法在路徑段內放字面前綴，以 `/:handle{(?:@|%40)[^/]+}` 比對，`@` 也可編碼為 `%40`；名稱不分大小寫；每位使用者或每個 IP 60/min；`Cache-Control: private, no-store`）：`{user_id, username, display_name, avatar_url, friend_requests_open, relationship, timetable}`。`avatar_url` 依對方在帳號中心的選擇（見 22.39）：所有人 → 任何人；好友 → 好友與本人；本人 → 只有本人；看不到或檢視者已封鎖對方時為 `null`。`relationship` 對登入者為 `self`｜`friends`｜`outgoing`｜`incoming`｜`none`，未登入為 `null`。`timetable` 與好友課表同格式，可見時才帶：public → 任何人；friends → 好友與本人；private → 只有本人；否則為 `null`。已刪除、停權、停用或未認領的邀請帳號，以及格式不符的名稱，一律 404。
 - App：課表頁上方的頭像列（我、好友、＋），點好友切換成對方的唯讀週課表；看好友課表時，標題列的「自行新增課程」換成「⋯」選單（查看個人頁面、新增好友、檢舉、移除好友、封鎖）；＋ 開啟好友面板（我的使用者名稱連結與好友通行碼 QR、輸入使用者名稱或掃描通行碼、收到的邀請、好友清單）；設定頁可設定使用者名稱與兩項隱私設定。
 
 ### 22.14 共同教師與權限等級
@@ -2895,9 +2919,9 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **Apple 登入**：`POST /auth/apple {credential, nonce, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS ∪ APPLE_SERVICES_ID`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端：iOS 用系統的 Sign in with Apple；Web 用 Apple JS（popup，Services ID 由 `/config` 的 `apple_services_id` 提供）；Android 不提供（需要伺服器轉址端點，Apple 帳號的使用者可改用 Web 版）。
 - **Nonce**：App 每次登入產生隨機 nonce（32 bytes，base64url），把 SHA-256（hex）交給 Apple／Google，原值隨 token 送到 API（`nonce` 欄位，`/auth/google`、`/auth/apple`、`/auth/reauth` 皆同）。API 比對 token 的 `nonce` claim 與原值的 SHA-256：Apple 一律必填；Google 只要 token 帶 nonce 就必須相符，沒帶 nonce 的 token（舊版 App）仍接受。google_sign_in 與 GIS 只在初始化時收 nonce，因此 Google 的 nonce 是每次啟動（Web：每次載入頁面）一個。
 - **登入時的綁定衝突**：Google／Apple 登入以帳號 ID（`sub`）比對；未綁定時才用已驗證的 Email 找帳號並自動綁上。若該 Email 的帳號已綁定同一家的另一個帳號，回 409 `auth.errGoogleAccountMismatch`／`auth.errAppleAccountMismatch`，附 `rebind_token`（10 分鐘，記下新舊 `sub`）、帳號 Email 與現有登入方式 `methods`。App 詢問是否更換綁定，使用者同意後須以帳號現有的登入方式（舊的 Google／Apple 或校園 SSO 密碼）驗證，`POST /auth/rebind` 才把舊的身分換成新的並登入；只憑 Email 不換綁，以防回收信箱接管帳號。權杖過期、或帳號的綁定已變動時回 `auth.errRebindTokenInvalid`。
-- **登入方式查詢與帳號合併**：`GET /me/identities` 回目前帳號的登入方式（重新驗證身分時供 App 選擇證明方式；`uniauth` 模式回 UniAuth 的）。UniCou 不提供連結／解除連結登入方式的 API：身分管理在 UniAuth，`local` 模式的登入方式在登入時自動連結（見上）。帳號合併只由 UniAuth 的 `account.merged` 事件觸發：`mergeData` 把被併入帳號 B 的課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到保留帳號 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。兩帳號同在一門課時逐筆合併（22.40）。拒絕條件：同一門課裡一個是教職員、一個是學生（`auth.errMergeRoleConflict`）、有進行中的點名或作答或未結束的考試時段（`auth.errMergeBusy`）。
+- **登入方式查詢與帳號合併**：`GET /me/identities` 回目前帳號的登入方式（重新驗證身分時供 App 選擇證明方式；`uniauth` 模式回 UniAuth 的）。UniCou 不提供連結／解除連結登入方式的 API：身分管理在 UniAuth，`local` 模式的登入方式在登入時自動連結（見上）。帳號合併只由 UniAuth 的 `account.merged` 事件觸發：`mergeData` 把被併入帳號 B 的課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）、封鎖（去重）與登入方式移到保留帳號 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。兩帳號同在一門課時逐筆合併（22.40）。拒絕條件：被併入帳號已停權或停用（`auth.errMergeSuspended`）、同一門課裡一個是教職員、一個是學生（`auth.errMergeRoleConflict`）、有進行中的點名或作答或未結束的考試時段（`auth.errMergeBusy`）。
 
-- **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段，以及早期預警裡關於本人的決定與老師說明（22.60）；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
+- **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段，早期預警裡關於本人的決定與老師說明（22.60），以及名單差異報告與校務同步錯誤紀錄裡的本人資料；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
 - **服務條款與隱私權政策同意**（migration 0001，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝改用說明中心的 `/terms`、`/privacy`），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件；登入頁按鈕下方寫「點擊登入即表示你同意我們的服務條款與隱私權政策。」。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
 - **密碼規則**（承襲 UniBooks）：常見密碼、全數字、與 Email／姓名過於相似皆拒絕（`auth.validation.passwordTooCommon|passwordNumeric|passwordTooSimilar`）。啟用與重設連結先讀取、通過檢查後才在同一個 batch 中作廢，密碼被拒或寫入失敗時連結仍可使用。
 
@@ -2963,11 +2987,12 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 寫 audit `grade.scheme`；封存課程不可改（`courses.errArchived`）。
 - **各項得分率**（0～1，與其他統計相同只計 `closed` 且未刪除的單位，匿名活動不歸屬個人）：
   - 出席：Σ 計分 ／ 有紀錄的點名單數。學生加入前的點名單沒有紀錄，不列入。
-  - 作答率、答對率：同 `/stats/students`。
+  - 作答率：同 `/stats/students`。
+  - 答對率：答對數 ／（作答數 − 無正解的作答數），但考卷的作答要等到已結束、**已公布**且 `review = full`（22.94）才計入對錯，在那之前算作沒有正解；其他活動同 `/stats/students`。教職員的總表、匯出與學生自己看到的用同一個規則（`stats.ts` 的 `shownTally`），所以同一位學生的得分率與平時成績相同；「有正解的作答」是否存在（`available`）也依此判斷。教職員的統計頁（`/stats/*`、`grade_summary`）不變，仍計入所有已結束的考卷。
   - 考卷：各份已結束、**已公布**、非匿名、滿分大於 0 的考卷 `total_score ／ 滿分` 的平均（每份同權）；沒交卷以 0 計。公布後才計入（與作業相同，22.32 Q8），所以待補考的學生不會先被算 0；抽題考卷的滿分為每人滿分（22.32.2）。
   - 作業：各份已發布或已截止、未刪除的作業得分率的平均（每份同權）。有滿分的作業為 `score ／ max_score`（未繳或未評分以 0 計），**公布成績後才計入**；沒有滿分的作業為已繳 1、未繳 0（22.26）。沒有任何計入的作業時此項 `available: false`。
   - 互評：各份已結束互評中，該生收到的分數 ／ 項目滿分的平均（組間模式取所屬快照組別的分數，組內模式取個人分數；只計啟用評分的項目）。
-- **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
+- **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。例外：沒有可計分的點名單的學生（請假設為不列入（`leave_credit: null`）而紀錄全部是請假，或在最後一次點名後才加入），出席對該生不列入，其餘權重等比放大（決定，2026-12-27）；`GET /me/grade` 對該生回 `available: false`，教師總表的項目仍是整門課的，該格為 null。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
 - **回應**：`GET /grades` 回 `{scheme, components: [{key, weight, available}], assignments: [{id, title, due_at, max_score, scores_released}], results: [{user_id, display_name, student_no, seat_no, scores, homework: {<hid>: {submitted, score}}, total}], next_cursor}`，依座號分頁；`GET /me/grade` 回 `{components, scores, attendance, total}`。兩者都 `private, no-store`、不走 Edge 快取：考卷批改、作業與互評不遞增 `stats_rev`。
 - **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績，之後每份作業一欄（22.26）。
 - **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
@@ -2991,8 +3016,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **資料列**：`{course_code, course_title, role: teacher|ta|student, email, name?, student_no?}`，一列一人一門課。課程以 `external_key = "<學期>|<課號>"` 對應：第一次出現時建立（第一位教師為主授教師，其餘教師為共同教師，助教加入為助教），之後沿用。沒有教師的課程不建立（`schools.validation.rosterNoTeacher`）。名單中尚無帳號的人建立待啟用帳號，之後以學校帳號、Google 或 Apple 登入時認領。
 - **退選**：同步只移出 `joined_via = 'import'` 且不在這次名單上的學生；以加課碼或由老師手動加入的學生、教師與助教不會被移除。
-- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows}`（學校管理員限自己的學校）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。
-- **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
+- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows}`（學校管理員限自己的學校；近期登入）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。管理後台在送出前列出學校、學期、課程數與列數請使用者確認；按下上傳時的學校用於每一批，上傳中不能切換學校、學期與檔案，切換學校會清掉已選的檔案。分批送出途中若超過近期登入的時限，管理後台會導向重新登入：已送出的批次各自完整，其餘的課程不受影響；重新登入後再上傳同一個檔案即可完成，重複送出不會重複加入。
+- **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行（近期登入）。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
 
   ```
   GET {url}?term={學期}[&cursor={next_cursor}]
@@ -3001,7 +3026,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   ```
 
   同一門課的所有列必須在同一頁（同步會移出該課名單中沒有的學生）。失敗（非 2xx、逾時 15 秒、格式不符）記為 `admin.errRosterSourceFailed`，下一個整點從同一游標重試。
-- **紀錄**：每批寫入 `school_roster_syncs`（來源 upload／api、學期、摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；設定變更與上傳同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
+- **紀錄**：每批寫入 `school_roster_syncs`（來源 upload／api、學期、摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；摘要裡有問題的列附 Email，保留 90 天；本人刪除帳號時清除該 Email，問題本身保留。設定變更與上傳同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
 
 ### 22.21 匿名提問牆（T-INT-05、T-INT-06、S-INT-03、S-INT-04，D-22）
 
@@ -3081,14 +3106,14 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `POST /courses/{cid}/messages/{uid} {body}`（201）：學生只能傳到自己那串，未開放時 409 `discuss.errMessagesClosed`；對象必須是這門課的學生（否則 404）。
 - 寫入（建立主題、留言、私訊、開關）都經 `requireActiveCourse`；平台 Rate Limiting 各 30/min。不推播（D-18）。帳號合併與刪除沿用既有規則：課程紀錄保留在「已刪除的使用者」名下。
 - **App**：課程新增「討論」分頁（手機在「管理／我的」目錄內），上方切換「公開討論／私訊老師」（教職員為「學生私訊」）。主題頁列出留言，底部「我要留言」輸入框；教職員右上選單可編輯、關閉／開放留言、刪除。私訊：學生直接看到自己的對話與輸入框，未開放時顯示「私訊功能關閉中，老師開啟後才能傳訊息」；教職員先有「開放學生私訊」開關，再列出各學生的對話（待回覆者標記），點進去回覆。
-- **測試**：`api/test/routes/discussions.test.ts`，授權矩陣十一列。
+- **測試**：`api/test/routes/discussions.test.ts`、授權矩陣。
 
 ### 22.25 題組與考卷逐題投影（T-LIVE-09、T-QST-11、T-EXAM-01）
 
 原本投影模式只顯示題組與考卷的第一題（22.9 的待處理項目），現在教師可在控制台與投影模式逐題切換。
 
 - **後端資料**：不需要新增事件。DO 的 `stats.update`（節流 `LIVE_STATS_THROTTLE_MS`，10.7）與 `GET /activities/{aid}/stats` 本來就帶每一題的 `items[]`（`option_counts`、`answered_count`、`correct_count`；記名題才有 `answered_user_ids`，匿名題沒有，D-05）。問答題的答案卡片與文字雲以 `GET /activities/{aid}/responses?item={item_id}&view=projector` 只讀目前這一題，`show_names=0` 時不帶姓名（D-21）。
-- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中（`open`）投影只顯示題目、全體作答數與「本題 n 份作答」，加一行「結束後顯示結果」：不顯示正解、各選項的作答分布、「其他」的文字，也不顯示問答題的答案卡片或文字雲。考卷結束（結算中或已結束）後才依原樣顯示。
+- **考卷作答中不給學生任何全班結果**：考卷在結算完成（`closed`）之前，也就是 `open` 與結算中（`closing`／`flushing`／`flush_failed`），即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結算完成後依公布狀態開放（S-EXAM-02）。題組與單題在結算完成前公布，只有已作答的學生（或組）看得到正解與全班結果；結束後的寬限內仍收作答，所以其他人要等結算完成，由 `activity.settled` 直接帶到，不必重新讀取。兩邊共用 `policies/keyLock.ts` 的 `keyHeld`。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中（`open`）投影只顯示題目、全體作答數與「本題 n 份作答」，加一行「結束後顯示結果」：不顯示正解、各選項的作答分布、「其他」的文字，也不顯示問答題的答案卡片或文字雲。考卷結束（結算中或已結束）後才依原樣顯示。
 - **控制台**：題組與考卷上方有題號列（「全部」與 1…N）與上一題／下一題按鈕，鍵盤 ← → 也可切換；預設「全部」（逐題列出，與先前相同），選一題時只顯示該題的題目、統計圖、正解標示、作答名單與文字雲。投影按鈕帶 `?item=` 讓投影從同一題開始。
 - **投影模式**：一次一題，大字顯示「第 n / N 題」、上一題／下一題（大按鈕）與可橫向捲動的題號列，← → 切換；每題顯示自己的統計圖（公布後標示正解）、全體作答數與「本題 n 份作答」、問答題的答案卡片／文字雲切換，沿用單題的元件。
 - **前端**：`app/lib/features/live/item_nav.dart`（`ItemNavigator`、`ItemKeys`），`projector_page.dart`、`live_console.dart`；`ActivityStats.item()` 在多題時找不到該題就回 `null`，不再借用第一題的數字。
@@ -3100,15 +3125,16 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **資料**（migration 0003）：`assignments.max_score`（`REAL NULL`，`> 0` 且 `≤ 1000`，最多兩位小數；NULL＝不評分）、`assignments.scores_released`（0／1，預設 0）；`assignment_submissions.score`（`REAL NULL`，`≥ 0`）、`feedback`（預設空字串，最多 2000 字）、`graded_by`、`graded_at`。一份繳交一個評分；學生重傳時評分保留（`graded_at < submitted_at` 表示評分後又重傳，App 提示教師）。
 - **設定滿分**：`POST /courses/{cid}/assignments`、`PATCH /assignments/{hid}` 多收 `max_score`（數字或 `null`；超出範圍或超過兩位小數（例如 10.125）為 `hw.validation.maxScoreRange`，分數本來就取兩位小數，滿分不需要更細）；`PATCH` 另收 `scores_released`。已有分數高於新滿分時回 400 `common.errValidation`（`fields.max_score: hw.validation.maxBelowScores`）；改為 `null` 時分數保留在 D1 但不再顯示或計分，之後再設滿分即恢復；App 在已有分數時關掉「評分」開關會先跳確認對話框說明這點。
-- **評分**：`PUT /assignments/{hid}/submissions/{uid}/grade {score: number|null, feedback?}`（教職員，沿用 `byAssignment(STAFF)`；與考卷批改相同，封存課程仍可評分（22.11）；平台 Rate Limiting `hw-grade` 120/min）。
+- **評分**：`PUT /assignments/{hid}/submissions/{uid}/grade {score: number|null, feedback?, version?}`（教職員，沿用 `byAssignment(STAFF)`；與考卷批改相同，封存課程仍可評分（22.11）；平台 Rate Limiting `hw-grade` 120/min）。
   - `score` 需作業有滿分（否則 409 `hw.errNoMaxScore`），範圍 0～滿分（否則 400，`fields.score: hw.validation.scoreRange`），伺服器取兩位小數；`score: null` 表示只寫評語或清除分數。沒有滿分的作業也能只寫評語。
   - 學生沒有繳交 → 409 `hw.errNotSubmitted`；已被移出課程的學生（不在繳交清單上）→ 404 `common.errNotFound`。`score: null` 且評語為空＝清除評分（`graded_by`／`graded_at` 回到 null，回應的 `graded_at` 為 null）。可重複呼叫修改，每次更新 `graded_by`／`graded_at`，寫 audit `assignment.grade`（`details` 只記 `user_id` 與分數，不記評語）。
+  - `version`（選填，整數 ≥ 1）是教師批改的那一版（繳交清單的 `version`）：學生在批改期間已重新繳交時回 409 `common.errConflict`（附 `current_version`），不寫入成績、稽核，也不通知。沒帶的（舊版 App、MCP）照舊評在目前這一版上。
   - 回 `{user_id, score, feedback, graded_at}`。
 - **公布**：比照計分考卷的 `revealed`（`exams.ts` 只在公布後回分數），作業成績也採「教師公布後才可見」，不是給分後立即可見——避免批改到一半學生就看到部分分數。教師在作業頁按「公布成績」（`PATCH {rev, scores_released: true}`），可取消公布。計分作業若還有已繳未評分的份數，確認對話框會提醒「公布後以 0 分計算」。
 - **回應**：作業 JSON 多 `max_score`、`scores_released`（教職員與學生都有）。`GET /assignments/{hid}/submissions` 的已繳列多 `score`、`feedback`、`graded_at`（未公布也看得到）。學生 `GET /courses/{cid}/assignments` 的 `my_submission.grade` 只在 `scores_released` 且該份已評分時為 `{score, feedback, graded_at}`（沒設滿分時 `score` 為 null），否則為 `null`。
 - **平時成績**（22.19 作業項目改寫）：計入的作業＝已發布或已截止、未刪除，且（有滿分且已公布，或沒有滿分且已結束）。沒有滿分的作業只看繳交，截止前學生還能交，若先以未繳 0 計會讓平時成績在期限內被壓低，所以要等截止日已過（或教師手動結束）才計入；**沒有截止日**的不計分作業可能永遠不會結束，維持原本的規則，發布即計入（未繳以 0 計）。有滿分的作業不看截止日，只看是否公布。每份的得分率：有滿分 `score ／ max_score`（未繳、已繳未評分以 0 計，截在 0～1）；沒有滿分 已繳 1、未繳 0。作業項目＝計入作業得分率的平均（每份同權）；沒有任何計入的作業時 `available: false`。未公布的計分作業暫不計入，因此教師端總表與學生端 `/me/grade` 的結果一致，也不會從平時成績回推未公布的分數。學習預警（22.23）的 `grade` 規則直接使用平時成績，因此跟著改用得分率；`overdue_homework` 只看繳交，不受影響。
 - **成績總表與匯出**：`GET /grades` 多 `assignments`（計入順序同匯出：依截止日，無期限排最後）與每列 `homework: {<hid>: {submitted, score}}`（含未公布的分數，供教師檢視）。`grade_summary` 與 `weighted_grades` 匯出在最後加每份作業一欄：欄名 `作業：<標題>（滿分 10）`，未公布者為 `（滿分 10，未公布）`，沒設滿分者為 `（繳交）`（App 的成績總表欄名同樣標「未公布」）；值為分數、「未評分」或「未繳」，沒設滿分的作業為「已繳」／「未繳」。文字格沿用公式注入防護。
-- **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交，待重新評分」（`graded_at < submitted_at`），點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」，已公布但自己這份尚未評分時顯示「未評分」；成績公布後學生又重新繳交（評分時間早於這份的繳交時間），成績卡下方註明「此成績對應前一版繳交，老師尚未依新版本重新評分」（重新上傳後本機也保留原成績並顯示此註記，直到老師重新評分）。作業編輯頁在已有分數時關掉「評分」開關，會先確認（分數被隱藏、不計入平時成績，重新開啟即恢復）。教師端「已評分」的計數：計分作業以有分數為準（只寫評語仍算未評分），不計分作業以有評語為準。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
+- **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交，待重新評分」（`graded_at < submitted_at`），點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。對話框送出畫面上那一版的 `version`；收到 409 `common.errConflict` 時保留已輸入的分數與評語，提示學生又重新繳交、這次沒有儲存，重讀該生那一列顯示新的檔案，教師再按一次儲存才評在新版上（讀不到時仍帶舊版號，下次儲存照樣被擋並再讀一次）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」，已公布但自己這份尚未評分時顯示「未評分」；成績公布後學生又重新繳交（評分時間早於這份的繳交時間），成績卡下方註明「此成績對應前一版繳交，老師尚未依新版本重新評分」（重新上傳後本機也保留原成績並顯示此註記，直到老師重新評分）。作業編輯頁在已有分數時關掉「評分」開關，會先確認（分數被隱藏、不計入平時成績，重新開啟即恢復）。教師端「已評分」的計數：計分作業以有分數為準（只寫評語仍算未評分），不計分作業以有評語為準。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
 - **測試**：`api/test/routes/assignmentGrading.test.ts`（評分、公布、驗證（含滿分兩位小數）、平時成績（不計分作業截止前不計入）與匯出），授權矩陣新增一列；App `test/features/assignments/assignments_test.dart`（編輯滿分、手機與寬螢幕評分、公布、學生端、關閉評分的確認、重新繳交後的標示）與 `test/features/grades/grades_test.dart`（作業欄、未公布標記）。
 
 ### 22.27 單選「其他」自由填寫與匯入題目（T-QST-13、T-QST-14）
@@ -3197,7 +3223,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 **行事曆訂閱 ICS（C-FBK-03）**
 
-- **資料**：`calendar_feeds`（migration 0006，見 8.3）。token 為 32 bytes 隨機值（base64url 43 字），網址中只有 token，不含使用者 id、email 或其他個資。token 以明文保存（與行事曆服務的「私人網址」相同），讓本人隨時能再次複製；外流時重設即可。
+- **資料**：`calendar_feeds`（migration 0006，見 8.3）。token 為 32 bytes 隨機值（base64url 43 字），網址中只有 token，不含使用者 id、email 或其他個資。資料庫只保存 token 的 SHA-256（migration 0008），網址只在開啟或重設當下回傳一次；外流時重設即可。
 - **API**（端點見 9.2 帳號）：`GET /me/calendar-feed`；`POST` 開啟或重設（產生新 token，舊網址立即 404，`last_fetched_at` 歸零；`include_assignments` 未給時沿用原值、預設 false）；`PATCH {include_assignments}`；`DELETE` 停用（刪列）。網址為 `{API 所在 origin}/api/v1/calendar/{token}.ics`（Worker 同時服務 App 與 API，origin 取自請求）。
 - **訂閱內容**（`GET /calendar/{token}.ics`，`services/calendar/feed.ts`、`ics.ts`）：
   - 課程：與週課表相同的課程集合（`listMyCourses`：有效成員、未刪除、未封存，學生只看得到對學生顯示的課程），每個 meeting 一個 `VEVENT`：`DTSTART;TZID=Asia/Taipei`（學期開始後第一個該星期幾）、`DTEND`、`RRULE:FREQ=WEEKLY;UNTIL=<學期結束前一秒 UTC>`、`SUMMARY` 課名、`LOCATION` 教室、`DESCRIPTION` 節次與授課教師；自行新增的課相同（`DESCRIPTION` 為節次與填寫的教師）。UID 為 `meeting-<id>-t<學期序號>@unicou`／`personal-<id>-t<學期序號>@unicou`，換學期時視為新活動。
@@ -3206,7 +3232,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 文件：`VERSION:2.0`、`METHOD:PUBLISH`、`X-WR-CALNAME`（「UniCou 課表」／“UniCou timetable”）、`X-WR-TIMEZONE:Asia/Taipei`、`REFRESH-INTERVAL`／`X-PUBLISHED-TTL` 6 小時、`VTIMEZONE Asia/Taipei`（+0800，無日光節約）；CRLF 換行、75 octets 折行（不切斷 UTF-8 字元）、TEXT 跳脫（RFC 5545）。`DTSTAMP` 取產生時的整點；`ETag` 以去掉 `DTSTAMP` 行後的內容計算，內容不變時跨小時也不變（`If-None-Match` 回 304）。
 - **回應標頭**：`Content-Type: text/calendar; charset=utf-8`、`Content-Disposition: inline; filename="unicou.ics"`、`Cache-Control: private, max-age=900`、`ETag`（`If-None-Match` 相符回 304）、`X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`。
 - **限流**：行事曆服務（Google 等）從共用 IP 抓取，因此正常抓取只受每個 token 10/min 限制（金鑰為 token 的 SHA-256 前綴，不把 token 放進限流金鑰）；每 IP 只計**查不到**（404：格式不符、未知、已重設或停用的網址）的請求，`POLICY.CALENDAR_ICS_MISS_LIMIT` 120/分（Rate Limiting binding，只在查不到時記一次，不寫 DO），用完後該 IP **只有查不到的請求**回 429，有效網址照常 200——共用 IP 上的失效訂閱或猜測網址不會擠掉其他人的有效訂閱，有效抓取與查不到的請求都不碰 DO。代價：額度用完後格式正確但不存在的 token 仍會先做一次有索引的 D1 查詢才回 429（每 IP 另受全域 `apiThrottle` 限制）；全域 `apiThrottle` 照常。未知 token、格式不符、帳號被刪除、停用或封鎖一律 404 `calendar.errFeedNotFound`。
-- **App**（帳號 › 上課 › 行事曆訂閱，`/me/calendar`，`app/lib/features/timetable/calendar_feed.dart`）：未開啟時說明與「產生訂閱網址」；開啟後顯示網址（可選取）、複製、「加入行事曆」（以 `webcal://` 開啟系統行事曆，打不開時提示複製網址手動訂閱）、「包含作業截止日」開關、最近讀取時間、重設網址與停用（皆需確認）；並提醒拿到網址的人都看得到課表。Web 同樣可用。
+- **App**（帳號 › 上課 › 行事曆訂閱，`/me/calendar`，`app/lib/features/timetable/calendar_feed.dart`）：未開啟時說明與「產生訂閱網址」；剛開啟或重設時顯示網址（可選取）、複製、「加入行事曆」（以 `webcal://` 開啟系統行事曆，打不開時提示複製網址手動訂閱）、「包含作業截止日」開關、最近讀取時間、重設網址與停用（皆需確認）；並提醒拿到網址的人都看得到課表。Web 同樣可用。
 
 **推播整備（C-FBK-01）**
 
@@ -3287,7 +3313,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **人工覆寫**：有正解的問答題仍可在批改頁人工給分（`PATCH /responses/{rid}/grade`、`grades:bulk`），寫入 `graded_by`／`graded_at`，`is_correct` 改為「是否給滿分」；人工分數優先於自動分。清除人工分數（`score: null`）會還原為依正解的自動分與對錯，不會變成未批改。
 - **作答後修改正解**：`PUT /activities/{aid}/items/{iid}/correct-text`（body `{correct_text, rev}`，`rev` 為考卷的 `activities.rev`）。
   - 可在 `draft`／`ready`／`scheduled`／`closed` 修改（這些狀態 DO 不持有考卷；每次開放／重新開放都由 D1 重建題目設定）。`open` 回 409 `exam.errKeyWhileOpen`（作答中的正解在 DO 裡，避免兩邊不一致），結算中回 409 `live.errSettling`。未開放前也可直接在編輯頁改（`items[].correct_text`）。
-  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全）。回傳 `{activity, regraded, kept_manual}`。
+  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`（上鎖順序見 §22.58.2）；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答分數一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全），但 `grade_rev` 也 + 1：清除人工分數會還原成依正解的自動分，同時送出的清除讀到的可能是舊正解，所以回 `common.errConflict`，重讀後再清除（成績更正保留的人工分數也一樣）。回傳 `{activity, regraded, kept_manual}`。
   - 移除正解（`null`）：自動分清為 NULL，這些作答回到待批改，作答紀錄回到 `submitted`。
   - 只重算目前這一輪：重設前的舊輪已凍結（批改舊輪回 `exam.errStaleRun`），不受影響。重設後（`ready`、新一輪）可改正解，新一輪交卷即用新正解。
   - **重新開放同一輪**：DO 由 D1 重建題目（含新正解）並載回已存的作答；沒改的作答 flush 為 no-op，保留 D1 中重算過的分數；改過的作答由 DO 以新正解計分並清除人工分數（既有規則）。
@@ -3484,7 +3510,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - `activities.first_revealed_at INTEGER NULL`：這一輪第一次公布的時間。公布時以 `COALESCE` 寫入，取消公布不清除，重設（新一輪）時清除。
 - `activities.makeup_base_json TEXT NULL`：限定重新開放時，非補考學生在 D1 的筆數與 rev 總和（verify 用，見下）。只在限定重新開放期間有值。
 - 不新增 `status`、`close_reason` 的列舉值（兩者都是 CHECK，改動要重建表）。D1 `status = 'open'` 且 `general_ended_at IS NOT NULL`，就表示「班級已結束、個人時段中」。
-- **DO**：`live_exam_windows`，存該單位本輪的時段，由 Worker 在時段異動時以 RPC 同步，開放時從 D1 載入。
+- **DO**：`live_exam_windows`，存該單位本輪的時段，開放時從資料庫載入。時段異動時 Worker 以 RPC 通知，DO 自己從資料庫重讀整份再套用，同一活動一次一個，所以同時的兩次異動不論誰先到都以資料庫為準；讀不到時才用 RPC 帶來的內容。開始補考與中途加入補考學生也排在同一個佇列。
 
 **延長的計算**
 
@@ -3576,7 +3602,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 1 | `startExam` 建立作答紀錄、抽題 | 只在 `openFor(X)` 成立時 |
 | 2 | `submitExam`、`acceptAnswer` | `examWindow(..., personal)`，寬限套在個人截止時間 |
 | 3 | 倒數、自動交卷 | `my_ends_at`；DO 鬧鐘見「關閉觸發」 |
-| 4 | `keyLocked`（22.25） | 單位 `open`（含延時階段與限定重新開放）照舊鎖定；`closed` 但有待結時段時，對學生也鎖定 |
+| 4 | `keyLocked`（22.25） | 單位 `open`（含延時階段與限定重新開放）與結算中照舊鎖定；`closed` 但有待結時段時，對學生也鎖定 |
 | 5 | `my-response` 的 `is_correct`／`score` | 條件改為「未 `closed`，或有待結時段，或從未公布」 |
 | 6 | 投影只顯示作答數 | 單位 `open`，或有待結時段 |
 | 7 | 控制台 | 延時中、待補考、補考中的名單與時間 |
@@ -3670,7 +3696,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
    - 舊版 App 不認得錯誤碼，只會顯示一般錯誤，但仍拿不到題目。上線時建議一併調高 `MIN_APP_VERSION`。
    - 標頭可偽造，只供相容性判斷（D-07 的前提不變）。
 5. **教師監控頁防抖動**：
-   - `monitor.event`、`monitor.away`、`exam.window` 觸發的重讀：尾端防抖 1 秒，最長等待 3 秒。
+   - `monitor.event`、`monitor.away`、`exam.window` 觸發的重讀：事件後 1 秒（最多 3 秒）重讀，之後兩次重讀至少間隔 10 秒，最後一個事件後必定再讀一次；時段或時間變更不受 10 秒限制。
    - 同一時間只有一個請求，期間又有新事件時，結束後再讀一次。
    - 「離開中」的紅字仍即時套用。
 
@@ -3837,7 +3863,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 5. **學習預警 `answer_rate`**：抽題考卷以整個單位計入（`items_per_student`，不拆開）；一般單位仍逐題計入，與既有行為相容，不改為設計寫的「全部以單位累加」。
 6. **`exam_scores` 匯出**：「作答時段」欄只在有任何時段時出現，「抽到的題目」欄只在有抽題組時出現；沒有這些功能的考卷匯出不變。
 7. **平時成績不需要「待補考」欄**：公布要等所有待結時段結束（Q5），且考卷公布後才計入平時成績（Q8），所以計入時不會有人待補考。`weighted_grades` 不加這一格。
-8. **`correct_rate` 在公布前就包含考卷作答**：這是既有行為，本次不改。
+8. **考卷作答在公布後才計入 `correct_rate`**：學生自己的統計與平時成績的答對率項，只計入已結束、已公布且 `review = full` 的考卷（22.94、22.19）；在那之前 `answered` 照計，`correct` 與 `correct_rate` 不含。教職員的統計不受影響。
 9. **`EXAM_MIN_APP_VERSION` 預設關閉**：上線 App 支援本功能後再設定。
 
 **測試**：`api/test/routes/examMakeup.test.ts`（22.32.10 第一批：補考主流程與只推給補考學生、學生開卷即時開啟、`openActivity` 對照組、補考期間各操作 409、延時流程、待結時段時拒絕公布與曾公布後拒絕新增、驗證與權限）、`api/test/routes/examDraw.test.ts`（編輯驗證、SQL 與 `paperShape` 一致、抽題完整流程與統計分母、複製、426、監控交卷後 60 秒規則），以及授權矩陣、CORS、`grades.test.ts`（Q8）。
@@ -3890,7 +3916,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | admin `PATCH /admin/users/{uid}` 設 `role` | 依設定 | 設 teacher → approved；設 ta／admin → withdrawn（皆 `admin`）；設 student 不動 |
 | admin 停權（`is_banned: true`）或停用（`is_active: false`） | 不變 | withdrawn，`ban` |
 | 本人刪除帳號 | — | withdrawn，`delete` |
-| 帳號合併（UniAuth `account.merged` 事件） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（admin 不動；稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
+| 帳號合併（UniAuth `account.merged` 事件） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（目前帳號是 admin 時不動；稽核 `account.merge` `details.became_teacher`）。目前帳號是為這次合併新建、尚未登入過時，另依 22.40.6 帶入 admin 或 global ta | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
 | 刪除學校 | — | 該校申請的 `school_id` 改 NULL，改由平台 admin 審 |
 
 老師以加課碼加入他人課程的行為不變。2026-12-23 起平台與學校管理員也可以，身分同樣是學生；只有全域 `ta` 帳號不行。
@@ -4062,7 +4088,8 @@ App：
 - **顯示 CycleUni 登入狀態（FedCM，僅網頁）**：登入頁開啟時請瀏覽器顯示目前在 cycleuni.com 登入的帳號，按一下就登入，不離開頁面。UniAuth 是身分提供者（UniAuth `docs/02-rpc-api.md` §4.5），回傳的就是授權碼，走同一個 `POST /auth/uniauth/exchange`。只是多一種選擇：Chrome／Edge 132 以上才有；瀏覽器不支援、沒有人登入、使用者關掉或任何失敗都不顯示錯誤，原本的按鈕（轉址）照常可用。`mediation: required`：一定要使用者按下，登出後不會自動登入。按了別的登入方式或離開頁面就收掉視窗。CSP `connect-src` 由 `ACCOUNT_CENTER_URL` 的來源決定（`app/tool/gen_headers.dart`）。
 - **管理員兩步驟驗證**（修訂 22.16）：`ADMIN_PASSKEY_REQUIRED="1"` 時，session 必須來自密碼以外的登入（通行密鑰、Google、Apple、學校；`exchangeCode`、`signInWithIdToken`、`rebind` 的 `ctx.amr` 有 `pwd` 以外的方式，12 小時內；2026-12-22 使用者決定），token 輪替後仍算。只用密碼或超過 12 小時回 403 `auth.errSecondFactorRequired`＋`via: "account_center"`，後台導向登入頁並說明；`"0"` 時不要求。UniCou 本地 passkey 不看，`/me/second-factor/*` 回 409 `auth.errManagedByAccountCenter`；`/me/passkeys*` 轉給 UniAuth。上線順序與緊急解除見 `runbook-launch.md` §10。
 - **姓名與語言以 UniAuth 為準**：`PATCH /me` 的 `locale` 先呼叫 UniAuth 的 `setLocale`，成功才以回傳值寫入鏡像（UniAuth 的 zh-HK 存成 zh-TW）；`display_name` 只能在帳號中心修改，送來新的名字回 409 `auth.errManagedByAccountCenter`，送來原本的名字視為沒改、其餘欄位照常儲存。UniAuth 不認得的帳號（`checkSession` 回 not_found、`setLocale` 回 errNotFound）兩者都只改本地。其他個人設定仍屬 UniCou。`username` 同樣以 UniAuth 為準，但**第一次可以在 UniCou 輸入**：帳號還沒有使用者名稱時，`PATCH /me` 的 `username` 轉給 UniAuth 的 `setInitialUsername`（格式、保留字、重複由它檢查，錯誤 `users.errUsernameTaken`／`users.errUsernameReserved` 原樣傳回），成功後以它回傳的值寫入鏡像；已經有了就只能在帳號中心改或清除，`PATCH /me` 送來不同的值回 409 `auth.errManagedByAccountCenter`（UniAuth 那邊已有、鏡像還沒同步時回 `common.errConflict`，同樣讀作此錯誤）。App 的個人資料頁：沒有時可輸入並儲存，有了之後唯讀並附帳號中心連結。本地另一個帳號已佔用同名時，鏡像保留舊值、不擋登入。
-- **按需同步**：姓名、Email、語言、使用者名稱在帳號中心改了之後，原本要等下次登入或 token 輪替（網頁最久 15 分鐘）才進來。App 開啟帳號頁時呼叫 `POST /me/sync`（每分鐘最多一次；API 端 10 次／分鐘），伺服器向 UniAuth 做一次 `checkSession`，用同一個鏡像函式寫回並回傳最新的 `GET /me`。UniAuth 逾時、不可達、鎖定或不認得該帳號時什麼都不改，仍回 200；`local` 模式直接回傳目前帳號。
+- **頭像以 UniAuth 為準**：`users.avatar_url` 與 `users.avatar_visibility`（migration 0031）是 UniAuth `picture`、`avatarVisibility` 的鏡像，登入、token 輪替與按需同步時更新。誰看得到只在帳號中心設定：`self`（本人）｜`friends`（本人與已接受的好友；邀請還沒接受不算）｜`everyone`（任何人，含未登入）。改了之後 UniAuth 送 `profile.changed`，UniCou 隨即重讀這個人的資料；問不到 UniAuth 時由佇列重試。UniAuth 還沒有這個設定的版本只給 `avatarUrl`，當成 `everyone`。`GET /me` 一律回傳本人的 `avatar_url`，好友清單與個人頁依檢視者決定，看不到時為 `null`；App 在右上角帳號按鈕、帳號頁、課表的好友列、好友面板與個人頁顯示，沒有、載入中或載入失敗時顯示名字的第一個字，帳號頁則顯示人形圖示（`PersonPhoto`）。好友看到的是對方上次同步時的頭像。圖片由裝置直接向 `*.googleusercontent.com` 或 `assets.unibooks.app`（從 UniBooks 移轉的帳號）讀取，不經 UniCou；網頁版有設 `ACCOUNT_CENTER_URL` 時，CSP 的 `img-src` 與 `connect-src` 才放行這兩個來源。名單、討論區等課程頁面不顯示頭像。
+- **按需同步**：姓名、頭像、Email、語言、使用者名稱在帳號中心改了之後，原本要等下次登入或 token 輪替（網頁最久 15 分鐘）才進來。App 開啟帳號頁時呼叫 `POST /me/sync`（每分鐘最多一次；API 端 10 次／分鐘），伺服器向 UniAuth 做一次 `checkSession`，用同一個鏡像函式寫回並回傳最新的 `GET /me`。UniAuth 逾時、不可達、鎖定或不認得該帳號時什麼都不改，仍回 200；`local` 模式直接回傳目前帳號。
 - **條款版本**：收到 `consent.changed`（document `cycleuni` 或 `unicou`）寫入 `uniauth_terms`；有效版本＝`TERMS_VERSION+<最後變更時間>`，所以先前的同意全部失效，使用者照既有流程（403 `auth.errTermsRequired` → `POST /me/terms`，UniCou 轉記到 UniAuth）重新同意。同一版本重送無作用。
 - **主授教師刪除 CycleUni 帳號**（`account.deleted`）：刪除不可逆，所以不看 `standing.version`，一律套用。其所有課程封存並記 `courses.owner_deleted_at`，教師資料照常匿名化；共同教師保留身分但不接手。封存課程唯讀、學生仍看得到成績。解除封存回 409 `courses.errOwnerDeleted`。`local` 模式的 `DELETE /me` 照舊要求先處理課程。
 - **指派新教師**：`POST /admin/courses/{cid}/teacher {email}`（平台管理員、近期登入、30/min）。對象須是啟用中的教師帳號且不是該課學生（助教、共同教師會升為主授）；課程仍有主授教師時 409 `courses.errOwnerActive`。回課程詳情（維持封存，由新教師決定何時解除）。`GET /admin/courses[/{cid}]` 的 `owner` 多 `deleted`。
@@ -4084,6 +4111,7 @@ App：
 
 #### 22.40.2 仍然拒絕
 
+- 被併入帳號已停權（`is_banned`）或停用（`is_active = 0`）：`auth.errMergeSuspended`。否則課程與角色會經由另一個帳號取回。停權狀態不移到保留的帳號，也不改保留帳號的停權與啟用狀態。名單上給課程教職員的說明不提停權。
 - 任一共同課程中一個是教職員（`owner`／`ta`）、另一個是學生，**包括已移出的紀錄**：`auth.errMergeRoleConflict`。不可藉合併把學生紀錄變成教職員的，或讓學生帳號取得教職員身分。
 - 被併入帳號的任一課程（含全部共同課程）有進行中的點名或活動；被併入帳號（共同課程中也包括保留的帳號）還有未結束的考試時段：`auth.errMergeBusy`。
 - `auth.errMergeSharedCourse` 不再回傳；錯誤碼保留，供顯示 `merge_refusals` 裡 90 天內的舊紀錄。
@@ -4112,24 +4140,30 @@ App：
 | 評分者、修改者欄位（`graded_by`、`updated_by`、`handled_by`、`set_by`、`decided_by`） | 無 | 改到保留的帳號 |
 | `seb_logins` | 無 | 被併入帳號的一次性登入碼刪除 |
 
-其他資料（好友、課表、檔案、建立者欄位、教師申請等）同 22.15。非共同課程的資料沒有衝突，整筆移轉。
+其他資料（好友、課表、檔案、建立者欄位、教師申請等）同 22.15。封鎖（`user_blocks`）不論被併入帳號是封鎖者或被封鎖者都改到保留的帳號：重複的保留既有的一筆，兩帳號互相封鎖的刪除；合併後彼此有封鎖的好友關係刪除（同 22.63）。非共同課程的資料沒有衝突，整筆移轉。
 
 **CourseLive DO** 不需處理：有進行中單元時拒絕合併；重新開放（含補考）一律丟棄 DO 內舊副本、從 D1 重載；提問牆與即時回饋是短期匿名資料。
 
 #### 22.40.4 原子性與重送
 
 - 先讀取並決定要刪哪些列，再以**一個 D1 batch（單一交易）**寫入：刪除落敗列 → 改 key → 重算計數 → 停用舊帳號 → `stats_rev` +1。敘述以 JSON 參數整批處理，數量隨資料表與共同課程數成長，不隨紀錄數成長。中途任何一步失敗，兩個帳號完全不變。
-- batch 第一句寫稽核，並要求被併入帳號尚未停用；兩次併發投遞時後到的整批失敗。讀取後才出現的新列會撞唯一索引而整批回滾；點名列刪除時比對 `rev`。
+- batch 第一句寫稽核，並要求被併入帳號尚未刪除、未停權且未停用；兩次併發投遞時後到的整批失敗，讀取後才停權的也整批失敗，重送時以 `auth.errMergeSuspended` 拒絕。讀取後才出現的新列會撞唯一索引而整批回滾；點名列刪除時比對 `rev`。
 - 佇列重送：成功後舊帳號已停用，`mergeFromEvent` 直接 `ackMerge(ok)`，不再寫任何資料。
 - 快取：成績與統計以 `courses.stats_rev` 為版本，在 batch 內失效。課程清單的快取版本（12.1）在 batch 之後更新。
 
 #### 22.40.5 稽核
 
-`account.merge` 的 `details`：`courses`、`shared: [{course_id, school_account, basis}]`、`overridden_count`、`overridden: [{table, course_id, ref, run_no, dropped}]`（最多 2000 筆；`dropped` 是被刪紀錄所屬的帳號）。只有 id，不含答案、分數、評語。匿名活動不記 `ref`／`run_no`（D-05）。被刪掉的佔位列與空白卷不算覆蓋，不列入。**被覆蓋的紀錄是永久刪除**，稽核不能用來還原。
+`account.merge` 的 `details`：`courses`、`became_teacher`（變成教師時）、`role_carried`（帶入的角色 `admin`／`ta`，22.40.6）、`shared: [{course_id, school_account, basis}]`、`overridden_count`、`overridden: [{table, course_id, ref, run_no, dropped}]`（最多 2000 筆；`dropped` 是被刪紀錄所屬的帳號）。只有 id，不含答案、分數、評語。匿名活動不記 `ref`／`run_no`（D-05）。被刪掉的佔位列與空白卷不算覆蓋，不列入。**被覆蓋的紀錄是永久刪除**，稽核不能用來還原。
 
 **測試**：`api/test/routes/mergeShared.test.ts`。
 
 合併後的試聽身分（§22.43）：仍在課程中的紀錄只要有一筆是正式生，合併後就是正式生。
+
+#### 22.40.6 保留的帳號在 UniCou 還不存在時
+
+- `mergeFromEvent` 先建一列 `student`，信箱為佔位 `merged-target+<id>@invalid.unicou`，第一次登入時換成真的。合併被拒絕時這一列會留下，所以建立時不給任何權限。
+- 角色在合併的同一個 batch 內帶入，且只在保留的帳號仍是佔位信箱（從未登入過）時：被併入的是 `admin`，帶入 `role`、`admin_scope`、`school_id`，與原帳號完全相同；是 global `ta`，保留的帳號是 student 時改為 `ta`；`teacher` 依 22.33 的規則。已有的角色不會降低。值在寫入時從被併入帳號的那一列讀取。
+- 已登入過的保留帳號不會因合併成為 admin 或 global ta。
 
 ### 22.41 題目品質：迷思概念標籤、出題提醒、誘答分流（migration 0001_init.sql）
 
@@ -4512,7 +4546,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **考試保護**（22.45）：只含 `closed` 的活動與點名單；任何題目、選項、正解、詳解與圖片都不輸出（作答只有題目 id 與自己填的內容）。對錯與分數在公布（`revealed`）後才有；作業分數與評語在公布成績後才有。
 - **沿用畫面上的限制**：課程關閉「學生可看紀錄」（D-19）時不含該課出席，`courses[].attendance_included` 為 false；加權成績只列開放學生查看的課程。
 - **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。只有 id、供系統運作且到期即清的紀錄（`course_copies`、`merge_refusals`）與教職員的名單紀錄（`roster_freezes`、`roster_diffs`）也不含。
-- **帳號刪除**：複習進度、讀書提醒、考試日期、學校身分、自己的匯出格式一併刪除；名單差異報告裡以 email 與學號記錄的本人項目改為只剩帳號 id。**帳號合併**：考試日期、學校身分、匯出格式移到留下的帳號（兩邊都有同一份匯出格式時留下的帳號的優先）；複習進度與提醒時間不搬（複習日期由作答重新推算）。名單凍結與差異報告是當時的紀錄，裡面的舊 id 不改寫。
+- **帳號刪除**：複習進度、讀書提醒、考試日期、學校身分、自己的匯出格式一併刪除；名單差異報告裡以 email 與學號記錄的本人項目改為只剩帳號 id，校務同步錯誤紀錄裡的本人 email 清空。**帳號合併**：考試日期、學校身分、匯出格式移到留下的帳號（兩邊都有同一份匯出格式時留下的帳號的優先）；複習進度與提醒時間不搬（複習日期由作答重新推算）。名單凍結與差異報告是當時的紀錄，裡面的舊 id 不改寫。
 - **App**：「帳號 → 隱私」的「下載我的資料」。用 JSON 回應型別（不是 bytes），重新驗證身分的攔截器才讀得到錯誤碼。
 
 **測試**：`api/test/routes/dataExport.test.ts`、權限矩陣一列、`app/test/features/auth/data_export_test.dart`。
@@ -4737,7 +4771,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **題目**：`items[].type = 'numeric'`，題幹用 `{{a}}` 代入變數；`items[].numeric = {variables:[{name, min, max, step, decimals}], formula, tolerance:{mode:'abs'|'rel', value}}`。變數最多 8 個，名稱英文字母開頭、不可與函式或常數同名；每個變數最多 100,000 種取值。儲存同熱點題（`ext_type` / `spec_json`）。
 - **公式**：伺服器自寫的解析器（不使用 eval）：`+ - * / ^`、括號、`pi`、`e`、`sqrt abs ln log exp sin cos tan asin acos atan round floor ceil min max`；最長 200 字、有巢狀深度上限。存檔時任一組數值算不出有限結果就拒絕（`activities.validation.numericNotFinite`）：組合數 5,000 以內全部檢查，超過則檢查兩端極值與 300 組抽樣；抽樣漏掉的情況在作答時一律判錯。
-- **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解取 12 位有效數字。
+- **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解是整數（2^53 以內）時原樣保留，其他取 12 位有效數字（若會因此把非整數變成整數，例如 10^12 / 3，則不取位）。連續加減後只剩二進位小數的捨入（不超過過程中最大數的 1e-14，例如 0.1 + 0.2 − 0.3）視為 0，全為整數的加減除外；`sin`、`cos`、`tan`、`ln`、`log`、`acos` 在零點附近亦同（例如 `sin(pi)`）。誤差為 0 時的「相等」：正解是整數時為 1e-9 × min(1, |正解|)；其他為 1e-9 × max(1, |正解|)，但不超過 |正解| 的百萬分之一（所以 0 不等於 4.8e-19）；誤差範圍含兩端。
 - **每人的數值**：由 `活動 id : run_no : 作答者（u:使用者 或 g:小組）: 題目 id : 變數名` 的雜湊決定，不需另存即可重現；重新開放（新 run）會換一組。題目開始後內容鎖定，所以不會中途改變。
 - **稽核與重算**：接受作答時把當時的數值寫進 `answer_json = {number, vars}`；判分只看這份紀錄與題目公式，任何時候重算結果相同。學生送出的 `vars` 會被拒絕。
 - **學生端看得到什麼**：只有代入自己數值的題幹（`GET /activities/{aid}`，沿用 SEB 與考卷的所有限制）；公布後多一個 `expected`（自己這組的正解）。變數範圍、公式、容許誤差永遠不送到學生端。即時推播與快照送到每位學生的那一份，也已代入他（分組作答時是他那組）自己的數值，鑰匙到他手上時同樣多一個 `expected`，所以全班開題不必再走 REST；只有分組作答但還沒有組的學生仍拿到樣板與 `pending_values: true`，App 看到後改走 REST。教職員的推播仍是樣板。活動標題裡的 `{{…}}` 對學生顯示為 `?`。
@@ -4841,11 +4875,13 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - 試算只讀不寫。回傳 `digest`，涵蓋活動版本、輪次、題目、更正內容、所有作答的版本與批改版本、各卷總分、名單是否凍結。
 - 套用需帶 `Idempotency-Key`、`digest`、`reason`（1～200 字）。`digest` 不符回 409 `exam.errCorrectionStale`；同一 key 重送回原結果（`replayed: true`，標頭 `Idempotent-Replayed`），同一 key 換內容回 `common.errIdempotencyMismatch`。
-- 寫入是一個 D1 batch：第一句帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
+- 寫入是一個 D1 batch：先鎖住考卷，再依 id 順序鎖住本輪所有作答（同時進行的批改先完成，之後的批改要等這個 batch 結束；整班批改也依 id 順序上鎖，不會互相等待），接著是帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
+- **上鎖順序**：所有會改分數的寫入（單筆批改、整班批改 T-EXAM-05、改正解 T-EXAM-07、成績更正）都依同一個順序取鎖：考卷 → 作答（依 id）→ 作答紀錄 `submissions`（依 id）→ 課程；用不到的一層略過，但不可倒過來，否則兩個請求可能互相等待而有一個失敗。為了別的事改到同樣這些列的寫入也照這個順序先鎖住再改：帳號合併與刪除（對同一個帳號一次只跑一個，用每個帳號一把的 advisory lock；不先鎖 `users` 那一列，因為老師申請、清除過期邀請、用代碼加入都是最後才改它；課程排在最後才鎖，因為點名、名單等寫入也是先鎖紀錄、最後才鎖課程）、清除過期邀請、快問快答結束後改正解。定時清除學號（22.69）同樣先改名單、再依 id 鎖課程，正被別人修改的成員留到下次。作答紀錄要先用**單獨一句**鎖住，再用下一句重算總分（`examScoresForSubmissions` 一次給這兩句）：READ COMMITTED 下每一句的快照在該句開始時決定，若由重算的 UPDATE 自己等鎖，等到之後加總的仍是對方提交前的分數，同時批改同一份考卷不同題的人就會有一方的分數沒算進總分。改正解也因此先鎖住該題本輪所有作答（含人工批改的），才重算自動分。
 - **人工分數**：預設保留。試算列出「更正後分數會不同」的人工批改作答，只有列在 `override_manual` 的才取代（並清掉批改人與時間，紀錄保留原分與原批改人）。
 - **名單凍結（§22.43）**：凍結只固定名單、不固定成績，所以允許更正，但必須帶 `acknowledge_frozen: true`，否則 409 `exam.errCorrectionRosterFrozen`；紀錄標記 `roster_frozen`。
 - 已下載的匯出檔不會改變；之後產生的匯出用新分數（送分的空白作答也會出現在題目欄）。
 - 沒有「復原」：要改回就再做一次更正。
+- App：試算進行中鎖住所有正解欄位，套用送出的內容就是畫面上這份試算的內容；改採手改分數的重新試算失敗時，勾選回到畫面上試算所用的狀態。
 
 #### 22.58.3 紀錄、學生端、通知
 
@@ -4880,7 +4916,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 沿用 §22.27 的兩支匯入 API 與精靈，沒有新的資料表。`Content-Type` 是 `application/zip`（或 `x-zip-compressed`）、`application/xml`、`text/xml` 時當 QTI 讀（`services/activities/qti/read.ts`），其他照舊當 CSV／xlsx。
 
-- **格式**：QTI 3.0 內容套件（`imsmanifest.xml` 列出的 item）；沒有 manifest 的 zip 取其中所有 item XML；也接受單一 item XML。2.x 的駝峰元素名（`choiceInteraction`）同樣讀得懂。QTI 1.x 回 `qimport.errQtiVersion`。每個 item 變成一個 `question` 活動。
+- **格式**：QTI 3.0 內容套件（`imsmanifest.xml` 列出的 item）；沒有 manifest 的 zip 取其中所有 item XML（無法解析的 XML 也列為一列，回報讀不出來；能解析但不是 item 的與 macOS 的 `__MACOSX/`、`._*` 略過）；也接受單一 item XML。2.x 的駝峰元素名（`choiceInteraction`）同樣讀得懂。QTI 1.x 回 `qimport.errQtiVersion`。每個 item 變成一個 `question` 活動。
 - **題型**：
 
 | QTI | UniCou |
@@ -4891,6 +4927,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | extended text | `text` |
 | 其他題型、一題多個作答欄位、沒有作答欄位 | 該題不匯入，預覽寫出原因 |
 
+- **正解**：QTI 3.0 以 `correct-response` 為準；沒有時看 `mapping`，單選取分數最高的選項（同分時該題不匯入，回報 `singleOneCorrect`，QTI 1.2 亦同），多選取所有正分選項。QTI 1.2 中 `setvar action="Subtract"` 的條件不算正解；單選取分數最高的條件（部分給分不算），多選保留所有正分選項。
 - **內容**：標記一律轉純文字（`script`／`style` 連內容丟掉；`<sup>`／`<sub>` 轉 `^`／`_`）。MathML 有附 TeX（`annotation encoding="application/x-tex"`）時轉成 §22.53.1 的 `\( … \)`；沒有附的題目不匯入（拿掉標籤後的字元會讓題目變成另一題）。
 - **圖片**：題幹與每個選項各取第一張，依檔頭（`sniff`）限 jpeg／png／webp／heic、≤10 MB。提交時走 §22.31 的做法：先寫 `pending` 的 `files` 列（`item_media`／`option_media`）、放進 R2，再和題目同一個 batch 改為 `committed`；中途失敗由既有的上傳清理刪掉。只有圖片的選項補上 alt 或字母當文字。
 - **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
@@ -4901,7 +4938,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | 風險 | 做法 |
 |---|---|
 | XXE、實體展開 | 自寫的 XML 讀取器（`lib/xml.ts`）：出現 `<!DOCTYPE`／`<!ENTITY` 就拒絕；只解五個內建實體與數字參照；深度 64、節點 20,000 |
-| 解壓炸彈 | 上傳 ≤20 MB、≤1000 個檔、單一 XML ≤512 KB、XML 合計 ≤4 MB、解開合計 ≤40 MB（解壓前依宣告大小檢查）；超過回 `qimport.errTooLarge` |
+| 解壓炸彈 | 上傳 ≤20 MB、≤1000 個檔、單一 XML ≤512 KB（直接上傳單一 XML 也一樣）、XML 合計 ≤4 MB、解開合計 ≤40 MB（解壓前依宣告大小檢查）；超過回 `qimport.errTooLarge` |
 | zip slip、SSRF | 只在記憶體裡解開，R2 key 由伺服器產生；圖片參照只在 zip 內解析，`..` 跳出根目錄、絕對路徑、反斜線、任何 URL（含 `data:`）一律不用，伺服器不發任何請求 |
 | 假圖片 | 依檔頭判斷型別，不看副檔名；SVG、GIF 不收 |
 
@@ -4923,7 +4960,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 老師帶進來的題目（含校外 AI 產生的）走既有的匯入（CSV／xlsx／QTI），沒有另外的入口。固定字串規則，不接 LLM，題目與任何學生資料都不送出伺服器。**只是提醒，不擋匯入。**
 
-預覽回應每題多 `checks: [{code, detail?}]`（`services/activities/importChecks.ts`；提交時不跑）：
+預覽回應每題多 `checks: [{code, detail?}]`（`services/activities/importChecks.ts`；提交時不跑；有 `errors` 的題目不匯入，也不檢核）：
 
 | `code` | 條件 | `detail` |
 |---|---|---|
@@ -5079,7 +5116,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`api/test/routes/earlyWarning.test.ts`、權限矩陣、`mergeShared.test.ts`；App `test/features/alerts/early_warning_test.dart`。
 
-### 22.61 回饋先行揭曉門檻與一次修訂重繳（P1-26 試點版；migration 0001_init.sql）
+### 22.61 回饋先行揭曉門檻與一次修訂重繳（P1-26 試點版；migration 0001_init.sql、0032_reveal_original_files.sql）
 
 **範圍**：只做作業（`assignments`），不含考卷。每份作業各自開關，預設關閉，沒有全域旗標：沒開啟的作業行為和 §22.26 完全一樣。
 
@@ -5088,13 +5125,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **開啟條件**（`setReveal`）：作業有滿分；成績還沒公布（否則 `hw.errRevealReleased`）；已不收件（截止或關閉，否則 `hw.errRevealStillOpen`）；每份繳交都有分數**和**文字評語，且至少一份（否則 `hw.errRevealUngraded`，`extra.count`）。期限 `until` 要晚於現在、最多 60 天（`hw.validation.revealUntil`）。開啟後、期限到之前可以再改期限與是否收修訂版；期限過了就不能再改或關閉（`hw.errRevealClosed`），因為這時分數已經顯示給所有人，改了會再藏起來；要結束請直接公布成績。
 - **誰看得到分數**：所有學生端讀作業分數的地方都經過 `services/assignments/reveal.ts` 的 `scoreVisible(released, gate, reply, at)`：已公布 → 看得到；沒開啟 → 看不到（同 §22.26）；開啟中 → 本人已回應，或已過期限，才看得到。本人回應過的，之後就算教師關閉也照樣看得到（看過的分數不會收回）。不需要排程，讀取時判斷。用到的地方：作業列表（`my_submission.grade`）、`my-feedback/*`、個人資料下載（§22.50.1）。平時成績（`countsInGrade`）不變，仍只在公布後計入；教師端總表、匯出照舊。
 - **學生流程**：作業列表多 `feedback_first: {until, allow_revision}`，學生的 `my_submission` 多 `feedback_first: {graded, opened, responded}`。按「查看評語」→ `PUT …/my-feedback/open`（第一次記錄開啟時間，作為開啟率）→ 看到評語與逐行拆開的要點（`points`，評語的每一非空行）。選一點，寫 20～200 字（以 Unicode 字元計，App 與伺服器同樣數法）說明；老師允許時可改成上傳一個修訂版（說明可不填）→ `PUT …/my-feedback/response`，回應立刻帶分數。每人每份作業一次；同樣內容重送回原結果，不同內容 409 `hw.errRevealResponded`；過期 `hw.errRevealClosed`。修訂檔要是本人、本課、`assignment_submission` 用途、已上傳完成，且不是原繳交檔（否則 `hw.errFileInvalid`）。
-- **原作業不被取代**：回應期限內，已繳過的學生 `PUT my-submission` 換檔回 409 `hw.errRevealLocked`（作業重新開放也一樣；同一個檔案重送是重試，照常回 200；從沒繳過的學生仍可補繳）；回應時記下原繳交檔 id，修訂檔另存。修訂版只能在期限內透過那一次回應上傳（一次修訂）。過了回應期限，回饋先行就結束了（分數已全部顯示），教師重新開放作業時，已繳過的學生可以照一般作業重新繳交；作業沒有另外的「允許重複繳交」設定，一般作業截止前本來就可以重傳（S-HW-01）。回應記下的原繳交檔與修訂檔在重傳後仍保留。卡片遇到 `hw.errRevealClosed`／`hw.errRevealResponded`／`hw.errRevealOff` 會重新讀取，不會停在只能再被拒的表單。
+- **原作業不被取代**：回應期限內，已繳過的學生 `PUT my-submission` 換檔回 409 `hw.errRevealLocked`（作業重新開放也一樣；同一個檔案重送是重試，照常回 200；從沒繳過的學生仍可補繳）；回應時記下原繳交的**所有**檔案 id（一份最多 10 個），修訂檔另存。修訂版只能在期限內透過那一次回應上傳（一次修訂）。過了回應期限，回饋先行就結束了（分數已全部顯示），教師重新開放作業時，已繳過的學生可以照一般作業重新繳交；作業沒有另外的「允許重複繳交」設定，一般作業截止前本來就可以重傳（S-HW-01）。回應記下的所有原繳交檔與修訂檔在重傳後仍保留，和該作業的繳交檔一起到期（§12.6）。已在別份作業使用的檔案不能當修訂檔（`hw.errFileInvalid`）。卡片遇到 `hw.errRevealClosed`／`hw.errRevealResponded`／`hw.errRevealOff` 會重新讀取，不會停在只能再被拒的表單。
 - **教師流程**：`GET …/feedback-first` 名單只列已評分或已開啟的學生，狀態 `not_opened`／`opened`／`responded`，加總 `counts`（含待確認數）。提醒（`POST …/remind`）推給已評分、還沒回應的學生，事件 `feedback`、依 `score_change` 偏好，每份作業六小時一次（`hw.errRevealRemindedRecently`），過期或已公布時 `hw.errRevealClosed`；課程對學生隱藏時不推播（`pushed: false`），也不佔用這次提醒。採納／不採納（`PUT …/replies/{uid}`）只記錄決定與誰、何時，不改分數；要改分照一般評分（§22.26）。關閉（`DELETE`，期限前）回到一般公布方式：還沒回應的學生看不到分數，已回應的照樣看得到，回應保留。教師隨時可以照常「公布成績」，公布後所有人都看得到。
 
 #### 22.61.2 資料
 
 - `assignment_reveals`：一列＝已開啟。`assignment_id`、`until_at`、`allow_revision`、`reminded_at`、`enabled_by`、`created_at`。
-- `assignment_reveal_replies`：每位開過評語的學生一列。`opened_at`、`responded_at`（只寫一次）、`point`（當時選的那行字）、`note`、`original_file_id`、`revision_file_id`、`result`（accepted／rejected）、`resolved_by`、`resolved_at`。關閉時保留。
+- `assignment_reveal_replies`：每位開過評語的學生一列。`opened_at`、`responded_at`（只寫一次）、`point`（當時選的那行字）、`note`、`original_file_id`（原繳交的第一個檔案）、`original_file_ids_json`（原繳交的所有檔案 id，格式同 `assignment_submissions.file_ids_json`；NULL＝只有 `original_file_id`）、`revision_file_id`、`result`（accepted／rejected）、`resolved_by`、`resolved_at`。關閉時保留。
 - 稽核：`assignment.reveal_on`、`assignment.reveal_off`、`assignment.reveal_remind`、`assignment.reveal_respond`、`assignment.reveal_result`。
 - 帳號合併：回應跟著繳交走（同一作業兩個帳號都有繳交時，和繳交一起取捨）；`enabled_by`、`resolved_by` 改掛。帳號連結一併改掛學生的回應；過期未認領的邀請帳號刪除時一併刪除。個人資料下載含本人的回應（`feedback_response`）。
 
@@ -5114,7 +5151,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **和 06 P1-26 的差異**：沒有「系統標示差異段落」（繳交是檔案，不做文件比對），教師看修訂檔自行比較；「量規逐項評語與扣分點」以文字評語逐行代替（目前作業沒有量規）；回補分不做（列 P2-26）。
 
-**上線**：先套 migration 0001_init.sql（兩張新表，只新增），再部署 Worker，最後 App。舊版 App 不認得 `feedback_first`：學生端只會看到「尚未公布成績」（分數本來就不會送出，不會外洩），要更新 App 才能回應；教師端看不到回饋先行入口，但照常可以公布成績。
+**上線**：先套 migration 0001_init.sql（兩張新表，只新增），再部署 Worker，最後 App。`original_file_ids_json` 由 0032_reveal_original_files.sql 加入，同樣要先套 migration 再部署（新版 Worker 收作業時就會讀這一欄）；繳交還是原來那一份的舊回應會一併補上，其餘維持 NULL。舊版 App 不認得 `feedback_first`：學生端只會看到「尚未公布成績」（分數本來就不會送出，不會外洩），要更新 App 才能回應；教師端看不到回饋先行入口，但照常可以公布成績。
 
 **測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。
 
@@ -5386,7 +5423,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
   - DO 的 `live_submissions.from_draft` 記錄這個狀態，不寫入資料庫。測試：`api/test/routes/examTwoDevices.test.ts`。
 - **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
 - **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
-- **App**：本機草稿仍是主要備份（16.8）；伺服器草稿每 24 秒（有變更時）、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
+- **App**：本機草稿仍是主要備份（16.8）；伺服器草稿每 24 秒（有變更時）、換題、進背景及離開頁面時送出，失敗不提示、不阻擋作答與交卷。離開頁面或進背景時若上一次上傳還沒結束，等它結束後接著送剛打的內容；登出、換帳號或整個 App 關閉而離開的頁面不送。
 - **App 還原與合併（換裝置）**：載入可作答且未交卷的考卷、以及 App 回到前景時讀 `GET .../draft`（最多每 10 秒一次，這段時間內再要求的在結束時補讀一次；已交卷、已結束不讀）。第一次顯示前最多等 2 秒，讀不到就照常開啟。
   - 本機草稿另存三項：`seq` 與 `synced`（最後已知的伺服器草稿；與本機答案相同時只記 `sent`），以及 `tried`（每題所有已送出、但不知道有沒有送達的答案，依序記 `seq` 與答案的摘要，送出前先寫入；收到儲存成功或合併後清空）。上傳帶 `base`（即 `seq`）與 `run_no`。
   - 讀到另一台裝置的草稿、或上傳得到 `stale` 時逐題合併：這裡在 `synced` 之後改過的題目（包括清空）保留；其餘以伺服器為準，包括在那裡清空的。`tried` 裡有和現在不同的答案，也算這裡改過、尚未送達（例如 A 改成 B 沒收到回應，又改回 A）。例外：這裡的答案是 `tried` 的最後一筆、之後的伺服器草稿又不同，視為另一台看過後改的，以伺服器為準；但伺服器的答案若是這台自己送過的舊值，仍保留這裡的。合併後以新的 `base` 在下一個上傳時機再送；連續被擋超過 5 次就等下一次修改。只有答案真的改變的欄位才會更動，游標不會跳。
@@ -5608,11 +5645,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **不快取**：答案與正解、未開放或排程中的內容、每位學生各自的抽題、已讀狀態、姓名學號。題目與活動定義也不快取：App 上課時的題目由 WebSocket 送來，`GET /activities/{id}` 很少呼叫，而且合併後只剩 2 句，快取省不到多少，卻多了洩漏正解的風險。
 
-**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。**不能回滾到這版之前**：舊程式用舊主鍵寫入，已轉換的課程會拒絕所有作答，出問題要往前修（`runbook-launch.md`「回滾後的 Durable Object 與 Queue」）。結算與統計改成掃描該活動的列，讀取列數變多，但寫入額度緊得多（數字見 `database.md`）。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。
+**CourseLive 的寫入列數**（`durable-objects/live/store.ts`）：`live_answers` 等五張表改為 `WITHOUT ROWID`，並拿掉次要索引（索引每列都算一次寫入）。`live_answers` 的主鍵改成 `(activity_id, run_no, respondent_key, item_id)`。舊物件在下次啟動時於同一個交易內轉換。**不能回滾到這版之前**：舊程式用舊主鍵寫入，已轉換的課程會拒絕所有作答，出問題要往前修（`runbook-launch.md`「回滾後的 Durable Object 與 Queue」）。結算與統計改成掃描該活動的列，讀取列數變多，但寫入額度緊得多（數字見 `database.md`）。閒置期限落後 60 秒以上才寫回，所以閒置關閉最多早 60 秒（總長 12 小時）。即時統計的 `stats.update` 與 `answer.accepted` 不寫入 `events`（`seq` 0），重連時依目前資料補送。
 
 **每小時排程**（`jobs/hourly.ts`）：每次執行後把「下次可能有事的時間」存進 JobAlarm，時間沒到就不碰資料庫。
 
 - 會產生工作的寫入（作業期限、加入課程、提醒設定、名單來源）會清掉這個時間，清單在 `middleware/jobsWake.ts` 的 `HOURLY_WORK_ROUTES`。
+- `PATCH /me` 不在清單內：只有送出 `notify_prefs` 時才可能產生每小時工作（學習提醒開關），由 `updateProfile` 自行通知；改語言、關閉提示等不會呼叫 JobAlarm。
 - 清除失敗就在 KV 記一筆，下一個整點補跑。無法判斷時照常執行。
 - 沒有任何通知時最多睡 6 小時（`HOURLY_IDLE_MAX`）。例如名單同步剛加入的學生，作業到期提醒最多可能晚 6 小時。JobAlarm 的對帳也在這裡：平台放棄的 alarm、或沒有錯誤就遺失的喚醒，原本 1 小時內補上，現在最多 6 小時，會影響排程點名、排程活動與 live sweeper。
 - **新增每小時工作時**，要同時在 `nextHourlyAt` 加上它的時間，並把會產生工作的路由加進 `HOURLY_WORK_ROUTES`。
@@ -6022,7 +6060,8 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - 由伺服器扣住，不靠 App 隱藏。`score` 的考卷在該生交卷或時間到之後，`items` 為空陣列，`my-response` 的 `results` 為空陣列。
 - 涵蓋的途徑：考卷、`my-response`、草稿、即時快照與推播、清單與首頁、統計（請求與推播）、更正紀錄、錯題複習與信心校準、個人統計、檔案下載、個人資料匯出。教職員看到的不變。
-- `paper` 的統計只有各題作答人數。`paper` 與 `score` 的答案不進錯題本，在個人統計中算作沒有正解的題目。
+- 結算完成前就公布的考卷，學生在結算完成後才看得到「公布後」那一欄（22.25）。
+- `paper` 的統計只有各題作答人數。`paper` 與 `score` 的答案不進錯題本，在個人統計與平時成績的答對率中算作沒有正解的題目；`full` 的考卷在公布前（或收回公布後）也是如此。
 - 個人資料匯出一律保留自己的答案（不含題目）；`score` 沒有各題分數與更正，`paper` 有分數但沒有對錯。
 - 檔案：`score` 的題目附圖只在作答時可下載；詳解檔在 `paper` 與 `score` 一律不可下載；`full` 的考卷在公布前不會把詳解檔的代號給學生（下載本身不另外檢查是否已公布）。同一個檔案若也用在其他已給學生的教材，仍依那邊的規則。學生自己上傳的答案圖片不受影響。
 
@@ -6082,6 +6121,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `POST /uploads/{fid}/download-url` | `set_media` 只給本人，其他人（含管理者）404 |
 | `POST /me/question-sets/{id}/items` `{items}` | 在最後加上 1～200 題，題目格式同建立。201，中繼資料加 `item_ids`（新題目的 id，依送出順序）。可帶 `Idempotency-Key` |
 | `DELETE /me/question-sets/{id}/items` `{item_ids}` | 移除這 1～200 題，200 回中繼資料。不在裡面的 id 略過，一題都不在時 404。其他題目與練習結果不變。用來收回上一個端點加的題目 |
+| `GET /me/question-sets/{id}`、`POST /shared-question-sets/open` | 另帶 `pictures: {expires_in, urls: {file_id: url}}`：前 `QUESTION_SET_PICTURE_URLS`（30）張圖片的網址，只含擁有者本人已上傳完成的 `set_media`，與逐張索取的條件相同；和題目同一句讀出，顯示題目集時不必每張各發一次請求。AI 工具讀題目集時沒有這個欄位 |
 | `POST /shared-question-sets/picture` `{token, file_id}` | 分享連結裡的一張圖片：`{url, expires_in}`。每人每分鐘 120 次，與 `open`、`save` 分開計算 |
 
 **誰的圖片能用**：建立、`PATCH`、`PUT` 與加上題目時，每個 `media_file_id` 都必須是本人已上傳完成的 `set_media`，否則 400 `common.errValidation`，`fields` 指出每一個位置（`items.3.media_file_id`、`items.3.options.1.media_file_id`：`activities.validation.mediaNotUsable`）。
@@ -6092,7 +6132,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **分享**
 
-- `open` 的題目與選項帶 `media_file_id`。圖片網址用 `picture` 取得：與 `open` 相同的條件，加上該圖片必須在這份題目集裡、且屬於擁有者。任何拒絕都是同一個 404 `qset.errShareNotFound`。
+- `open` 的題目與選項帶 `media_file_id`。前幾張的網址隨 `pictures` 附上，其餘用 `picture` 取得：與 `open` 相同的條件，加上該圖片必須在這份題目集裡、且屬於擁有者。任何拒絕都是同一個 404 `qset.errShareNotFound`。
 - 儲存副本時，圖片複製成自己的檔案，之後擁有者刪除題目集或帳號都不影響。複製期間題目集被修改時回 409 `common.errConflict`，不會存下一半新一半舊的內容。圖片會計入自己的上限。原檔已經不在的圖片，副本裡為 `null`。
 - 考試專用 session 不能上傳或讀取題目集的圖片（403 `auth.errExamSessionScope`；別人的圖片仍回 404，不透露是否存在）。
 
@@ -6106,8 +6146,8 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **清理**（`cleanupFiles` 的 `orphanSetMedia`）
 
-- `committed_at` 超過 `UNREFERENCED_FILE_TTL`（7 天）才檢查，每輪最多 `CRON_BATCH_LIMIT` 張，由舊到新。仍被本人的題目集使用，或出現在 `AI_CHANGE_RETENTION`（30 天）內的 AI 修改紀錄裡（還原時要用）的，把 `committed_at` 移到現在，7 天後再看；其餘改為 `orphaned`，由同一輪刪除。
-- 每次寫入題目時，用到的圖片在同一個交易裡更新 `committed_at`。因此清理不會動到正要存進題目集的圖片；反過來，正在被清理的圖片也存不進題目集。
+- `committed_at` 超過 `UNREFERENCED_FILE_TTL`（7 天）才檢查，每輪最多 `CRON_BATCH_LIMIT` 張，由舊到新；沒有到期的就只送這一句查詢，不開交易。仍被本人的題目集使用，或出現在 `AI_CHANGE_RETENTION`（30 天）內的 AI 修改紀錄裡（還原時要用）的，把 `committed_at` 移到現在，7 天後再看；其餘改為 `orphaned`，由同一輪刪除。
+- 每次寫入題目時，用到的圖片若一天內就會輪到清理檢查，在同一個交易裡更新 `committed_at`；其他的不寫，改一題不會重寫整份題目集的圖片。因此清理不會動到正要存進題目集的圖片；反過來，正在被清理的圖片也存不進題目集。
 - 清理先鎖住這批圖片，再用下一句重新讀題目集；若合在同一句，會看到鎖定之前的題目集，兩個帳號正在合併時會誤刪。
 
 **帳號**：刪除帳號時，圖片（含未完成的上傳）立即改為 `orphaned` 並清除檔名，不再發出網址；先前發出的網址在其他機房可能還有邊緣快取，最晚 5 分鐘後隨 token 到期失效。物件由每日的清理刪除；合併帳號時跟著題目集走；下載我的資料列出圖片的中繼資料。平台管理者看檢舉時，題目帶 `media_file_id`，但不能開啟圖片。
@@ -6117,7 +6157,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **App**
 
 - **編輯**：題目與每個選項各一張圖片，用課程編輯器的同一個控制項（`ImageUploadField`，`purpose: set_media`，不帶 `course_id`）。圖片還在上傳或上傳失敗時不能儲存，失敗的要重試或移除。圖片的類型與大小上限取自 `GET /config`。
-- **顯示**：題目集頁面、練習（作答前後）與分享頁面，點圖片可放大。分享頁面的圖片一律用 `picture` 取得，token 只放在請求內容；取回的圖片留在記憶體快取，捲動時不重複索取。
+- **顯示**：題目集頁面、練習（作答前後）與分享頁面，點圖片可放大。先用隨題目集附上的網址；沒有附上、已到期或回 404 的，本人的用 `download-url`、分享頁面的用 `picture` 另外索取，token 只放在請求內容。取回的圖片留在記憶體快取，捲動時不重複索取。
 - **匯入與加入課程**：檔案匯入的預覽標出含圖片的題目；加入課程前顯示會一併複製幾張（同一張圖用在題目與選項算兩張）。一次最多加入 200 題（`QUESTION_IMPORT_MAX_ROWS`）。
 - **部分**：題目的 `chapter` 就是它所屬的部分（編輯器欄位「部分／章節」，列出現有的部分可點選）。相同名稱的題目排在一起，部分依第一次出現的順序，題號照畫面順序在整份題目集連續；有部分的題目集裡沒有部分的題目歸在「未分部分」，整份都沒有部分時與以前相同。兩個部分以上時上方有跳到部分的按鈕，練習前可以選全部或其中幾部分（網址只帶部分的序號）。部分可以整個改名，一次 `PATCH`。清單只建立畫面附近的題目。
 - **即將清除**：題目集的 `clear_at`（epoch ms，沒有時 `null`）不為空時，清單與題目集頁面顯示清除日期；打開題目集即保留，清單隨後重新讀取。

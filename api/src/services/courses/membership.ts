@@ -1,5 +1,6 @@
 /** Course membership lookup for requireCourseRole (one indexed PK lookup + course row). */
 import { and, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import {
   activities,
   announcements,
@@ -48,8 +49,8 @@ const RESOURCES = {
 } as const;
 export type CourseResource = 'courses' | keyof typeof RESOURCES;
 
-/** The user's membership of the course that `id` is, or belongs to (one statement either way). */
-export function accessStmt(db: Database, resource: CourseResource, id: string, userId: string) {
+/** The user's membership of the course that `id` is (a value or a subquery), or belongs to (one statement either way). */
+export function accessStmt(db: Database, resource: CourseResource, id: string | SQL, userId: string) {
   const table = resource === 'courses' ? null : RESOURCES[resource];
   const courseId =
     table === null
@@ -104,13 +105,16 @@ function toAccess(row: AccessRow | undefined, userId: string): CourseAccess | nu
   };
 }
 
+/** Deleted, and recently enough to be put back. */
+export const restorable = (deletedAt: PgColumn): SQL => gt(deletedAt, now() - POLICY.DELETED_RESTORE_WINDOW);
+
 /** The course of something deleted that can still be put back (the lookups above no longer find it); null for anything else. */
 export async function courseOfDeleted(env: Env, resource: 'activities' | 'assignments' | 'folders', id: string): Promise<string | null> {
   const table = RESOURCES[resource];
   const [row] = await createDb(env.UNICOU_DB)
     .select({ course_id: table.courseId })
     .from(table)
-    .where(and(eq(table.id, id), gt(table.deletedAt, now() - POLICY.DELETED_RESTORE_WINDOW)))
+    .where(and(eq(table.id, id), restorable(table.deletedAt)))
     .limit(1);
   return row?.course_id ?? null;
 }

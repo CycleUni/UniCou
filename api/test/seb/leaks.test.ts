@@ -12,6 +12,7 @@ import {
   drainAlarms,
   failD1,
   healD1,
+  hello,
   liveCourse,
   playQuestion,
   uploadFile,
@@ -191,6 +192,7 @@ describe('live socket', () => {
     const student = await socketOf(x, x.student);
     const exempted = await socketOf(x, x.other);
     const staff = await socketOf(x, x.lc.teacher);
+    for (const s of [student, exempted, staff]) await hello(s);
     await open(x);
     const locked = await student.next('activity.opened');
     expectNoContent(x, JSON.stringify(locked));
@@ -207,6 +209,7 @@ describe('live socket', () => {
   it('activity.updated (reveal) carries no content or key', async () => {
     const x = await openExam();
     const student = await socketOf(x, x.student);
+    await hello(student);
     const res = await call('PATCH', `/activities/${x.aid}/live`, { body: { revealed: true }, headers: x.lc.staffHeaders });
     expect(res.status).toBe(200);
     const m = await student.next('activity.updated');

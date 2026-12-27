@@ -1337,6 +1337,12 @@ abstract class AppLocalizations {
   /// **'另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併'**
   String get err_auth_errMergeBusy;
 
+  /// No description provided for @err_auth_errMergeSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'另一個帳號已被停權或停用，不能合併；請先由管理員處理'**
+  String get err_auth_errMergeSuspended;
+
   /// No description provided for @err_auth_errMergeProviderConflict.
   ///
   /// In zh, this message translates to:
@@ -1366,6 +1372,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已登出'**
   String get signedOutNotice;
+
+  /// No description provided for @signOutOwedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出'**
+  String get signOutOwedNotice;
 
   /// No description provided for @fieldEmail.
   ///
@@ -4409,6 +4421,12 @@ abstract class AppLocalizations {
   /// **'批改後學生又重新繳交，待重新批改'**
   String get hwResubmitted;
 
+  /// No description provided for @hwGradeHandedInAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生又重新繳交了，這次沒有儲存。請確認檔案後再儲存一次。'**
+  String get hwGradeHandedInAgain;
+
   /// No description provided for @hwUnscoreTitle.
   ///
   /// In zh, this message translates to:
@@ -6113,6 +6131,12 @@ abstract class AppLocalizations {
   /// **'你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。'**
   String get hwEditedElsewhere;
 
+  /// No description provided for @hwSaveOverwrites.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次沒有儲存。再儲存一次會覆蓋對方的修改。'**
+  String get hwSaveOverwrites;
+
   /// No description provided for @annPickOne.
   ///
   /// In zh, this message translates to:
@@ -7742,7 +7766,7 @@ abstract class AppLocalizations {
   /// No description provided for @gradingSynced.
   ///
   /// In zh, this message translates to:
-  /// **'已同步其他老師的批改（{n} 筆）'**
+  /// **'已同步其他教師的批改（{n} 筆）'**
   String gradingSynced(int n);
 
   /// No description provided for @gradingTheirs.
@@ -7766,7 +7790,7 @@ abstract class AppLocalizations {
   /// No description provided for @gradingTheirsAnnounce.
   ///
   /// In zh, this message translates to:
-  /// **'{n} 題的分數已被其他老師修改，你的修改保留中'**
+  /// **'{n} 題的分數已被其他教師修改，你的修改保留中'**
   String gradingTheirsAnnounce(int n);
 
   /// No description provided for @gradingNothing.
@@ -15500,7 +15524,7 @@ abstract class AppLocalizations {
   /// No description provided for @itemMultiShares.
   ///
   /// In zh, this message translates to:
-  /// **'複選題可以選多個，各選項比例加起來會超過 100%。'**
+  /// **'多選題可以選多個，各選項比例加起來會超過 100%。'**
   String get itemMultiShares;
 
   /// No description provided for @itemOptionNumber.
@@ -15808,6 +15832,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。'**
   String get mergeRefusedBusy;
+
+  /// No description provided for @mergeRefusedSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。'**
+  String get mergeRefusedSuspended;
 
   /// No description provided for @mergeRefusedProvider.
   ///
@@ -16802,7 +16832,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正解。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17726,13 +17756,13 @@ abstract class AppLocalizations {
   /// No description provided for @slidesAskMulti.
   ///
   /// In zh, this message translates to:
-  /// **'出複選題'**
+  /// **'出多選題'**
   String get slidesAskMulti;
 
   /// No description provided for @slidesAskText.
   ///
   /// In zh, this message translates to:
-  /// **'出簡答題'**
+  /// **'出問答題'**
   String get slidesAskText;
 
   /// No description provided for @slidesResults.

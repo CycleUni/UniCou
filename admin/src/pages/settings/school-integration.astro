@@ -10,6 +10,10 @@ import Layout from '../../layouts/Layout.astro';
       <label class="f" id="pick-row">學校<select id="target"></select></label>
       <div id="own-school" class="muted" hidden></div>
     </div>
+    <div id="load-failed" class="alert bad row" hidden>
+      <span>無法載入這間學校的部分資料，載入失敗的區塊暫時不能修改。</span>
+      <button id="retry" class="btn small" type="button">重試</button>
+    </div>
 
     <section id="sso-shared" class="card section" hidden>
       <h2>校務帳號登入</h2>
@@ -117,12 +121,14 @@ import Layout from '../../layouts/Layout.astro';
 <script>
   import { accountCenterUrl } from '../../lib/accountCenter';
   import { api, cachedGet, type AdminSchool } from '../../lib/api';
-  import { batches, parseEnrolments, readText, TEMPLATE, type SyncRow } from '../../lib/enrolments';
+  import { TEMPLATE } from '../../lib/enrolments';
   import { t, tr } from '../../lib/i18n';
   import { bootstrap, isPlatform } from '../../lib/shell';
   import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
   import { ApiError } from '../../lib/api';
   import { messageFor } from '../../lib/errors';
+  import { schoolView } from '../../lib/perSchool';
+  import { chosenFile, uploadRoster } from '../../lib/rosterUpload';
 
   interface SsoClaims { subject: string; email: string; name: string; student_no?: string; role?: string; teacher_values?: string[] }
   interface Sso {
@@ -131,8 +137,7 @@ import Layout from '../../layouts/Layout.astro';
     claims: SsoClaims; email_domains: string[];
   }
   interface Source { enabled: boolean; url: string; has_token: boolean; term: string; in_progress: boolean; last_run_at: number | null }
-  interface Outcome { course_code: string; errors: { email: string; error: string }[] }
-  interface Summary { courses: number; courses_created: number; added: number; removed: number; errors: number; results: Outcome[] }
+  interface Summary { courses: number; added: number; removed: number; errors: number }
   interface SyncRun { source: 'upload' | 'api'; term: string; status: 'done' | 'failed'; summary: Partial<Summary> & { error?: string }; created_at: number }
 
   const me = await bootstrap();
@@ -161,14 +166,13 @@ import Layout from '../../layouts/Layout.astro';
     $('#sso-shared').hidden = false;
     $('#shared-callback').textContent = `${center}api/sso/callback`;
   }
-  if (!platform) {
-    $('#sso-readonly').hidden = false;
-    for (const el of ssoForm.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button')) el.disabled = true;
-  }
+  if (!platform) $('#sso-readonly').hidden = false;
+  const controls = (form: HTMLFormElement) => form.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button');
 
   // ── sign-in settings ──
   function fillSso(s: Sso | null) {
     ssoForm.reset();
+    field(ssoForm, 'client_secret').placeholder = s === null || s.has_client_secret ? t('留空＝不變更') : '';
     if (s === null) return;
     const set = (name: string, v: string | null | undefined) => (field(ssoForm, name).value = v ?? '');
     set('button_label', s.button_label);
@@ -186,16 +190,18 @@ import Layout from '../../layouts/Layout.astro';
     set('claim_student_no', s.claims.student_no);
     set('claim_role', s.claims.role);
     set('teacher_values', (s.claims.teacher_values ?? []).join(', '));
-    field(ssoForm, 'client_secret').placeholder = s.has_client_secret ? t('留空＝不變更') : '';
     field(ssoForm, 'enabled').checked = s.enabled;
   }
 
   $('#discover').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
+      const id = sso.shown;
       const found = await api<Record<string, string | null>>('POST', '/admin/sso/discover', { url: $<HTMLInputElement>('#discovery').value.trim() });
+      // Asked for on one school's form: not to be typed into another's.
+      if (id === null || sso.shown !== id) return;
       for (const [k, v] of Object.entries(found)) if (v !== null) field(ssoForm, k).value = v;
       toast(t('已帶入'));
-    }),
+    }).then(() => sso.sync()),
   );
 
   ssoForm.addEventListener('submit', (e) => {
@@ -209,8 +215,8 @@ import Layout from '../../layouts/Layout.astro';
       }
       const teachers = list(val(ssoForm, 'teacher_values'));
       if (teachers.length > 0) claims.teacher_values = teachers;
-      fillSso(
-        await api<Sso>('PUT', `/admin/schools/${school}/sso`, {
+      const saved = await sso.write((id) =>
+        api<Sso>('PUT', `/admin/schools/${id}/sso`, {
           enabled: field(ssoForm, 'enabled').checked,
           button_label: opt(ssoForm, 'button_label'),
           issuer: opt(ssoForm, 'issuer'),
@@ -225,22 +231,28 @@ import Layout from '../../layouts/Layout.astro';
           email_domains: list(val(ssoForm, 'email_domains')),
         }),
       );
-      toast(t('已儲存'));
-    });
+      if (saved) toast(t('已儲存'));
+    }).then(() => sso.sync());
   });
 
   $('#sso-delete').addEventListener('click', async (e) => {
+    const button = e.currentTarget as HTMLButtonElement;
     if (!(await confirmDialog(t('移除這間學校的校務帳號登入設定？已連結的帳號仍可用其他方式登入。'), t('移除')))) return;
-    await guarded(e.currentTarget as HTMLButtonElement, async () => {
-      await api('DELETE', `/admin/schools/${school}/sso`);
-      fillSso(null);
-      toast(t('已移除'));
+    await guarded(button, async () => {
+      const removed = await sso.write(async (id) => {
+        await api('DELETE', `/admin/schools/${id}/sso`);
+        return null;
+      });
+      if (removed) toast(t('已移除'));
     });
+    sso.sync();
   });
 
   // ── file upload ──
-  let pending: SyncRow[] = [];
+  const choice = chosenFile();
   const uploadBtn = $<HTMLButtonElement>('#upload');
+  const fileInput = $<HTMLInputElement>('#file');
+  const termInput = $<HTMLInputElement>('#term');
   const problems = $('#problems');
 
   function showProblems(items: { where: string; email: string; problem: string }[]) {
@@ -255,58 +267,68 @@ import Layout from '../../layouts/Layout.astro';
     URL.revokeObjectURL(a.href);
   });
 
-  $<HTMLInputElement>('#file').addEventListener('change', async (e) => {
-    const file = (e.currentTarget as HTMLInputElement).files?.[0];
-    pending = [];
+  /** A file is chosen for one school: another one starts over. */
+  function clearUpload() {
+    choice.clear();
+    fileInput.value = '';
+    uploadBtn.disabled = true;
+    $('#parsed').textContent = '';
+    $('#progress').textContent = '';
+    showProblems([]);
+  }
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    choice.clear();
     uploadBtn.disabled = true;
     $('#progress').textContent = '';
     if (file === undefined) return;
-    const parsed = parseEnrolments(await readText(file));
-    pending = parsed.rows;
+    const parsed = await choice.pick(file);
+    if (parsed === null) return;
     $('#parsed').textContent = t('讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。', {
       courses: String(parsed.courses),
       rows: String(parsed.rows.length),
       bad: String(parsed.problems.length),
     });
     showProblems(parsed.problems.map((p) => ({ where: t('第 {line} 列', { line: String(p.line) }), email: '', problem: tr(p.problem) })));
-    uploadBtn.disabled = pending.length === 0;
+    uploadBtn.disabled = choice.rows.length === 0;
   });
 
-  uploadBtn.addEventListener('click', () =>
-    guarded(uploadBtn, async () => {
-      const term = $<HTMLInputElement>('#term').value.trim();
-      const all = batches(pending);
-      const total = { courses: 0, created: 0, added: 0, removed: 0 };
-      const issues: { where: string; email: string; problem: string }[] = [];
-      for (const [i, rows] of all.entries()) {
-        $('#progress').textContent = t('同步中… {done}／{total} 批', { done: String(i), total: String(all.length) });
-        const s = await api<Summary>('POST', `/admin/schools/${school}/roster-sync`, { term, rows });
-        total.courses += s.courses;
-        total.created += s.courses_created;
-        total.added += s.added;
-        total.removed += s.removed;
-        for (const r of s.results) for (const p of r.errors) issues.push({ where: r.course_code, email: p.email, problem: messageFor(p.error) });
-      }
-      $('#progress').textContent = t('完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
+  uploadBtn.addEventListener('click', async () => {
+    const target = schools.find((s) => s.id === school);
+    if (target === undefined) return;
+    const { id, name } = target;
+    await guarded(uploadBtn, async () => {
+      const total = await uploadRoster({
+        school: { id, name },
+        term: termInput.value.trim(),
+        rows: choice.rows,
+        controls: [select, termInput, fileInput],
+        progress: (done, of) => ($('#progress').textContent = t('同步中… {done}／{total} 批', { done: String(done), total: String(of) })),
+      });
+      if (total === null) return;
+      $('#progress').textContent = t('「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
+        name,
         courses: String(total.courses),
         created: String(total.created),
         added: String(total.added),
         removed: String(total.removed),
       });
-      showProblems(issues);
-      await loadHistory();
-    }),
-  );
+      showProblems(total.issues);
+      await runs.load(id);
+    });
+    uploadBtn.disabled = choice.rows.length === 0;
+  });
 
   // ── enrolment API ──
   function fillSource(s: Source | null) {
     sourceForm.reset();
     $('#source-state').textContent = '';
+    field(sourceForm, 'token').placeholder = s === null || s.has_token ? t('留空＝不變更') : '';
     if (s === null) return;
     field(sourceForm, 'url').value = s.url;
     field(sourceForm, 'term').value = s.term;
     field(sourceForm, 'enabled').checked = s.enabled;
-    field(sourceForm, 'token').placeholder = s.has_token ? t('留空＝不變更') : '';
     $('#source-state').textContent = s.in_progress
       ? t('同步進行中，會在下一個整點繼續。')
       : s.last_run_at !== null
@@ -318,29 +340,31 @@ import Layout from '../../layouts/Layout.astro';
     e.preventDefault();
     void guarded(sourceForm.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
       const token = field(sourceForm, 'token').value;
-      fillSource(
-        await api<Source>('PUT', `/admin/schools/${school}/roster-source`, {
+      const saved = await source.write((id) =>
+        api<Source>('PUT', `/admin/schools/${id}/roster-source`, {
           enabled: field(sourceForm, 'enabled').checked,
           url: val(sourceForm, 'url'),
           term: val(sourceForm, 'term'),
           ...(token !== '' ? { token } : {}),
         }),
       );
-      toast(t('已儲存'));
-    });
+      if (saved) toast(t('已儲存'));
+    }).then(() => source.sync());
   });
 
   $('#run').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
-      const r = await api<{ pages: number; done: boolean }>('POST', `/admin/schools/${school}/roster-source/run`);
+      const id = source.shown;
+      if (id === null) return;
+      const r = await api<{ pages: number; done: boolean }>('POST', `/admin/schools/${id}/roster-source/run`);
       toast(r.done ? t('同步完成') : t('已同步一部分，其餘會在下一個整點繼續。'));
-      await Promise.all([loadSource(), loadHistory()]);
-    }),
+      // The picker may have moved on while this ran.
+      if (school === id) await Promise.all([source.load(id), runs.load(id)]);
+    }).then(() => source.sync()),
   );
 
   // ── history ──
-  async function loadHistory() {
-    const { results } = await api<{ results: SyncRun[] }>('GET', `/admin/schools/${school}/roster-syncs`);
+  function showHistory(results: SyncRun[]) {
     const body = $('#history');
     clear(body);
     $('#history-empty').hidden = results.length > 0;
@@ -359,27 +383,56 @@ import Layout from '../../layouts/Layout.astro';
     }
   }
 
-  async function loadSso() {
-    try {
-      fillSso(await api<Sso>('GET', `/admin/schools/${school}/sso`));
-    } catch (e) {
-      if (notFound(e)) fillSso(null);
-      else toast(errText(e), 'error');
-    }
+  // ── what is shown of the chosen school ──
+  function failed(e: unknown) {
+    $('#load-failed').hidden = false;
+    toast(errText(e), 'error');
   }
-
-  async function loadSource() {
-    try {
-      fillSource(await api<Source>('GET', `/admin/schools/${school}/roster-source`));
-    } catch (e) {
-      if (notFound(e)) fillSource(null);
-      else toast(errText(e), 'error');
-    }
-  }
+  /** A school that has no such setting yet answers 404: an empty form that may be saved. */
+  const unset = <T,>(read: Promise<T>): Promise<T | null> =>
+    read.catch((e: unknown) => {
+      if (notFound(e)) return null;
+      throw e;
+    });
+  const sso = schoolView<Sso | null>({
+    read: (id) => unset(api<Sso>('GET', `/admin/schools/${id}/sso`)),
+    blank: () => fillSso(null),
+    show: fillSso,
+    failed,
+    enable(on) {
+      for (const el of controls(ssoForm)) el.disabled = !on || !platform;
+    },
+  });
+  const source = schoolView<Source | null>({
+    read: (id) => unset(api<Source>('GET', `/admin/schools/${id}/roster-source`)),
+    blank: () => fillSource(null),
+    show: fillSource,
+    failed,
+    enable(on) {
+      for (const el of controls(sourceForm)) el.disabled = !on;
+    },
+  });
+  const runs = schoolView<SyncRun[]>({
+    read: async (id) => (await api<{ results: SyncRun[] }>('GET', `/admin/schools/${id}/roster-syncs`)).results,
+    blank() {
+      clear($('#history'));
+      $('#history-empty').hidden = true;
+    },
+    show: showHistory,
+    failed,
+  });
 
   function load() {
-    void Promise.all([loadSso(), loadSource(), loadHistory().catch((e: unknown) => toast(errText(e), 'error'))]);
+    $('#load-failed').hidden = true;
+    void sso.load(school);
+    void source.load(school);
+    void runs.load(school);
   }
+  // Only what failed: a form that did load may hold edits not yet saved.
+  $('#retry').addEventListener('click', () => {
+    $('#load-failed').hidden = true;
+    for (const view of [sso, source, runs]) if (view.shown === null) void view.load(school);
+  });
 
   const select = $<HTMLSelectElement>('#target');
   if (platform && schools.length > 0) {
@@ -389,6 +442,7 @@ import Layout from '../../layouts/Layout.astro';
     select.value = school;
     select.addEventListener('change', () => {
       school = select.value;
+      clearUpload();
       history.replaceState(null, '', `?school=${encodeURIComponent(school)}`);
       load();
     });
