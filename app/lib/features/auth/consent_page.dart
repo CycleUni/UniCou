@@ -68,7 +68,7 @@ class _ConsentPageState extends ConsumerState<ConsentPage> {
             ),
           ),
         // Always shown: a page that fails inside a browser tab or frame cannot be detected from here.
-        SelectableText(
+        USelectableText(
           config.supportEmail.isEmpty ? l10n.legalHelpNoContact : l10n.legalHelp(config.supportEmail),
           key: const ValueKey('consent-help'),
           style: Theme.of(context).textTheme.bodyMedium,

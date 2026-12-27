@@ -194,6 +194,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('清單的課'), findsOneWidget);
       expect(api.calls('GET', '/courses').length, 1);
+      await tester.pumpAndSettle(); // what the last frame asked for
     });
 
     testWidgets('Home could not be read: the courses page asks for the list itself', (tester) async {
@@ -207,6 +208,7 @@ void main() {
       c.read(routerProvider).go('/courses');
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('清單的課'), findsOneWidget);
+      await tester.pumpAndSettle(); // what the last frame asked for
     });
 
     testWidgets('first looked at much later, the list is read again', (tester) async {
@@ -226,6 +228,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('清單的課'), findsOneWidget);
       expect(api.calls('GET', '/courses').length, 1);
+      await tester.pumpAndSettle(); // what the last frame asked for
     });
   });
 

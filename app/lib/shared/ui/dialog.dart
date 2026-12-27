@@ -96,11 +96,14 @@ class _Surface extends StatelessWidget {
   Widget build(BuildContext context) => Material(type: MaterialType.transparency, child: child);
 }
 
-/// The UniCou dialog: raised paper, 12px corners, a 1px frame, serif title, actions stacked full width at the bottom (main action on top).
+/// The UniCou dialog: raised paper, 12px corners, a 1px frame, serif title, actions stacked full width at the bottom (main action on
+/// top). Two actions stand side by side while there is little height (the keyboard is open), so the form keeps the room.
+/// What deletes the thing being edited goes in [titleAction], away from Save and Cancel, and asks first.
 class UDialog extends StatelessWidget {
   const UDialog({
     super.key,
     this.title,
+    this.titleAction,
     this.content,
     this.actions = const [],
     this.scrollable = false,
@@ -109,6 +112,9 @@ class UDialog extends StatelessWidget {
   });
 
   final Widget? title;
+
+  /// A small button at the end of the title's line.
+  final Widget? titleAction;
   final Widget? content;
   final List<Widget> actions;
 
@@ -128,8 +134,10 @@ class UDialog extends StatelessWidget {
             style: text.bodyMedium!.tinted(c.ink),
             child: Padding(padding: contentPadding, child: content),
           );
-    if (body != null && scrollable) body = Flexible(child: SingleChildScrollView(child: body));
+    if (body != null && scrollable) body = Flexible(child: _ScrolledContent(child: body));
     if (body != null && !scrollable) body = Flexible(child: body);
+    // Not in large text: half a phone's width would cut a longer label.
+    final sideBySide = actions.length == 2 && mq.size.height - mq.viewInsets.vertical < _lowHeight && mq.textScaler.scale(10) <= 12;
     return Padding(
       // Lifts above the keyboard.
       padding: mq.viewInsets,
@@ -155,10 +163,17 @@ class UDialog extends StatelessWidget {
                   children: [
                     if (title != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
-                        child: DefaultTextStyle(
-                          style: text.titleLarge!.tinted(c.ink),
-                          child: Semantics(header: true, child: title),
+                        padding: titleAction == null ? const EdgeInsets.fromLTRB(24, 22, 24, 0) : const EdgeInsets.fromLTRB(24, 12, 12, 0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: DefaultTextStyle(
+                                style: text.titleLarge!.tinted(c.ink),
+                                child: Semantics(header: true, child: title),
+                              ),
+                            ),
+                            ?titleAction,
+                          ],
                         ),
                       ),
                     ?body,
@@ -166,12 +181,7 @@ class UDialog extends StatelessWidget {
                     if (actions.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: actions.reversed.toList(),
-                        ),
+                        child: _DialogActions(actions, sideBySide: sideBySide),
                       ),
                   ],
                 ),
@@ -182,6 +192,65 @@ class UDialog extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Less height than this is not enough for a form with its actions stacked: a phone with its keyboard open, or on its side.
+const _lowHeight = 560.0;
+
+/// The same widgets stacked and side by side: the keyboard closes under a finger that is still on Save, and a button built
+/// anew there would lose the tap.
+class _DialogActions extends StatelessWidget {
+  const _DialogActions(this.actions, {required this.sideBySide});
+  final List<Widget> actions;
+  final bool sideBySide;
+
+  @override
+  Widget build(BuildContext context) => Flex(
+    direction: sideBySide ? Axis.horizontal : Axis.vertical,
+    // The main action comes first when stacked and last in a row.
+    textDirection: switch (Directionality.of(context)) {
+      TextDirection.ltr => TextDirection.rtl,
+      TextDirection.rtl => TextDirection.ltr,
+    },
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: sideBySide ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [for (final a in actions.reversed) Flexible(flex: sideBySide ? 1 : 0, fit: FlexFit.tight, child: a)],
+  );
+}
+
+/// Content that scrolls between the title and the actions; a line under the title says that some of it is above.
+class _ScrolledContent extends StatefulWidget {
+  const _ScrolledContent({required this.child});
+  final Widget child;
+
+  @override
+  State<_ScrolledContent> createState() => _ScrolledContentState();
+}
+
+class _ScrolledContentState extends State<_ScrolledContent> {
+  bool _under = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final under = n.metrics.pixels > n.metrics.minScrollExtent + 0.5;
+    if (under != _under) setState(() => _under = under);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      border: Border(
+        top: BorderSide(color: _under ? context.appColors.line : Colors.transparent, width: context.ui.lineWidth),
+      ),
+    ),
+    child: NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: SingleChildScrollView(child: widget.child),
+    ),
+  );
 }
 
 /// Centres a dialog at least 16 from the sides and 24 from the top and bottom; one that would reach a camera cutout, the

@@ -6295,3 +6295,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`courseZoneProvider`）。
 
 **測試**：`app/test/core/time/course_zone_test.dart`、`app/test/features/assignments/assignment_zone_test.dart`、`app/test/features/attendance/attendance_zone_test.dart`、`api/test/routes/attendance.test.ts`。
+
+### 22.104 手機選字與編輯視窗（2026-12-27；不需 migration）
+
+- **選字**：用滑鼠可以選取頁面上任何文字；手機與平板（含瀏覽器）不行，因為手指停一下再捲動就會變成選字。要複製的內容（公告、討論、訊息、作業說明、評語、連結、錯誤細節）用 `USelectableText`，手機長按仍可選取。
+- **選取選單**：瀏覽器裡的剪下／複製／貼上按鈕改用 App 自己的字型（`uSelectionMenu`）。工具包的按鈕沒有指定字型，中文會變成方框。
+- **編輯視窗的刪除**：放在標題列右側（`UDialog.titleAction`），不排在「取消」旁邊，按下後先確認。分享題組的「停止分享」也與「複製連結」分開。
+- **鍵盤打開時**：高度不足 560 且只有兩個按鈕時改為並排，讓表單多一點空間；放大字體時維持直排。內容捲到標題下方時，標題下出現一條線。
+
+**測試**：`app/test/shared/ui/selection_test.dart`、`dialog_test.dart`。

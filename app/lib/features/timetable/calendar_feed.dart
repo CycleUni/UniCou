@@ -202,7 +202,7 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
                 key: const ValueKey('calendar-feed-url'),
                 leading: const Icon(AppIcons.link),
                 title: Text(l10n.calendarFeedUrl),
-                subtitle: SelectableText(f.url ?? ''),
+                subtitle: USelectableText(f.url ?? ''),
                 trailing: UIconButton(
                   key: const ValueKey('calendar-feed-copy'),
                   tooltip: l10n.calendarFeedCopy,

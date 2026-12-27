@@ -157,6 +157,7 @@ void main() {
     expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('correct-1')), findsNothing);
     await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle(); // what the last frame asked for
   });
 
   testWidgets('answer wall: projector view without names until "show names" is on (D-21)', (tester) async {
