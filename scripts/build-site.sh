@@ -2,7 +2,7 @@
 # Builds the Static Assets the Worker serves (api/wrangler.jsonc assets.directory = build/site):
 #   /         Flutter Web App (app/, root mode, <base href="/">)
 #   /admin/   Astro admin console (admin/)
-#   /status/  Public service status page (site/status/)
+#   /status/  Public service status page (Astro, site/)
 #   /.well-known/  The files that let links open the installed App (site/well-known/; not in app/web/, so not in the demo)
 #   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
 #             course in the page, no API
@@ -36,15 +36,14 @@ if [[ "${SKIP_DEMO:-}" != 1 ]]; then
 fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
+(cd "$ROOT/site" && npm run build)
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
-cp -R "$ROOT/site/status" "$OUT/status"
-# Its base styles and logo, in the same folder: no address of its own for the service worker and the headers to know.
-cp "$ROOT"/site/shared/* "$OUT/status/"
+cp -R "$ROOT/site/dist/status" "$OUT/status"
 [[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
