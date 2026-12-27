@@ -1,8 +1,0 @@
-:root { --todo: #fff1c2; }
-@media (prefers-color-scheme: dark) { :root { --todo: #4a3d10; } }
-h1 { font-size: 28px; line-height: 1.35; margin: 32px 0 8px; }
-h2 { font-size: 20px; margin: 40px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-li { margin: 4px 0; }
-.cta { display: inline-block; margin-top: 12px; padding: 10px 20px; border: 2px solid var(--accent); border-radius: 6px; text-decoration: none; font-weight: 600; }
-.note { border-left: 3px solid var(--accent); padding: 4px 12px; }
-.todo { background: var(--todo); padding: 0 4px; }
