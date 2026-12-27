@@ -336,6 +336,20 @@ final coursesFreshnessProvider = Provider<CoursesFreshness>((ref) {
   return freshness;
 });
 
+/// The course list as last read, for pages that only want a detail of it (which region a course is in): watching this asks for
+/// nothing and does not count as looking at the list. Null until something has read it.
+final knownCoursesProvider = NotifierProvider<KnownCourses, List<CourseSummary>?>(KnownCourses.new);
+
+class KnownCourses extends Notifier<List<CourseSummary>?> {
+  @override
+  List<CourseSummary>? build() {
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return null;
+  }
+
+  void read(List<CourseSummary> list) => state = list;
+}
+
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
 final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
@@ -349,7 +363,10 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   if (coming == null) {
     final at = clock();
     final list = await repo.list();
-    if (ref.mounted) freshness.recordRead(at);
+    if (ref.mounted) {
+      freshness.recordRead(at);
+      ref.read(knownCoursesProvider.notifier).read(list);
+    }
     return list;
   }
   var seen = !brought._placing;
@@ -372,12 +389,18 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
     throw StateError('no course list came with Home');
   }
   if (list != null) {
-    if (ref.mounted) freshness.recordRead(at);
+    if (ref.mounted) {
+      freshness.recordRead(at);
+      ref.read(knownCoursesProvider.notifier).read(list);
+    }
     return list;
   }
   final readAt = clock();
   final fetched = await repo.list();
-  if (ref.mounted) freshness.recordRead(readAt);
+  if (ref.mounted) {
+    freshness.recordRead(readAt);
+    ref.read(knownCoursesProvider.notifier).read(fetched);
+  }
   return fetched;
 }, retry: noRetry);
 
