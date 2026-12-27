@@ -323,6 +323,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
           color: context.appColors.paper,
           child: PagedListView<ExportJob>(
             controller: _history,
+            ruled: true,
             padding: EdgeInsets.zero,
             // D22: the first export is created from the empty state, with the kind/format chosen above.
             empty: EmptyView(
@@ -383,8 +384,8 @@ class _JobTile extends StatelessWidget {
       if (status == 'done' && job.expiresAt != null) l10n.exportExpiresAt(dateTime(job.expiresAt!)),
     ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: UObjectRow(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: UListRow(
         key: ValueKey('export-${job.id}'),
         threeLine: true,
         leading: Icon(job.format == 'xlsx' ? AppIcons.grid3x3 : AppIcons.fileText),
