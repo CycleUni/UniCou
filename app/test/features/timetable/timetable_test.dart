@@ -31,9 +31,10 @@ Future<ProviderContainer> openTimetable(
   List<Map<String, dynamic>> courses, {
   Size size = const Size(390, 844),
   Map<String, dynamic>? me,
+  DateTime? now,
 }) async {
   final api = await signedInApi(courseRoutes(list: courses), me: me);
-  return bootApp(tester, api, location: '/timetable', size: size, extra: [clockProvider.overrideWithValue(() => mondayMorning)]);
+  return bootApp(tester, api, location: '/timetable', size: size, extra: [clockProvider.overrideWithValue(() => now ?? mondayMorning)]);
 }
 
 void main() {
@@ -120,6 +121,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('timetable-open-course')));
     await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/live');
+  });
+
+  testWidgets('compact day view: the weekend is offered only when something meets then', (tester) async {
+    final saturday = mondayMorning.add(const Duration(days: 5));
+    await openTimetable(tester, [calculus, algebra], now: saturday);
+    await tester.tap(find.byKey(const ValueKey('timetable-toggle-view')));
+    await tester.pumpAndSettle();
+    for (final d in [6, 0]) {
+      expect(find.byKey(ValueKey('timetable-day-$d')), findsNothing);
+    }
+    // A Saturday with nothing on it opens on Monday, not on a day that is not there.
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('timetable-day-1'))).selected, isTrue);
+    expect(find.byKey(const ValueKey('timetable-item-c1-m1')), findsOneWidget);
+  });
+
+  testWidgets('compact day view: with a class on Saturday, Saturday opens on it', (tester) async {
+    final weekend = withMeetings(courseSummary('c3', '週末班'), [meetingJson('m9', 6, 1, 3)]);
+    await openTimetable(tester, [calculus, weekend], now: mondayMorning.add(const Duration(days: 5)));
+    await tester.tap(find.byKey(const ValueKey('timetable-toggle-view')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-day-0')), findsOneWidget);
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('timetable-day-6'))).selected, isTrue);
+    expect(find.byKey(const ValueKey('timetable-item-c3-m9')), findsOneWidget);
   });
 
   testWidgets('compact day view: today is picked; its meetings in time order; other days by chip; tap opens the course', (tester) async {

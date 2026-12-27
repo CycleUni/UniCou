@@ -147,10 +147,16 @@ Future<void> showTimetableEntryDetails(BuildContext context, TimetableEntry entr
   },
 );
 
-/// Columns of the week grid: Monday–Friday, plus the weekend when anything meets then.
+/// Days the week grid and the day list show: Monday–Friday, plus the weekend when anything meets then.
 List<int> timetableDays(List<TimetableEntry> entries) {
   final weekend = entries.any((e) => e.meeting.weekday == 6 || e.meeting.weekday == 0);
   return weekend ? weekdayOrder : weekdayOrder.take(5).toList();
+}
+
+/// The day the day list shows: the [picked] one, else [today]; Monday where that is a weekend with nothing on it.
+int timetableShownDay(List<TimetableEntry> entries, {required int? picked, required int today}) {
+  final days = timetableDays(entries);
+  return [?picked, today].where(days.contains).firstOrNull ?? days.first;
 }
 
 /// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). The vertical
@@ -244,6 +250,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     // At a large text scale the week's narrow columns cannot hold a title: the day list (full-width rows) takes over.
     final bigText = MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.5;
     final dayView = compact && (_dayView || bigText);
+    // A class added from the day list starts on the day it shows.
+    final shownDay = dayView
+        ? timetableShownDay(timetableEntries(onWeek(courses.value ?? const []), own), picked: _day, today: backendWeekday(now))
+        : null;
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
     return UPage(
@@ -273,12 +283,12 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               ? UIconButton(
                   key: const ValueKey('timetable-add-personal'),
                   tooltip: l10n.ttPersonalAdd,
-                  onPressed: () => showPersonalEntryEditor(context, weekday: dayView ? (_day ?? backendWeekday(now)) : null),
+                  onPressed: () => showPersonalEntryEditor(context, weekday: shownDay),
                   icon: AppIcons.plus,
                 )
               : UButton.quiet(
                   key: const ValueKey('timetable-add-personal'),
-                  onPressed: () => showPersonalEntryEditor(context, weekday: dayView ? (_day ?? backendWeekday(now)) : null),
+                  onPressed: () => showPersonalEntryEditor(context, weekday: shownDay),
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
@@ -373,8 +383,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                               compact: compact,
                             );
                           }
-                          final day = _day ?? backendWeekday(now);
-                          return _DayList(entries: entries, day: day, now: now, live: live, onDay: (d) => setState(() => _day = d));
+                          return _DayList(entries: entries, picked: _day, now: now, live: live, onDay: (d) => setState(() => _day = d));
                         },
                       ),
                     ),
@@ -518,7 +527,7 @@ class _FriendWeek extends ConsumerWidget {
         empty: EmptyView(key: const ValueKey('friend-timetable-empty'), icon: AppIcons.calendarDays, message: l10n.friendsTimetableEmpty),
         data: (t) {
           if (!dayView) return ReadOnlyWeek(timetable: t, now: now, compact: compact);
-          return _DayList(entries: readOnlyEntries(t), day: day ?? backendWeekday(now), now: now, onDay: onDay);
+          return _DayList(entries: readOnlyEntries(t), picked: day, now: now, onDay: onDay);
         },
       ),
     );
@@ -579,9 +588,11 @@ const timetableMaxEndHour = 24;
 
 /// Compact / medium: a chip per day (today preselected) and that day's meetings.
 class _DayList extends StatelessWidget {
-  const _DayList({required this.entries, required this.day, required this.now, required this.onDay, this.live = true});
+  const _DayList({required this.entries, required this.picked, required this.now, required this.onDay, this.live = true});
   final List<TimetableEntry> entries;
-  final int day;
+
+  /// The day that was tapped; null = none yet.
+  final int? picked;
   final DateTime now;
   final ValueChanged<int> onDay;
 
@@ -594,6 +605,8 @@ class _DayList extends StatelessWidget {
     final theme = Theme.of(context);
     final today = live ? backendWeekday(now) : -1;
     final nowMin = minuteOfDayOf(now);
+    final days = timetableDays(entries);
+    final day = timetableShownDay(entries, picked: picked, today: backendWeekday(now));
     final rows = entries.where((e) => e.meeting.weekday == day).toList();
     return ListView(
       key: const ValueKey('timetable-day-list'),
@@ -605,7 +618,7 @@ class _DayList extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: Row(
             children: [
-              for (final d in weekdayOrder)
+              for (final d in days)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: UChip(
