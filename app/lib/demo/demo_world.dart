@@ -197,6 +197,7 @@ class DemoWorld {
 
   DemoJson _detail(DemoJson c) => {
     ...c,
+    'badges': _badgesOf('${c['id']}'),
     'live_ticket': ticket,
     if (student) ...{'my_student_no': _person(0)['student_no'], 'my_student_no_state': 'confirmed', 'join_code': null},
   };
@@ -209,10 +210,12 @@ class DemoWorld {
   late List<DemoJson> _announcements;
   late List<DemoJson> _topics;
   final _replies = <String, List<DemoJson>>{};
-  final _messages = <String, List<DemoJson>>{};
+  final _messages = <String, Map<String, List<DemoJson>>>{};
+  final _messagesOpen = <String, bool>{};
   late List<DemoJson> _notifications;
   late List<DemoJson> _friends;
   late List<DemoJson> _incoming;
+  final _outgoing = <DemoJson>[];
   late List<DemoJson> _entries;
 
   /// Classes as they were before an edit or a deletion, newest first.
@@ -231,15 +234,10 @@ class DemoWorld {
   final _warning = <String, String?>{};
   DemoJson _feed = {'enabled': false, 'url': null, 'include_assignments': false, 'last_fetched_at': null};
   DemoJson _reminder = {'enabled': false, 'hour': 19};
-  DemoJson _alertSettings = {'enabled': true, 'department': null, 'rev': 0};
-  DemoJson _scheme = {
-    'weights': {'attendance': 20, 'answer_rate': 10, 'correct_rate': 10, 'exam': 30, 'homework': 30, 'peer': 0},
-    'attendance': {'late_credit': 50, 'leave_credit': null},
-    'visible_to_students': true,
-    'rev': 1,
-  };
+  final _alertSettings = <String, DemoJson>{};
+  final _schemes = <String, DemoJson>{};
+  final _discussionsNew = <String, int>{};
   bool _push = true;
-  bool _messagesOpen = true;
   bool _frozen = false;
 
   static List<DemoJson> _rows(Object? body, [String key = 'results']) => [
@@ -348,9 +346,15 @@ class DemoWorld {
       }
     }
 
-    _folders = _rows(recorded('/courses/$cid/folders'));
-    _announcements = _rows(recorded('/courses/$cid/announcements'));
-    _topics = _rows(recorded('/courses/$cid/discussions'));
+    _folders = [
+      for (final f in _rows(recorded('/courses/$cid/folders'))) {'course_id': cid, ...f},
+    ];
+    _announcements = [
+      for (final a in _rows(recorded('/courses/$cid/announcements'))) {'course_id': cid, ...a},
+    ];
+    _topics = [
+      for (final d in _rows(recorded('/courses/$cid/discussions'))) {'course_id': cid, ...d},
+    ];
     for (final topic in _topics) {
       _replies[topic['id'] as String] = [
         for (final (i, text) in [
@@ -374,16 +378,19 @@ class DemoWorld {
           },
       ];
     }
-    for (final (i, m) in [
-      (t('老師好，期中報告可以晚一天交嗎？', 'Hello, may I hand in the midterm report a day late?'), t('可以，請在週五前上傳。', 'Yes, please upload it by Friday.')),
-      (t('請問第 2 章的投影片在哪裡？', 'Where can I find the slides for chapter 2?'), null),
-    ].indexed) {
-      final s = _person(i);
-      _messages[s['user_id'] as String] = [
-        _message(m.$1, s, fromStudent: true, at: t0 - (6 - i) * _hour),
-        if (m.$2 case final String reply) _message(reply, s, fromStudent: false, at: t0 - 5 * _hour),
-      ];
-    }
+    _messages[cid] = {
+      for (final (i, m) in [
+        (
+          t('老師好，期中報告可以晚一天交嗎？', 'Hello, may I hand in the midterm report a day late?'),
+          t('可以，請在週五前上傳。', 'Yes, please upload it by Friday.'),
+        ),
+        (t('請問第 2 章的投影片在哪裡？', 'Where can I find the slides for chapter 2?'), null),
+      ].indexed)
+        _person(i)['user_id'] as String: [
+          _message(m.$1, _person(i), fromStudent: true, at: t0 - (6 - i) * _hour),
+          if (m.$2 case final String reply) _message(reply, _person(i), fromStudent: false, at: t0 - 5 * _hour),
+        ],
+    };
     _notifications = [
       for (final (i, n) in [
         (
@@ -476,6 +483,7 @@ class DemoWorld {
     _reports = [
       {
         'id': 'demo-report',
+        'course_id': cid,
         'kind': 'reply',
         'reason': 'spam',
         'note': t('和課程無關的廣告', 'An ad that has nothing to do with the course'),
@@ -1423,7 +1431,11 @@ class DemoWorld {
       return _gone;
     },
     'POST /ai-changes/:id/undo': (r) => _undoAiChange(r.p[0]),
-    'GET /me/friends': (_) => (200, _friendsState()),
+    'GET /me/friends': (_) {
+      final state = _friendsState();
+      _advanceFriend4();
+      return (200, state);
+    },
     'GET /me/friends/pass': (_) => (200, {'token': 'demo-pass', 'step_seconds': 30, 'expires_in_ms': 30000, 'username': me['username']}),
     'POST /me/friends/:id/accept': (r) {
       final f = _incoming.where((x) => x['user_id'] == r.p[0]).firstOrNull;
@@ -1433,11 +1445,18 @@ class DemoWorld {
       return _gone;
     },
     'DELETE /me/friends/:id': (r) {
-      _incoming.removeWhere((x) => x['user_id'] == r.p[0]);
-      return _drop(_friends, r.p[0], key: 'user_id');
+      final uid = r.p[0];
+      final had =
+          _incoming.any((x) => x['user_id'] == uid) ||
+          _outgoing.any((x) => x['user_id'] == uid) ||
+          _friends.any((x) => x['user_id'] == uid);
+      _incoming.removeWhere((x) => x['user_id'] == uid);
+      _outgoing.removeWhere((x) => x['user_id'] == uid);
+      _friends.removeWhere((x) => x['user_id'] == uid);
+      return had ? _gone : _missing;
     },
     'GET /me/friends/:id/timetable': (r) {
-      final f = [..._friends, ..._incoming].where((x) => x['user_id'] == r.p[0]).firstOrNull;
+      final f = [..._friends, ..._incoming, ..._outgoing].where((x) => x['user_id'] == r.p[0]).firstOrNull;
       return f == null ? _missing : (200, _friendWeek(f));
     },
     'GET /users/:username': (r) {
@@ -1456,16 +1475,22 @@ class DemoWorld {
           },
         );
       }
+      final blocked = _blocks.where((x) => x['username'] == name).firstOrNull;
+      if (blocked != null) {
+        return (200, {...blocked, 'friend_requests_open': false, 'relationship': 'none', 'timetable': null, 'blocked': true});
+      }
       final f = _friends.where((x) => x['username'] == name).firstOrNull;
       final asking = _incoming.where((x) => x['username'] == name).firstOrNull;
-      final who = f ?? asking;
+      final asked = _outgoing.where((x) => x['username'] == name).firstOrNull;
+      final who = f ?? asking ?? asked ?? (name == 'demo.friend4' ? _friend4() : null);
       if (who == null) return _missing;
+      final rel = f != null ? 'friends' : (asking != null ? 'incoming' : (asked != null ? 'outgoing' : 'none'));
       return (
         200,
         {
           ...who,
           'friend_requests_open': true,
-          'relationship': f != null ? 'friends' : 'incoming',
+          'relationship': rel,
           'timetable': f != null && f['timetable_visible'] == true ? _friendWeek(f) : null,
           'blocked': false,
         },
@@ -1682,10 +1707,23 @@ class DemoWorld {
       c['rev'] = (c['rev'] as int? ?? 0) + 1;
       return (200, _detail(c));
     },
-    'GET /courses/:cid/badges': (_) => (200, {'announcements': 0, 'assignments': null, 'discussions': 0, 'invites_expiring': 0}),
-    'PUT /courses/:cid/discussions/seen': (_) => _ok,
-    'PUT /courses/:cid/announcements/read': (_) => _ok,
-    'PUT /announcements/:id/read': (_) => _ok,
+    'GET /courses/:cid/badges': (r) => courses[r.p[0]] == null ? _missing : (200, _badgesOf(r.p[0])),
+    'PUT /courses/:cid/discussions/seen': (r) {
+      _discussionsNew[r.p[0]] = 0;
+      return _ok;
+    },
+    'PUT /courses/:cid/announcements/read': (r) {
+      for (final a in _announcements) {
+        if (a['course_id'] == r.p[0]) a['is_read'] = true;
+      }
+      return _ok;
+    },
+    'PUT /announcements/:id/read': (r) {
+      for (final a in _announcements) {
+        if (a['id'] == r.p[0]) a['is_read'] = true;
+      }
+      return _ok;
+    },
     'POST /courses/:cid/live/ticket': (_) => (200, ticket),
     'GET /courses/:cid/projector': (_) => (200, {'activity_id': null, 'item': 0, 'screens': 0}),
     'PUT /courses/:cid/projector': (r) => (200, {'activity_id': r.body['activity_id'], 'item': r.body['item'] ?? 0, 'screens': 0}),
@@ -1698,17 +1736,19 @@ class DemoWorld {
         ],
       },
     ),
-    'GET /courses/:cid/folders': (r) => (200, {'results': _isMain(r.p[0]) ? _folders : <Object>[]}),
+    'GET /courses/:cid/folders': (r) =>
+        courses[r.p[0]] == null ? _missing : (200, {'results': _folders.where((f) => f['course_id'] == r.p[0]).toList()}),
     'POST /courses/:cid/folders': (r) {
+      if (courses[r.p[0]] == null) return _missing;
       final f = {
         'id': _id('folder'),
         'course_id': r.p[0],
         'name': r.body['name'],
-        'sort': _folders.length,
+        'sort': r.body['sort'] ?? _folders.where((x) => x['course_id'] == r.p[0]).length,
         'auto_date': null,
         'created_at': now(),
       };
-      if (_isMain(r.p[0])) _folders.add(f);
+      _folders.add(f);
       return (201, f);
     },
     'PATCH /folders/:id': (r) => _edit(_folders, r),
@@ -1775,15 +1815,24 @@ class DemoWorld {
       _frozen = false;
       return (200, _freeze());
     },
-    'GET /courses/:cid/reports': (r) => (200, {'results': _isMain(r.p[0]) ? _reports : <Object>[]}),
-    'POST /courses/:cid/reports/:id/resolve': (r) => _drop(_reports, r.p[1]),
+    'GET /courses/:cid/reports': (r) =>
+        courses[r.p[0]] == null ? _missing : (200, {'results': _reports.where((x) => x['course_id'] == r.p[0]).toList()}),
+    'POST /courses/:cid/reports/:id/resolve': (r) {
+      final before = _reports.length;
+      _reports.removeWhere((x) => x['id'] == r.p[1] && x['course_id'] == r.p[0]);
+      return _reports.length == before ? _missing : _gone;
+    },
     'GET /courses/:cid/slides': (_) => (200, {'results': <Object>[], 'used_bytes': 0, 'quota_bytes': 209715200}),
     'GET /courses/:cid/slides/:id': (_) => _missing,
 
     // Announcements, discussions, messages.
-    'GET /courses/:cid/announcements': (r) =>
-        (200, {'results': _isMain(r.p[0]) ? _announcements : <Object>[], 'next_cursor': null, 'unread_count': 0}),
+    'GET /courses/:cid/announcements': (r) {
+      if (courses[r.p[0]] == null) return _missing;
+      final list = _announcements.where((a) => a['course_id'] == r.p[0]).toList();
+      return (200, {'results': list, 'next_cursor': null, 'unread_count': list.where((a) => a['is_read'] != true).length});
+    },
     'POST /courses/:cid/announcements': (r) {
+      if (courses[r.p[0]] == null) return _missing;
       final a = <String, dynamic>{
         'id': _id('announcement'),
         'course_id': r.p[0],
@@ -1797,14 +1846,17 @@ class DemoWorld {
         'attachments': <Object>[],
         'rev': 0,
       };
-      if (_isMain(r.p[0])) _announcements.insert(0, a);
+      _announcements.insert(0, a);
       return (201, a);
     },
     'GET /announcements/:id': (r) => _find(_announcements, r.p[0]),
     'PATCH /announcements/:id': (r) => _edit(_announcements, r, also: {'edited': true, 'updated_at': now()}),
     'DELETE /announcements/:id': (r) => _drop(_announcements, r.p[0]),
-    'GET /courses/:cid/discussions': (r) => (200, {'results': _isMain(r.p[0]) ? _topics : <Object>[], 'next_cursor': null}),
+    'GET /courses/:cid/discussions': (r) => courses[r.p[0]] == null
+        ? _missing
+        : (200, {'results': _topics.where((d) => d['course_id'] == r.p[0]).toList(), 'next_cursor': null}),
     'POST /courses/:cid/discussions': (r) {
+      if (courses[r.p[0]] == null) return _missing;
       final d = <String, dynamic>{
         'id': _id('topic'),
         'course_id': r.p[0],
@@ -1818,7 +1870,8 @@ class DemoWorld {
         'updated_at': now(),
         'edited': false,
       };
-      if (_isMain(r.p[0])) _topics.insert(0, d);
+      _topics.insert(0, d);
+      _discussionsNew[r.p[0]] = (_discussionsNew[r.p[0]] ?? 0) + 1;
       return (201, {...d, 'replies': <Object>[]});
     },
     'GET /discussions/:id': (r) {
@@ -1826,8 +1879,13 @@ class DemoWorld {
       return d == null ? _missing : (200, {...d, 'replies': _replies[r.p[0]] ?? const <Object>[]});
     },
     'PATCH /discussions/:id': (r) => _edit(_topics, r, also: {'replies': _replies[r.p[0]] ?? const <Object>[]}),
-    'DELETE /discussions/:id': (r) => _drop(_topics, r.p[0]),
+    'DELETE /discussions/:id': (r) {
+      _replies.remove(r.p[0]);
+      return _drop(_topics, r.p[0]);
+    },
     'POST /discussions/:id/replies': (r) {
+      final d = _topics.where((x) => x['id'] == r.p[0]).firstOrNull;
+      if (d == null) return _missing;
       final reply = <String, dynamic>{
         'id': _id('reply'),
         'body': r.body['body'],
@@ -1836,34 +1894,58 @@ class DemoWorld {
         'mine': true,
       };
       (_replies[r.p[0]] ??= []).add(reply);
-      final d = _topics.where((x) => x['id'] == r.p[0]).firstOrNull;
-      d?.addAll({'reply_count': _replies[r.p[0]]!.length, 'last_reply_at': now()});
+      d.addAll({'reply_count': _replies[r.p[0]]!.length, 'last_reply_at': now()});
+      final courseId = d['course_id'] as String?;
+      if (courseId != null) _discussionsNew[courseId] = (_discussionsNew[courseId] ?? 0) + 1;
       return (201, reply);
     },
-    'DELETE /discussions/:id/replies/:rid': (r) => _drop(_replies[r.p[0]] ?? [], r.p[1]),
-    'GET /courses/:cid/messages': (r) => (
-      200,
-      {
-        'open': _messagesOpen,
-        'threads': [
-          if (_isMain(r.p[0]))
-            for (final e in _messages.entries)
-              {
-                'student': _thread(e.key),
-                'last': {'body': e.value.last['body'], 'created_at': e.value.last['created_at']},
-                'count': e.value.length,
-                'awaiting_reply': e.value.last['from_student'],
-              },
-        ],
-      },
-    ),
-    'PUT /courses/:cid/messages/open': (r) => (200, {'open': _messagesOpen = r.body['open'] == true}),
-    'GET /courses/:cid/messages/:uid': (r) =>
-        (200, {'open': _messagesOpen, 'student': _thread(r.p[1]), 'messages': _messages[r.p[1]] ?? const <Object>[]}),
+    'DELETE /discussions/:id/replies/:rid': (r) {
+      final list = _replies[r.p[0]];
+      if (list == null) return _missing;
+      final res = _drop(list, r.p[1]);
+      if (res.$1 == 204) {
+        final d = _topics.where((x) => x['id'] == r.p[0]).firstOrNull;
+        d?['reply_count'] = list.length;
+      }
+      return res;
+    },
+    'GET /courses/:cid/messages': (r) {
+      if (courses[r.p[0]] == null) return _missing;
+      final threads = _messages[r.p[0]] ?? const {};
+      return (
+        200,
+        {
+          'open': _messagesOpen[r.p[0]] ?? true,
+          'threads': [
+            for (final e in threads.entries)
+              if (e.value.isNotEmpty)
+                {
+                  'student': _thread(r.p[0], e.key),
+                  'last': {'body': e.value.last['body'], 'created_at': e.value.last['created_at']},
+                  'count': e.value.length,
+                  'awaiting_reply': e.value.last['from_student'],
+                },
+          ],
+        },
+      );
+    },
+    'PUT /courses/:cid/messages/open': (r) =>
+        courses[r.p[0]] == null ? _missing : (200, {'open': _messagesOpen[r.p[0]] = r.body['open'] == true}),
+    'GET /courses/:cid/messages/:uid': (r) => courses[r.p[0]] == null
+        ? _missing
+        : (
+            200,
+            {
+              'open': _messagesOpen[r.p[0]] ?? true,
+              'student': _thread(r.p[0], r.p[1]),
+              'messages': _messages[r.p[0]]?[r.p[1]] ?? const <Object>[],
+            },
+          ),
     'POST /courses/:cid/messages/:uid': (r) {
-      final s = roster.firstWhere((x) => x['user_id'] == r.p[1], orElse: () => _person(0));
+      if (courses[r.p[0]] == null) return _missing;
+      final s = studentsOf(r.p[0]).firstWhere((x) => x['user_id'] == r.p[1], orElse: () => _person(0));
       final m = _message('${r.body['body']}', s, fromStudent: student);
-      (_messages[r.p[1]] ??= []).add(m);
+      ((_messages[r.p[0]] ??= {})[r.p[1]] ??= []).add(m);
       return (201, m);
     },
 
@@ -2102,20 +2184,26 @@ class DemoWorld {
         ],
       },
     ),
-    'GET /courses/:cid/me/grade': (_) => (200, {'components': _components(), 'scores': _scores(0), 'total': _total(0), 'auditing': false}),
-    'GET /courses/:cid/grade-scheme': (_) => (200, _scheme),
-    'PUT /courses/:cid/grade-scheme': (r) => (200, _scheme = {...r.body, 'rev': (_scheme['rev'] as int) + 1}),
+    'GET /courses/:cid/me/grade': (r) =>
+        (200, {'components': _components(r.p[0]), 'scores': _scores(0), 'total': _total(r.p[0], 0), 'auditing': false}),
+    'GET /courses/:cid/grade-scheme': (r) => courses[r.p[0]] == null ? _missing : (200, _schemeOf(r.p[0])),
+    'PUT /courses/:cid/grade-scheme': (r) {
+      if (courses[r.p[0]] == null) return _missing;
+      final cur = _schemeOf(r.p[0]);
+      return (200, _schemes[r.p[0]] = {...r.body, 'rev': (cur['rev'] as int) + 1});
+    },
     'GET /courses/:cid/grades': (r) => (
       200,
       {
-        'components': _components(),
+        'components': _components(r.p[0]),
         'homework': [
           for (final a in _rows(_assignments()))
             {'id': a['id'], 'title': a['title'], 'max_score': a['max_score'], 'scores_released': a['scores_released']},
         ],
         'results': [
           if (_isMain(r.p[0]))
-            for (final (i, s) in roster.indexed) {..._who(s), 'scores': _scores(i), 'homework': <String, Object>{}, 'total': _total(i)},
+            for (final (i, s) in roster.indexed)
+              {..._who(s), 'scores': _scores(i), 'homework': <String, Object>{}, 'total': _total(r.p[0], i)},
         ],
         'next_cursor': null,
       },
@@ -2130,9 +2218,12 @@ class DemoWorld {
         ],
       },
     ),
-    'GET /courses/:cid/alert-settings': (_) => (200, _alertSettings),
-    'PUT /courses/:cid/alert-settings': (r) =>
-        (200, _alertSettings = {..._alertSettings, ...r.body, 'rev': (_alertSettings['rev'] as int) + 1}),
+    'GET /courses/:cid/alert-settings': (r) => courses[r.p[0]] == null ? _missing : (200, _alertSettingsOf(r.p[0])),
+    'PUT /courses/:cid/alert-settings': (r) {
+      if (courses[r.p[0]] == null) return _missing;
+      final cur = _alertSettingsOf(r.p[0]);
+      return (200, _alertSettings[r.p[0]] = {...cur, ...r.body, 'rev': (cur['rev'] as int) + 1});
+    },
     'GET /courses/:cid/alerts': (r) {
       final all = _isMain(r.p[0]) ? _alerts : const <DemoJson>[];
       return (
@@ -2672,7 +2763,41 @@ class DemoWorld {
     };
   }
 
-  DemoJson _friendsState() => {'friends': _friends, 'incoming': _incoming, 'outgoing': <Object>[], 'incoming_count': _incoming.length};
+  DemoJson _friendsState() => {
+    'friends': [..._friends],
+    'incoming': [..._incoming],
+    'outgoing': [..._outgoing],
+    'incoming_count': _incoming.length,
+  };
+
+  DemoJson _friend4() => {
+    'user_id': 'demo-friend-4',
+    'display_name': t('示範好友四', 'Demo friend four'),
+    'username': 'demo.friend4',
+    'timetable_visible': true,
+  };
+
+  void _advanceFriend4() {
+    final f4 = _outgoing.where((x) => x['username'] == 'demo.friend4').firstOrNull;
+    if (f4 == null) return;
+    _outgoing.remove(f4);
+    if (_friends.every((x) => x['user_id'] != f4['user_id'])) _friends.add(f4);
+  }
+
+  DemoJson _alertSettingsOf(String courseId) => _alertSettings[courseId] ??= {'enabled': true, 'department': null, 'rev': 0};
+
+  DemoJson _schemeOf(String courseId) => _schemes[courseId] ??= {
+    'weights': {'attendance': 20, 'answer_rate': 10, 'correct_rate': 10, 'exam': 30, 'homework': 30, 'peer': 0},
+    'attendance': {'late_credit': 50, 'leave_credit': null},
+    'visible_to_students': true,
+    'rev': 1,
+  };
+
+  DemoJson _badgesOf(String courseId) {
+    final unread = _announcements.where((a) => a['course_id'] == courseId && a['is_read'] != true).length;
+    final expiring = studentsOf(courseId).where((m) => m['activated'] == false && m['invite_expires_at'] != null).length;
+    return {'announcements': unread, 'assignments': null, 'discussions': _discussionsNew[courseId] ?? 0, 'invites_expiring': expiring};
+  }
 
   DemoJson _friendWeek(DemoJson f) => {
     'display_name': f['display_name'],
@@ -2709,13 +2834,16 @@ class DemoWorld {
     'history': <Object>[],
   };
 
-  DemoJson _thread(String uid) {
-    final s = roster.where((x) => x['user_id'] == uid).firstOrNull ?? _person(0);
+  DemoJson _thread(String courseId, String uid) {
+    final s =
+        studentsOf(courseId).where((x) => x['user_id'] == uid).firstOrNull ??
+        roster.where((x) => x['user_id'] == uid).firstOrNull ??
+        _person(0);
     return {'id': uid, 'display_name': s['display_name'], 'student_no': s['student_no'], 'seat_no': s['seat_no']};
   }
 
-  List<DemoJson> _components() => [
-    for (final e in (_scheme['weights'] as Map).entries)
+  List<DemoJson> _components(String courseId) => [
+    for (final e in (_schemeOf(courseId)['weights'] as Map).entries)
       if ((e.value as num) > 0) {'key': e.key, 'weight': e.value, 'available': true},
   ];
 
@@ -2729,11 +2857,11 @@ class DemoWorld {
     'peer': null,
   };
 
-  double _total(int i) {
+  double _total(String courseId, int i) {
     final s = _scores(i);
     var sum = 0.0;
     var weight = 0.0;
-    for (final e in (_scheme['weights'] as Map).entries) {
+    for (final e in (_schemeOf(courseId)['weights'] as Map).entries) {
       final v = s[e.key] as num?;
       if (v == null) continue;
       sum += v * (e.value as num);

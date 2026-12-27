@@ -1,0 +1,341 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/demo/demo_backend.dart';
+import 'package:unicou_app/demo/demo_world.dart';
+import 'package:unicou_app/features/courses/course_copy.dart';
+import 'package:unicou_app/features/courses/course_models.dart';
+import 'package:unicou_app/features/friends/friends_repository.dart';
+import 'package:unicou_app/features/roster/groups_repository.dart';
+import 'package:unicou_app/features/roster/roster_repository.dart';
+
+void main() {
+  const cid = DemoBackend.courseId;
+
+  Future<(int, dynamic)> ask(DemoBackend b, String method, String path, [String query = '', Object? data]) =>
+      b.handle(method, path, query, data);
+  String? codeOf(dynamic body) => ((body as Map)['error'] as Map?)?['code'] as String?;
+
+  test('courses: create, patch with rev, meetings, periods, join code, archive, copy, sample, delete', () async {
+    final b = DemoBackend(clock: () => DateTime.utc(2027, 3, 10));
+
+    // Create course -> appears in list, detail, home.
+    final (s1, createdBody) = await ask(b, 'POST', '/courses', '', {'title': 'Product Design', 'description': 'Studio'});
+    expect(s1, 201);
+    final created = CourseDetail.fromJson(createdBody as Map<String, dynamic>);
+    expect(created.title, 'Product Design');
+    expect(created.joinCodeEnabled, isTrue);
+
+    final (_, listBody) = await ask(b, 'GET', '/courses');
+    final list = [for (final c in (listBody as Map)['results'] as List) CourseSummary.fromJson(c as Map<String, dynamic>)];
+    expect(list.map((c) => c.id), contains(created.id));
+
+    // Meetings & periods.
+    final weekday = DateTime.fromMillisecondsSinceEpoch(b.world.now() + 8 * 3600000, isUtc: true).weekday;
+    final (sMeet, meetBody) = await ask(b, 'PUT', '/courses/${created.id}/meetings', '', {
+      'meetings': [
+        {'weekday': weekday, 'period_from': 1, 'period_to': 2, 'location': 'Room 101'},
+      ],
+    });
+    expect(sMeet, 200);
+    final tt = CourseTimetable.fromJson(meetBody as Map<String, dynamic>);
+    expect(tt.meetings.single.location, 'Room 101');
+
+    final (_, homeBody) = await ask(b, 'GET', '/me/home');
+    expect(((homeBody as Map)['today'] as List).map((e) => (e as Map)['course_id']), contains(created.id));
+
+    // Periods: reject if existing meeting out of range, else accept and reset.
+    expect(
+      (await ask(b, 'PUT', '/courses/${created.id}/periods', '', {
+        'periods': created.periods.periods.take(2).map((p) => p.toJson()).toList(),
+      })).$1,
+      400,
+    );
+    expect(
+      (await ask(b, 'PUT', '/courses/${created.id}/periods', '', {
+        'periods': created.periods.periods.take(4).map((p) => p.toJson()).toList(),
+      })).$1,
+      200,
+    );
+    expect((await ask(b, 'DELETE', '/courses/${created.id}/periods')).$1, 200);
+
+    // Patch & rev conflict.
+    final (sPatch, patchedBody) = await ask(b, 'PATCH', '/courses/${created.id}', '', {'rev': 0, 'title': 'Product Design II'});
+    expect(sPatch, 200);
+    expect(CourseDetail.fromJson(patchedBody as Map<String, dynamic>).title, 'Product Design II');
+    expect((await ask(b, 'PATCH', '/courses/${created.id}', '', {'rev': 0, 'title': 'Stale'})).$1, 409);
+
+    // Join code reset/disable.
+    final (sJc, jcBody) = await ask(b, 'POST', '/courses/${created.id}/join-code');
+    expect(sJc, 200);
+    expect((jcBody as Map)['join_code'], isNotEmpty);
+    expect((await ask(b, 'DELETE', '/courses/${created.id}/join-code')).$1, 204);
+
+    // Archive & unarchive.
+    expect(CourseDetail.fromJson((await ask(b, 'POST', '/courses/${created.id}/archive')).$2 as Map<String, dynamic>).isArchived, isTrue);
+    expect(
+      CourseDetail.fromJson((await ask(b, 'POST', '/courses/${created.id}/unarchive')).$2 as Map<String, dynamic>).isArchived,
+      isFalse,
+    );
+
+    // Copy course.
+    final (sCopy, copyBody) = await ask(b, 'POST', '/courses/$cid/copy', '', {'title': 'Copied Marketing'});
+    expect(sCopy, 201);
+    final copyStep = CourseCopyStep.fromJson(copyBody as Map<String, dynamic>);
+    expect(copyStep.result?.title, 'Copied Marketing');
+    expect(copyStep.result?.activities, greaterThan(0));
+
+    // Sample course create (201 then 200) & delete.
+    final (sSamp1, samp1) = await ask(b, 'POST', '/courses/sample');
+    expect(sSamp1, 201);
+    final sampleCourse = CourseDetail.fromJson(samp1 as Map<String, dynamic>);
+    expect(sampleCourse.isSample, isTrue);
+    expect((await ask(b, 'POST', '/courses/sample')).$1, 200);
+    expect((await ask(b, 'DELETE', '/courses/${sampleCourse.id}/sample')).$1, 204);
+    expect((await ask(b, 'GET', '/courses/${sampleCourse.id}')).$1, 404);
+
+    // Deleting main course is refused; deleting created course succeeds.
+    final (sDelMain, delMainBody) = await ask(b, 'DELETE', '/courses/$cid');
+    expect((sDelMain, codeOf(delMainBody)), (403, 'client.errDemoReadOnly'));
+    expect((await ask(b, 'DELETE', '/courses/${created.id}')).$1, 204);
+    expect((await ask(b, 'GET', '/courses/${created.id}')).$1, 404);
+  });
+
+  test('courses: join by DEMO2026, existing code, wrong code, leave, copy-activities, question-picks', () async {
+    final b = DemoBackend(student: true);
+
+    // Wrong code -> courses.errJoinCodeInvalid.
+    final (sBad, badBody) = await ask(b, 'POST', '/courses/join', '', {'code': 'NOPE99'});
+    expect((sBad, codeOf(badBody)), (404, 'courses.errJoinCodeInvalid'));
+
+    // DEMO2026 -> joins new course and appears in list.
+    final (sJoin, joinBody) = await ask(b, 'POST', '/courses/join', '', {'code': 'DEMO2026', 'student_no': 'S999'});
+    expect(sJoin, 201);
+    final joinedId = (joinBody as Map)['course_id'] as String;
+    expect(joinBody['already_member'], isFalse);
+    expect((await ask(b, 'POST', '/courses/join', '', {'code': 'DEMO2026'})).$1, 200);
+
+    // Leave course -> disappears from list, can rejoin.
+    expect((await ask(b, 'POST', '/courses/$joinedId/leave')).$1, 204);
+    final (_, coursesAfterLeave) = await ask(b, 'GET', '/courses');
+    expect(((coursesAfterLeave as Map)['results'] as List).map((c) => (c as Map)['id']), isNot(contains(joinedId)));
+    expect((await ask(b, 'POST', '/courses/join', '', {'code': 'DEMO2026'})).$1, 201);
+
+    // Teacher: question-sources, copy-activities, question-picks.
+    final bt = DemoBackend();
+    final (_, targetBody) = await ask(bt, 'POST', '/courses', '', {'title': 'Target'});
+    final targetId = (targetBody as Map)['id'] as String;
+    final (_, srcBody) = await ask(bt, 'GET', '/courses/$targetId/question-sources');
+    expect(((srcBody as Map)['results'] as List).map((s) => (s as Map)['id']), contains(cid));
+
+    final (sCopyAct, copyActBody) = await ask(bt, 'POST', '/courses/$targetId/copy-activities', '', {
+      'source_course_id': cid,
+      'activity_ids': [DemoBackend.questionId],
+    });
+    expect(sCopyAct, 201);
+    expect((copyActBody as Map)['results'], hasLength(1));
+
+    final (_, qDetail) = await ask(bt, 'GET', '/activities/${DemoBackend.questionId}');
+    final itemId = ((qDetail as Map)['items'] as List).first['id'] as String;
+    final (sPick, pickBody) = await ask(bt, 'POST', '/courses/$targetId/question-picks', '', {
+      'source_course_id': cid,
+      'item_ids': [itemId],
+    });
+    expect(sPick, 200);
+    expect(((pickBody as Map)['items'] as List).single['source']['course_id'], cid);
+  });
+
+  test('people: members query/add/patch/delete/reorder/student-no, invites, roster-imports, roster-list, freeze', () async {
+    final b = DemoBackend();
+    final (_, created) = await ask(b, 'POST', '/courses', '', {'title': 'Roster Course'});
+    final newCid = (created as Map)['id'] as String;
+
+    // Add member -> pending invite, student_count updates.
+    final (sAdd, addBody) = await ask(b, 'POST', '/courses/$newCid/members', '', {
+      'email': 'alice@stu.demo.edu.tw',
+      'display_name': 'Alice',
+      'student_no': 'B113001',
+    });
+    expect(sAdd, 201);
+    final aliceId = (addBody as Map)['user_id'] as String;
+
+    final (_, membersBody) = await ask(b, 'GET', '/courses/$newCid/members', 'search=alice');
+    final members = [for (final m in (membersBody as Map)['results'] as List) Member.fromJson(m as Map<String, dynamic>)];
+    expect(members.single.userId, aliceId);
+    expect(members.single.activated, isFalse);
+    expect(InviteSummary.fromJson(membersBody['invites']).pending, 1);
+    expect(CourseDetail.fromJson((await ask(b, 'GET', '/courses/$newCid')).$2 as Map<String, dynamic>).studentCount, 1);
+
+    // Renew invite.
+    final (sRen, renBody) = await ask(b, 'POST', '/courses/$newCid/members/$aliceId/invite/renew');
+    expect(sRen, 200);
+    expect(InviteRenewal.fromJson(renBody as Map<String, dynamic>).renewed, 1);
+
+    // File import -> fixed 3 new students -> commit -> diffs & student_count.
+    final (sPrev, prevBody) = await ask(b, 'POST', '/courses/$newCid/roster-imports', '', {'csv': 'dummy'});
+    expect(sPrev, 201);
+    final preview = ImportPreview.fromJson(prevBody as Map<String, dynamic>);
+    expect(preview.rows, hasLength(3));
+    expect((await ask(b, 'POST', '/roster-imports/${preview.importId}/commit')).$1, 200);
+    expect(CourseDetail.fromJson((await ask(b, 'GET', '/courses/$newCid')).$2 as Map<String, dynamic>).studentCount, 4);
+
+    final (_, diffsBody) = await ask(b, 'GET', '/courses/$newCid/roster-diffs');
+    final diffs = [for (final d in (diffsBody as Map)['results'] as List) RosterDiff.fromJson(d as Map<String, dynamic>)];
+    expect(diffs.single.added, hasLength(3));
+
+    // Reorder & student-no.
+    expect((await ask(b, 'POST', '/courses/$newCid/members/reorder', '', {'user_id': aliceId, 'after_user_id': null})).$1, 200);
+    expect((await ask(b, 'PATCH', '/courses/$newCid/members/$aliceId/student-no', '', {'student_no': 'B113999'})).$1, 200);
+
+    // Saved roster list & match confirm-numbers.
+    expect(
+      (await ask(b, 'PUT', '/courses/$newCid/roster-list', '', {
+        'rows': [
+          {'student_no': 'B113999', 'name': 'Alice', 'group': 'Team A'},
+        ],
+      })).$1,
+      204,
+    );
+    expect(((await ask(b, 'GET', '/courses/$newCid/roster-list')).$2 as Map)['saved'], isTrue);
+    final (sMatch, matchBody) = await ask(b, 'POST', '/courses/$newCid/roster-imports', '', {'saved': true});
+    expect(sMatch, 201);
+    final matchPreview = ImportPreview.fromJson(matchBody as Map<String, dynamic>);
+    expect(matchPreview.isMatch, isTrue);
+    expect((await ask(b, 'POST', '/roster-imports/${matchPreview.importId}/confirm-numbers', '', {'user_ids': <String>[]})).$1, 200);
+    expect((await ask(b, 'DELETE', '/courses/$newCid/roster-list')).$1, 204);
+
+    // Freeze blocks non-auditing add/remove, unfreeze allows.
+    final freeze = FreezeState.fromJson((await ask(b, 'POST', '/courses/$newCid/roster-freeze')).$2 as Map<String, dynamic>);
+    expect(freeze.frozen, isNotNull);
+    expect((await ask(b, 'DELETE', '/courses/$newCid/members/$aliceId')).$1, 409);
+    expect(FreezeState.fromJson((await ask(b, 'DELETE', '/courses/$newCid/roster-freeze')).$2 as Map<String, dynamic>).frozen, isNull);
+    expect((await ask(b, 'PATCH', '/courses/$newCid/members/$aliceId', '', {'auditing': true})).$1, 200);
+    expect((await ask(b, 'DELETE', '/courses/$newCid/members/$aliceId')).$1, 204);
+  });
+
+  test('staff and groups: tas, teachers, create/auto/rename/members/delete per course', () async {
+    final b = DemoBackend();
+    final (_, created) = await ask(b, 'POST', '/courses', '', {'title': 'Group Course'});
+    final newCid = (created as Map)['id'] as String;
+    await ask(b, 'POST', '/courses/$newCid/roster-imports', '', {
+      'csv': 'dummy',
+    }).then((r) => ask(b, 'POST', '/roster-imports/${(r.$2 as Map)['import_id']}/commit'));
+
+    // TA & teacher.
+    final (sTa, taBody) = await ask(b, 'POST', '/courses/$newCid/tas', '', {'email': 'ta2@unicou.test'});
+    expect(sTa, 201);
+    final taId = ((taBody as Map)['ta'] as Map)['user_id'] as String;
+    expect(((await ask(b, 'GET', '/courses/$newCid/tas')).$2 as Map)['results'], hasLength(1));
+
+    // Promote TA to teacher, then remove teacher.
+    final (sTea, teaBody) = await ask(b, 'POST', '/courses/$newCid/teachers', '', {'email': 'ta2@unicou.test'});
+    expect(sTea, 201);
+    expect((teaBody as Map)['promoted'], isTrue);
+    expect((await ask(b, 'DELETE', '/courses/$newCid/teachers/$taId')).$1, 204);
+
+    // Groups: auto, rename, members, delete one, delete all.
+    final (sAuto, autoBody) = await ask(b, 'POST', '/courses/$newCid/groups/auto', '', {'group_count': 2});
+    expect(sAuto, 200);
+    final gv = GroupsView.fromJson(autoBody as Map<String, dynamic>);
+    expect(gv.groups, hasLength(2));
+    final g0 = gv.groups.first;
+    final renamed = CourseGroup.fromJson((await ask(b, 'PATCH', '/groups/${g0.id}', '', {'name': 'Alpha'})).$2 as Map<String, dynamic>);
+    expect(renamed.name, 'Alpha');
+
+    final (sNewG, newGBody) = await ask(b, 'POST', '/courses/$newCid/groups', '', {
+      'name': 'Beta',
+      'user_ids': [g0.members.first.userId],
+    });
+    expect(sNewG, 201);
+    final newG = CourseGroup.fromJson(newGBody as Map<String, dynamic>);
+    expect(newG.members.single.userId, g0.members.first.userId);
+
+    expect((await ask(b, 'PUT', '/groups/${newG.id}/members', '', {'user_ids': <String>[]})).$1, 200);
+    expect((await ask(b, 'DELETE', '/groups/${newG.id}')).$1, 204);
+    expect((await ask(b, 'DELETE', '/courses/$newCid/groups')).$1, 204);
+    expect(GroupsView.fromJson((await ask(b, 'GET', '/courses/$newCid/groups')).$2 as Map<String, dynamic>).groups, isEmpty);
+  });
+
+  test('per-course state in DemoWorld: folders, announcements, discussions, messages, reports, alert settings, grade scheme', () async {
+    final b = DemoBackend();
+    final (_, created) = await ask(b, 'POST', '/courses', '', {'title': 'Second Course'});
+    final c2 = (created as Map)['id'] as String;
+
+    // Folders are isolated per course.
+    expect((await ask(b, 'POST', '/courses/$c2/folders', '', {'name': 'Week 1'})).$1, 201);
+    expect(((await ask(b, 'GET', '/courses/$c2/folders')).$2 as Map)['results'], hasLength(1));
+    expect(
+      (((await ask(b, 'GET', '/courses/$cid/folders')).$2 as Map)['results'] as List).any((f) => (f as Map)['name'] == 'Week 1'),
+      isFalse,
+    );
+
+    // Announcements & discussions are isolated per course.
+    expect((await ask(b, 'POST', '/courses/$c2/announcements', '', {'title': 'Hello C2', 'body': 'Body'})).$1, 201);
+    expect(((await ask(b, 'GET', '/courses/$c2/announcements')).$2 as Map)['results'], hasLength(1));
+    expect(
+      (((await ask(b, 'GET', '/courses/$cid/announcements')).$2 as Map)['results'] as List).any((a) => (a as Map)['title'] == 'Hello C2'),
+      isFalse,
+    );
+
+    final (_, discBody) = await ask(b, 'POST', '/courses/$c2/discussions', '', {'title': 'Topic C2', 'body': 'Text'});
+    final tid = (discBody as Map)['id'] as String;
+    expect((await ask(b, 'POST', '/discussions/$tid/replies', '', {'body': 'Reply 1'})).$1, 201);
+    expect(((await ask(b, 'GET', '/courses/$c2/badges')).$2 as Map)['discussions'], 2);
+    expect((await ask(b, 'PUT', '/courses/$c2/discussions/seen')).$1, 200);
+    expect(((await ask(b, 'GET', '/courses/$c2/badges')).$2 as Map)['discussions'], 0);
+
+    // Messages per course.
+    expect((await ask(b, 'POST', '/courses/$c2/messages/u1', '', {'body': 'Hi'})).$1, 201);
+    expect(((await ask(b, 'GET', '/courses/$c2/messages')).$2 as Map)['threads'], hasLength(1));
+    expect(((await ask(b, 'GET', '/courses/$cid/messages')).$2 as Map)['threads'], hasLength(2));
+
+    // Alert settings & grade scheme per course.
+    expect((await ask(b, 'PUT', '/courses/$c2/alert-settings', '', {'enabled': false})).$1, 200);
+    expect(((await ask(b, 'GET', '/courses/$c2/alert-settings')).$2 as Map)['enabled'], isFalse);
+    expect(((await ask(b, 'GET', '/courses/$cid/alert-settings')).$2 as Map)['enabled'], isTrue);
+
+    expect(
+      (await ask(b, 'PUT', '/courses/$c2/grade-scheme', '', {
+        'weights': {'attendance': 100},
+        'visible_to_students': false,
+      })).$1,
+      200,
+    );
+    expect(((await ask(b, 'GET', '/courses/$c2/grade-scheme')).$2 as Map)['visible_to_students'], isFalse);
+    expect(((await ask(b, 'GET', '/courses/$cid/grade-scheme')).$2 as Map)['visible_to_students'], isTrue);
+  });
+
+  test('me: reports, blocks, friend requests (demo.friend4 auto-accepts after read), early-warning handoff', () async {
+    final b = DemoBackend();
+
+    // Report.
+    expect((await ask(b, 'POST', '/reports', '', {'kind': 'reply', 'target_id': 'r1', 'course_id': cid, 'reason': 'spam'})).$1, 204);
+    expect(((await ask(b, 'GET', '/courses/$cid/reports')).$2 as Map)['results'], hasLength(2));
+
+    // Block removes friend.
+    expect((await ask(b, 'POST', '/me/blocks', '', {'user_id': DemoWorld.friendId})).$1, 204);
+    final fAfterBlock = FriendsState.fromJson((await ask(b, 'GET', '/me/friends')).$2 as Map<String, dynamic>);
+    expect(fAfterBlock.friends.map((f) => f.userId), isNot(contains(DemoWorld.friendId)));
+
+    // Friend request to demo.friend4: shows in outgoing once, then accepts on next read.
+    final (sReq, reqBody) = await ask(b, 'POST', '/me/friends/requests', '', {'username': 'demo.friend4'});
+    expect(sReq, 200);
+    expect((reqBody as Map)['status'], 'pending');
+
+    final f1 = FriendsState.fromJson((await ask(b, 'GET', '/me/friends')).$2 as Map<String, dynamic>);
+    expect(f1.outgoing.map((f) => f.username), contains('demo.friend4'));
+    final f2 = FriendsState.fromJson((await ask(b, 'GET', '/me/friends')).$2 as Map<String, dynamic>);
+    expect(f2.outgoing, isEmpty);
+    expect(f2.friends.map((f) => f.username), contains('demo.friend4'));
+    final prof = PublicProfile.fromJson((await ask(b, 'GET', '/users/@demo.friend4')).$2 as Map<String, dynamic>);
+    expect(prof.relationship, Relationship.friends);
+
+    // Early warning handoff: 409 when none confirmed, 200 CSV after confirming one.
+    expect((await ask(b, 'POST', '/courses/$cid/early-warning/handoff')).$1, 409);
+    final ewStudentId = (((await ask(b, 'GET', '/courses/$cid/early-warning')).$2 as Map)['students'] as List).first['user_id'] as String;
+    expect((await ask(b, 'PUT', '/courses/$cid/early-warning/$ewStudentId', '', {'decision': 'confirmed'})).$1, 200);
+    final (sHand, handBytes) = await ask(b, 'POST', '/courses/$cid/early-warning/handoff');
+    expect(sHand, 200);
+    expect(utf8.decode(handBytes as List<int>), contains(ewStudentId.isNotEmpty ? '113' : ''));
+  });
+}
