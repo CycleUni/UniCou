@@ -355,11 +355,94 @@ class UPage extends StatefulWidget {
   State<UPage> createState() => _UPageState();
 }
 
-class _UPageState extends State<UPage> {
-  final _collapse = ValueNotifier<double>(0);
+/// What stands in the [_HeadMenuSlot]. A page and the menu in it leave together, the page first.
+class _HeadMenu extends ValueNotifier<Widget?> {
+  _HeadMenu() : super(null);
+
+  var gone = false;
 
   @override
   void dispose() {
+    gone = true;
+    super.dispose();
+  }
+}
+
+/// The place at the end of a page's head for the page's "more" menu. The body, which knows the actions, fills it: see [UHeadMenu].
+class _HeadMenuSlot extends InheritedWidget {
+  const _HeadMenuSlot({required this.menu, required super.child});
+
+  final _HeadMenu menu;
+
+  @override
+  bool updateShouldNotify(_HeadMenuSlot old) => menu != old.menu;
+}
+
+/// Shows [menu] at the end of the head of the [UPage] around it, and nothing in its own place. Only where [available]: a tab
+/// under a shared frame has no head of its own.
+class UHeadMenu extends StatefulWidget {
+  const UHeadMenu({super.key, required this.menu});
+
+  final Widget menu;
+
+  static bool available(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_HeadMenuSlot>() != null;
+
+  @override
+  State<UHeadMenu> createState() => _UHeadMenuState();
+}
+
+class _UHeadMenuState extends State<UHeadMenu> with AutomaticKeepAliveClientMixin {
+  _HeadMenu? _slot;
+  Widget? _given;
+
+  /// In a list the menu stays in the head when its row has scrolled away.
+  @override
+  bool get wantKeepAlive => true;
+
+  void _give() {
+    final slot = _slot = context.dependOnInheritedWidgetOfExactType<_HeadMenuSlot>()?.menu;
+    final menu = widget.menu;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && slot != null && !slot.gone) slot.value = _given = menu;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _give();
+  }
+
+  @override
+  void didUpdateWidget(UHeadMenu old) {
+    super.didUpdateWidget(old);
+    _give();
+  }
+
+  @override
+  void dispose() {
+    final slot = _slot, given = _given;
+    // After the frame: the head cannot be rebuilt while the tree is locked. Another menu may have taken the place by then.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (slot != null && !slot.gone && given != null && identical(slot.value, given)) slot.value = null;
+    });
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return const SizedBox.shrink();
+  }
+}
+
+class _UPageState extends State<UPage> {
+  final _collapse = ValueNotifier<double>(0);
+  final _menu = _HeadMenu();
+
+  @override
+  void dispose() {
+    _menu.dispose();
     _collapse.dispose();
     super.dispose();
   }
@@ -394,19 +477,23 @@ class _UPageState extends State<UPage> {
         w.topBar ??
         (w.title == null && w.leading == null && w.actions.isEmpty && w.headerBottom == null
             ? null
-            : UTopBar(
-                title: w.showTitle ? w.title : null,
-                heading: w.showTitle ? null : name,
-                leading: w.leading,
-                actions: w.actions,
-                automaticallyImplyLeading: w.automaticallyImplyLeading,
-                bottom: w.headerBottom,
-                large: large,
-                collapse: large ? _collapse : null,
+            : ValueListenableBuilder<Widget?>(
+                valueListenable: _menu,
+                builder: (_, menu, _) => UTopBar(
+                  title: w.showTitle ? w.title : null,
+                  heading: w.showTitle ? null : name,
+                  leading: w.leading,
+                  actions: [...w.actions, ?menu],
+                  automaticallyImplyLeading: w.automaticallyImplyLeading,
+                  bottom: w.headerBottom,
+                  large: large,
+                  collapse: large ? _collapse : null,
+                ),
               ));
+    final content = large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body;
     final body = URefreshable(
       onRefresh: w.onRefresh,
-      child: _clearOfSides(large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body),
+      child: _clearOfSides(w.topBar == null && bar != null ? _HeadMenuSlot(menu: _menu, child: content) : content),
     );
     return UDocumentTitle(
       title: name,
@@ -418,7 +505,7 @@ class _UPageState extends State<UPage> {
                 children: [
                   bar,
                   // The strip is chrome (a switcher), like the head: never part of a text selection.
-                  if (w.strip != null) SelectionContainer.disabled(child: _clearOfSides(w.strip!)),
+                  if (w.strip != null) SelectionContainer.disabled(child: ClipRect(child: _clearOfSides(w.strip!))),
                   Expanded(
                     child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
                   ),

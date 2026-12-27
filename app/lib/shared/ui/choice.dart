@@ -132,25 +132,25 @@ class USegmented<T> extends StatelessWidget {
         );
         row.add(wrap ? SizedBox(width: cellWidth, child: cell) : UInView(when: on, child: cell));
       }
-      final framed = DecoratedBox(
+      Widget frame(Widget row) => DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.button),
           border: Border.all(color: c.lineStrong, width: lw),
         ),
+        // The ground shows between the segments of a [UFitRow]: the lines that part them.
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.button),
-          child: wrap
-              ? IntrinsicHeight(
-                  child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: row),
-                )
-              // The ground shows between the segments: the lines that part them.
-              : ColoredBox(
-                  color: c.lineStrong,
-                  child: UFitRow(spacing: lw, children: row),
-                ),
+          child: ColoredBox(color: c.lineStrong, child: row),
         ),
       );
+      final framed = wrap
+          ? frame(
+              IntrinsicHeight(
+                child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: row),
+              ),
+            )
+          : UFitRow(spacing: lw, frame: frame, children: row);
       // Explicit shrink-wrap inside a stretched parent: loosen the tight width so the frame
       // hugs the segments instead of leaving blank space inside it on the right.
       if (wrap && constraints.hasTightWidth) {

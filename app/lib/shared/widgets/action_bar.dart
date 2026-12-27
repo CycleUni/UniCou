@@ -31,7 +31,7 @@ class PageAction {
 /// A page's action buttons: at most one [primary], a few [secondary] ones and a [more] menu.
 /// Wide windows: one wrapping row. Phones: the [primary] action over the whole width (with [more] at its end) and the
 /// [secondary] ones sharing the next row in equal parts; more than three go two to a row, since a quarter of a phone shrinks
-/// a label until nobody can read it.
+/// a label until nobody can read it. On a page with a head of its own the menu is at the end of that head instead.
 class ActionBar extends StatelessWidget {
   const ActionBar({super.key, this.primary, this.secondary = const [], this.more, this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 8)});
 
@@ -72,14 +72,17 @@ class ActionBar extends StatelessWidget {
 
   Widget _buttons(BuildContext context) {
     final primary = this.primary;
-    final more = this.more;
+    var more = this.more;
     if (!WindowSize.of(context).isCompact) {
       return Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [?primary, ...secondary, ?more]);
     }
     final perRow = secondary.length > 3 ? 2 : secondary.length;
+    final head = more != null && UHeadMenu.available(context) ? UHeadMenu(menu: more) : null;
+    if (head != null) more = null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ?head,
         if (primary != null)
           Row(
             children: [
@@ -95,6 +98,8 @@ class ActionBar extends StatelessWidget {
             children: [
               Expanded(
                 child: UFitRow(
+                  // Not under the menu beside it.
+                  bleed: primary != null || start > 0 || more == null,
                   children: [for (var i = start; i < start + perRow; i++) i < secondary.length ? secondary[i] : const SizedBox.shrink()],
                 ),
               ),

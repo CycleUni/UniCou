@@ -95,6 +95,8 @@ class ActivityPageNav extends StatelessWidget {
               const SizedBox(height: 8),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                // On to the edge of the screen, through the padding.
+                clipBehavior: Clip.none,
                 child: Row(
                   children: [
                     for (final p in _pages[group]!)

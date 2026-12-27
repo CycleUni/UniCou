@@ -4,19 +4,30 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Controls side by side that never break a label over two lines: equally wide while every one fits its share, as wide as each
-/// needs when only the whole row fits, and otherwise a row that slides sideways. It fills the width it is given.
+/// needs when only the whole row fits, and otherwise a row that slides sideways. It fills the width it is given; a sliding row
+/// goes on through the padding around it to the edge of the screen (or card), where it is seen to go on.
 class UFitRow extends StatelessWidget {
-  const UFitRow({super.key, this.spacing = 8, required this.children});
+  const UFitRow({super.key, this.spacing = 8, this.bleed = true, this.frame, required this.children});
+
+  /// False where something stands right beside the row.
+  final bool bleed;
+
+  /// Drawn around the controls and sliding with them.
+  final Widget Function(Widget row)? frame;
 
   final double spacing;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: _FitRow(available: box.maxWidth.isFinite ? box.maxWidth : 0, spacing: spacing, children: children),
-    ),
+    builder: (context, box) {
+      final row = _FitRow(available: box.maxWidth.isFinite ? box.maxWidth : 0, spacing: spacing, children: children);
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: bleed ? Clip.none : Clip.hardEdge,
+        child: frame?.call(row) ?? row,
+      );
+    },
   );
 }
 
