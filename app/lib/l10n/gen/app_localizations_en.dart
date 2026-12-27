@@ -16,6 +16,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaImageLabel => 'Image';
 
   @override
+  String get mediaZoom => 'Enlarge picture';
+
+  @override
+  String get mediaZoomIn => 'Zoom in';
+
+  @override
+  String get mediaZoomOut => 'Zoom out';
+
+  @override
   String get retry => 'Retry';
 
   @override

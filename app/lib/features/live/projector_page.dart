@@ -326,6 +326,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
           key: ValueKey('projector-hotspot-${item.id}'),
           fileId: item.mediaFileId!,
           maxHeight: box.maxHeight,
+          zoomable: false,
           points: revealed ? itemStats?.points ?? const [] : const [],
           regions: revealed ? item.hotspot?.regions ?? const [] : const [],
         ),

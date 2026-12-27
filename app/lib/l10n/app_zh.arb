@@ -8,6 +8,12 @@
   "@mediaImageLabel": {
     "description": "Alternative text for an uploaded image without a more specific label"
   },
+  "mediaZoom": "放大圖片",
+  "@mediaZoom": {
+    "description": "Opens a picture over the whole window"
+  },
+  "mediaZoomIn": "放大",
+  "mediaZoomOut": "縮小",
   "retry": "重試",
   "loading": "載入中…",
   "empty": "目前沒有資料",

@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/widgets/decode_size.dart';
+import 'media_viewer.dart';
 
 /// Container-scoped LRU cache for signed URL hints and downloaded media bytes, cleared on user change.
 class _MediaMemoryCache {
@@ -191,7 +192,7 @@ class MediaImage extends ConsumerWidget {
     );
     final data = bytes.value;
     final alt = label ?? AppLocalizations.of(context).mediaImageLabel;
-    final child = data == null || data.isEmpty
+    final picture = data == null || data.isEmpty
         ? placeholder
         : ClipRRect(
             borderRadius: BorderRadius.circular(8),
@@ -203,30 +204,34 @@ class MediaImage extends ConsumerWidget {
               errorBuilder: (_, _, _) => placeholder,
             ),
           );
-    final tap = onTap ?? (data == null || data.isEmpty ? null : () => _showFull(context, data, alt));
-    return Semantics(
-      image: true,
+    return Zoomable(
+      data: data,
       label: alt,
-      child: UTappable(key: ValueKey('media-$fileId'), onTap: tap, builder: (_, _) => child),
-    );
-  }
-
-  static void _showFull(BuildContext context, Uint8List data, String alt) => showUDialog<void>(
-    context: context,
-    builder: (context) => UDialog(
-      contentPadding: EdgeInsets.zero,
-      content: InteractiveViewer(
-        child: Semantics(
+      builder: (context, open) {
+        final enlarges = onTap == null && open != null;
+        final small = height < 80;
+        return Semantics(
           image: true,
           label: alt,
-          child: Image.memory(
-            data,
-            cacheWidth: decodePixels(context, MediaQuery.sizeOf(context).width),
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          hint: enlarges ? AppLocalizations.of(context).mediaZoom : null,
+          child: UTappable(
+            key: ValueKey('media-$fileId'),
+            onTap: onTap ?? open,
+            builder: (_, _) => enlarges
+                ? Stack(
+                    children: [
+                      picture,
+                      PositionedDirectional(
+                        end: small ? 2 : 6,
+                        bottom: small ? 2 : 6,
+                        child: ZoomMark(small: small),
+                      ),
+                    ],
+                  )
+                : picture,
           ),
-        ),
-      ),
-    ),
-  );
+        );
+      },
+    );
+  }
 }

@@ -7,6 +7,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/decode_size.dart';
 import '../activities/media_image.dart';
+import '../activities/media_viewer.dart';
 import 'hotspot.dart';
 
 /// The picture of a hotspot item with what is drawn on it: the student's tap, the class's taps, the correct regions.
@@ -23,6 +24,7 @@ class HotspotImage extends ConsumerWidget {
     this.points = const [],
     this.onTap,
     this.maxHeight = 420,
+    this.zoomable = true,
   });
 
   final String fileId;
@@ -34,6 +36,9 @@ class HotspotImage extends ConsumerWidget {
   final List<TapPoint> points;
   final void Function(TapPoint point, double aspect)? onTap;
   final double maxHeight;
+
+  /// A button below that opens the picture over the whole window. The picture itself is not that button: a tap on it answers.
+  final bool zoomable;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,7 +52,18 @@ class HotspotImage extends ConsumerWidget {
         child: Center(child: bytes.isLoading ? const USpinner(size: 20, strokeWidth: 2) : Icon(AppIcons.imageOff, color: c.muted)),
       );
     }
-    return Align(
+    CustomPainter marks({TapPoint? cursor, bool focused = false}) => _HotspotPainter(
+      regions: regions,
+      tolerance: tolerance,
+      mine: mine,
+      points: points,
+      cursor: cursor,
+      focused: focused,
+      region: c.success,
+      dot: c.accent,
+      halo: c.paper,
+    );
+    final picture = Align(
       alignment: AlignmentDirectional.centerStart,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
@@ -73,17 +89,7 @@ class HotspotImage extends ConsumerWidget {
                       size: size,
                       mine: mine,
                       onTap: onTap,
-                      painter: (cursor, focused) => _HotspotPainter(
-                        regions: regions,
-                        tolerance: tolerance,
-                        mine: mine,
-                        points: points,
-                        cursor: cursor,
-                        focused: focused,
-                        region: c.success,
-                        dot: c.accent,
-                        halo: c.paper,
-                      ),
+                      painter: (cursor, focused) => marks(cursor: cursor, focused: focused),
                     );
                   },
                 ),
@@ -92,6 +98,26 @@ class HotspotImage extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    if (!zoomable) return picture;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        picture,
+        Zoomable(
+          data: data,
+          label: l10n.hotspotImageLabel,
+          overlay: (_) => CustomPaint(painter: marks()),
+          builder: (_, open) => UButton.quiet(
+            key: const ValueKey('hotspot-zoom'),
+            compact: true,
+            icon: AppIcons.maximize,
+            onPressed: open,
+            label: Text(l10n.mediaZoom),
+          ),
+        ),
+      ],
     );
   }
 }

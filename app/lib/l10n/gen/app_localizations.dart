@@ -101,6 +101,24 @@ abstract class AppLocalizations {
   /// **'圖片'**
   String get mediaImageLabel;
 
+  /// Opens a picture over the whole window
+  ///
+  /// In zh, this message translates to:
+  /// **'放大圖片'**
+  String get mediaZoom;
+
+  /// No description provided for @mediaZoomIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'放大'**
+  String get mediaZoomIn;
+
+  /// No description provided for @mediaZoomOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'縮小'**
+  String get mediaZoomOut;
+
   /// No description provided for @retry.
   ///
   /// In zh, this message translates to:

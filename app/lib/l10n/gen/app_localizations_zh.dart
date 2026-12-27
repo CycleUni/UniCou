@@ -16,6 +16,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaImageLabel => '圖片';
 
   @override
+  String get mediaZoom => '放大圖片';
+
+  @override
+  String get mediaZoomIn => '放大';
+
+  @override
+  String get mediaZoomOut => '縮小';
+
+  @override
   String get retry => '重試';
 
   @override
