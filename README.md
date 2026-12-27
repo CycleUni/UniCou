@@ -7,6 +7,7 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 | [`api/`](api) | 後端 API，以及整個站的 Worker 設定（`api/wrangler.jsonc`） | Hono on Cloudflare Workers（Neon Postgres＋Hyperdrive、KV、R2、Durable Objects…） | `/api/*` |
 | [`app/`](app) | 前端 App（iOS、Android、Web） | Flutter | `/`（Static Assets） |
 | [`admin/`](admin) | 管理後台 | Astro 靜態站 | `/admin/`（Static Assets） |
+| [`site/`](site) | 公開的服務狀態頁，以及題目匯入範本等靜態檔 | Astro 靜態站 | `/status/`、`/templates/`（Static Assets） |
 | [`mcp-server/`](mcp-server) | MCP server：讓學生、教師、管理員用自己的 AI 工具讀取 UniCou（由 `api/` 的 Worker 載入，設計見 [`docs/11-mcp-server.md`](docs/11-mcp-server.md)） | Hono on Cloudflare Workers、OAuth 2.1 | `/mcp` |
 | [`docs/`](docs) | 功能清單、SDD、管理後台設計、上線 runbook、待辦清單（[`docs/backlog.md`](docs/backlog.md)） | Markdown | — |
 
@@ -126,6 +127,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 ```bash
 cd api && npm ci && npm run check        # lint、typecheck、format、測試
 cd admin && npm ci && npm run check      # astro check + build
+cd site && npm ci && npm run check       # astro check + build + 測試
 cd app && flutter pub get && flutter analyze && flutter test --exclude-tags golden
 ```
 

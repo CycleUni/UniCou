@@ -2572,6 +2572,7 @@ app：    flutter pub get && build_runner && dart format --set-exit-if-changed &
          flutter test --exclude-tags golden；dart run tool/check_error_codes.dart --codes ../api/error-codes.json
 goldens：macOS，flutter test --tags golden
 admin：  npm ci && npm run check（astro check + build）
+site：   npm ci && npm run check（astro check + build + 測試）
 bundle： npm run build:site（Flutter Web + Astro）→ wrangler deploy --dry-run（整站可部署）
 ```
 
@@ -4265,9 +4266,9 @@ App：
 
 **公開介紹頁**
 
-- `site/welcome/`（中、英），由 `scripts/build-site.sh` 經 `scripts/build-welcome.mjs` 放到 `/welcome/`。純靜態、無 script、無外部資源。不用 `/about/`，那個路徑屬於說明中心。
-- 與狀態頁（`site/status/`）共用的色票、基本樣式與 logo 在 `site/shared/`，建置時複製到兩頁各自的資料夾。MCP 登入與同意頁因 CSP 不載入外部檔案，自帶一份，由 `mcp-server/test/pages.test.ts` 比對。
-- `SUPPORT_EMAIL`、`PRICING_NOTE`（`api/wrangler.jsonc` vars）填入聯絡信箱與價格說明；`SUPPORT_EMAIL` 空值時頁面顯示「待填」，上線前必須填；`PRICING_NOTE` 空值時頁面不提價格。
+- 在說明中心（UniCou-About 的 `docs/welcome.md`、`docs/en/welcome.md`）：`/about/welcome` 與 `/about/en/welcome`。
+- 狀態頁（`site/src/`）的色票、基本樣式與 logo 在 `site/shared/`。MCP 登入與同意頁因 CSP 不載入外部檔案，自帶一份，由 `mcp-server/test/pages.test.ts` 比對。
+- 聯絡信箱與價格說明直接寫在該頁；`SUPPORT_EMAIL`（`api/wrangler.jsonc` vars）只用於 App 與審查包。
 - 頁面的「從 Zuvio 搬過來」說明題目可多檔匯入（22.27），名單與過去紀錄的處理方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
@@ -4556,7 +4557,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **資料**：同一時間最多一則，存 `platform_settings` 鍵 `site.notice`：`{id, level: "info"|"warning", message_zh, message_en, published_at, ends_at}`。中文必填、英文選填（空白時顯示中文），各 300 字以內，純文字。每次發布換新 `id`。歷史只留在稽核（`site_notice.publish`、`site_notice.withdraw`）。
 - **管理**（僅平台管理員；寫入需近期登入）：`GET /admin/site-notice` → `{notice}`（含已到期的）；`PUT /admin/site-notice`（`ends_at` 選填，須是未來時間）→ `{notice}`；`DELETE /admin/site-notice` → 204。後台頁 `/admin/site-notice/`。
 - **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。每次開 App 都會問，所以公告走讀穿快取（12.1，命名空間 `site-notice`，30 秒，發布／撤下時 bump）：每個 isolate 每 30 秒一次版本讀取，讀得到就是 `ok`；結束時間在每次讀取時判斷。KV 等其他依賴的檢查仍看`/health`。
-- **狀態頁**：`site/status/` 靜態頁，`scripts/build-site.sh` 放到 `/status/`。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
+- **狀態頁**：Astro 靜態頁（`site/src/`），`scripts/build-site.sh` 建置後放到 `/status/`；它套用 App 的 CSP，所以 script 一律是檔案、不內嵌。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
 - **App**：`features/notice/site_notice.dart`，掛在 `MaterialApp.builder`，所有頁面（含登入前）上方顯示橫幅。啟動與回到前景時讀取；關閉後記住該 `id`（`uc_notice_dismissed`）。讀不到就不顯示。
 - 不發推播。
 

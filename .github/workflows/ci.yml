@@ -3,6 +3,7 @@
 #   app      format, analyze, tests, error-code translations, l10n and API contract checks (golden images in a job of their own)
 #   integration  flutter integration_test against a local API (not required yet)
 #   admin    astro check + vitest + build
+#   site     the status page: astro check + build + vitest
 #   mcp      the MCP server (part of the API's Worker): lint, typecheck, format, tests
 #   secrets  gitleaks over the full git history (no secrets needed)
 #   bundle   builds the whole site (Flutter + Astro) and checks the Worker deploys (dry run)
@@ -192,6 +193,24 @@ jobs:
       - run: npm run check
       - run: npm audit --omit=dev --audit-level=high
 
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      # astro check + build + the vitest suite (jsdom, and what the build wrote against the App's CSP)
+      - run: npm run check
+      - run: npm audit --omit=dev --audit-level=high
+
   # The MCP server (docs/11-mcp-server.md), against a stand-in for the API. Its packages are the API's (node_modules is a link).
   mcp:
     runs-on: ubuntu-latest
@@ -227,7 +246,8 @@ jobs:
           cache-dependency-path: |
             api/package-lock.json
             admin/package-lock.json
-      - run: npm --prefix api ci && npm --prefix admin ci
+            site/package-lock.json
+      - run: npm --prefix api ci && npm --prefix admin ci && npm --prefix site ci
       - run: flutter pub get
         working-directory: app
       - run: npm run build:site

@@ -2,8 +2,7 @@
 # Builds the Static Assets the Worker serves (api/wrangler.jsonc assets.directory = build/site):
 #   /         Flutter Web App (app/, root mode, <base href="/">)
 #   /admin/   Astro admin console (admin/)
-#   /welcome/ Public page for people without an account (site/welcome/)
-#   /status/  Public service status page (site/status/)
+#   /status/  Public service status page (Astro, site/)
 #   /.well-known/  The files that let links open the installed App (site/well-known/; not in app/web/, so not in the demo)
 #   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
 #             course in the page, no API
@@ -18,7 +17,7 @@ set -euo pipefail
 ENV="${1:?usage: scripts/build-site.sh local|production|staging}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/site"
-# The Worker configuration the build reads its public vars from, in api/ (app/tool/defines.dart, build-welcome.mjs).
+# The Worker configuration the build reads its public vars from, in api/ (app/tool/defines.dart).
 export UNICOU_WRANGLER_CONFIG=wrangler.jsonc
 if [[ "$ENV" == staging ]]; then
   UNICOU_WRANGLER_CONFIG=wrangler.staging.json
@@ -37,16 +36,16 @@ if [[ "${SKIP_DEMO:-}" != 1 ]]; then
 fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
+# Cloudflare's build command is set in its dashboard and may not install this project's packages.
+[[ -d "$ROOT/site/node_modules" ]] || (cd "$ROOT/site" && npm ci)
+(cd "$ROOT/site" && npm run build)
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
-node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
-cp -R "$ROOT/site/status" "$OUT/status"
-# Their common styles and logo, in each folder: no address of its own for the service worker and the headers to know.
-for page in welcome status; do cp "$ROOT"/site/shared/* "$OUT/$page/"; done
+cp -R "$ROOT/site/dist/status" "$OUT/status"
 [[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
