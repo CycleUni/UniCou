@@ -99,6 +99,7 @@ const PERSONAL_WITHOUT_KEY: Record<string, string> = {
   'seb_events.user_agent': 'course record',
   'assignment_reveal_replies.note': 'course record',
   'peer_reviews.comment': 'course record',
+  'assignment_submissions.links_json': 'course record, like the files handed in',
   'responses.answer_json': 'course record',
   'course_rosters.rows': "the course's own list, kept on purpose (SDD §22.89): SAVED_ROSTER_RETENTION",
 };

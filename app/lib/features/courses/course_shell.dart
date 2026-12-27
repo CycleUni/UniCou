@@ -285,17 +285,16 @@ class CourseShell extends ConsumerWidget {
           if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
           // D8: a student whose number is claimed/conflicting sees it on every tab, not only staff on Roster.
           if (isStudent) MyStudentNoBanner(studentNo: course.value?.myStudentNo, state: course.value?.myStudentNoState),
-          // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
-          if (role != null)
-            AiChangesNotice(
-              courseId: courseId,
-              pages: aiPagesOfCourseTab(courseTabs[current].path, staff: role.isStaff),
-            ),
           Expanded(
-            // D22: a staff-only page for a student is no-permission, never a create empty state.
-            child: blocked
-                ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
-                : URefreshAlso(onRefresh: () => unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh()), child: shell),
+            // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
+            child: AiChangesNotice(
+              courseId: courseId,
+              pages: role == null ? const {} : aiPagesOfCourseTab(courseTabs[current].path, staff: role.isStaff),
+              // D22: a staff-only page for a student is no-permission, never a create empty state.
+              child: blocked
+                  ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
+                  : URefreshAlso(onRefresh: () => unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh()), child: shell),
+            ),
           ),
         ],
       ),

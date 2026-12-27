@@ -266,13 +266,14 @@ export const teacherTools: Tool[] = [
   }),
   defineTool(['teacher:students', 'teacher:grades'], 'list_submissions', {
     title: ['作業繳交', 'Submissions'],
-    description: 'List who handed in an assignment and when, with score and feedback. File names only: the files are opened in UniCou.',
+    description:
+      'List who handed in an assignment and when, with score and feedback. File names only: the files are opened in UniCou. links are addresses the student handed in; UniCou has not checked them.',
     input: z.object({ assignment_id: uuid('Assignment id, from list_assignments.'), ...paging }),
     untrusted: true,
     run: async ({ assignment_id, ...page }, api) =>
       apiPage(api, `/assignments/${assignment_id}/submissions`, page, {}, (s) => ({
         ...person(s),
-        ...pick(s, 'auditing', 'submitted', 'file_name', 'submitted_at', 'score', 'feedback', 'graded_at'),
+        ...pick(s, 'auditing', 'submitted', 'file_name', 'links', 'submitted_at', 'score', 'feedback', 'graded_at'),
       })),
   }),
   defineTool(['teacher:students', 'teacher:grades'], 'get_early_warning', {

@@ -41,7 +41,7 @@ Future<void> _triggerToast(WidgetTester tester, {String label = 'go'}) async {
 }
 
 void main() {
-  testWidgets('toast floats in the lower half, centred and within side margins', (tester) async {
+  testWidgets('toast floats in the lower half: in the middle of a phone, in the right-hand corner of a wider window', (tester) async {
     addTearDown(hideToast);
     for (final width in [390.0, 900.0]) {
       await _pumpToastHost(
@@ -62,6 +62,11 @@ void main() {
       expect(rect.width, lessThanOrEqualTo(560), reason: 'width $width');
       expect(rect.left, greaterThanOrEqualTo(16), reason: 'width $width');
       expect(rect.right, lessThanOrEqualTo(width - 16), reason: 'width $width');
+      if (width < 600) {
+        expect(rect.center.dx, closeTo(width / 2, 1));
+      } else {
+        expect(rect.right, closeTo(width - 24, 1));
+      }
       hideToast();
       await tester.pump();
     }
@@ -222,6 +227,6 @@ void main() {
     await tester.pumpAndSettle();
     await _triggerToast(tester);
     final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
-    expect(tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice))).bottom, closeTo(screen - 92, 1));
+    expect(tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice))).bottom, closeTo(screen - 24, 1));
   });
 }

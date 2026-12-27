@@ -1034,7 +1034,7 @@
   "hwMySubmission": "我的繳交",
   "hwUpload": "上傳作業",
   "hwReupload": "重新上傳",
-  "hwReuploadHint": "重新繳交後，將以本次的全部檔案取代前一次繳交的內容。",
+  "hwReuploadHint": "重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。",
   "hwPastDue": "已超過繳交期限，無法再上傳",
   "hwSubmitDone": "已繳交作業",
   "hwFilesNotAdded": "尚有 {count} 個檔案未加入，請確認後再新增",
@@ -1046,12 +1046,29 @@
     }
   },
   "hwAddFile": "新增附件",
+  "hwAddLink": "新增連結",
+  "hwLinkLabel": "連結網址",
+  "hwLinkHelp": "例如雲端硬碟文件、影片或網站。請先確認老師有權限開啟。",
+  "hwLinkAdd": "加入",
+  "hwLinkOpen": "開啟連結",
+  "hwLinkOpenFailed": "無法開啟連結",
+  "hwLinkCount": "{count} 個連結",
+  "hwOpenSubmission": "開啟繳交內容",
+  "v_hw_validation_link": "請輸入以 https:// 開頭的完整網址",
+  "v_hw_validation_submissionCount": "請附上 1 到 10 個檔案或連結",
+  "@hwLinkCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hwSubmit": "繳交作業",
   "hwResubmit": "重新繳交",
   "hwRemoveFile": "移除",
   "hwStagedTag": "尚未繳交",
-  "hwStagedHint": "檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。",
-  "hwFilesLimit": "最多 {max} 個檔案。選取全部檔案後，點選「繳交」即可一次送出全部檔案。",
+  "hwStagedHint": "以上內容尚未繳交。點選下方按鈕後才完成繳交。",
+  "hwFilesLimit": "檔案與連結合計最多 {max} 個。全部加入後，點選「繳交」一次送出。",
   "hwFileCount": "{count} 個檔案",
   "@hwFilesLimit": {
     "placeholders": {

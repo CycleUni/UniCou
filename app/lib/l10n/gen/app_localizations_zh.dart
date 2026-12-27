@@ -2188,7 +2188,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwReupload => '重新上傳';
 
   @override
-  String get hwReuploadHint => '重新繳交後，將以本次的全部檔案取代前一次繳交的內容。';
+  String get hwReuploadHint => '重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。';
 
   @override
   String get hwPastDue => '已超過繳交期限，無法再上傳';
@@ -2205,6 +2205,38 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwAddFile => '新增附件';
 
   @override
+  String get hwAddLink => '新增連結';
+
+  @override
+  String get hwLinkLabel => '連結網址';
+
+  @override
+  String get hwLinkHelp => '例如雲端硬碟文件、影片或網站。請先確認老師有權限開啟。';
+
+  @override
+  String get hwLinkAdd => '加入';
+
+  @override
+  String get hwLinkOpen => '開啟連結';
+
+  @override
+  String get hwLinkOpenFailed => '無法開啟連結';
+
+  @override
+  String hwLinkCount(int count) {
+    return '$count 個連結';
+  }
+
+  @override
+  String get hwOpenSubmission => '開啟繳交內容';
+
+  @override
+  String get v_hw_validation_link => '請輸入以 https:// 開頭的完整網址';
+
+  @override
+  String get v_hw_validation_submissionCount => '請附上 1 到 10 個檔案或連結';
+
+  @override
   String get hwSubmit => '繳交作業';
 
   @override
@@ -2217,11 +2249,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwStagedTag => '尚未繳交';
 
   @override
-  String get hwStagedHint => '檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。';
+  String get hwStagedHint => '以上內容尚未繳交。點選下方按鈕後才完成繳交。';
 
   @override
   String hwFilesLimit(int max) {
-    return '最多 $max 個檔案。選取全部檔案後，點選「繳交」即可一次送出全部檔案。';
+    return '檔案與連結合計最多 $max 個。全部加入後，點選「繳交」一次送出。';
   }
 
   @override

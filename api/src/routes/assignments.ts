@@ -69,6 +69,28 @@ const updateBody = z
 export const hidParam = z.object({ hid: uuid });
 /** One student's submission of the assignment. */
 export const submissionParam = z.object({ hid: uuid, uid: uuid });
+/** An https address without a name or password in it (`https://bank.example@evil.example`), written the way a browser would. */
+const link = z
+  .string()
+  .trim()
+  .max(2000, 'hw.validation.link')
+  .transform((v, ctx) => {
+    const url = URL.canParse(v) ? new URL(v) : undefined;
+    if (url?.protocol === 'https:' && url.username === '' && url.password === '' && url.href.length <= 2000) return url.href;
+    ctx.addIssue({ code: 'custom', message: 'hw.validation.link' });
+    return z.NEVER;
+  });
+/** The whole submission: `file_ids` and `links`; `file_id` stays for older apps (one file). */
+const submissionBody = z
+  .object({
+    file_ids: z.array(uuid).max(MAX_SUBMISSION_FILES).optional(),
+    file_id: uuid.optional(),
+    links: z.array(link).max(MAX_SUBMISSION_FILES).default([]),
+  })
+  .transform((b) => ({ fileIds: b.file_ids ?? (b.file_id === undefined ? [] : [b.file_id]), links: b.links }))
+  .refine((b) => b.fileIds.length + b.links.length >= 1 && b.fileIds.length + b.links.length <= MAX_SUBMISSION_FILES, {
+    error: 'hw.validation.submissionCount',
+  });
 const gradeBody = z
   .object({
     score: z.number('hw.validation.scoreRange').min(0, 'hw.validation.scoreRange').max(1000, 'hw.validation.scoreRange').nullable(),
@@ -160,13 +182,11 @@ export const assignmentRoutes = new Hono<AppEnv>()
     validate('param', hidParam),
     byAssignment(['student']),
     platformRateLimit('hw-submit', '10/min'),
-    // `file_ids` is the whole submission (several files); `file_id` stays for older apps (one file).
-    validate('json', z.union([z.object({ file_ids: z.array(uuid).min(1).max(MAX_SUBMISSION_FILES) }), z.object({ file_id: uuid })])),
-    async (c) => {
-      const body = c.req.valid('json');
-      const ids = 'file_ids' in body ? body.file_ids : [body.file_id];
-      return c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, signedInMine.of(c), ids, requestMeta(c)));
-    },
+    validate('json', submissionBody),
+    async (c) =>
+      c.json(
+        await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, signedInMine.of(c), c.req.valid('json'), requestMeta(c)),
+      ),
   )
   .post(
     '/:hid/keep-files',

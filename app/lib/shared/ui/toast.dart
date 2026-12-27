@@ -8,12 +8,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
 import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'button.dart';
 import 'keep_clear.dart';
 import 'notice.dart';
+import 'notice_dock.dart';
 
 /// How a toast is graded (D23): the colours and icon of its card ([UNotice]). [error] stays longer and is never replaced by a
 /// success or info toast.
@@ -21,7 +23,7 @@ enum UToastKind { info, success, error }
 
 Duration _defaultDuration(UToastKind kind) => kind == UToastKind.error ? const Duration(seconds: 8) : const Duration(seconds: 4);
 
-/// A short note floating at the bottom of the screen, above the bars there: one optional action. A new info/success toast replaces the one showing; an error toast queues behind a showing error
+/// A short note floating at the bottom of the screen, above the bars there (in the right-hand corner of a window wider than a phone): one optional action. A new info/success toast replaces the one showing; an error toast queues behind a showing error
 /// and ahead of queued info/success toasts, and pre-empts a showing info/success toast. It stays [duration]
 /// (4 seconds, or 8 for [UToastKind.error]), or until the action is tapped.
 void showToast(
@@ -395,21 +397,28 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    // Clears UNavBar (84 dp above the safe area: 12 bottom + 64 capsule + 8 top); buttons of the page itself are in [_clear].
-    const clearance = 92.0;
+    final corner = !WindowSize.of(context).isCompact;
+    // Clears UNavBar on a phone (84 dp above the safe area: 12 bottom + 64 capsule + 8 top); buttons of the page itself are in [_clear].
+    final clearance = corner ? 24.0 : 92.0;
     final bottom = keyboard > 0 ? math.max(keyboard, padding.bottom) + 8 : padding.bottom + clearance;
     return Positioned.fill(
       child: SafeArea(
         top: false,
         bottom: false,
         child: CustomSingleChildLayout(
-          delegate: _ToastPlace(top: padding.top + 8, bottom: bottom, side: MediaQuery.paddingOf(context).left, clear: _clear),
+          delegate: _ToastPlace(
+            top: padding.top + 8,
+            bottom: bottom,
+            side: MediaQuery.paddingOf(context).left,
+            corner: corner,
+            clear: _clear,
+          ),
           child: FadeTransition(
             opacity: _in,
             child: SafeSlideTransition(
               position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: BoxConstraints(maxWidth: corner ? UNoticeDock.cornerWidth : 560),
                 child: SingleChildScrollView(
                   child: UNotice(
                     liveRegion: true,
@@ -449,14 +458,15 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
   }
 }
 
-/// In the middle, [bottom] above the edge, or higher where buttons are ([clear], in screen coordinates; [side] is the inset at the
+/// In the middle, or at the right when [corner]; [bottom] above the edge, or higher where buttons are ([clear], in screen coordinates; [side] is the inset at the
 /// left of this layout). Never off the screen: with no room above them it stays where it was.
 class _ToastPlace extends SingleChildLayoutDelegate {
-  const _ToastPlace({required this.top, required this.bottom, required this.side, required this.clear});
+  const _ToastPlace({required this.top, required this.bottom, required this.side, required this.corner, required this.clear});
 
   final double top;
   final double bottom;
   final double side;
+  final bool corner;
   final Set<Rect> clear;
 
   static const _gap = 8.0;
@@ -471,7 +481,7 @@ class _ToastPlace extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final base = math.max(0.0, size.height - bottom - childSize.height);
-    final x = (size.width - childSize.width) / 2;
+    final x = corner ? math.max(0.0, size.width - childSize.width - 24) : (size.width - childSize.width) / 2;
     var y = base;
     // From the lowest up: getting out of one's way may put it on the next.
     for (final r in clear.toList()..sort((a, b) => b.bottom.compareTo(a.bottom))) {
@@ -481,5 +491,6 @@ class _ToastPlace extends SingleChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(_ToastPlace old) => old.top != top || old.bottom != bottom || old.side != side || !setEquals(old.clear, clear);
+  bool shouldRelayout(_ToastPlace old) =>
+      old.top != top || old.bottom != bottom || old.side != side || old.corner != corner || !setEquals(old.clear, clear);
 }

@@ -1181,7 +1181,8 @@ export const assignmentSubmissions = pgTable(
   {
     assignmentId: text('assignment_id').notNull(),
     userId: text('user_id').notNull(),
-    fileId: text('file_id').notNull(),
+    /** The first file; null when only links were handed in (0034). */
+    fileId: text('file_id'),
     submittedAt: integer('submitted_at').notNull(),
     version: integer('version').notNull().default(1),
     /** 0003 (T-HW-03): staff grade; kept when the student resubmits. */
@@ -1191,6 +1192,8 @@ export const assignmentSubmissions = pgTable(
     gradedAt: integer('graded_at'),
     /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId]. Last, as ALTER TABLE ADD COLUMN puts it. */
     fileIdsJson: text('file_ids_json').notNull().default('[]'),
+    /** 0034: the links handed in, in order, as a JSON array of https URLs. */
+    linksJson: text('links_json').notNull().default('[]'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] }), index('ix_as_user').on(t.userId), index('ix_as_file').on(t.fileId)],
 );

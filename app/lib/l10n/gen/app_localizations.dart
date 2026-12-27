@@ -4220,7 +4220,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwReuploadHint.
   ///
   /// In zh, this message translates to:
-  /// **'重新繳交後，將以本次的全部檔案取代前一次繳交的內容。'**
+  /// **'重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。'**
   String get hwReuploadHint;
 
   /// No description provided for @hwPastDue.
@@ -4246,6 +4246,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增附件'**
   String get hwAddFile;
+
+  /// No description provided for @hwAddLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增連結'**
+  String get hwAddLink;
+
+  /// No description provided for @hwLinkLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'連結網址'**
+  String get hwLinkLabel;
+
+  /// No description provided for @hwLinkHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如雲端硬碟文件、影片或網站。請先確認老師有權限開啟。'**
+  String get hwLinkHelp;
+
+  /// No description provided for @hwLinkAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入'**
+  String get hwLinkAdd;
+
+  /// No description provided for @hwLinkOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟連結'**
+  String get hwLinkOpen;
+
+  /// No description provided for @hwLinkOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法開啟連結'**
+  String get hwLinkOpenFailed;
+
+  /// No description provided for @hwLinkCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 個連結'**
+  String hwLinkCount(int count);
+
+  /// No description provided for @hwOpenSubmission.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟繳交內容'**
+  String get hwOpenSubmission;
+
+  /// No description provided for @v_hw_validation_link.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入以 https:// 開頭的完整網址'**
+  String get v_hw_validation_link;
+
+  /// No description provided for @v_hw_validation_submissionCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'請附上 1 到 10 個檔案或連結'**
+  String get v_hw_validation_submissionCount;
 
   /// No description provided for @hwSubmit.
   ///
@@ -4274,13 +4334,13 @@ abstract class AppLocalizations {
   /// No description provided for @hwStagedHint.
   ///
   /// In zh, this message translates to:
-  /// **'檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。'**
+  /// **'以上內容尚未繳交。點選下方按鈕後才完成繳交。'**
   String get hwStagedHint;
 
   /// No description provided for @hwFilesLimit.
   ///
   /// In zh, this message translates to:
-  /// **'最多 {max} 個檔案。選取全部檔案後，點選「繳交」即可一次送出全部檔案。'**
+  /// **'檔案與連結合計最多 {max} 個。全部加入後，點選「繳交」一次送出。'**
   String hwFilesLimit(int max);
 
   /// No description provided for @hwFileCount.

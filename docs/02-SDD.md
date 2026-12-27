@@ -1232,7 +1232,7 @@ erDiagram
 | PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
 | POST | `/assignments/{hid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；不重發通知） | 30/min | — | T-HW-01 |
 | GET | `/assignments/{hid}/deleted` | S（同還原） | 30/min | — | 已刪除、還能還原的作業標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
-| PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
+| PUT | `/assignments/{hid}/my-submission` | M（body: file_ids、links，舊版 file_id，見 §22.101；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
 | GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
 | GET | `/assignments/{hid}/submissions/{uid}/grade` | S（一位學生的分數與評語，不含檔案） | R | — | docs/11 §8 |
 | PUT | `/assignments/{hid}/submissions/{uid}/grade` | S（body: score、feedback、version（選填）；22.26） | 120/min | 天然冪等（PUT 覆蓋） | T-HW-03 |
@@ -6264,3 +6264,11 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **開關**：關閉是灰色凹槽加紙色滑塊，開啟是墨藍底加同樣的滑塊；只有停用且關閉時是空心框。
 - **點名時間**：點名單、簽到、截止與排程一律以台北時間顯示（`taipeiClock`、`taipeiDateTime`），與伺服器寫的點名標題一致。作業截止等其他時間仍依裝置時區，因為選擇器也是。
 - **作業滿分**：進入欄位時全選，直接輸入就會取代預設的 100。
+
+### 22.101 作業可交連結（2026-12-27；migration 0034）
+
+- 學生可只交連結，或連結與檔案一起交，合計 1 到 10 個。`PUT my-submission` 收 `{file_ids?, links?}`，每次都是完整內容；舊 App 只送 `file_id`／`file_ids`，等於沒有連結。
+- 只收 `https`，不收網址內含帳號密碼的（`https://bank.example@evil.example`），長度上限 2000。存成瀏覽器的標準寫法。伺服器不讀取連結內容，也不查標題；App 一律顯示完整網址，用系統瀏覽器開啟。
+- `assignment_submissions.links_json` 依序存放；只有連結時 `file_id` 是 NULL（它有外鍵，不能存空字串）。API 對外回 `file_id: ''`，因為已安裝的 App 要求它是文字。是否已繳看 `version`，不看 `file_id`。
+- 連結與檔案同屬課程紀錄：刪除帳號後保留，個人資料匯出包含連結。檔案到期清除時，連結不受影響。
+- MCP：`list_submissions` 與學生的 `list_assignments` 會列出連結，並註明 UniCou 沒有檢查過。

@@ -51,6 +51,7 @@ describe('assignments', () => {
     expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f1 }, headers: sh })).json()).toEqual({
       file_id: f1,
       file_ids: [f1],
+      links: [],
       version: 1,
       replaced: false,
     });
@@ -62,6 +63,7 @@ describe('assignments', () => {
     expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f2 }, headers: sh })).json()).toEqual({
       file_id: f2,
       file_ids: [f2],
+      links: [],
       version: 2,
       replaced: true,
     });
@@ -79,6 +81,69 @@ describe('assignments', () => {
     expect(subs.results).toHaveLength(2);
     expect(subs.results.find((r) => r.user_id === a?.id)).toMatchObject({ submitted: true, version: 2 });
     expect(subs.results.filter((r) => !r.submitted)).toHaveLength(1);
+  });
+
+  it('links are handed in alone or beside files (SDD §22.101)', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const sh = await bearer(st);
+    const hid = await published(lc);
+    const put = (body: object) => call('PUT', `/assignments/${hid}/my-submission`, { body, headers: sh });
+    const [doc, site] = ['https://docs.example.edu/d/1?usp=sharing', 'https://site.example.edu/'];
+
+    // Links only: handed in, for the student, the staff list and the grade; the file id is an empty text for older apps.
+    expect(await (await put({ links: [` ${doc} `, doc] })).json()).toEqual({
+      file_id: '',
+      file_ids: [],
+      links: [doc],
+      version: 1,
+      replaced: false,
+    });
+    const own = async () =>
+      (await (await call('GET', `/courses/${lc.cid}/assignments`, { headers: sh })).json<{ results: Hw[] }>()).results[0]?.my_submission;
+    expect(await own()).toMatchObject({ file_id: '', file_name: null, files: [], links: [doc], version: 1 });
+    const subs = async () =>
+      (await (await call('GET', `/assignments/${hid}/submissions`, { headers: lc.staffHeaders })).json<{ results: object[] }>()).results[0];
+    expect(await subs()).toMatchObject({ submitted: true, file_id: '', files: [], links: [doc], version: 1 });
+    const grade = { score: null, feedback: 'ok' };
+    expect((await call('PUT', `/assignments/${hid}/submissions/${st.id}/grade`, { body: grade, headers: lc.staffHeaders })).status).toBe(
+      200,
+    );
+
+    // The same again changes nothing; another link, or a file beside it, is a new version.
+    expect(await (await put({ links: [doc] })).json()).toMatchObject({ version: 1, replaced: false });
+    expect(await (await put({ links: [site] })).json()).toMatchObject({ version: 2, links: [site] });
+    const f = await uploadFile(lc, st, 'assignment_submission');
+    expect(await (await put({ file_ids: [f], links: [site] })).json()).toMatchObject({ version: 3, file_id: f, links: [site] });
+    // Back to a link: the file is dropped. An older app sends files only, and that is the whole submission.
+    expect(await (await put({ file_ids: [], links: [doc] })).json()).toMatchObject({ version: 4, file_ids: [] });
+    expect((await d1.prepare(`SELECT status FROM files WHERE id = ?`).bind(f).first())?.status).toBe('orphaned');
+    const f2 = await uploadFile(lc, st, 'assignment_submission');
+    expect(await (await put({ file_id: f2 })).json()).toMatchObject({ version: 5, file_ids: [f2], links: [] });
+  });
+
+  it('only https links without a sign-in in them, and one to ten things together', async () => {
+    const lc = await liveCourse(1);
+    const sh = await bearer(lc.students[0] ?? lc.teacher);
+    const hid = await published(lc);
+    const refused = async (body: object) => {
+      const res = await call('PUT', `/assignments/${hid}/my-submission`, { body, headers: sh });
+      expect(res.status).toBe(400);
+      return JSON.stringify(await res.json());
+    };
+    for (const bad of [
+      'http://example.edu/',
+      'javascript:alert(1)',
+      'example.edu/a',
+      'https://bank.example@evil.example/',
+      `https://example.edu/${'a'.repeat(2000)}`,
+      `https://example.edu/${'作'.repeat(500)}`,
+    ])
+      expect(await refused({ links: [bad] }), bad).toContain('hw.validation.link');
+    expect(await refused({})).toContain('hw.validation.submissionCount');
+    expect(await refused({ file_ids: [], links: [] })).toContain('hw.validation.submissionCount');
+    const many = Array.from({ length: 10 }, (_, i) => `https://example.edu/${String(i)}`);
+    expect(await refused({ file_ids: [crypto.randomUUID()], links: many })).toContain('hw.validation.submissionCount');
   });
 
   it('a file handed in for one assignment is refused for another; the same assignment still takes it again', async () => {

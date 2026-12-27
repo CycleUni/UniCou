@@ -15,6 +15,7 @@ import '../../shared/uploads/file_download.dart';
 import '../../shared/uploads/upload_policy.dart' show formatBytes;
 import '../../shared/widgets/confirm_dialog.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
+import 'assignment_links.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 
@@ -231,7 +232,7 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
     final r = _row;
     if (r.filesStale) return Text(l10n.hwFilesStale, key: const ValueKey('hw-grade-files-stale'), style: theme.textTheme.bodyMedium);
     final files = r.allFiles;
-    if (files.isEmpty) {
+    if (files.isEmpty && r.links.isEmpty) {
       return Text(l10n.hwGradeNothingToOpen, key: const ValueKey('hw-grade-no-files'), style: theme.textTheme.bodyMedium);
     }
     return Column(
@@ -260,6 +261,7 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
               ),
             ],
           ),
+        for (final link in r.links) HwLinkRow(link: link),
       ],
     );
   }
