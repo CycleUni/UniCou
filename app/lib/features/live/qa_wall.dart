@@ -676,9 +676,11 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
                         key: ValueKey('projector-qa-${q.id}'),
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: 96,
+                          // Three digits are wider than the column: it grows instead of overflowing.
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 96),
                             child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(q.pinned ? AppIcons.pin : AppIcons.thumbsUp, size: 28, color: c.brick),
                                 const SizedBox(width: 8),
@@ -689,6 +691,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
                                     fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
+                                const SizedBox(width: 12),
                               ],
                             ),
                           ),
