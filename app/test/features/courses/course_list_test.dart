@@ -179,6 +179,7 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(find.text('微積分'), findsOneWidget);
+    await tester.pumpAndSettle(); // what the last frame asked for
   });
 
   testWidgets('a ruled list on compact: spine and hairlines, no card border or shadow', (tester) async {

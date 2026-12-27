@@ -22,7 +22,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, boxed:, dense:, …)` | still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
 | `InputDecorator` with a decoration | `InputDecorator(decoration: uFieldDecoration(context, label: …))` | |
 | `DropdownButtonFormField` | `USelect<T>(value:, options: [USelectOption(v, 'label', short: '…')], onChanged:, label:)` | opens a menu; tests tap the field then `find.text('label').last` |
-| `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no |
+| `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, titleAction:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no; deleting what is being edited is a `titleAction` that asks first, never a button beside Cancel |
 | `showModalBottomSheet` | `showUSheet(context:, builder:)` | |
 | `showDatePicker` / `showTimePicker` | `showUDatePicker(...)` / `showUTimePicker(context:, initialTime:)` | keys: `date-day-N`, `date-ok`, `time-ok` |
 | `ScaffoldMessenger…showSnackBar(SnackBar(…))` | `showToast(context, 'text', actionLabel:, onAction:)` | across an `await`: `final toast = UToaster.of(context); await …; toast.show('…');` |
@@ -41,7 +41,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `PopupMenuButton` | `UMenuButton<T>(items: [UMenuItem(value:, label:, icon:)], onSelected:)` | |
 | `CircularProgressIndicator` | `USpinner()` / `ULoading()` (centred) | |
 | `LinearProgressIndicator` | `UProgressBar(value:)` | |
-| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | |
+| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | the line is drawn right under the title of the nearest `UPage` head, above its `headerBottom` (at the top of the list without one); pages do not position it |
 | `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
 | `Badge` | `UBadge(count:, dot:)` | |
 | `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | |

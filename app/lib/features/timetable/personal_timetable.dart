@@ -5,6 +5,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -214,6 +215,15 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
     return UDialog(
       key: const ValueKey('personal-entry-dialog'),
       title: Text(widget.existing == null ? l10n.ttPersonalAdd : l10n.ttPersonalEdit),
+      titleAction: widget.existing == null
+          ? null
+          : UIconButton(
+              key: const ValueKey('personal-delete'),
+              tooltip: l10n.ttPersonalDelete,
+              icon: AppIcons.trash2,
+              color: Theme.of(context).colorScheme.error,
+              onPressed: _busy ? null : () => _save(delete: true),
+            ),
       scrollable: true,
       content: SizedBox(
         width: 420,
@@ -289,13 +299,6 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
         ),
       ),
       actions: [
-        if (widget.existing != null)
-          UButton(
-            key: const ValueKey('personal-delete'),
-            variant: UButtonVariant.dangerQuiet,
-            onPressed: _busy ? null : () => _save(delete: true),
-            label: Text(l10n.ttPersonalDelete),
-          ),
         UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
         UButton(
           key: const ValueKey('personal-save'),

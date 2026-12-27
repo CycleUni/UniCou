@@ -389,7 +389,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             Row(
               children: [
                 Expanded(
-                  child: SelectableText(
+                  child: USelectableText(
                     link,
                     key: const ValueKey('friends-my-link'),
                     maxLines: 1,

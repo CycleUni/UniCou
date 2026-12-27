@@ -319,11 +319,11 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           children: [
             Text(l10n.importTemplateFullTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
-            SelectableText('student_no,name,email,group\nB11200001,王小明,ming@example.edu,第 1 組', style: mono),
+            USelectableText('student_no,name,email,group\nB11200001,王小明,ming@example.edu,第 1 組', style: mono),
             const SizedBox(height: 12),
             Text(l10n.importTemplateNumbersTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
-            SelectableText('student_no\nB11200001\n011200002', style: mono),
+            USelectableText('student_no\nB11200001\n011200002', style: mono),
           ],
         ),
       ),

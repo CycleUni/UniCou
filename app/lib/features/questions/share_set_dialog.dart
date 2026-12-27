@@ -106,7 +106,7 @@ class _ShareSetDialogState extends ConsumerState<ShareSetDialog> {
       child: ProjectorQr(data: link, label: l10n.qsetShareQr, size: 216),
     ),
     const SizedBox(height: 12),
-    SelectableText(
+    USelectableText(
       link,
       key: const ValueKey('qset-share-link'),
       maxLines: 1,
@@ -127,13 +127,18 @@ class _ShareSetDialogState extends ConsumerState<ShareSetDialog> {
           label: Text(l10n.friendsCopyLink),
         ),
         UButton.secondary(key: const ValueKey('qset-share-renew'), onPressed: _busy ? null : _renew, label: Text(l10n.qsetShareRenew)),
-        UButton(
-          key: const ValueKey('qset-share-stop'),
-          variant: UButtonVariant.dangerQuiet,
-          onPressed: _busy ? null : _stop,
-          label: Text(l10n.qsetShareStop),
-        ),
       ],
+    ),
+    const SizedBox(height: 16),
+    // Ends the link for everyone who has it: apart from the button that copies it.
+    Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: UButton(
+        key: const ValueKey('qset-share-stop'),
+        variant: UButtonVariant.dangerQuiet,
+        onPressed: _busy ? null : _stop,
+        label: Text(l10n.qsetShareStop),
+      ),
     ),
     const SizedBox(height: 16),
   ];

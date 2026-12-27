@@ -81,7 +81,7 @@ class _ErrorBannerState extends State<ErrorBanner> {
           if (_left > 0) Text(l10n.retryInSeconds(_left)),
           // D53: unknown-code / request-id detail for support, selectable so it can be copied.
           if (ErrorCodeMapper.supportDetail(l10n, e) case final detail?)
-            SelectableText(
+            USelectableText(
               detail,
               key: const ValueKey('error-banner-detail'),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.onDangerContainer),

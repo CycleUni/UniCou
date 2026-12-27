@@ -233,7 +233,7 @@ class _ReplyTile extends ConsumerWidget {
             const SizedBox(height: 8),
             if (r.state == 'responded') ...[
               if (r.point != null) Text(l10n.hwFfPoint(r.point!), style: theme.textTheme.bodyMedium),
-              if (r.note.isNotEmpty) ...[const SizedBox(height: 4), SelectableText(r.note)],
+              if (r.note.isNotEmpty) ...[const SizedBox(height: 4), USelectableText(r.note)],
               const SizedBox(height: 4),
               // One action row: the revision download beside the accept / reject decision, wrapping
               // under it when a long file name or large text leaves no room side by side.

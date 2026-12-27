@@ -128,7 +128,7 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SelectableText(
+              USelectableText(
                 c.code,
                 key: const ValueKey('seb-short-code'),
                 textAlign: TextAlign.center,
