@@ -28,7 +28,8 @@ export async function blocked(n = 1) {
   throw new Error('nothing waited');
 }
 
-export type ScoreRow = readonly ['activities' | 'responses' | 'submissions' | 'courses', string];
+/** By id; `course_members` are all of one user. */
+export type ScoreRow = readonly ['activities' | 'responses' | 'submissions' | 'courses' | 'course_members', string];
 
 /** A refused statement's SQLSTATE (40P01 = deadlock detected), also when drizzle wrapped the error. */
 const sqlState = (e: unknown): string => {
@@ -44,13 +45,16 @@ export async function meet(rows: readonly ScoreRow[], act: () => Promise<unknown
   const other = await transaction();
   // As a correction takes them: the answers FOR UPDATE, the rest as an UPDATE does.
   const take = ([table, id]: ScoreRow) =>
-    other.run(`SELECT 1 FROM ${table} WHERE id = $1 FOR ${table === 'responses' ? '' : 'NO KEY '}UPDATE`, [id]);
+    other.run(
+      `SELECT 1 FROM ${table} WHERE ${table === 'course_members' ? 'user_id' : 'id'} = $1 FOR ${table === 'responses' ? '' : 'NO KEY '}UPDATE`,
+      [id],
+    );
   let acted: Promise<unknown> = Promise.resolve();
   let taken: unknown = 'took all';
   try {
     const [first, ...rest] = rows;
     if (first === undefined) throw new Error('no rows');
-    if ((await take(first)).length !== 1) throw new Error(`no such row: ${first.join(' ')}`);
+    if ((await take(first)).length === 0) throw new Error(`no such row: ${first.join(' ')}`);
     acted = act().catch(sqlState);
     await blocked();
     for (const row of rest) await take(row);

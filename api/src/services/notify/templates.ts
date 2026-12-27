@@ -57,9 +57,9 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
     case 'assignment_due_soon':
       return { title: en ? `Assignment due soon: ${text.name}` : `作業即將截止：${text.name}`, body: null };
     case 'grade_published':
-      return { title: en ? `Grades published: ${text.name}` : `成績已發布：${text.name}`, body: null };
+      return { title: en ? `Grades released: ${text.name}` : `成績已公布：${text.name}`, body: null };
     case 'grade_scheme_published':
-      return { title: en ? 'Course grade published' : '平時成績已發布', body: null };
+      return { title: en ? 'Course grade released' : '平時成績已公布', body: null };
     case 'export_done': {
       const label = EXPORT_LABELS[text.exportKind][locale];
       return { title: en ? `Export complete: ${label}` : `匯出完成：${label}`, body: null };

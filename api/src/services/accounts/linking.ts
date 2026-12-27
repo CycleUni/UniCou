@@ -69,6 +69,7 @@ import { bumpStatsRev } from '../roster/members';
 import { planSharedMerge, rekeyCourseRows, type SharedMerge } from './mergeShared';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
 import { findUserById } from './users';
+import { lockAccounts } from './lock';
 
 /** Overridden records listed in the audit row (a D1 row is capped; `overridden_count` is always the full number). */
 const AUDIT_OVERRIDES_MAX = 2000;
@@ -214,7 +215,9 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
   };
 
   const statements: (SQL | { getSQL(): SQL })[] = [
-    // First, and the batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read, or it was
+    // Not while one of the two is being deleted (deletion.ts): whoever comes second waits here, holding nothing.
+    ...lockAccounts(me, other),
+    // The batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read, or it was
     // banned, the whole batch fails and writes nothing (the retry then finds the account gone and just acknowledges, or refuses).
     sql`INSERT INTO audit_events (id, actor_id, action, target_type, target_id, details_json, ip, ua, created_at)
       SELECT CASE WHEN EXISTS (SELECT 1 FROM users WHERE id = ${other} AND deleted_at IS NULL AND is_banned = 0 AND is_active = 1)

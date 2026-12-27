@@ -6,11 +6,23 @@ import { d1 } from '../pg';
  */
 import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { scheduledActivityPlay } from '../../src/jobs/scheduledActivities';
+import { POLICY } from '../../src/lib/policy';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { advance, clock, drainAlarms, liveCourse, playQuestion, unitPhase, type LiveCourse, type Question } from '../helpers/live';
+import {
+  advance,
+  clock,
+  drainAlarms,
+  failD1,
+  healD1,
+  liveCourse,
+  playQuestion,
+  unitPhase,
+  type LiveCourse,
+  type Question,
+} from '../helpers/live';
 
 interface ExamItem {
   id: string;
@@ -209,6 +221,33 @@ describe('restricted make-up reopen (SDD §22.32.10 #1, #4)', () => {
     // B's answers reached D1 and were scored automatically.
     expect(await subOf(q.id, b.id)).toMatchObject({ status: 'graded', auto_score: 2, total_score: 2 });
     expect(await responseOf(q.id, b.id, item(q, 2))).toMatchObject({ is_correct: 0, score: 0 });
+  });
+
+  it('an answer of the make-up the database lost is noticed before the exam counts as closed; the class keeps its grades', async () => {
+    const lc = await liveCourse(3);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    const q = await gradedExam(lc);
+    const graded = [await responseOf(q.id, a.id, item(q, 1)), await subOf(q.id, a.id)];
+    await setMakeup(lc, q, b);
+    advance(61_000);
+    await scheduledActivityPlay(testEnv());
+    expect((await handIn(b, q, [{ item_id: item(q, 0), answer: { options: [opt(q, 'Taipei')] } }])).status).toBe(200);
+    // Answers and verify in one batch, as for a small class, could not differ: apart, as for a large one.
+    const policy = POLICY as { LIVE_FLUSH_COMBINED_MAX_ROWS: number };
+    const cap = policy.LIVE_FLUSH_COMBINED_MAX_ROWS;
+    policy.LIVE_FLUSH_COMBINED_MAX_ROWS = 0;
+    onTestFinished(() => void (policy.LIVE_FLUSH_COMBINED_MAX_ROWS = cap));
+    failD1((_op, sql) => /update "activities" set .*"flushed_at"/i.test(sql));
+    advance(600_000);
+    await drainAlarms(lc.stub, { max: 6 });
+    expect(await responseOf(q.id, b.id, item(q, 0))).toMatchObject({ score: 2 });
+    expect((await d1Activity(q.id))?.status).not.toBe('closed');
+    await d1.prepare(`DELETE FROM responses WHERE activity_id = ? AND user_id = ?`).bind(q.id, b.id).run();
+    healD1();
+    await drainAlarms(lc.stub);
+    expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', makeup_base_json: null });
+    expect(await responseOf(q.id, b.id, item(q, 0))).toMatchObject({ score: 2, is_correct: 1 });
+    expect([await responseOf(q.id, a.id, item(q, 1)), await subOf(q.id, a.id)]).toEqual(graded);
   });
 
   it('a student opening the paper inside the make-up starts it at once (idempotent with the cron)', async () => {

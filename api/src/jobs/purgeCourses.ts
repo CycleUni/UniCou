@@ -250,10 +250,10 @@ async function eligible(db: Database): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-export async function purgeDeletedCourses(env: Env): Promise<CoursePurgeReport> {
+export async function purgeDeletedCourses(env: Env, statements = RUN_BUDGET): Promise<CoursePurgeReport> {
   const db = createDb(env.UNICOU_DB);
   const ids = await eligible(db);
-  const budget = { left: RUN_BUDGET };
+  const budget = { left: statements };
   const report: CoursePurgeReport = { courses: 0, objects: 0, backlog: ids.length > COURSES_PER_RUN };
   for (const cid of ids.slice(0, COURSES_PER_RUN)) {
     const res = await purgeCourse(env, db, cid, budget);

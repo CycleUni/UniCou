@@ -5,12 +5,16 @@ import { d1 } from '../pg';
  */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { withDb } from '../../src/db';
+import { cleanup } from '../../src/jobs/cleanup';
+import { deleteAccount } from '../../src/services/accounts/deletion';
 import { deleteExpiredInvitation } from '../../src/services/accounts/invitations';
 import { mergeData } from '../../src/services/accounts/linking';
+import { assignCourseTeacher } from '../../src/services/admin/courses';
 import { call } from '../helpers/app';
 import { addMember, createCourse, createUser, type TestUser } from '../helpers/fixtures';
 import { answer, drainAlarms, liveCourse, type Question } from '../helpers/live';
-import { meet, type ScoreRow } from '../helpers/locks';
+import { blocked, meet, transaction, type ScoreRow } from '../helpers/locks';
 
 const T = 1_700_000_000_000;
 const BOTH = { other: 'took all' };
@@ -126,6 +130,137 @@ describe('an account merge meets another writer of the same scores', () => {
     expect(await meet(order.slice(from), () => mergeData(env, me.id, other.id, {}))).toEqual({ ...BOTH, act: { moved_courses: 2 } });
     expect(await rows(`SELECT DISTINCT graded_by FROM responses WHERE activity_id = ?`, quiz.id)).toEqual([{ graded_by: me.id }]);
     expect(await rows(`SELECT DISTINCT owner_id FROM courses WHERE id IN (?, ?)`, ...ids)).toEqual([{ owner_id: me.id }]);
+  });
+});
+
+describe('the deletion of an account meets another writer', () => {
+  async function student() {
+    const teacher = await createUser({ role: 'teacher' });
+    const { ids, locks } = await twoCourses(teacher);
+    const u = await createUser();
+    for (const cid of [ids[1], ids[0]]) await addMember(cid, u, 'student', 1);
+    await run(`UPDATE course_members SET student_no = 'S1', student_no_state = 'confirmed' WHERE user_id = ?`, u.id);
+    return { u, ids, locks };
+  }
+  const left = async (uid: string) =>
+    (await rows<{ status: string; student_no: string | null }>(`SELECT status, student_no FROM course_members WHERE user_id = ?`, uid)).map(
+      (m) => [m.status, m.student_no],
+    );
+
+  it.each(['the member', 'course 1'])('from %s on', async (what) => {
+    const { u, locks } = await student();
+    const order: ScoreRow[] = [['course_members', u.id], ...locks];
+    expect(await meet(order.slice(what === 'the member' ? 0 : 1), () => deleteAccount(env, u.id, {}).then(() => 'deleted'))).toEqual({
+      ...BOTH,
+      act: 'deleted',
+    });
+    expect(await left(u.id)).toEqual([
+      ['removed', null],
+      ['removed', null],
+    ]);
+  });
+
+  /** Both at once, each on a connection of its own: the first stops at a class list somebody else is changing, the second comes while it waits. */
+  async function both(uid: string, first: () => Promise<string>, second: () => Promise<string>) {
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM course_members WHERE user_id = $1 FOR NO KEY UPDATE`, [uid]);
+    const one = withDb(undefined, first);
+    await blocked();
+    const two = withDb(undefined, second);
+    await blocked(2);
+    await other.commit();
+    return Promise.all([one, two]);
+  }
+  const outcome = (p: Promise<unknown>) =>
+    p.then(
+      () => 'done',
+      () => 'refused',
+    );
+
+  it('a merge that comes during the deletion moves nothing', async () => {
+    const me = await createUser({ email: `me-${crypto.randomUUID()}@gmail.com` });
+    const { u } = await student();
+    expect(
+      await both(
+        u.id,
+        () => outcome(deleteAccount(env, u.id, {})),
+        () => outcome(mergeData(env, me.id, u.id, {})),
+      ),
+    ).toEqual(['done', 'refused']);
+    expect(await left(u.id)).toHaveLength(2);
+    expect(await left(me.id)).toEqual([]);
+  });
+
+  it('a deletion that comes during a merge waits for it, whichever of the two accounts it is of', async () => {
+    for (const gone of ['me', 'other']) {
+      const me = await createUser({ email: `me-${crypto.randomUUID()}@gmail.com` });
+      const { u } = await student();
+      const deleted = gone === 'me' ? me.id : u.id;
+      expect(
+        await both(
+          u.id,
+          () => outcome(mergeData(env, me.id, u.id, {})),
+          () => outcome(deleteAccount(env, deleted, {})),
+        ),
+      ).toEqual(['done', 'done']);
+      expect((await left(me.id)).map(([status]) => status)).toEqual(gone === 'me' ? ['removed', 'removed'] : ['active', 'active']);
+    }
+  });
+});
+
+it('a new teacher for a course is made its member before the course is written', async () => {
+  const [old, next, admin] = [
+    await createUser({ role: 'teacher' }),
+    await createUser({ role: 'teacher' }),
+    await createUser({ role: 'admin' }),
+  ];
+  const cid = await createCourse(old);
+  await addMember(cid, next, 'ta');
+  await run(`UPDATE users SET deleted_at = ? WHERE id = ?`, T, old.id);
+  await run(`UPDATE courses SET owner_deleted_at = ? WHERE id = ?`, T, cid);
+  const order: ScoreRow[] = [
+    ['course_members', next.id],
+    ['courses', cid],
+  ];
+  expect(await meet(order, () => assignCourseTeacher(env, cid, admin.id, next.email, {}).then(() => 'assigned'))).toEqual({
+    ...BOTH,
+    act: 'assigned',
+  });
+});
+
+describe('the clean-up of old student numbers meets another writer', () => {
+  /** A student who left both courses long ago. */
+  async function former() {
+    const teacher = await createUser({ role: 'teacher' });
+    const { ids, locks } = await twoCourses(teacher);
+    const u = await createUser();
+    for (const cid of [ids[1], ids[0]]) await addMember(cid, u, 'student', 1);
+    await run(
+      `UPDATE course_members SET status = 'removed', removed_at = ?, student_no = 'S1', student_no_state = 'confirmed' WHERE user_id = ?`,
+      T,
+      u.id,
+    );
+    return { u, ids, locks };
+  }
+  const numbers = (uid: string) =>
+    rows<{ course_id: string }>(`SELECT course_id FROM course_members WHERE user_id = ? AND student_no IS NOT NULL`, uid);
+
+  it('takes the courses by id', async () => {
+    const { u, locks } = await former();
+    expect(await meet(locks, async () => (await cleanup(env)).failedSteps)).toEqual({ ...BOTH, act: [] });
+    expect(await numbers(u.id)).toEqual([]);
+  });
+
+  it('leaves a member somebody is changing for the next run, and clears the others', async () => {
+    const { u, ids } = await former();
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM course_members WHERE user_id = $1 AND course_id = $2 FOR NO KEY UPDATE`, [u.id, ids[0]]);
+    const report = await Promise.race([cleanup(env), new Promise<null>((r) => setTimeout(r, 10_000, null))]);
+    await other.commit();
+    expect(report?.failedSteps).toEqual([]);
+    expect(await numbers(u.id)).toEqual([{ course_id: ids[0] }]);
+    await cleanup(env);
+    expect(await numbers(u.id)).toEqual([]);
   });
 });
 

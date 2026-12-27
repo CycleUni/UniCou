@@ -367,7 +367,7 @@ describe('notifications locale rendering', () => {
       notification_id: row.id,
       inbox_kind: 'grade_published',
       locale: 'en',
-      ref_title: 'Grades published: Midterm',
+      ref_title: 'Grades released: Midterm',
     });
   });
 });
