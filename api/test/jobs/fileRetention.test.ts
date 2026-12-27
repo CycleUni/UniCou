@@ -67,6 +67,8 @@ describe('homework files expire', () => {
       .prepare(`UPDATE assignment_submissions SET file_id = NULL, file_ids_json = '[]', links_json = ? WHERE assignment_id = ?`)
       .bind(JSON.stringify(['https://example.edu/']), hw.hid)
       .run();
+    // Nothing points at it now; the clean-up of another test here would find it.
+    await d1.prepare(`DELETE FROM files WHERE id = ?`).bind(hw.fileIds[0]?.id).run();
     await expireSubmissionFiles(env);
     expect(await d1.prepare(`SELECT 1 AS x FROM assignment_file_retention WHERE assignment_id = ?`).bind(hw.hid).first()).toBeNull();
   });
