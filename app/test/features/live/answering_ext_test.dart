@@ -66,7 +66,7 @@ void main() {
                   'options': ['o2'],
                 },
                 'rev': 1,
-                'submitted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+                'submitted_at': DateTime.utc(2026, 11, 22, 2, 0, 5).millisecondsSinceEpoch,
                 'submitted_by_me': false,
               },
           ],
@@ -160,7 +160,7 @@ void main() {
         return json({
           'submission_id': 'sub1',
           'rev': 1,
-          'accepted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+          'accepted_at': DateTime.utc(2026, 11, 22, 2, 0, 5).millisecondsSinceEpoch,
           'ends_at': null,
           'revise_allowed': false,
           'answers': [
