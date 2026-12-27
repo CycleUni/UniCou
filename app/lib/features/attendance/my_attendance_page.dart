@@ -65,7 +65,7 @@ class MyAttendancePage extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   children: [
                     _Totals(data: d),
-                    for (var i = 0; i < d.rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), _Row(row: d.rows[i])],
+                    for (var i = 0; i < d.rows.length; i++) _Row(row: d.rows[i], first: i == 0),
                   ],
                 ),
         ),
@@ -111,8 +111,9 @@ class _Totals extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.row});
+  const _Row({required this.row, this.first = false});
   final MyAttendanceRow row;
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
@@ -121,8 +122,9 @@ class _Row extends StatelessWidget {
     final r = row;
     final at = r.openedAt ?? r.closedAt;
     final status = r.status;
-    return UObjectRow(
+    return UListRow(
       key: ValueKey('my-att-${r.attendanceId}'),
+      first: first,
       leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(

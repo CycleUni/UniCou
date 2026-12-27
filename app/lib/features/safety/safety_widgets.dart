@@ -220,10 +220,10 @@ class _BlockedUsersDialogState extends ConsumerState<_BlockedUsersDialog> {
           data: (list) => ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              for (var i = 0; i < list.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                UObjectRow(
+              for (var i = 0; i < list.length; i++)
+                UListRow(
                   key: ValueKey('blocked-${list[i].userId}'),
+                  first: i == 0,
                   title: Text(list[i].displayName),
                   subtitle: list[i].username == null ? null : Text('@${list[i].username}'),
                   trailing: UButton.quiet(
@@ -233,7 +233,6 @@ class _BlockedUsersDialogState extends ConsumerState<_BlockedUsersDialog> {
                     label: Text(l10n.safetyUnblock),
                   ),
                 ),
-              ],
             ],
           ),
         ),

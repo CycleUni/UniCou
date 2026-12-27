@@ -113,12 +113,16 @@ class TasPage extends ConsumerWidget {
               padding: const EdgeInsets.only(bottom: 88),
               children: [
                 Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
-                for (final m in list)
+                for (final (i, m) in list.indexed)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: UObjectRow(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: UListRow(
                       key: ValueKey('ta-${m.userId}'),
-                      leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
+                      first: i == 0,
+                      leading: SizedBox(
+                        width: 40,
+                        child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap),
+                      ),
                       title: Text(m.displayName),
                       subtitle: Text(m.email),
                       trailing: Wrap(
@@ -136,7 +140,8 @@ class TasPage extends ConsumerWidget {
                           ),
                           // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
                           if (iAmTeacher &&
-                              (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
+                              (m.level == StaffLevel.ta ||
+                                  (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
                             UIconButton(
                               key: ValueKey('remove-ta-${m.userId}'),
                               tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
