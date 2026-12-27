@@ -773,7 +773,7 @@ class DemoWorld {
   DemoJson? _activity(String id) => _activities[id];
 
   /// Made-up answers of a finished question: the same ones on every read.
-  List<DemoJson> _answers(DemoJson a) {
+  List<DemoJson> _madeUpAnswers(DemoJson a) {
     final item = _rows(a, 'items').firstOrNull;
     final n = (a['response_count'] as num?)?.toInt() ?? 0;
     if (item == null || a['status'] != 'closed') return const [];
@@ -817,170 +817,50 @@ class DemoWorld {
     ];
   }
 
-  DemoJson _stats(DemoJson a) {
-    final rows = _answers(a);
-    return {
-      'activity_id': a['id'],
-      'run_no': 1,
-      'answered_count': rows.length,
-      'roster_count': roster.length,
-      'items': [
-        for (final item in _rows(a, 'items'))
-          {
-            'item_id': item['id'],
-            'type': item['type'],
-            'answered_count': rows.length,
-            'option_counts': {
-              for (final o in _rows(item, 'options'))
-                o['id']: rows.where((r) => ((r['answer'] as Map)['options'] as List? ?? const []).contains(o['id'])).length,
-            },
-            'correct_count': _rows(item, 'options').any((o) => o['is_correct'] == true)
-                ? rows.where((r) => r['is_correct'] == true).length
-                : null,
-            'answered_user_ids': [for (final r in rows) r['user_id']],
-          },
-      ],
-    };
-  }
-
-  /// The mock exam's review, made from its recorded statistics.
-  DemoJson _examReview(DemoJson a) {
-    final stats = recorded('/activities/${DemoBackend.examId}/exam-stats')! as DemoJson;
-    final items = _rows(stats, 'items');
-    final analysis = {for (final i in _rows(_itemAnalysis(DemoBackend.examId), 'items')) i['item_id']: i};
-    final keyed = items.where((i) => i['correct_count'] != null).length;
-    final papers = {
-      for (final s in _rows(stats, 'students'))
-        if (s['submission_id'] != null) s['user_id']: ((s['auto_score'] as num) / 75 * keyed).round().clamp(0, keyed),
-    };
-    return {
-      'activity': a,
-      'run_no': 1,
-      'current_run_no': 1,
-      'item_count': items.length,
-      'keyed_item_count': keyed,
-      'respondent_count': papers.length,
-      'roster_count': roster.length,
-      'group_count': null,
-      'stats': {
-        'activity_id': a['id'],
-        'run_no': 1,
-        'answered_count': papers.length,
-        'roster_count': roster.length,
-        'items': [
-          for (final i in items)
-            {
-              'item_id': i['item_id'],
-              'type': i['type'],
-              'answered_count': i['answered_count'],
-              'option_counts': {for (final o in _rows(analysis[i['item_id']], 'options')) o['option_id']: o['count']},
-              'correct_count': i['correct_count'],
-              'answered_user_ids': papers.keys.toList(),
-            },
-        ],
-      },
-      'score_distribution': [
-        for (var c = 0; c <= keyed; c++) {'correct': c, 'count': papers.values.where((v) => v == c).length},
-      ],
-      'students': [
-        for (final s in roster)
-          {
-            ..._who(s),
-            'group_id': null,
-            'answered': papers.containsKey(s['user_id']),
-            'answered_items': papers.containsKey(s['user_id']) ? items.length : 0,
-            'correct_items': papers[s['user_id']] ?? 0,
-          },
-      ],
-    };
-  }
-
-  DemoJson _reviewOf(DemoJson a) {
-    if (a['id'] == DemoBackend.examId) return _examReview(a);
-    final rows = {
-      if (a['id'] == peerId)
-        for (final s in roster.take(25)) s['user_id']: const <String, dynamic>{}
-      else
-        for (final r in _answers(a)) r['user_id']: r,
-    };
-    final keyed = _rows(a, 'items').any((i) => _rows(i, 'options').any((o) => o['is_correct'] == true));
-    final right = rows.values.where((r) => r['is_correct'] == true).length;
-    return {
-      'activity': a,
-      'run_no': 1,
-      'current_run_no': 1,
-      'item_count': (a['items'] as List).length,
-      'keyed_item_count': keyed ? 1 : 0,
-      'respondent_count': rows.length,
-      'roster_count': roster.length,
-      'group_count': null,
-      'stats': _stats(a),
-      'score_distribution': [
-        if (keyed) ...[
-          {'correct': 0, 'count': rows.length - right},
-          {'correct': 1, 'count': right},
-        ],
-      ],
-      'students': [
-        for (final s in roster)
-          {
-            ..._who(s),
-            'group_id': null,
-            'answered': rows.containsKey(s['user_id']),
-            'answered_items': rows.containsKey(s['user_id']) ? 1 : 0,
-            'correct_items': keyed ? (rows[s['user_id']]?['is_correct'] == true ? 1 : 0) : null,
-          },
-      ],
-    };
-  }
-
-  /// The mock exam as a review page and item analysis see it.
   DemoJson _itemAnalysis(String aid) {
     final a = _activity(aid)!;
-    final exam = aid == DemoBackend.examId ? _rows(recorded('/activities/$aid/exam-stats'), 'items') : const <DemoJson>[];
-    final rows = _answers(a);
+    final answers = liveDesk._answersFor(a);
+    final items = _rows(a, 'items');
+    final people = {for (final r in answers) r['user_id']}.length;
     return {
-      'respondent_count': exam.isEmpty ? rows.length : 28,
+      'respondent_count': people,
       'thresholds': {'min_respondents': 10, 'min_respondents_discrimination': 20, 'min_items_discrimination': 4},
       'misconception_status': 'none',
       'misconceptions': <Object>[],
       'items': [
-        for (final (i, item) in _rows(a, 'items').indexed)
+        for (final (i, item) in items.indexed)
           () {
             final options = _rows(item, 'options');
-            final scored = options.any((o) => o['is_correct'] == true);
-            final n = exam.isEmpty ? rows.length : 28;
-            final rate = exam.isEmpty
-                ? (n == 0 ? null : rows.where((r) => r['is_correct'] == true).length / n)
-                : (exam[i]['correct_rate'] as num?)?.toDouble();
-            final keys = options.where((o) => o['is_correct'] == true).length;
+            final rows = answers.where((r) => r['item_id'] == item['id']).toList();
+            final right = rows.where((r) => r['is_correct'] == true).length;
+            final scored = LiveDesk._itemHasKey(item);
+            final enough = people >= 20 && items.length >= 4 && scored;
             return {
               'item_id': item['id'],
               'type': item['type'],
               'prompt': item['prompt'],
-              'status': n < 10 ? 'insufficient_data' : (scored ? 'ok' : 'not_scored'),
-              'respondent_count': n,
-              'blank_count': 0,
-              'other_count': 0,
-              'correct_count': rate == null ? null : (rate * n).round(),
-              'correct_rate': rate,
-              'discrimination': exam.isEmpty || rate == null ? null : 0.3 + i * 0.05,
-              'group_size': exam.isEmpty ? null : 8,
+              'status': people < 10 ? 'insufficient_data' : (scored ? 'ok' : 'not_scored'),
+              'respondent_count': people,
+              'blank_count': people - rows.length,
+              'other_count': rows.where((r) => (r['answer'] as Map)['other'] is String).length,
+              'correct_count': scored ? right : null,
+              'correct_rate': scored && people > 0 ? right / people : null,
+              'discrimination': enough ? 0.3 + i * 0.05 : null,
+              'group_size': enough ? people * 27 ~/ 100 : null,
               'flags': <Object>[],
               'options': [
                 for (final (k, o) in options.indexed)
                   () {
-                    final wrong = options.length - keys;
-                    final share = rate == null ? 0.25 : (o['is_correct'] == true ? rate : (1 - rate) / (wrong == 0 ? 1 : wrong));
+                    final n = rows.where((r) => ((r['answer'] as Map)['options'] as List? ?? const []).contains(o['id'])).length;
                     return {
                       'option_id': o['id'],
                       'label': o['label'],
                       'is_correct': o['is_correct'],
-                      'count': (share * n).round(),
-                      'share': share,
-                      'upper_share': o['is_correct'] == true ? 0.95 : 0.02 * k,
-                      'lower_share': o['is_correct'] == true ? 0.5 : 0.15,
-                      'misconception': null,
+                      'count': n,
+                      'share': people == 0 ? 0.0 : n / people,
+                      'upper_share': !enough ? null : (o['is_correct'] == true ? 0.95 : 0.02 * k),
+                      'lower_share': !enough ? null : (o['is_correct'] == true ? 0.5 : 0.15),
+                      'misconception': o['misconception'],
                       'flags': <Object>[],
                     };
                   }(),
@@ -1708,8 +1588,6 @@ class DemoWorld {
       return _ok;
     },
     'POST /courses/:cid/live/ticket': (_) => (200, ticket),
-    'GET /courses/:cid/projector': (_) => (200, {'activity_id': null, 'item': 0, 'screens': 0}),
-    'PUT /courses/:cid/projector': (r) => (200, {'activity_id': r.body['activity_id'], 'item': r.body['item'] ?? 0, 'screens': 0}),
     'GET /courses/:cid/folders': (r) =>
         courses[r.p[0]] == null ? _missing : (200, {'results': _folders.where((f) => f['course_id'] == r.p[0]).toList()}),
     'POST /courses/:cid/folders': (r) {
@@ -1869,72 +1747,9 @@ class DemoWorld {
     // Assignments.
 
     // Attendance (the open sheet is DemoBackend's).
-    'GET /attendance/:id': (r) {
-      final s =
-          _rows(recorded('/courses/$cid/attendance')).where((x) => x['id'] == r.p[0]).firstOrNull ?? recorded('/attendance/${r.p[0]}');
-      return s == null ? _missing : (200, s);
-    },
-    'GET /attendance/:id/records': (r) => (200, _records(r.p[0])),
     // The open sheet's code is DemoBackend's; a closed one has none.
-    'GET /attendance/:id/code': (_) => (
-      409,
-      {
-        'error': {'code': 'attendance.errClosed'},
-      },
-    ),
-    'GET /attendance/:id/locations': (r) => (
-      200,
-      {
-        'attendance_id': r.p[0],
-        'mode': 'quick',
-        'phase': 'closed',
-        'radius_m': 100,
-        'center': null,
-        'purged': false,
-        'results': <Object>[],
-      },
-    ),
-    'GET /courses/:cid/attendance': (r) {
-      final rows = _isMain(r.p[0]) ? _rows(recorded('/courses/$cid/attendance')) : <Map<String, dynamic>>[];
-      final upcoming = r.q['view'] == 'upcoming';
-      return (200, {'results': rows.where((x) => (x['status'] == 'scheduled') == upcoming).toList(), 'next_cursor': null});
-    },
-    'GET /courses/:cid/live': (_) => (200, {'server_now': now(), 'attendance': <Object>[], 'activities': <Object>[]}),
-    'GET /courses/:cid/attendance/summary': (r) =>
-        (200, _isMain(r.p[0]) ? recorded('/courses/$cid/attendance/summary') : {'closed_sessions': 0, ..._none}),
-    'GET /courses/:cid/attendance/export': (_) => (200, csv(_attendanceCsv())),
-    'GET /courses/:cid/attendance-schedules': (r) => (200, {'results': _isMain(r.p[0]) ? _schedules : <Object>[]}),
-    'PATCH /attendance-schedules/:id': (r) => _edit(_schedules, r),
-    'GET /courses/:cid/me/attendance': (_) {
-      final sheets = _rows(recorded('/courses/$cid/attendance'));
-      return (
-        200,
-        {
-          'summary': {'closed_sessions': sheets.length, 'on_time': sheets.length, 'late': 0, 'absent': 0, 'leave': 0, 'attendance_rate': 1},
-          'results': [
-            for (final s in sheets)
-              {
-                'attendance_id': s['id'],
-                'title': s['title'],
-                'mode': s['mode'],
-                'opened_at': s['opened_at'],
-                'closed_at': s['closed_at'],
-                'status': 'on_time',
-                'leave_type': null,
-                'checked_in_at': (s['opened_at'] as num).toInt() + 40000,
-              },
-          ],
-        },
-      );
-    },
 
     // Activities.
-    'GET /courses/:cid/activities': (r) => (200, _activityPage(r.p[0], r.q)),
-    'GET /activities/:id': (r) => _activity(r.p[0]) == null ? _missing : (200, _activity(r.p[0])),
-    'DELETE /activities/:id': (r) => r.p[0] != DemoBackend.examId && _activities.remove(r.p[0]) != null ? _gone : _missing,
-    'GET /activities/:id/stats': (r) =>
-        (200, {'source': 'd1', 'phase': _activity(r.p[0])?['status'], 'stats': _stats(_activity(r.p[0]) ?? const {})}),
-    'GET /activities/:id/review': (r) => _activity(r.p[0]) == null ? _missing : (200, _reviewOf(_activity(r.p[0])!)),
     'GET /activities/:id/item-analysis': (r) => _activity(r.p[0]) == null ? _missing : (200, _itemAnalysis(r.p[0])),
     'GET /activities/:id/answer-patterns': (_) => (
       200,
@@ -1952,9 +1767,6 @@ class DemoWorld {
         ],
       },
     ),
-    'GET /activities/:id/exam-stats': (r) =>
-        recorded('/activities/${r.p[0]}/exam-stats') == null ? _missing : (200, recorded('/activities/${r.p[0]}/exam-stats')),
-    'GET /activities/:id/monitor': (r) => (200, _monitor(r.p[0])),
     'GET /activities/:id/seb/settings': (r) => (
       200,
       {
@@ -1987,9 +1799,6 @@ class DemoWorld {
     ),
     'GET /activities/:id/seb/events': (_) => (200, _none),
     // The demo's exam is over: there is nothing to start.
-    'GET /activities/:id/exam-entry': (r) => (200, {'state': _activity(r.p[0])?['kind'] == 'exam' ? 'submitted' : 'not_exam'}),
-    'GET /activities/:id/my-response': (r) => (200, _myResponse(r.p[0])),
-    'GET /activities/:id/draft': (_) => (200, {'draft': null}),
 
     // Statistics, grades, alerts.
     'GET /courses/:cid/stats/summary': (r) =>
@@ -2230,8 +2039,6 @@ class DemoWorld {
     },
 
     // The class's side channels.
-    'PUT /courses/:cid/live-feedback': (_) => _feedback(),
-    'POST /courses/:cid/live-feedback/reset': (_) => _feedback(),
     'POST /auth/refresh': (_) => (200, {'access_token': 'demo', 'refresh_token': 'demo', 'access_expires_at': now() + _day}),
     'POST /auth/logout': (_) => _ok,
   };
@@ -2239,24 +2046,6 @@ class DemoWorld {
   /// What the App can ask for that would need a real server, a file store or another person: refused with a message
   /// saying so. Listed one by one, so a new request in the App is noticed (test/demo/demo_endpoints_test.dart).
   static const refused = {
-    'POST /courses/:cid/activities',
-    'POST /courses/:cid/quick',
-    'POST /courses/:cid/numeric-preview',
-    'PUT /activities/:id',
-    'PATCH /activities/:id/live',
-    'POST /activities/:id/open',
-    'POST /activities/:id/close',
-    'POST /activities/:id/reset',
-    'POST /activities/:id/duplicate',
-    'POST /activities/:id/keep-images',
-    'PUT /activities/:id/schedule',
-    'DELETE /activities/:id/schedule',
-    'PUT /activities/:id/misconceptions',
-    'POST /activities/:id/responses',
-    'POST /activities/:id/submission',
-    'PUT /activities/:id/draft',
-    'POST /activities/:id/monitor-events',
-    'PUT /activities/:id/items/:item/correct-text',
     'GET /activities/:id/seb/config',
     'PUT /activities/:id/seb/settings',
     'PUT /activities/:id/seb/template',
@@ -2267,25 +2056,6 @@ class DemoWorld {
     'POST /activities/:id/take-a-test/launch',
     'PUT /activities/:id/live-activity/:token',
     'DELETE /activities/:id/live-activity/:token',
-    'POST /courses/:cid/attendance',
-    'PATCH /attendance/:id',
-    'DELETE /attendance/:id',
-    'POST /attendance/:id/close',
-    'POST /attendance/:id/check-in',
-    'PATCH /attendance/:id/records/:uid',
-    'POST /courses/:cid/attendance-schedules',
-    'DELETE /attendance-schedules/:id',
-    'POST /courses/:cid/draws',
-    'PUT /courses/:cid/live-feedback/mine',
-    'POST /courses/:cid/live-feedback/pulse',
-    'POST /courses/:cid/live-feedback/pulse/end',
-    'PUT /courses/:cid/live-feedback/pulse/mine',
-    'PUT /courses/:cid/live-qa',
-    'POST /courses/:cid/live-qa/clear',
-    'POST /courses/:cid/live-qa/questions',
-    'PATCH /courses/:cid/live-qa/questions/:id',
-    'DELETE /courses/:cid/live-qa/questions/:id',
-    'PUT /courses/:cid/live-qa/questions/:id/vote',
     'POST /courses/:cid/gradebook/inspect',
     'POST /courses/:cid/gradebook/preflight',
     'POST /courses/:cid/gradebook/fill',
@@ -2349,32 +2119,6 @@ class DemoWorld {
     return list.length == before ? _missing : _gone;
   }
 
-  DemoAnswer _feedback() => (200, (recorded('/courses/$cid/live')! as Map)['feedback']);
-
-  DemoJson _newSet(String title, {required bool imported}) {
-    final id = _id('set');
-    return sets[id] = {
-      'id': id,
-      'title': title,
-      'rev': 0,
-      'updated_at': now(),
-      'items': [
-        if (imported)
-          for (final r in _importRows())
-            {
-              ...r,
-              'id': _id('item'),
-              'correct_text': null,
-              'chapter': null,
-              'options': [
-                for (final o in _rows(r, 'options')) {...o, 'id': _id('option')},
-              ],
-            },
-      ],
-      'progress': <String, dynamic>{},
-    };
-  }
-
   /// Questions added to a course's bank, newest first.
   void _addQuestions(String course, List<DemoJson> items, String status, Object? folder) {
     final old = {..._activities};
@@ -2413,24 +2157,31 @@ class DemoWorld {
     _activities.addAll(old);
   }
 
-  static const _itemOnly = {'items', 'peer', 'course_id', 'duration_sec', 'ends_at', 'public_code', 'public_enabled', 'close_reason'};
+  DemoJson _newSet(String title, {required bool imported}) {
+    final id = _id('set');
+    return sets[id] = {
+      'id': id,
+      'title': title,
+      'rev': 0,
+      'updated_at': now(),
+      'items': [
+        if (imported)
+          for (final r in _importRows())
+            {
+              ...r,
+              'id': _id('item'),
+              'correct_text': null,
+              'chapter': null,
+              'options': [
+                for (final o in _rows(r, 'options')) {...o, 'id': _id('option')},
+              ],
+            },
+      ],
+      'progress': <String, dynamic>{},
+    };
+  }
 
-  DemoJson _activityPage(String course, Map<String, String> q) => {
-    'results': [
-      for (final a in _activities.values)
-        if (a['course_id'] == course &&
-            (q['status'] == null || q['status']!.split(',').contains(a['status'])) &&
-            (q['kind'] == null || q['kind']!.split(',').contains(a['kind'])) &&
-            (q['folder'] == null || q['folder'] == a['folder_id'] || (q['folder'] == 'none' && a['folder_id'] == null)) &&
-            (q['opened_since'] == null || ((a['opened_at'] as num?) ?? 0) >= int.parse(q['opened_since']!)) &&
-            (!student || a['status'] == 'closed' || a['status'] == 'open'))
-          {
-            for (final e in a.entries)
-              if (!_itemOnly.contains(e.key)) e.key: e.value,
-          },
-    ],
-    'next_cursor': null,
-  };
+  static const _itemOnly = {'items', 'peer', 'course_id', 'duration_sec', 'ends_at', 'public_code', 'public_enabled', 'close_reason'};
 
   DemoJson _records(String id) {
     if (recorded('/attendance/$id/records') case final Object r) return DemoJson.from(r as Map);
@@ -2463,25 +2214,6 @@ class DemoWorld {
         'out_of_range': 0,
         'roster': rows.length,
       },
-    };
-  }
-
-  DemoJson _myResponse(String id) {
-    final uid = _person(0)['user_id'];
-    final Iterable<DemoJson> rows;
-    if (id == DemoBackend.examId) {
-      rows = _rows(recorded('/activities/$id/responses?user=$uid'));
-    } else {
-      rows = _answers(_activity(id) ?? const {}).where((r) => r['user_id'] == uid);
-    }
-    return {
-      'source': 'd1',
-      'phase': _activity(id)?['status'],
-      'run_no': 1,
-      'answer_mode': 'individual',
-      'results': [
-        for (final r in rows) {...r, 'submitted_by_me': true},
-      ],
     };
   }
 

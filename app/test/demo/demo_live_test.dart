@@ -858,6 +858,12 @@ void main() {
       expect(peerMade.$1, 201);
       final peerId = mapOf(peerMade.$2)['id'] as String;
       unawaited(ask(teacher, 'POST', '/activities/$peerId/open', '', {'duration_sec': 30}));
+      async.flushMicrotasks();
+      unawaited(
+        ask(teacher, 'PUT', '/activities/$peerId/peer/targets', '', {
+          'group_ids': ['demo-group-1'],
+        }),
+      );
       async.elapse(const Duration(seconds: 10));
       unawaited(ask(teacher, 'POST', '/activities/$peerId/close'));
       async.elapse(const Duration(seconds: 2));

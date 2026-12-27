@@ -138,71 +138,17 @@ class DemoBackend {
     }
   }
 
-  // ── grading ───────────────────────────────────────────────
-
-  /// Hand grades given in the demo, by response id.
-  final _grades = <String, ({double? score, int rev, int at})>{};
-
-  Object? _withGrades(Object? body) {
-    if (body is! Map<String, dynamic> || body['results'] is! List) return body;
-    final list = body['results'] as List<dynamic>;
-    for (var i = 0; i < list.length; i++) {
-      final raw = list[i];
-      if (raw is! Map) continue;
-      final r = Map<String, dynamic>.from(raw);
-      final g = _grades[r['response_id']];
-      if (g == null) continue;
-      list[i] = {...r, 'score': g.score, 'graded_at': g.at, 'graded_by': 'demo', 'grade_rev': g.rev};
-    }
-    return body;
-  }
-
-  Map<String, dynamic> _grade(String responseId, Object? score, int rev) {
-    final g = (score: (score as num?)?.toDouble(), rev: rev + 1, at: _now());
-    _grades[responseId] = g;
-    return {'response_id': responseId, 'score': g.score, 'graded_by': 'demo', 'graded_at': g.at, 'grade_rev': g.rev};
-  }
-
   // ── routing ───────────────────────────────────────────────
 
   Future<(int, Object?)> handle(String method, String path, String query, Object? data) async {
     final body = data is Map ? Map<String, dynamic>.from(data) : (data is String && data.isNotEmpty ? _decode(data) : <String, dynamic>{});
     final q = Uri.splitQueryString(query);
 
-    // Grading (recorded and newly created exams).
-    if (method == 'PATCH' && path.startsWith('/responses/') && path.endsWith('/grade')) {
-      final id = path.substring('/responses/'.length, path.length - '/grade'.length);
-      return (200, _grade(id, body['score'], (body['rev'] as num?)?.toInt() ?? 0));
-    }
-    if (method == 'POST' && path.startsWith('/activities/') && path.endsWith('/grades:bulk')) {
-      final aid = path.substring('/activities/'.length, path.length - '/grades:bulk'.length);
-      if (aid != examId && !world.liveDesk.hasActivity(aid)) return (404, _error('common.errNotFound'));
-      final results = [
-        for (final g in _list(body['grades'])) _grade(g['response_id'] as String, g['score'], (g['rev'] as num?)?.toInt() ?? 0),
-      ];
-      return (200, {'updated': results.length, 'results': results, 'conflicts': <Object>[]});
-    }
-    if (method == 'GET' && path == '/activities/$examId/responses' && !world.liveDesk.hasCustomResponses(examId)) {
-      return (200, _withGrades(_examResponses(q)));
-    }
-
     final answered = world.answer(method, path, q, body);
-    if (answered != null) {
-      if (method == 'GET' && path.startsWith('/activities/') && path.endsWith('/responses') && answered.$1 == 200) {
-        return (200, _withGrades(answered.$2));
-      }
-      return answered;
-    }
+    if (answered != null) return answered;
     if (world.refuses(method, path)) return (403, _error('client.errDemoReadOnly'));
     unhandled.add('$method $path');
     return method == 'GET' ? (404, _error('client.errDemoNoData')) : (403, _error('client.errDemoReadOnly'));
-  }
-
-  Map<String, dynamic> _examResponses(Map<String, String> q) {
-    final by = q['item'] == null ? (q['user'] == null ? '' : '?user=${q['user']}') : '?item=${q['item']}';
-    final page = _recorded('/activities/$examId/responses$by') as Map<String, dynamic>?;
-    return page ??
-        {'source': 'd1', 'phase': 'closed', 'anonymous': false, 'answer_mode': 'individual', 'results': <Object>[], 'next_cursor': null};
   }
 
   static Map<String, dynamic> _decode(String s) {

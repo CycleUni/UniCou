@@ -122,9 +122,6 @@ class LiveDesk {
     return {'activity_id': cur?.activityId, 'item': cur?.item ?? 0, 'screens': projectorScreens(cid)};
   }
 
-  bool hasActivity(String id) => w._activities.containsKey(id);
-  bool hasCustomResponses(String id) => _runs.containsKey(id);
-
   /// The student's side of the main course: attendance is open on arrival, and a question follows.
   void _playTeacher() {
     _createAttendance(DemoWorld.cid, {'mode': 'quick', 'code_required': false});
@@ -193,8 +190,9 @@ class LiveDesk {
     'GET /activities/:id/stats': (r) => _getStats(r.p[0]),
     'GET /activities/:id/responses': (r) => _getResponses(r.p[0], r.q),
     'GET /activities/:id/review': (r) => _getReview(r.p[0], r.q),
-    'GET /activities/:id/reasons': (r) => _getReasons(r.p[0]),
-    'GET /activities/:id/learning': (r) => _getLearning(r.p[0]),
+
+    'PATCH /responses/:id/grade': (r) => _gradeResponse(r.p[0], r.body),
+    'POST /activities/:id/grades:bulk': (r) => _gradeMany(r.p[0], r.body),
 
     // Class tools: draws, live feedback, 30s pulse, anonymous Q&A wall.
     'POST /courses/:cid/draws': (r) => _postDraw(r.p[0], r.body),
@@ -1066,7 +1064,21 @@ class LiveDesk {
     return map[no];
   }
 
-  _ActivityRun _ensureRun(String aid, int runNo) => (_runs[aid] ??= {})[runNo] ??= _ActivityRun(runNo);
+  /// The run's state. One that ended before the visitor came starts from what was recorded or made up for it.
+  _ActivityRun _ensureRun(String aid, int runNo) {
+    final runs = _runs[aid] ??= {};
+    if (runs[runNo] case final run?) return run;
+    final run = runs[runNo] = _ActivityRun(runNo);
+    final a = w._activities[aid];
+    if (a == null || a['status'] != 'closed' || (_asInt(a['run_no']) ?? 1) != runNo) return run;
+    if (aid == DemoBackend.examId) {
+      run.recorded = true;
+      _hydrateRecordedExam(a, run);
+    } else {
+      run.answers.addAll(w._madeUpAnswers(a));
+    }
+    return run;
+  }
 
   DemoJson _normalizeExamSettings(Object? raw, {DemoJson? prev}) {
     final m = _asMap(raw) ?? const <String, dynamic>{};
@@ -1588,8 +1600,8 @@ class LiveDesk {
       final runNo = _asInt(a['run_no']) ?? 1;
       final seed = _orderSeed(id, runNo, uid);
       base['order_seed'] = seed;
-      final run = _runOf(id, runNo);
-      DemoJson? sub = run?.submissions[uid] ?? (id == DemoBackend.examId && runNo == 1 && run == null ? _recordedExamSub(uid) : null);
+      final run = a['status'] == 'closed' ? _ensureRun(id, runNo) : _runOf(id, runNo);
+      DemoJson? sub = run?.submissions[uid];
       if (a['status'] == 'open') {
         final activeRun = _ensureRun(id, runNo);
         sub = activeRun.submissions[uid] ??= {
@@ -1662,7 +1674,7 @@ class LiveDesk {
     final mine = [
       if (w.student && run != null)
         for (final ans in run.answers)
-          if (ans['user_id'] == uid) {'item_id': ans['item_id'], 'rev': ans['rev']},
+          if (ans['user_id'] == uid) {'item_id': ans['item_id'], 'rev': ans['rev'], if (ans['revoted'] == true) 'revoted': true},
     ];
     final respondents = _distinctRespondents(a, run);
     final out = <String, dynamic>{
@@ -1683,6 +1695,7 @@ class LiveDesk {
         for (final it in _asMaps(a['items'])) _serializeItem(it, a, staff: false, showKey: showKey, studentId: w.student ? uid : null),
       ],
       if (w.student && mine.isNotEmpty) 'mine': mine,
+      ..._learningState(a),
     };
     if (a['kind'] == 'exam') {
       final exam = _normalizeExamSettings(a['exam']);
@@ -1705,19 +1718,20 @@ class LiveDesk {
       }
     }
     if (a['kind'] == 'peer') {
-      out['peer'] = _peerLiveSnapshot(a, run);
+      out['peer'] = _peerLiveSnapshot(a);
     }
     return out;
   }
 
-  DemoJson _peerLiveSnapshot(DemoJson a, _ActivityRun? run) {
+  DemoJson _peerLiveSnapshot(DemoJson a) {
     final peer = _asMap(a['peer']) ?? w._peerSettings();
     final cid = a['course_id'] as String;
     final groups = _groupsOf(cid);
-    final targets = run?.peerTargets ?? const <DemoJson>[];
+    final id = a['id'] as String;
+    final targets = w._workDesk._peerTargets[id] ?? const <DemoJson>[];
     final base = <String, dynamic>{'mode': peer['mode'] ?? 'inter', 'criteria': peer['criteria'] ?? const <Object>[], 'targets': targets};
     if (!w.student) {
-      base['reviewer_count'] = run?.peerReviewers.length ?? 0;
+      base['reviewer_count'] = _distinctRespondents(a, null);
     } else {
       DemoJson? myGroup;
       for (final g in groups) {
@@ -1732,14 +1746,17 @@ class LiveDesk {
         }
       }
       base['my_group'] = myGroup;
-      base['reviewed'] = const <Object>[];
+      base['reviewed'] = [
+        for (final x in w._workDesk._peerReviews[id] ?? const <DemoJson>[])
+          if (x['reviewer_id'] == _meId) x['target_key'],
+      ];
     }
     return base;
   }
 
   int _distinctRespondents(DemoJson a, _ActivityRun? run) {
+    if (a['kind'] == 'peer') return w._workDesk._peerReviewers(a['id'] as String)?.length ?? 0;
     if (run == null) return 0;
-    if (a['kind'] == 'peer') return run.peerReviewers.length;
     if (a['kind'] == 'exam') return run.submissions.values.where((s) => s['status'] != 'in_progress').length;
     return {for (final r in run.answers) r['user_id']}.length;
   }
@@ -1767,7 +1784,16 @@ class LiveDesk {
       run.answers.clear();
       run.submissions.clear();
       run.drafts.clear();
-      run.peerReviewers.clear();
+      if (a['kind'] == 'peer') w._workDesk._startPeer(id);
+    }
+    run
+      ..recorded = false
+      ..discussionEndsAt = null
+      ..heldAt = null;
+    for (final r in run.answers) {
+      r
+        ..remove('first')
+        ..remove('revoted');
     }
     final duration = body.containsKey('duration_sec') ? _asInt(body['duration_sec']) : _asInt(a['duration_sec']);
     if (body.containsKey('duration_sec')) a['duration_sec'] = duration;
@@ -1790,13 +1816,6 @@ class LiveDesk {
       ..['scheduled_close_at'] = null
       ..['revealed'] = false
       ..['show_names'] = false;
-
-    if (a['kind'] == 'peer') {
-      final groups = _groupsOf(cid);
-      if (run.peerTargets.isEmpty && groups.isNotEmpty) {
-        run.peerTargets.add({'group_id': groups.first['id'], 'group_name': groups.first['name'], 'opened_at': t});
-      }
-    }
 
     final openedData = {..._activitySummary(a)}..remove('phase');
     w.push(cid, 'activity.opened', openedData);
@@ -1829,18 +1848,15 @@ class LiveDesk {
     if (answering.isEmpty) return;
     final items = _asMaps(a['items']);
     final kind = a['kind'] as String? ?? 'question';
+    if (kind == 'peer') return w._workDesk._classRates(id, a);
     final multiScoring = (_asMap(a['exam'])?['multi_scoring'] as String?) ?? 'all_or_nothing';
     var i = 0;
     run.answering?.cancel();
     run.answering = Timer.periodic(const Duration(milliseconds: 700), (timer) {
-      if (a['status'] != 'open' || i >= answering.length) return timer.cancel();
+      if (a['status'] != 'open' || i >= answering.length || run.heldAt != null || run.discussionEndsAt != null) return timer.cancel();
       for (var n = 0; n < 1 + w.random.nextInt(2) && i < answering.length; n++) {
         final s = answering[i++];
         final uid = s['user_id'] as String;
-        if (kind == 'peer') {
-          run.peerReviewers.add(uid);
-          continue;
-        }
         if (kind == 'exam') {
           if (run.submissions.containsKey(uid)) continue;
           final nowMs = w.now();
@@ -1898,11 +1914,310 @@ class LiveDesk {
             'rev': 1,
             'user_id': uid,
             'display_name': s['display_name'],
+            ..._besides(a, _markAnswer(item, ans)),
           });
         }
       }
-      if (!w.student && kind != 'peer') _pushStats(a, run);
+      if (!w.student) _pushStats(a, run);
     });
+  }
+
+  // ── peer instruction: hold, discuss, vote again (SDD §22.49, §22.57) ──
+
+  static const _confidence = ['sure', 'unsure', 'guess'];
+
+  /// What a simulated student adds to the vote when the question asks for it.
+  DemoJson _besides(DemoJson a, bool? correct) => {
+    if (w._workDesk._asksConfidence(a)) 'confidence': _confidence[correct == true ? w.random.nextInt(10) ~/ 6 : w.random.nextInt(3)],
+    if (w._workDesk._asksReason(a) && w.random.nextInt(3) > 0)
+      'reason': correct == false
+          ? w.t('我記得課本上好像是這樣寫的', 'I think the book put it this way')
+          : [
+              w.t('上課的例子就是這樣', 'It is the example from class'),
+              w.t('用刪去法，其他都不符合定義', 'The others do not fit the definition'),
+              w.t('定義裡直接提到了', 'The definition says so'),
+            ][w.random.nextInt(3)],
+  };
+
+  /// The part of a live state that peer instruction adds.
+  DemoJson _learningState(DemoJson a) {
+    final run = _runOf(a['id'] as String);
+    return {
+      if (w._workDesk._asksConfidence(a)) 'confidence': true,
+      if (w._workDesk._asksReason(a)) 'reason': true,
+      if (run?.discussionEndsAt case final at?) 'two_round': {'discussion_ends_at': at},
+      if (run?.heldAt != null) 'held': true,
+    };
+  }
+
+  DemoJson _liveState(DemoJson a) => {
+    'activity_id': a['id'],
+    'run_no': _asInt(a['run_no']) ?? 1,
+    'phase': a['status'],
+    'opened_at': a['opened_at'],
+    'ends_at': a['ends_at'],
+    'allow_revise': a['kind'] != 'exam' && a['allow_revise'] == true,
+    'revealed': a['revealed'] == true,
+    'show_names': a['show_names'] == true,
+    ..._learningState(a),
+  };
+
+  DemoJson _pushState(DemoJson a, [DemoJson more = const {}]) {
+    final state = _liveState(a);
+    w.push(a['course_id'] as String, 'activity.updated', {...state, ...more});
+    return state;
+  }
+
+  /// Everyone's answer becomes the first vote; answering pauses for [seconds], and then the class votes again.
+  DemoAnswer _startDiscussion(DemoJson a, int seconds) {
+    if (a['status'] != 'open') return DemoWorld._refusal(409, 'live.errClosed');
+    final run = _ensureRun(a['id'] as String, _asInt(a['run_no']) ?? 1);
+    if (run.discussionEndsAt != null) return (200, _liveState(a));
+    if (a['revealed'] == true) return DemoWorld._refusal(409, 'learning.errRevealed');
+    run
+      ..answering?.cancel()
+      ..autoClose?.cancel()
+      ..heldAt = null
+      ..discussionEndsAt = w.now() + seconds * 1000;
+    a['ends_at'] = null;
+    for (final r in run.answers) {
+      r
+        ..['first'] = {
+          for (final k in const ['answer', 'is_correct', 'confidence', 'reason']) k: ?_copyJson(r[k]),
+        }
+        ..['rev'] = (_asInt(r['rev']) ?? 1) + 1;
+    }
+    final state = _pushState(a, {'discussion_started': true});
+    run.revote = Timer(Duration(seconds: seconds), () => _voteAgain(a, run));
+    return (200, state);
+  }
+
+  DemoAnswer _endDiscussion(DemoJson a) {
+    if (a['status'] != 'open') return DemoWorld._refusal(409, 'live.errClosed');
+    final run = _ensureRun(a['id'] as String, _asInt(a['run_no']) ?? 1);
+    final at = run.discussionEndsAt;
+    if (at == null) return DemoWorld._refusal(409, 'learning.errNoDiscussion');
+    if (w.now() >= at) return (200, _liveState(a));
+    run.discussionEndsAt = w.now();
+    final state = _pushState(a);
+    _voteAgain(a, run);
+    return (200, state);
+  }
+
+  /// Talking it over helps: most who were wrong change to the right answer, and nearly everyone votes again.
+  void _voteAgain(DemoJson a, _ActivityRun run) {
+    run.revote?.cancel();
+    final item = _asMaps(a['items']).first;
+    final again = [
+      for (final r in run.answers)
+        if (r['user_id'] != _meId && w.random.nextInt(12) > 0) r,
+    ]..shuffle(w.random);
+    run.revote = Timer.periodic(const Duration(milliseconds: 700), (timer) {
+      if (a['status'] != 'open' || run.heldAt != null || again.isEmpty) return timer.cancel();
+      for (var n = 0; n < 2 && again.isNotEmpty; n++) {
+        final r = again.removeLast();
+        if (r['is_correct'] == false && w.random.nextInt(10) < 7) {
+          r['answer'] = {
+            'options': [
+              for (final o in _asMaps(item['options']))
+                if (o['is_correct'] == true) o['id'],
+            ],
+          };
+          r['is_correct'] = _markAnswer(item, _asMap(r['answer'])!);
+        }
+        r
+          ..['revoted'] = true
+          ..['submitted_at'] = w.now()
+          ..['rev'] = (_asInt(r['rev']) ?? 1) + 1
+          ..remove('reason')
+          ..addAll(_besides(a, r['is_correct'] as bool?));
+      }
+      if (!w.student) _pushStats(a, run);
+    });
+  }
+
+  /// Stops taking answers without ending the question.
+  DemoAnswer _hold(DemoJson a) {
+    final run = _ensureRun(a['id'] as String, _asInt(a['run_no']) ?? 1);
+    if (run.heldAt != null) return (200, _liveState(a));
+    if (a['revealed'] == true) return DemoWorld._refusal(409, 'learning.errRevealed');
+    if (run.discussionEndsAt case final at? when w.now() < at) return DemoWorld._refusal(409, 'live.errDiscussing');
+    run
+      ..heldAt = w.now()
+      ..answering?.cancel()
+      ..autoClose?.cancel()
+      ..revote?.cancel();
+    a['ends_at'] = null;
+    return (200, _pushState(a));
+  }
+
+  // ── grading by hand and corrections ───────────────────────
+
+  /// A paper's totals from its answers: marked by the key, and by hand.
+  void _retotal(DemoJson a, _ActivityRun run, String uid) {
+    final sub = run.submissions[uid];
+    if (sub == null) return;
+    final mine = {
+      for (final r in run.answers)
+        if (r['user_id'] == uid) r['item_id']: r,
+    };
+    var auto = 0.0, manual = 0.0;
+    var byHand = false, waiting = false;
+    for (final item in _asMaps(a['items'])) {
+      final r = mine[item['id']];
+      if (run.fullCredit.contains(item['id'])) {
+        auto += _asDouble(item['points']) ?? 0;
+      } else if (r != null && r['graded_at'] != null) {
+        byHand = true;
+        manual += _asDouble(r['score']) ?? 0;
+      } else if (r != null) {
+        final score = _asDouble(r['score']);
+        auto += score ?? 0;
+        waiting = waiting || (score == null && _isManualItem(item));
+      }
+    }
+    sub
+      ..['auto_score'] = _r2(auto)
+      ..['manual_score'] = byHand || !waiting ? _r2(manual) : null
+      ..['total_score'] = _r2(auto + manual)
+      ..['status'] = waiting ? 'submitted' : 'graded';
+  }
+
+  (DemoJson, _ActivityRun, DemoJson)? _findResponse(String rid) {
+    for (final a in w._activities.values) {
+      if (a['kind'] != 'exam' || a['status'] != 'closed') continue;
+      final run = _ensureRun(a['id'] as String, _asInt(a['run_no']) ?? 1);
+      for (final r in run.answers) {
+        if (r['response_id'] == rid) return (a, run, r);
+      }
+    }
+    return null;
+  }
+
+  DemoAnswer _gradeResponse(String rid, DemoJson body) {
+    final found = _findResponse(rid);
+    if (found == null) return DemoWorld._missing;
+    final (a, run, r) = found;
+    if ((_asInt(body['rev']) ?? 0) != (_asInt(r['grade_rev']) ?? 0)) return DemoWorld._conflict;
+    final score = _asDouble(body['score']);
+    r
+      ..['score'] = score
+      ..['graded_by'] = score == null ? null : _meId
+      ..['graded_at'] = score == null ? null : w.now()
+      ..['grade_rev'] = (_asInt(r['grade_rev']) ?? 0) + 1;
+    _retotal(a, run, r['user_id'] as String);
+    return (
+      200,
+      {
+        for (final k in const ['response_id', 'score', 'graded_by', 'graded_at', 'grade_rev']) k: r[k],
+      },
+    );
+  }
+
+  DemoAnswer _gradeMany(String id, DemoJson body) {
+    final a = w._activities[id];
+    if (a == null) return DemoWorld._missing;
+    if (a['kind'] != 'exam') return DemoWorld._refusal(409, 'exam.errNotExam');
+    if (a['status'] != 'closed') return DemoWorld._refusal(409, 'live.errNotClosed');
+    final results = <Object?>[];
+    final conflicts = <DemoJson>[];
+    for (final g in _asMaps(body['grades'])) {
+      final rid = '${g['response_id']}';
+      final (status, answer) = _gradeResponse(rid, g);
+      if (status == 200) {
+        results.add(answer);
+      } else if (_findResponse(rid) case (_, _, final r)?) {
+        conflicts.add({'response_id': rid, 'current_rev': r['grade_rev'] ?? 0});
+      }
+    }
+    return (200, {'updated': results.length, 'results': results, 'conflicts': conflicts});
+  }
+
+  /// Works out a correction of one item for every paper, and writes it down when [apply] is set.
+  ({List<DemoJson> changes, int conflicts}) _correct(
+    DemoJson a,
+    DemoJson item,
+    DemoJson change,
+    Set<String> override, {
+    bool apply = false,
+  }) {
+    final run = _ensureRun(a['id'] as String, _asInt(a['run_no']) ?? 1);
+    final itemId = item['id'] as String;
+    final full = change['op'] == 'full_credit';
+    final adds = change['op'] == 'add_accepted';
+    final next = _copyJson(item)! as DemoJson;
+    if (change['option_ids'] is List) {
+      final wanted = _asStrings(change['option_ids']).toSet();
+      for (final o in next['options'] as List<dynamic>) {
+        final option = o as DemoJson;
+        option['is_correct'] = wanted.contains(option['id']) || (adds && option['is_correct'] == true);
+      }
+    }
+    if (change['correct_text'] is String) {
+      next['correct_text'] = _normalizeTextKey([if (adds) item['correct_text'] ?? '', change['correct_text']].join('\n'));
+    }
+    if (_asMap(change['hotspot']) case final h?) {
+      final old = _asMap(item['hotspot']) ?? const {};
+      next['hotspot'] = {
+        ...old,
+        ...h,
+        'regions': [if (adds) ..._asMaps(old['regions']), ..._asMaps(h['regions'])],
+      };
+    }
+    if (_asMap(change['numeric']) case final n? when !adds) next['numeric'] = {...?_asMap(item['numeric']), ...n};
+    final judge = _asMap(change['numeric']) == null
+        ? next
+        : {
+            ...next,
+            'numeric': {...?_asMap(item['numeric']), ...?_asMap(change['numeric'])},
+          };
+    final multi = (_asMap(a['exam'])?['multi_scoring'] as String?) ?? 'all_or_nothing';
+    final had = run.fullCredit.contains(itemId);
+    final points = _asDouble(item['points']) ?? 0;
+    final changes = <DemoJson>[];
+    var conflicts = 0;
+    for (final s in [...w.studentsOf(a['course_id'] as String)]..sort(_seatCmp)) {
+      final uid = s['user_id'] as String;
+      final sub = run.submissions[uid];
+      if (sub == null || sub['status'] == 'in_progress') continue;
+      final r = run.answers.where((x) => x['user_id'] == uid && x['item_id'] == itemId).firstOrNull;
+      final before = had ? points : (_asDouble(r?['score']) ?? 0);
+      if (!full && r == null) continue;
+      if (!full && r!['graded_at'] != null && !override.contains(r['response_id'])) {
+        conflicts++;
+        continue;
+      }
+      final answer = _asMap(r?['answer']) ?? const <String, dynamic>{};
+      final right = full || (adds && r!['is_correct'] == true) || _markAnswer(judge, answer) == true;
+      final double after = right ? points : (_scoreExamAnswer(judge, answer, multi) ?? 0);
+      final total = _asDouble(sub['total_score']) ?? 0;
+      if (apply && !full) {
+        r!
+          ..['is_correct'] = right
+          ..['score'] = after
+          ..['graded_by'] = null
+          ..['graded_at'] = null
+          ..['grade_rev'] = (_asInt(r['grade_rev']) ?? 0) + 1;
+      }
+      if (after != before) {
+        changes.add({
+          ...w._who(s),
+          'item_before': before,
+          'item_after': after,
+          'total_before': total,
+          'total_after': _r2(total - before + after),
+        });
+      }
+    }
+    if (apply) {
+      full ? run.fullCredit.add(itemId) : run.fullCredit.remove(itemId);
+      item.addAll(next);
+      a['rev'] = (_asInt(a['rev']) ?? 0) + 1;
+      for (final uid in run.submissions.keys) {
+        _retotal(a, run, uid);
+      }
+    }
+    return (changes: changes, conflicts: conflicts);
   }
 
   DemoJson _simulateAnswer(DemoJson a, DemoJson item, String uid) {
@@ -2192,14 +2507,7 @@ class LiveDesk {
 
     final showKey = w.student ? _showKeyForStudent(a) : a['revealed'] == true;
     final data = <String, dynamic>{
-      'activity_id': id,
-      'run_no': runNo,
-      'phase': a['status'],
-      'opened_at': a['opened_at'],
-      'ends_at': a['ends_at'],
-      'allow_revise': a['kind'] != 'exam' && a['allow_revise'] == true,
-      'revealed': a['revealed'] == true,
-      'show_names': a['show_names'] == true,
+      ..._liveState(a),
       'items': [
         for (final it in _asMaps(a['items'])) _serializeItem(it, a, staff: false, showKey: showKey, studentId: w.student ? _meId : null),
       ],
@@ -2234,6 +2542,7 @@ class LiveDesk {
     run.answering?.cancel();
     run.autoClose?.cancel();
     run.studentClose?.cancel();
+    run.revote?.cancel();
     final t = w.now();
 
     // Turn any unsubmitted exam drafts into submissions on close.
@@ -2248,7 +2557,7 @@ class LiveDesk {
     }
 
     final respondents = _distinctRespondents(a, run);
-    final respCount = a['kind'] == 'peer' ? run.peerReviewers.length : run.answers.length;
+    final respCount = a['kind'] == 'peer' ? respondents : run.answers.length;
     a
       ..['status'] = 'closed'
       ..['closed_at'] = t
@@ -2283,6 +2592,7 @@ class LiveDesk {
     if (_checkActiveCourse(cid) case final err?) return err;
     if (a['status'] == 'open') return DemoWorld._refusal(409, 'live.errStillOpen');
     if (a['status'] != 'closed') return DemoWorld._refusal(409, 'live.errNotClosed');
+    _ensureRun(id, _asInt(a['run_no']) ?? 1);
     final nextRun = (_asInt(a['run_no']) ?? 1) + 1;
     a
       ..['status'] = 'ready'
@@ -2434,12 +2744,8 @@ class LiveDesk {
     var keptManual = 0;
     if (a['status'] == 'closed') {
       final runNo = _asInt(a['run_no']) ?? 1;
-      var run = _runOf(aid, runNo);
-      if (run == null && aid == DemoBackend.examId && runNo == 1) {
-        run = _ensureRun(aid, runNo);
-        _hydrateRecordedExam(a, run);
-      }
-      if (run != null) {
+      final run = _ensureRun(aid, runNo);
+      if (run.answers.isNotEmpty) {
         final multi = (_asMap(a['exam'])?['multi_scoring'] as String?) ?? 'all_or_nothing';
         final touchedUsers = <String>{};
         for (final r in run.answers) {
@@ -2459,50 +2765,11 @@ class LiveDesk {
         }
         // Recompute totals for affected submissions so exam-stats matches the new key.
         for (final uid in touchedUsers) {
-          final sub = run.submissions[uid];
-          if (sub == null) continue;
-          var auto = 0.0;
-          var manual = 0.0;
-          var hasManual = false;
-          for (final r in run.answers) {
-            if (r['user_id'] != uid) continue;
-            final sc = _asDouble(r['score']);
-            if (sc == null) continue;
-            if (r['graded_at'] != null) {
-              manual += sc;
-              hasManual = true;
-            } else {
-              auto += sc;
-            }
-          }
-          sub
-            ..['auto_score'] = _r2(auto)
-            ..['manual_score'] = hasManual ? _r2(manual) : sub['manual_score']
-            ..['total_score'] = _r2(auto + (hasManual ? manual : (_asDouble(sub['manual_score']) ?? 0)));
+          _retotal(a, run, uid);
         }
       }
     }
     return (200, {'activity': _staffActivityJson(a), 'regraded': regraded, 'kept_manual': keptManual});
-  }
-
-  DemoJson? _recordedExamSub(String uid) {
-    final rec = w.recorded('/activities/${DemoBackend.examId}/exam-stats');
-    for (final s in DemoWorld._rows(rec, 'students')) {
-      if (s['user_id'] == uid && s['submission_id'] != null) {
-        return {
-          'submission_id': s['submission_id'],
-          'rev': 1,
-          'status': s['status'] ?? 'graded',
-          'started_at': s['started_at'],
-          'submitted_at': s['submitted_at'],
-          'order_seed': _orderSeed(DemoBackend.examId, 1, uid),
-          'auto_score': s['auto_score'],
-          'manual_score': s['manual_score'],
-          'total_score': s['total_score'],
-        };
-      }
-    }
-    return null;
   }
 
   /// Hydrates every recorded response & submission of the recorded exam so rescoring one item preserves all others.
@@ -2545,6 +2812,20 @@ class LiveDesk {
         );
       }
     }
+    // The statistics were recorded after grading and the answers before it: the paper's hand marks go to its answer.
+    final byHand = {
+      for (final it in _asMaps(a['items']))
+        if (_isManualItem(it) && _filled(it['correct_text']) == null) it['id'],
+    };
+    for (final r in run.answers) {
+      final sub = run.submissions[r['user_id']];
+      if (!byHand.contains(r['item_id']) || r['score'] != null || sub?['manual_score'] == null) continue;
+      r
+        ..['score'] = sub!['manual_score']
+        ..['graded_by'] = 'demo-teacher'
+        ..['graded_at'] = (_asInt(a['closed_at']) ?? _asInt(sub['submitted_at'])!) + DemoWorld._hour
+        ..['grade_rev'] = 1;
+    }
   }
 
   // ── student responses, submissions, drafts, monitor ───────
@@ -2563,7 +2844,11 @@ class LiveDesk {
     final uid = _meId;
     final allowRevise = a['kind'] != 'exam' && a['allow_revise'] == true;
     final existingAt = run.answers.indexWhere((r) => r['user_id'] == uid && r['item_id'] == resolvedItemId);
-    if (existingAt >= 0 && !allowRevise) return DemoWorld._refusal(409, 'live.errAlreadyAnswered');
+    if (run.heldAt != null) return DemoWorld._refusal(409, 'live.errHeld');
+    if (run.discussionEndsAt case final at? when w.now() < at) return DemoWorld._refusal(409, 'live.errDiscussing');
+    final first = existingAt < 0 ? null : run.answers[existingAt]['first'];
+    final votesAgain = first != null && run.answers[existingAt]['revoted'] != true;
+    if (existingAt >= 0 && !allowRevise && !votesAgain) return DemoWorld._refusal(409, 'live.errAlreadyAnswered');
 
     final rawAns = _copyJson(body['answer']);
     final answer = rawAns is Map ? DemoJson.from(rawAns) : <String, dynamic>{};
@@ -2585,6 +2870,7 @@ class LiveDesk {
       'display_name': w.me['display_name'],
       if (body['confidence'] is String) 'confidence': body['confidence'],
       'reason': ?_filled(body['reason']),
+      if (first != null) ...{'first': first, 'revoted': true},
     };
     if (existingAt >= 0) {
       run.answers[existingAt] = row;
@@ -2870,7 +3156,7 @@ class LiveDesk {
     final a = w._activities[id];
     if (a == null) return DemoWorld._missing;
     final runNo = _asInt(a['run_no']) ?? 1;
-    if (id == DemoBackend.examId && runNo == 1 && !_runs.containsKey(id)) return (200, w._monitor(id));
+    if (id == DemoBackend.examId && runNo == 1 && a['status'] == 'closed' && _ensureRun(id, runNo).recorded) return (200, w._monitor(id));
     final cid = a['course_id'] as String;
     final run = _runOf(id, runNo);
     final exam = _normalizeExamSettings(a['exam']);
@@ -2944,14 +3230,10 @@ class LiveDesk {
     if (a == null) return DemoWorld._missing;
     if (a['kind'] != 'exam') return (200, {'state': 'not_exam'});
     final runNo = _asInt(a['run_no']) ?? 1;
-    if (id == DemoBackend.examId && runNo == 1 && a['status'] == 'closed' && !_runs.containsKey(id)) {
-      return (200, {'state': 'submitted', 'run_no': 1});
-    }
     final cid = a['course_id'] as String;
     final exam = _normalizeExamSettings(a['exam']);
     final personal = exam['timing'] == 'personal';
-    final run = _runOf(id, runNo);
-    final sub = run?.submissions[_meId];
+    final sub = (a['status'] == 'closed' ? _ensureRun(id, runNo) : _runOf(id, runNo))?.submissions[_meId];
     final state = sub != null
         ? (sub['status'] == 'in_progress' ? 'started' : 'submitted')
         : (a['status'] == 'open' ? 'ready' : 'unavailable');
@@ -2982,12 +3264,8 @@ class LiveDesk {
     if (a['kind'] != 'exam') return DemoWorld._refusal(409, 'exam.errNotExam');
     if (a['status'] == 'open') return DemoWorld._refusal(409, 'live.errStillOpen');
     final runNo = _asInt(a['run_no']) ?? 1;
-    if (id == DemoBackend.examId && runNo == 1 && !_runs.containsKey(id)) {
-      final rec = w.recorded('/activities/$id/exam-stats');
-      return rec == null ? DemoWorld._missing : (200, rec);
-    }
     final cid = a['course_id'] as String;
-    final run = _runOf(id, runNo);
+    final run = a['status'] == 'closed' ? _ensureRun(id, runNo) : _runOf(id, runNo);
     final items = _asMaps(a['items']);
     final students = [...w.studentsOf(cid)]..sort(_seatCmp);
     final totalPts = _asDouble(a['total_points']) ?? items.fold<double>(0, (s, i) => s + (_asDouble(i['points']) ?? 0));
@@ -3099,8 +3377,7 @@ class LiveDesk {
     final id = a['id'] as String;
     final no = runNo ?? _asInt(a['run_no']) ?? 1;
     final run = _runOf(id, no);
-    if (run != null) return run.answers;
-    return w._answers(a);
+    return (run ?? _ensureRun(id, no)).answers;
   }
 
   DemoJson _computeStats(DemoJson a, List<DemoJson> answers, {bool students = false, bool diagnose = false}) {
@@ -3312,25 +3589,11 @@ class LiveDesk {
     final exam = isExam ? _normalizeExamSettings(a['exam']) : null;
     final review = (exam?['review'] as String?) ?? 'full';
 
-    if (id == DemoBackend.examId && runNo == 1 && !_runs.containsKey(id)) {
-      final raw = w._myResponse(id);
-      if (!showKey && raw['results'] is List) {
-        for (final r in raw['results'] as List<dynamic>) {
-          if (r is Map<String, dynamic>) r.remove('is_correct');
-        }
-      }
-      final sub = _recordedExamSub(uid);
-      if (sub != null) {
-        raw['submission'] = _studentSubmissionJson(sub, revealed: a['revealed'] == true && st == 'closed', review: review);
-      }
-      raw['review'] = review;
-      return (200, raw);
-    }
-
-    final run = _runOf(id, runNo);
-    final rows = run != null
-        ? run.answers.where((r) => r['user_id'] == uid).toList()
-        : _answersFor(a, runNo).where((r) => r['user_id'] == uid).toList();
+    final run = st == 'closed' ? _ensureRun(id, runNo) : _runOf(id, runNo);
+    final rows = [
+      for (final r in run?.answers ?? const <DemoJson>[])
+        if (r['user_id'] == uid) r,
+    ];
     final sub = run?.submissions[uid];
     DemoJson? earlyScore;
     if (isExam &&
@@ -3386,7 +3649,6 @@ class LiveDesk {
       if (a['status'] == 'open') return DemoWorld._refusal(409, 'live.errStillOpen');
       if (a['status'] != 'closed') return DemoWorld._refusal(409, 'live.errNotClosed');
     }
-    if (id == DemoBackend.examId && runNo == 1 && !_runs.containsKey(id)) return (200, w._examReview(a));
 
     final cid = a['course_id'] as String;
     final students = [...w.studentsOf(cid)]..sort(_seatCmp);
@@ -3399,8 +3661,7 @@ class LiveDesk {
     };
     final perUser = <String, ({int answered, int correct})>{};
     if (a['kind'] == 'peer') {
-      final run = _runOf(id, runNo);
-      final reviewers = run?.peerReviewers ?? {for (final s in students.take(25)) s['user_id'] as String};
+      final reviewers = w._workDesk._peerReviewers(id) ?? {for (final s in students.take(25)) s['user_id'] as String};
       for (final uid in reviewers) {
         perUser[uid] = (answered: 1, correct: 0);
       }
@@ -3448,42 +3709,6 @@ class LiveDesk {
                     };
                   }(),
               ],
-      },
-    );
-  }
-
-  DemoAnswer _getReasons(String id) {
-    final a = w._activities[id];
-    if (a == null) return DemoWorld._missing;
-    final rec = w.recorded('/activities/$id/reasons');
-    if (rec is Map<String, dynamic>) return (200, {...rec, 'status': a['status']});
-    return (
-      200,
-      {'activity_id': id, 'status': a['status'], 'supported': false, 'enabled': false, 'minimum': 3, 'count': null, 'results': <Object>[]},
-    );
-  }
-
-  DemoAnswer _getLearning(String id) {
-    final a = w._activities[id];
-    if (a == null) return DemoWorld._missing;
-    final run = _runOf(id);
-    final answered = _distinctRespondents(a, run);
-    final rec = w.recorded('/activities/$id/learning');
-    if (rec is Map<String, dynamic>) return (200, {...rec, 'status': a['status'], 'answered': answered});
-    return (
-      200,
-      {
-        'activity_id': id,
-        'run_no': a['run_no'] ?? 1,
-        'status': a['status'],
-        'supported': false,
-        'settings': {'confidence': false, 'transfer': null},
-        'two_rounds': false,
-        'discussion_ends_at': null,
-        'answered': answered,
-        'suppressed': false,
-        'result': null,
-        'transfer_result': null,
       },
     );
   }
@@ -4108,8 +4333,15 @@ class _ActivityRun {
   final drafts = <String, _ExamDraft>{};
   final monitorEvents = <DemoJson>[];
   final awaySince = <String, int>{};
-  final peerReviewers = <String>{};
-  final peerTargets = <DemoJson>[];
+
+  /// Items everyone was given full marks for.
+  final fullCredit = <String>{};
+
+  /// The recorded exam as it was sat, not opened again by the visitor.
+  bool recorded = false;
+  int? discussionEndsAt;
+  int? heldAt;
+  Timer? revote;
   Timer? answering;
   Timer? autoClose;
   Timer? studentClose;
@@ -4119,6 +4351,7 @@ class _ActivityRun {
     answering?.cancel();
     autoClose?.cancel();
     studentClose?.cancel();
+    revote?.cancel();
     settle?.cancel();
   }
 }

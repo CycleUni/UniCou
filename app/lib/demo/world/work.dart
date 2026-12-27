@@ -14,8 +14,6 @@ class _DemoFile {
 class _LearningState {
   bool confidence = false;
   String? transferId;
-  int? discussionEndsAt;
-  bool twoRounds = false;
 }
 
 /// Work that is handed in and graded: files, assignments, peer reviews and the exam's tools.
@@ -786,42 +784,68 @@ class _WorkDesk {
     _peerTargets[id] = targets;
     final cid = a['course_id'] as String;
     w.push(cid, 'peer.targets', {'activity_id': id, 'targets': targets, 'group_ids': groupIds});
-    _classRates(id, a, groupIds);
+    _classRates(id, a);
     return (200, {'activity_id': id, 'targets': targets, 'group_ids': groupIds});
   }
 
   final _rating = <String, Timer>{};
 
-  /// The other groups rate the ones just opened, a few people at a time; the page reads the results as they come.
-  void _classRates(String id, DemoJson a, List<String> groupIds) {
+  /// A fresh run: nobody rated yet, and no group is up.
+  void _startPeer(String id) {
+    _peerTargets[id] = [];
+    _peerReviews[id] = [];
+  }
+
+  /// Who has rated in this run; null = the recorded one.
+  Set<String>? _peerReviewers(String id) => switch (_peerReviews[id]) {
+    null => null,
+    final reviews => {for (final x in reviews) x['reviewer_id'] as String},
+  };
+
+  /// The class rates, a few people at a time: the groups that are up, or each other within a group. The page reads the
+  /// results as they come.
+  void _classRates(String id, DemoJson a) {
     _rating.remove(id)?.cancel();
     final criteria = DemoWorld._rows(a['peer'], 'criteria');
     final course = a['course_id'] as String;
-    final groups = w._courseDesk._groupsOf(course);
     final reviews = _peerReviews[id] ??= [];
-    final waiting = [
-      for (final target in groupIds)
-        for (final s in w.studentsOf(course))
-          if (!(w.student && s['user_id'] == w.me['id']) &&
-              !groups.any((g) => g['id'] == target && (g['members'] as List).any((m) => (m as Map)['user_id'] == s['user_id'])) &&
-              !reviews.any((x) => x['reviewer_id'] == s['user_id'] && x['target_key'] == 'g:$target'))
-            (target, s),
-    ]..shuffle(w.random);
+    final inter = (a['peer'] as Map?)?['mode'] != 'intra';
+    final up = {for (final t in _peerTargets[id] ?? const <DemoJson>[]) t['group_id']};
+    final people = {for (final s in w.studentsOf(course)) s['user_id']: s};
+    final waiting =
+        [
+            for (final g in w._courseDesk._groupsOf(course))
+              if (inter)
+                for (final s in people.values)
+                  if (up.contains(g['id']) && !_isIn(g, s['user_id'])) (key: 'g:${g['id']}', group: g['id'], user: null, by: s),
+            if (!inter)
+              for (final g in w._courseDesk._groupsOf(course))
+                for (final target in DemoWorld._rows(g, 'members'))
+                  for (final m in DemoWorld._rows(g, 'members'))
+                    if (m['user_id'] != target['user_id'] && people.containsKey(m['user_id']))
+                      (key: 'u:${target['user_id']}', group: null, user: target['user_id'], by: people[m['user_id']]!),
+          ]
+          ..removeWhere(
+            (x) =>
+                (w.student && x.by['user_id'] == w.me['id']) ||
+                reviews.any((r) => r['reviewer_id'] == x.by['user_id'] && r['target_key'] == x.key),
+          )
+          ..shuffle(w.random);
     _rating[id] = Timer.periodic(const Duration(milliseconds: 900), (timer) {
       if (a['status'] != 'open' || waiting.isEmpty) return timer.cancel();
       for (var n = 0; n < 2 && waiting.isNotEmpty; n++) {
-        final (target, s) = waiting.removeLast();
+        final next = waiting.removeLast();
         reviews.add({
-          'reviewer_id': s['user_id'],
-          'reviewer_name': s['display_name'],
-          'target_key': 'g:$target',
-          'target_group_id': target,
-          'target_user_id': null,
+          'reviewer_id': next.by['user_id'],
+          'reviewer_name': next.by['display_name'],
+          'target_key': next.key,
+          'target_group_id': next.group,
+          'target_user_id': next.user,
           'scores': [
             for (final c in criteria)
               {
                 'criterion_id': c['id'],
-                'score': max(1, ((c['max_score'] as num?)?.toInt() ?? 5) - w.random.nextInt(3)),
+                'score': c['rating_enabled'] == false ? null : max(1, ((c['max_score'] as num?)?.toInt() ?? 5) - w.random.nextInt(3)),
                 'comment': c['comment_enabled'] == true && w.random.nextInt(4) == 0
                     ? w.t('重點清楚，例子也很貼切。', 'Clear points and a fitting example.')
                     : null,
@@ -833,6 +857,8 @@ class _WorkDesk {
     });
   }
 
+  static bool _isIn(DemoJson group, Object? uid) => DemoWorld._rows(group, 'members').any((m) => m['user_id'] == uid);
+
   DemoAnswer _submitPeerReview(DemoRequest r) {
     final id = r.p[0];
     final a = w._activity(id);
@@ -842,7 +868,7 @@ class _WorkDesk {
     final peer = (a['peer'] as Map?) ?? const {};
     final mode = peer['mode'] as String? ?? 'inter';
     final meId = w.me['id'] as String;
-    final myGroupId = (peer['my_group'] as Map?)?['group_id'] as String? ?? 'demo-group-0';
+    final myGroupId = w._courseDesk._groupsOf(a['course_id'] as String).where((g) => _isIn(g, meId)).firstOrNull?['id'];
     String targetKey;
     final targetGroupId = r.body['target_group_id'] as String?;
     final targetUserId = r.body['target_user_id'] as String?;
@@ -885,16 +911,26 @@ class _WorkDesk {
     final peer = (a['peer'] as Map?) ?? w._peerSettings();
     final criteria = DemoWorld._rows(peer, 'criteria');
     final list = reviews ?? const <DemoJson>[];
-    final targetGroups =
-        targets ??
-        [
-          for (final g in w._courseDesk._groupsOf(a['course_id'] as String)) {'group_id': g['id'], 'group_name': g['name']},
-        ];
+    final groups = w._courseDesk._groupsOf(a['course_id'] as String);
+    final slots = [
+      for (final g in groups)
+        if (peer['mode'] != 'intra')
+          {'key': 'g:${g['id']}', 'target_type': 'group', 'group_id': g['id'], 'group_name': g['name']}
+        else
+          for (final m in DemoWorld._rows(g, 'members'))
+            {
+              'key': 'u:${m['user_id']}',
+              'target_type': 'user',
+              'group_id': g['id'],
+              'group_name': g['name'],
+              'user_id': m['user_id'],
+              'display_name': m['display_name'],
+            },
+    ];
     final targetRows = [
-      for (final tg in targetGroups)
+      for (final slot in slots)
         () {
-          final gid = tg['group_id'] as String;
-          final forGroup = list.where((x) => x['target_group_id'] == gid).toList();
+          final forGroup = list.where((x) => x['target_key'] == slot['key']).toList();
           final critSummaries = [
             for (final c in criteria)
               () {
@@ -905,7 +941,7 @@ class _WorkDesk {
                     for (final s in (rev['scores'] as List))
                       if ((s as Map)['criterion_id'] == cid && s['score'] is num) (s['score'] as num).toDouble(),
                 ];
-                final avg = vals.isEmpty ? 0.0 : vals.reduce((a, b) => a + b) / vals.length;
+                final avg = vals.isEmpty ? null : LiveDesk._r2(vals.reduce((a, b) => a + b) / vals.length);
                 final dist = List<int>.filled(maxScore, 0);
                 for (final v in vals) {
                   final idx = v.round().clamp(1, maxScore) - 1;
@@ -914,12 +950,11 @@ class _WorkDesk {
                 return {'criterion_id': cid, 'avg': avg, 'count': vals.length, 'distribution': dist};
               }(),
           ];
-          final totalAvg = critSummaries.fold<double>(0, (sum, c) => sum + (c['avg'] as double));
+          final avgs = [for (final c in critSummaries) ?(c['avg'] as double?)];
+          final totalAvg = avgs.isEmpty ? null : LiveDesk._r2(avgs.reduce((a, b) => a + b));
           return {
-            'target_type': 'group',
-            'group_id': gid,
-            'group_name': tg['group_name'],
-            'rank': 1,
+            ...slot,
+            'rank': null,
             'reviewer_count': forGroup.length,
             'total_avg': totalAvg,
             'criteria': critSummaries,
@@ -936,9 +971,10 @@ class _WorkDesk {
             ],
           };
         }(),
-    ]..sort((a, b) => ((b['total_avg'] as double).compareTo(a['total_avg'] as double)));
-    for (var i = 0; i < targetRows.length; i++) {
-      targetRows[i]['rank'] = i + 1;
+    ]..sort((a, b) => ((b['total_avg'] as double?) ?? -1).compareTo((a['total_avg'] as double?) ?? -1));
+    for (final (i, row) in targetRows.indexed) {
+      if (row['total_avg'] == null) continue;
+      row['rank'] = i > 0 && targetRows[i - 1]['total_avg'] == row['total_avg'] ? targetRows[i - 1]['rank'] : i + 1;
     }
     return (
       200,
@@ -961,7 +997,6 @@ class _WorkDesk {
   final _windows = <String, DemoJson>{};
   final _previews = <String, DemoJson>{};
   final _corrections = <String, List<DemoJson>>{};
-  final _examGrades = <String, DemoJson>{};
 
   DemoJson _windowsFor(String aid, DemoJson a) => _windows[aid] ??= w._windowsView(aid);
 
@@ -1080,39 +1115,7 @@ class _WorkDesk {
     return DemoWorld._gone;
   }
 
-  DemoJson _buildPreview(DemoJson a, DemoJson item, DemoJson change) {
-    final aid = a['id'] as String;
-    final itemId = item['id'] as String;
-    final op = change['op'] as String? ?? 'full_credit';
-    final points = (item['points'] as num?)?.toDouble() ?? 5.0;
-    final stats = aid == DemoBackend.examId ? w.recorded('/activities/$aid/exam-stats') as Map<String, dynamic>? : null;
-    final students = stats != null ? DemoWorld._rows(stats, 'students') : w.studentsOf(a['course_id'] as String).take(6).toList();
-    final changes = <DemoJson>[];
-    for (final (i, s) in students.take(5).indexed) {
-      final baseTotal = (s['total_score'] as num?)?.toDouble() ?? 70.0;
-      if (op == 'full_credit' || i.isEven) {
-        changes.add({
-          'user_id': s['user_id'],
-          'display_name': s['display_name'],
-          'student_no': s['student_no'],
-          'item_before': 0.0,
-          'item_after': points,
-          'total_before': baseTotal,
-          'total_after': baseTotal + points,
-        });
-      }
-    }
-    final digest = 'demo-digest-${aid.hashCode}-${itemId.hashCode}-${w.now()}';
-    return {
-      'digest': digest,
-      'no_change': changes.isEmpty,
-      'roster_frozen': false,
-      'revealed': a['revealed'] == true,
-      'pending_windows': (_windows[aid]?['pending_count'] as int?) ?? 0,
-      'counts': {'affected': changes.length, 'gained': changes.length, 'lost': 0, 'manual_conflicts': 0},
-      'students': changes,
-    };
-  }
+  Set<String> _overrides(DemoRequest r) => {for (final x in r.body['override_manual'] as List? ?? const []) '$x'};
 
   DemoAnswer _previewCorrection(DemoRequest r) {
     final a = w._activity(r.p[0]);
@@ -1121,8 +1124,17 @@ class _WorkDesk {
     final item = DemoWorld._rows(a, 'items').where((i) => i['id'] == r.p[1]).firstOrNull;
     if (item == null) return DemoWorld._missing;
     final change = r.body['change'] is Map ? DemoJson.from(r.body['change'] as Map) : <String, dynamic>{};
-    final preview = _buildPreview(a, item, change);
-    _previews['${r.p[0]}:${r.p[1]}'] = preview;
+    final (:changes, :conflicts) = w.liveDesk._correct(a, item, change, _overrides(r));
+    final gained = changes.where((c) => (c['item_after'] as double) > (c['item_before'] as double)).length;
+    final preview = _previews['${r.p[0]}:${r.p[1]}'] = {
+      'digest': w._id('digest'),
+      'no_change': changes.isEmpty,
+      'roster_frozen': false,
+      'revealed': a['revealed'] == true,
+      'pending_windows': (_windows[r.p[0]]?['pending_count'] as int?) ?? 0,
+      'counts': {'affected': changes.length, 'gained': gained, 'lost': changes.length - gained, 'manual_conflicts': conflicts},
+      'students': changes,
+    };
     return (200, preview);
   }
 
@@ -1135,21 +1147,12 @@ class _WorkDesk {
     if (itemIdx < 0) return DemoWorld._missing;
     final key = '${r.p[0]}:${r.p[1]}';
     final preview = _previews[key];
-    if (preview != null && r.body['digest'] != preview['digest']) return DemoWorld._refusal(409, 'exam.errCorrectionStale');
+    if (preview == null || r.body['digest'] != preview['digest']) return DemoWorld._refusal(409, 'exam.errCorrectionStale');
     final change = r.body['change'] is Map ? DemoJson.from(r.body['change'] as Map) : <String, dynamic>{};
     final op = change['op'] as String? ?? 'full_credit';
     final item = (a['items'] as List)[itemIdx] as Map<String, dynamic>;
-    if (op == 'set_key' || op == 'add_accepted') {
-      if (change['option_ids'] is List) {
-        final wanted = {for (final x in change['option_ids'] as List) '$x'};
-        for (final o in (item['options'] as List? ?? const [])) {
-          final opt = o as Map<String, dynamic>;
-          opt['is_correct'] = op == 'add_accepted' ? (opt['is_correct'] == true || wanted.contains(opt['id'])) : wanted.contains(opt['id']);
-        }
-      }
-      if (change['correct_text'] is String) item['correct_text'] = change['correct_text'];
-    }
-    final built = preview ?? _buildPreview(a, item, change);
+    final (:changes, conflicts: _) = w.liveDesk._correct(a, item, change, _overrides(r), apply: true);
+    _previews.remove(key);
     final corr = <String, dynamic>{
       'id': w._id('corr'),
       'item_id': r.p[1],
@@ -1159,7 +1162,7 @@ class _WorkDesk {
       'actor_name': w.me['display_name'],
       'created_at': w.now(),
       'roster_frozen': false,
-      'changes': built['students'],
+      'changes': changes,
     };
     (_corrections[r.p[0]] ??= []).insert(0, corr);
     return (200, corr);
@@ -1193,71 +1196,17 @@ class _WorkDesk {
     return (200, {'results': mine});
   }
 
-  DemoJson _gradeResponseRow(String rid, Object? rawScore, int rev) {
-    final score = (rawScore as num?)?.toDouble();
-    final gradedAt = score == null ? null : w.now();
-    return _examGrades[rid] = {
-      'response_id': rid,
-      'score': score,
-      'graded_by': score == null ? null : w.me['id'],
-      'graded_at': gradedAt,
-      'grade_rev': rev + 1,
-    };
-  }
-
-  DemoAnswer _patchResponseGrade(DemoRequest r) {
-    final rid = r.p[0];
-    final prev = _examGrades[rid];
-    final expected = (r.body['rev'] as num?)?.toInt() ?? 0;
-    if (prev != null && expected != prev['grade_rev']) return DemoWorld._conflict;
-    return (200, _gradeResponseRow(rid, r.body['score'], expected));
-  }
-
-  DemoAnswer _bulkGrades(DemoRequest r) {
-    final a = w._activity(r.p[0]);
-    if (a == null) return DemoWorld._missing;
-    if (a['kind'] != 'exam') return DemoWorld._refusal(409, 'exam.errNotExam');
-    if (a['status'] != 'closed') return DemoWorld._refusal(409, 'live.errNotClosed');
-    final results = <DemoJson>[];
-    final conflicts = <DemoJson>[];
-    for (final g in DemoWorld._rows(r.body, 'grades')) {
-      final rid = g['response_id'] as String?;
-      if (rid == null) continue;
-      final expected = (g['rev'] as num?)?.toInt() ?? 0;
-      final prev = _examGrades[rid];
-      if (prev != null && expected != prev['grade_rev']) {
-        conflicts.add({'response_id': rid, 'current_rev': prev['grade_rev']});
-      } else {
-        results.add(_gradeResponseRow(rid, g['score'], expected));
-      }
-    }
-    return (200, {'updated': results.length, 'results': results, 'conflicts': conflicts});
-  }
-
-  DemoAnswer _activityResponses(DemoRequest r) {
-    final a = w._activity(r.p[0]);
-    final rows = [
-      for (final row in w._answers(a ?? const {}))
-        if (_examGrades[row['response_id']] case final g?) {...row, ...g} else row,
-    ];
-    return (
-      200,
-      {
-        'source': a?['status'] == 'open' ? 'live' : 'd1',
-        'phase': a?['status'],
-        'anonymous': a?['anonymous'] == true,
-        'answer_mode': a?['answer_mode'] ?? 'individual',
-        'results': rows,
-        'next_cursor': null,
-      },
-    );
-  }
-
   // ── 5. Learning tools & decision card ───────────────────
 
   final _reasonsEnabled = <String, bool>{};
   final _learning = <String, _LearningState>{};
   final _decisions = <String, DemoJson>{};
+
+  /// Verification question → the card it was opened from.
+  final _verifies = <String, ({String source, DemoJson card})>{};
+
+  bool _asksConfidence(DemoJson a) => _learning[a['id']]?.confidence == true && _supportsLearning(a);
+  bool _asksReason(DemoJson a) => _reasonsEnabled[a['id']] == true && _supportsLearning(a);
 
   bool _supportsLearning(DemoJson a) {
     final kind = a['kind'];
@@ -1271,32 +1220,39 @@ class _WorkDesk {
 
   bool _hasKey(DemoJson a) => DemoWorld._rows(DemoWorld._rows(a, 'items').firstOrNull, 'options').any((o) => o['is_correct'] == true);
 
+  static const _reasonsMin = 3;
+
   DemoAnswer _getReasons(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
-    final sup = _supportsLearning(a);
-    final enabled = _reasonsEnabled[r.p[0]] == true;
-    final closed = a['status'] == 'closed';
-    final opts = DemoWorld._rows(DemoWorld._rows(a, 'items').firstOrNull, 'options');
-    final results = (!sup || !enabled || !closed)
-        ? const <DemoJson>[]
-        : [
-            for (var i = 0; i < 3; i++)
-              {
-                'reason': w.t('這個選項最符合課堂討論的重點', 'This option matches the key point from class'),
-                'option_ids': opts.isEmpty ? null : [opts.first['id']],
-              },
-          ];
+    final supported = _supportsLearning(a);
+    final closed = supported && a['status'] == 'closed';
+    // A second vote without a reason leaves the first one's, with the options it was written for.
+    final reasons = [
+      if (closed)
+        for (final row in w.liveDesk._answersFor(a))
+          for (final vote in [row['reason'] is String ? row : LiveDesk._asMap(row['first'])])
+            if (vote?['reason'] case final String reason) (reason: reason, options: _picked(vote!)..sort()),
+    ];
+    final size = <String, int>{};
+    for (final x in reasons) {
+      size.update(x.options.join(), (n) => n + 1, ifAbsent: () => 1);
+    }
     return (
       200,
       {
         'activity_id': r.p[0],
         'status': a['status'],
-        'supported': sup,
-        'enabled': enabled,
-        'minimum': 3,
-        'count': closed && sup ? results.length : null,
-        'results': results,
+        'supported': supported,
+        'enabled': _reasonsEnabled[r.p[0]] == true,
+        'minimum': _reasonsMin,
+        'count': closed ? reasons.length : null,
+        'truncated': false,
+        'results': [
+          if (reasons.length >= _reasonsMin)
+            for (final x in reasons..sort((a, b) => a.reason.compareTo(b.reason)))
+              {'reason': x.reason, 'option_ids': size[x.options.join()]! >= _reasonsMin ? x.options : null},
+        ],
       },
     );
   }
@@ -1305,8 +1261,8 @@ class _WorkDesk {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
     if (!_supportsLearning(a)) return DemoWorld._refusal(409, 'learning.errNotSupported');
-    final enabled = r.body['enabled'] == true;
-    _reasonsEnabled[r.p[0]] = enabled;
+    final enabled = _reasonsEnabled[r.p[0]] = r.body['enabled'] == true;
+    if (a['status'] == 'open') w.liveDesk._pushState(a);
     return (200, {'enabled': enabled});
   }
 
@@ -1322,45 +1278,85 @@ class _WorkDesk {
     };
   }
 
+  static List<String> _picked(DemoJson vote) => LiveDesk._asStrings((vote['answer'] as Map?)?['options']);
+
+  DemoJson _votes(DemoJson item, List<DemoJson> votes, {required bool keyed}) => {
+    'answered': votes.length,
+    'option_counts': {
+      for (final o in DemoWorld._rows(item, 'options')) o['id'] as String: votes.where((v) => _picked(v).contains(o['id'])).length,
+    },
+    'correct_count': keyed ? votes.where((v) => v['is_correct'] == true).length : null,
+  };
+
+  static String? _verdict(DemoJson first, DemoJson? second) {
+    bool understands(DemoJson v) => (v['correct_count'] as int) >= (v['answered'] as int) * 0.7;
+    if (first['correct_count'] == null) return null;
+    if ((first['answered'] as int) < 5) return 'insufficient_data';
+    if (understands(first)) return 'understood';
+    if (second == null) return 'needs_discussion';
+    return understands(second) ? 'understood_after_discussion' : 'not_understood';
+  }
+
   DemoAnswer _getLearning(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
-    final state = _learning[r.p[0]] ?? _LearningState();
-    final sup = _supportsLearning(a);
-    final transfer = _transferSummary(a, state.transferId);
-    final rows = sup ? w._answers(a) : const <DemoJson>[];
-    final opts = DemoWorld._rows(DemoWorld._rows(a, 'items').firstOrNull, 'options');
-    final counts = {
-      for (final o in opts) o['id']: rows.where((x) => ((x['answer'] as Map?)?['options'] as List? ?? const []).contains(o['id'])).length,
-    };
-    final correctCount = rows.where((x) => x['is_correct'] == true).length;
+    final settings = _learning[r.p[0]] ?? _LearningState();
+    final supported = _supportsLearning(a);
+    final rows = supported ? w.liveDesk._answersFor(a) : const <DemoJson>[];
+    final endsAt = w.liveDesk._runOf(r.p[0])?.discussionEndsAt;
+    final discussing = a['status'] == 'open' && endsAt != null && w.now() < endsAt;
+    final keyed = supported && _hasKey(a);
+    final both = rows.where((x) => x['first'] is Map).toList();
+    final twoRounds = endsAt != null || both.isNotEmpty;
     DemoJson? result;
     if (rows.isNotEmpty) {
+      final item = DemoWorld._rows(a, 'items').first;
+      final sure = rows.where((x) => x['confidence'] is String).toList();
+      int n(String side, bool right) =>
+          sure.where((x) => (x['confidence'] == 'sure') == (side == 'sure') && x['is_correct'] == right).length;
+      final now = _votes(item, rows, keyed: keyed);
+      final first = _votes(item, [for (final x in both) DemoJson.from(x['first'] as Map)], keyed: keyed);
+      int moved(bool from, bool to) =>
+          both.where((x) => ((x['first'] as Map)['is_correct'] == true) == from && (x['is_correct'] == true) == to).length;
       result = {
-        'item_id': DemoWorld._rows(a, 'items').first['id'],
-        'confidence': !state.confidence
+        'item_id': item['id'],
+        'confidence': sure.isEmpty
             ? null
             : {
+                'answered': sure.length,
+                'levels': [
+                  for (final level in LiveDesk._confidence)
+                    {
+                      'level': level,
+                      'answered': sure.where((x) => x['confidence'] == level).length,
+                      'keyed': keyed ? sure.where((x) => x['confidence'] == level).length : 0,
+                      'correct': sure.where((x) => x['confidence'] == level && x['is_correct'] == true).length,
+                    },
+                ],
                 'quadrants': {
-                  'sure_correct': (correctCount * 0.7).round(),
-                  'sure_wrong': ((rows.length - correctCount) * 0.4).round(),
-                  'unsure_correct': correctCount - (correctCount * 0.7).round(),
-                  'unsure_wrong': (rows.length - correctCount) - ((rows.length - correctCount) * 0.4).round(),
+                  'sure_correct': n('sure', true),
+                  'sure_wrong': n('sure', false),
+                  'unsure_correct': n('unsure', true),
+                  'unsure_wrong': n('unsure', false),
                 },
               },
-        'rounds': !state.twoRounds
+        'rounds': !twoRounds
             ? null
             : {
-                'first': {'answered': rows.length, 'option_counts': counts, 'correct_count': correctCount},
-                'second': {'answered': rows.length, 'option_counts': counts, 'correct_count': min(rows.length, correctCount + 2)},
-                'revoted': rows.length,
-                'transitions': {
-                  'wrong_to_right': 2,
-                  'right_to_right': correctCount,
-                  'wrong_to_wrong': max(0, rows.length - correctCount - 2),
-                },
+                'first': first,
+                'second': discussing ? null : now,
+                'revoted': both.where((x) => x['revoted'] == true).length,
+                'changed': both.where((x) => _changed(x)).length,
+                'transitions': discussing || !keyed
+                    ? null
+                    : {
+                        'right_right': moved(true, true),
+                        'right_wrong': moved(true, false),
+                        'wrong_right': moved(false, true),
+                        'wrong_wrong': moved(false, false),
+                      },
               },
-        'verdict': correctCount * 2 >= rows.length ? 'improved' : 'steady',
+        'verdict': twoRounds ? _verdict(first, discussing ? null : now) : _verdict(now, null),
       };
     }
     return (
@@ -1369,16 +1365,45 @@ class _WorkDesk {
         'activity_id': r.p[0],
         'run_no': a['run_no'] ?? 1,
         'status': a['status'],
-        'supported': sup,
-        'settings': {'confidence': state.confidence, 'transfer': transfer},
-        'two_rounds': state.twoRounds,
-        'discussion_ends_at': state.discussionEndsAt,
+        'supported': supported,
+        'settings': {'confidence': settings.confidence, 'transfer': _transferSummary(a, settings.transferId)},
+        'two_rounds': twoRounds,
+        'discussion_ends_at': a['status'] == 'open' ? endsAt : null,
         'answered': rows.length,
         'suppressed': false,
         'result': result,
-        'transfer_result': null,
+        'transfer_result': discussing ? null : _transferResult(rows, settings.transferId, twoRounds: twoRounds),
       },
     );
+  }
+
+  static bool _changed(DemoJson row) {
+    final before = _picked(DemoJson.from(row['first'] as Map)).toSet(), after = _picked(row).toSet();
+    return before.length != after.length || !before.containsAll(after);
+  }
+
+  /// First vote → second vote → the transfer question, over the same students.
+  DemoJson? _transferResult(List<DemoJson> rows, String? transferId, {required bool twoRounds}) {
+    final target = transferId == null ? null : w._activity(transferId);
+    if (rows.isEmpty || target == null || (target['status'] != 'open' && target['status'] != 'closed')) return null;
+    final after = {for (final x in w.liveDesk._answersFor(target)) x['user_id']: x['is_correct'] == true};
+    final matched = [
+      for (final x in rows)
+        if (after.containsKey(x['user_id']) && (!twoRounds || x['first'] is Map)) x,
+    ];
+    bool first(DemoJson x) => (x['first'] as Map?)?['is_correct'] == true;
+    bool second(DemoJson x) => x['is_correct'] == true;
+    bool third(DemoJson x) => after[x['user_id']]!;
+    final right = matched.where(second).toList();
+    final gained = right.where((x) => !first(x)).toList();
+    return {
+      'matched': matched.length,
+      'first_correct': twoRounds ? matched.where(first).length : null,
+      'second_correct': right.length,
+      'transfer_correct': matched.where(third).length,
+      'conformity': {'base': right.length, 'wrong': right.where((x) => !third(x)).length},
+      'gained': twoRounds ? {'base': gained.length, 'wrong': gained.where((x) => !third(x)).length} : null,
+    };
   }
 
   DemoAnswer _putLearning(DemoRequest r) {
@@ -1386,16 +1411,17 @@ class _WorkDesk {
     if (a == null) return DemoWorld._missing;
     if (!_supportsLearning(a)) return DemoWorld._refusal(409, 'learning.errNotSupported');
     final state = _learning[r.p[0]] ??= _LearningState();
-    if (r.body['confidence'] is bool) state.confidence = r.body['confidence'] as bool;
     if (r.body.containsKey('transfer_activity_id')) {
       final tid = r.body['transfer_activity_id'] as String?;
-      if (tid != null) {
-        final target = tid == a['id'] ? null : w._activity(tid);
-        if (target == null || target['course_id'] != a['course_id'] || !_supportsLearning(target) || !_hasKey(target)) {
-          return DemoWorld._refusal(400, 'common.errValidation', {'transfer_activity_id': 'learning.validation.transferNotUsable'});
-        }
+      final target = tid == null || tid == a['id'] ? null : w._activity(tid);
+      if (tid != null && (target == null || target['course_id'] != a['course_id'] || !_supportsLearning(target) || !_hasKey(target))) {
+        return DemoWorld._refusal(400, 'common.errValidation', {'transfer_activity_id': 'learning.validation.transferNotUsable'});
       }
       state.transferId = tid;
+    }
+    if (r.body['confidence'] is bool) {
+      state.confidence = r.body['confidence'] as bool;
+      if (a['status'] == 'open') w.liveDesk._pushState(a);
     }
     return (200, {'confidence': state.confidence, 'transfer': _transferSummary(a, state.transferId)});
   }
@@ -1403,165 +1429,179 @@ class _WorkDesk {
   DemoAnswer _postRounds(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
-    if (a['status'] != 'open') return DemoWorld._refusal(409, 'live.errClosed');
-    final state = _learning[r.p[0]] ??= _LearningState();
-    final action = r.body['action'] as String?;
-    if (action == 'discuss') {
-      final sec = (r.body['discussion_sec'] as num?)?.toInt() ?? 90;
-      state.twoRounds = true;
-      state.discussionEndsAt = w.now() + sec * 1000;
-      a['ends_at'] = null;
-    } else {
-      state.discussionEndsAt = null;
-    }
-    final payload = {
-      'activity_id': a['id'],
-      'run_no': a['run_no'] ?? 1,
-      'phase': a['status'],
-      'opened_at': a['opened_at'],
-      'ends_at': a['ends_at'],
-      'allow_revise': a['allow_revise'] == true,
-      'revealed': a['revealed'] == true,
-      'show_names': a['show_names'] == true,
-      'two_round': state.discussionEndsAt == null ? null : {'discussion_ends_at': state.discussionEndsAt},
-    };
-    w.push(a['course_id'] as String, 'activity.updated', payload);
-    return (200, payload);
+    if (r.body['action'] == 'revote') return w.liveDesk._endDiscussion(a);
+    if (!_supportsLearning(a)) return DemoWorld._refusal(409, 'learning.errNotSupported');
+    return w.liveDesk._startDiscussion(a, (r.body['discussion_sec'] as num?)?.toInt() ?? 90);
   }
 
+  /// Ends this question without showing its answer, then opens the linked one.
   DemoAnswer _pushTransfer(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
-    final state = _learning[r.p[0]];
-    final tid = state?.transferId;
+    final tid = _learning[r.p[0]]?.transferId;
     if (tid == null) return DemoWorld._refusal(409, 'learning.errNoTransfer');
     final target = w._activity(tid);
     if (target == null || (target['status'] != 'ready' && target['status'] != 'open')) {
       return DemoWorld._refusal(409, 'learning.errTransferNotReady');
     }
-    final cid = a['course_id'] as String;
-    if (a['status'] == 'open') {
-      a['status'] = 'closed';
-      a['closed_at'] = w.now();
-      w.push(cid, 'activity.closed', {
-        'activity_id': a['id'],
-        'run_no': a['run_no'] ?? 1,
-        'closed_at': a['closed_at'],
-        'reason': 'transfer',
-      });
-    }
-    if (target['status'] != 'open') {
-      final t = w.now();
-      target['status'] = 'open';
-      target['opened_at'] = t;
-      target['ends_at'] = t + ((target['duration_sec'] as num?)?.toInt() ?? 60) * 1000;
-      w.push(cid, 'activity.opened', {
-        'activity_id': tid,
-        'run_no': target['run_no'] ?? 1,
-        'title': target['title'],
-        'kind': target['kind'],
-        'answer_mode': target['answer_mode'] ?? 'individual',
-        'opened_at': t,
-        'ends_at': target['ends_at'],
-        'items': target['items'],
-      });
-    }
-    return (200, {'activity_id': tid, 'run_no': target['run_no'] ?? 1});
+    if (a['status'] == 'open') w.liveDesk._closeActivity(a, 'manual');
+    if (target['status'] == 'open') return (200, w.liveDesk._liveState(target));
+    return (200, w.liveDesk._openActivity(target, const {}));
   }
 
   DemoAnswer _getDecision(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
-    return (200, {'card': _decisions[r.p[0]], 'repair': null});
+    return (200, _decisionView(a));
+  }
+
+  /// A re-opened question starts without the card of the time before.
+  DemoJson? _cardOf(DemoJson a) => switch (_decisions[a['id']]) {
+    final card? when card['opened_at'] == a['opened_at'] => card,
+    _ => null,
+  };
+
+  DemoJson _decisionView(DemoJson a) {
+    final card = _cardOf(a);
+    final linked = _learning[a['id']]?.transferId;
+    final verify = linked == null ? null : w._activity(linked);
+    final from = _verifies[a['id']];
+    DemoJson? repair;
+    if (from != null) {
+      final rows = a['status'] == 'closed' ? w.liveDesk._answersFor(a) : const <DemoJson>[];
+      final right = rows.where((x) => x['is_correct'] == true).length;
+      repair = {
+        'source_activity_id': from.source,
+        'verdict': a['status'] != 'closed'
+            ? null
+            : (rows.length < 12 ? 'insufficient_data' : (right * 100 >= rows.length * 70 ? 'repaired' : 'not_repaired')),
+        if (a['status'] == 'closed') ...{
+          'answered': rows.length,
+          'correct_rate': rows.isEmpty ? null : right / rows.length,
+          'cluster_rate': null,
+        },
+      };
+    }
+    return {
+      'card': card == null
+          ? null
+          : {
+              ...card,
+              'actions': {
+                'discuss': a['status'] == 'open' && card['round'] == 1,
+                'verify': verify != null && (verify['status'] == 'ready' || verify['status'] == 'open')
+                    ? {'activity_id': verify['id'], 'title': verify['title']}
+                    : null,
+              },
+            },
+      'repair': repair,
+    };
   }
 
   DemoAnswer _takeDecision(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
     if (!_supportsLearning(a) || !_hasKey(a)) return DemoWorld._refusal(409, 'learning.errNotSupported');
-    if (a['status'] == 'draft' || a['status'] == 'ready' || a['status'] == 'scheduled') return DemoWorld._refusal(409, 'live.errClosed');
-    if (a['status'] == 'open') a['ends_at'] = null;
-    final state = _learning[r.p[0]];
-    final rows = w._answers(a);
-    final rosterCount = max(1, w.studentsOf(a['course_id'] as String).length);
+    if (a['status'] != 'open' && a['status'] != 'closed') return DemoWorld._refusal(409, 'live.errClosed');
+    if (a['status'] == 'open') {
+      final held = w.liveDesk._hold(a);
+      if (held.$1 != 200) return held;
+    }
+    final rows = w.liveDesk._answersFor(a);
+    final round = rows.any((x) => x['first'] is Map) ? 2 : 1;
+    final before = _cardOf(a);
+    if (before != null && before['round'] == round && before['teacher_action'] != null) return (200, _decisionView(a));
     final answered = rows.length;
+    final joined = max(answered, w.studentsOf(a['course_id'] as String).length);
     final correct = rows.where((x) => x['is_correct'] == true).length;
-    final rate = answered == 0 ? null : correct / answered;
-    final rec = answered < 3 ? 'insufficient' : (rate! >= 0.7 ? 'advance' : (rate >= 0.4 ? 'discuss' : 'reteach'));
-    final verifyTarget = state?.transferId == null ? null : w._activity(state!.transferId!);
-    final card = _decisions[r.p[0]] = {
-      'round': state?.twoRounds == true ? 2 : 1,
-      'thresholds_version': 'v1',
-      'recommendation': rec,
-      'confidence': answered < 3 ? 'insufficient' : 'high',
-      'low_participation': answered * 100 < rosterCount * 80,
-      'joined': rosterCount,
+    final counts = [
+      for (final o in DemoWorld._rows(DemoWorld._rows(a, 'items').first, 'options'))
+        if (o['is_correct'] != true) (id: o['id'], n: rows.where((x) => _picked(x).contains(o['id'])).length),
+    ]..sort((x, y) => y.n.compareTo(x.n));
+    final top = counts.where((x) => x.n > 0).firstOrNull;
+    final missing = joined - answered;
+    final low = missing * 100 > joined * 20;
+    final tooFew = answered < 12 || missing * 100 > joined * 40;
+    final sure = rows.where((x) => x['confidence'] is String);
+    _decisions[r.p[0]] = {
+      'opened_at': a['opened_at'],
+      'round': round,
+      'thresholds_version': 'global_v1',
+      'recommendation': tooFew
+          ? 'insufficient'
+          : (correct * 100 > answered * 70 ? 'advance' : (correct * 100 >= answered * 35 ? 'discuss' : 'reteach')),
+      'confidence': tooFew ? 'insufficient' : (answered < 15 ? 'low' : (answered >= 30 && !low ? 'high' : 'medium')),
+      'low_participation': low,
+      'joined': joined,
       'answered': answered,
       'suppressed': false,
-      'correct_rate': rate,
-      'nonresponse_rate': (rosterCount - answered) / rosterCount,
-      'distractor': null,
-      'sure_wrong': state?.confidence == true ? 1 : null,
+      'correct_rate': answered == 0 ? null : correct / answered,
+      'nonresponse_rate': joined == 0 ? null : missing / joined,
+      'distractor': top == null ? null : {'option_id': top.id, 'rate': top.n / answered, 'clustered': top.n * 100 >= answered * 25},
+      'sure_wrong': sure.isEmpty ? null : sure.where((x) => x['confidence'] == 'sure' && x['is_correct'] == false).length,
       'teacher_action': null,
       'chosen_action': null,
       'override_reason': null,
-      'actions': {
-        'discuss': a['status'] == 'open' && state?.twoRounds != true,
-        'verify': verifyTarget != null && (verifyTarget['status'] == 'ready' || verifyTarget['status'] == 'open')
-            ? {'activity_id': verifyTarget['id'], 'title': verifyTarget['title']}
-            : null,
-      },
     };
-    return (200, {'card': card, 'repair': null});
+    return (200, _decisionView(a));
   }
 
   DemoAnswer _actOnDecision(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
-    final card = _decisions[r.p[0]];
+    final card = _cardOf(a);
     if (card == null || card['teacher_action'] != null) return DemoWorld._refusal(409, 'learning.errNoCard');
     final action = r.body['action'] as String? ?? 'ignore';
+    final open = a['status'] == 'open';
     String? verifyId;
     if (action == 'discuss') {
-      final res = _postRounds(DemoRequest([r.p[0]], r.q, {'action': 'discuss', 'discussion_sec': 90}));
-      if (res.$1 >= 400) return res;
+      if (!open || card['round'] != 1) return DemoWorld._refusal(409, 'live.errClosed');
+      final started = w.liveDesk._startDiscussion(a, 90);
+      if (started.$1 != 200) return started;
     } else if (action == 'verify') {
-      final res = _pushTransfer(DemoRequest([r.p[0]], r.q, const {}));
-      if (res.$1 >= 400) return res;
-      verifyId = (res.$2 as Map)['activity_id'] as String?;
-    } else if (action == 'advance') {
-      a['revealed'] = true;
-      a['status'] = 'closed';
-      a['closed_at'] = w.now();
-    } else if (a['status'] == 'open') {
-      a['status'] = 'closed';
-      a['closed_at'] = w.now();
+      final opened = _pushTransfer(r);
+      if (opened.$1 != 200) return opened;
+      verifyId = (opened.$2! as Map)['activity_id'] as String;
+      _verifies[verifyId] = (source: r.p[0], card: card);
+    } else {
+      if (action == 'advance') w.liveDesk._patchActivityLive(r.p[0], {'revealed': true});
+      if (open) w.liveDesk._closeActivity(a, 'manual');
     }
-    const recToAction = {'advance': 'advance', 'discuss': 'discuss', 'reteach': 'verify'};
-    card['teacher_action'] = action == 'ignore' ? 'ignored' : (action == recToAction[card['recommendation']] ? 'accepted' : 'changed');
+    const suggested = {'advance': 'advance', 'discuss': 'discuss', 'reteach': 'verify'};
+    card['teacher_action'] = action == 'ignore' ? 'ignored' : (action == suggested[card['recommendation']] ? 'accepted' : 'changed');
     card['chosen_action'] = action == 'ignore' ? null : action;
     return (200, {'action': action, 'verify_activity_id': verifyId});
   }
 
   DemoAnswer _overrideDecisionReason(DemoRequest r) {
-    final card = _decisions[r.p[0]];
+    final a = w._activity(r.p[0]);
+    final card = a == null ? null : _cardOf(a);
     if (card == null || card['teacher_action'] != 'changed') return DemoWorld._refusal(409, 'learning.errNoCard');
-    final reason = r.body['reason'] as String? ?? '';
-    card['override_reason'] = reason;
-    return (200, {'reason': reason});
+    return (200, {'reason': card['override_reason'] = r.body['reason']});
   }
 
+  /// Ready questions that could check this one; the demo offers every usable one of the course.
   DemoAnswer _transferSuggestions(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
     if (!_supportsLearning(a) || !_hasKey(a)) return (200, {'suggestions': const <Object>[]});
-    final cid = a['course_id'];
-    final suggestions = [
-      for (final c in w._activities.values)
-        if (c['id'] != a['id'] && c['course_id'] == cid && c['status'] == 'ready' && _supportsLearning(c) && _hasKey(c))
-          {'activity_id': c['id'], 'title': c['title'], 'shared_misconceptions': 0, 'shared_tags': 1},
-    ];
-    return (200, {'suggestions': suggestions.take(5).toList()});
+    final tags = LiveDesk._asStrings(a['tags']).toSet();
+    return (
+      200,
+      {
+        'suggestions': [
+          for (final c in w._activities.values)
+            if (c['id'] != a['id'] && c['course_id'] == a['course_id'] && c['status'] == 'ready' && _supportsLearning(c) && _hasKey(c))
+              {
+                'activity_id': c['id'],
+                'title': c['title'],
+                'shared_misconceptions': 0,
+                'shared_tags': LiveDesk._asStrings(c['tags']).where(tags.contains).length,
+                'same_folder': c['folder_id'] != null && c['folder_id'] == a['folder_id'],
+              },
+        ].take(5).toList(),
+      },
+    );
   }
 
   // ── routes ────────────────────────────────────────────────
@@ -1604,9 +1644,6 @@ class _WorkDesk {
     'POST /activities/:id/items/:item/corrections:preview': _previewCorrection,
     'POST /activities/:id/items/:item/corrections': _applyCorrection,
     'GET /activities/:id/corrections': _getCorrections,
-    'PATCH /responses/:id/grade': _patchResponseGrade,
-    'POST /activities/:id/grades:bulk': _bulkGrades,
-    'GET /activities/:id/responses': _activityResponses,
 
     // Learning tools & decision card.
     'GET /activities/:id/reasons': _getReasons,

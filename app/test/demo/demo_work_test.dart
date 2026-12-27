@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
@@ -169,19 +171,22 @@ void main() {
 
   test('peer review: targets, reviews, live events and results', () {
     fakeAsync((async) {
-      final b = DemoBackend();
+      final b = DemoBackend(student: true);
+      final groups = b.world.answer('GET', '/courses/$cid/groups', const {}, const {})!.$2! as Map;
+      final mine = ((groups['groups'] as List).single as Map)['id'] as String;
+      expect(mine, 'demo-group-0', reason: 'the group the peer page calls mine');
+      const others = ['demo-group-1', 'demo-group-2'];
       final frames = <Map<String, dynamic>>[];
       final c = b.connect(live, const []);
       c.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
       async.flushMicrotasks();
 
-      // Open the peer activity in world state so peer endpoints accept live writes.
-      final peerAct = b.world.answer('GET', '/activities/${DemoWorld.peerId}', const {}, const {})!.$2! as Map;
-      peerAct['status'] = 'open';
+      unawaited(b.handle('POST', '/activities/${DemoWorld.peerId}/open', '', const <String, dynamic>{}));
+      async.flushMicrotasks();
 
       b
           .handle('PUT', '/activities/${DemoWorld.peerId}/peer/targets', '', {
-            'group_ids': ['demo-group-0', 'demo-group-1'],
+            'group_ids': [mine, others.first],
           })
           .then((r) => expect(r.$1, 200));
       async.flushMicrotasks();
@@ -189,21 +194,15 @@ void main() {
 
       // Own group is refused with peer.errOwnGroup; non-target with peer.errNotTarget.
       b
-          .handle('POST', '/activities/${DemoWorld.peerId}/peer-reviews', '', {
-            'target_group_id': 'demo-group-0',
-            'scores': const <Object>[],
-          })
+          .handle('POST', '/activities/${DemoWorld.peerId}/peer-reviews', '', {'target_group_id': mine, 'scores': const <Object>[]})
           .then((r) => expect((r.$1, codeOf(r.$2)), (409, 'peer.errOwnGroup')));
       b
-          .handle('POST', '/activities/${DemoWorld.peerId}/peer-reviews', '', {
-            'target_group_id': 'demo-group-2',
-            'scores': const <Object>[],
-          })
+          .handle('POST', '/activities/${DemoWorld.peerId}/peer-reviews', '', {'target_group_id': others.last, 'scores': const <Object>[]})
           .then((r) => expect((r.$1, codeOf(r.$2)), (409, 'peer.errNotTarget')));
 
       b
           .handle('POST', '/activities/${DemoWorld.peerId}/peer-reviews', '', {
-            'target_group_id': 'demo-group-1',
+            'target_group_id': others.first,
             'scores': [
               {'criterion_id': 'demo-c1', 'score': 5, 'comment': 'Well done'},
             ],
@@ -278,60 +277,116 @@ void main() {
     expect(cs, 200);
     final corrs = [for (final c in (corrJson as Map)['results'] as List) ScoreCorrection.fromJson(Map<String, dynamic>.from(c as Map))];
     expect(corrs.single.reason, 'Ambiguous wording');
-
-    // Non-recorded exam bulk grading.
-    final quiz = (await ask(b, 'GET', '/activities/${DemoWorld.quizId}')).$2 as Map;
-    quiz['kind'] = 'exam';
-    final (_, resps) = await ask(b, 'GET', '/activities/${DemoWorld.quizId}/responses');
-    final firstResp = ((resps as Map)['results'] as List).first as Map;
-    final (bs, bulkJson) = await ask(b, 'POST', '/activities/${DemoWorld.quizId}/grades:bulk', '', {
-      'grades': [
-        {'response_id': firstResp['response_id'], 'score': 5, 'rev': 0},
-      ],
-    });
-    expect(bs, 200);
-    expect(BulkGradeResult.fromJson(Map<String, dynamic>.from(bulkJson as Map)).updated, 1);
-    final (_, respsAfter) = await ask(b, 'GET', '/activities/${DemoWorld.quizId}/responses');
-    final parsed = GradeEntry.fromJson(Map<String, dynamic>.from(((respsAfter as Map)['results'] as List).first as Map));
-    expect(parsed.score, 5);
   });
 
-  test('learning tools: reasons, confidence, rounds, transfer and decision card', () async {
+  test('learning tools: two votes, reasons, confidence, the decision card and the question that checks it', () {
+    fakeAsync((async) {
+      final b = DemoBackend(random: Random(11), clock: () => DateTime(2026, 12, 20, 10).add(async.elapsed));
+      DemoJson call(String method, String path, [Object? data]) {
+        late (int, Object?) answer;
+        unawaited(b.handle(method, path, '', data).then((r) => answer = r));
+        async.flushMicrotasks();
+        expect(answer.$1, lessThan(300), reason: '$method $path: ${answer.$2}');
+        return Map<String, dynamic>.from(answer.$2! as Map);
+      }
+
+      String question(String prompt) =>
+          call('POST', '/courses/${DemoBackend.courseId}/activities', {
+                'kind': 'question',
+                'items': [
+                  {
+                    'type': 'single',
+                    'prompt': prompt,
+                    'options': [
+                      {'label': 'A', 'is_correct': true},
+                      {'label': 'B', 'is_correct': false},
+                      {'label': 'C', 'is_correct': false},
+                    ],
+                  },
+                ],
+              })['id']
+              as String;
+      final aid = question('First'), check = question('Check');
+      final suggestions = [
+        for (final s in call('GET', '/activities/$aid/transfer/suggestions')['suggestions'] as List)
+          TransferSuggestion.fromJson(Map<String, dynamic>.from(s as Map)),
+      ];
+      expect(suggestions.map((s) => s.activityId), contains(check));
+
+      call('PUT', '/activities/$aid/reasons', {'enabled': true});
+      call('PUT', '/activities/$aid/learning', {'confidence': true, 'transfer_activity_id': check});
+      call('POST', '/activities/$aid/open', const <String, dynamic>{});
+      async.elapse(const Duration(seconds: 25));
+
+      call('POST', '/activities/$aid/decision');
+      final card = DecisionCard.fromJson(Map<String, dynamic>.from(call('GET', '/activities/$aid/decision')['card'] as Map));
+      expect(card.answered, greaterThan(20));
+      expect(card.teacherAction, isNull);
+      call('POST', '/activities/$aid/decision/action', {'action': 'discuss'});
+      var report = LearningReport.fromJson(call('GET', '/activities/$aid/learning'));
+      expect(report.twoRounds, isTrue);
+      expect(report.second, isNull, reason: 'the class is still talking');
+
+      call('POST', '/activities/$aid/rounds', {'action': 'revote'});
+      async.elapse(const Duration(seconds: 20));
+      report = LearningReport.fromJson(call('GET', '/activities/$aid/learning'));
+      expect(report.first!.answered, card.answered);
+      expect(report.second!.correct, greaterThan(report.first!.correct!));
+      expect(report.quadrants, isNotNull);
+
+      call('POST', '/activities/$aid/decision');
+      expect(call('POST', '/activities/$aid/decision/action', {'action': 'verify'})['verify_activity_id'], check);
+      async.elapse(const Duration(seconds: 25));
+      expect(call('GET', '/activities/$aid')['status'], 'closed');
+      final reasons = ReasonsReport.fromJson(call('GET', '/activities/$aid/reasons'));
+      expect(reasons.reasons.length, greaterThan(5));
+      call('POST', '/activities/$check/close');
+      async.elapse(const Duration(seconds: 2));
+      expect((call('GET', '/activities/$check/decision')['repair'] as Map)['verdict'], isNotNull);
+      expect(LearningReport.fromJson(call('GET', '/activities/$aid/learning')).transfer!.matched, greaterThan(10));
+      expect(async.pendingTimers, isEmpty);
+    });
+  });
+
+  test('the recorded exam: same statistics as recorded, and a grade or a correction changes them', () async {
     final b = DemoBackend();
-    const aid = DemoWorld.quizId;
-    final act = (await ask(b, 'GET', '/activities/$aid')).$2 as Map;
-    act['status'] = 'closed';
+    const aid = DemoBackend.examId;
+    Future<DemoJson> stats() async => Map<String, dynamic>.from((await ask(b, 'GET', '/activities/$aid/exam-stats')).$2! as Map);
+    final recorded = b.world.recorded('/activities/$aid/exam-stats')! as Map;
+    final before = await stats();
+    for (final k in ['average', 'median', 'max', 'min', 'stdev', 'submitted_count', 'graded_count', 'total_points']) {
+      expect(before[k], recorded[k], reason: k);
+    }
 
-    expect((await ask(b, 'PUT', '/activities/$aid/reasons', '', {'enabled': true})).$1, 200);
-    final reasons = ReasonsReport.fromJson(Map<String, dynamic>.from((await ask(b, 'GET', '/activities/$aid/reasons')).$2 as Map));
-    expect(reasons.enabled, isTrue);
-    expect(reasons.reasons, isNotEmpty);
+    final row = (((await ask(b, 'GET', '/activities/$aid/responses')).$2! as Map)['results'] as List)
+        .cast<Map<String, dynamic>>()
+        .firstWhere((r) => r['graded_at'] != null && (r['score'] as num) > 0);
+    double total(DemoJson s) =>
+        ((s['students'] as List).cast<Map<String, dynamic>>().singleWhere((x) => x['user_id'] == row['user_id'])['total_score'] as num)
+            .toDouble();
+    final path = '/responses/${row['response_id']}/grade';
+    expect((await ask(b, 'PATCH', path, '', {'score': 0, 'rev': 99})).$1, 409);
+    expect((await ask(b, 'PATCH', path, '', {'score': 0, 'rev': row['grade_rev']})).$1, 200);
+    expect(total(await stats()), total(before) - (row['score'] as num));
+    final (_, bulk) = await ask(b, 'POST', '/activities/$aid/grades:bulk', '', {
+      'grades': [
+        {'response_id': row['response_id'], 'score': row['score'], 'rev': (row['grade_rev'] as int) + 1},
+        {'response_id': row['response_id'], 'score': 1, 'rev': 0},
+      ],
+    });
+    final graded = BulkGradeResult.fromJson(Map<String, dynamic>.from(bulk as Map));
+    expect((graded.updated, graded.conflicts.length), (1, 1));
+    expect(total(await stats()), total(before));
 
-    expect((await ask(b, 'PUT', '/activities/$aid/learning', '', {'confidence': true})).$1, 200);
-    final report = LearningReport.fromJson(Map<String, dynamic>.from((await ask(b, 'GET', '/activities/$aid/learning')).$2 as Map));
-    expect(report.confidence, isTrue);
-
-    // The recorded bank has no ready question with a key: this draft becomes one.
-    ((await ask(b, 'GET', '/activities/01a28be0-9bac-7043-8f61-940575e7621e')).$2 as Map)['status'] = 'ready';
-    final (_, sugJson) = await ask(b, 'GET', '/activities/$aid/transfer/suggestions');
-    final suggestions = [
-      for (final s in (sugJson as Map)['suggestions'] as List) TransferSuggestion.fromJson(Map<String, dynamic>.from(s as Map)),
-    ];
-    expect(suggestions, isNotEmpty);
-
-    act['status'] = 'open';
-    expect((await ask(b, 'POST', '/activities/$aid/rounds', '', {'action': 'discuss', 'discussion_sec': 60})).$1, 200);
-    expect((await ask(b, 'POST', '/activities/$aid/rounds', '', {'action': 'revote'})).$1, 200);
-
-    final (ds, decJson) = await ask(b, 'POST', '/activities/$aid/decision');
-    expect(ds, 200);
-    final card = DecisionCard.fromJson(Map<String, dynamic>.from((decJson as Map)['card'] as Map));
-    expect(card.answered, greaterThan(0));
-
-    expect((await ask(b, 'POST', '/activities/$aid/decision/action', '', {'action': 'ignore'})).$1, 200);
-    final saved = DecisionCard.fromJson(
-      Map<String, dynamic>.from(((await ask(b, 'GET', '/activities/$aid/decision')).$2 as Map)['card'] as Map),
-    );
-    expect(saved.teacherAction, 'ignored');
+    final item = (before['items'] as List).cast<Map<String, dynamic>>().first;
+    final url = '/activities/$aid/items/${item['item_id']}/corrections';
+    const change = {
+      'change': {'op': 'full_credit'},
+    };
+    final preview = CorrectionPreview.fromJson(Map<String, dynamic>.from((await ask(b, 'POST', '$url:preview', '', change)).$2! as Map));
+    expect(preview.count('affected'), (item['answered_count'] as int) - (item['correct_count'] as int));
+    expect((await ask(b, 'POST', url, '', {...change, 'reason': 'Ambiguous', 'digest': 'old'})).$1, 409);
+    expect((await ask(b, 'POST', url, '', {...change, 'reason': 'Ambiguous', 'digest': preview.digest})).$1, 200);
+    expect((await stats())['average'] as double, greaterThan(before['average'] as double));
   });
 }
