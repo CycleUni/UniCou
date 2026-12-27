@@ -3500,8 +3500,8 @@ abstract class AppLocalizations {
   /// No description provided for @actScheduleZone.
   ///
   /// In zh, this message translates to:
-  /// **'時間以台北時間（UTC+8）計。'**
-  String get actScheduleZone;
+  /// **'時間以{city}時間計。'**
+  String actScheduleZone(Object city);
 
   /// No description provided for @actScheduleTitle.
   ///
@@ -4246,6 +4246,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增'**
   String get hwAdd;
+
+  /// No description provided for @zoneTaipei.
+  ///
+  /// In zh, this message translates to:
+  /// **'台北'**
+  String get zoneTaipei;
+
+  /// No description provided for @zoneHongKong.
+  ///
+  /// In zh, this message translates to:
+  /// **'香港'**
+  String get zoneHongKong;
+
+  /// No description provided for @zoneShanghai.
+  ///
+  /// In zh, this message translates to:
+  /// **'上海'**
+  String get zoneShanghai;
+
+  /// No description provided for @zoneTokyo.
+  ///
+  /// In zh, this message translates to:
+  /// **'東京'**
+  String get zoneTokyo;
+
+  /// No description provided for @zoneSeoul.
+  ///
+  /// In zh, this message translates to:
+  /// **'首爾'**
+  String get zoneSeoul;
+
+  /// No description provided for @zoneNewYork.
+  ///
+  /// In zh, this message translates to:
+  /// **'紐約'**
+  String get zoneNewYork;
+
+  /// No description provided for @zoneSydney.
+  ///
+  /// In zh, this message translates to:
+  /// **'雪梨'**
+  String get zoneSydney;
+
+  /// No description provided for @zoneLondon.
+  ///
+  /// In zh, this message translates to:
+  /// **'倫敦'**
+  String get zoneLondon;
+
+  /// No description provided for @zoneWithOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time}（{city}）· 你的時間 {own}'**
+  String zoneWithOwn(String time, String city, String own);
+
+  /// No description provided for @zoneNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'以{city}時間顯示'**
+  String zoneNote(Object city);
 
   /// No description provided for @hwAddFile.
   ///
@@ -13610,8 +13670,8 @@ abstract class AppLocalizations {
   /// No description provided for @examWindowZone.
   ///
   /// In zh, this message translates to:
-  /// **'時間以台北時間（UTC+8）計'**
-  String get examWindowZone;
+  /// **'時間以{city}時間計'**
+  String examWindowZone(Object city);
 
   /// No description provided for @examWindowReason.
   ///

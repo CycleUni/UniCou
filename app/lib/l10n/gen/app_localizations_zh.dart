@@ -1786,7 +1786,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actScheduleCancel => '取消排程';
 
   @override
-  String get actScheduleZone => '時間以台北時間（UTC+8）計。';
+  String actScheduleZone(Object city) {
+    return '時間以$city時間計。';
+  }
 
   @override
   String get actScheduleTitle => '排程開放作答';
@@ -2203,6 +2205,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwAdd => '新增';
+
+  @override
+  String get zoneTaipei => '台北';
+
+  @override
+  String get zoneHongKong => '香港';
+
+  @override
+  String get zoneShanghai => '上海';
+
+  @override
+  String get zoneTokyo => '東京';
+
+  @override
+  String get zoneSeoul => '首爾';
+
+  @override
+  String get zoneNewYork => '紐約';
+
+  @override
+  String get zoneSydney => '雪梨';
+
+  @override
+  String get zoneLondon => '倫敦';
+
+  @override
+  String zoneWithOwn(String time, String city, String own) {
+    return '$time（$city）· 你的時間 $own';
+  }
+
+  @override
+  String zoneNote(Object city) {
+    return '以$city時間顯示';
+  }
 
   @override
   String get hwAddFile => '檔案';
@@ -7388,7 +7424,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examWindowMakeupLength => '補考長度（分鐘，最多 180）';
 
   @override
-  String get examWindowZone => '時間以台北時間（UTC+8）計';
+  String examWindowZone(Object city) {
+    return '時間以$city時間計';
+  }
 
   @override
   String get examWindowReason => '原因';

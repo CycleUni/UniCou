@@ -1827,7 +1827,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actScheduleCancel => 'Cancel schedule';
 
   @override
-  String get actScheduleZone => 'Times are Taipei time (UTC+8).';
+  String actScheduleZone(Object city) {
+    return 'Times are in $city time.';
+  }
 
   @override
   String get actScheduleTitle => 'Schedule opening';
@@ -2248,6 +2250,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwAdd => 'Add';
+
+  @override
+  String get zoneTaipei => 'Taipei';
+
+  @override
+  String get zoneHongKong => 'Hong Kong';
+
+  @override
+  String get zoneShanghai => 'Shanghai';
+
+  @override
+  String get zoneTokyo => 'Tokyo';
+
+  @override
+  String get zoneSeoul => 'Seoul';
+
+  @override
+  String get zoneNewYork => 'New York';
+
+  @override
+  String get zoneSydney => 'Sydney';
+
+  @override
+  String get zoneLondon => 'London';
+
+  @override
+  String zoneWithOwn(String time, String city, String own) {
+    return '$time ($city) · your time $own';
+  }
+
+  @override
+  String zoneNote(Object city) {
+    return 'Times are in $city time';
+  }
 
   @override
   String get hwAddFile => 'File';
@@ -7593,7 +7629,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examWindowMakeupLength => 'Length (minutes, at most 180)';
 
   @override
-  String get examWindowZone => 'Times are Taipei time (UTC+8)';
+  String examWindowZone(Object city) {
+    return 'Times are in $city time';
+  }
 
   @override
   String get examWindowReason => 'Reason';

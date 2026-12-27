@@ -8,6 +8,7 @@ import 'package:unicou_app/core/network/retry_policy.dart';
 import 'package:unicou_app/core/realtime/course_changed.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
 
 /// Goldens are rendered on Ubuntu, by CI's `goldens` job and by tool/goldens.sh. Other systems draw the edges of text
@@ -27,6 +28,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // Reads that a class-wide push spreads over a few seconds happen at once here (a test sets its own wait).
   liveFetchDelay = () => Duration.zero;
   liveChangedDelay = () => Duration.zero;
+  // The device is in Taiwan, whatever zone the machine is in (a test of other zones sets its own).
+  deviceUtcOffset = (_) => const Duration(hours: 8);
   // Waits of retries and polls are exact here.
   retryJitter = () => 0;
   liveMinInterval = (_) => Duration.zero; // a test of the wait itself sets it back
