@@ -87,8 +87,8 @@ void main() {
     await bootApp(tester, api, location: '/timetable', size: const Size(390, 900), extra: [clockProvider.overrideWithValue(() => _now)]);
     await tester.tap(find.byKey(const ValueKey('timetable-block-c1-m1')));
     await tester.pumpAndSettle();
-    expect(find.text('星期一 09:20–11:10'), findsOneWidget);
+    expect(find.text('週一 09:20–11:10'), findsOneWidget);
     final theirs = tester.widget<Text>(find.byKey(const ValueKey('timetable-details-course-time'))).data!;
-    expect(theirs, allOf(startsWith('課程時間 星期一'), contains('10:20–12:10'), endsWith('（東京）')));
+    expect(theirs, allOf(startsWith('課程時間 週一'), contains('10:20–12:10'), endsWith('（東京）')));
   });
 }

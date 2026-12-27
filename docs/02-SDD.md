@@ -2844,7 +2844,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與讀穿快取（12.1）；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
 - `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0001：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
-- `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
+- `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。裝置或課程不在台灣時間時，App 改用課程清單自己算（§22.103）。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
 
 ### 22.11 課程封存（v0.3 之後新增）
@@ -3214,7 +3214,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **設定**：帳號 › 通知（`/me/notifications`）的「上課前提醒」：開關與提前 5／10／15／30 分鐘。**預設關閉；開啟時預設 10 分鐘。** 設定存在裝置上、**依帳號分開**（`shared_preferences` `uc_class_reminders:<user_id>`，`{enabled, lead}`），不寫入伺服器，換裝置要重新開；共用裝置上 B 登入不會沿用 A 的設定，登出也不清除任何帳號的設定（只取消裝置上的排程）。舊版的裝置層級設定（`uc_class_reminders`）在升級後由升級時登入的帳號接手，之後刪除；升級時若沒有人登入（App 啟動確認為未登入），直接刪除，不交給下一個登入的人（2026-12-09 使用者決定）。學生與教師都可用。開啟時先向系統要通知權限，被拒絕則維持關閉並提示到系統設定允許。
 - **系統設定關閉通知**：使用者在系統設定撤銷 UniCou 的通知權限後，若上課提醒仍開著（或推播可用且帳號仍開著任一推播偏好），通知設定頁顯示「通知已在系統設定關閉：開關雖然開著，但收不到通知」與「前往系統設定」按鈕（`openAppNotificationSettings`，iOS／Android）。進入頁面時與 App 回到前景時重新檢查（iOS `checkPermissions().isEnabled`、Android `areNotificationsEnabled`）；開關本身不自動改變。Web 不適用。
-- **排程**（`app/lib/features/timetable/class_reminders.dart`）：來源與週課表相同——`GET /courses` 的 meetings（各課程自己的節次表推算的時間）與 `GET /me/timetable` 自行新增的課（讀取失敗不影響課程的提醒）。每堂課一則**每週重複**的本地通知（`flutter_local_notifications` 的 `zonedSchedule` + `DateTimeComponents.dayOfWeekAndTime`，時區固定 Asia/Taipei，與課表時間相同，不受手機時區影響），App 不開也會每週響；提前時間跨過午夜時移到前一天。沒有開始時間的課略過；同一門課同一天同一時間只排一則。iOS 每個 App 最多 64 則待送本地通知，因此最多 60 則（`reminderMax`），id 固定在 7100～7159，重排時只取消這個範圍，不動推播或其他通知。
+- **排程**（`app/lib/features/timetable/class_reminders.dart`）：來源與週課表相同——`GET /courses` 的 meetings（各課程自己的節次表推算的時間）與 `GET /me/timetable` 自行新增的課（讀取失敗不影響課程的提醒）。每堂課一則**每週重複**的本地通知（`flutter_local_notifications` 的 `zonedSchedule` + `DateTimeComponents.dayOfWeekAndTime`，時區是課程地區的時區，自行新增的課用裝置的時間，見 §22.103），App 不開也會每週響；提前時間跨過午夜時移到前一天。沒有開始時間的課略過；同一門課同一天同一時間只排一則。iOS 每個 App 最多 64 則待送本地通知，因此最多 60 則（`reminderMax`），id 固定在 7100～7159，重排時只取消這個範圍，不動推播或其他通知。
 - **Android 通知類別**：App 啟動時（與切換語言時）建立兩個通知類別，名稱依 App 語言：`course_updates`「課程通知」（伺服器推播；`AndroidManifest.xml` 的 `com.google.firebase.messaging.default_notification_channel_id`，後端每則推播也帶 `android.notification.channel_id: course_updates`）與 `class_reminders`「上課提醒」（本地排程）。使用者可在系統設定分別關閉或調整。id 定義於 `app/lib/core/notifications/android_channels.dart` 與 `api/src/services/notify/fcm.ts` 的 `ANDROID_CHANNEL_ID`，兩邊須一致。
 - **Android 通知小圖示**：Android 只取小圖示的透明度畫成白色剪影，所以不能用 App 圖示（不透明方塊會變成白色方塊）。改用 `res/drawable/ic_stat_notification.xml`：UniCouMark 的 U 字形，白色、透明底的向量圖；`AndroidManifest.xml` 以 `com.google.firebase.messaging.default_notification_icon` 指定給背景推播，`default_notification_color` 用品牌藍 `#264A7A`；上課提醒（`plugin_local_notifier.dart`）用同一個圖示與顏色。名稱定義於 `android_channels.dart` 的 `androidNotificationIcon`，`test/core/notifications/android_notification_icon_test.dart` 檢查三處一致。後端推播不另帶 `icon`，舊版 App 照舊顯示 App 圖示。
 - **重排時機**：`classReminderPlanProvider` 依「登入的使用者、該使用者的提醒設定、語言、課程列表、自行新增的課」重算；結果不同才先取消舊的再全部重排。登出時清空（計畫為空）；換帳號時依新帳號的課表重排（`coursesProvider` 依登入的使用者重新讀取，不沿用前一個帳號的課程列表）。課表讀取失敗或載入中保留上一次的排程；**冷啟動時 session 尚在還原、或裝置設定尚未讀入前，計畫維持載入中，不會先清空再重排**（否則離線冷啟動會把提醒全部取消且無法補回）。點通知開啟該課程（`/courses/{cid}`），自行新增的課開啟 `/timetable`；只接受這兩種路由。由通知冷啟動 App 時，先記下路由，等 session 還原為已登入後再開啟（與推播相同）；未登入則忽略。每則是每週重複的觸發，不會被「用掉」，因此 60 則上限限制的是一週內不同的上課時段數，不是涵蓋週數，不需要定期補排；超過 60 個時段時依星期與時間排序，週末最後的時段會被略過。
@@ -6289,7 +6289,11 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **例外：點名排程**。每週固定的星期與時間跟著上課走，所以用課程地區的時間（送出 `timezone`），對話框會寫明；下次開放時間仍以裝置時間顯示。以前建立的排程保留原本的時區。
 - **點名單的預設標題**是存下來的文字，不會隨看的人改變，所以用課程地區的時間。
 - 夏令時間：課程地區用 `package:timezone` 的資料，裝置用系統的時差，都以該時刻的時差計算。
+- **課表、今日課程、好友與個人頁的週課表**：課程的每週時段先換算成裝置的時間與星期，以「這一週」的那一天計算（夏令時間會讓某些週差一小時）。跨過午夜的課拆成兩段。詳細資料會寫課程當地的節次與時間。自行新增的課是使用者自己的時間，不換算；好友自行新增的課照對方寫的時間顯示。
+- **今日課程**：伺服器仍以台灣時間列出；裝置與所有課程都在台灣時間時直接採用，否則由 App 計算，不多發課程清單的請求（`knownCoursesProvider`）。
+- **上課提醒**：課程的提醒以課程地區的時區每週重複。自行新增的課，裝置不在台灣時間時以 UTC 重複，每次開 App 重新排定。
+- **行事曆訂閱**：課程以課程地區的時區輸出（`VTIMEZONE`）；自行新增的課仍是台灣時間，因為伺服器不知道裝置的時區。
 
-App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`courseZoneProvider`）。
+App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`courseZoneProvider`），每週時段在 `app/lib/features/timetable/own_week.dart`。
 
-**測試**：`app/test/core/time/course_zone_test.dart`、`app/test/features/assignments/assignment_zone_test.dart`、`app/test/features/attendance/attendance_zone_test.dart`、`api/test/routes/attendance.test.ts`。
+**測試**：`app/test/core/time/course_zone_test.dart`、`app/test/features/assignments/assignment_zone_test.dart`、`app/test/features/attendance/attendance_zone_test.dart`、`app/test/features/timetable/own_week_test.dart`、`api/test/routes/attendance.test.ts`、`api/test/services/calendarIcs.test.ts`。
