@@ -1,6 +1,6 @@
 // Writes the public page /welcome/ (site/welcome/, SDD §22.44) into the built site, filling in the settings that are
-// not code: SUPPORT_EMAIL and PRICING_NOTE from api/wrangler.jsonc vars (+ api/.dev.vars for a local build). A setting
-// left empty shows up on the page as plainly unfilled; nothing is made up.
+// not code: SUPPORT_EMAIL and PRICING_NOTE from api/wrangler.jsonc vars (+ api/.dev.vars for a local build). An empty
+// SUPPORT_EMAIL shows up on the page as plainly unfilled; with an empty PRICING_NOTE the page does not mention a price.
 //
 //   node scripts/build-welcome.mjs local|production <site dir>
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,8 +33,8 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 const email = setting('SUPPORT_EMAIL');
 const pricing = setting('PRICING_NOTE');
 const pages = {
-  'index.html': { contact: '聯絡信箱', noContact: '【聯絡信箱待填】', noPricing: '【價格與試用方式尚未公告】' },
-  'en/index.html': { contact: 'E-mail', noContact: '[Contact address not filled in yet]', noPricing: '[Pricing not announced yet]' },
+  'index.html': { contact: '聯絡信箱', noContact: '【聯絡信箱待填】', price: '價格' },
+  'en/index.html': { contact: 'E-mail', noContact: '[Contact address not filled in yet]', price: 'Price' },
 };
 
 const dest = join(out, 'welcome');
@@ -43,7 +43,7 @@ for (const [file, text] of Object.entries(pages)) {
   const contact = email
     ? `${text.contact}: <a href="mailto:${esc(email)}">${esc(email)}</a>`
     : `<span class="todo">${text.noContact}</span>`;
-  const price = pricing ? esc(pricing) : `<span class="todo">${text.noPricing}</span>`;
+  const price = pricing ? `  <h2>${text.price}</h2>\n  <p>${esc(pricing)}</p>\n\n` : '';
   const path = join(dest, file);
   writeFileSync(path, readFileSync(path, 'utf8').replace('{{CONTACT}}', () => contact).replace('{{PRICING}}', () => price));
 }
