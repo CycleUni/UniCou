@@ -175,14 +175,13 @@ void main() {
       c.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
       async.flushMicrotasks();
 
-      b.world.routes['GET /activities/${DemoWorld.peerId}']!(const DemoRequest([DemoWorld.peerId], {}, {}));
       // Open the peer activity in world state so peer endpoints accept live writes.
-      final peerAct = (b.world.routes['GET /activities/${DemoWorld.peerId}']!(const DemoRequest([DemoWorld.peerId], {}, {})).$2 as Map);
+      final peerAct = b.world.answer('GET', '/activities/${DemoWorld.peerId}', const {}, const {})!.$2! as Map;
       peerAct['status'] = 'open';
 
       b
           .handle('PUT', '/activities/${DemoWorld.peerId}/peer/targets', '', {
-            'group_ids': ['demo-group-1'],
+            'group_ids': ['demo-group-0', 'demo-group-1'],
           })
           .then((r) => expect(r.$1, 200));
       async.flushMicrotasks();
@@ -217,7 +216,12 @@ void main() {
         expect(r.$1, 200);
         expect((r.$2 as Map)['reviewer_count'], 1);
       });
+      async.elapse(const Duration(seconds: 60));
+      b.handle('GET', '/activities/${DemoWorld.peerId}/peer/results', '', null).then((r) {
+        expect((r.$2 as Map)['reviewer_count'], greaterThan(20), reason: 'the class rates the open groups too');
+      });
       async.flushMicrotasks();
+      expect(async.periodicTimerCount, 0);
       c.close();
     });
   });
@@ -307,6 +311,8 @@ void main() {
     final report = LearningReport.fromJson(Map<String, dynamic>.from((await ask(b, 'GET', '/activities/$aid/learning')).$2 as Map));
     expect(report.confidence, isTrue);
 
+    // The recorded bank has no ready question with a key: this draft becomes one.
+    ((await ask(b, 'GET', '/activities/01a28be0-9bac-7043-8f61-940575e7621e')).$2 as Map)['status'] = 'ready';
     final (_, sugJson) = await ask(b, 'GET', '/activities/$aid/transfer/suggestions');
     final suggestions = [
       for (final s in (sugJson as Map)['suggestions'] as List) TransferSuggestion.fromJson(Map<String, dynamic>.from(s as Map)),

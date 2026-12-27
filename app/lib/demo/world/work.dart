@@ -23,6 +23,8 @@ class _WorkDesk {
   _WorkDesk(this.w);
   final DemoWorld w;
 
+  /// Sorts after every date (a shift this wide is 0 in JavaScript).
+  static const _never = 9007199254740991;
   static const _maxFileBytes = 50 * 1024 * 1024;
   static const _maxSubmissionFiles = 10;
   static const _revealMaxMs = 60 * DemoWorld._day;
@@ -61,9 +63,26 @@ class _WorkDesk {
   Map<String, Object?>? _file(String id) {
     final f = _files[id];
     if (f != null) return {'file_id': id, 'name': f.name, 'size_bytes': f.size, 'content_type': f.contentType};
-    if (id == 'demo-file')
+    if (id == 'demo-file') {
       return {'file_id': id, 'name': 'demo-report.pdf', 'size_bytes': _demoPdf.length, 'content_type': 'application/pdf'};
+    }
     return null;
+  }
+
+  /// The files behind [ids], as an announcement or assignment lists them.
+  List<DemoJson> _attached(Object? ids) => [
+    for (final id in ids as List? ?? const [])
+      if (_file('$id') case final f?)
+        {'file_id': f['file_id'], 'name': f['name'], 'content_type': f['content_type'], 'size_bytes': f['size_bytes']},
+  ];
+
+  /// The assignments of one course.
+  List<DemoJson> _of(String cid) {
+    _ensureAssignments();
+    return [
+      for (final a in _assignments!)
+        if (a['course_id'] == cid) a,
+    ];
   }
 
   void _storeBytes(String id, _DemoFile f, List<int> bytes) {
@@ -313,7 +332,7 @@ class _WorkDesk {
     final rows = [
       for (final a in _assignments!)
         if (a['course_id'] == cid && (!w.student || a['status'] != 'draft')) _assignmentJson(a, at),
-    ]..sort((a, b) => ((a['due_at'] as num?)?.toInt() ?? 1 << 62).compareTo((b['due_at'] as num?)?.toInt() ?? 1 << 62));
+    ]..sort((a, b) => ((a['due_at'] as num?)?.toInt() ?? _never).compareTo((b['due_at'] as num?)?.toInt() ?? _never));
     return (200, {'results': rows, 'next_cursor': null});
   }
 
@@ -729,7 +748,8 @@ class _WorkDesk {
     final meId = w._person(0)['user_id'] as String;
     final todo = <DemoJson>[
       for (final a in _assignments!)
-        if (_effectiveHwStatus(a, t) == 'published' && (_submissions[a['id']]?[meId]?['submitted'] != true))
+        if (w.courses[a['course_id']] case final c?
+            when c['archived_at'] == null && _effectiveHwStatus(a, t) == 'published' && _submissions[a['id']]?[meId]?['submitted'] != true)
           {
             'kind': 'submit',
             'course_id': a['course_id'],
@@ -738,7 +758,7 @@ class _WorkDesk {
             'title': a['title'],
             'due_at': a['due_at'],
           },
-    ]..sort((a, b) => ((a['due_at'] as num?)?.toInt() ?? 1 << 62).compareTo((b['due_at'] as num?)?.toInt() ?? 1 << 62));
+    ]..sort((a, b) => ((a['due_at'] as num?)?.toInt() ?? _never).compareTo((b['due_at'] as num?)?.toInt() ?? _never));
     return (200, {...base, 'todo': todo});
   }
 
@@ -757,12 +777,60 @@ class _WorkDesk {
     final nowMs = w.now();
     final targets = [
       for (final gid in groupIds)
-        {'group_id': gid, 'group_name': w._groups.where((g) => g['id'] == gid).firstOrNull?['name'] ?? gid, 'opened_at': nowMs},
+        {
+          'group_id': gid,
+          'group_name': w._courseDesk._groupsOf(a['course_id'] as String).where((g) => g['id'] == gid).firstOrNull?['name'] ?? gid,
+          'opened_at': nowMs,
+        },
     ];
     _peerTargets[id] = targets;
     final cid = a['course_id'] as String;
     w.push(cid, 'peer.targets', {'activity_id': id, 'targets': targets, 'group_ids': groupIds});
+    _classRates(id, a, groupIds);
     return (200, {'activity_id': id, 'targets': targets, 'group_ids': groupIds});
+  }
+
+  final _rating = <String, Timer>{};
+
+  /// The other groups rate the ones just opened, a few people at a time; the page reads the results as they come.
+  void _classRates(String id, DemoJson a, List<String> groupIds) {
+    _rating.remove(id)?.cancel();
+    final criteria = DemoWorld._rows(a['peer'], 'criteria');
+    final course = a['course_id'] as String;
+    final groups = w._courseDesk._groupsOf(course);
+    final reviews = _peerReviews[id] ??= [];
+    final waiting = [
+      for (final target in groupIds)
+        for (final s in w.studentsOf(course))
+          if (!(w.student && s['user_id'] == w.me['id']) &&
+              !groups.any((g) => g['id'] == target && (g['members'] as List).any((m) => (m as Map)['user_id'] == s['user_id'])) &&
+              !reviews.any((x) => x['reviewer_id'] == s['user_id'] && x['target_key'] == 'g:$target'))
+            (target, s),
+    ]..shuffle(w.random);
+    _rating[id] = Timer.periodic(const Duration(milliseconds: 900), (timer) {
+      if (a['status'] != 'open' || waiting.isEmpty) return timer.cancel();
+      for (var n = 0; n < 2 && waiting.isNotEmpty; n++) {
+        final (target, s) = waiting.removeLast();
+        reviews.add({
+          'reviewer_id': s['user_id'],
+          'reviewer_name': s['display_name'],
+          'target_key': 'g:$target',
+          'target_group_id': target,
+          'target_user_id': null,
+          'scores': [
+            for (final c in criteria)
+              {
+                'criterion_id': c['id'],
+                'score': max(1, ((c['max_score'] as num?)?.toInt() ?? 5) - w.random.nextInt(3)),
+                'comment': c['comment_enabled'] == true && w.random.nextInt(4) == 0
+                    ? w.t('重點清楚，例子也很貼切。', 'Clear points and a fitting example.')
+                    : null,
+              },
+          ],
+          'submitted_at': w.now(),
+        });
+      }
+    });
   }
 
   DemoAnswer _submitPeerReview(DemoRequest r) {
@@ -820,7 +888,7 @@ class _WorkDesk {
     final targetGroups =
         targets ??
         [
-          for (final g in w._groups) {'group_id': g['id'], 'group_name': g['name']},
+          for (final g in w._courseDesk._groupsOf(a['course_id'] as String)) {'group_id': g['id'], 'group_name': g['name']},
         ];
     final targetRows = [
       for (final tg in targetGroups)

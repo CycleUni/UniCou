@@ -671,9 +671,16 @@ class DemoAdapter implements HttpClientAdapter {
     if (at >= 0) path = path.substring(at + '/api/v1'.length);
     // A beat of latency, so spinners and pushes arrive in a believable order.
     await Future<void>.delayed(const Duration(milliseconds: 60));
+    // An upload's bytes come as a stream; they stay in the page.
+    final data = options.method == 'PUT' && path.startsWith('/uploads/') && requestStream != null
+        ? {
+            'bytes': [await for (final chunk in requestStream) ...chunk],
+            'content_type': options.contentType,
+          }
+        : options.data;
     final (status, body) = at < 0 && path.startsWith('/templates/')
         ? await _static(path)
-        : await backend.handle(options.method, path, options.uri.query, options.data);
+        : await backend.handle(options.method, path, options.uri.query, data);
     if (body is Uint8List || body is List<int>) return ResponseBody.fromBytes(body! as List<int>, status);
     return ResponseBody.fromString(
       body is String ? body : jsonEncode(body),

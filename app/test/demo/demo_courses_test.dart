@@ -136,13 +136,13 @@ void main() {
     expect((copyActBody as Map)['results'], hasLength(1));
 
     final (_, qDetail) = await ask(bt, 'GET', '/activities/${DemoBackend.questionId}');
-    final itemId = ((qDetail as Map)['items'] as List).first['id'] as String;
+    final itemId = (((qDetail as Map)['items'] as List).first as Map)['id'] as String;
     final (sPick, pickBody) = await ask(bt, 'POST', '/courses/$targetId/question-picks', '', {
       'source_course_id': cid,
       'item_ids': [itemId],
     });
     expect(sPick, 200);
-    expect(((pickBody as Map)['items'] as List).single['source']['course_id'], cid);
+    expect((((pickBody as Map)['items'] as List).single as Map)['source'], containsPair('course_id', cid));
   });
 
   test('people: members query/add/patch/delete/reorder/student-no, invites, roster-imports, roster-list, freeze', () async {
@@ -280,7 +280,7 @@ void main() {
     final (_, discBody) = await ask(b, 'POST', '/courses/$c2/discussions', '', {'title': 'Topic C2', 'body': 'Text'});
     final tid = (discBody as Map)['id'] as String;
     expect((await ask(b, 'POST', '/discussions/$tid/replies', '', {'body': 'Reply 1'})).$1, 201);
-    expect(((await ask(b, 'GET', '/courses/$c2/badges')).$2 as Map)['discussions'], 2);
+    expect(((await ask(b, 'GET', '/courses/$c2/badges')).$2 as Map)['discussions'], 0, reason: 'what one wrote oneself is not new');
     expect((await ask(b, 'PUT', '/courses/$c2/discussions/seen')).$1, 200);
     expect(((await ask(b, 'GET', '/courses/$c2/badges')).$2 as Map)['discussions'], 0);
 
@@ -332,7 +332,9 @@ void main() {
 
     // Early warning handoff: 409 when none confirmed, 200 CSV after confirming one.
     expect((await ask(b, 'POST', '/courses/$cid/early-warning/handoff')).$1, 409);
-    final ewStudentId = (((await ask(b, 'GET', '/courses/$cid/early-warning')).$2 as Map)['students'] as List).first['user_id'] as String;
+    final ewStudentId =
+        (((await ask(b, 'GET', '/courses/$cid/early-warning')).$2 as Map)['students'] as List).cast<Map<String, dynamic>>().first['user_id']
+            as String;
     expect((await ask(b, 'PUT', '/courses/$cid/early-warning/$ewStudentId', '', {'decision': 'confirmed'})).$1, 200);
     final (sHand, handBytes) = await ask(b, 'POST', '/courses/$cid/early-warning/handoff');
     expect(sHand, 200);

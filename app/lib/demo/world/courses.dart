@@ -168,11 +168,9 @@ class _CourseDesk {
   }
 
   String _newJoinCode() {
-    var seed = w._next * 7919 + 104729;
     final buf = StringBuffer();
     for (var i = 0; i < 6; i++) {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      buf.write(_codeAlphabet[seed % _codeAlphabet.length]);
+      buf.write(_codeAlphabet[w.random.nextInt(_codeAlphabet.length)]);
     }
     return buf.toString();
   }
@@ -183,7 +181,7 @@ class _CourseDesk {
   };
 
   List<DemoJson> _deriveMeetings(List<dynamic> raw, DemoJson periodsTable) {
-    final periods = (periodsTable['periods'] as List).cast<Map>();
+    final periods = (periodsTable['periods'] as List).cast<DemoJson>();
     final out = <DemoJson>[];
     for (final m in raw) {
       final mm = m as Map;
@@ -692,10 +690,12 @@ class _CourseDesk {
       final m = raw[i] as Map;
       final from = (m['period_from'] as num?)?.toInt() ?? -1;
       final to = (m['period_to'] as num?)?.toInt() ?? -1;
-      if (from < 0 || from >= len)
+      if (from < 0 || from >= len) {
         return DemoWorld._refusal(400, 'common.errValidation', {'meetings.$i.period_from': 'courses.validation.meetingPeriodRange'});
-      if (to < from || to >= len)
+      }
+      if (to < from || to >= len) {
         return DemoWorld._refusal(400, 'common.errValidation', {'meetings.$i.period_to': 'courses.validation.meetingPeriodRange'});
+      }
     }
     final derived = _deriveMeetings(raw, periodsTable);
     c['meetings'] = derived;

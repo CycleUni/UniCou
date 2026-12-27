@@ -236,9 +236,7 @@ class DemoWorld {
   DemoJson _reminder = {'enabled': false, 'hour': 19};
   final _alertSettings = <String, DemoJson>{};
   final _schemes = <String, DemoJson>{};
-  final _discussionsNew = <String, int>{};
   bool _push = true;
-  bool _frozen = false;
 
   static List<DemoJson> _rows(Object? body, [String key = 'results']) => [
     for (final r in ((body as Map?)?[key] as List? ?? const [])) DemoJson.from(r as Map),
@@ -1372,7 +1370,6 @@ class DemoWorld {
     'GET /me/blocks': (_) => (200, {'results': _blocks}),
     'DELETE /me/blocks/:id': (r) => _drop(_blocks, r.p[0], key: 'user_id'),
     'POST /me/live/ticket': (_) => (200, ticket),
-    'GET /me/home': (_) => (200, _home()),
     'GET /me/calendar-feed': (_) => (200, _feed),
     'POST /me/calendar-feed': (r) => (
       200,
@@ -1696,22 +1693,8 @@ class DemoWorld {
     ),
     'GET /courses/terms': (_) => (200, {'region': 'tw', 'regions': _regions()}),
     'GET /courses/:cid': (r) => courses[r.p[0]] == null ? _missing : (200, _detail(courses[r.p[0]]!)),
-    'PATCH /courses/:cid': (r) {
-      final c = courses[r.p[0]];
-      if (c == null) return _missing;
-      c.addAll(r.body);
-      final term = _regions().first;
-      for (final x in [term['current'], term['next']]) {
-        if (x is Map && x['code'] == c['semester']) c.addAll({'starts_at': x['starts_at'], 'ends_at': x['ends_at']});
-      }
-      c['rev'] = (c['rev'] as int? ?? 0) + 1;
-      return (200, _detail(c));
-    },
     'GET /courses/:cid/badges': (r) => courses[r.p[0]] == null ? _missing : (200, _badgesOf(r.p[0])),
-    'PUT /courses/:cid/discussions/seen': (r) {
-      _discussionsNew[r.p[0]] = 0;
-      return _ok;
-    },
+    'PUT /courses/:cid/discussions/seen': (_) => _ok,
     'PUT /courses/:cid/announcements/read': (r) {
       for (final a in _announcements) {
         if (a['course_id'] == r.p[0]) a['is_read'] = true;
@@ -1727,15 +1710,6 @@ class DemoWorld {
     'POST /courses/:cid/live/ticket': (_) => (200, ticket),
     'GET /courses/:cid/projector': (_) => (200, {'activity_id': null, 'item': 0, 'screens': 0}),
     'PUT /courses/:cid/projector': (r) => (200, {'activity_id': r.body['activity_id'], 'item': r.body['item'] ?? 0, 'screens': 0}),
-    'GET /courses/:cid/question-sources': (_) => (
-      200,
-      {
-        'results': [
-          for (final c in courses.values)
-            if (c['id'] != cid) {'id': c['id'], 'title': c['title'], 'semester': c['semester'], 'archived': c['archived_at'] != null},
-        ],
-      },
-    ),
     'GET /courses/:cid/folders': (r) =>
         courses[r.p[0]] == null ? _missing : (200, {'results': _folders.where((f) => f['course_id'] == r.p[0]).toList()}),
     'POST /courses/:cid/folders': (r) {
@@ -1753,68 +1727,6 @@ class DemoWorld {
     },
     'PATCH /folders/:id': (r) => _edit(_folders, r),
     'DELETE /folders/:id': (r) => _drop(_folders, r.p[0]),
-    'GET /courses/:cid/members': (r) {
-      final c = courses[r.p[0]];
-      if (c == null) return _missing;
-      final all = _rows(recorded('/courses/$cid/members'));
-      return (
-        200,
-        {
-          'results': r.q['role'] == 'student' || r.q['role'] == null ? all.take((c['student_count'] as num).toInt()).toList() : <Object>[],
-          'next_cursor': null,
-          'invites': {'pending': 0, 'expiring_soon': 0, 'earliest_expires_at': null, 'warning_days': 14},
-          'student_no_conflicts': 0,
-        },
-      );
-    },
-    'GET /courses/:cid/staff': (r) => (
-      200,
-      {
-        'results': [
-          {'user_id': 'demo-teacher', 'display_name': t('陳雅婷', 'Ya-Ting Chen'), 'email': 'teacher@unicou.test', 'level': 'primary'},
-          if (_isMain(r.p[0])) ..._tas(level: 'ta'),
-        ],
-      },
-    ),
-    'GET /courses/:cid/tas': (r) => (200, {'results': _isMain(r.p[0]) ? _tas() : <Object>[]}),
-    'GET /courses/:cid/groups': (r) => (
-      200,
-      {
-        'groups': _isMain(r.p[0]) ? _groups : <Object>[],
-        if (!student) 'ungrouped': _isMain(r.p[0]) ? [_who(roster.last)] : <Object>[],
-      },
-    ),
-    'PATCH /groups/:id': (r) => _edit(_groups, r),
-    'GET /courses/:cid/roster-list': (r) => (200, {'saved': false}),
-    'GET /courses/:cid/roster-diffs': (r) => (
-      200,
-      {
-        'results': [
-          if (_isMain(r.p[0]))
-            {
-              'id': 'demo-diff',
-              'source': 'import',
-              'applied': true,
-              'created_at': _t0 - 20 * _day,
-              'created_by_name': me['display_name'],
-              'added': [
-                for (var i = 0; i < 2; i++) {..._who(_person(i + 25)), 'email': null, 'active': true},
-              ],
-              'removed': <Object>[],
-              'missing': <Object>[],
-            },
-        ],
-      },
-    ),
-    'GET /courses/:cid/roster-freeze': (_) => (200, _freeze()),
-    'POST /courses/:cid/roster-freeze': (_) {
-      _frozen = true;
-      return (200, _freeze());
-    },
-    'DELETE /courses/:cid/roster-freeze': (_) {
-      _frozen = false;
-      return (200, _freeze());
-    },
     'GET /courses/:cid/reports': (r) =>
         courses[r.p[0]] == null ? _missing : (200, {'results': _reports.where((x) => x['course_id'] == r.p[0]).toList()}),
     'POST /courses/:cid/reports/:id/resolve': (r) {
@@ -1843,14 +1755,22 @@ class DemoWorld {
         'updated_at': now(),
         'edited': false,
         'is_read': true,
-        'attachments': <Object>[],
+        'attachments': _workDesk._attached(r.body['attachment_ids']),
         'rev': 0,
       };
       _announcements.insert(0, a);
       return (201, a);
     },
     'GET /announcements/:id': (r) => _find(_announcements, r.p[0]),
-    'PATCH /announcements/:id': (r) => _edit(_announcements, r, also: {'edited': true, 'updated_at': now()}),
+    'PATCH /announcements/:id': (r) => _edit(
+      _announcements,
+      r,
+      also: {
+        'edited': true,
+        'updated_at': now(),
+        if (r.body.containsKey('attachment_ids')) 'attachments': _workDesk._attached(r.body['attachment_ids']),
+      },
+    ),
     'DELETE /announcements/:id': (r) => _drop(_announcements, r.p[0]),
     'GET /courses/:cid/discussions': (r) => courses[r.p[0]] == null
         ? _missing
@@ -1871,7 +1791,6 @@ class DemoWorld {
         'edited': false,
       };
       _topics.insert(0, d);
-      _discussionsNew[r.p[0]] = (_discussionsNew[r.p[0]] ?? 0) + 1;
       return (201, {...d, 'replies': <Object>[]});
     },
     'GET /discussions/:id': (r) {
@@ -1895,8 +1814,6 @@ class DemoWorld {
       };
       (_replies[r.p[0]] ??= []).add(reply);
       d.addAll({'reply_count': _replies[r.p[0]]!.length, 'last_reply_at': now()});
-      final courseId = d['course_id'] as String?;
-      if (courseId != null) _discussionsNew[courseId] = (_discussionsNew[courseId] ?? 0) + 1;
       return (201, reply);
     },
     'DELETE /discussions/:id/replies/:rid': (r) {
@@ -1950,20 +1867,6 @@ class DemoWorld {
     },
 
     // Assignments.
-    'GET /courses/:cid/assignments': (r) => (200, _isMain(r.p[0]) ? _assignments() : _page),
-    'GET /assignments/:id/submissions': (r) => (200, recorded('/assignments/${r.p[0]}/submissions') ?? _page),
-    'GET /assignments/:id/feedback-first': (_) => (
-      200,
-      {
-        'enabled': false,
-        'until': null,
-        'allow_revision': false,
-        'scores_released': false,
-        'ungraded': 0,
-        'counts': <String, Object>{},
-        'results': <Object>[],
-      },
-    ),
 
     // Attendance (the open sheet is DemoBackend's).
     'GET /attendance/:id': (r) {
@@ -2031,49 +1934,7 @@ class DemoWorld {
     'DELETE /activities/:id': (r) => r.p[0] != DemoBackend.examId && _activities.remove(r.p[0]) != null ? _gone : _missing,
     'GET /activities/:id/stats': (r) =>
         (200, {'source': 'd1', 'phase': _activity(r.p[0])?['status'], 'stats': _stats(_activity(r.p[0]) ?? const {})}),
-    'GET /activities/:id/responses': (r) => (
-      200,
-      {
-        'source': 'd1',
-        'phase': _activity(r.p[0])?['status'],
-        'anonymous': false,
-        'answer_mode': 'individual',
-        'results': _answers(_activity(r.p[0]) ?? const {}),
-        'next_cursor': null,
-      },
-    ),
     'GET /activities/:id/review': (r) => _activity(r.p[0]) == null ? _missing : (200, _reviewOf(_activity(r.p[0])!)),
-    'GET /activities/:id/reasons': (r) => (
-      200,
-      {
-        'activity_id': r.p[0],
-        'status': _activity(r.p[0])?['status'],
-        'supported': false,
-        'enabled': false,
-        'minimum': 3,
-        'count': null,
-        'results': <Object>[],
-      },
-    ),
-    'GET /activities/:id/learning': (r) => (
-      200,
-      {
-        'activity_id': r.p[0],
-        'run_no': 1,
-        'status': _activity(r.p[0])?['status'],
-        'supported': false,
-        'settings': {'confidence': false, 'transfer': null},
-        'two_rounds': false,
-        'discussion_ends_at': null,
-        'answered': 0,
-        'suppressed': false,
-        'result': null,
-        'transfer_result': null,
-      },
-    ),
-    'GET /activities/:id/transfer/suggestions': (_) => (200, _none),
-    'GET /activities/:id/decision': (_) =>
-        (200, {'recommendation': 'insufficient', 'confidence': 'insufficient', 'joined': 0, 'answered': 0}),
     'GET /activities/:id/item-analysis': (r) => _activity(r.p[0]) == null ? _missing : (200, _itemAnalysis(r.p[0])),
     'GET /activities/:id/answer-patterns': (_) => (
       200,
@@ -2093,10 +1954,7 @@ class DemoWorld {
     ),
     'GET /activities/:id/exam-stats': (r) =>
         recorded('/activities/${r.p[0]}/exam-stats') == null ? _missing : (200, recorded('/activities/${r.p[0]}/exam-stats')),
-    'GET /activities/:id/corrections': (_) => (200, _none),
-    'GET /activities/:id/windows': (r) => (200, _windowsView(r.p[0])),
     'GET /activities/:id/monitor': (r) => (200, _monitor(r.p[0])),
-    'GET /activities/:id/peer/results': (_) => (200, _peerResults()),
     'GET /activities/:id/seb/settings': (r) => (
       200,
       {
@@ -2197,7 +2055,7 @@ class DemoWorld {
       {
         'components': _components(r.p[0]),
         'homework': [
-          for (final a in _rows(_assignments()))
+          for (final a in _workDesk._of(r.p[0]))
             {'id': a['id'], 'title': a['title'], 'max_score': a['max_score'], 'scores_released': a['scores_released']},
         ],
         'results': [
@@ -2208,13 +2066,13 @@ class DemoWorld {
         'next_cursor': null,
       },
     ),
-    'GET /courses/:cid/gradebook/sources': (_) => (
+    'GET /courses/:cid/gradebook/sources': (r) => (
       200,
       {
         'sources': [
           {'key': 'total', 'kind': 'total', 'title': null},
           {'key': 'exam:${DemoBackend.examId}', 'kind': 'exam', 'title': _activities[DemoBackend.examId]!['title']},
-          for (final a in _rows(_assignments())) {'key': 'homework:${a['id']}', 'kind': 'homework', 'title': a['title']},
+          for (final a in _workDesk._of(r.p[0])) {'key': 'homework:${a['id']}', 'kind': 'homework', 'title': a['title']},
         ],
       },
     ),
@@ -2381,43 +2239,6 @@ class DemoWorld {
   /// What the App can ask for that would need a real server, a file store or another person: refused with a message
   /// saying so. Listed one by one, so a new request in the App is noticed (test/demo/demo_endpoints_test.dart).
   static const refused = {
-    'POST /courses',
-    'POST /courses/sample',
-    'POST /courses/join',
-    'DELETE /courses/:cid',
-    'DELETE /courses/:cid/sample',
-    'POST /courses/:cid/leave',
-    'POST /courses/:cid/archive',
-    'POST /courses/:cid/unarchive',
-    'POST /courses/:cid/copy',
-    'POST /courses/:cid/copy-activities',
-    'POST /courses/:cid/question-picks',
-    'POST /courses/:cid/join-code',
-    'DELETE /courses/:cid/join-code',
-    'PUT /courses/:cid/meetings',
-    'PUT /courses/:cid/periods',
-    'DELETE /courses/:cid/periods',
-    'POST /courses/:cid/members',
-    'POST /courses/:cid/invites/renew',
-    'POST /courses/:cid/members/:uid/invite/renew',
-    'POST /courses/:cid/members/reorder',
-    'PATCH /courses/:cid/members/:uid',
-    'DELETE /courses/:cid/members/:uid',
-    'PATCH /courses/:cid/members/:uid/student-no',
-    'POST /courses/:cid/roster-imports',
-    'PUT /courses/:cid/roster-list',
-    'DELETE /courses/:cid/roster-list',
-    'POST /roster-imports/:id/commit',
-    'POST /roster-imports/:id/confirm-numbers',
-    'POST /courses/:cid/tas',
-    'DELETE /courses/:cid/tas/:uid',
-    'POST /courses/:cid/teachers',
-    'DELETE /courses/:cid/teachers/:uid',
-    'POST /courses/:cid/groups',
-    'POST /courses/:cid/groups/auto',
-    'DELETE /courses/:cid/groups',
-    'DELETE /groups/:id',
-    'PUT /groups/:id/members',
     'POST /courses/:cid/activities',
     'POST /courses/:cid/quick',
     'POST /courses/:cid/numeric-preview',
@@ -2435,23 +2256,7 @@ class DemoWorld {
     'POST /activities/:id/submission',
     'PUT /activities/:id/draft',
     'POST /activities/:id/monitor-events',
-    'POST /activities/:id/grades:bulk',
-    'PATCH /responses/:id/grade',
     'PUT /activities/:id/items/:item/correct-text',
-    'POST /activities/:id/items/:item/corrections',
-    'POST /activities/:id/items/:item/corrections:preview',
-    'POST /activities/:id/windows:bulk',
-    'PUT /activities/:id/windows/:uid',
-    'DELETE /activities/:id/windows/:uid',
-    'POST /activities/:id/peer-reviews',
-    'PUT /activities/:id/peer/targets',
-    'PUT /activities/:id/reasons',
-    'PUT /activities/:id/learning',
-    'POST /activities/:id/rounds',
-    'POST /activities/:id/transfer/push',
-    'POST /activities/:id/decision',
-    'POST /activities/:id/decision/action',
-    'PUT /activities/:id/decision/reason',
     'GET /activities/:id/seb/config',
     'PUT /activities/:id/seb/settings',
     'PUT /activities/:id/seb/template',
@@ -2462,18 +2267,6 @@ class DemoWorld {
     'POST /activities/:id/take-a-test/launch',
     'PUT /activities/:id/live-activity/:token',
     'DELETE /activities/:id/live-activity/:token',
-    'POST /courses/:cid/assignments',
-    'PATCH /assignments/:id',
-    'DELETE /assignments/:id',
-    'POST /assignments/:id/keep-files',
-    'PUT /assignments/:id/feedback-first',
-    'DELETE /assignments/:id/feedback-first',
-    'POST /assignments/:id/feedback-first/remind',
-    'PUT /assignments/:id/feedback-first/replies/:uid',
-    'PUT /assignments/:id/my-feedback/open',
-    'PUT /assignments/:id/my-feedback/response',
-    'PUT /assignments/:id/my-submission',
-    'PUT /assignments/:id/submissions/:uid/grade',
     'POST /courses/:cid/attendance',
     'PATCH /attendance/:id',
     'DELETE /attendance/:id',
@@ -2493,7 +2286,6 @@ class DemoWorld {
     'PATCH /courses/:cid/live-qa/questions/:id',
     'DELETE /courses/:cid/live-qa/questions/:id',
     'PUT /courses/:cid/live-qa/questions/:id/vote',
-    'POST /courses/:cid/early-warning/handoff',
     'POST /courses/:cid/gradebook/inspect',
     'POST /courses/:cid/gradebook/preflight',
     'POST /courses/:cid/gradebook/fill',
@@ -2502,11 +2294,6 @@ class DemoWorld {
     'PUT /courses/:cid/slides/:id/pages/:page',
     'POST /courses/:cid/slides/:id/pages/:page/questions',
     'DELETE /courses/:cid/slides/:id',
-    'POST /uploads',
-    'POST /uploads/:id/download-url',
-    'POST /reports',
-    'POST /me/blocks',
-    'POST /me/friends/requests',
     'POST /me/data-export',
     'POST /me/teacher-application',
     'DELETE /me/teacher-application',
@@ -2645,31 +2432,6 @@ class DemoWorld {
     'next_cursor': null,
   };
 
-  DemoJson _assignments() {
-    final page = DemoJson.from(recorded('/courses/$cid/assignments')! as Map);
-    if (!student) return page;
-    return {
-      ...page,
-      'results': [
-        for (final (i, a) in _rows(page).indexed)
-          {
-            ...a,
-            'my_submission': i == 0
-                ? null
-                : {
-                    'file_id': 'demo-file',
-                    'files': [
-                      {'file_id': 'demo-file', 'file_name': 'demo-report.pdf', 'size_bytes': 20480},
-                    ],
-                    'submitted_at': _t0 - _day,
-                    'version': 1,
-                    'grade': null,
-                  },
-          },
-      ],
-    };
-  }
-
   DemoJson _records(String id) {
     if (recorded('/attendance/$id/records') case final Object r) return DemoJson.from(r as Map);
     final sheet = _rows(recorded('/courses/$cid/attendance')).where((x) => x['id'] == id).firstOrNull;
@@ -2740,19 +2502,6 @@ class DemoWorld {
       ...h,
       'server_now': time,
       'today': today,
-      if (student)
-        'todo': [
-          for (final a in _rows(_assignments()))
-            if (a['my_submission'] == null)
-              {
-                'kind': 'submit',
-                'course_id': cid,
-                'course_title': courses[cid]!['title'],
-                'assignment_id': a['id'],
-                'title': a['title'],
-                'due_at': a['due_at'],
-              },
-        ],
       'friend_requests': _incoming.length,
       'has_unread': _notifications.any((n) => n['read_at'] == null),
       'live_ticket': ticket,
@@ -2795,8 +2544,12 @@ class DemoWorld {
 
   DemoJson _badgesOf(String courseId) {
     final unread = _announcements.where((a) => a['course_id'] == courseId && a['is_read'] != true).length;
-    final expiring = studentsOf(courseId).where((m) => m['activated'] == false && m['invite_expires_at'] != null).length;
-    return {'announcements': unread, 'assignments': null, 'discussions': _discussionsNew[courseId] ?? 0, 'invites_expiring': expiring};
+    return {
+      'announcements': unread,
+      'assignments': null,
+      'discussions': 0,
+      'invites_expiring': _courseDesk._inviteSummary(courseId)['expiring_soon'],
+    };
   }
 
   DemoJson _friendWeek(DemoJson f) => {
@@ -2828,11 +2581,6 @@ class DemoWorld {
       'level': ?level,
     },
   ];
-
-  DemoJson _freeze() => {
-    'frozen': _frozen ? {'frozen_at': now(), 'student_count': roster.length, 'frozen_by_name': me['display_name']} : null,
-    'history': <Object>[],
-  };
 
   DemoJson _thread(String courseId, String uid) {
     final s =
