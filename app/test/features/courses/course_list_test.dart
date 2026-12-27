@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -180,16 +181,35 @@ void main() {
     expect(find.text('微積分'), findsOneWidget);
   });
 
-  testWidgets('a ruled list on compact', (tester) async {
+  testWidgets('a ruled list on compact: spine and hairlines, no card border or shadow', (tester) async {
     final list = [courseSummary('c1', '微積分'), courseSummary('c2', '線性代數', role: 'ta')];
     final api = await signedInApi(courseRoutes(list: list));
-    await bootApp(tester, api, location: '/courses');
-    expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
+    final c = await bootApp(tester, api, location: '/courses');
+    final cards = find.byKey(const ValueKey('course-cards'));
+    expect(cards, findsOneWidget);
+    final row1 = find.byKey(const ValueKey('course-card-c1'));
+    expect(row1, findsOneWidget);
+    expect(find.byKey(const ValueKey('course-card-c2')), findsOneWidget);
+    expect(find.descendant(of: row1, matching: find.byType(UObjectCard)), findsNothing);
+    expect(find.descendant(of: row1, matching: find.byType(CourseSpine)), findsOneWidget);
+    expect(find.descendant(of: cards, matching: find.byType(RuleDivider)), findsWidgets);
+    await tester.tap(row1);
+    await pumpFrames(tester);
+    expect(currentPath(c), '/courses/c1/live');
   });
 
-  testWidgets('desktop: the same ruled list in a centred column, with role, semester and meetings; tapping opens the course', (
-    tester,
-  ) async {
+  testWidgets('compact: the first-course guide keeps its margin above the edge-to-edge rows', (tester) async {
+    final api = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
+    await bootApp(tester, api, location: '/courses');
+    final card = find.byKey(const ValueKey('onboarding-card'));
+    expect(card, findsOneWidget);
+    final width = tester.getSize(find.byKey(const ValueKey('course-cards'))).width;
+    expect(tester.getTopLeft(card).dx, greaterThanOrEqualTo(16));
+    expect(tester.getTopRight(card).dx, lessThanOrEqualTo(width - 16));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('course-card-c1'))).dx, 0);
+  });
+
+  testWidgets('desktop: shadowless cards in a centred column, with role, semester and meetings; tapping opens the course', (tester) async {
     final list = [
       {
         ...courseSummary('c1', '微積分'),
@@ -202,12 +222,20 @@ void main() {
     ];
     final wide = await signedInApi(courseRoutes(list: list));
     final c = await bootApp(tester, wide, location: '/courses', size: const Size(1280, 800));
-    expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
-    final a = tester.getTopLeft(find.byKey(const ValueKey('course-card-c1')));
+    final cards = find.byKey(const ValueKey('course-cards'));
+    expect(cards, findsOneWidget);
+    final row1 = find.byKey(const ValueKey('course-card-c1'));
+    final card = find.descendant(of: row1, matching: find.byType(UObjectCard));
+    expect(card, findsOneWidget);
+    final deco =
+        tester.widget<DecoratedBox>(find.descendant(of: card, matching: find.byType(DecoratedBox)).first).decoration as BoxDecoration;
+    expect(deco.boxShadow, isNull);
+    expect(find.descendant(of: cards, matching: find.byType(RuleDivider)), findsNothing);
+    final a = tester.getTopLeft(row1);
     final b = tester.getTopLeft(find.byKey(const ValueKey('course-card-c2')));
     expect(a.dx, b.dx, reason: 'one course per line');
     expect(b.dy, greaterThan(a.dy));
-    expect(tester.getSize(find.byKey(const ValueKey('course-card-c1'))).width, lessThanOrEqualTo(880));
+    expect(tester.getSize(row1).width, lessThanOrEqualTo(880));
     expect(find.text('助教'), findsOneWidget);
     expect(find.text('週二 第3–4節 · 週四 第2節'), findsOneWidget);
     expect(find.text('尚未設定上課時間'), findsOneWidget);

@@ -88,6 +88,7 @@ class UObjectCard extends StatelessWidget {
     this.frame,
     this.frameWidth,
     this.selected = false,
+    this.shadow = true,
     this.semanticLabel,
     this.enabled = true,
     this.excludeFromSelection = true,
@@ -110,6 +111,9 @@ class UObjectCard extends StatelessWidget {
 
   /// Selected object: accent-soft ground, no accent frame (focus ring aside).
   final bool selected;
+
+  /// Soft drop shadow; false keeps the raised card and border without a shadow.
+  final bool shadow;
   final String? semanticLabel;
 
   /// False keeps the object a (disabled) control: taps ignored, text still excluded from
@@ -130,7 +134,7 @@ class UObjectCard extends StatelessWidget {
         color: ground,
         borderRadius: radius,
         border: Border.all(color: border, width: frameWidth ?? lw),
-        boxShadow: [BoxShadow(color: c.ink.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 4))],
+        boxShadow: shadow ? [BoxShadow(color: c.ink.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 4))] : null,
       ),
       child: ClipRRect(
         borderRadius: radius,

@@ -47,7 +47,7 @@ List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
     path: 'stats',
     builder: (context, state) => HubEntryPage(
       courseId: state.pathParameters['cid']!,
-      title: AppLocalizations.of(context).hubMyStats,
+      title: AppLocalizations.of(context).tabStats,
       child: StatsTab(courseId: state.pathParameters['cid']!, heading: false),
     ),
   ),
