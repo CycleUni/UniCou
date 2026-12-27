@@ -1002,6 +1002,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabActivities => 'Questions';
 
   @override
+  String get tabActivitiesStaff => 'Questions & exams';
+
+  @override
   String get tabAttendance => 'Attendance';
 
   @override
@@ -1029,7 +1032,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubMyAttendance => 'My attendance';
 
   @override
-  String get hubQuestionBank => 'Questions';
+  String get hubQuestionBank => 'Questions & exams';
 
   @override
   String get hubRoster => 'Roster';
@@ -1865,7 +1868,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSaveAndPlay => 'Save and open for responses';
 
   @override
-  String get liveNoReady => 'There are no questions ready to open. Add questions in Questions (on phones, under Manage > Questions).';
+  String get liveNoReady => 'There are no questions ready to open. Add questions in Questions & exams (on phones, under Manage).';
 
   @override
   String get liveStop => 'Stop';
@@ -4002,7 +4005,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examTotalPoints(String points) {
-    return 'Total $points';
+    return 'Full marks $points';
   }
 
   @override
@@ -9435,7 +9438,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepClass => 'Run your first class';
 
   @override
-  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions.';
+  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions & exams.';
 
   @override
   String get onboardingStepExport => 'Export grades';
@@ -11783,7 +11786,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseTermsLoadFailed => 'Could not load the term choices.';
 
   @override
-  String get navQuestions => 'Questions';
+  String get navQuestions => 'Practice';
 
   @override
   String get questionsReview => 'Review missed';

@@ -2003,6 +2003,12 @@ abstract class AppLocalizations {
   /// **'題目'**
   String get tabActivities;
 
+  /// No description provided for @tabActivitiesStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目與考卷'**
+  String get tabActivitiesStaff;
+
   /// No description provided for @tabAttendance.
   ///
   /// In zh, this message translates to:
@@ -2060,7 +2066,7 @@ abstract class AppLocalizations {
   /// No description provided for @hubQuestionBank.
   ///
   /// In zh, this message translates to:
-  /// **'題目'**
+  /// **'題目與考卷'**
   String get hubQuestionBank;
 
   /// No description provided for @hubRoster.
@@ -3572,7 +3578,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoReady.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。'**
+  /// **'尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。'**
   String get liveNoReady;
 
   /// No description provided for @liveStop.
@@ -7280,7 +7286,7 @@ abstract class AppLocalizations {
   /// No description provided for @examTotalPoints.
   ///
   /// In zh, this message translates to:
-  /// **'總分 {points}'**
+  /// **'滿分 {points}'**
   String examTotalPoints(String points);
 
   /// No description provided for @examShuffleItems.
@@ -16730,7 +16736,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepClassHint.
   ///
   /// In zh, this message translates to:
-  /// **'在「點名」開一次快速點名，或在「題目」出一題給學生作答。'**
+  /// **'在「點名」開一次快速點名，或在「題目與考卷」出一題給學生作答。'**
   String get onboardingStepClassHint;
 
   /// No description provided for @onboardingStepExport.
@@ -16832,7 +16838,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
+  /// **'題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目與考卷」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17570,7 +17576,7 @@ abstract class AppLocalizations {
   /// No description provided for @remoteNothing.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。'**
+  /// **'尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於主控台建立快速題。'**
   String get remoteNothing;
 
   /// No description provided for @remoteConsoleOnly.
@@ -20738,7 +20744,7 @@ abstract class AppLocalizations {
   /// No description provided for @navQuestions.
   ///
   /// In zh, this message translates to:
-  /// **'題目'**
+  /// **'練習'**
   String get navQuestions;
 
   /// No description provided for @questionsReview.

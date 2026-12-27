@@ -31,6 +31,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `Switch` / `Checkbox` | `USwitch` / `UCheckbox` | |
 | `ExpansionTile` | `UExpander(title:, children:)` | |
 | a coloured strip or box that tells something | `UNotice(kind:, icon:, message:, detail:, actions:, onTap:, onClose:, atPageTop:)` | rounded card; `atPageTop: true` above the page's own content (it brings its margins). Something that goes away by itself is a toast, which draws the same card |
+| a list the reader looks through | `UListRow(first: i == 0, title:, subtitle:, leading:, trailing:, onTap:)` | hairlines, no card and no gap between rows; see "Which surface" |
 | `Card` | `UCard(child:, onTap:, padding:, margin:)` | margin defaults to zero (Card's was 4) |
 | `Chip` / `FilterChip` / `ChoiceChip` / `ActionChip` | `UChip(label: 'text', selected:, onSelected:, icon:)` or `PaperTag` for a static label | `label:` is a `String` |
 | `SegmentedButton` | `USegmented<T>(segments: [USegment(value:, label:, icon:)], selected:, onChanged:)` | single choice |
@@ -47,3 +48,16 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | a hand-painted selected/hover row ground | `UInsetGround(states:, selected:, child:)` | the inset rounded accent-soft ground behind `URow`, menu rows and hub entries; `inset:`/`radius:`/`focusStyle:` for nested surfaces |
 | Material `Icons.*` | `AppIcons.*` (`lib/core/theme/app_icons.dart`, Lucide line icons) | add a glyph there when a page needs a new one |
 | `Divider` / `VerticalDivider` | `RuleDivider(height: 16)` / `RuleDivider(vertical: true)` | `Divider()` took 16 px; pass `height:` to keep spacing |
+
+## Which surface
+
+Different kinds of content look different. A page where everything is a card gives nothing more weight than the rest.
+
+| Content | Use |
+| --- | --- |
+| Something to act on now, or one object that stands by itself (a running activity, a notice, a form block) | `UObjectCard` / `UObjectRow` |
+| Entries of the same kind to look through (assignments, roster, notifications) | `UListRow`, with `SkeletonList(ruled: true)` while it loads |
+| Results to read (rates, scores, totals) | `UFigureBlock` |
+| Settings and menu entries | `URow` |
+
+A page's one primary button goes in `UWidePrimary`: the full width of a phone, at most 360 px on wider windows.

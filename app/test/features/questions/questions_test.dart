@@ -166,7 +166,7 @@ void main() {
     testWidgets('students start with the review; the sets are asked for once, when first opened', (tester) async {
       final api = await signedInApi({...courseRoutes(), ...SetBackend().routes()}, me: meJson(role: 'student'));
       final c = await bootApp(tester, api);
-      await tester.tap(find.text('題目'));
+      await tester.tap(find.text('練習'));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/questions');
       expect(find.byKey(const ValueKey('study-page')), findsOneWidget);

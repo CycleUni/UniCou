@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../paper/rule_divider.dart';
 import '../ui/ui.dart';
 import '../widgets/error_view.dart';
 import '../widgets/skeleton.dart';
@@ -232,6 +233,7 @@ class PagedListView<T> extends StatelessWidget {
     this.filter,
     this.header,
     this.padding = const EdgeInsets.only(bottom: 88),
+    this.ruled = false,
     this.scroll,
   }) : items = null,
        done = false,
@@ -258,6 +260,7 @@ class PagedListView<T> extends StatelessWidget {
     required this.empty,
     this.header,
     this.padding = const EdgeInsets.only(bottom: 88),
+    this.ruled = false,
   }) : controller = null,
        scroll = null,
        filter = null;
@@ -302,6 +305,9 @@ class PagedListView<T> extends StatelessWidget {
   /// Scrolls with the rows, above the first one (not shown with the empty or error views).
   final Widget? header;
   final EdgeInsets padding;
+
+  /// The rows are [UListRow]s: the list draws the line above the first one, and loads as hairline rows.
+  final bool ruled;
 
   /// The list's scroll controller, for a screen that wants to know whether the reader is at the top.
   final ScrollController? scroll;
@@ -363,12 +369,14 @@ class PagedListView<T> extends StatelessWidget {
     bool hasRowsInHand = false,
   }) {
     // 80 matches a title+subtitle UObjectRow, so rows do not jump taller when data lands.
-    if (initialLoading && error == null) return const SkeletonList(count: 5, itemHeight: 80);
+    if (initialLoading && error == null) return SkeletonList(count: 5, itemHeight: 80, ruled: ruled);
     if (rows.isEmpty && !hasRowsInHand && error != null) {
       return ErrorView(error: error, onRetry: retry, describe: ErrorCodeMapper.describe);
     }
     if (rows.isEmpty && done) return empty;
     final tail = !done || error != null;
+    // Lists whose rows carry their own 16px margin have padding zero here.
+    final inset = padding.left == 0 ? 16.0 : 0.0;
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (n.metrics.extentAfter < 400 && error == null) loadMore();
@@ -384,13 +392,22 @@ class PagedListView<T> extends StatelessWidget {
         itemBuilder: (context, index) {
           if (header != null && index == 0) return header!;
           final i = header == null ? index : index - 1;
-          if (i < rows.length) return itemBuilder(context, rows[i]);
+          if (i < rows.length) {
+            final row = itemBuilder(context, rows[i]);
+            if (!ruled || i > 0) return row;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RuleDivider(indent: inset, endIndent: inset),
+                row,
+              ],
+            );
+          }
           if (error != null) {
-            // Lists whose rows carry their own 16px margin (padding zero here) would leave this
-            // card flush with the screen edge; give it the same margin only in that case.
-            final inset = padding.left == 0 ? 16.0 : 0.0;
+            // The card takes the rows' own margin, so that it is not flush with the screen edge, and keeps clear of the last line.
             return Padding(
-              padding: EdgeInsets.fromLTRB(inset, 0, inset, 12),
+              padding: EdgeInsets.fromLTRB(inset, ruled ? 12 : 0, inset, 12),
               child: UObjectRow(
                 key: const ValueKey('page-error'),
                 leading: const Icon(AppIcons.circleAlert),

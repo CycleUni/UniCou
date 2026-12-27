@@ -987,6 +987,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabActivities => '題目';
 
   @override
+  String get tabActivitiesStaff => '題目與考卷';
+
+  @override
   String get tabAttendance => '點名';
 
   @override
@@ -1014,7 +1017,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubMyAttendance => '我的出席紀錄';
 
   @override
-  String get hubQuestionBank => '題目';
+  String get hubQuestionBank => '題目與考卷';
 
   @override
   String get hubRoster => '名單';
@@ -1824,7 +1827,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。';
+  String get liveNoReady => '尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。';
 
   @override
   String get liveStop => '停止作答';
@@ -3896,7 +3899,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String examTotalPoints(String points) {
-    return '總分 $points';
+    return '滿分 $points';
   }
 
   @override
@@ -9129,7 +9132,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目」出一題給學生作答。';
+  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目與考卷」出一題給學生作答。';
 
   @override
   String get onboardingStepExport => '匯出成績';
@@ -9181,7 +9184,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目與考卷」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -9593,7 +9596,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteUpNext => '可開放作答的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。';
+  String get remoteNothing => '尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於主控台建立快速題。';
 
   @override
   String get remoteConsoleOnly => '考試與互評請於主控台操作。';
@@ -11388,7 +11391,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseTermsLoadFailed => '無法載入學期選項。';
 
   @override
-  String get navQuestions => '題目';
+  String get navQuestions => '練習';
 
   @override
   String get questionsReview => '錯題複習';
