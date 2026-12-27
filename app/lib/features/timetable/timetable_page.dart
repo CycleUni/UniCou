@@ -258,6 +258,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
     return UPage(
       documentTitle: l10n.timetableTitle,
+      // The term is picked here: it keeps its place at the left while the week scrolls.
+      foldTitle: false,
       // A friend's week is always the current one. Before the courses are here their calendar is not known.
       title: _friend == null && (courses.hasValue || courses.hasError)
           ? _TermTitle(

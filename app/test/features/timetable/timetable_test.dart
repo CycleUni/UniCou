@@ -123,6 +123,22 @@ void main() {
     expect(currentPath(c), '/courses/c1/live');
   });
 
+  testWidgets('the term stays at the left of the head while the week scrolls', (tester) async {
+    // Short enough that the week scrolls far past where a title folds.
+    await openTimetable(tester, [calculus, algebra], size: const Size(390, 420));
+    final term = find.byKey(const ValueKey('timetable-term'));
+    final week = find.byKey(const ValueKey('timetable-week-scroll'));
+    await tester.drag(week, const Offset(0, 600));
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(term);
+    expect(before.dx, lessThan(40));
+    await tester.drag(week, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(find.descendant(of: week, matching: find.byType(Scrollable))).position.pixels, greaterThan(112));
+    expect(term, findsOneWidget);
+    expect(tester.getTopLeft(term), before);
+  });
+
   testWidgets('compact day view: the weekend is offered only when something meets then', (tester) async {
     final saturday = mondayMorning.add(const Duration(days: 5));
     await openTimetable(tester, [calculus, algebra], now: saturday);
