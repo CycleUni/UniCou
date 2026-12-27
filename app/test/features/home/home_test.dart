@@ -658,6 +658,26 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('a deadline of a course in another zone has the course time beside it, with no request of its own', (tester) async {
+      final now = DateTime.utc(2026, 11, 23, 2, 30);
+      final api = await homeApi(
+        () => {
+          ...homeJson(
+            serverNow: now.millisecondsSinceEpoch,
+            todo: [todo('h1', dueAt: DateTime.utc(2026, 11, 23, 10).millisecondsSinceEpoch)],
+          ),
+          'courses': {
+            'results': [
+              {...courseSummary('c1', '微積分'), 'region': 'jp'},
+            ],
+          },
+        },
+      );
+      await bootApp(tester, api, extra: [clockProvider.overrideWithValue(() => now)]);
+      expect(find.textContaining('今天 18:00 · 課程時間 19:00（東京）'), findsOneWidget);
+      expect(api.calls('GET', '/courses'), isEmpty);
+    });
+
     testWidgets('a teacher with courses sees it too, and Home does not ask for the course list', (tester) async {
       final api = await homeApi(
         homeJson,

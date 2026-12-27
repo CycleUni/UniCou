@@ -76,7 +76,7 @@ void main() {
 
   testWidgets('handed in: a receipt at the top, answers shown as read-only text, no countdown bar', (tester) async {
     final api = await _api(
-      submission: submissionJson(status: 'submitted', submittedAt: DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch),
+      submission: submissionJson(status: 'submitted', submittedAt: DateTime.utc(2026, 11, 22, 2, 5).millisecondsSinceEpoch),
       results: [
         {
           'response_id': 'r1',

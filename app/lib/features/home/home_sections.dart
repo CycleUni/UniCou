@@ -16,7 +16,7 @@ import '../../shared/widgets/countdown.dart';
 import '../announcements/announcements_repository.dart';
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
-import '../courses/courses_repository.dart' show coursesProvider;
+import '../courses/courses_repository.dart' show knownCoursesProvider;
 import '../periods/period_models.dart' show minuteOfDay, periodRangeName;
 import '../timetable/course_colors.dart';
 import '../timetable/personal_timetable.dart' show personalTimetableProvider;
@@ -511,7 +511,7 @@ class HomeTodoSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final now = ref.watch(clockProvider)();
-    final courses = ref.watch(coursesProvider).value;
+    final courses = ref.watch(knownCoursesProvider);
     CourseZone zoneOf(String cid) => CourseZone.of(courses?.where((c) => c.id == cid).firstOrNull?.region);
     return Column(
       key: const ValueKey('home-todo'),
