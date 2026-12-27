@@ -656,6 +656,32 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     }
   }
 
+  /// The form has edits that are not saved.
+  bool _dirty = false;
+
+  /// Counts the forms built anew: the question opened or ended meanwhile, or its records were cleared.
+  int _form = 0;
+
+  /// The question opened or ended in class while its page was here: the page says so, and offers what fits. A form with
+  /// edits stays as it is; the server answers for it on saving.
+  Future<void> _onLiveChange(ActivityChange? c) async {
+    final a = _activity;
+    if (c == null || a == null || c.activityId != a.id) return;
+    var next = a.copyWith(status: 'open');
+    if (!c.opened) {
+      try {
+        next = await ref.read(activitiesRepositoryProvider).get(a.id);
+      } on Object {
+        next = a.copyWith(status: 'closed');
+      }
+    }
+    if (!mounted || _activity?.id != a.id) return;
+    setState(() {
+      _activity = next;
+      if (!_dirty) _form++;
+    });
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -707,7 +733,11 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   Future<void> _reset(Activity a) async {
     final reset = await confirmResetActivity(context, ref, a.id);
     if (reset == null || !mounted) return;
-    setState(() => _activity = reset);
+    setState(() {
+      _activity = reset;
+      _dirty = false;
+      _form++;
+    });
     widget.onSaved(reset);
   }
 
@@ -725,6 +755,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    ref.listen(liveProvider(widget.courseId).select((s) => s.lastActivityChange), (_, c) => _onLiveChange(c));
     if (widget.activityId != null && _activity == null) {
       return _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
     }
@@ -888,12 +919,15 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
         ],
       ),
       body: ActivityEditor(
-        key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-${a?.runNo}'),
+        key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),
         courseId: widget.courseId,
         initialKind: widget.initialKind,
         activity: a,
         onCancel: widget.onCancel,
-        onDirtyChanged: widget.onDirtyChanged,
+        onDirtyChanged: (dirty) {
+          _dirty = dirty;
+          widget.onDirtyChanged?.call(dirty);
+        },
         onSavedNext: widget.onSavedNext,
         onSaved: (saved) {
           setState(() => _activity = saved);
