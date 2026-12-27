@@ -135,7 +135,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
                 Text(
                   v.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(v.score), formatScore(v.maxScore!)),
                   key: const ValueKey('hw-ff-score'),
-                  style: theme.textTheme.headlineSmall,
+                  style: theme.textTheme.headlineSmall?.numerals,
                 ),
               if (v.feedback.isNotEmpty) ...[
                 const SizedBox(height: 8),

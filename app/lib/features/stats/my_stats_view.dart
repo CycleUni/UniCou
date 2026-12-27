@@ -166,7 +166,7 @@ class _RateCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label, style: theme.textTheme.labelLarge),
-            Text(formatRate(rate), style: theme.textTheme.headlineMedium),
+            Text(formatRate(rate), style: theme.textTheme.headlineMedium?.numerals),
             const SizedBox(height: 6),
             UProgressBar(value: rate ?? 0, color: color, height: 6),
             const SizedBox(height: 6),
@@ -255,7 +255,7 @@ class MyGradeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
-          Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium),
+          Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium?.numerals),
           if (grade.auditing) Text(l10n.gradeAuditing, key: const ValueKey('my-grade-auditing'), style: theme.textTheme.bodyMedium),
           const SizedBox(height: 8),
           Wrap(

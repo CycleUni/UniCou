@@ -2017,7 +2017,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         children: [
           Text(l10n.examMyScore, style: text.labelLarge?.copyWith(color: c.muted)),
           const SizedBox(height: AppSpacing.xs),
-          Text(examScoreOf(l10n, sub.totalScore, a.totalPoints), key: const ValueKey('exam-total-score'), style: text.headlineMedium),
+          Text(
+            examScoreOf(l10n, sub.totalScore, a.totalPoints),
+            key: const ValueKey('exam-total-score'),
+            style: text.headlineMedium?.numerals,
+          ),
           if (review != 'score') ...[
             const SizedBox(height: AppSpacing.xs),
             Text(

@@ -81,7 +81,7 @@ class _OrderingResultsState extends ConsumerState<OrderingResults> {
     final count = Text(
       l10n.liveTextAnswers(widget.stats?.answeredCount ?? 0),
       key: widget.countKey,
-      style: large ? theme.textTheme.headlineSmall : null,
+      style: large ? theme.textTheme.headlineSmall?.numerals : null,
     );
     if (d != null && spec != null) {
       final view = OrderingDiagnosisView(spec: spec, diagnosis: d, wide: large);

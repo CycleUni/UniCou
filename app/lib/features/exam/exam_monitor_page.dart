@@ -642,7 +642,7 @@ class _Stats extends StatelessWidget {
             Text(
               '$n',
               key: ValueKey('exam-monitor-stat-$key-n'),
-              style: theme.textTheme.headlineSmall?.copyWith(color: danger && n > 0 ? c.danger : null),
+              style: theme.textTheme.headlineSmall?.numerals.copyWith(color: danger && n > 0 ? c.danger : null),
             ),
           ],
         ),

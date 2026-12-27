@@ -678,7 +678,7 @@ class _DayList extends StatelessWidget {
                             Text(
                               e.meeting.startTime,
                               key: ValueKey('timetable-item-start-${e.key}'),
-                              style: AppTypography.serifStyle(16, current ? ink.brick : ink.ink),
+                              style: AppTypography.numeralStyle(16, current ? ink.brick : ink.ink),
                             ),
                             Text(e.meeting.endTime, style: theme.textTheme.labelSmall?.copyWith(color: ink.muted)),
                           ],
@@ -872,7 +872,7 @@ class _WeekGridState extends State<_WeekGrid> {
                                 alignment: Alignment.centerRight,
                                 // Axis label, not content: never selectable, never I-beam.
                                 child: SelectionContainer.disabled(
-                                  child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
+                                  child: Text('$h', maxLines: 1, style: AppTypography.numeralStyle(compact ? 13 : 14, c.muted)),
                                 ),
                               ),
                             ),

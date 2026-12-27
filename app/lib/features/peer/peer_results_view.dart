@@ -48,7 +48,7 @@ class PeerResultsView extends StatelessWidget {
       ),
       child: Text(
         rank == null ? '–' : '$rank',
-        style: AppTypography.serifStyle(large ? 24 : 15, top ? c.accent : scheme.onSurfaceVariant, height: 1.2),
+        style: AppTypography.numeralStyle(large ? 24 : 15, top ? c.accent : scheme.onSurfaceVariant, height: 1.2),
       ),
     );
   }

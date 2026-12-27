@@ -91,7 +91,7 @@ class _Totals extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall),
+          Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall?.numerals),
           Text(l10n.attClosedSessions(d.closedSessions), style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           Wrap(

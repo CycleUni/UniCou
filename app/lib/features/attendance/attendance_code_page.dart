@@ -237,7 +237,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
                   children: [
                     ProjectedCode(code: code),
                     const SizedBox(height: 32),
-                    Text(l10n.attCodeRefreshIn(left), style: AppTypography.serifStyle(28, c.ink)),
+                    Text(l10n.attCodeRefreshIn(left), style: AppTypography.numeralStyle(28, c.ink)),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: 360,

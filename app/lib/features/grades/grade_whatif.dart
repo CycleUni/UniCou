@@ -98,7 +98,11 @@ class _WhatIfDialogState extends State<_WhatIfDialog> {
             ],
             const SizedBox(height: 16),
             Text(l10n.gradeWhatIfTotal, style: theme.textTheme.labelLarge),
-            Text(formatScore(whatIfTotal(grade, guesses)), key: const ValueKey('whatif-total'), style: theme.textTheme.headlineMedium),
+            Text(
+              formatScore(whatIfTotal(grade, guesses)),
+              key: const ValueKey('whatif-total'),
+              style: theme.textTheme.headlineMedium?.numerals,
+            ),
             Text(l10n.gradeWhatIfActual(formatScore(grade.total)), style: theme.textTheme.bodyMedium),
           ],
         ),

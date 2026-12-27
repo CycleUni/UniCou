@@ -52,9 +52,11 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; mar
 
 /* top bar: paper ground, one hairline under it (AppBarTheme) */
 .topbar { display: flex; align-items: center; gap: 12px; padding: 8px var(--gutter); background: var(--paper); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
-.brand { display: inline-flex; align-items: center; gap: 8px; font: 700 18px/1 var(--serif); text-decoration: none; color: var(--ink); margin-right: 12px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); margin-right: 12px; }
 .brand img { width: 28px; height: 28px; display: block; }
-.brand-name { font-size: 22px; }
+.wordmark { display: block; height: 17px; width: auto; color: var(--ink); }
+.wordmark path { fill: none; stroke: currentColor; stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+.wordmark circle { fill: currentColor; }
 /* product tag next to the wordmark, like UniBooks' "EVENT" chip */
 /* top right: the account name (links to the account page) */
 .who { padding: 6px 12px; border-radius: var(--r-button); color: var(--ink-soft); text-decoration: none; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -74,8 +76,8 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 .bare .title { text-align: center; font-size: 22px; margin: 8px 0 24px; }
 .bare .title::after { display: none; }
 /* login: mirrors the app's FormCard (centred logo, title, fields straight on the paper, full-width filled button) */
-.logo { display: flex; align-items: center; justify-content: center; gap: 14px; }
-.logo span { font: 700 38px/1 var(--serif); color: var(--ink); }
+.logo { display: flex; align-items: center; justify-content: center; }
+.logo .wordmark { height: 37px; }
 .mark-body { fill: var(--accent); }
 .mark-spine { fill: #c9693e; }
 @media (prefers-color-scheme: dark) { .mark-body { fill: var(--ink); } .mark-spine { fill: #e08a5f; } }
@@ -88,7 +90,7 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 /* cards: 1px line, no shadow */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 16px; }
-.stat .n { font: 700 28px/1.2 var(--serif); }
+.stat .n { font: 700 28px/1.2 var(--sans); }
 .stat .l { color: var(--ink-soft); font-size: 13px; margin-top: 2px; }
 .stat .s { color: var(--muted); font-size: 12px; margin-top: 4px; }
 

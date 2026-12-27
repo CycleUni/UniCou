@@ -6,6 +6,7 @@ import 'package:unicou_app/core/layout/theme.dart'; // legacy re-export must kee
 import 'package:unicou_app/core/theme/app_colors.dart';
 import 'package:unicou_app/core/theme/component_themes.dart';
 import 'package:unicou_app/core/theme/tokens.dart';
+import 'package:unicou_app/core/theme/typography.dart';
 import 'package:unicou_app/core/theme/ui_metrics.dart';
 import 'package:unicou_app/features/timetable/course_colors.dart';
 
@@ -117,6 +118,14 @@ void main() {
       expect(s!.fontFamily, isNull);
       expect(s.fontFamilyFallback, contains('NotoSansTC'));
     }
+    // Figures are sans at any size and keep everything else of the style.
+    final n = t.headlineMedium!.copyWith(color: const Color(0xFF123456), letterSpacing: 4).numerals;
+    expect(n.fontFamily, isNull);
+    expect(n.fontFamilyFallback, contains('NotoSansTC'));
+    expect((n.fontSize, n.fontWeight, n.letterSpacing), (25, FontWeight.w700, 4));
+    expect(n.color, const Color(0xFF123456));
+    expect(n.fontFeatures, contains(const FontFeature.tabularFigures()));
+    expect(t.bodyMedium!.numerals, same(t.bodyMedium));
     expect(t.bodyMedium!.fontFeatures, contains(const FontFeature.tabularFigures()));
     expect(t.bodyMedium!.fontSize, 14);
     expect(t.bodySmall!.fontSize, 12);

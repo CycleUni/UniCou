@@ -132,7 +132,7 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
                 c.code,
                 key: const ValueKey('seb-short-code'),
                 textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.headlineMedium?.copyWith(letterSpacing: 4),
+                style: Theme.of(ctx).textTheme.headlineMedium?.numerals.copyWith(letterSpacing: 4),
               ),
               const SizedBox(height: 12),
               Text(l10n.examShortCodeHelp((c.expiresIn / 60).ceil())),

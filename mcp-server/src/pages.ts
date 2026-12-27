@@ -15,7 +15,7 @@ main{max-width:560px;margin:0 auto;padding:32px 16px 48px}
 .brand{display:block;height:25px;width:auto;margin:0 0 24px}
 .brand .mark{fill:var(--mark)}
 .brand .spine{fill:var(--spine)}
-.brand .word{fill:var(--ink)}
+.brand .word{fill:none;stroke:var(--ink);stroke-width:10.34;stroke-linecap:round;stroke-linejoin:round}
 h1{margin:0 0 20px;font-size:24px;line-height:1.35}
 h2,legend{margin:0;padding:0;font-size:16px;font-weight:600}
 h2{margin:0 0 12px}
@@ -44,13 +44,13 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 `;
 
 // The App's UniCouLogo (app/lib/shared/brand/unicou_mark.dart). Inline, so the policy below needs no image or font source. The word is
-// the outlined one of app/assets/brand/lockup_horizontal.svg; the box is cropped to the art, so the mark lines up with the text.
+// the drawn one of app/assets/brand/lockup_horizontal.svg; the box is cropped to the art, so the mark lines up with the text.
 // The public pages have the same logo and colours in site/shared/; test/pages.test.ts compares them.
 const MARK =
   'M28 34 A8 8 0 0 1 36 26 H42 A8 8 0 0 1 50 34 V62 A10 10 0 0 0 70 62 V34 A8 8 0 0 1 78 26 H84 A8 8 0 0 1 92 34 V62 A32 32 0 0 1 28 62 Z';
 const WORD =
-  'M177.34 38.02 184.83 38.91 184.96 63.36C185.09 75.14 180.86 79.87 172.99 79.87C165.57 79.87 161.47 75.58 161.47 63.81V57.66C161.47 51.26 161.47 44.93 161.54 38.59L167.94 38.02V35.9H146.5V38.02L152.19 38.53C152.38 44.93 152.38 51.33 152.38 57.66V64.77C152.38 79.3 159.68 84.54 170.37 84.54C181.44 84.54 187.52 78.02 187.65 63.87L187.84 38.91L194.3 38.02V35.9H177.34Z M225.15 83.33H238.34V81.41L234.11 81.02C233.98 77.38 233.92 72 233.92 68.29V60.22C233.92 51.78 230.08 48 224.19 48C219.97 48 216.19 49.66 211.9 54.53L211.52 48.64L210.69 48.13L198.14 51.65V53.18L203.14 53.63C203.33 56.77 203.39 59.26 203.39 63.49V68.29C203.39 71.81 203.33 77.31 203.26 80.96L198.66 81.41V83.33H216.26V81.41L212.16 81.02L212.03 68.29V56.64C215.23 53.63 218.24 52.35 220.42 52.35C223.68 52.35 225.34 54.27 225.34 59.65V68.29L225.22 80.96L220.74 81.41V83.33Z M251.39 41.41C254.08 41.41 256.26 39.49 256.26 36.67C256.26 34.05 254.08 32.06 251.39 32.06C248.7 32.06 246.53 34.05 246.53 36.67C246.53 39.49 248.7 41.41 251.39 41.41ZM247.23 83.33H260.42V81.41L256.13 81.02C256.06 77.31 256 71.81 256 68.29V58.5L256.26 48.64L255.42 48.13L242.18 51.52V53.06L247.23 53.5C247.36 56.58 247.42 59.33 247.42 63.62V68.29L247.3 80.96L242.69 81.41V83.33Z M290.37 84.54C296.06 84.54 300.61 83.2 304.64 80.83L304.51 69.76H300.99L298.11 80.96C296.13 81.79 294.14 82.11 291.9 82.11C282.3 82.11 275.14 74.94 275.14 59.65C275.14 44.48 282.3 37.12 291.84 37.12C293.95 37.12 295.81 37.44 297.6 38.08L300.54 49.54H304L304.13 38.34C300.03 35.97 296.13 34.75 290.37 34.75C276.54 34.75 265.6 43.52 265.6 59.97C265.6 76.22 276.22 84.54 290.37 84.54Z M327.36 84.35C337.47 84.35 344.77 77.57 344.77 66.05C344.77 54.59 336.83 48 327.36 48C317.95 48 310.02 54.66 310.02 66.05C310.02 77.44 317.18 84.35 327.36 84.35ZM327.36 82.24C322.18 82.24 319.17 76.93 319.17 66.18C319.17 55.36 322.18 50.18 327.36 50.18C332.54 50.18 335.55 55.36 335.55 66.18C335.55 76.93 332.54 82.24 327.36 82.24Z M376 84.1 388.67 83.39V81.54L384.32 81.09V58.43L384.58 49.09L383.87 48.45L371.26 50.24V51.78L375.87 52.48L375.62 75.65C373.38 78.02 370.75 79.49 367.94 79.49C364.42 79.49 362.37 77.63 362.37 71.94V58.43L362.69 49.09L361.92 48.45L349.12 50.05V51.71L353.86 52.54L353.66 71.3C353.6 80.96 357.38 84.35 363.71 84.35C368.64 84.35 372.61 81.73 375.68 77.82Z';
-const LOGO = `<svg class="brand" viewBox="28 26 364 68" role="img" aria-label="UniCou"><clipPath id="u"><path d="${MARK}"/></clipPath><path class="mark" d="${MARK}"/><rect class="spine" x="20" y="20" width="19" height="90" clip-path="url(#u)"/><path class="word" d="${WORD}"/></svg>`;
+  'M125.17 34.57 V69.91 A15.52 15.52 0 0 0 156.2 69.91 V34.57 M173.44 85.43 V65.6 A11.21 11.21 0 0 1 195.85 65.6 V85.43 M213.09 54.4 V85.43 M266.54 41.12 A21.55 25.43 0 1 0 266.54 78.88 M295.84 54.4 A13.79 15.52 0 1 0 295.84 85.43 A13.79 15.52 0 1 0 295.84 54.4 Z M326.87 54.4 V74.22 A11.21 11.21 0 0 0 349.28 74.22 V54.4 M212.06 36.3 A1.03 1.03 0 1 0 214.13 36.3 A1.03 1.03 0 1 0 212.06 36.3 Z';
+const LOGO = `<svg class="brand" viewBox="28 26 326 68" role="img" aria-label="UniCou"><clipPath id="u"><path d="${MARK}"/></clipPath><path class="mark" d="${MARK}"/><rect class="spine" x="20" y="20" width="19" height="90" clip-path="url(#u)"/><path class="word" d="${WORD}"/></svg>`;
 
 /**
  * A page. `headers` are the OAuth library's (cookies, no-store): the Headers object itself, because a plain object would merge

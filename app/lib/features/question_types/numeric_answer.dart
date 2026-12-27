@@ -64,7 +64,7 @@ class NumericResult extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final style = large ? theme.textTheme.headlineSmall : null;
+    final style = large ? theme.textTheme.headlineSmall?.numerals : null;
     final answered = stats?.answeredCount ?? 0;
     final correct = stats?.correctCount;
     return Column(

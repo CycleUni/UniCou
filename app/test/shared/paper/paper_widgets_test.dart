@@ -73,7 +73,7 @@ void main() {
         ),
       );
       final style = tester.widget<Text>(find.text('今日課程')).style!;
-      // Title layer is sans (serif is display/headline and the wordmark/stamp/seat number):
+      // Title layer is sans (serif is display/headline and the stamp):
       // titleMedium carries no family of its own, only the CJK fallback.
       expect(style.fontFamily, isNull);
       expect(style.fontSize, 17);

@@ -691,7 +691,7 @@ class _StatusPanel extends StatelessWidget {
           Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.serifStyle(52, c.ink, height: 1.1)),
+              child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.numeralStyle(52, c.ink, height: 1.1)),
             ),
           ),
           Center(
@@ -771,7 +771,7 @@ class _CodeBoxes extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     final text = controller.text;
-    final style = AppTypography.serifStyle(40, c.ink, height: 1.2);
+    final style = AppTypography.numeralStyle(40, c.ink, height: 1.2);
     return Stack(
       children: [
         // What was typed is the field's value; the cells only draw it.
