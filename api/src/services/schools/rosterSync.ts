@@ -20,12 +20,13 @@ import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
 import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { createCourse } from '../courses/courses';
-import { bumpStatsRev, isUniqueViolation } from '../roster/members';
+import { bumpStatsRev, isUniqueViolation, openFreezeStmt } from '../roster/members';
 import { commitImport, invalidateCourse, previewImport, studentsByEmail } from '../roster/roster';
 import { type DiffEntry, insertRosterDiff, isRosterFrozen } from '../roster/enrolment';
 import { addTa } from '../roster/tas';
@@ -171,6 +172,13 @@ async function syncCourse(
   return out;
 }
 
+type ExistingStudent = Awaited<ReturnType<typeof studentsByEmail>>[number];
+
+/** Students imported from the school who are no longer listed; auditing, manual and join-code students stay. */
+function droppedStudentIds(before: readonly ExistingStudent[], listedEmails: ReadonlySet<string>): string[] {
+  return before.filter((m) => !m.auditing && m.joined_via === 'import' && !listedEmails.has(m.email)).map((m) => m.user_id);
+}
+
 async function syncStudents(
   env: Env,
   cid: string,
@@ -182,7 +190,7 @@ async function syncStudents(
 ): Promise<void> {
   const emails = new Set(students.map((s) => s.email));
   const before = await studentsByEmail(env, cid);
-  const dropped = before.filter((m) => !m.auditing && m.joined_via === 'import' && !emails.has(m.email)).map((m) => m.user_id);
+  const dropped = droppedStudentIds(before, emails);
   /** Not listed, but not ours to remove: added by hand or joined by code. */
   const missing = before.filter((m) => !m.auditing && m.joined_via !== 'import' && !emails.has(m.email)).map((m) => m.user_id);
   const frozen = await isRosterFrozen(env, cid);
@@ -243,6 +251,25 @@ async function removeDropped(env: Env, cid: string, actorId: string, ids: string
   return ids.length;
 }
 
+function groupChecked(rows: readonly SyncRow[]): Map<string, SyncRow[]> {
+  const byCourse = groupByCourse(rows.map((r) => ({ ...r, email: normaliseEmail(r.email) })));
+  if (byCourse.size > SYNC_MAX_COURSES || rows.length > SYNC_MAX_ROWS) {
+    throw new AppError('admin.errRosterInvalid', { extra: { max_courses: SYNC_MAX_COURSES, max_rows: SYNC_MAX_ROWS } });
+  }
+  return byCourse;
+}
+
+function summarize(results: CourseOutcome[]): SyncSummary {
+  return {
+    courses: results.length,
+    courses_created: results.filter((r) => r.created).length,
+    added: results.reduce((n, r) => n + r.added, 0),
+    removed: results.reduce((n, r) => n + r.removed, 0),
+    errors: results.reduce((n, r) => n + r.errors.length, 0),
+    results,
+  };
+}
+
 /**
  * Sync one batch of whole courses for [term]. [actorId] is the school admin who uploaded, or null for the API job
  * (then the school's audit trail shows the system). Records the run.
@@ -252,10 +279,7 @@ export async function syncRoster(
   input: { schoolId: string; term: string; rows: SyncRow[]; source: 'upload' | 'api'; actorId: string | null },
   meta: RequestMeta,
 ): Promise<SyncSummary> {
-  const byCourse = groupByCourse(input.rows.map((r) => ({ ...r, email: normaliseEmail(r.email) })));
-  if (byCourse.size > SYNC_MAX_COURSES || input.rows.length > SYNC_MAX_ROWS) {
-    throw new AppError('admin.errRosterInvalid', { extra: { max_courses: SYNC_MAX_COURSES, max_rows: SYNC_MAX_ROWS } });
-  }
+  const byCourse = groupChecked(input.rows);
   // Writes need an actor: the uploader, or the school's first platform admin is not ours to pick, so the course
   // owner stands in for API runs (audit rows still say source=api).
   const results: CourseOutcome[] = [];
@@ -274,14 +298,7 @@ export async function syncRoster(
       });
     }
   }
-  const summary: SyncSummary = {
-    courses: results.length,
-    courses_created: results.filter((r) => r.created).length,
-    added: results.reduce((n, r) => n + r.added, 0),
-    removed: results.reduce((n, r) => n + r.removed, 0),
-    errors: results.reduce((n, r) => n + r.errors.length, 0),
-    results,
-  };
+  const summary = summarize(results);
   const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
   await runBatch(db, [
@@ -305,6 +322,234 @@ export async function syncRoster(
     }),
   ]);
   return summary;
+}
+
+interface AccountState {
+  role: string;
+  banned: boolean;
+}
+
+/**
+ * Read-only preview of one batch (dry_run): returns the same summary shape syncRoster would produce, writing nothing.
+ * Shares droppedStudentIds with syncStudents so the removal rule cannot drift.
+ */
+export async function previewRosterSync(env: Env, input: { schoolId: string; term: string; rows: SyncRow[] }): Promise<SyncSummary> {
+  const byCourse = groupChecked(input.rows);
+  const allEmails = [...new Set([...byCourse.values()].flatMap((rs) => rs.map((r) => r.email)))];
+  const db = createDb(env.UNICOU_DB);
+  const existingUsers =
+    allEmails.length === 0
+      ? []
+      : await db
+          .select({ email: users.email, role: users.role, is_banned: users.isBanned })
+          .from(users)
+          .where(and(isNull(users.deletedAt), inList(users.email, allEmails)));
+  const accountState = new Map<string, AccountState>(existingUsers.map((u) => [u.email, { role: u.role, banned: u.is_banned }]));
+
+  const results: CourseOutcome[] = [];
+  for (const [code, rows] of byCourse) {
+    results.push(await previewCourse(env, input.schoolId, input.term, code, rows, accountState));
+  }
+  return summarize(results);
+}
+
+async function previewCourse(
+  env: Env,
+  schoolId: string,
+  term: string,
+  code: string,
+  rows: SyncRow[],
+  accountState: Map<string, AccountState>,
+): Promise<CourseOutcome> {
+  const out: CourseOutcome = { course_code: code, course_id: null, created: false, added: 0, removed: 0, errors: [] };
+  const fail = (email: string, error: string) => out.errors.push({ email, error });
+  const teachers = rows.filter((r) => r.role === 'teacher');
+  const tas = rows.filter((r) => r.role === 'ta');
+  const students = rows.filter((r) => r.role === 'student');
+  const key = `${term}|${code}`;
+
+  const cid = await findManagedCourse(env, schoolId, key);
+  const memberRoles = new Map<string, { course_role: string; status: string }>();
+  let activeStaffCount = 0;
+  let before: ExistingStudent[] = [];
+  const takenNos = new Set<string>();
+  const auditors = new Set<string>();
+  let frozen = false;
+
+  if (cid === null) {
+    const first = teachers[0];
+    if (first === undefined) {
+      fail('', 'schools.validation.rosterNoTeacher');
+      return out;
+    }
+    out.created = true;
+    simulateStaffAccount(accountState, first.email, 'teacher');
+    memberRoles.set(first.email, { course_role: 'owner', status: 'active' });
+    activeStaffCount = 1;
+  } else {
+    out.course_id = cid;
+    const db = createDb(env.UNICOU_DB);
+    const [members, [freeze]] = await runBatch(db, [
+      db
+        .select({
+          user_id: courseMembers.userId,
+          email: users.email,
+          course_role: courseMembers.courseRole,
+          status: courseMembers.status,
+          joined_via: courseMembers.joinedVia,
+          auditing: courseMembers.auditing,
+          student_no: courseMembers.studentNo,
+          student_no_state: courseMembers.studentNoState,
+        })
+        .from(courseMembers)
+        .innerJoin(users, eq(users.id, courseMembers.userId))
+        .where(eq(courseMembers.courseId, cid)),
+      openFreezeStmt(db, cid),
+    ]);
+    frozen = freeze !== undefined;
+    for (const m of members) {
+      memberRoles.set(m.email, { course_role: m.course_role, status: m.status });
+      if (m.status !== 'active') continue;
+      if (m.course_role === 'owner' || m.course_role === 'ta') activeStaffCount++;
+      if (m.auditing) auditors.add(m.email);
+      if (m.student_no !== null && m.student_no_state !== 'claimed' && m.student_no_state !== 'conflict') takenNos.add(m.student_no);
+    }
+    before = members
+      .filter((m) => m.status === 'active' && m.course_role === 'student')
+      .map((m) => ({ user_id: m.user_id, email: m.email, joined_via: m.joined_via, auditing: m.auditing }));
+  }
+
+  for (const r of [...teachers, ...tas]) {
+    const role = r.role === 'teacher' ? 'teacher' : 'ta';
+    const acct = simulateStaffAccount(accountState, r.email, role);
+    const m = memberRoles.get(r.email);
+    if (role === 'teacher') {
+      if (acct.banned) {
+        fail(r.email, 'teachers.errNoAccount');
+        continue;
+      }
+      if (acct.role !== 'teacher') {
+        fail(r.email, 'teachers.errNotTeacher');
+        continue;
+      }
+      if (m?.status === 'active' && m.course_role === 'owner') continue;
+      if (m?.course_role === 'student') {
+        fail(r.email, 'tas.errNotEligible');
+        continue;
+      }
+      const promoting = m?.status === 'active' && m.course_role === 'ta';
+      if (!promoting && activeStaffCount >= POLICY.COURSE_STAFF_MAX) {
+        fail(r.email, 'courses.errStaffLimit');
+        continue;
+      }
+      if (!promoting) activeStaffCount++;
+      memberRoles.set(r.email, { course_role: 'owner', status: 'active' });
+    } else {
+      if (acct.role !== 'ta' && acct.role !== 'teacher') {
+        fail(r.email, 'tas.errNotEligible');
+        continue;
+      }
+      if (m?.status === 'active') {
+        if (m.course_role === 'owner') continue;
+        if (m.course_role !== 'ta') fail(r.email, 'tas.errNotEligible');
+        continue;
+      }
+      if (m !== undefined && m.course_role !== 'ta') {
+        fail(r.email, 'tas.errNotEligible');
+        continue;
+      }
+      if (activeStaffCount >= POLICY.COURSE_STAFF_MAX) {
+        fail(r.email, 'courses.errStaffLimit');
+        continue;
+      }
+      activeStaffCount++;
+      memberRoles.set(r.email, { course_role: 'ta', status: 'active' });
+    }
+  }
+
+  const emails = new Set(students.map((s) => s.email));
+  const dropped = droppedStudentIds(before, emails);
+  let addedCount = 0;
+  let incomingCount = 0;
+  const newStudentEmails: string[] = [];
+
+  if (students.length > 0) {
+    if (students.length > POLICY.ROSTER_MAX) {
+      fail('', 'common.errValidation');
+    } else {
+      const seenEmails = new Set<string>();
+      const seenNos = new Set<string>();
+      for (const s of students) {
+        const trimmedNo = s.student_no?.trim() ?? '';
+        const studentNo = trimmedNo === '' ? null : trimmedNo;
+        if (s.name !== undefined && s.name.length > 50) {
+          fail(s.email, 'roster.validation.nameTooLong');
+          continue;
+        }
+        if (studentNo !== null && studentNo.length > 20) {
+          fail(s.email, 'roster.validation.studentNoInvalid');
+          continue;
+        }
+        if (seenEmails.has(s.email)) {
+          fail(s.email, 'roster.validation.duplicateEmail');
+          continue;
+        }
+        seenEmails.add(s.email);
+        const m = memberRoles.get(s.email);
+        if (m?.status === 'active') {
+          if (m.course_role !== 'student') {
+            fail(s.email, 'roster.validation.isStaff');
+            continue;
+          }
+          if (auditors.has(s.email)) incomingCount++;
+          continue;
+        }
+        if (studentNo !== null) {
+          if (seenNos.has(studentNo) || takenNos.has(studentNo)) {
+            fail(s.email, 'roster.validation.duplicateStudentNo');
+            continue;
+          }
+          seenNos.add(studentNo);
+        }
+        const existing = accountState.get(s.email);
+        if (existing !== undefined && existing.role !== 'student') {
+          fail(s.email, 'roster.validation.notStudentAccount');
+          continue;
+        }
+        incomingCount++;
+        addedCount++;
+        if (existing === undefined) newStudentEmails.push(s.email);
+      }
+      if (!frozen && incomingCount > 0) {
+        if (before.length + addedCount > POLICY.ROSTER_MAX) {
+          fail('', 'courses.errRosterFull');
+        } else {
+          out.added = addedCount;
+          for (const email of newStudentEmails) accountState.set(email, { role: 'student', banned: false });
+        }
+      }
+    }
+  }
+
+  if (!frozen) out.removed = dropped.length;
+  else if (incomingCount + dropped.length > 0) fail('', 'roster.errFrozen');
+
+  return out;
+}
+
+function simulateStaffAccount(accountState: Map<string, AccountState>, email: string, role: 'teacher' | 'ta'): AccountState {
+  const existing = accountState.get(email);
+  if (existing === undefined) {
+    const created: AccountState = { role, banned: false };
+    accountState.set(email, created);
+    return created;
+  }
+  if (role === 'teacher' && (existing.role === 'student' || existing.role === 'ta')) {
+    const promoted: AccountState = { ...existing, role: 'teacher' };
+    accountState.set(email, promoted);
+    return promoted;
+  }
+  return existing;
 }
 
 /** For API runs: the course's first teacher acts (they own what the sync creates). */
