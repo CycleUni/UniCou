@@ -2,12 +2,11 @@
 # Builds the Static Assets the Worker serves (api/wrangler.jsonc assets.directory = build/site):
 #   /         Flutter Web App (app/, root mode, <base href="/">)
 #   /admin/   Astro admin console (admin/)
-#   /welcome/ Public page for people without an account (site/welcome/)
 #   /status/  Public service status page (site/status/)
 #   /.well-known/  The files that let links open the installed App (site/well-known/; not in app/web/, so not in the demo)
 #   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
 #             course in the page, no API
-#   _redirects  /@username answers with the App instead of a redirect to /%40username
+#   _redirects  /@username answers with the App instead of a redirect to /%40username; /welcome/ leads to the help centre
 #   _headers  App rules for /*; Admin rules for /admin/* and demo rules for /demo/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
@@ -18,7 +17,7 @@ set -euo pipefail
 ENV="${1:?usage: scripts/build-site.sh local|production|staging}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/site"
-# The Worker configuration the build reads its public vars from, in api/ (app/tool/defines.dart, build-welcome.mjs).
+# The Worker configuration the build reads its public vars from, in api/ (app/tool/defines.dart).
 export UNICOU_WRANGLER_CONFIG=wrangler.jsonc
 if [[ "$ENV" == staging ]]; then
   UNICOU_WRANGLER_CONFIG=wrangler.staging.json
@@ -43,10 +42,9 @@ mkdir -p "$OUT"
 cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
-node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
 cp -R "$ROOT/site/status" "$OUT/status"
-# Their common styles and logo, in each folder: no address of its own for the service worker and the headers to know.
-for page in welcome status; do cp "$ROOT"/site/shared/* "$OUT/$page/"; done
+# Its base styles and logo, in the same folder: no address of its own for the service worker and the headers to know.
+cp "$ROOT"/site/shared/* "$OUT/status/"
 [[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
@@ -96,6 +94,13 @@ mkdir -p "$OUT/roster"
 
 # A share link is /@username. Static Assets answers it with a redirect to /%40username, so the address changed twice on every
 # load; serving the App under the address asked for keeps it still (SDD §22.85).
-echo '/@* / 200' > "$OUT/_redirects"
+# The public page about UniCou moved to the help centre (UniCou-About); links to the old addresses still work.
+{
+  echo '/welcome /about/welcome 301'
+  echo '/welcome/ /about/welcome 301'
+  echo '/welcome/en /about/en/welcome 301'
+  echo '/welcome/en/ /about/en/welcome 301'
+  echo '/@* / 200'
+} > "$OUT/_redirects"
 
 echo "built site for $ENV into $OUT"

@@ -4265,9 +4265,9 @@ App：
 
 **公開介紹頁**
 
-- `site/welcome/`（中、英），由 `scripts/build-site.sh` 經 `scripts/build-welcome.mjs` 放到 `/welcome/`。純靜態、無 script、無外部資源。不用 `/about/`，那個路徑屬於說明中心。
-- 與狀態頁（`site/status/`）共用的色票、基本樣式與 logo 在 `site/shared/`，建置時複製到兩頁各自的資料夾。MCP 登入與同意頁因 CSP 不載入外部檔案，自帶一份，由 `mcp-server/test/pages.test.ts` 比對。
-- `SUPPORT_EMAIL`、`PRICING_NOTE`（`api/wrangler.jsonc` vars）填入聯絡信箱與價格說明；空值時頁面顯示「待填」。上線前必須填。
+- 在說明中心（UniCou-About 的 `docs/welcome.md`、`docs/en/welcome.md`）：`/about/welcome` 與 `/about/en/welcome`。舊網址 `/welcome/`、`/welcome/en/` 由 `scripts/build-site.sh` 寫出的 `_redirects` 轉過去（301），不執行 Worker。
+- 狀態頁（`site/status/`）的色票、基本樣式與 logo 在 `site/shared/`，建置時複製到該頁的資料夾。MCP 登入與同意頁因 CSP 不載入外部檔案，自帶一份，由 `mcp-server/test/pages.test.ts` 比對。
+- 聯絡信箱與價格說明直接寫在該頁；`SUPPORT_EMAIL`（`api/wrangler.jsonc` vars）只用於 App 與審查包。
 - 頁面的「從 Zuvio 搬過來」說明題目可多檔匯入（22.27），名單與過去紀錄的處理方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
