@@ -41,7 +41,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `PopupMenuButton` | `UMenuButton<T>(items: [UMenuItem(value:, label:, icon:)], onSelected:)` | |
 | `CircularProgressIndicator` | `USpinner()` / `ULoading()` (centred) | |
 | `LinearProgressIndicator` | `UProgressBar(value:)` | |
-| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | |
+| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | the line is drawn right under the title of the nearest `UPage` head, above its `headerBottom` (at the top of the list without one); pages do not position it |
 | `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
 | `Badge` | `UBadge(count:, dot:)` | |
 | `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | |

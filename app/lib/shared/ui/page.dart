@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -86,6 +87,9 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     // Nothing to press and nothing to read: no empty band and no rule, only the name.
     final bare = !hasTitle && heading != null && lead == null && actions.isEmpty;
     Widget head(double t) => bare ? _spokenHeading(1) : _head(context, lead, actions, large && hasTitle ? t : 1);
+    final lines = context.dependOnInheritedWidgetOfExactType<_HeadLineHost>()?.lines;
+    // The rule goes across the whole page, also beside a camera; so does the line.
+    final sides = MediaQuery.paddingOf(context);
     // The head is chrome, not content: title and actions never join a text selection (actions are
     // buttons and already excluded; this covers the title text and any bottom strip).
     return SelectionContainer.disabled(
@@ -106,10 +110,18 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (collapse == null || !large)
-                  head(0)
-                else
-                  ValueListenableBuilder<double>(valueListenable: collapse!, builder: (_, t, _) => head(t)),
+                Stack(
+                  clipBehavior: Clip.none,
+                  fit: StackFit.passthrough,
+                  children: [
+                    if (collapse == null || !large)
+                      head(0)
+                    else
+                      ValueListenableBuilder<double>(valueListenable: collapse!, builder: (_, t, _) => head(t)),
+                    // Right under the title, above [bottom], taking no room; it moves with the title as that folds.
+                    if (lines != null) Positioned(left: -sides.left, right: -sides.right, bottom: 0, child: _HeadLine(lines)),
+                  ],
+                ),
                 ?bottom,
               ],
             ),
@@ -287,6 +299,9 @@ class UCloseButton extends StatelessWidget {
 /// with a [UCloseButton]): the big serif title folds into the running head as the body scrolls. Main actions
 /// go in [actions] as text buttons (`UButton.quiet` with an icon), not a floating button.
 ///
+/// A head also carries the refresh line of the [URefresh]es in the body, right under the title and above [headerBottom], so
+/// that it sits in the same place whatever comes between the title and the list. Of nested pages the innermost with a head does.
+///
 /// A page about one thing, whose body starts with that thing's own name, sets [showTitle] to false: "Exam" above
 /// "Midterm" says nothing.
 class UPage extends StatefulWidget {
@@ -352,6 +367,8 @@ class UPage extends StatefulWidget {
 
 class _UPageState extends State<UPage> {
   final _collapse = ValueNotifier<double>(0);
+  // Not disposed: a notice put off to after the frame may arrive when the page is already gone.
+  final _lines = _RefreshLines();
 
   @override
   void dispose() {
@@ -411,11 +428,14 @@ class _UPageState extends State<UPage> {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  bar,
+                  _HeadLineHost(lines: _lines, child: bar),
                   // The strip is chrome (a switcher), like the head: never part of a text selection.
                   if (w.strip != null) SelectionContainer.disabled(child: _clearOfSides(w.strip!)),
                   Expanded(
-                    child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
+                    child: _RefreshHost(
+                      lines: _lines,
+                      child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
+                    ),
                   ),
                 ],
               ),
@@ -428,8 +448,11 @@ class _UPageState extends State<UPage> {
 }
 
 /// Pull down to refresh, drawn as ink rather than a spinner: as the page is pulled past its top a line grows out
-/// from the middle along the head's rule; once it reaches both edges, letting go reloads, and while that runs a
+/// from the middle right under the page's title; once it reaches both edges, letting go reloads, and while that runs a
 /// short stroke travels along the line.
+///
+/// The line is painted by the nearest [UPage] with a head, the full width of that page, also when this is only one
+/// pane of it. Without one (Home) it is painted at the top of this widget. A hidden one (a tab kept alive) paints none.
 class URefresh extends StatefulWidget {
   const URefresh({super.key, required this.onRefresh, required this.child});
 
@@ -460,8 +483,40 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
   var _armed = false;
   var _busy = false;
 
+  /// The head that paints the line, if there is one.
+  _RefreshLines? _head;
+  var _shown = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _pull.addListener(_report);
+    _run.addListener(() => _head?.changed());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final head = context.dependOnInheritedWidgetOfExactType<_RefreshHost>()?.lines;
+    // The page can move under another head (the frame changes with the window size).
+    if (head != _head) _head?.hide(this);
+    _head = head;
+    _shown = TickerMode.valuesOf(context).enabled && Visibility.of(context);
+    _report();
+  }
+
+  /// Claims the head's line while there is something to show, and gives it up otherwise.
+  void _report() {
+    if (_shown && (_pull.value > 0 || _busy)) {
+      _head?.show(this);
+    } else {
+      _head?.hide(this);
+    }
+  }
+
   @override
   void dispose() {
+    _head?.hide(this);
     _pull.dispose();
     _run.dispose();
     super.dispose();
@@ -490,6 +545,7 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
     _armed = false;
     setState(() => _busy = true);
     _pull.value = 1;
+    _report();
     if (!MediaQuery.disableAnimationsOf(context)) _run.repeat();
     context.getInheritedWidgetOfExactType<URefreshAlso>()?.onRefresh();
     try {
@@ -499,6 +555,7 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
         _run.stop();
         _pull.value = 0;
         setState(() => _busy = false);
+        _report();
       }
     }
   }
@@ -528,22 +585,83 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
               child: SizedBox(
                 // The refresh line thickens with ui.lineWidth in projector mode (D45).
                 height: context.ui.lineWidth * 2,
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([_pull, _run]),
-                  builder: (context, _) => CustomPaint(
-                    painter: _InkLine(
-                      pull: _pull.value.clamp(0.0, 1.0),
-                      run: _busy && _run.isAnimating ? _run.value : null,
-                      color: c.accent,
-                      faint: c.line,
-                    ),
-                  ),
-                ),
+                child: _head != null
+                    ? null
+                    : CustomPaint(
+                        painter: _InkLine(source: () => this, color: c.accent, faint: c.line, repaint: Listenable.merge([_pull, _run])),
+                      ),
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The [URefresh]es that want a head's line now. The one that started last is drawn; when it is done, an earlier one
+/// that is still busy shows again.
+class _RefreshLines extends ChangeNotifier {
+  final _claims = <_URefreshState>[];
+
+  _URefreshState? get current => _claims.lastOrNull;
+
+  void show(_URefreshState source) {
+    if (!_claims.contains(source)) _claims.add(source);
+    changed();
+  }
+
+  void hide(_URefreshState source) {
+    if (_claims.remove(source)) changed();
+  }
+
+  void changed() {
+    // A pull can end in layout and a list can go away during a build: the frame may be past painting the head.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
+    } else {
+      notifyListeners();
+    }
+  }
+}
+
+class _RefreshHost extends InheritedWidget {
+  const _RefreshHost({required this.lines, required super.child});
+
+  final _RefreshLines lines;
+
+  @override
+  bool updateShouldNotify(_RefreshHost old) => old.lines != lines;
+}
+
+/// Gives the [UTopBar] of a page the line to paint; a custom [UPage.topBar] has one inside.
+class _HeadLineHost extends InheritedWidget {
+  const _HeadLineHost({required this.lines, required super.child});
+
+  final _RefreshLines lines;
+
+  @override
+  bool updateShouldNotify(_HeadLineHost old) => old.lines != lines;
+}
+
+/// The line under a head's title. Only it repaints as the page is pulled.
+class _HeadLine extends StatelessWidget {
+  const _HeadLine(this.lines);
+
+  final _RefreshLines lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: context.ui.lineWidth * 2,
+          child: CustomPaint(
+            painter: _InkLine(source: () => lines.current, color: c.accent, faint: c.line, repaint: lines),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -560,25 +678,28 @@ class URefreshable extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// The refresh line: [pull] of it drawn out from the middle; while [run] is set, a short stroke sweeping across
-/// a faint full line.
+/// The refresh line of [source]: as much as it is pulled, drawn out from the middle; while it is busy, a short stroke
+/// sweeping across a faint full line. [repaint] says when [source] changed.
 class _InkLine extends CustomPainter {
-  _InkLine({required this.pull, required this.run, required this.color, required this.faint});
+  _InkLine({required this.source, required this.color, required this.faint, required Listenable repaint}) : super(repaint: repaint);
 
-  final double pull;
-  final double? run;
+  final _URefreshState? Function() source;
   final Color color;
   final Color faint;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final s = source();
+    if (s == null) return;
+    final pull = s._pull.value.clamp(0.0, 1.0);
     if (pull <= 0) return;
     final h = size.height;
-    if (run != null) {
+    if (s._busy && s._run.isAnimating) {
       canvas.drawRect(Offset.zero & size, Paint()..color = faint);
       final seg = size.width * 0.3;
-      final x = (size.width + seg) * Curves.easeInOut.transform(run!) - seg;
-      canvas.drawRect(Rect.fromLTWH(x, 0, seg, h), Paint()..color = color);
+      final x = (size.width + seg) * Curves.easeInOut.transform(s._run.value) - seg;
+      // The head's line is not clipped by a parent.
+      canvas.drawRect(Rect.fromLTWH(x, 0, seg, h).intersect(Offset.zero & size), Paint()..color = color);
       return;
     }
     final half = size.width / 2 * pull;
@@ -590,7 +711,7 @@ class _InkLine extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_InkLine old) => old.pull != pull || old.run != run || old.color != color || old.faint != faint;
+  bool shouldRepaint(_InkLine old) => true;
 }
 
 /// Centered spinner for a page or panel that is loading.
