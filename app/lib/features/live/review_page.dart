@@ -225,13 +225,10 @@ class _ReviewBody extends StatelessWidget {
                     [
                       if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
                       if (s.studentNo != null) s.studentNo!,
-                      if (s.groupId != null && groupNames[s.groupId] != null)
-                        groupNames[s.groupId]!,
+                      if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
                     ].join(' · '),
                   ),
-                  trailing: Text(
-                    _score(l10n, s.answered, s.answeredItems, s.correctItems, r),
-                  ),
+                  trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
                 ),
             ],
           ],

@@ -109,12 +109,8 @@ class RecordsListState extends ConsumerState<RecordsList> {
     }
   }
 
-  Widget _name(AttendanceRecord r) => AiMarked(
-    courseId: widget.courseId,
-    target: 'attendance',
-    id: '${widget.attendanceId}/${r.userId}',
-    child: Text(r.displayName),
-  );
+  Widget _name(AttendanceRecord r) =>
+      AiMarked(courseId: widget.courseId, target: 'attendance', id: '${widget.attendanceId}/${r.userId}', child: Text(r.displayName));
 
   @override
   Widget build(BuildContext context) {
@@ -177,10 +173,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
                 final trailing = Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (r.suspicious) ...[
-                      Icon(AppIcons.circleAlert, size: 18, color: suspiciousColor(context)),
-                      const SizedBox(width: 8),
-                    ],
+                    if (r.suspicious) ...[Icon(AppIcons.circleAlert, size: 18, color: suspiciousColor(context)), const SizedBox(width: 8)],
                     PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
                   ],
                 );

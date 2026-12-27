@@ -299,10 +299,7 @@ class _StatsBody extends StatelessWidget {
                     MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
                     // T-EXAM-13: a drawn item counts only the students who got it.
                     if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
-                      Text(
-                        l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!),
-                        key: ValueKey('exam-stat-item-$i-drawn'),
-                      ),
+                      Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
                     if (s.items[i].keyed)
                       Text(
                         l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),

@@ -9,7 +9,14 @@ import 'attendance_models.dart';
 
 /// One attendance sheet in a list: the course's history, or the scheduled sheets still to come.
 class AttendanceSheetRow extends StatelessWidget {
-  const AttendanceSheetRow({super.key, required this.courseId, required this.sheet, required this.onTap, this.selected = false, this.first = false});
+  const AttendanceSheetRow({
+    super.key,
+    required this.courseId,
+    required this.sheet,
+    required this.onTap,
+    this.selected = false,
+    this.first = false,
+  });
   final String courseId;
   final AttendanceSheet sheet;
   final VoidCallback onTap;

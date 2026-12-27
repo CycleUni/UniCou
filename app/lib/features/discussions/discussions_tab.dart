@@ -345,10 +345,7 @@ class _ThreadList extends ConsumerWidget {
                       ? UBadge(dot: true, child: const Icon(AppIcons.messageCircle))
                       : const Icon(AppIcons.messageCircle),
                   title: Text(
-                    [
-                      t.student.displayName ?? '',
-                      t.student.studentNo ?? '',
-                    ].where((s) => s.isNotEmpty).join(' · '),
+                    [t.student.displayName ?? '', t.student.studentNo ?? ''].where((s) => s.isNotEmpty).join(' · '),
                     style: t.awaitingReply ? const TextStyle(fontWeight: FontWeight.bold) : null,
                   ),
                   subtitle: Text(

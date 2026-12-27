@@ -484,12 +484,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               UListRow(
                 key: ValueKey('friend-incoming-${f.userId}'),
                 first: i == 0,
-                leading: PersonAvatar(
-                  id: f.userId,
-                  name: f.displayName,
-                  photo: f.avatarUrl,
-                  radius: 18,
-                ),
+                leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
                 title: Text(f.displayName),
                 subtitle: f.username == null ? null : subtitleOf(f),
                 trailing: Wrap(
@@ -518,12 +513,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               UListRow(
                 key: ValueKey('friend-outgoing-${f.userId}'),
                 first: i == 0,
-                leading: PersonAvatar(
-                  id: f.userId,
-                  name: f.displayName,
-                  photo: f.avatarUrl,
-                  radius: 18,
-                ),
+                leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
                 title: Text(f.displayName),
                 subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
                 trailing: UButton.quiet(
@@ -547,12 +537,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             UListRow(
               key: ValueKey('friend-row-${f.userId}'),
               first: i == 0,
-              leading: PersonAvatar(
-                id: f.userId,
-                name: f.displayName,
-                photo: f.avatarUrl,
-                radius: 18,
-              ),
+              leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
               title: Text(f.displayName),
               subtitle: f.username == null ? null : subtitleOf(f),
               trailing: UIconButton(
@@ -563,11 +548,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                     ? null
                     : () async {
                         final container = ProviderScope.containerOf(context, listen: false);
-                        if (!await confirm(
-                          context,
-                          title: l10n.friendsRemove,
-                          message: l10n.friendsRemoveConfirm(f.displayName),
-                        )) {
+                        if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) {
                           return;
                         }
                         await _run(() => _repo.remove(f.userId));

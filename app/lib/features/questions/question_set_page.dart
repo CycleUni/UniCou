@@ -447,10 +447,7 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
           selected: chosen,
           threeLine: true,
           leading: ExcludeFocus(
-            child: UCheckbox(
-              value: chosen,
-              onChanged: (v) => setState(() => v ? picked.add(item.id) : picked.remove(item.id)),
-            ),
+            child: UCheckbox(value: chosen, onChanged: (v) => setState(() => v ? picked.add(item.id) : picked.remove(item.id))),
           ),
           title: title,
           subtitle: subtitle,

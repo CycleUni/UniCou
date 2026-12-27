@@ -599,11 +599,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (e.suspicious || e.isMultiDevice) ...[
-                PaperTag(
-                  l10n.examMonitorSuspicious,
-                  variant: PaperTagVariant.brick,
-                  key: ValueKey('exam-monitor-flag-${e.id}'),
-                ),
+                PaperTag(l10n.examMonitorSuspicious, variant: PaperTagVariant.brick, key: ValueKey('exam-monitor-flag-${e.id}')),
                 const SizedBox(width: 8),
               ],
               Text(clockTime(e.receivedAt), style: theme.textTheme.bodySmall),

@@ -119,10 +119,7 @@ class TasPage extends ConsumerWidget {
                     child: UListRow(
                       key: ValueKey('ta-${m.userId}'),
                       first: i == 0,
-                      leading: SizedBox(
-                        width: 40,
-                        child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap),
-                      ),
+                      leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
                       title: Text(m.displayName),
                       subtitle: Text(m.email),
                       trailing: Wrap(
@@ -140,8 +137,7 @@ class TasPage extends ConsumerWidget {
                           ),
                           // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
                           if (iAmTeacher &&
-                              (m.level == StaffLevel.ta ||
-                                  (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
+                              (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
                             UIconButton(
                               key: ValueKey('remove-ta-${m.userId}'),
                               tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,

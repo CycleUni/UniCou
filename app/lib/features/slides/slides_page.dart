@@ -238,9 +238,7 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
                 key: ValueKey('slides-deck-${d.id}'),
                 first: i == 0,
                 title: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: Text(
-                  d.ready ? l10n.slidesDeckInfo(d.pageCount, _mb(d.bytes)) : l10n.slidesIncomplete,
-                ),
+                subtitle: Text(d.ready ? l10n.slidesDeckInfo(d.pageCount, _mb(d.bytes)) : l10n.slidesIncomplete),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
