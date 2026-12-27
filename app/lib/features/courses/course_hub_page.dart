@@ -112,8 +112,11 @@ class CourseHubPage extends ConsumerWidget {
   }
 }
 
-Widget _label(BuildContext context, String text) =>
-    Text(text, style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: context.appColors.ink));
+/// Large text on a narrow phone: a long name wraps and leaves room for the leader and the arrow.
+Widget _label(BuildContext context, String text) => ConstrainedBox(
+  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
+  child: Text(text, style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: context.appColors.ink)),
+);
 
 /// The Roster entry with the number of invitations about to expire (staff; nothing on an archived course, where none can be renewed).
 class _InviteReminder extends ConsumerWidget {

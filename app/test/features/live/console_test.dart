@@ -260,7 +260,7 @@ void main() {
     expect(find.byKey(const ValueKey('no-ready')), findsOneWidget);
     expect(find.textContaining('管理'), findsWidgets);
     expect(find.textContaining('題目'), findsWidgets);
-    expect(find.text('尚無可開放作答的題目。請至「題目」（手機版在「管理」＞「題目」）新增題目。'), findsOneWidget);
+    expect(find.text('尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

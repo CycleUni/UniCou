@@ -120,7 +120,6 @@ class _StatsTabState extends ConsumerState<StatsTab> {
               // D21: one primary action among the nine controls; the data views stay on the segmented control.
               primary: UButton(
                 key: const ValueKey('stats-exports'),
-                expand: true,
                 onPressed: () => context.push('/courses/$courseId/stats/exports'),
                 icon: AppIcons.download,
                 label: Text(l10n.exportTitle),

@@ -125,13 +125,15 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
             padding: const EdgeInsets.only(top: 12, bottom: 8),
             child: Semantics(header: true, child: Text(l10n.attScheduleUpcoming, style: Theme.of(context).textTheme.titleMedium)),
           ),
-          for (final s in _upcoming.items) AttendanceSheetRow(courseId: widget.courseId, sheet: s, onTap: () => _openSheet(s)),
-          if (!_upcoming.done)
-            UButton.secondary(
-              key: const ValueKey('upcoming-more'),
-              onPressed: _upcoming.loading ? null : _upcoming.loadMore,
-              label: Text(l10n.attUpcomingMore),
-            ),
+          for (final (i, s) in _upcoming.items.indexed) AttendanceSheetRow(courseId: widget.courseId, sheet: s, first: i == 0, onTap: () => _openSheet(s)),
+          if (!_upcoming.done) ...[ const SizedBox(height: 12),
+            UWidePrimary(
+              child: UButton.secondary(
+                key: const ValueKey('upcoming-more'),
+                onPressed: _upcoming.loading ? null : _upcoming.loadMore,
+                label: Text(l10n.attUpcomingMore),
+              ),
+            ),],
         ],
       );
     },
