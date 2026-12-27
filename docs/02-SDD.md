@@ -6260,7 +6260,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **版面**（`app/lib/shared/widgets/page_column.dart` 的 `PageColumn`）：寬視窗上每頁只有一欄，導覽、按鈕與內容共用左右邊緣；列表與紀錄 840、同一份考卷的各頁與表格 960、表單 752。手機維持整個螢幕寬。統計數字用 `StatTiles` 排成等寬格子。
 
-**窄畫面的按鈕文字不折行**（`app/lib/shared/ui/fit_row.dart` 的 `UFitRow`；`USegmented` 與 `ActionBar` 都用它）：並排的按鈕平分寬度放得下就平分，放不下就依文字長度分配，整列仍太長時左右滑動，分段切換會自動捲到選中的那一格。版面測試（`test/layout/`）在一般字級檢查每一頁：按鈕與分段的文字折成兩行就失敗。
+**窄畫面的按鈕文字不折行**（`app/lib/shared/ui/fit_row.dart` 的 `UFitRow`；`USegmented` 與 `ActionBar` 都用它）：並排的按鈕平分寬度放得下就平分，放不下就依文字長度分配，整列仍太長時左右滑動，分段切換會自動捲到選中的那一格。版面測試（`test/layout/`）在一般字級檢查每一頁：按鈕與分段的文字折成兩行就失敗，英文單字被截成兩行、同一畫面出現兩個返回鍵也失敗。課程分頁底下的每一頁（含題目詳細頁）都整頁蓋在課程框架上，只有一列標題與一個返回鍵；`test/demo/demo_app_test.dart` 打開每一頁檢查。
 
 **題目圖片**（`app/lib/features/activities/media_viewer.dart`）
 

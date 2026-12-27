@@ -147,7 +147,8 @@ class ActionGroup extends StatelessWidget {
   final String label;
   final List<Widget> children;
 
-  static const _labelWidth = 56.0;
+  /// Room for the longest name of the language ("Analysis"), so the groups' controls start on one line.
+  static double _labelWidth(BuildContext context) => Localizations.localeOf(context).languageCode == 'zh' ? 56 : 72;
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +168,11 @@ class ActionGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ConstrainedBox(
-          constraints: BoxConstraints(minHeight: context.ui.minTarget, minWidth: _labelWidth * scale, maxWidth: _labelWidth * scale),
+          constraints: BoxConstraints(
+            minHeight: context.ui.minTarget,
+            minWidth: _labelWidth(context) * scale,
+            maxWidth: _labelWidth(context) * scale,
+          ),
           child: Align(alignment: AlignmentDirectional.centerStart, child: name),
         ),
         const SizedBox(width: 8),

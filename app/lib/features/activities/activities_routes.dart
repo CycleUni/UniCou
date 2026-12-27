@@ -32,8 +32,9 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
     path: 'import',
     builder: (_, state) => QuestionImportPage(courseId: state.pathParameters['cid']!),
   ),
-  // In the frame: the activity detail is a pane of the tab (no app bar of its own).
+  // Full screen like every other detail page: it has its own bar, and the course's above it made two back buttons.
   KeyedRoute(
+    parentNavigatorKey: rootNavigatorKey,
     path: ':aid',
     builder: (_, state) => ActivityRoutePage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
     routes: [

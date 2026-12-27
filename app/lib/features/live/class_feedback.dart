@@ -504,9 +504,9 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                           style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
                         );
                         return LayoutBuilder(
-                          // The smallest phones have no room for the bar: the count alone, never into the button beside it.
+                          // A phone has little room: the count alone, or neither (the shares below say the same).
                           builder: (context, box) => box.maxWidth < 64
-                              ? FittedBox(fit: BoxFit.scaleDown, child: count)
+                              ? _IfFits(child: count)
                               : Row(
                                   children: [
                                     Expanded(child: FeedbackShareBar(feedback: f)),
@@ -684,4 +684,25 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
       ),
     );
   }
+}
+
+/// Its child at full size, or nothing where that is too wide.
+class _IfFits extends StatelessWidget {
+  const _IfFits({required this.child});
+
+  final Text child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final painter = TextPainter(
+        text: TextSpan(text: child.data, style: DefaultTextStyle.of(context).style.merge(child.style)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final fits = painter.width <= box.maxWidth;
+      painter.dispose();
+      return fits ? child : const SizedBox.shrink();
+    },
+  );
 }

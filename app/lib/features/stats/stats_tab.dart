@@ -113,18 +113,15 @@ class _StatsTabState extends ConsumerState<StatsTab> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: USegmented<int>(
-                    segments: [
-                      USegment(key: const ValueKey('stats-tab-summary'), value: 0, label: l10n.statsTabSummary),
-                      USegment(key: const ValueKey('stats-tab-students'), value: 1, label: l10n.statsTabStudents),
-                      USegment(key: const ValueKey('stats-tab-folders'), value: 2, label: l10n.statsTabFolders),
-                      USegment(key: const ValueKey('stats-tab-grades'), value: 3, label: l10n.gradeTab),
-                    ],
-                    selected: _tab,
-                    onChanged: _select,
-                  ),
+                child: USegmented<int>(
+                  segments: [
+                    USegment(key: const ValueKey('stats-tab-summary'), value: 0, label: l10n.statsTabSummary),
+                    USegment(key: const ValueKey('stats-tab-students'), value: 1, label: l10n.statsTabStudents),
+                    USegment(key: const ValueKey('stats-tab-folders'), value: 2, label: l10n.statsTabFolders),
+                    USegment(key: const ValueKey('stats-tab-grades'), value: 3, label: l10n.gradeTab),
+                  ],
+                  selected: _tab,
+                  onChanged: _select,
                 ),
               ),
             ),

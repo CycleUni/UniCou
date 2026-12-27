@@ -124,18 +124,15 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
                 }, style: muted),
                 if (!d.enabled) ...[const SizedBox(height: 4), Text(l10n.alertsDisabled, key: const ValueKey('ew-disabled'))],
                 const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: USegmented<String?>(
-                    showIcons: false,
-                    selected: _tab,
-                    onChanged: (v) => setState(() => _tab = v),
-                    segments: [
-                      USegment(key: const ValueKey('ew-tab-pending'), value: null, label: l10n.ewTabPending(of(null).length)),
-                      USegment(key: const ValueKey('ew-tab-confirmed'), value: 'confirmed', label: l10n.ewTabConfirmed(confirmed)),
-                      USegment(key: const ValueKey('ew-tab-excluded'), value: 'excluded', label: l10n.ewTabExcluded(of('excluded').length)),
-                    ],
-                  ),
+                USegmented<String?>(
+                  showIcons: false,
+                  selected: _tab,
+                  onChanged: (v) => setState(() => _tab = v),
+                  segments: [
+                    USegment(key: const ValueKey('ew-tab-pending'), value: null, label: l10n.ewTabPending(of(null).length)),
+                    USegment(key: const ValueKey('ew-tab-confirmed'), value: 'confirmed', label: l10n.ewTabConfirmed(confirmed)),
+                    USegment(key: const ValueKey('ew-tab-excluded'), value: 'excluded', label: l10n.ewTabExcluded(of('excluded').length)),
+                  ],
                 ),
                 if (_tab == 'confirmed' && confirmed > 0) ...[
                   const SizedBox(height: 12),

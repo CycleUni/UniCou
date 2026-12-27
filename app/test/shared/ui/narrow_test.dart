@@ -95,8 +95,8 @@ void main() {
       size: const Size(1440, 900),
     );
     await tester.pumpAndSettle();
-    final p = tester.renderObject<RenderParagraph>(find.text('I do not understand'));
-    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 19)), hasLength(1));
+    final p = tester.renderObject<RenderParagraph>(find.text('Not clear'));
+    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 9)), hasLength(1));
   });
 
   testWidgets('four secondary actions go two to a row on a phone', (tester) async {

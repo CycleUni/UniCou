@@ -132,19 +132,16 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
                       label: Text(l10n.ewTitle),
                     ),
                     const SizedBox(height: 12),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: USegmented<String?>(
-                        key: const ValueKey('alert-filter'),
-                        showIcons: false,
-                        selected: _status,
-                        onChanged: (v) => setState(() => _status = v),
-                        segments: [
-                          for (final s in alertStatuses)
-                            USegment(key: ValueKey('alert-filter-$s'), value: s, label: withCount(alertStatusLabel(l10n, s), s)),
-                          USegment(key: const ValueKey('alert-filter-all'), value: null, label: l10n.alertsFilterAll),
-                        ],
-                      ),
+                    USegmented<String?>(
+                      key: const ValueKey('alert-filter'),
+                      showIcons: false,
+                      selected: _status,
+                      onChanged: (v) => setState(() => _status = v),
+                      segments: [
+                        for (final s in alertStatuses)
+                          USegment(key: ValueKey('alert-filter-$s'), value: s, label: withCount(alertStatusLabel(l10n, s), s)),
+                        USegment(key: const ValueKey('alert-filter-all'), value: null, label: l10n.alertsFilterAll),
+                      ],
                     ),
                     UCheckRow(
                       key: const ValueKey('alert-show-cleared'),

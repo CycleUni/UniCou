@@ -17,6 +17,8 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 import 'package:unicou_app/shared/widgets/skeleton.dart';
 
+import '../layout/layout_matrix.dart' show loadLayoutFonts;
+
 /// Fails on anything that opens a real connection (dart:io's WebSocket goes through HttpClient too).
 class NoNetwork extends HttpOverrides {
   final opened = <String>[];
@@ -42,6 +44,7 @@ List<String> pagesFor({required bool student}) {
 const notInDemo = {'/courses/:cid/attendance/:atid/code', '/courses/:cid/live/slides/:sid'};
 
 void main() {
+  setUpAll(loadLayoutFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<(ProviderContainer, DemoBackend)> boot(WidgetTester tester, Map<String, String> query, {List<Override> extra = const []}) async {
@@ -95,6 +98,18 @@ void main() {
           b.unhandled.clear();
         }
         if (c.read(routerProvider).routerDelegate.currentConfiguration.uri.path == '/login') problems.add('$page: the sign-in page');
+        // One page, one bar: a page inside the course frame with a bar of its own shows two ways back.
+        for (final size in const [Size(390, 844), Size(1280, 1000)]) {
+          tester.view.physicalSize = size;
+          await tester.pump(const Duration(milliseconds: 100));
+          final backs = find.byType(UBackButton).hitTestable().evaluate().length;
+          final bars = find
+              .byWidgetPredicate((w) => w is UTopBar && w.title != null)
+              .evaluate()
+              .where((e) => find.byElementPredicate((x) => x == e).hitTestable().evaluate().isNotEmpty)
+              .length;
+          if (backs > 1 || bars > 1) problems.add('$page at ${size.width}: $backs back buttons, $bars titled bars');
+        }
         if (query['lang'] == 'en' && !page.endsWith('/import')) {
           for (final t in find.byType(RichText).hitTestable().evaluate()) {
             final text = (t.widget as RichText).text.toPlainText();

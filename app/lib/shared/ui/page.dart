@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
@@ -182,7 +184,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
                       style: text.headlineSmall!.tinted(c.ink),
                       maxLines: oneLine ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
-                      child: title ?? const SizedBox.shrink(),
+                      child: _WholeWords(child: title ?? const SizedBox.shrink()),
                     ),
                   ),
                 ),
@@ -214,6 +216,40 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
           child: Align(alignment: Alignment.bottomLeft, heightFactor: 1 - t, child: big),
         ),
       ],
+    );
+  }
+}
+
+/// A title whose longest word is wider than the room beside the actions gets smaller letters, never a word cut in two.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = child;
+    if (title is! Text || title.data == null) return title;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final style = DefaultTextStyle.of(context).style.merge(title.style);
+        var widest = 0.0;
+        // Chinese breaks between any two characters; only a word of another script can be cut.
+        for (final word in RegExp(r'[\x21-\u024F]+').allMatches(title.data!)) {
+          final painter = TextPainter(
+            text: TextSpan(text: word[0], style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        if (widest < box.maxWidth || widest == 0) return title;
+        return DefaultTextStyle.merge(
+          style: TextStyle(fontSize: style.fontSize! * math.max(0.6, (box.maxWidth - 1) / widest)),
+          child: title,
+        );
+      },
     );
   }
 }

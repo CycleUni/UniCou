@@ -25,7 +25,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaZoomOut => 'Zoom out';
 
   @override
-  String get groupAnswering => 'Responses';
+  String get groupAnswering => 'Answers';
 
   @override
   String get groupAnalysis => 'Analysis';
@@ -5804,7 +5804,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackOk => 'Got it';
 
   @override
-  String get feedbackLost => 'I do not understand';
+  String get feedbackLost => 'Not clear';
 
   @override
   String get feedbackFast => 'Too fast';
@@ -6883,10 +6883,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorStatNotEntered => 'Not started';
 
   @override
-  String get examMonitorStatEntered => 'Opened the paper';
+  String get examMonitorStatEntered => 'Opened';
 
   @override
-  String get examMonitorStatSuspicious => 'Suspicious events';
+  String get examMonitorStatSuspicious => 'Suspicious';
 
   @override
   String get examMonitorStatSubmitted => 'Submitted';
@@ -8419,7 +8419,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveAttendanceRunning => 'Attendance is open';
 
   @override
-  String get liveGoAttendance => 'Go to attendance';
+  String get liveGoAttendance => 'View';
 
   @override
   String get projectorTimeUp => 'Time\'s up';
@@ -9918,7 +9918,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteTitle => 'Projector remote';
 
   @override
-  String get remoteEntry => 'Phone remote';
+  String get remoteEntry => 'Remote';
 
   @override
   String get remoteScreenOn => 'Projector connected';
@@ -9927,7 +9927,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteScreenOff => 'No projector found. Open the projector on the classroom computer with this same account.';
 
   @override
-  String get remoteOpen => 'Open for responses';
+  String get remoteOpen => 'Open';
 
   @override
   String get remoteReopen => 'Reopen';
@@ -11773,7 +11773,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsUnreadLabel => 'Notifications, with unread notifications';
 
   @override
-  String get notificationsMarkAllRead => 'Mark all as read';
+  String get notificationsMarkAllRead => 'Mark all read';
 
   @override
   String get notificationsAllRead => 'All notifications have been marked as read.';
