@@ -16,7 +16,7 @@
  *                snapshot group's score; intra mode: their own)
  * A component the course has no data for yet (no closed sheet, no exam…) is dropped and the other weights are
  * rescaled, so a fresh course is not graded out of 100 on work that never happened. The same for attendance of a student
- * whose every sheet is a leave that is left out: nothing says how they attend. Otherwise a student's missing
+ * no sheet counts for (only on a leave that is left out, or joined after the last one): nothing says how they attend. Otherwise a student's missing
  * value (null) counts as 0. Total = Σ weight × fraction / Σ weights of available components × 100, 2 decimals.
  */
 import { and, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
@@ -293,21 +293,19 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
     if (counted.length > 0) available.add('homework');
     if (peerRows.length > 0) available.add('peer');
 
+    const attendanceOf = (userId: string) => {
+      const c = attBy.get(userId);
+      return closedSheets === 0 || c === undefined ? null : attendanceFraction(c, scheme.attendance);
+    };
     const of = (userId: string) => ({
-      attendance:
-        closedSheets === 0
-          ? null
-          : attendanceFraction(attBy.get(userId) ?? { on_time: 0, late: 0, absent: 0, leave: 0 }, scheme.attendance),
+      attendance: attendanceOf(userId),
       exam: graded.length === 0 ? null : mean(graded.map((e) => clamp01((examScores.get(`${e.id}:u:${userId}`) ?? 0) / e.full))),
       homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
       peer: mean(peerByUser.get(userId) ?? []),
     });
-    /** What counts for one student: not the attendance of somebody whose every sheet is a leave that is left out. */
-    const countsFor = (userId: string, inCourse: ReadonlySet<GradeComponent>): ReadonlySet<GradeComponent> => {
-      const c = attBy.get(userId);
-      if (c === undefined || attendanceFraction(c, scheme.attendance) !== null) return inCourse;
-      return new Set([...inCourse].filter((k) => k !== 'attendance'));
-    };
+    /** What counts for one student: not the attendance of somebody no sheet counts for. */
+    const countsFor = (userId: string, inCourse: ReadonlySet<GradeComponent>): ReadonlySet<GradeComponent> =>
+      attendanceOf(userId) === null ? new Set([...inCourse].filter((k) => k !== 'attendance')) : inCourse;
     return { scheme, available, of, countsFor, homework: hw };
   });
 }

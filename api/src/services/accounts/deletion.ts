@@ -37,6 +37,7 @@ import {
   userPasskeys,
   users,
   webauthnChallenges,
+  raw,
   runBatch,
 } from '../../db';
 import { earlyWarningReviews } from '../../db/earlyWarning';
@@ -55,6 +56,7 @@ import type { DiffEntry } from '../roster/enrolment';
 import type { SyncSummary } from '../schools/rosterSync';
 import { evictFiles } from '../files/uploads';
 import { closePendingApplication } from './teacherApplications';
+import { lockAccount } from './lock';
 
 /**
  * Two kinds of record name a student by e-mail address without a link to the account: a frozen roster's difference reports
@@ -189,21 +191,18 @@ export async function deleteAccount(
   const [account] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1);
   const placeholder = defaultDisplayNameText('deleted', 'zh-TW');
   const t = now();
-  const [pictures] = await runBatch(db, [
+  // Every course they were ever in, removed rows included.
+  const theirs = sql`${courses.id} IN (SELECT ${courseMembers.courseId} FROM ${courseMembers} WHERE ${courseMembers.userId} = ${userId})`;
+  const [, pictures] = await runBatch(db, [
+    // Not while a merge of the account runs: one of the two waits for the other here, holding nothing.
+    raw(lockAccount(userId)),
     // The pictures of their question sets (SDD §22.95): no new link to them from here, and the cleanup removes the objects.
     db
       .update(files)
       .set({ status: 'orphaned', originalName: null })
       .where(and(eq(files.ownerId, userId), eq(files.purpose, 'set_media')))
       .returning({ id: files.id }),
-    // The student number goes in EVERY course they were ever in (removed rows included), and those courses' stats / export
-    // caches (keyed by stats_rev) move on so no staff view or export shows it again (SDD §22.69).
-    db
-      .update(courses)
-      .set({ statsRev: sql`${courses.statsRev} + 1` })
-      .where(
-        sql`${courses.id} IN (SELECT ${courseMembers.courseId} FROM ${courseMembers} WHERE ${courseMembers.userId} = ${userId} AND ${courseMembers.studentNo} IS NOT NULL)`,
-      ),
+    // The student number goes in EVERY course they were ever in, removed rows included (SDD §22.69).
     db.update(courseMembers).set({ studentNo: null, studentNoState: null }).where(eq(courseMembers.userId, userId)),
     db
       .update(courseMembers)
@@ -268,6 +267,13 @@ export async function deleteAccount(
         updatedAt: t,
       })
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
+    // Those courses' stats / export caches (keyed by stats_rev) move on, so no staff view or export shows them again. Last and by
+    // id: whoever changes a class list, scores or attendance takes the course after its rows (SDD §22.58.2).
+    raw(sql`SELECT COUNT(*) FROM (SELECT ${courses.id} FROM ${courses} WHERE ${theirs} ORDER BY ${courses.id} FOR NO KEY UPDATE) l`),
+    db
+      .update(courses)
+      .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(theirs),
   ]);
   await evictFiles(
     env,

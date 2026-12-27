@@ -230,7 +230,8 @@ async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: 
 /**
  * SDD §22.69: clear the student numbers past their retention, at most CRON_BATCH_LIMIT rows per rule: a student removed or
  * left STUDENT_NO_REMOVED_RETENTION ago, every member of a course archived STUDENT_NO_ARCHIVED_RETENTION ago, every member of
- * a deleted course. Rows are picked by ctid so the stats_rev bump (stats and export caches) and the update see the same ones.
+ * a deleted course. The members first, then their courses by id (stats and export caches), as whoever changes a class list takes
+ * them; a member somebody is changing at this moment waits for the next run.
  */
 async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number; more: boolean }> {
   const rules: SQL[] = [
@@ -244,7 +245,7 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
       .from(courseMembers)
       .where(and(sql`${courseMembers.studentNo} IS NOT NULL`, rule))
       .limit(limit);
-  // One read first: on most days no rule has a row, and each rule's writes are four statements.
+  // One read first: on most days no rule has a row.
   const found = await runBatch(
     db,
     rules.map((rule) => dueOf(rule, 1)),
@@ -253,27 +254,16 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
   let more = false;
   for (const [i, rule] of rules.entries()) {
     if (found[i]?.length === 0) continue;
-    const due = dueOf(rule, POLICY.CRON_BATCH_LIMIT);
-    const [, res] = await runBatch(db, [
-      db
-        .update(courses)
-        .set({ statsRev: sql`${courses.statsRev} + 1` })
-        .where(
-          inArray(
-            courses.id,
-            db
-              .select({ c: courseMembers.courseId })
-              .from(courseMembers)
-              .where(inArray(sql`ctid`, due)),
-          ),
-        ),
-      db
-        .update(courseMembers)
-        .set({ studentNo: null, studentNoState: null })
-        .where(inArray(sql`ctid`, due)),
-    ]);
-    n += writtenRows(res);
-    more ||= writtenRows(res) >= POLICY.CRON_BATCH_LIMIT;
+    const [row] = (await db.execute(sql`
+      WITH due (r) AS MATERIALIZED (${dueOf(rule, POLICY.CRON_BATCH_LIMIT).for('no key update', { skipLocked: true })}),
+        cleared AS (UPDATE course_members SET student_no = NULL, student_no_state = NULL
+          WHERE ctid IN (SELECT r FROM due) RETURNING course_id),
+        held AS MATERIALIZED (SELECT id FROM courses WHERE id IN (SELECT course_id FROM cleared) ORDER BY id FOR NO KEY UPDATE),
+        bumped AS (UPDATE courses SET stats_rev = stats_rev + 1 WHERE id IN (SELECT id FROM held))
+      SELECT COUNT(*) AS n FROM cleared`)) as unknown as { n: number }[];
+    const cleared = row?.n ?? 0;
+    n += cleared;
+    more ||= cleared >= POLICY.CRON_BATCH_LIMIT;
   }
   return { n, more };
 }
