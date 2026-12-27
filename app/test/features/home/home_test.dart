@@ -644,7 +644,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('teacher who already has courses does not see create course on home', (tester) async {
+    testWidgets('a teacher with courses sees it too, and Home does not ask for the course list', (tester) async {
       final api = await homeApi(
         homeJson,
         extra: {
@@ -655,7 +655,8 @@ void main() {
       );
       await bootApp(tester, api);
       expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
-      expect(find.byKey(const ValueKey('home-create-course')), findsNothing);
+      expect(find.byKey(const ValueKey('home-create-course')), findsOneWidget);
+      expect(api.calls('GET', '/courses'), isEmpty);
       expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
     });
 

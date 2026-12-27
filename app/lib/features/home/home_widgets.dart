@@ -112,9 +112,8 @@ class HomeAllClear extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(authStateProvider);
-    final courses = ref.watch(coursesProvider);
-    final noCourses = courses.hasValue && courses.requireValue.isEmpty;
-    final canCreate = me is SignedIn && me.canCreateCourses && noCourses;
+    // Like joining, whatever courses there are: looking at the course list here would ask the server for it.
+    final canCreate = me is SignedIn && me.canCreateCourses;
     final canJoin = me is SignedIn && me.canJoinCourses;
     final theme = Theme.of(context);
     final c = context.appColors;

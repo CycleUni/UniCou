@@ -241,8 +241,6 @@ export const EN = {
   學生作答: 'Student answers',
   點名: 'Attendance checks',
   簽到: 'Check-ins',
-  '尚未設定活躍使用者統計（需要 CF_ACCOUNT_ID 與 CF_ANALYTICS_TOKEN），或暫時無法讀取。':
-    'Active-user statistics are not set up (CF_ACCOUNT_ID and CF_ANALYTICS_TOKEN are required) or cannot be read right now.',
   今日活躍: 'Active today',
   '近 7 日活躍': 'Active, last 7 days',
   '近 30 日活躍': 'Active, last 30 days',
@@ -409,8 +407,6 @@ export const EN = {
   '課號／列': 'Course / row',
   問題: 'Problem',
   '校務 API 自動同步': 'Automatic sync from the school API',
-  '若學校提供選課資料 API，UniCou 每天自動同步一次。介面規格見文件 SDD §22.20。':
-    'If the school provides an enrolment API, UniCou syncs from it once a day. See SDD §22.20 for the interface.',
   'API 網址': 'API URL',
   存取權杖: 'Access token',
   啟用每日同步: 'Enable daily sync',
@@ -430,8 +426,6 @@ export const EN = {
   '同步中… {done}／{total} 批': 'Syncing… batch {done} of {total}',
   '「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。':
     '{name} done. Courses: {courses} (new: {created}) · added {added}, removed {removed}.',
-  '要把 {courses} 門課、{rows} 列選課資料同步到「{name}」的學期「{term}」嗎？這些課程裡由校務資料帶入、但檔案中沒有的學生會被移出。':
-    'Sync to “{name}”, term “{term}” (courses: {courses}, rows: {rows})? Students of these courses who were added from school data but are not in the file are removed.',
   '無法載入節次表。': 'Could not load the class periods.',
   '無法載入這間學校的部分資料，載入失敗的區塊暫時不能修改。': 'Some of this school’s settings could not be loaded. Those sections cannot be changed for now.',
   '無法載入學校清單，請重新整理頁面後再改派。': 'Could not load the list of schools. Reload the page to assign a school.',
@@ -655,6 +649,18 @@ export const EN = {
   '已關閉分享連結': 'Share link turned off',
   '載入中…': 'Loading…',
   '此留言已刪除': 'This reply was deleted',
+  // roster upload preview
+  '檢查中…': 'Checking…',
+  '同步到「{name}」學期「{term}」：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。':
+    'Sync to “{name}”, term “{term}”: {courses} courses ({created} new), add {added}, remove {removed}.',
+  '被移出的學生會失去課程存取權，原有紀錄會保留。': 'Removed students lose access to the course; their existing records are kept.',
+  '{code}：移出 {n} 人': '{code}: remove {n}',
+  '另有 {n} 門課': 'and {n} more courses',
+  '讀到 {courses} 門課、{rows} 列，沒有問題。': 'Read {courses} courses, {rows} rows, no problems.',
+  '校務帳號登入（由平台管理員設定）': 'School account sign-in (configured by platform admins)',
+  '若學校提供選課資料 API，UniCou 每天自動同步一次。介面格式請洽平台管理員。':
+    'If the school provides an enrolment API, UniCou syncs from it once a day. Ask a platform admin for the API format.',
+
   // navigation & shell
   審核: 'Review',
   資料: 'Data',

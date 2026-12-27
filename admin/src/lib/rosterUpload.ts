@@ -2,7 +2,7 @@
 import { api } from './api';
 import { batches, parseEnrolments, readText, type Parsed, type SyncRow } from './enrolments';
 import { messageFor } from './errors';
-import { t, tr } from './i18n';
+import { t } from './i18n';
 import { h } from './ui';
 
 interface Summary {
@@ -39,7 +39,7 @@ function confirmSync(p: PreviewTotals): Promise<boolean> {
       h(
         'p',
         { id: labelId },
-        tr('同步到「{name}」學期「{term}」：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
+        t('同步到「{name}」學期「{term}」：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
           name: p.name,
           term: p.term,
           courses: p.courses,
@@ -50,12 +50,12 @@ function confirmSync(p: PreviewTotals): Promise<boolean> {
       ),
     );
     if (p.removed > 0) {
-      dlg.append(h('p', { class: 'alert' }, tr('被移出的學生會失去課程存取權，原有紀錄會保留。')));
+      dlg.append(h('p', { class: 'alert' }, t('被移出的學生會失去課程存取權，原有紀錄會保留。')));
       if (p.removals.length > 0) {
         const shown = p.removals.slice(0, REMOVAL_LIST_MAX);
         const extra = p.removals.length - shown.length;
-        const items = shown.map((r) => h('li', {}, tr('{code}：移出 {n} 人', { code: r.course_code, n: r.removed })));
-        if (extra > 0) items.push(h('li', { class: 'muted' }, tr('另有 {n} 門課', { n: extra })));
+        const items = shown.map((r) => h('li', {}, t('{code}：移出 {n} 人', { code: r.course_code, n: r.removed })));
+        if (extra > 0) items.push(h('li', { class: 'muted' }, t('另有 {n} 門課', { n: extra })));
         dlg.append(h('ul', {}, ...items));
       }
     }
@@ -111,7 +111,7 @@ export async function uploadRoster(o: {
   try {
     const all = batches(o.rows);
     const preview = { courses: 0, created: 0, added: 0, removed: 0, removals: [] as { course_code: string; removed: number }[] };
-    o.progress(tr('檢查中…'));
+    o.progress(t('檢查中…'));
     try {
       for (const rows of all) {
         const s = await api<Summary>('POST', `/admin/schools/${id}/roster-sync`, { term: o.term, rows, dry_run: true });
