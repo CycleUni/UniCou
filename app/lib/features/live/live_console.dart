@@ -551,6 +551,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// Sets and exams: the item shown alone, `null` = every item (SDD §22.25).
   int? _itemIndex;
 
+  /// Presentation-only toggle while an exam is open: hides correct marks/key by default (mirrored screen).
+  bool _showExamKey = false;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
 
@@ -561,6 +564,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(liveProvider(widget.courseId).notifier).showConsole();
     });
+  }
+
+  @override
+  void didUpdateWidget(ActivityConsole oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activityId != widget.activityId) {
+      _showExamKey = false;
+    }
   }
 
   @override
@@ -595,11 +606,18 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     try {
       final results = await _ledger.during(() => Future.wait([_repo.get(_aid), _repo.stats(_aid)]));
       if (!mounted) return;
+      final next = results[0] as Activity?;
+      final reopened =
+          next != null &&
+          next.isExam &&
+          next.status == 'open' &&
+          (_activity?.id != next.id || _activity?.status != 'open' || _activity?.runNo != next.runNo);
       setState(() {
-        _activity = results[0] as Activity?;
+        _activity = next;
         _stats = results[1] as ActivityStats?;
         _anonymous = _activity!.anonymous;
         _loadError = null;
+        if (reopened) _showExamKey = false;
       });
       // Opened or reset while this was being read: read the new run.
       final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
@@ -661,17 +679,21 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       if (prev != null) _refreshAll();
       return;
     }
-    if (a != null) {
-      setState(
-        () => _activity = a.copyWith(
-          status: next.phase,
-          revealed: next.revealed,
-          allowRevise: next.allowRevise,
-          endsAt: next.endsAt,
-          clearEndsAt: next.endsAt == null,
-          runNo: next.runNo,
-        ),
-      );
+    final reopening = next.phase == 'open' && (prev == null || prev.phase != 'open' || prev.runNo != next.runNo);
+    if (a != null || reopening) {
+      setState(() {
+        if (a != null) {
+          _activity = a.copyWith(
+            status: next.phase,
+            revealed: next.revealed,
+            allowRevise: next.allowRevise,
+            endsAt: next.endsAt,
+            clearEndsAt: next.endsAt == null,
+            runNo: next.runNo,
+          );
+        }
+        if (reopening) _showExamKey = false;
+      });
     }
     if (prev != null && prev.phase != next.phase) {
       // Answering ended or goes on: the lists as they are now, without waiting for the gap.
@@ -704,15 +726,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       await _ledger.during(() async {}); // the hint of this write is in its answer
       final a = _activity;
       if (!mounted || a == null) return;
-      setState(
-        () => _activity = a.copyWith(
-          status: s['phase'] as String? ?? s['status'] as String?,
+      final nextStatus = s['phase'] as String? ?? s['status'] as String?;
+      setState(() {
+        if (a.isExam && nextStatus == 'open' && a.status != 'open') _showExamKey = false;
+        _activity = a.copyWith(
+          status: nextStatus,
           revealed: s['revealed'] as bool?,
           allowRevise: s['allow_revise'] as bool?,
           showNames: s['show_names'] as bool?,
           endsAt: (s['ends_at'] as num?)?.toInt(),
-        ),
-      );
+        );
+      });
     } on Object catch (e) {
       if (!mounted) return;
       // T-EXAM-14: publishing waits for every extension and make-up; say whose.
@@ -1045,6 +1069,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   }) {
     // The on/off settings in their own row, apart from the one-off actions above.
     return <Widget>[
+      // While an exam is open, hide correct marks and the answer key by default (the screen may be mirrored).
+      if (a.isExam && open)
+        UChip(
+          key: const ValueKey('live-toggle-exam-key'),
+          label: _showExamKey ? l10n.examHideKey : l10n.examShowKey,
+          icon: _showExamKey ? AppIcons.eyeOff : AppIcons.eye,
+          selected: _showExamKey,
+          onSelected: (v) => setState(() => _showExamKey = v),
+        ),
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
       if (canReveal || a.isExam)
         UChip(
@@ -1137,6 +1170,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
     final item = a.item;
     final open = phase == 'open';
+    final showCorrect = !(a.isExam && open) || _showExamKey;
     final settling = settlingStatuses.contains(phase);
     final canReveal = a.items.any((i) => i.canReveal);
     final quickChoice = a.isQuick && (item?.isChoice ?? false);
@@ -1235,7 +1269,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               children: [
                 // Looking at one question only: which part it is in.
                 if (a.isMultiItem) ?PartHeading.above(items, i, pageStart: picked != null),
-                _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isMultiItem ? i : null, showKey: true),
+                _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isMultiItem ? i : null, showKey: showCorrect),
                 const SizedBox(height: 12),
                 _ChartPanel(
                   key: ValueKey('chart-$i'),
@@ -1248,7 +1282,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                         ],
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
-                  showCorrect: true,
+                  showCorrect: showCorrect,
                   activityId: a.id,
                   closed: phase == 'closed',
                   onCluster: items[i].id == null
@@ -1327,6 +1361,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   responses: shownResponses,
                   anonymous: _anonymous,
                   group: a.isGroup,
+                  showCorrect: showCorrect,
                 ),
               ),
             ),
@@ -1352,6 +1387,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               anonymous: _anonymous,
               group: a.isGroup,
               inline: true,
+              showCorrect: showCorrect,
             ),
           ],
         ),
@@ -1600,7 +1636,7 @@ class _ChartPanel extends StatelessWidget {
           const SizedBox(height: 8),
           OtherAnswers(texts: texts, count: s?.otherCount),
         ],
-        if (s?.correctCount != null && s!.answeredCount > 0)
+        if (showCorrect && s?.correctCount != null && s!.answeredCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
@@ -1642,6 +1678,7 @@ class _ResponsesPanel extends StatefulWidget {
     required this.anonymous,
     this.group = false,
     this.inline = false,
+    this.showCorrect = true,
   });
   final List<ActivityItem> items;
   final List<ResponseEntry> responses;
@@ -1652,6 +1689,9 @@ class _ResponsesPanel extends StatefulWidget {
 
   /// Part of an outer scroll view (compact) instead of scrolling itself.
   final bool inline;
+
+  /// Whether correctness check/cross icons are displayed.
+  final bool showCorrect;
 
   @override
   State<_ResponsesPanel> createState() => _ResponsesPanelState();
@@ -1684,7 +1724,7 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
       key: ValueKey('resp-${r.id}'),
       dense: true,
       threeLine: r.answer.isImage,
-      leading: switch (r.isCorrect) {
+      leading: switch (widget.showCorrect ? r.isCorrect : null) {
         true => Icon(AppIcons.circleCheck, color: context.appColors.success),
         false => Icon(AppIcons.circleX, color: context.appColors.danger),
         null => Icon(r.answer.isImage ? AppIcons.image : AppIcons.messageCircle),

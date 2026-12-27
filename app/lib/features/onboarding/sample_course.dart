@@ -44,7 +44,7 @@ class _CreateSampleCourseButtonState extends ConsumerState<CreateSampleCourseBut
     key: const ValueKey('create-sample-course'),
     busy: _busy,
     onPressed: _busy ? null : _create,
-    icon: AppIcons.sparkles,
+    icon: AppIcons.graduationCap,
     label: Text(AppLocalizations.of(context).sampleCreate),
   );
 }
@@ -93,7 +93,7 @@ class _SampleCourseBannerState extends ConsumerState<SampleCourseBanner> {
     return UNotice(
       key: const ValueKey('sample-banner'),
       atPageTop: true,
-      icon: AppIcons.sparkles,
+      icon: AppIcons.info,
       message: Text(l10n.sampleBanner),
       actions: [UButton.quiet(key: const ValueKey('delete-sample'), onPressed: _busy ? null : _delete, label: Text(l10n.sampleDelete))],
     );

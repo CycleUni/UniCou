@@ -153,7 +153,7 @@ class _RosterMatchViewState extends State<RosterMatchView> {
                             for (final g in p.groups)
                               PaperTag(
                                 [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
-                                icon: g.exists ? null : AppIcons.sparkles,
+                                icon: g.exists ? null : AppIcons.plus,
                               ),
                           ],
                         ),

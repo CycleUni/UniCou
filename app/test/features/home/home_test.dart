@@ -620,4 +620,54 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
+
+  group('empty courses create action', () {
+    testWidgets('teacher with no course sees create course beside join course and can create one', (tester) async {
+      final api = await homeApi(
+        homeJson,
+        extra: {'POST /courses': (o) async => json(courseDetail(id: 'c-new', title: bodyOf(o)['title'] as String? ?? '資料結構'), 201)},
+      );
+      final c = await bootApp(tester, api);
+      expect(find.byKey(const ValueKey('home-create-course')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
+      expect(find.text('建立課程'), findsOneWidget);
+      expect(find.text('加入課程'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('home-create-course')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('course-title')), '資料結構');
+      await tester.tap(find.text('儲存'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/courses'), hasLength(1));
+      expect(currentPath(c), '/courses/c-new/setup');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('teacher who already has courses does not see create course on home', (tester) async {
+      final api = await homeApi(
+        homeJson,
+        extra: {
+          'GET /courses': (o) async => json({
+            'results': [courseSummary('c1', '微積分')],
+          }),
+        },
+      );
+      await bootApp(tester, api);
+      expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-create-course')), findsNothing);
+      expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
+    });
+
+    testWidgets('student with no course never sees create course on home', (tester) async {
+      final api = await homeApi(
+        homeJson,
+        me: meJson(id: 's1', role: 'student'),
+      );
+      await bootApp(tester, api);
+      expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-create-course')), findsNothing);
+      expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
+    });
+  });
 }

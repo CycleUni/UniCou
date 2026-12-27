@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/features/roster/convert/roster_converter.dart';
 import 'package:unicou_app/features/roster/roster_file_picker.dart';
 import 'package:unicou_app/features/roster/roster_page.dart';
@@ -576,5 +577,29 @@ void main() {
       'user_ids': ['u1'],
     });
     expect(find.text('已確認 1 位學生的學號'), findsOneWidget);
+  });
+
+  testWidgets('new group tag in roster import preview uses plus icon instead of sparkles', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => json({
+        ...preview(),
+        'groups': [
+          {'name': 'A組', 'rows': 2, 'exists': false},
+        ],
+      }, 201),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      size: const Size(1280, 900),
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('roster.csv', utf8.encode(csv)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('A組'), findsOneWidget);
+    expect(find.byIcon(AppIcons.plus), findsOneWidget);
+    expect(find.byIcon(AppIcons.sparkles), findsNothing);
   });
 }
