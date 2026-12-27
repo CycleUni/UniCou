@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,7 +7,7 @@ import '../network/api_base.dart';
 import '../time/region_terms.dart';
 import 'env.dart';
 
-/// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once before `runApp`.
+/// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once at the start.
 class AppConfig {
   const AppConfig({
     this.reached = true,
@@ -196,7 +198,7 @@ class AppConfig {
 /// The configuration in use.
 final appConfigProvider = Provider<AppConfig>((ref) => ref.watch(appConfigSourceProvider));
 
-/// Overridden in main() with the config fetched before the first frame.
+/// Overridden in main() with the config fetched before the first frame, or on its way ([configForStart]).
 final appConfigSourceProvider = NotifierProvider<AppConfigSource, AppConfig>(AppConfigSource.new);
 
 /// Fetches the config; tests answer in its place.
@@ -206,12 +208,24 @@ final appConfigLoaderProvider = Provider<Future<AppConfig> Function()>(
 );
 
 class AppConfigSource extends Notifier<AppConfig> {
-  AppConfigSource([this._start = AppConfig.fallback]);
+  AppConfigSource([this._start = AppConfig.fallback, this._late]);
 
   final AppConfig _start;
 
+  /// The answer the App did not wait for ([configForStart]).
+  final Future<AppConfig>? _late;
+
   @override
-  AppConfig build() => _start;
+  AppConfig build() {
+    if (_late case final late?) unawaited(_takeOver(late));
+    return _start;
+  }
+
+  /// Nothing changes without an answer, or when Retry ([reload]) already got one.
+  Future<void> _takeOver(Future<AppConfig> late) async {
+    final config = await late;
+    if (ref.mounted && config.reached && !state.reached) state = config;
+  }
 
   /// The App was started without a connection: asks again. False: still no answer.
   Future<bool> reload() async {
@@ -220,6 +234,19 @@ class AppConfigSource extends Notifier<AppConfig> {
     if (config.reached) state = config;
     return config.reached;
   }
+}
+
+/// iOS hands a link that opened the App over only once the first frame is drawn, and gives it up without a word 3 s after
+/// the start (`sendDeepLinkToFramework` in `FlutterEngine.mm`), so a slow `/config` must not hold that frame up.
+const iosFirstFrameConfigWait = Duration(milliseconds: 1500);
+
+/// What the App starts with, and on iOS the answer that is still on its way after [iosFirstFrameConfigWait]: the sign-in
+/// page says that there is no connection until it arrives. Elsewhere the start waits for [pending].
+Future<(AppConfig, Future<AppConfig>?)> configForStart(Future<AppConfig> pending, {required bool ios}) async {
+  if (!ios) return (await pending, null);
+  return pending
+      .then<(AppConfig, Future<AppConfig>?)>((config) => (config, null))
+      .timeout(iosFirstFrameConfigWait, onTimeout: () => (AppConfig.unreached, pending));
 }
 
 /// One GET with a short timeout; any failure falls back so the app still starts (the login screen

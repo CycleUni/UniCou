@@ -44,9 +44,25 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
   @override
   void initState() {
     super.initState();
-    final linked = (widget.initialCode ?? '').toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
-    if (linked.length == ref.read(appConfigProvider).joinCodeLength) _code.text = linked;
+    _code.text = _linkedCode() ?? '';
     _studentNo = TextEditingController(text: _me?.defaultStudentNo ?? '');
+  }
+
+  @override
+  void didUpdateWidget(JoinCoursePage old) {
+    super.didUpdateWidget(old);
+    // Another join QR scanned while the page is open. Not while a code is on its way.
+    if (widget.initialCode == old.initialCode || _busy) return;
+    final linked = _linkedCode();
+    if (linked == null) return;
+    _code.text = linked;
+    _error = null;
+  }
+
+  /// The link's code, or null when it is not one.
+  String? _linkedCode() {
+    final code = (widget.initialCode ?? '').toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    return code.length == ref.read(appConfigProvider).joinCodeLength ? code : null;
   }
 
   @override

@@ -22,6 +22,9 @@
 	<!-- Only HTTPS through the system (exempt): no export-compliance questions on each upload. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- Links that open the App (Runner.entitlements): Flutter hands their address to the router. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>UniCou</string>
 	<key>CFBundleExecutable</key>

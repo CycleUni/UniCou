@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/shared/account_center/account_center.dart';
+import 'package:unicou_app/shared/school_sso/school_sso.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
@@ -47,6 +51,98 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('請檢查網路連線'), findsNothing);
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+  });
+
+  group('opened while the settings are still on their way', () {
+    const shared = AppConfig(passwordSignIn: true, webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
+    // The second answer: not the same object, or setting it again would go unnoticed.
+    const again = AppConfig(
+      passwordSignIn: true,
+      webAuthMode: 'cookie',
+      accountCenterUrl: 'https://cycleuni.com/account/',
+      supportEmail: 'help@example.edu',
+    );
+    late Completer<AppConfig> late, retry;
+    late List<String> prompted;
+
+    /// The page with nothing known yet.
+    Future<FakeApi> open(WidgetTester tester) async {
+      late = Completer();
+      retry = Completer();
+      prompted = [];
+      final api = FakeApi({
+        'GET /status': (o) async => json({'status': 'ok', 'notice': null, 'sso_schools': <Object>[]}),
+      });
+      await bootApp(
+        tester,
+        api,
+        location: '/login',
+        config: AppConfig.unreached,
+        lateConfig: late.future,
+        extra: [
+          appConfigLoaderProvider.overrideWithValue(() => retry.future),
+          accountCenterPromptProvider.overrideWithValue((center) {
+            prompted.add(center);
+            return null;
+          }),
+          // The password form instead of CycleUni's page.
+          browserSignInProvider.overrideWithValue(null),
+        ],
+      );
+      expect(find.textContaining('請檢查網路連線'), findsOneWidget);
+      expect(prompted, isEmpty);
+      return api;
+    }
+
+    testWidgets('the form comes by itself when they arrive', (tester) async {
+      final api = await open(tester);
+      final statusReads = api.calls('GET', '/status').length;
+      late.complete(shared);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('請檢查網路連線'), findsNothing);
+      expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+      // What a successful Retry does as well.
+      expect(prompted, [shared.accountCenterUrl]);
+      expect(api.calls('POST', '/auth/passkey/options'), hasLength(1));
+      expect(api.calls('GET', '/status').length, statusReads + 1);
+    });
+
+    testWidgets('Retry got them first: the late answer starts nothing again', (tester) async {
+      final api = await open(tester);
+      final statusReads = api.calls('GET', '/status').length;
+      await tester.tap(find.widgetWithText(UButton, '重試'));
+      await tester.pump();
+      retry.complete(shared);
+      await tester.pumpAndSettle();
+      late.complete(again);
+      await tester.pumpAndSettle();
+      expect(prompted, [shared.accountCenterUrl]);
+      expect(api.calls('POST', '/auth/passkey/options'), hasLength(1));
+      expect(api.calls('GET', '/status').length, statusReads + 1);
+    });
+
+    testWidgets('they arrive while Retry is asking: its answer starts nothing again and leaves a running sign-in alone', (tester) async {
+      final signIn = Completer<FakeResponse>();
+      final api = await open(tester);
+      api.routes['POST /auth/login'] = (o) => signIn.future;
+      await tester.tap(find.widgetWithText(UButton, '重試'));
+      await tester.pump();
+      late.complete(shared);
+      await pumpFrames(tester);
+      bool? usable() => tester.widget<UTextField>(find.byKey(const ValueKey('login-email'))).enabled;
+      expect(usable(), isTrue);
+      await fillLogin(tester);
+      await tester.tap(find.widgetWithText(UButton, '登入'));
+      await pumpFrames(tester);
+      expect(usable(), isFalse);
+      retry.complete(again);
+      await pumpFrames(tester);
+      expect(usable(), isFalse);
+      expect(prompted, [shared.accountCenterUrl]);
+      signIn.complete(FakeResponse.error(401, 'auth.errInvalidCredentials'));
+      await tester.pumpAndSettle();
+      expect(usable(), isTrue);
+    });
   });
 
   testWidgets('wrong password: translated banner, a fresh challenge, form usable again', (tester) async {

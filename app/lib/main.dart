@@ -52,8 +52,8 @@ Future<void> main() async {
   systemLanguageOnly = caps.isMobileApp;
   final languageStore = SharedPrefsLanguageStore();
   final appearanceStore = SharedPrefsAppearanceStore();
-  final (config, language, appearance, deviceId, appHeader) = (
-    await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
+  final ((config, lateConfig), language, appearance, deviceId, appHeader) = (
+    await configForStart(loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)), ios: caps.isIos),
     await languageStore.load(),
     await appearanceStore.load(),
     await loadDeviceId(),
@@ -66,7 +66,7 @@ Future<void> main() async {
     ProviderScope(
       retry: appRetry,
       overrides: [
-        appConfigSourceProvider.overrideWith(() => AppConfigSource(config)),
+        appConfigSourceProvider.overrideWith(() => AppConfigSource(config, lateConfig)),
         webAuthModeProvider.overrideWithValue(config.webAuthMode),
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),

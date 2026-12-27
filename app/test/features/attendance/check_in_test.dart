@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
@@ -19,6 +23,21 @@ Map<String, Object?> result(String status, [String gps = 'none']) => {
 Future<void> open(WidgetTester tester, FakeApi api, Map<String, dynamic> sheet) async {
   await bootApp(tester, api, location: '/courses/c1/attendance', settle: false);
   await connectLive(tester, api, attendance: [sheet]);
+}
+
+String checkInLink(String code, int expiresInMs) =>
+    '/courses/c1/attendance/check-in?sheet=a1&code=$code&exp=${DateTime.now().millisecondsSinceEpoch + expiresInMs}';
+
+/// The check-in page as one scan of [link] opens it; the next scan is another `go` on the returned container.
+Future<ProviderContainer> scan(WidgetTester tester, FakeApi api, String link) async {
+  final c = await bootApp(tester, api, location: link, settle: false);
+  await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+  return c;
+}
+
+Future<void> scanAgain(WidgetTester tester, ProviderContainer c, String link) async {
+  c.read(routerProvider).go(link);
+  await pumpFrames(tester);
 }
 
 void main() {
@@ -113,6 +132,69 @@ void main() {
     await connectLive(tester, api, attendance: [liveSheet(code: true)]);
     expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
     expect(find.byKey(const ValueKey('qr-code-expired')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a newer QR while the page is open: its code is sent', (tester) async {
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('on_time'))});
+    final c = await scan(tester, api, checkInLink('120034', -1000));
+    expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
+    expect(find.byKey(const ValueKey('qr-code-expired')), findsOneWidget);
+    await scanAgain(tester, c, checkInLink('998877', 40000));
+    expect(bodyOf(api.calls('POST', '/attendance/a1/check-in').single)['code'], '998877');
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    expect(find.byKey(const ValueKey('qr-code-expired')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a newer QR that is itself expired: nothing is sent', (tester) async {
+    final api = await studentApi();
+    final c = await scan(tester, api, checkInLink('120034', -2000));
+    await scanAgain(tester, c, checkInLink('998877', -1000));
+    expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
+    expect(find.byKey(const ValueKey('qr-code-expired')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a newer QR after a refused code: sent, and the old message goes; an expired one takes the old digits away', (tester) async {
+    var n = 0;
+    final api = await studentApi({
+      'POST /attendance/a1/check-in': (o) async =>
+          ++n == 1 ? FakeResponse.error(400, 'attendance.errCodeInvalid') : json(result('on_time')),
+    });
+    final c = await scan(tester, api, checkInLink('120034', 40000));
+    expect(find.text('點名碼錯誤或已過期'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('attend-code')), '123');
+    await scanAgain(tester, c, checkInLink('445566', -1000));
+    expect(find.text('點名碼錯誤或已過期'), findsNothing);
+    expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, isEmpty);
+    expect(api.calls('POST', '/attendance/a1/check-in'), hasLength(1));
+    await scanAgain(tester, c, checkInLink('998877', 40000));
+    expect(bodyOf(api.calls('POST', '/attendance/a1/check-in').last)['code'], '998877');
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a newer QR while the first is on its way: one request', (tester) async {
+    final answer = Completer<FakeResponse>();
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) => answer.future});
+    // The first link is too old, so the page has settled when the two that count arrive.
+    final c = await scan(tester, api, checkInLink('111111', -1000));
+    await scanAgain(tester, c, checkInLink('120034', 40000));
+    await scanAgain(tester, c, checkInLink('998877', 40000));
+    answer.complete(json(result('on_time')));
+    await pumpFrames(tester);
+    expect(bodyOf(api.calls('POST', '/attendance/a1/check-in').single)['code'], '120034');
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a QR scanned again after checking in: nothing is sent twice', (tester) async {
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('on_time'))});
+    final c = await scan(tester, api, checkInLink('120034', 40000));
+    await scanAgain(tester, c, checkInLink('998877', 40000));
+    expect(api.calls('POST', '/attendance/a1/check-in'), hasLength(1));
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
