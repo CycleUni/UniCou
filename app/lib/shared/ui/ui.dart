@@ -27,3 +27,4 @@ export 'table.dart';
 export 'tappable.dart';
 export 'toast.dart';
 export 'unsaved_guard.dart';
+export 'wide_primary.dart';

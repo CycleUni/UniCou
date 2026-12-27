@@ -306,6 +306,12 @@ void main() {
         final api = await openConsole(tester, latestEndAt: end, size: size);
         expect(keyed('cd-$end'), findsNothing);
         expect(text(tester, 'live-own-time'), '每人 30 分鐘 · 最晚 ${examWindowTime(end)} 結束');
+        if (size.width < 600) {
+          // Phones: the notes and the extend buttons are behind the more button.
+          await tester.tap(keyed('live-more'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+        }
         expect(text(tester, 'live-own-time-note'), contains('每位學生的結束時間不同'));
         expect(find.text('每人加 60 秒'), findsOneWidget);
         expect(text(tester, 'live-extend-note'), contains('延長每位學生的作答時間'));
