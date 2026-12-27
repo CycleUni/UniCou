@@ -230,6 +230,8 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // The buttons start at the card's edge, level with this first line.
+              const SizedBox(height: 12),
               Text(
                 [l10n.clusterCount(g.size), if (g.keyword != null) l10n.clusterKeywordGroup(g.keyword!)].join(' · '),
                 style: theme.textTheme.labelLarge,
@@ -286,7 +288,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
       builder: (context, candidates, _) => UObjectCard(
         key: ValueKey('cluster-group-${g.key}'),
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         selected: candidates.isNotEmpty,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

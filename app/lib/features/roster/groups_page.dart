@@ -200,7 +200,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                         key: ValueKey('group-${g.id}'),
                         margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 4, 16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

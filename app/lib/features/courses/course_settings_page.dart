@@ -120,34 +120,31 @@ class _CourseInfoCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return UCard(
-      padding: const EdgeInsets.all(16),
+    return UHeadedCard(
+      title: l10n.courseInfo,
+      actions: [
+        if (editable)
+          UButton.quiet(
+            key: const ValueKey('edit-course'),
+            icon: AppIcons.pencil,
+            label: Text(l10n.courseEdit),
+            onPressed: () async {
+              final container = ProviderScope.containerOf(context, listen: false);
+              final api = container.read(apiClientProvider);
+              final writes = api.writes;
+              await showCourseFormDialog(context, existing: course);
+              // Cancelled: nothing was sent, nothing to read.
+              if (api.writes == writes) return;
+              // Saved or conflicted: either way show the server's current version.
+              container
+                ..invalidate(courseProvider(course.id))
+                ..invalidate(coursesProvider);
+            },
+          ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(l10n.courseInfo, style: theme.textTheme.titleMedium)),
-              if (editable)
-                UButton.quiet(
-                  key: const ValueKey('edit-course'),
-                  icon: AppIcons.pencil,
-                  label: Text(l10n.courseEdit),
-                  onPressed: () async {
-                    final container = ProviderScope.containerOf(context, listen: false);
-                    final api = container.read(apiClientProvider);
-                    final writes = api.writes;
-                    await showCourseFormDialog(context, existing: course);
-                    // Cancelled: nothing was sent, nothing to read.
-                    if (api.writes == writes) return;
-                    // Saved or conflicted: either way show the server's current version.
-                    container
-                      ..invalidate(courseProvider(course.id))
-                      ..invalidate(coursesProvider);
-                  },
-                ),
-            ],
-          ),
           Text(course.title, style: theme.textTheme.titleLarge),
           if (course.dates.text(l10n) case final dates?)
             Text(dates, key: const ValueKey('course-dates'), style: theme.textTheme.bodyMedium),

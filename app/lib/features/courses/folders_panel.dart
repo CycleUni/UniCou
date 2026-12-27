@@ -109,33 +109,30 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId));
-    return UCard(
+    return UHeadedCard(
       key: const ValueKey('folders-panel'),
-      padding: const EdgeInsets.all(16),
+      title: l10n.foldersTitle,
+      actions: [
+        UButton.quiet(
+          key: const ValueKey('add-folder'),
+          icon: AppIcons.folderPlus,
+          label: Text(l10n.folderAdd),
+          onPressed: _busy
+              ? null
+              : () async {
+                  final name = await _askName(l10n.folderAdd);
+                  if (name == null || name.isEmpty) return;
+                  final count = folders.value?.length ?? 0;
+                  await _run(() async {
+                    await _repo.createFolder(widget.courseId, name: name, sort: count * 10, idempotencyKey: _createKey.value);
+                    _createKey.rotate();
+                  });
+                },
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(l10n.foldersTitle, style: Theme.of(context).textTheme.titleMedium)),
-              UButton.quiet(
-                key: const ValueKey('add-folder'),
-                icon: AppIcons.folderPlus,
-                label: Text(l10n.folderAdd),
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        final name = await _askName(l10n.folderAdd);
-                        if (name == null || name.isEmpty) return;
-                        final count = folders.value?.length ?? 0;
-                        await _run(() async {
-                          await _repo.createFolder(widget.courseId, name: name, sort: count * 10, idempotencyKey: _createKey.value);
-                          _createKey.rotate();
-                        });
-                      },
-              ),
-            ],
-          ),
           // Keep showing the previous list while a refresh after an edit is in flight.
           switch ((folders.value, folders.error)) {
             (final List<Folder> value, _) when value.isEmpty => Padding(

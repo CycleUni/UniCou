@@ -271,7 +271,8 @@ class _ReplyRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: UObjectCard(
         key: ValueKey('disc-reply-${r.id}'),
-        padding: EdgeInsets.fromLTRB(16, 12, onDelete == null && onReport == null ? 16 : 4, 12),
+        // The button starts at the card's edge, so that its icon is level with the first line.
+        padding: EdgeInsets.fromLTRB(16, 0, onDelete == null && onReport == null ? 16 : 4, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -279,6 +280,7 @@ class _ReplyRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,

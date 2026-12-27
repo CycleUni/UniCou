@@ -9,6 +9,38 @@ import 'inset_ground.dart';
 import 'progress.dart';
 import 'tappable.dart';
 
+/// A card under a title, with the title's actions at its end. The title stands as far from the card's edge as in a card
+/// without actions: a button is taller than the line, and reaches into the padding instead of pushing the title down.
+class UHeadedCard extends StatelessWidget {
+  const UHeadedCard({super.key, required this.title, this.actions = const [], required this.child});
+
+  final String title;
+  final List<Widget> actions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => UCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: context.ui.minTarget),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+                ...actions,
+              ],
+            ),
+          ),
+        ),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: child),
+      ],
+    ),
+  );
+}
+
 /// A sheet of card stock on the page: card ground, 1px line, 8px corners. With [onTap] the frame turns
 /// interactive (lineStrong; hover / press deepen the ground, focus draws the ring — no accent frame). With [tint] the ground is the accent-soft tint
 /// instead of the card face, so a group reads by ground and spacing rather than by ruled lines (D37).

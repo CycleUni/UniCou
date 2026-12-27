@@ -524,7 +524,7 @@ class QaQuestionTile extends StatelessWidget {
     final dimmed = q.hidden || q.answered;
     final voteTone = dimmed ? c.muted : (q.voted ? c.brick : c.inkSoft);
     return UCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      padding: const EdgeInsets.fromLTRB(12, 0, 4, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -538,6 +538,7 @@ class QaQuestionTile extends StatelessWidget {
               onTap: !staff && !q.mine && canAct && !busy ? onVote : null,
               builder: (context, _) => Column(
                 children: [
+                  const SizedBox(height: 12),
                   Icon(AppIcons.thumbsUp, size: 20, color: voteTone),
                   Text(
                     '${q.votes}',
@@ -553,6 +554,7 @@ class QaQuestionTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const SizedBox(height: 12),
                 Text(q.text, style: theme.textTheme.bodyLarge?.copyWith(color: dimmed ? c.muted : null)),
                 // Reserved height: the badge line keeps its space before any badge appears, so pinning,
                 // answering or hiding a question does not push the questions below it.

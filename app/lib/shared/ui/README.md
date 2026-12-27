@@ -38,6 +38,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `Slider` | `USlider` | |
 | `PopupMenuButton` | `UMenuButton<T>(items: [UMenuItem(value:, label:, icon:, section:)], onSelected:)` | entries with the same `section:` stand under one heading; destructive ones last, behind a rule |
 | a button that opens a menu | `UButtonMenu<T>(label:, icon:, items:, onSelected:)` | two or more actions of one kind, such as the exports of an exam |
+| a card with a title row and a button in it | `UHeadedCard(title:, actions:, child:)` | the title stands where it does in a card without a button; the button reaches into the padding. A button beside a card's first line starts at the card's edge for the same reason |
 | `Row` of `Expanded` buttons | `UFitRow(children:)` | equal shares while every label fits on one line, then as wide as each needs, then it slides sideways; a label is never broken over two lines. `USegmented` and `ActionBar` use it. `UInView` keeps the chosen one on screen |
 | a page's row of buttons | `ActionBar(primary:, secondary:, more:)` or `ActionBar.of(primary:, actions: [PageAction(…)])` | `shared/widgets/action_bar.dart`: one primary by state, about two beside it, the rest in the "more" menu; `ActionGroup(label:, children:)` where nothing may be hidden (live console) |
 | a page's `Center` + `ConstrainedBox` | `PageColumn(child:)` (`maxWidth:` `list`, `wide` or `form`) | `shared/widgets/page_column.dart`: navigation, buttons and content share one column's edges on a wide window |
