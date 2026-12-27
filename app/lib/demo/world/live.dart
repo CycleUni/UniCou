@@ -2142,7 +2142,7 @@ class LiveDesk {
   }
 
   /// Works out a correction of one item for every paper, and writes it down when [apply] is set.
-  ({List<DemoJson> students, List<DemoJson> changes, Map<String, int> counts}) _correct(
+  ({List<DemoJson> students, List<DemoJson> changes, Map<String, int> counts, bool sameKey}) _correct(
     DemoJson a,
     DemoJson item,
     DemoJson change,
@@ -2181,6 +2181,7 @@ class LiveDesk {
           };
     final multi = (_asMap(a['exam'])?['multi_scoring'] as String?) ?? 'all_or_nothing';
     final had = run.fullCredit.contains(itemId);
+    final sameKey = had == full && jsonEncode(judge) == jsonEncode(item);
     final points = _asDouble(item['points']) ?? 0;
     final counts = {
       for (final k in const ['papers', 'answered', 'blank', 'changed', 'up', 'down', 'marks_changed', 'manual_kept', 'manual_replaced'])
@@ -2254,7 +2255,7 @@ class LiveDesk {
         _retotal(a, run, uid);
       }
     }
-    return (students: students, changes: changes, counts: counts);
+    return (students: students, changes: changes, counts: counts, sameKey: sameKey);
   }
 
   DemoJson _simulateAnswer(DemoJson a, DemoJson item, String uid) {

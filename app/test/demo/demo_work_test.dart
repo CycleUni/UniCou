@@ -383,7 +383,21 @@ void main() {
     const change = {
       'change': {'op': 'full_credit'},
     };
+    // The key it already has changes nothing.
+    final paper = ((await ask(b, 'GET', '/activities/$aid')).$2! as Map)['items'] as List;
+    final options = (paper.firstWhere((x) => (x as Map)['id'] == item['item_id']) as Map)['options'] as List;
+    final same = {
+      'change': {
+        'op': 'set_key',
+        'option_ids': [
+          for (final o in options)
+            if ((o as Map)['is_correct'] == true) o['id'],
+        ],
+      },
+    };
+    final again = CorrectionPreview.fromJson(Map<String, dynamic>.from((await ask(b, 'POST', '$url:preview', '', same)).$2! as Map));
     final preview = CorrectionPreview.fromJson(Map<String, dynamic>.from((await ask(b, 'POST', '$url:preview', '', change)).$2! as Map));
+    expect((again.noChange, preview.noChange), (true, false));
     final wrong = (item['answered_count'] as int) - (item['correct_count'] as int);
     expect(
       [
