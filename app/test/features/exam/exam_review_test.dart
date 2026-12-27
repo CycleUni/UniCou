@@ -538,7 +538,7 @@ void main() {
     });
 
     testWidgets('after the exam closed: shows closed results notice, keeps rows and my answers, no duplicate title', (tester) async {
-      final at = DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch;
+      final at = DateTime.utc(2026, 11, 22, 2, 5).millisecondsSinceEpoch;
       final api = await studentApi(
         {
           'GET /activities/q1/my-response': (o) async => json({
@@ -617,7 +617,7 @@ void main() {
       await leaveRoom(tester);
 
       // Revealed with review == 'score': shows total score sibling card, still no questions or heading.
-      final at = DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch;
+      final at = DateTime.utc(2026, 11, 22, 2, 5).millisecondsSinceEpoch;
       final closed = roomExam(status: 'closed');
       (closed['exam']! as Map<String, Object?>)['review'] = 'score';
       closed['revealed'] = true;

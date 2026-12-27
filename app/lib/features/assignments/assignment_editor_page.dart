@@ -9,6 +9,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_validation.dart';
@@ -21,8 +22,8 @@ import '../../shared/uploads/upload_tile.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_models.dart' show formatScore, parseScore;
-import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 
@@ -86,7 +87,10 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   late final _title = TextEditingController(text: widget.assignment?.title ?? '');
   late final _body = TextEditingController(text: widget.assignment?.body ?? '');
   late bool _hasDue = widget.assignment == null || widget.assignment!.dueAt != null;
-  late DateTime _due = widget.assignment?.dueAt != null ? DateTime.fromMillisecondsSinceEpoch(widget.assignment!.dueAt!) : _defaultDue();
+
+  /// Epoch ms when this form opened, so the default deadline stays the same while it is open.
+  final int _openedAt = DateTime.now().millisecondsSinceEpoch;
+  late int? _dueMs = widget.assignment?.dueAt;
   late bool _scored = widget.assignment?.maxScore != null;
   late final _maxScore = TextEditingController(
     text: widget.assignment?.maxScore == null ? '100' : formatScore(widget.assignment!.maxScore),
@@ -126,7 +130,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     _title.text,
     _body.text,
     _hasDue,
-    _due.millisecondsSinceEpoch,
+    _dueMs,
     _scored,
     _maxScore.text,
     [for (final a in _kept) a.fileId],
@@ -135,10 +139,12 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
 
   bool get _dirty => _snapshot() != _baseline;
 
-  /// A week from now, 23:59.
-  static DateTime _defaultDue() {
-    final d = DateTime.now().add(const Duration(days: 7));
-    return DateTime(d.year, d.month, d.day, 23, 59);
+  /// Chosen deadline, else a week from when the form opened at 23:59.
+  int get _due => _dueMs ?? _defaultDue(ref.read(courseZoneProvider(widget.courseId)));
+
+  int _defaultDue(CourseZone zone) {
+    final d = zone.wall(_openedAt);
+    return zone.epoch(DateTime(d.year, d.month, d.day + 7, 23, 59));
   }
 
   @override
@@ -250,7 +256,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     maxScore: _scored ? parseScore(_maxScore.text).value : null,
     title: _title.text,
     body: _body.text,
-    dueAt: _hasDue ? _due.millisecondsSinceEpoch : null,
+    dueAt: _hasDue ? _due : null,
     attachmentIds: [
       for (final a in _kept) a.fileId,
       for (final u in _uploads)
@@ -306,8 +312,12 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   Widget build(BuildContext context) {
     // Backend limit on brief attachments (ASSIGNMENT_ATTACH_MAX).
     final hwMaxAttachments = ref.watch(appConfigProvider).assignmentAttachMax;
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowWall = zone.wall(nowMs);
+    final due = _dueMs ?? _defaultDue(zone);
     final a = widget.assignment;
     final isDraft = a == null || (a.storedStatus ?? a.status) == 'draft';
     final maxError = _maxScoreError;
@@ -373,15 +383,15 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                   // D51: the shared date-time trigger (UDateTimeField), not a one-off row.
                   UDateTimeField(
                     key: const ValueKey('hw-due-field'),
-                    value: _due,
-                    valueText: dateTime(_due.millisecondsSinceEpoch),
+                    value: zone.wall(due),
+                    valueText: zone.text(l10n, due),
                     label: l10n.hwDue,
                     boxed: true,
-                    firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                    lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
-                    onChanged: _busy ? null : (v) => setState(() => _due = v),
+                    firstDate: DateTime(nowWall.year, nowWall.month, nowWall.day - 365),
+                    lastDate: DateTime(nowWall.year, nowWall.month, nowWall.day + 365 * 2),
+                    onChanged: _busy ? null : (v) => setState(() => _dueMs = zone.epoch(v)),
                   ),
-                if (_hasDue && _due.isBefore(DateTime.now()))
+                if (_hasDue && due < nowMs)
                   Text(
                     l10n.hwDueInPast,
                     key: const ValueKey('hw-due-past'),

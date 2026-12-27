@@ -164,7 +164,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
                 final subtitle = Text(
                   [
                     if (r.studentNo != null) r.studentNo!,
-                    if (r.checkedInAt != null) taipeiClock(r.checkedInAt!),
+                    if (r.checkedInAt != null) clockTime(r.checkedInAt!),
                     if (r.leaveType != null) r.leaveType!,
                     if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
                   ].join(' · '),

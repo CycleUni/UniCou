@@ -20,6 +20,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_windows.dart';
 import '../learning/rounds_chart.dart';
 import '../question_types/hotspot_view.dart';
@@ -410,6 +411,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[widget.activityId]), _onLive);
     // The key or the names shown after the question closed: the live channel no longer holds it.
@@ -428,7 +430,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
     // Time from each student's own start: no countdown is everybody's.
     final ownTime = phase == 'open' && (liveAct?.isPersonal ?? a?.exam?.isPersonal ?? false)
-        ? examOwnTimeText(l10n, durationSec: liveAct?.durationSec ?? a?.durationSec, latestEndAt: endsAt)
+        ? examOwnTimeText(l10n, zone, durationSec: liveAct?.durationSec ?? a?.durationSec, latestEndAt: endsAt)
         : null;
     final examOpen = (a?.isExam ?? false) && phase == 'open';
     // T-EXAM-14: results stay hidden while any student still has extra time or a make-up to come.

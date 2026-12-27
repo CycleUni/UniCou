@@ -65,7 +65,7 @@ Future<Map<String, dynamic>?> draftOf(String aid) async {
 Map<String, Object?> receipt() => {
   'submission_id': 'sub1',
   'rev': 1,
-  'accepted_at': DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch,
+  'accepted_at': DateTime.utc(2026, 11, 22, 2, 5).millisecondsSinceEpoch,
   'ends_at': null,
   'revise_allowed': false,
   'group_id': null,
@@ -360,7 +360,7 @@ void main() {
             'rev': 1,
             'submitted_at': _now,
           },
-        ], submission: submissionJson(status: 'submitted', submittedAt: DateTime(2026, 11, 22, 10, 1).millisecondsSinceEpoch)),
+        ], submission: submissionJson(status: 'submitted', submittedAt: DateTime.utc(2026, 11, 22, 2, 1).millisecondsSinceEpoch)),
       ),
     }, exam: examJson(student: true, items: _studentItems, allowRevise: true, endsAt: _now + 600000, mySubmission: submissionJson()));
     await openLive(tester, api, [liveExam(allowRevise: true)]);

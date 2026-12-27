@@ -3497,12 +3497,6 @@ abstract class AppLocalizations {
   /// **'取消排程'**
   String get actScheduleCancel;
 
-  /// No description provided for @actScheduleZone.
-  ///
-  /// In zh, this message translates to:
-  /// **'時間以{city}時間計。'**
-  String actScheduleZone(Object city);
-
   /// No description provided for @actScheduleTitle.
   ///
   /// In zh, this message translates to:
@@ -4295,16 +4289,28 @@ abstract class AppLocalizations {
   /// **'倫敦'**
   String get zoneLondon;
 
-  /// No description provided for @zoneWithOwn.
+  /// No description provided for @zoneWithCourse.
   ///
   /// In zh, this message translates to:
-  /// **'{time}（{city}）· 你的時間 {own}'**
-  String zoneWithOwn(String time, String city, String own);
+  /// **'{time} · 課程時間 {course}'**
+  String zoneWithCourse(String time, String course);
+
+  /// No description provided for @zoneTimeIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time}（{city}）'**
+  String zoneTimeIn(String time, String city);
+
+  /// No description provided for @zoneCourseTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程時間 {time}'**
+  String zoneCourseTime(Object time);
 
   /// No description provided for @zoneNote.
   ///
   /// In zh, this message translates to:
-  /// **'以{city}時間顯示'**
+  /// **'以你的時間顯示，課程時間以{city}為準'**
   String zoneNote(Object city);
 
   /// No description provided for @hwAddFile.
@@ -5528,8 +5534,8 @@ abstract class AppLocalizations {
   /// No description provided for @attScheduleTimezoneNote.
   ///
   /// In zh, this message translates to:
-  /// **'時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。'**
-  String get attScheduleTimezoneNote;
+  /// **'日期和時間是課程所在地（{city}）的時間；已經過去的時間不會建立。'**
+  String attScheduleTimezoneNote(Object city);
 
   /// No description provided for @attScheduleGpsHint.
   ///
@@ -13666,12 +13672,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'補考長度（分鐘，最多 180）'**
   String get examWindowMakeupLength;
-
-  /// No description provided for @examWindowZone.
-  ///
-  /// In zh, this message translates to:
-  /// **'時間以{city}時間計'**
-  String examWindowZone(Object city);
 
   /// No description provided for @examWindowReason.
   ///

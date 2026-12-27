@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/realtime/live/activity.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/exam/exam_monitor.dart';
 import 'package:unicou_app/features/exam/exam_open.dart';
@@ -305,7 +306,7 @@ void main() {
         final end = _now + 2 * _hour;
         final api = await openConsole(tester, latestEndAt: end, size: size);
         expect(keyed('cd-$end'), findsNothing);
-        expect(text(tester, 'live-own-time'), '每人 30 分鐘 · 最晚 ${examWindowTime(end)} 結束');
+        expect(text(tester, 'live-own-time'), '每人 30 分鐘 · 最晚 ${CourseZone.of('tw').shortDateTime(end)} 結束');
         if (size.width < 600) {
           // Phones: the notes and the extend buttons are behind the more button.
           await tester.tap(keyed('live-more'));
@@ -364,7 +365,7 @@ void main() {
       await tapKey(tester, 'live-stop');
       expect(find.textContaining('其他學生會立即停止作答'), findsOneWidget);
       expect(find.text('結束，保留延長時間'), findsOneWidget);
-      expect(find.textContaining(examWindowTime(_now + 5 * _hour)), findsNothing);
+      expect(find.textContaining(CourseZone.of('tw').shortDateTime(_now + 5 * _hour)), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -479,7 +480,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities/q1/windows', size: const Size(1100, 1800));
     // No class period to be in: whether they started, and their own end.
     expect(find.text('班級時段'), findsNothing);
-    expect(find.textContaining(examWindowTime(end)), findsOneWidget);
+    expect(find.textContaining(CourseZone.of('tw').shortDateTime(end)), findsOneWidget);
     await tapKey(tester, 'exam-windows-add');
     await tapKey(tester, 'window-student-s3');
     await tapKey(tester, 'window-makeup');

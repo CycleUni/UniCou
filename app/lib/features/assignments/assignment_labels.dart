@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
-import '../attendance/attendance_labels.dart' show dateTime;
 import 'assignment_models.dart';
-
-export '../attendance/attendance_labels.dart' show dateTime;
 
 String hwStatusLabel(AppLocalizations l, String status) => switch (status) {
   'draft' => l.hwStatusDraft,
@@ -13,7 +11,7 @@ String hwStatusLabel(AppLocalizations l, String status) => switch (status) {
   _ => l.hwStatusClosed,
 };
 
-String hwDueLabel(AppLocalizations l, int? dueAt) => dueAt == null ? l.hwNoDue : l.hwDueAt(dateTime(dueAt));
+String hwDueLabel(AppLocalizations l, int? dueAt, CourseZone zone) => dueAt == null ? l.hwNoDue : l.hwDueAt(zone.text(l, dueAt));
 
 /// Student view of an assignment: submitted, open and not yet submitted, or missed.
 String hwStudentState(AppLocalizations l, Assignment a, DateTime now) {

@@ -63,6 +63,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final list = ref.watch(assignmentsProvider(_cid));
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(_cid));
+    final zone = ref.watch(courseZoneProvider(_cid));
     final twoPanes = ListDetail.isSideBySide(context);
     final now = DateTime.now();
     final news = ref.watch(assignmentsIncomingProvider(_cid).select((i) => i.count));
@@ -134,7 +135,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                         id: a.id,
                         child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                       ),
-                      subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
+                      subtitle: Text([hwDueLabel(l10n, a.dueAt, zone), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
                       trailing: HwStatusChip(status: a.status),
                       onTap: () => _open(a),
                     );

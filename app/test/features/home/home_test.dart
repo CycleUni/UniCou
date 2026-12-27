@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/attendance/check_in_page.dart';
 import 'package:unicou_app/features/attendance/scan_camera.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
@@ -429,7 +430,7 @@ void main() {
     });
 
     testWidgets('due chips coloured by urgency, relative text; staff see a submitted/roster bar', (tester) async {
-      final now = DateTime(2026, 11, 23, 9);
+      final now = taipeiAt(9, 0);
       int inHours(int h) => now.add(Duration(hours: h)).millisecondsSinceEpoch;
       final c = await bootAt(
         tester,
@@ -473,13 +474,26 @@ void main() {
 
     test('relative due times', () {
       final l = AppLocalizationsZh();
-      final now = DateTime(2026, 11, 23, 9); // Monday
-      int at(int day, int h, int m) => DateTime(2026, 11, day, h, m).millisecondsSinceEpoch;
-      expect(relativeDue(l, at(23, 23, 59), now), '今天 23:59');
-      expect(relativeDue(l, at(24, 8, 0), now), '明天 08:00');
-      expect(relativeDue(l, at(27, 17, 30), now), '週五 17:30');
-      expect(relativeDue(l, at(30, 12, 0), now), '11/30 12:00');
-      expect(relativeDue(l, at(23, 8, 0), now), '已截止');
+      final tw = CourseZone.of('tw');
+      final now = taipeiAt(9, 0); // Monday 09:00 Taipei
+      int at(int day, int h, int m) => tw.epoch(DateTime(2026, 11, day, h, m));
+      expect(relativeDue(l, at(23, 23, 59), now, tw), '今天 23:59');
+      expect(relativeDue(l, at(24, 8, 0), now, tw), '明天 08:00');
+      expect(relativeDue(l, at(27, 17, 30), now, tw), '週五 17:30');
+      expect(relativeDue(l, at(30, 12, 0), now, tw), '11/30 12:00');
+      expect(relativeDue(l, at(23, 8, 0), now, tw), '已截止');
+    });
+
+    test('relative due times in another zone where the day differs from the device', () {
+      final l = AppLocalizationsZh();
+      final before = deviceUtcOffset;
+      deviceUtcOffset = (_) => const Duration(hours: 8);
+      addTearDown(() => deviceUtcOffset = before);
+      final jp = CourseZone.of('jp');
+      // 2026-11-23 22:30 Taipei (23:30 Tokyo); due 2026-11-23 23:30 Taipei (2026-11-24 00:30 Tokyo).
+      final now = DateTime.utc(2026, 11, 23, 14, 30);
+      final due = DateTime.utc(2026, 11, 23, 15, 30).millisecondsSinceEpoch;
+      expect(relativeDue(l, due, now, jp), '今天 23:30 · 課程時間 11-24 00:30（東京）');
     });
   });
 
