@@ -11,6 +11,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper_tag.dart';
 import '../../shared/ui/ui.dart';
@@ -145,7 +146,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final theme = Theme.of(context);
     final c = context.appColors;
     final compact = !WindowSize.of(context).showsTwoPanes;
-    final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
+    final now = deviceTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
     final tt = p.timetable;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

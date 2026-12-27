@@ -15,9 +15,11 @@ import '../../core/routing/router.dart';
 import '../../core/routing/routes.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../courses/courses_repository.dart';
+import 'own_week.dart';
 import 'personal_timetable.dart';
 import 'timetable_page.dart' show TimetableEntry, timetableEntries;
 
@@ -187,34 +189,50 @@ int? _minutesOf(String hhmm) {
   return h < 24 && min < 60 ? h * 60 + min : null;
 }
 
-/// Weekly reminders of [entries] (course meetings and hand-added classes), [lead] minutes before each start
-/// (Asia/Taipei), sorted by time, at most [reminderMax]. Entries without a start time are skipped; a reminder
-/// before midnight moves to the previous weekday.
-List<WeeklyNotification> planClassReminders(List<TimetableEntry> entries, int lead, AppLocalizations l10n) {
+/// Weekly reminders of [entries] (course meetings and hand-added classes, on their own clocks), [lead] minutes before each start,
+/// sorted by when they come, at most [reminderMax]. Entries without a start time are skipped; a reminder before midnight moves
+/// to the previous weekday. The words say the time on the device's clock.
+///
+/// A course's repeats on the clock of the course, so a change to daylight saving time needs no new plan. A hand-added class is on
+/// the device's clock, whose zone has no name here: on a device that is not at Taiwan's time it repeats in UTC, as of [nowMs].
+List<WeeklyNotification> planClassReminders(List<TimetableEntry> entries, int lead, AppLocalizations l10n, int nowMs) {
+  const week = 7 * 24 * 60;
+  final offset = deviceUtcOffset(nowMs).inMinutes;
+  final elsewhere = CourseZone.of(null).differs(nowMs);
   final seen = <String>{};
-  final out = <({int weekday, int minute, TimetableEntry e, String start})>[];
+  final out = <({int at, int own, String timeZone, TimetableEntry e, String start})>[];
   for (final e in entries) {
     final start = _minutesOf(e.meeting.startTime);
     if (start == null) continue;
     if (!seen.add('${e.course.id}|${e.meeting.weekday}|$start')) continue;
-    var minute = start - lead;
-    var weekday = e.meeting.weekday;
-    if (minute < 0) {
-      minute += 24 * 60;
-      weekday = (weekday + 6) % 7;
+    final at = (e.meeting.weekday * 24 * 60 + start - lead) % week;
+    if (e.personal != null) {
+      out.add((
+        at: elsewhere ? (at - offset) % week : at,
+        own: at,
+        timeZone: elsewhere ? 'UTC' : CourseZone.of(null).name,
+        e: e,
+        start: e.meeting.startTime,
+      ));
+    } else {
+      final own = ownMeetings(e.meeting, e.course.region, nowMs).first.meeting;
+      out.add((
+        at: at,
+        own: (own.weekday * 24 * 60 + own.startMinute - lead) % week,
+        timeZone: CourseZone.of(e.course.region).name,
+        e: e,
+        start: own.startTime,
+      ));
     }
-    out.add((weekday: weekday, minute: minute, e: e, start: e.meeting.startTime));
   }
-  out.sort((a, b) {
-    final d = a.weekday.compareTo(b.weekday);
-    return d != 0 ? d : a.minute.compareTo(b.minute);
-  });
+  out.sort((a, b) => a.own.compareTo(b.own));
   return [
     for (final (i, r) in out.take(reminderMax).indexed)
       WeeklyNotification(
         id: reminderIdBase + i,
-        weekday: r.weekday,
-        minuteOfDay: r.minute,
+        weekday: r.at ~/ (24 * 60),
+        minuteOfDay: r.at % (24 * 60),
+        timeZone: r.timeZone,
         title: r.e.course.title,
         body: (r.e.meeting.location ?? '').trim().isEmpty
             ? l10n.reminderBody(lead, r.start)
@@ -252,7 +270,7 @@ final classReminderPlanProvider = FutureProvider<List<WeeklyNotification>>((ref)
     for (final c in courses)
       if (c.onTimetable(nowMs)) c,
   ];
-  return planClassReminders(timetableEntries(onWeek, personal), settings.leadMinutes, lookupAppLocalizations(locale));
+  return planClassReminders(timetableEntries(onWeek, personal), settings.leadMinutes, lookupAppLocalizations(locale), nowMs);
   // Made of other providers' reads: it follows them, and has nothing of its own to ask again.
 }, retry: noRetry);
 

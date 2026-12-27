@@ -272,7 +272,7 @@ class HomeTodaySection extends ConsumerWidget {
         ),
       );
     }
-    final now = minuteOfDayOf(taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs));
+    final now = minuteOfDayOf(deviceTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs));
     final current = rows.indexWhere((t) => minuteOfDay(t.startTime) <= now && now < minuteOfDay(t.endTime));
     final next = rows.indexWhere((t) => minuteOfDay(t.startTime) > now);
     _ClassState state(int i) {

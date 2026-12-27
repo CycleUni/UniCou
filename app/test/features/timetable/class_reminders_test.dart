@@ -8,6 +8,7 @@ import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/notifications/local_notifier.dart';
 import 'package:unicou_app/core/notifications/plugin_local_notifier.dart';
+import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/timetable/class_reminders.dart';
 import 'package:unicou_app/features/timetable/personal_timetable.dart';
@@ -19,6 +20,9 @@ import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../helpers/fake_local_notifier.dart';
 import 'timetable_test.dart' show withMeetings;
+
+/// Monday 2026-11-23 10:30 in Asia/Taipei.
+final _now = DateTime.utc(2026, 11, 23, 2, 30).millisecondsSinceEpoch;
 
 final zh = lookupAppLocalizations(const Locale('zh', 'TW'));
 
@@ -51,7 +55,7 @@ void main() {
         timetableEntries([CourseSummary.fromJson(calculus), CourseSummary.fromJson(algebra)], personal);
 
     test('one weekly reminder per meeting, lead minutes before the start, sorted, with the room', () {
-      final plan = planClassReminders(entries(), 10, zh);
+      final plan = planClassReminders(entries(), 10, zh, _now);
       expect(
         [for (final n in plan) (n.weekday, n.minuteOfDay, n.title)],
         [(1, 8 * 60, '線性代數'), (1, 10 * 60 + 10, '微積分'), (3, 13 * 60 + 10, '微積分')],
@@ -71,11 +75,36 @@ void main() {
         title: '無時間',
         meeting: CourseMeeting(id: 'p2', weekday: 2, periodFrom: 0, periodTo: 0),
       );
-      final plan = planClassReminders(entries([early, blank]), 30, zh);
+      final plan = planClassReminders(entries([early, blank]), 30, zh, _now);
       final morning = plan.firstWhere((n) => n.title == '晨練');
       expect((morning.weekday, morning.minuteOfDay), (6, 23 * 60 + 40));
       expect(morning.route, '/timetable');
       expect(plan.where((n) => n.title == '無時間'), isEmpty);
+    });
+
+    test('a course repeats on its own clock, a hand-added class on the device clock; the words say the device time', () {
+      final before = deviceUtcOffset;
+      addTearDown(() => deviceUtcOffset = before);
+      final jp = CourseSummary.fromJson({...calculus, 'id': 'jp', 'region': 'jp'});
+      final mine = PersonalEntry(
+        title: '晨練',
+        meeting: const CourseMeeting(id: 'p1', weekday: 1, periodFrom: 0, periodTo: 0, startTime: '07:00', endTime: '08:00'),
+      );
+      final here = planClassReminders(timetableEntries([jp], [mine]), 10, zh, _now);
+      expect(
+        [for (final n in here) (n.timeZone, n.weekday, n.minuteOfDay)],
+        [('Asia/Taipei', 1, 6 * 60 + 50), ('Asia/Tokyo', 1, 10 * 60 + 10), ('Asia/Tokyo', 3, 13 * 60 + 10)],
+      );
+      expect(here[1].body, '10 分鐘後上課（09:20，R101）');
+      // New York in winter: Monday's class in Tokyo is on Sunday evening; 07:00 there is 12:00 UTC.
+      deviceUtcOffset = (_) => const Duration(hours: -5);
+      final there = planClassReminders(timetableEntries([jp], [mine]), 10, zh, _now);
+      expect(
+        [for (final n in there) (n.timeZone, n.weekday, n.minuteOfDay)],
+        [('Asia/Tokyo', 1, 10 * 60 + 10), ('UTC', 1, 11 * 60 + 50), ('Asia/Tokyo', 3, 13 * 60 + 10)],
+      );
+      expect(there[0].body, '10 分鐘後上課（20:20，R101）');
+      expect(there[1].body, '10 分鐘後上課（07:00）');
     });
 
     test('at most reminderMax reminders (iOS keeps 64 pending)', () {
@@ -93,7 +122,7 @@ void main() {
             ),
           ),
       ];
-      expect(planClassReminders(timetableEntries(const [], many), 5, zh), hasLength(reminderMax));
+      expect(planClassReminders(timetableEntries(const [], many), 5, zh, _now), hasLength(reminderMax));
     });
 
     test('settings: off and 10 minutes by default; unknown leads fall back', () {
@@ -109,7 +138,7 @@ void main() {
 
   test('nextWeekly: the next weekday + time in Asia/Taipei, strictly in the future', () {
     tzdata.initializeTimeZones();
-    final taipei = tz.getLocation(reminderTimeZone);
+    final taipei = tz.getLocation('Asia/Taipei');
     final monday10 = tz.TZDateTime(taipei, 2026, 11, 23, 10); // Monday
     expect(nextWeekly(monday10, 1, 10 * 60 + 10), tz.TZDateTime(taipei, 2026, 11, 23, 10, 10));
     expect(nextWeekly(monday10, 1, 10 * 60), tz.TZDateTime(taipei, 2026, 11, 30, 10));

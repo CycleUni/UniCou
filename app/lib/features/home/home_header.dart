@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/brand/unicou_mark.dart';
 import '../../shared/paper/paper.dart';
@@ -28,7 +29,7 @@ class HomeHeader extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
-    final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs);
+    final now = deviceTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs);
     final scan = ScanButton.shown(ref);
     final auth = ref.watch(authStateProvider);
     final name = auth is SignedIn ? auth.displayName : '';

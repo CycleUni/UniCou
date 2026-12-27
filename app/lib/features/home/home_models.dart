@@ -66,7 +66,7 @@ class HomeLive {
   );
 }
 
-/// `GET /me/home` today row: one of today's meetings (Asia/Taipei).
+/// `GET /me/home` today row: one of today's meetings (Asia/Taipei; on the device's clock once homeOnOwnClock made it).
 class HomeToday {
   const HomeToday({
     required this.courseId,
@@ -103,7 +103,7 @@ class HomeToday {
   /// A class the user added to their own timetable (no course to open; [courseTitle] is its name).
   final bool personal;
 
-  /// The course's own times (Asia/Taipei `HH:MM`).
+  /// `HH:MM`.
   final String startTime;
   final String endTime;
 
@@ -326,20 +326,21 @@ class HomeSummary {
   }
 
   /// The same summary with some lists replaced (a live hint applied in place).
-  HomeSummary copyWith({List<HomeTodo>? todo, List<HomeAnnouncement>? announcements, int? unreadCount}) => HomeSummary(
-    serverNow: serverNow,
-    offsetMs: offsetMs,
-    live: live,
-    today: today,
-    todo: todo ?? this.todo,
-    announcements: announcements ?? this.announcements,
-    unreadCount: unreadCount ?? this.unreadCount,
-    courseUnread: courseUnread,
-    friendRequests: friendRequests,
-    hasUnread: hasUnread,
-    liveTicket: liveTicket,
-    study: study,
-  );
+  HomeSummary copyWith({List<HomeToday>? today, List<HomeTodo>? todo, List<HomeAnnouncement>? announcements, int? unreadCount}) =>
+      HomeSummary(
+        serverNow: serverNow,
+        offsetMs: offsetMs,
+        live: live,
+        today: today ?? this.today,
+        todo: todo ?? this.todo,
+        announcements: announcements ?? this.announcements,
+        unreadCount: unreadCount ?? this.unreadCount,
+        courseUnread: courseUnread,
+        friendRequests: friendRequests,
+        hasUnread: hasUnread,
+        liveTicket: liveTicket,
+        study: study,
+      );
 
   final HomeStudy study;
   final int serverNow;
