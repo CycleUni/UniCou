@@ -79,7 +79,7 @@ describe('dates (unit)', () => {
       { starts_at: null, ends_at: null },
     ])
       expect(courseDates({ ...base, date_mode: 'term', ...c }, current)).toEqual({
-        term: { start: current.start, end: current.end, ...(c.starts_at === null ? { index: current.index } : {}) },
+        term: { start: current.start, end: current.end },
         uid: `-t${current.index}`,
       });
     expect(courseDates({ ...base, date_mode: 'open', starts_at: null, ends_at: null }, current)).toEqual({
