@@ -4,8 +4,12 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/network/api_client.dart';
+import 'package:unicou_app/core/network/token_stores.dart';
 import 'package:unicou_app/demo/demo_backend.dart';
 import 'package:unicou_app/demo/demo_world.dart';
+import 'package:unicou_app/shared/uploads/upload_policy.dart';
+import 'package:unicou_app/shared/uploads/upload_repository.dart';
 
 void main() {
   const cid = DemoBackend.courseId;
@@ -17,7 +21,7 @@ void main() {
 
   test('an action the demo cannot do is refused, and a read nobody planned for says so and is noted', () async {
     final b = DemoBackend();
-    final (status, body) = await ask(b, 'POST', '/courses/$cid/copy');
+    final (status, body) = await ask(b, 'DELETE', '/me');
     expect((status, codeOf(body)), (403, 'client.errDemoReadOnly'));
     expect(b.unhandled, isEmpty);
 
@@ -150,6 +154,28 @@ void main() {
     final template = await api.get<List<int>>('https://demo.invalid/templates/question-import-template.csv', options: bytes);
     expect(template.data, [1, 2]);
     expect(asked, ['templates/question-import-template.csv']);
+  });
+
+  test('an uploaded file is kept in the page and comes back as it was', () async {
+    final store = MemoryTokenStore();
+    final files = UploadRepository(
+      ApiClient(baseUrl: 'https://demo.invalid/api/v1', store: store, adapter: DemoAdapter(DemoBackend()), onSessionEnded: () {}),
+    );
+    final bytes = List.generate(70000, (i) => i % 251);
+    final ticket = await files.ticket(
+      purpose: UploadPurpose.assignmentSubmission,
+      courseId: cid,
+      contentType: 'application/pdf',
+      size: bytes.length,
+      name: 'mine.pdf',
+    );
+    await files.put(
+      ticket,
+      body: Stream.fromIterable([bytes.sublist(0, 40000), bytes.sublist(40000)]),
+      size: bytes.length,
+      contentType: 'application/pdf',
+    );
+    expect(await files.download(ticket.fileId), bytes);
   });
 
   test('the student is asked to check in, answers the question, and sees the result', () {

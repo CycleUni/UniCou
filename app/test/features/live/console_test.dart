@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -58,6 +59,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live-stop')), findsOneWidget);
     expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a question written on the questions tab is listed on coming back', (tester) async {
+    var rows = [activityRow()];
+    final api = await staffApi({
+      'GET /courses/c1/activities': (o) async =>
+          json({'results': o.queryParameters['status'] == 'draft' ? const <Object>[] : rows, 'next_cursor': null}),
+    });
+    final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('ready-q9')), findsNothing);
+
+    c.read(routerProvider).go('/courses/c1/activities');
+    await settle(tester);
+    rows = [activityRow(id: 'q9'), ...rows];
+    c.read(routerProvider).go('/courses/c1/live');
+    await settle(tester);
+    expect(find.byKey(const ValueKey('ready-q9')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ready-q1')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
