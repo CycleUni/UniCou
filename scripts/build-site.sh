@@ -36,6 +36,8 @@ if [[ "${SKIP_DEMO:-}" != 1 ]]; then
 fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
+# Cloudflare's build command is set in its dashboard and may not install this project's packages.
+[[ -d "$ROOT/site/node_modules" ]] || (cd "$ROOT/site" && npm ci)
 (cd "$ROOT/site" && npm run build)
 
 rm -rf "$OUT"
