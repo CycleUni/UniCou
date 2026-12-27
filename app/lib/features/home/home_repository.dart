@@ -28,16 +28,44 @@ final homeRepositoryProvider = Provider<HomeRepository>((ref) => HomeRepository(
 /// How many announcement rows Home keeps when a live hint adds one (the server lists at most HOME_LIST_MAX).
 const homeAnnouncementsMax = 20;
 
+/// Student check-ins, answers and exam hand-ins accepted by the server: kept with a sequence number so a
+/// `GET /me/home` that started before an action cannot undo `done: true` when it lands afterwards.
+class _HomeDoneLedger {
+  int _seq = 0;
+  final Map<(String, String), int> _done = {};
+
+  int get seq => _seq;
+
+  void record(String kind, String id) => _done[(kind, id)] = ++_seq;
+
+  HomeSummary applySince(HomeSummary summary, int sinceSeq) {
+    var out = summary;
+    for (final e in _done.entries) {
+      if (e.value > sinceSeq) out = out.withLiveDone(kind: e.key.$1, id: e.key.$2);
+    }
+    return out;
+  }
+
+  void pruneUpTo(int sinceSeq) => _done.removeWhere((_, s) => s <= sinceSeq);
+}
+
+final _homeDoneProvider = Provider<_HomeDoneLedger>((ref) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  return _HomeDoneLedger();
+});
+
 final homeProvider = AsyncNotifierProvider<HomeController, HomeSummary>(HomeController.new, retry: noRetry);
 
 class HomeController extends AsyncNotifier<HomeSummary> {
   @override
   Future<HomeSummary> build() async {
     final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-    // Captured before the fetch: a live frame landing meanwhile is newer than this answer and
-    // must not be undone by its `has_unread` (see HasUnreadNotifications.seedFromHome).
+    // Captured before the fetch: a live frame or accepted student action landing meanwhile is newer than
+    // this answer and must not be undone by it (see HasUnreadNotifications.seedFromHome).
     final dot = ref.read(hasUnreadNotificationsProvider(userId).notifier);
     final dotGeneration = dot.generation;
+    final done = ref.read(_homeDoneProvider);
+    final doneSeq = done.seq;
     // ignore: deprecated_member_use
     final courses = userId != null && !ref.exists(coursesProvider);
     final answer = ref.watch(homeRepositoryProvider).get(courses: courses);
@@ -53,8 +81,24 @@ class HomeController extends AsyncNotifier<HomeSummary> {
       ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
       // The bell's dot rides on this answer, so Home asks for no unread count of its own.
       dot.seedFromHome(summary.hasUnread, sinceGeneration: dotGeneration);
+      final settled = done.applySince(summary, doneSeq);
+      done.pruneUpTo(doneSeq);
+      return settled;
     }
     return summary;
+  }
+
+  /// Marks an open attendance sheet or activity as done locally after the server accepted the student's
+  /// check-in, answer or exam hand-in (no request). Also kept across any in-flight Home read that started
+  /// before the action.
+  bool markLiveDone({required String kind, required String id}) {
+    ref.read(_homeDoneProvider).record(kind, id);
+    final current = state.value;
+    if (current == null || state.isLoading) return false;
+    final updated = current.withLiveDone(kind: kind, id: id);
+    if (identical(updated, current)) return false;
+    state = AsyncData(updated);
+    return true;
   }
 
   /// A `home.hint` (SDD §9.4.1): applied to what Home already shows, no request. An announcement is one more unread (the newest

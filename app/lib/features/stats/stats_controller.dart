@@ -42,9 +42,22 @@ class StatsController<T> extends ChangeNotifier {
   int _computed = 0;
   int _generation = 0;
 
+  /// Incremented per quiet refresh so an older overlapping read cannot overwrite a newer one.
+  int _asideGen = 0;
+
+  /// Something changed while this view was hidden (or while a read was running): next [refreshIfStale] re-reads.
+  bool _stale = false;
+
   bool get done => _done;
   bool get isComputing => computingSeconds != null;
   bool get isInitialLoad => !_started && error == null && !isComputing;
+  bool get isStale => _stale;
+
+  /// Notes that the figures on screen may be behind; no request until [refreshIfStale] runs.
+  void markStale() => _stale = true;
+
+  /// Reads again once if [markStale] ran since the last read started; no-op otherwise.
+  Future<void> refreshIfStale() => _stale ? refresh() : Future.value();
 
   /// Swap the query (e.g. the chapter filter) and start over.
   void setFetcher(StatsFetcher<T> fetch) {
@@ -54,6 +67,8 @@ class StatsController<T> extends ChangeNotifier {
 
   Future<void> reload() {
     _generation++;
+    _asideGen++;
+    _stale = false;
     _poll?.cancel();
     _computed = 0;
     items.clear();
@@ -77,6 +92,9 @@ class StatsController<T> extends ChangeNotifier {
   Future<int?> _readAside() async {
     if (loading || !_started || error != null) return null;
     final gen = _generation;
+    final aside = ++_asideGen;
+    final wasStale = _stale;
+    _stale = false;
     final fresh = <T>[];
     final seen = <String>{};
     String? cursor;
@@ -85,7 +103,7 @@ class StatsController<T> extends ChangeNotifier {
       while (true) {
         final sent = cursor;
         final r = await _fetch(sent);
-        if (gen != _generation) return null;
+        if (gen != _generation || aside != _asideGen) return null;
         if (r is StatsComputing<T>) return r.retryAfter;
         if (r is! StatsReady<T>) return null;
         fresh.addAll(r.items.where((x) => seen.add(idOf(x))));
@@ -94,9 +112,10 @@ class StatsController<T> extends ChangeNotifier {
         if (cursor == null || cursor == sent) break;
       }
     } on Object {
+      if (wasStale && gen == _generation && aside == _asideGen) _stale = true;
       return null;
     }
-    if (gen != _generation) return null;
+    if (gen != _generation || aside != _asideGen) return null;
     items
       ..clear()
       ..addAll(fresh);
@@ -118,7 +137,11 @@ class StatsController<T> extends ChangeNotifier {
   Future<void> _quietly(int asked) async {
     final gen = _generation;
     final wait = await _readAside();
-    if (wait == null || gen != _generation || asked >= statsMaxPolls) return;
+    if (wait == null || gen != _generation) return;
+    if (asked >= statsMaxPolls) {
+      _stale = true;
+      return;
+    }
     _wait(gen, Duration(seconds: math.max(wait, statsMinPoll.inSeconds * asked)), () => _quietly(asked + 1));
   }
 
@@ -138,6 +161,7 @@ class StatsController<T> extends ChangeNotifier {
   Future<void> _load() async {
     if (loading || _done) return;
     final gen = _generation;
+    _stale = false;
     loading = true;
     error = null;
     notifyListeners();

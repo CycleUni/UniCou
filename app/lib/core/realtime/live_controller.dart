@@ -468,6 +468,7 @@ class LiveController extends Notifier<LiveState> {
     state = state.copyWith(
       settlements: {...state.settlements}..remove(key),
       settledRevision: bumpRevision ? state.settledRevision + 1 : null,
+      closedRevision: bumpRevision ? state.closedRevision + 1 : null,
     );
     _syncSettleTimers();
   }

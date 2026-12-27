@@ -35,6 +35,7 @@ class LiveState {
     this.activities = const {},
     this.lastChange,
     this.settledRevision = 0,
+    this.closedRevision = 0,
     this.lastActivityChange,
     this.settled = const {},
     this.settlements = const {},
@@ -72,6 +73,9 @@ class LiveState {
 
   /// Bumped on `*.settled` / `*.opened`: lists read from D1 should refetch (staff pages).
   final int settledRevision;
+
+  /// Bumped only when an attendance sheet or activity settles / closes (not on open): stats views re-read when next seen.
+  final int closedRevision;
 
   /// The latest activity (not attendance) to open or settle: students' lists patch their row from it.
   final ActivityChange? lastActivityChange;
@@ -169,6 +173,7 @@ class LiveState {
     Map<String, LiveActivity>? activities,
     AttendanceChange? lastChange,
     int? settledRevision,
+    int? closedRevision,
     ActivityChange? lastActivityChange,
     Map<String, LiveActivity>? settled,
     Map<String, EntitySettlement>? settlements,
@@ -195,6 +200,7 @@ class LiveState {
     activities: activities ?? this.activities,
     lastChange: lastChange ?? this.lastChange,
     settledRevision: settledRevision ?? this.settledRevision,
+    closedRevision: closedRevision ?? this.closedRevision,
     lastActivityChange: lastActivityChange ?? this.lastActivityChange,
     settled: settled ?? this.settled,
     settlements: settlements ?? this.settlements,
