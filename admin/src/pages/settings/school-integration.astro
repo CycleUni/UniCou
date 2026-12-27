@@ -26,24 +26,27 @@ import Layout from '../../layouts/Layout.astro';
       <p class="muted">學校的單一登入（OAuth 2.0／OpenID Connect）。請把下面的回呼網址登記在學校的登入系統。</p>
       <p><code id="callback"></code></p>
       <p id="sso-readonly" class="muted" hidden>只有平台管理員可以修改登入設定。</p>
-      <form id="sso" class="stack" novalidate>
+      <form id="sso" class="stack pairs" novalidate>
         <div class="row">
           <label class="f grow">OpenID 設定網址（選填）<input id="discovery" type="url" placeholder="https://…/.well-known/openid-configuration" /></label>
           <button id="discover" class="btn" type="button">自動帶入</button>
         </div>
-        <label class="f">登入按鈕文字<input name="button_label" maxlength="40" placeholder="校務系統帳號" /></label>
+        <h3>學校登入系統</h3>
         <label class="f">Issuer<input name="issuer" /></label>
         <label class="f">授權端點<input name="authorization_endpoint" type="url" required /></label>
         <label class="f">Token 端點<input name="token_endpoint" type="url" required /></label>
         <label class="f">Userinfo 端點（選填）<input name="userinfo_endpoint" type="url" /></label>
         <label class="f">JWKS 網址（選填）<input name="jwks_uri" type="url" /></label>
+        <h3>UniCou 在學校登記的身分</h3>
         <label class="f">Client ID<input name="client_id" required /></label>
         <label class="f">Client Secret<input name="client_secret" type="password" autocomplete="new-password" placeholder="留空＝不變更" /></label>
         <label class="f">Scope<input name="scopes" placeholder="openid email profile" /></label>
+        <h3>登入畫面</h3>
+        <label class="f">登入按鈕文字<input name="button_label" maxlength="40" placeholder="校務系統帳號" /></label>
         <label class="f">學校 Email 網域（以逗號分隔）<input name="email_domains" placeholder="example.edu.tw, mail.example.edu.tw" /></label>
         <details>
           <summary>欄位對應</summary>
-          <div class="stack">
+          <div class="stack pairs">
             <label class="f">使用者代號欄位<input name="claim_subject" placeholder="sub" /></label>
             <label class="f">Email 欄位<input name="claim_email" placeholder="email" /></label>
             <label class="f">姓名欄位<input name="claim_name" placeholder="name" /></label>
@@ -54,7 +57,7 @@ import Layout from '../../layouts/Layout.astro';
         </details>
         <label class="row"><input name="enabled" type="checkbox" /> 啟用校務帳號登入</label>
         <div class="row end">
-          <button id="sso-delete" class="btn danger" type="button">移除設定</button>
+          <button id="sso-delete" class="btn danger apart-start" type="button">移除設定</button>
           <button class="btn primary" type="submit">儲存</button>
         </div>
       </form>
@@ -90,7 +93,7 @@ import Layout from '../../layouts/Layout.astro';
         <label class="row"><input name="enabled" type="checkbox" /> 啟用每日同步</label>
         <p id="source-state" class="muted"></p>
         <div class="row end">
-          <button id="run" class="btn" type="button">立即同步</button>
+          <button id="run" class="btn apart-start" type="button">立即同步</button>
           <button class="btn primary" type="submit">儲存</button>
         </div>
       </form>
@@ -114,6 +117,12 @@ import Layout from '../../layouts/Layout.astro';
   .section { margin-bottom: 16px; }
   .section h2 { margin: 0 0 8px; font-size: 17px; }
   .stack { display: grid; gap: 10px; }
+  /* two fields a line where there is room; headings, rows and folded parts keep the whole line */
+  @media (min-width: 720px) {
+    .pairs { grid-template-columns: 1fr 1fr; column-gap: 24px; }
+    .pairs > :not(label.f) { grid-column: 1 / -1; }
+  }
+  h3 { font-size: 14px; margin-top: 8px; }
   .grow { flex: 1 1 260px; }
   code { word-break: break-all; }
 </style>

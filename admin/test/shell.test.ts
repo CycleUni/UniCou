@@ -66,3 +66,20 @@ describe('bootstrap(): the counts in the menu', () => {
     expect(count.hidden).toBe(true);
   });
 });
+
+describe('bootstrap(): the folded menu of a narrow window', () => {
+  it('opens and closes from its button, and Escape closes it and returns the focus', async () => {
+    document.body.innerHTML = '<button id="menu-toggle" aria-expanded="false" aria-controls="menu"></button><nav id="menu"></nav><main></main>';
+    cachedGet.mockResolvedValue({ id: 'a', role: 'admin', admin_scope: 'platform', display_name: 'A', school: null });
+    await bootstrap({ counts: false });
+    const button = document.getElementById('menu-toggle') as HTMLButtonElement;
+    button.click();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+    button.click();
+    button.click();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+});

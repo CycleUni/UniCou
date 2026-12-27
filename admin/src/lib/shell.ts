@@ -76,6 +76,19 @@ export async function refreshCounts(): Promise<void> {
   }
 }
 
+/** Narrow windows: the menu is folded behind a button (wide ones always show it, global.css). */
+function menuToggle(): void {
+  const button = document.getElementById('menu-toggle');
+  if (!button) return;
+  const open = (v: boolean) => button.setAttribute('aria-expanded', String(v));
+  button.addEventListener('click', () => open(button.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || button.getAttribute('aria-expanded') !== 'true' || document.querySelector('dialog[open]')) return;
+    open(false);
+    button.focus();
+  });
+}
+
 /** Copies each header's text onto its column's cells (data-label) so CSS can show them as card rows on phones. */
 function labelCells(): void {
   const apply = (table: HTMLTableElement) => {
@@ -165,6 +178,7 @@ export async function bootstrap({ counts = true } = {}): Promise<Me> {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
     if (a.pathname.replace(/\/$/, '') === here || (a.pathname !== `${BASE}/` && here.startsWith(a.pathname.replace(/\/$/, '')))) a.setAttribute('aria-current', 'page');
   }
+  menuToggle();
   labelCells();
   // What is waiting, from the (cached) overview: shown beside 教師審核 and 檢舉 on every page.
   // (A school admin without a school gets 403 on every /admin call: nothing to count.)
