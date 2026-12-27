@@ -346,6 +346,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false, size: const Size(900, 1600));
     await connectLive(tester, api);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-reset');
     await tapKey(tester, 'confirm-ok');
     expect(find.byKey(const ValueKey('reset-windows-dialog')), findsOneWidget);

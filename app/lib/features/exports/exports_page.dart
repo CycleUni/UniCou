@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/updates_stopped.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
@@ -273,26 +274,32 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
                       onChanged: _creating ? null : _setFormat,
                     ),
                   ),
-                  UButton(
-                    key: const ValueKey('export-create'),
-                    onPressed: _creating ? null : () => _create(),
-                    icon: AppIcons.download,
-                    label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
-                  ),
-                  if (layoutKinds.contains(_kind))
-                    UButton.secondary(
-                      key: const ValueKey('export-layout'),
-                      onPressed: _creating ? null : _createWithLayout,
-                      label: Text(l10n.layoutTitle),
-                    ),
-                  UButton.secondary(
-                    key: const ValueKey('export-gradebook'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
-                    icon: AppIcons.fileUp,
-                    label: Text(l10n.gbTitle),
-                  ),
                 ],
               ),
+            ),
+            ActionBar.of(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              primary: UButton(
+                key: const ValueKey('export-create'),
+                onPressed: _creating ? null : () => _create(),
+                icon: AppIcons.download,
+                label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
+              ),
+              actions: [
+                if (layoutKinds.contains(_kind))
+                  PageAction(
+                    key: const ValueKey('export-layout'),
+                    onPressed: _creating ? null : _createWithLayout,
+                    icon: AppIcons.table,
+                    label: l10n.layoutTitle,
+                  ),
+                PageAction(
+                  key: const ValueKey('export-gradebook'),
+                  onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
+                  icon: AppIcons.fileUp,
+                  label: l10n.gbTitle,
+                ),
+              ],
             ),
             if (_error != null)
               Padding(

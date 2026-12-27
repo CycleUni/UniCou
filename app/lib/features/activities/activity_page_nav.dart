@@ -75,26 +75,21 @@ class ActivityPageNav extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // The groups as a switch, their pages as chips under it: two rows of the same chips did not say which is which.
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
+              child: USegmented<ActivityPageGroup>(
+                segments: [
                   for (final g in ActivityPageGroup.values)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: UChip(
-                        key: ValueKey('act-nav-group-${g.name}'),
-                        label: groupLabel(g),
-                        selected: g == group,
-                        showCheck: false,
-                        // A group opens on its first page.
-                        onSelected: (_) => g == group ? null : open(_pages[g]!.first),
-                      ),
-                    ),
+                    USegment(key: ValueKey('act-nav-group-${g.name}'), value: g, label: groupLabel(g)),
                 ],
+                selected: group,
+                showIcons: false,
+                // A group opens on its first page.
+                onChanged: (g) => g == group ? null : open(_pages[g]!.first),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(

@@ -14,6 +14,14 @@
   },
   "mediaZoomIn": "放大",
   "mediaZoomOut": "縮小",
+  "groupAnswering": "作答",
+  "groupAnalysis": "分析",
+  "groupManage": "管理",
+  "groupDisplay": "顯示",
+  "groupTools": "工具",
+  "groupExam": "考試",
+  "groupFile": "檔案",
+  "exportMenu": "匯出",
   "retry": "重試",
   "loading": "載入中…",
   "empty": "目前沒有資料",
@@ -7373,7 +7381,7 @@
       }
     }
   },
-  "actNavGrade": "批改",
+  "actNavGrade": "檢討與批改",
   "actNavMonitor": "監控",
   "actNavStats": "統計",
   "actNavLabel": "題目頁面",

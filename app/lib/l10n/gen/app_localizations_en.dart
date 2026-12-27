@@ -25,6 +25,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaZoomOut => 'Zoom out';
 
   @override
+  String get groupAnswering => 'Responses';
+
+  @override
+  String get groupAnalysis => 'Analysis';
+
+  @override
+  String get groupManage => 'Manage';
+
+  @override
+  String get groupDisplay => 'Display';
+
+  @override
+  String get groupTools => 'Tools';
+
+  @override
+  String get groupExam => 'Exam';
+
+  @override
+  String get groupFile => 'Files';
+
+  @override
+  String get exportMenu => 'Export';
+
+  @override
   String get retry => 'Retry';
 
   @override
@@ -11509,7 +11533,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get actNavGrade => 'Grading';
+  String get actNavGrade => 'Review & grading';
 
   @override
   String get actNavMonitor => 'Monitoring';

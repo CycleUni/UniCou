@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -347,19 +348,11 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
             if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodyMedium),
             const SizedBox(height: 8),
             ErrorBanner(error: _refreshError),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                UButton.secondary(
-                  key: const ValueKey('cluster-refresh'),
-                  icon: AppIcons.refreshCw,
-                  busy: _loading,
-                  onPressed: _loading ? null : _load,
-                  label: Text(l10n.clusterRefresh),
-                ),
-                UButton.secondary(key: const ValueKey('cluster-regroup'), onPressed: _regroup, label: Text(l10n.clusterRegroup)),
-                UButton.secondary(
+            ActionBar.of(
+              padding: EdgeInsets.zero,
+              moreKey: const ValueKey('cluster-more'),
+              actions: [
+                PageAction(
                   key: const ValueKey('cluster-wall'),
                   icon: AppIcons.presentation,
                   onPressed: pinned.isEmpty
@@ -370,10 +363,11 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                           title: _item!.prompt,
                           entries: [for (final g in pinned) (text: board.representative(g).text, count: g.size)],
                         ),
-                  label: Text(l10n.clusterWall),
+                  label: l10n.clusterWall,
                 ),
-                UButton.secondary(
+                PageAction(
                   key: const ValueKey('cluster-poll'),
+                  icon: AppIcons.zap,
                   onPressed: answering || board.groups.length < 2
                       ? null
                       : () => showClusterPoll(
@@ -382,8 +376,9 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                           anonymous: a.anonymous,
                           options: [for (final g in (pinned.length >= 2 ? pinned : board.groups.take(4))) board.representative(g).text],
                         ),
-                  label: Text(l10n.clusterPoll),
+                  label: l10n.clusterPoll,
                 ),
+                PageAction(key: const ValueKey('cluster-regroup'), icon: AppIcons.shuffle, onPressed: _regroup, label: l10n.clusterRegroup),
               ],
             ),
             if (answering) Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium),
@@ -477,6 +472,19 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     } else {
       body = _body(context, board);
     }
-    return UPage(strip: const ActivityPageNav(), title: Text(widget.reasons ? l10n.reasonTitle : l10n.clusterTitle), body: body);
+    return UPage(
+      strip: const ActivityPageNav(),
+      title: Text(widget.reasons ? l10n.reasonTitle : l10n.clusterTitle),
+      actions: [
+        if (_item != null && board != null)
+          UIconButton(
+            key: const ValueKey('cluster-refresh'),
+            icon: AppIcons.refreshCw,
+            tooltip: l10n.clusterRefresh,
+            onPressed: _loading ? null : _load,
+          ),
+      ],
+      body: body,
+    );
   }
 }

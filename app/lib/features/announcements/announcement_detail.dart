@@ -12,6 +12,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_download.dart';
 import '../../shared/uploads/upload_policy.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../ai_changes/ai_mark.dart';
@@ -212,20 +213,17 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
           Text(meta, key: const ValueKey('ann-view-meta'), style: theme.textTheme.bodySmall),
           if (staff) ...[
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                UButton.secondary(
-                  key: const ValueKey('ann-edit'),
-                  onPressed: _busy ? null : _edit,
-                  icon: AppIcons.pencil,
-                  label: Text(l10n.annEdit),
-                ),
-                UButton.secondary(
+            ActionBar.of(
+              padding: EdgeInsets.zero,
+              moreKey: const ValueKey('ann-more'),
+              actions: [
+                PageAction(key: const ValueKey('ann-edit'), onPressed: _busy ? null : _edit, icon: AppIcons.pencil, label: l10n.annEdit),
+                PageAction(
                   key: const ValueKey('ann-delete'),
+                  destructive: true,
                   onPressed: _busy ? null : _delete,
                   icon: AppIcons.trash2,
-                  label: Text(l10n.delete),
+                  label: l10n.delete,
                 ),
               ],
             ),

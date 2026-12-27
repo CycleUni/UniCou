@@ -96,6 +96,8 @@ void main() {
         questionFilePickerProvider.overrideWithValue(() async => [files[picks++]]),
       ],
     );
+    await tester.tap(find.byKey(const ValueKey('bank-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('import-questions')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('qimp-intro')), findsOneWidget);
@@ -273,6 +275,8 @@ void main() {
           FakeResponse(200, null, const {'x-unicou-exported': '3', 'x-unicou-skipped': '1'}, 'zip'.codeUnits),
     });
     await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey('bank-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('export-qti')));
     await tester.pumpAndSettle();
     expect([for (final f in api.saved) '${f.name} ${f.mime} ${f.bytes.length}'], ['question-bank-qti.zip application/zip 3']);

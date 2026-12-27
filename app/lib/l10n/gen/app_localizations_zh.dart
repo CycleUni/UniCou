@@ -25,6 +25,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaZoomOut => '縮小';
 
   @override
+  String get groupAnswering => '作答';
+
+  @override
+  String get groupAnalysis => '分析';
+
+  @override
+  String get groupManage => '管理';
+
+  @override
+  String get groupDisplay => '顯示';
+
+  @override
+  String get groupTools => '工具';
+
+  @override
+  String get groupExam => '考試';
+
+  @override
+  String get groupFile => '檔案';
+
+  @override
+  String get exportMenu => '匯出';
+
+  @override
   String get retry => '重試';
 
   @override
@@ -11128,7 +11152,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get actNavGrade => '批改';
+  String get actNavGrade => '檢討與批改';
 
   @override
   String get actNavMonitor => '監控';

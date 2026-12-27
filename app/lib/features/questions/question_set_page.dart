@@ -9,6 +9,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -289,13 +290,14 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
     final max = ref.watch(appConfigProvider.select((c) => c.questionSetItemsMax));
     final full = s.items.length >= max;
     final notice = SetClearNotice(clearAt: s.meta.clearAt);
-    final add = UButton.quiet(
-      key: const ValueKey('qset-add-question'),
-      onPressed: full ? null : () => context.go(Routes.questionEdit(widget.setId)),
-      icon: AppIcons.plus,
-      label: Text(l10n.qsetAddQuestion),
-    );
+    void addQuestion() => context.go(Routes.questionEdit(widget.setId));
     if (s.items.isEmpty) {
+      final add = UButton(
+        key: const ValueKey('qset-add-question'),
+        onPressed: full ? null : addQuestion,
+        icon: AppIcons.plus,
+        label: Text(l10n.qsetAddQuestion),
+      );
       return Column(
         children: [
           notice,
@@ -383,23 +385,29 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
+        ActionBar.of(
+          padding: EdgeInsets.zero,
+          inline: 3,
+          actions: [
+            PageAction(
+              key: const ValueKey('qset-add-question'),
+              onPressed: full ? null : addQuestion,
+              icon: AppIcons.plus,
+              label: l10n.qsetAddQuestion,
+            ),
             if (canAdd)
-              UButton.secondary(
+              PageAction(
                 key: const ValueKey('qset-choose'),
                 onPressed: () => setState(() => _picked = {}),
-                label: Text(l10n.qsetAddToCourse),
+                icon: AppIcons.graduationCap,
+                label: l10n.qsetAddToCourse,
               ),
-            UButton.secondary(
+            PageAction(
               key: const ValueKey('qset-share'),
               onPressed: _share,
               icon: AppIcons.share2,
-              label: Text(s.shareToken == null ? l10n.qsetShare : l10n.qsetShared),
+              label: s.shareToken == null ? l10n.qsetShare : l10n.qsetShared,
             ),
-            add,
           ],
         ),
         if (full) Text(l10n.qsetFull(max), style: text.bodyMedium),

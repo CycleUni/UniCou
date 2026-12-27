@@ -119,6 +119,54 @@ abstract class AppLocalizations {
   /// **'縮小'**
   String get mediaZoomOut;
 
+  /// No description provided for @groupAnswering.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答'**
+  String get groupAnswering;
+
+  /// No description provided for @groupAnalysis.
+  ///
+  /// In zh, this message translates to:
+  /// **'分析'**
+  String get groupAnalysis;
+
+  /// No description provided for @groupManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get groupManage;
+
+  /// No description provided for @groupDisplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示'**
+  String get groupDisplay;
+
+  /// No description provided for @groupTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具'**
+  String get groupTools;
+
+  /// No description provided for @groupExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試'**
+  String get groupExam;
+
+  /// No description provided for @groupFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案'**
+  String get groupFile;
+
+  /// No description provided for @exportMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出'**
+  String get exportMenu;
+
   /// No description provided for @retry.
   ///
   /// In zh, this message translates to:
@@ -20246,7 +20294,7 @@ abstract class AppLocalizations {
   /// No description provided for @actNavGrade.
   ///
   /// In zh, this message translates to:
-  /// **'批改'**
+  /// **'檢討與批改'**
   String get actNavGrade;
 
   /// No description provided for @actNavMonitor.
