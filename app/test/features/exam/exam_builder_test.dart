@@ -25,6 +25,8 @@ Future<FakeApi> staffApi(Routes extra) => signedInApi({...activityRoutes(), ...e
 
 Future<void> tapKey(WidgetTester tester, String key) async {
   await tester.ensureVisible(find.byKey(ValueKey(key)));
+  // A toast gets out of the button's way once the page stands still.
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(ValueKey(key)));
   await tester.pumpAndSettle();
 }
