@@ -446,6 +446,84 @@ describe('question sets: progress', () => {
   });
 });
 
+describe('question sets: practice history', () => {
+  const round = (at: number, more: object = {}) => ({
+    id: crypto.randomUUID(),
+    at,
+    scored: 10,
+    right: 7,
+    only_wrong: false,
+    ...more,
+  });
+  async function practised() {
+    const { h } = await person();
+    const made = await create(h);
+    const path = `${SETS}/${made.id}/progress`;
+    const save = async (body: object) => (await call('PUT', path, { body: { items: {}, ...body }, headers: h })).status;
+    const history = async () => ((await get(h, made.id)) as unknown as { history: Record<string, unknown>[] }).history;
+    return { h, made, save, history };
+  }
+
+  it('gets each round once, newest first; a save without rounds leaves it alone', async () => {
+    const { save, history } = await practised();
+    expect(await history()).toEqual([]);
+    const at = Date.now();
+    const [first, second] = [round(at - 1000), round(at, { only_wrong: true })];
+    expect(await save({ sessions: [first] })).toBe(204);
+    // Sent again with the next round, as after a failure, and changed: what is there stays.
+    expect(await save({ sessions: [{ ...first, right: 1 }, second] })).toBe(204);
+    const both = [
+      { ...second, via: 'app' },
+      { ...first, via: 'app' },
+    ];
+    expect(await history()).toEqual(both);
+    expect(await save({})).toBe(204);
+    expect(await history()).toEqual(both);
+    expect(await save({ forget_sessions: [first.id] })).toBe(204);
+    expect(await history()).toEqual([both[0]]);
+  });
+
+  it('keeps the rounds of two devices saving at once, and only the newest ones', async () => {
+    const { save, history } = await practised();
+    const at = Date.now();
+    const saves = Array.from({ length: 6 }, (_, i) => save({ sessions: Array.from({ length: 20 }, (_x, j) => round(at - i * 20 - j)) }));
+    expect(await Promise.all(saves)).toEqual(Array(6).fill(204));
+    expect((await history()).map((r) => r.at)).toEqual(Array.from({ length: POLICY.QUESTION_SET_HISTORY_MAX }, (_, i) => at - i));
+  });
+
+  it('refuses rounds that cannot be', async () => {
+    const { save, history } = await practised();
+    const at = Date.now();
+    const ok = round(at);
+    for (const sessions of [
+      [round(at, { right: 11 })],
+      [round(at, { scored: 0, right: 0 })],
+      [round(at, { scored: POLICY.QUESTION_SET_ITEMS_MAX + 1 })],
+      [round(at + 2 * DAY)],
+      [round(at, { id: 'x' })],
+      [round(at, { via: 'mcp' })],
+      [ok, ok],
+      Array.from({ length: POLICY.QUESTION_SET_ROUNDS_PER_SAVE + 1 }, () => round(at)),
+    ])
+      expect(await save({ sessions })).toBe(400);
+    expect(await history()).toEqual([]);
+  });
+
+  it('goes to nobody else: not behind the share link, nor into a copy', async () => {
+    const { h, made, save } = await practised();
+    expect(await save({ sessions: [round(Date.now())] })).toBe(204);
+    const { token } = await (await call('POST', `${SETS}/${made.id}/share`, { headers: h, body: {} })).json<{ token: string }>();
+    const other = await person();
+    const open = await call('POST', '/shared-question-sets/open', { headers: other.h, body: { token } });
+    expect(open.status).toBe(200);
+    expect(await open.json()).not.toHaveProperty('history');
+    const saved = await call('POST', '/shared-question-sets/save', { headers: other.h, body: { token } });
+    expect(saved.status).toBe(201);
+    const copy = await saved.json<{ id: string }>();
+    expect(await get(other.h, copy.id)).toMatchObject({ progress: {}, history: [] });
+  });
+});
+
 describe('question sets: add to a course', () => {
   async function teaching() {
     const t = await person('teacher');
@@ -588,6 +666,7 @@ describe('question sets: account', () => {
         clear_notified_at: null,
         questions: full.items,
         progress,
+        practice_history: null,
         shared: false,
       },
     ]);

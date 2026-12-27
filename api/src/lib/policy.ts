@@ -395,6 +395,9 @@ export const POLICY = {
   /** Stored questions of all of one person's sets together. */
   QUESTION_SETS_TOTAL_MAX_BYTES: 5 * MB,
   QUESTION_SET_TITLE_MAX_CHARS: 100,
+  /** Practice rounds kept per set, the newest ones (SDD §22.99), and how many one save may bring. */
+  QUESTION_SET_HISTORY_MAX: 100,
+  QUESTION_SET_ROUNDS_PER_SAVE: 20,
   /** Pictures in personal question sets (SDD §22.95): total bytes and file count per person. */
   QUESTION_SET_MEDIA_TOTAL_MAX_BYTES: 100 * MB,
   QUESTION_SET_MEDIA_FILES_MAX: 500,

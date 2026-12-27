@@ -8,7 +8,7 @@
  *  - PUT    /{iid}                 the whole set as given, under this id: taking back an AI tool's change or deletion (docs/11 §8)
  *  - POST   /{iid}/items           append 1–200 items atomically without sending the whole set (idempotent)
  *  - DELETE /{iid}/items           remove exact items by id (the undo of append)
- *  - PUT    /{iid}/progress        the results, once per practice session
+ *  - PUT    /{iid}/progress        the results and the finished rounds, once per practice session
  *  - GET     /{iid}/share          title and whether it is shared, never the link
  *  - POST/DELETE /{iid}/share      the share link: on (`renew`: a new one) / off (SDD §22.82)
  *  - POST   /{iid}/add-to-course   staff of an active course: copy questions (and pictures) into its bank
@@ -201,7 +201,8 @@ export const questionSetRoutes = new Hono<SetsEnv>()
     validate('param', params.iid),
     validate('json', questionSetProgressBody),
     async (c) => {
-      await saveProgress(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').items);
+      const auth = getAuth(c);
+      await saveProgress(c.env, auth.userId, c.req.valid('param').iid, c.req.valid('json'), auth.mcp === null ? 'app' : 'mcp');
       return c.body(null, 204);
     },
   )

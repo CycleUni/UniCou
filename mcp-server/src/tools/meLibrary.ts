@@ -8,6 +8,8 @@ const setId = uuid('Question set id, from list_question_sets.');
 const itemId = uuid('Question id, from get_question_set.');
 /** What UniCou keeps of a change, three times the set at most (before, after, the way back). */
 const KEPT_BYTES = 64 * 1024;
+/** Rounds of practice told with a set. */
+const HISTORY_SHOWN = 20;
 /** For the titles and what wraps the way back. */
 const SLACK = 1024;
 
@@ -115,7 +117,7 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'get_question_set', {
     title: ['題庫內容', 'A question set'],
     description:
-      'Get one of the question sets with its questions, answers and practice results. chapter is the part a question belongs to; media_file_id, on a question or an option, is there when it has a picture. A long set comes in pages (next_cursor). shared says whether it has a share link; the link itself is only in UniCou.',
+      'Get one of the question sets with its questions, answers and practice results. practice_history has the latest rounds, newest first: how many questions were scored and right, only_wrong when only questions missed before were asked. chapter is the part a question belongs to; media_file_id, on a question or an option, is there when it has a picture. A long set comes in pages (next_cursor). shared says whether it has a share link; the link itself is only in UniCou.',
     input: z.object({ set_id: setId, ...paging }),
     untrusted: true,
     async run({ set_id, ...page }, api) {
@@ -128,7 +130,12 @@ export const libraryTools: Tool[] = [
         ...pick(i, 'correct_text', 'tags', 'chapter', 'allow_other'),
         ...(progress[String(i.id)] === undefined ? {} : { practice: progress[String(i.id)] }),
       });
-      return localPage(set.items, page, item, pick(set, 'id', 'title', 'item_count', 'shared', 'updated_at'));
+      return localPage(set.items, page, item, {
+        ...pick(set, 'id', 'title', 'item_count', 'shared', 'updated_at'),
+        practice_history: rows(set.history)
+          .slice(0, HISTORY_SHOWN)
+          .map((h) => ({ ...pick(h, 'scored', 'right', 'only_wrong', 'via'), at: h.at })),
+      });
     },
   }),
   defineTool('me:library', 'create_question_set', {
@@ -223,27 +230,31 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'save_question_set_progress', {
     title: ['記錄題庫練習結果', 'Record practice results'],
     description:
-      "Record how the user did on questions of one of their sets, after they really answered them (for example while you quizzed them). Don't guess. Other results stay.",
+      "Record how the user did on questions of one of their sets, after they really answered them (for example while you quizzed them). Call it once when the quiz is over, with all results: each call becomes one round in their practice history, which it also adds to. Don't guess. Other results stay.",
     input: z.object({
       set_id: setId,
       results: z
         .array(z.object({ item_id: itemId, correct: z.boolean() }))
         .min(1)
-        .max(200),
+        .max(200)
+        .refine((r) => new Set(r.map((x) => x.item_id)).size === r.length, 'Give each question once.'),
+      only_wrong: z.boolean().default(false).describe('True when you only asked questions they had got wrong before.'),
     }),
     effect: 'change',
-    async run({ set_id, results }, api) {
+    async run({ set_id, results, only_wrong }, api) {
       const set = await getSet(api, set_id);
       itemsOf(
         set,
         results.map((r) => r.item_id),
       );
       const progress: Record<string, unknown> = { ...row(set.progress) };
+      const at = Date.now();
       for (const { item_id, correct } of results) {
         const wrong = Number(row(progress[item_id]).wrong_count ?? 0) + (correct ? 0 : 1);
-        progress[item_id] = { last_correct: correct, wrong_count: Math.min(wrong, 9999), at: Date.now() };
+        progress[item_id] = { last_correct: correct, wrong_count: Math.min(wrong, 9999), at };
       }
-      await api.put(`/me/question-sets/${set_id}/progress`, { items: progress });
+      const session = { id: crypto.randomUUID(), at, scored: results.length, right: results.filter((r) => r.correct).length, only_wrong };
+      await api.put(`/me/question-sets/${set_id}/progress`, { items: progress, sessions: [session] });
       return { recorded: results.length };
     },
   }),

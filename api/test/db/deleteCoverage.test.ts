@@ -119,6 +119,7 @@ const IMPERSONAL_JSON: readonly string[] = [
   'peer_criteria.descriptions_json',
   'platform_settings.value_json',
   'question_import_keys.result_json',
+  'question_sets.history_json',
   'question_sets.items_json',
   'question_sets.progress_json',
   'roster_freezes.student_ids_json',
