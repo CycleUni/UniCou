@@ -47,7 +47,7 @@ import {
 } from '../../db';
 import { aiChanges } from '../../db/aiChanges';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
-import { submissionFileIds } from '../assignments/assignments';
+import { submissionFileIds, submissionLinks } from '../assignments/assignments';
 import { gateRows, myReveals, replyRows } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { questionSets } from '../../db/questionSets';
@@ -301,6 +301,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         released: assignments.scoresReleased,
         file_id: assignmentSubmissions.fileId,
         file_ids_json: assignmentSubmissions.fileIdsJson,
+        links_json: assignmentSubmissions.linksJson,
         file_name: files.originalName,
         file_status: files.status,
         submitted_at: assignmentSubmissions.submittedAt,
@@ -622,21 +623,24 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     submissions: papers.map(({ revealed, total_score, ...p }) => ({ ...p, ...(revealed ? { total_score } : {}) })),
     answers,
     score_corrections: corrections,
-    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, file_ids_json, file_status, ...h }) => {
-      const reply = reveal.replies.get(h.assignment_id);
-      const ids = submissionFileIds({ fileId: h.file_id, fileIdsJson: file_ids_json });
-      return {
-        ...h,
-        file_names: ids.map((id) => hwFiles.get(id)?.name ?? null),
-        files_expired: file_status === 'expired',
-        max_score,
-        ...(reveal.visible(h.assignment_id, released) && graded_at !== null
-          ? { score: max_score === null ? null : score, feedback, graded_at }
-          : {}),
-        // Feedback-first (§22.61): what the student did with the feedback.
-        ...(reply ? { feedback_response: reply } : {}),
-      };
-    }),
+    assignment_submissions: homework.map(
+      ({ released, score, feedback, graded_at, max_score, file_ids_json, links_json, file_status, ...h }) => {
+        const reply = reveal.replies.get(h.assignment_id);
+        const ids = submissionFileIds({ fileId: h.file_id, fileIdsJson: file_ids_json });
+        return {
+          ...h,
+          file_names: ids.map((id) => hwFiles.get(id)?.name ?? null),
+          links: submissionLinks(links_json),
+          files_expired: file_status === 'expired',
+          max_score,
+          ...(reveal.visible(h.assignment_id, released) && graded_at !== null
+            ? { score: max_score === null ? null : score, feedback, graded_at }
+            : {}),
+          // Feedback-first (§22.61): what the student did with the feedback.
+          ...(reply ? { feedback_response: reply } : {}),
+        };
+      },
+    ),
     peer_reviews_written: reviews,
     discussion_topics: topics,
     discussion_replies: replies,

@@ -18,6 +18,7 @@ export 'inset_ground.dart';
 export 'keep_clear.dart';
 export 'menu.dart';
 export 'notice.dart';
+export 'notice_dock.dart';
 export 'page.dart';
 export 'pickers.dart';
 export 'progress.dart';

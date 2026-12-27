@@ -31,6 +31,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `Switch` / `Checkbox` | `USwitch` / `UCheckbox` | |
 | `ExpansionTile` | `UExpander(title:, children:)` | |
 | a coloured strip or box that tells something | `UNotice(kind:, icon:, message:, detail:, actions:, onTap:, onClose:, atPageTop:)` | rounded card; `atPageTop: true` above the page's own content (it brings its margins). Something that goes away by itself is a toast, which draws the same card |
+| a notice the reader may close | `UNoticeDock(notice: UNotice(…) or null, child: page)` | at the bottom of the page, in the right-hand corner from `medium` up (toasts too); takes its own room, so it covers nothing. What only the state of the page ends stays `atPageTop` |
 | a list the reader looks through | `UListRow(first: i == 0, title:, subtitle:, leading:, trailing:, onTap:)` | hairlines, no card and no gap between rows; see "Which surface" |
 | `Card` | `UCard(child:, onTap:, padding:, margin:)` | margin defaults to zero (Card's was 4) |
 | `Chip` / `FilterChip` / `ChoiceChip` / `ActionChip` | `UChip(label: 'text', selected:, onSelected:, icon:)` or `PaperTag` for a static label | `label:` is a `String` |

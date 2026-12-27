@@ -82,22 +82,25 @@ class _QuestionsPageState extends ConsumerState<QuestionsPage> {
                 ),
               ),
             ),
-            AiChangesNotice(courseId: null, pages: {_current == QuestionsSection.review ? AiChangePage.study : AiChangePage.questionSets}),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (final s in QuestionsSection.values)
-                    if (_opened.contains(s))
-                      Offstage(
-                        key: ValueKey(s),
-                        offstage: s != _current,
-                        child: TickerMode(
-                          enabled: s == _current,
-                          child: s == QuestionsSection.review ? const ReviewSection() : const QuestionSetsSection(),
+              child: AiChangesNotice(
+                courseId: null,
+                pages: {_current == QuestionsSection.review ? AiChangePage.study : AiChangePage.questionSets},
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (final s in QuestionsSection.values)
+                      if (_opened.contains(s))
+                        Offstage(
+                          key: ValueKey(s),
+                          offstage: s != _current,
+                          child: TickerMode(
+                            enabled: s == _current,
+                            child: s == QuestionsSection.review ? const ReviewSection() : const QuestionSetsSection(),
+                          ),
                         ),
-                      ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

@@ -2232,7 +2232,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwReupload => 'Upload again';
 
   @override
-  String get hwReuploadHint => 'Submitting again replaces the previous submission with these files';
+  String get hwReuploadHint => 'Submitting again replaces the previous submission with these files and links';
 
   @override
   String get hwPastDue => 'The deadline has passed; uploads are closed';
@@ -2247,7 +2247,46 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get hwAddFile => 'Add file';
+  String get hwAdd => 'Add';
+
+  @override
+  String get hwAddFile => 'File';
+
+  @override
+  String get hwAddLinkItem => 'Link';
+
+  @override
+  String get hwAddLink => 'Add link';
+
+  @override
+  String get hwLinkLabel => 'Link address';
+
+  @override
+  String get hwLinkHelp => 'For example a shared document, a video or a website. Make sure your teacher may open it.';
+
+  @override
+  String get hwLinkAdd => 'Add';
+
+  @override
+  String get hwLinkOpen => 'Open link';
+
+  @override
+  String get hwLinkOpenFailed => 'The link could not be opened';
+
+  @override
+  String hwLinkCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count links', one: '1 link');
+    return '$_temp0';
+  }
+
+  @override
+  String get hwOpenSubmission => 'Open what was handed in';
+
+  @override
+  String get v_hw_validation_link => 'Enter a full address that starts with https://';
+
+  @override
+  String get v_hw_validation_submissionCount => 'Attach 1 to 10 files or links';
 
   @override
   String get hwSubmit => 'Submit assignment';
@@ -2262,11 +2301,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwStagedTag => 'Not yet submitted';
 
   @override
-  String get hwStagedHint => 'Files uploaded but not yet submitted. Select the button below to complete submission.';
+  String get hwStagedHint => 'The items above are not submitted yet. Select the button below to complete submission.';
 
   @override
   String hwFilesLimit(int max) {
-    return 'Up to $max files; add all of them, then press Submit once';
+    return 'Up to $max files and links together; add all of them, then press Submit once';
   }
 
   @override

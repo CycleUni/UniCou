@@ -183,30 +183,23 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     return UPage(
       leading: single ? null : UBackButton(key: const ValueKey('account-back'), onPressed: () => _leave(context)),
       title: Text(single ? section!.label(l10n) : l10n.accountTitle),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Beside the menu (or on it) every section's; on a phone's own page, that section's.
-          AiChangesNotice(
-            courseId: null,
-            pages: single ? AiChangePage.account.where((p) => p.name == section!.name).toSet() : AiChangePage.account,
-          ),
-          Expanded(
-            child: ListDetail(
-              listWidth: 320,
-              list: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: twoPanes ? double.infinity : 560),
-                  child: menu,
-                ),
-              ),
-              detail: section == null && !_besideMenu
-                  ? null
-                  : _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me, showTitle: !single),
-              compactShowsDetail: section != null,
+      // Beside the menu (or on it) every section's; on a phone's own page, that section's.
+      body: AiChangesNotice(
+        courseId: null,
+        pages: single ? AiChangePage.account.where((p) => p.name == section!.name).toSet() : AiChangePage.account,
+        child: ListDetail(
+          listWidth: 320,
+          list: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: twoPanes ? double.infinity : 560),
+              child: menu,
             ),
           ),
-        ],
+          detail: section == null && !_besideMenu
+              ? null
+              : _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me, showTitle: !single),
+          compactShowsDetail: section != null,
+        ),
       ),
     );
   }

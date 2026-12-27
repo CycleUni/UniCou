@@ -291,93 +291,96 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
         if (friend != null) FriendMenu(friend: friend),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_friend == null) const AiChangesNotice(courseId: null, pages: {AiChangePage.timetable}),
-          FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
-          Expanded(
-            child: _friend != null
-                ? _FriendWeek(
-                    key: ValueKey('friend-week-$_friend'),
-                    userId: _friend!,
-                    now: now,
-                    compact: compact,
-                    dayView: dayView,
-                    day: _day,
-                    onDay: (d) => setState(() => _day = d),
-                  )
-                : URefresh(
-                    onRefresh: () async {
-                      unawaited(ref.read(aiChangesProvider(null).notifier).refresh());
-                      try {
-                        ref.invalidate(personalTimetableProvider);
-                        if (inPast) ref.invalidate(archivedCoursesProvider);
-                        final done = ref.refresh(coursesProvider.future);
-                        await done;
-                      } on Object {
-                        // The error view shows it.
-                      }
-                    },
-                    child: AsyncView<List<CourseSummary>>(
-                      value: archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a)),
-                      loading: const SkeletonList(),
-                      onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
-                      describeError: ErrorCodeMapper.describe,
-                      isEmpty: (list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
-                      // D22: one's own timetable can always gain a hand-added class from the empty state;
-                      // students also get the next step for course times.
-                      empty: live
-                          ? EmptyView(
-                              key: const ValueKey('timetable-empty'),
-                              icon: AppIcons.calendarDays,
-                              message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
-                              hint: staffish ? null : l10n.emptyTimetableStudentHint,
-                              action: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                alignment: WrapAlignment.center,
-                                children: [
-                                  UButton(
-                                    key: const ValueKey('timetable-empty-add'),
-                                    onPressed: () => showPersonalEntryEditor(context),
-                                    icon: AppIcons.plus,
-                                    label: Text(l10n.ttPersonalAdd),
-                                  ),
-                                  UButton.secondary(
-                                    key: const ValueKey('timetable-empty-history'),
-                                    onPressed: () => showTimetableHistory(context),
-                                    icon: AppIcons.history,
-                                    label: Text(l10n.ttHistoryTitle),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : EmptyView(
-                              key: const ValueKey('timetable-term-empty'),
-                              icon: AppIcons.calendarDays,
-                              message: term == null ? l10n.timetableEarlierEmpty : l10n.timetableTermEmpty,
-                            ),
-                      data: (list) {
-                        final entries = timetableEntries(onWeek(list), own);
-                        if (!dayView) {
-                          return _WeekGrid(
-                            // Another term opens at its own first class.
-                            key: ValueKey('timetable-term-${live ? '' : term?.key}'),
-                            entries: entries,
-                            periods: periods,
-                            now: now,
-                            live: live,
-                            compact: compact,
-                          );
+      body: AiChangesNotice(
+        courseId: null,
+        pages: {if (_friend == null) AiChangePage.timetable},
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
+            Expanded(
+              child: _friend != null
+                  ? _FriendWeek(
+                      key: ValueKey('friend-week-$_friend'),
+                      userId: _friend!,
+                      now: now,
+                      compact: compact,
+                      dayView: dayView,
+                      day: _day,
+                      onDay: (d) => setState(() => _day = d),
+                    )
+                  : URefresh(
+                      onRefresh: () async {
+                        unawaited(ref.read(aiChangesProvider(null).notifier).refresh());
+                        try {
+                          ref.invalidate(personalTimetableProvider);
+                          if (inPast) ref.invalidate(archivedCoursesProvider);
+                          final done = ref.refresh(coursesProvider.future);
+                          await done;
+                        } on Object {
+                          // The error view shows it.
                         }
-                        final day = _day ?? backendWeekday(now);
-                        return _DayList(entries: entries, day: day, now: now, live: live, onDay: (d) => setState(() => _day = d));
                       },
+                      child: AsyncView<List<CourseSummary>>(
+                        value: archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a)),
+                        loading: const SkeletonList(),
+                        onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
+                        describeError: ErrorCodeMapper.describe,
+                        isEmpty: (list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
+                        // D22: one's own timetable can always gain a hand-added class from the empty state;
+                        // students also get the next step for course times.
+                        empty: live
+                            ? EmptyView(
+                                key: const ValueKey('timetable-empty'),
+                                icon: AppIcons.calendarDays,
+                                message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+                                hint: staffish ? null : l10n.emptyTimetableStudentHint,
+                                action: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    UButton(
+                                      key: const ValueKey('timetable-empty-add'),
+                                      onPressed: () => showPersonalEntryEditor(context),
+                                      icon: AppIcons.plus,
+                                      label: Text(l10n.ttPersonalAdd),
+                                    ),
+                                    UButton.secondary(
+                                      key: const ValueKey('timetable-empty-history'),
+                                      onPressed: () => showTimetableHistory(context),
+                                      icon: AppIcons.history,
+                                      label: Text(l10n.ttHistoryTitle),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : EmptyView(
+                                key: const ValueKey('timetable-term-empty'),
+                                icon: AppIcons.calendarDays,
+                                message: term == null ? l10n.timetableEarlierEmpty : l10n.timetableTermEmpty,
+                              ),
+                        data: (list) {
+                          final entries = timetableEntries(onWeek(list), own);
+                          if (!dayView) {
+                            return _WeekGrid(
+                              // Another term opens at its own first class.
+                              key: ValueKey('timetable-term-${live ? '' : term?.key}'),
+                              entries: entries,
+                              periods: periods,
+                              now: now,
+                              live: live,
+                              compact: compact,
+                            );
+                          }
+                          final day = _day ?? backendWeekday(now);
+                          return _DayList(entries: entries, day: day, now: now, live: live, onDay: (d) => setState(() => _day = d));
+                        },
+                      ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

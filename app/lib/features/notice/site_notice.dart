@@ -113,7 +113,7 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
 
 final siteNoticeProvider = AsyncNotifierProvider<SiteNoticeController, SiteNotice?>(SiteNoticeController.new);
 
-/// Puts the notice above every page (signed in or not), and asks again when the app comes back to the front.
+/// Puts the notice at the bottom of every page (signed in or not), and asks again when the app comes back to the front.
 /// Sits above the Navigator (`MaterialApp.builder`), so nothing here may need an Overlay (no tooltips).
 class SiteNoticeFrame extends ConsumerStatefulWidget {
   const SiteNoticeFrame({super.key, required this.child});
@@ -151,15 +151,7 @@ class _SiteNoticeFrameState extends ConsumerState<SiteNoticeFrame> {
   @override
   Widget build(BuildContext context) {
     final notice = ref.watch(siteNoticeProvider).value;
-    // The tree keeps the same shape with and without a banner, so the pages below keep their state.
-    return Column(
-      children: [
-        if (notice == null) const SizedBox.shrink() else _Banner(notice),
-        Expanded(
-          child: MediaQuery.removePadding(context: context, removeTop: notice != null, child: widget.child),
-        ),
-      ],
-    );
+    return UNoticeDock(notice: notice == null ? null : _Banner(notice), child: widget.child);
   }
 }
 
@@ -170,32 +162,24 @@ class _Banner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    // Above the pages: their paper behind it, up to the top of the screen.
-    return ColoredBox(
-      color: context.appColors.paper,
-      child: SafeArea(
-        bottom: false,
-        child: UNotice(
-          key: const ValueKey('site-notice'),
-          kind: notice.warning ? UNoticeKind.warning : UNoticeKind.info,
-          icon: notice.warning ? null : AppIcons.megaphone,
-          atPageTop: true,
-          liveRegion: true,
-          // A long notice scrolls inside the card instead of pushing the page away.
-          message: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 96),
-            child: SingleChildScrollView(child: Text(notice.message(Localizations.localeOf(context)))),
-          ),
-          actions: [
-            UButton.quiet(
-              key: const ValueKey('site-notice-close'),
-              compact: true,
-              onPressed: () => ref.read(siteNoticeProvider.notifier).dismiss(notice.id),
-              label: Text(l10n.close),
-            ),
-          ],
-        ),
+    return UNotice(
+      key: const ValueKey('site-notice'),
+      kind: notice.warning ? UNoticeKind.warning : UNoticeKind.info,
+      icon: notice.warning ? null : AppIcons.megaphone,
+      liveRegion: true,
+      // A long notice scrolls inside the card instead of pushing the page away.
+      message: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 96),
+        child: SingleChildScrollView(child: Text(notice.message(Localizations.localeOf(context)))),
       ),
+      actions: [
+        UButton.quiet(
+          key: const ValueKey('site-notice-close'),
+          compact: true,
+          onPressed: () => ref.read(siteNoticeProvider.notifier).dismiss(notice.id),
+          label: Text(l10n.close),
+        ),
+      ],
     );
   }
 }

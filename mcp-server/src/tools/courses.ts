@@ -19,7 +19,10 @@ const assignment =
     const mine = a.my_submission === null ? null : row(a.my_submission);
     return {
       ...base,
-      my_submission: mine && { ...pick(mine, 'file_name', 'submitted_at'), ...(withGrade && mine.grade ? { grade: mine.grade } : {}) },
+      my_submission: mine && {
+        ...pick(mine, 'file_name', 'links', 'submitted_at'),
+        ...(withGrade && mine.grade ? { grade: mine.grade } : {}),
+      },
     };
   };
 
