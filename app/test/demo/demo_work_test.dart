@@ -384,9 +384,28 @@ void main() {
       'change': {'op': 'full_credit'},
     };
     final preview = CorrectionPreview.fromJson(Map<String, dynamic>.from((await ask(b, 'POST', '$url:preview', '', change)).$2! as Map));
-    expect(preview.count('affected'), (item['answered_count'] as int) - (item['correct_count'] as int));
+    final wrong = (item['answered_count'] as int) - (item['correct_count'] as int);
+    expect(
+      [
+        for (final k in ['papers', 'changed', 'up', 'down']) preview.count(k),
+      ],
+      [28, wrong + preview.count('blank'), wrong + preview.count('blank'), 0],
+    );
+    expect(preview.students.where((s) => s.totalChanged).length, preview.count('changed'));
     expect((await ask(b, 'POST', url, '', {...change, 'reason': 'Ambiguous', 'digest': 'old'})).$1, 409);
     expect((await ask(b, 'POST', url, '', {...change, 'reason': 'Ambiguous', 'digest': preview.digest})).$1, 200);
     expect((await stats())['average'] as double, greaterThan(before['average'] as double));
+
+    // An answer marked by hand keeps its mark, unless the teacher picks it.
+    final essay = '/activities/$aid/items/${row['item_id']}/corrections:preview';
+    Future<CorrectionPreview> essayPreview(List<Object?> picked) async => CorrectionPreview.fromJson(
+      Map<String, dynamic>.from((await ask(b, 'POST', essay, '', {...change, 'override_manual': picked})).$2! as Map),
+    );
+    final kept = await essayPreview(const []);
+    expect(kept.count('manual_kept'), greaterThan(0));
+    final one = kept.students.firstWhere((s) => s.manual != null);
+    expect(one.totalChanged, isFalse);
+    final picked = await essayPreview([one.manual!.responseId]);
+    expect(picked.students.singleWhere((s) => s.userId == one.userId).totalChanged, isTrue);
   });
 }

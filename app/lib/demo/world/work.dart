@@ -1124,16 +1124,15 @@ class _WorkDesk {
     final item = DemoWorld._rows(a, 'items').where((i) => i['id'] == r.p[1]).firstOrNull;
     if (item == null) return DemoWorld._missing;
     final change = r.body['change'] is Map ? DemoJson.from(r.body['change'] as Map) : <String, dynamic>{};
-    final (:changes, :conflicts) = w.liveDesk._correct(a, item, change, _overrides(r));
-    final gained = changes.where((c) => (c['item_after'] as double) > (c['item_before'] as double)).length;
+    final (:students, :changes, :counts) = w.liveDesk._correct(a, item, change, _overrides(r));
     final preview = _previews['${r.p[0]}:${r.p[1]}'] = {
       'digest': w._id('digest'),
-      'no_change': changes.isEmpty,
+      'no_change': changes.isEmpty && change['op'] == 'full_credit',
       'roster_frozen': false,
       'revealed': a['revealed'] == true,
       'pending_windows': (_windows[r.p[0]]?['pending_count'] as int?) ?? 0,
-      'counts': {'affected': changes.length, 'gained': gained, 'lost': changes.length - gained, 'manual_conflicts': conflicts},
-      'students': changes,
+      'counts': counts,
+      'students': students,
     };
     return (200, preview);
   }
@@ -1151,7 +1150,7 @@ class _WorkDesk {
     final change = r.body['change'] is Map ? DemoJson.from(r.body['change'] as Map) : <String, dynamic>{};
     final op = change['op'] as String? ?? 'full_credit';
     final item = (a['items'] as List)[itemIdx] as Map<String, dynamic>;
-    final (:changes, conflicts: _) = w.liveDesk._correct(a, item, change, _overrides(r), apply: true);
+    final (students: _, :changes, counts: _) = w.liveDesk._correct(a, item, change, _overrides(r), apply: true);
     _previews.remove(key);
     final corr = <String, dynamic>{
       'id': w._id('corr'),

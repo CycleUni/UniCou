@@ -2073,12 +2073,12 @@ class LiveDesk {
     var byHand = false, waiting = false;
     for (final item in _asMaps(a['items'])) {
       final r = mine[item['id']];
-      if (run.fullCredit.contains(item['id'])) {
-        auto += _asDouble(item['points']) ?? 0;
-      } else if (r != null && r['graded_at'] != null) {
+      if (r == null) {
+        if (run.fullCredit.contains(item['id'])) auto += _asDouble(item['points']) ?? 0;
+      } else if (r['graded_at'] != null) {
         byHand = true;
         manual += _asDouble(r['score']) ?? 0;
-      } else if (r != null) {
+      } else {
         final score = _asDouble(r['score']);
         auto += score ?? 0;
         waiting = waiting || (score == null && _isManualItem(item));
@@ -2142,7 +2142,7 @@ class LiveDesk {
   }
 
   /// Works out a correction of one item for every paper, and writes it down when [apply] is set.
-  ({List<DemoJson> changes, int conflicts}) _correct(
+  ({List<DemoJson> students, List<DemoJson> changes, Map<String, int> counts}) _correct(
     DemoJson a,
     DemoJson item,
     DemoJson change,
@@ -2182,40 +2182,69 @@ class LiveDesk {
     final multi = (_asMap(a['exam'])?['multi_scoring'] as String?) ?? 'all_or_nothing';
     final had = run.fullCredit.contains(itemId);
     final points = _asDouble(item['points']) ?? 0;
+    final counts = {
+      for (final k in const ['papers', 'answered', 'blank', 'changed', 'up', 'down', 'marks_changed', 'manual_kept', 'manual_replaced'])
+        k: 0,
+    };
+    void count(String k) => counts[k] = counts[k]! + 1;
+    final students = <DemoJson>[];
     final changes = <DemoJson>[];
-    var conflicts = 0;
     for (final s in [...w.studentsOf(a['course_id'] as String)]..sort(_seatCmp)) {
       final uid = s['user_id'] as String;
       final sub = run.submissions[uid];
       if (sub == null || sub['status'] == 'in_progress') continue;
       final r = run.answers.where((x) => x['user_id'] == uid && x['item_id'] == itemId).firstOrNull;
-      final before = had ? points : (_asDouble(r?['score']) ?? 0);
-      if (!full && r == null) continue;
-      if (!full && r!['graded_at'] != null && !override.contains(r['response_id'])) {
-        conflicts++;
-        continue;
+      count('papers');
+      double? before, after;
+      DemoJson? manual;
+      var replaced = false, marked = false;
+      if (r == null) {
+        count('blank');
+        before = had ? points : null;
+        after = full ? points : null;
+      } else {
+        count('answered');
+        before = _asDouble(r['score']);
+        final answer = _asMap(r['answer']) ?? const <String, dynamic>{};
+        final right = (adds && r['is_correct'] == true) || _markAnswer(judge, answer) == true;
+        final auto = full || right ? points : _scoreExamAnswer(judge, answer, multi);
+        final graded = r['graded_at'] != null;
+        if (graded && auto != null && auto != before) {
+          replaced = override.contains(r['response_id']);
+          count(replaced ? 'manual_replaced' : 'manual_kept');
+          manual = {'response_id': r['response_id'], 'score': before, 'corrected': auto, 'replace': replaced};
+        }
+        final keep = graded && !replaced;
+        after = keep ? before : auto;
+        // Points for everyone change the score only: whether the answer was right stays what it was.
+        final mark = keep || full || !_itemHasKey(judge) ? r['is_correct'] : right;
+        marked = mark != r['is_correct'];
+        if (marked) count('marks_changed');
+        if (apply && !keep) {
+          r
+            ..['is_correct'] = mark
+            ..['score'] = after
+            ..['graded_by'] = null
+            ..['graded_at'] = null
+            ..['grade_rev'] = (_asInt(r['grade_rev']) ?? 0) + 1;
+        }
       }
-      final answer = _asMap(r?['answer']) ?? const <String, dynamic>{};
-      final right = full || (adds && r!['is_correct'] == true) || _markAnswer(judge, answer) == true;
-      final double after = right ? points : (_scoreExamAnswer(judge, answer, multi) ?? 0);
+      final delta = _r2((after ?? 0) - (before ?? 0));
+      if (delta != 0) {
+        count('changed');
+        count(delta > 0 ? 'up' : 'down');
+      }
       final total = _asDouble(sub['total_score']) ?? 0;
-      if (apply && !full) {
-        r!
-          ..['is_correct'] = right
-          ..['score'] = after
-          ..['graded_by'] = null
-          ..['graded_at'] = null
-          ..['grade_rev'] = (_asInt(r['grade_rev']) ?? 0) + 1;
-      }
-      if (after != before) {
-        changes.add({
-          ...w._who(s),
-          'item_before': before,
-          'item_after': after,
-          'total_before': total,
-          'total_after': _r2(total - before + after),
-        });
-      }
+      final row = {
+        ...w._who(s),
+        'answered': r != null,
+        'item_before': before,
+        'item_after': after,
+        'total_before': total,
+        'total_after': _r2(total + delta),
+      };
+      if (delta != 0 || manual != null) students.add({...row, 'manual': ?manual});
+      if (before != after || marked || replaced) changes.add({...row, 'replaced_manual': replaced ? before : null});
     }
     if (apply) {
       full ? run.fullCredit.add(itemId) : run.fullCredit.remove(itemId);
@@ -2225,7 +2254,7 @@ class LiveDesk {
         _retotal(a, run, uid);
       }
     }
-    return (changes: changes, conflicts: conflicts);
+    return (students: students, changes: changes, counts: counts);
   }
 
   DemoJson _simulateAnswer(DemoJson a, DemoJson item, String uid) {
@@ -4342,7 +4371,7 @@ class _ActivityRun {
   final monitorEvents = <DemoJson>[];
   final awaySince = <String, int>{};
 
-  /// Items everyone was given full marks for.
+  /// Items everyone was given full marks for, those who left them blank too.
   final fullCredit = <String>{};
 
   /// The recorded exam as it was sat, not opened again by the visitor.
