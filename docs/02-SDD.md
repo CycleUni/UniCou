@@ -973,7 +973,7 @@ erDiagram
 | `live_answers` | 每筆接受的作答：`lseq`、response id、submission id、respondent_key、item_id、answer_json、is_correct、rev |
 | `live_checkins` | 簽到與開放期間覆寫：`lseq`、user_id、status、checked_in_at、GPS、gps_flag、rev |
 | `status_outbox` | 待寫回 D1 的狀態轉移（unit、目標狀態、允許的前一狀態、附帶欄位）；寫成功才刪除，alarm 重試（10.3.6） |
-| `idem` | `(user_id, key)` → request_hash、response_json、expires_at |
+| `idem` | `(user_id, key)` → request_hash、response_json、expires_at：交卷、題組、互評，以及修改答案。簽到與一題的第一次作答不寫這張表，存在該列自己的 `request_json`（22.105） |
 | `live_monitor_away` | 考卷作答監控（22.30）：`(activity_id, user_id)` → run_no、at；目前離開作答畫面的學生。`away` 寫入、回到作答畫面／交卷刪除，單位清除時一併刪；只在考卷 `open` 且未交卷時寫入與讀出 |
 | `live_exam_windows` | 考卷個別時段（22.32）：`(activity_id, user_id)` → run_no、`extra_sec`、`multiplier_pct`、`makeup_starts_at`、`makeup_ends_at`；開放時從 D1 載入，時段異動時由 Worker 以 RPC 同步。`live_submissions` 另有 `assigned_json`（抽到的題目） |
 | `roster` | user_id、seat_no、display_name、group_id（開課時從 D1 載入，名單異動時由 Worker 通知更新） |
@@ -1321,7 +1321,8 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 
 | type | data | 說明 |
 |---|---|---|
-| `hello` | `{last_seq, client: "web"\|"ios"\|"android", app_version, device_id}` | 連線後第一則；DO 依 last_seq 補送或回 snapshot |
+| `hello` | `{last_seq, client: "web"\|"ios"\|"android", app_version, device_id, home}` | 連線後第一則；DO 依 last_seq 補送或回 snapshot。`home`：首頁的變動可走這條連線（22.105） |
+| `home` | `{alone}` | 首頁是否只有這個執行中的 App 開著，改變時送出（22.105） |
 | `ping` | — | 由 `setWebSocketAutoResponse` 自動回 `pong`，不喚醒 DO |
 | `view` | `{mode: "console"\|"projector"\|"student"}` | staff 切換投影模式（決定推送內容粒度） |
 
@@ -1341,7 +1342,8 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `stats.update` | staff；revealed 後含學生 | answered_count、roster_count、option_counts、answered_user_ids（記名題、staff 限定） | T-LIVE-04、T-LIVE-05 |
 | `answer.accepted` | 作答者本人的其他裝置（不寫入 `events`，`seq` 0；重連時依目前作答補送：關閉的題目在 `activity.closed` 之前，第一輪投票在開始討論的 `activity.updated`（`discussion_started: true`）之前，其餘在重播之後） | item_id、rev | S-LIVE-05（多裝置同步） |
 | `attendance.opened` | 全體 | attendance_id、mode、closes_at、on_time_until、code_required | T-ATT-03、S-ATT-01 |
-| `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
+| `attendance.updated` | staff（不寫入 `events`，`seq` 0；最多每 `LIVE_STATS_THROTTLE_MS` 一批，重連時依目前紀錄補送） | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
+| `home.changed` | `hello.home` 為真的連線（不寫入 `events`，`seq` 0） | 與首頁頻道的 `home.changed` 相同（22.10、22.105） | 22.10 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
 | `monitor.event` | staff | activity_id、run_no、event（一筆已結束的離開或多裝置事件，格式同 `GET …/monitor` 的 `events`） | T-EXAM-09（22.28） |
@@ -1729,13 +1731,13 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 1. 活動不存在，或 phase ∉ {open, closing}  → live.errClosed
 2. server_now > ends_at + LIVE_SUBMIT_GRACE_MS（1500 ms，吸收網路延遲） → live.errTimeUp
    phase = closing 且 server_now > effective_end_at + LIVE_SUBMIT_GRACE_MS → live.errClosed（倒數觸發時為 errTimeUp）
-3. idem[(user, key)] 存在：
+3. 同一把 key 已被接受過（這一題的第一次作答在 live_answers.request_json，其餘在 idem）：
      body_hash 相同 → 回存下的結果（Idempotent-Replayed）
      body_hash 不同 → common.errIdempotencyMismatch
 4. 分組題：actor 在 activity_group_snapshots 中的組（D-14），respondent_key = g:<group>；不在快照中 → live.errNoGroup
 5. 已有作答且 allow_revise=0（考卷一律視為 0，22.94） → live.errAlreadyAnswered
 6. 驗證答案形狀（選項屬於該 item、多選數量、字數 ≤ max_chars D-02、require_image 時需 file_id 且檔案已 committed 並屬於本人）
-7. 計算 is_correct（有正解才算）；在同一個 transactionSync 內寫 live_submissions、live_answers、idem（提交後才回應）；更新計數；排 stats 推送。不排任何 D1 寫入
+7. 計算 is_correct（有正解才算）；在同一個 transactionSync 內寫 live_submissions、live_answers（含 request_json；修改答案另寫 idem）（提交後才回應）；更新計數；排 stats 推送。不排任何 D1 寫入
 ```
 
 - 計時以 DO 的 `Date.now()` 為準（C-SYS-03）。用戶端倒數只是顯示。
@@ -1824,7 +1826,7 @@ connect → 送 hello{last_seq}
 | 項目 | 估算 | 是否可負荷 |
 |---|---|---|
 | WebSocket 連線 | 300 學生 + 2 staff（console、projector）≈ 302 | 單一 DO 可承受數千條 hibernation 連線 |
-| 尖峰送出 | 300 筆 / 10 秒 ≈ 30 rps，最壞 300 筆 / 2 秒 ≈ 150 rps | DO 單執行緒處理一筆約 1～3 ms（一個 `transactionSync`：submission、answer、idem 3 列＋計數），上限約 300～1000 rps |
+| 尖峰送出 | 300 筆 / 10 秒 ≈ 30 rps，最壞 300 筆 / 2 秒 ≈ 150 rps | DO 單執行緒處理一筆約 1～3 ms（一個 `transactionSync`：submission、answer 2 列＋計數），上限約 300～1000 rps |
 | DO storage 寫入 | 每筆 3 列 ≈ 900 列 | 遠低於限制；寫入在 DO 本機 SQLite |
 | D1 寫入 | **0**（開放期間不寫 D1） | 尖峰與 D1 完全脫鉤 |
 | 推送 | stats 每 500 ms 一次，只推 staff：每秒 4 則 | 極低 |
@@ -2818,7 +2820,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **資料**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。
 - **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的節次表與時段，App 直接組出週課表。
 
-**首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。與課程內容有關的提示（新公告、私訊、作業、討論回覆）走新的 `home.hint`，見 9.4.2。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
+**首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。已在這門課裡、而且首頁只開在這個 App 的人，改從課程自己的連線收到同一則 `home.changed`，不呼叫 `notify`（22.105）。與課程內容有關的提示（新公告、私訊、作業、討論回覆）走新的 `home.hint`，見 9.4.2。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
 
 **首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
 - `GET /me` 與 `/auth/refresh` 回應的 `user` 帶 `site_notice`（與 `GET /status` 的 `notice` 相同，沒有公告為 null），與帳號同一句查詢讀出。`GET /me/home?courses=1` 另帶 `courses`，內容即 `GET /courses` 的回應。
@@ -6308,3 +6310,28 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **鍵盤打開時**：高度不足 560 且只有兩個按鈕時改為並排，讓表單多一點空間；放大字體時維持直排。內容捲到標題下方時，標題下出現一條線。
 
 **測試**：`app/test/shared/ui/selection_test.dart`、`dialog_test.dart`。
+
+### 22.105 上課時的 Durable Object 用量（2026-12-28；DO 內的表加欄位，不需 migration）
+
+每堂課原本有三項用量可以省，而且不必改變老師與學生看到的內容。
+
+- **首頁通知**：開題、關題與點名原本對每位開著首頁頻道的成員各呼叫一次 `UserLive.notify`（1 次 DO 請求），但上課時大部分的人就在這門課裡。
+  - `UserLive` 在 `snapshot` 與 `home.alone` 告訴 App「首頁是不是只有你這一份開著」（`alone`，依 `hello.device_id` 判斷）。
+  - 是的話，App 在課程連線的 `hello.home`（之後改變時用 `home` 訊息）告訴 `CourseLive`，首頁的變動就從這條連線送。推送不計請求。
+  - 同一人在另一台裝置也開著首頁、首頁連線斷了、或 App 沒有回報（1.0.0 與更早的版本）時，照舊經過 `UserLive`，兩台裝置都會收到。
+  - App 端由 `HomeRelay`（`core/realtime/home_relay.dart`）連接兩條頻道，套用方式與原本相同。
+- **點名人數**：簽到不再存 `attendance.updated` 事件，也不再每人重數整張表。`queueAttendance` 以記憶體計時，每 0.5 秒最多重數一次，再逐筆送出這段時間的變動，格式不變。老師重新連線時補送目前人數與最近 200 筆紀錄（`sendAttendance`）。
+- **防重複紀錄**：簽到與一題的第一次作答，把 key、內容雜湊與回應存在該列自己的 `request_json`，不再另寫 `idem`。
+  - 修改答案仍寫 `idem`，所以較早請求的重試只會得到當時的回應，不會蓋掉較新的答案。
+  - 已簽到的人再簽一次只回目前狀態，不寫任何列。
+  - 檢查只看同一題、同一張點名單：同一把 key 用在別題，會視為新的作答。App 每次送出都用新的 key，不受影響。
+
+| 量測（workerd，自動測試的模擬課堂） | 之前 | 現在 |
+|---|---|---|
+| 60 人、點名 1 次、10 題，含隔天清除：每人寫入列 | 39.3 | 26.1 |
+| 同上：每人讀取列 | 433 | 328 |
+| 同上：`UserLive` 請求（全班都開著首頁與課程，App 已更新） | 1,342 | 0 |
+| 1,000 人在約 2 分鐘內簽到：讀取列 | 約 151 萬 | 約 27 萬 |
+| 同上：寫入列 | 3,037 | 1,022 |
+
+**測試**：`api/test/do/courseLive.day.test.ts`（列數上限）、`attendance.events.test.ts`、`api/test/routes/homeLive.test.ts`、`responses.test.ts`、`attendance.test.ts`、`app/test/features/home/home_live_test.dart`。
