@@ -8,6 +8,11 @@
  * `notification.created` with the row itself, and marking one (or all) read on any device is pushed as
  * `notification.read`, so every open socket lights or clears its unread dot without re-reading GET /notifications.
  * With no socket open, a nudge costs nothing.
+ *
+ * Every nudge is a Durable Object request, and most of a class sits in the course a nudge comes from. A copy of the App that
+ * is the only one with Home open (`alone` in its snapshot, `home.alone` when that changes) says so on its course sockets, and
+ * CourseLive then puts `home.changed` there instead (Attachment.home in CourseLive.ts). With Home open twice, the other
+ * device needs the nudge, so it comes here.
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../../env';
@@ -20,6 +25,8 @@ import { wsAllow, wsRatePersist, type WindowState } from './policies/wsRate';
 
 interface Attachment {
   uid: string;
+  /** `hello.device_id`: this running copy of the App. Null before its hello, and from an App that sends none. */
+  device: string | null;
   connectedAt: number;
   expiresAt: number;
   rate: WindowState;
@@ -39,7 +46,7 @@ function parseAttachment(raw: Record<string, unknown>): Attachment | null {
     start: attNumber(rawRate?.start) ?? 0,
     count: attNumber(rawRate?.count) ?? 0,
   };
-  return { uid, connectedAt: attNumber(raw.connectedAt) ?? 0, expiresAt, rate };
+  return { uid, device: typeof raw.device === 'string' ? raw.device : null, connectedAt: attNumber(raw.connectedAt) ?? 0, expiresAt, rate };
 }
 
 /** What changed (`attendance` or `activity`), and how: add / replace a row, remove one, or (no `op`) re-read Home. */
@@ -94,6 +101,7 @@ export class UserLive extends DurableObject<Env> {
     const t = clockNow();
     server.serializeAttachment({
       uid,
+      device: null,
       connectedAt: t,
       expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
       rate: { start: t, count: 0 },
@@ -126,15 +134,28 @@ export class UserLive extends DurableObject<Env> {
     }
     if (wsRatePersist(att.rate)) ws.serializeAttachment(att);
     if (typeof message !== 'string' || message.length > 2048) return;
-    let type: unknown;
+    let msg: { type?: unknown; data?: { device_id?: unknown } | null } | null;
     try {
-      type = (JSON.parse(message) as { type?: unknown }).type;
+      msg = JSON.parse(message) as typeof msg;
     } catch {
       return;
     }
-    // `hello` (every (re)connect): an empty snapshot — Home reloads itself after a reconnect. A heartbeat is the
+    // `hello` (every (re)connect): a snapshot without content — Home reloads itself after a reconnect. A heartbeat is the
     // raw `ping` the auto-response answers (constructor); a JSON `ping` frame is not part of the protocol.
-    if (type === 'hello') this.send(ws, 'snapshot', {}, t);
+    if (msg?.type !== 'hello') return;
+    const device = msg.data?.device_id;
+    att.device = typeof device === 'string' ? device.slice(0, 64) : null;
+    ws.serializeAttachment(att);
+    const { open, alone } = this.copies();
+    this.send(ws, 'snapshot', { alone }, t);
+    if (!alone) for (const other of open) if (other !== ws) this.send(other, 'home.alone', { alone }, t);
+  }
+
+  /** The open sockets but `closing`, and whether they are all one copy of the App (one that does not say which counts as another). */
+  private copies(closing?: WebSocket): { open: WebSocket[]; alone: boolean } {
+    const open = this.ctx.getWebSockets().filter((ws) => ws !== closing && ws.readyState === WebSocket.OPEN);
+    const devices = open.map((ws) => readAttachment(ws, parseAttachment)?.device ?? null);
+    return { open, alone: devices.length > 0 && devices[0] !== null && devices.every((d) => d === devices[0]) };
   }
 
   /** Close every open Home socket of this user (revocation, ban, deletion). */
@@ -152,8 +173,10 @@ export class UserLive extends DurableObject<Env> {
     return n;
   }
 
-  override webSocketClose(): void {
-    // Hibernation API: nothing to clean up.
+  /** Hibernation API: nothing to clean up, but the copy that is left may be the only one now. */
+  override webSocketClose(closed: WebSocket): void {
+    const { open, alone } = this.copies(closed);
+    if (alone) for (const ws of open) this.send(ws, 'home.alone', { alone }, clockNow());
   }
 
   /**

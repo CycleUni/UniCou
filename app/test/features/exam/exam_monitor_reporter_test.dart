@@ -110,6 +110,49 @@ void main() {
         expect(events('beat'), hasLength(2));
       });
     });
+
+    test('go along with a draft that is sent then, and by themselves when the server did not take them or there is none', () {
+      run((async, m) {
+        bool? taken;
+        m.offerBeat = () {
+          if (taken case final t? when m.takeBeat()) Timer(const Duration(seconds: 2), () => m.beatDone(taken: t));
+        };
+        expect(m.takeBeat(), isFalse, reason: 'none is due');
+        pass(async, const Duration(minutes: 1));
+        expect(events('beat'), hasLength(2));
+        taken = true;
+        pass(async, const Duration(minutes: 2, seconds: 5));
+        expect(events('beat'), hasLength(2));
+        taken = false;
+        pass(async, const Duration(minutes: 1));
+        expect(events('beat'), hasLength(3));
+      });
+    });
+
+    test('while one is on its way with a draft, events go without a second one', () {
+      run((async, m) {
+        m.offerBeat = m.takeBeat;
+        pass(async, const Duration(minutes: 1));
+        m.fullscreenUnsupported();
+        async.flushMicrotasks();
+        expect(events().map((e) => e['kind']), ['open', 'beat', 'no_fullscreen']);
+        m.beatDone(taken: true);
+        async.flushMicrotasks();
+        expect(events('beat'), hasLength(1));
+      });
+    });
+
+    test('with something to report they go with that, not with the draft', () {
+      run((async, m) {
+        refuse = (_) => const AppError.network();
+        m.fullscreenUnsupported();
+        async.flushMicrotasks();
+        final taken = <bool>[];
+        m.offerBeat = () => taken.add(m.takeBeat());
+        pass(async, const Duration(minutes: 2));
+        expect(taken, [false, false]);
+      });
+    });
   });
 
   group('refusals', () {

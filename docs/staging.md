@@ -44,7 +44,7 @@ npm run deploy:staging
 ```
 
 It builds, applies the branch's new migrations to the staging database and deploys. Sign in as `admin@`, `school@`, `teacher@`,
-`pending@` or `student@unicou.test` with `STAGING_PASSWORD`; the teacher and the student share a course with one assignment.
+`pending@` or `student@unicou.test` with `STAGING_PASSWORD`; the teacher and the student share a course with one assignment. The admin accounts have only a password, so `staging.json` keeps `ADMIN_PASSKEY_REQUIRED` at `"0"`.
 
 Reset the database when the data is a mess, and before and after trying a branch with a new migration (two branches may both have a
 `0033`, and an applied file that was edited since is refused):

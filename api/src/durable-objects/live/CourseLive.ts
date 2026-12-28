@@ -71,7 +71,18 @@ import {
   type HintAudience,
   type RpcResult,
 } from './protocol';
-import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
+import {
+  requestJson,
+  requestOf,
+  Store,
+  type AcceptedRequest,
+  type AnswerRow,
+  type CheckinRow,
+  type ExamWindowRow,
+  type SubmissionRow,
+  type UnitKind,
+  type UnitRow,
+} from './store';
 import { runBatch, statusRank, withStatsBump, type Stmt, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { awaitsRevote, markFirst, parseAnswer, storedAnswer, supportsLearning, type Confidence, type TwoRound } from './units/learning';
@@ -199,6 +210,11 @@ interface Attachment {
    */
   waiting?: true;
   /**
+   * This copy of the App also shows Home, and is the only one of this person that does (`home.alone` in UserLive.ts): what
+   * changes on Home goes over this socket instead of through their UserLive (nudgeHome).
+   */
+  home?: true;
+  /**
    * Public-play guest (SDD public answering): the one activity this socket may hear about. Guests get only events of
    * that activity, stripped to `{activity_id}` — a nudge to re-read GET /public/activities/{aid} — and an
    * empty snapshot; never course data, other activities, attendance, rosters or draws.
@@ -232,6 +248,7 @@ function parseAttachment(raw: Record<string, unknown>): Attachment | null {
     view: raw.view === 'console' || raw.view === 'projector' || raw.view === 'student' ? raw.view : staff ? 'console' : 'student',
     rate: rateStart !== null && rateCount !== null ? { start: rateStart, count: rateCount } : { start: 0, count: 0 },
     ...(raw.waiting === true ? { waiting: true as const } : {}),
+    ...(raw.home === true ? { home: true as const } : {}),
     ...(guestOf !== undefined ? { guestOf } : {}),
   };
 }
@@ -320,6 +337,9 @@ export interface CheckInInput {
   /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
   receivedAt?: number;
 }
+
+/** One changed record as `attendance.updated` carries it. */
+type AttendanceChange = Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag'>;
 
 export interface CheckInResult {
   status: 'on_time' | 'late' | 'absent' | 'leave';
@@ -458,6 +478,8 @@ export interface ExamDraftInput {
   base?: number | null;
   runNo?: number;
   usableFileIds?: string[];
+  /** The answer brings the student's time too (examWindowFor), for the monitor's beat that came along. */
+  withWindow?: boolean;
 }
 
 export interface ExamDraftResult {
@@ -470,6 +492,8 @@ export interface ExamDraftResult {
   /** Nothing was stored: another device saved since `base`. `draft` is what is held. */
   stale?: true;
   draft?: HeldDraft;
+  /** Only `withWindow`, and only for the Worker. */
+  window?: ExamWindowFor;
 }
 
 export interface HeldDraft {
@@ -556,8 +580,8 @@ export interface ExamWindowEvent {
   my_ends_at: number | null;
 }
 
-export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
-export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
+export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id' | 'request_json'>;
+export type LiveAnswer = Omit<AnswerRow, 'lseq' | 'request_json'>;
 
 export type ReadAttendanceResult =
   { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number>; shared_device_user_ids: string[] };
@@ -772,7 +796,7 @@ const reviewOf = (c: ActivityConfig): ExamReview => c.exam?.review ?? 'full';
 const collectKey = (unitId: string) => `exam_due:${unitId}`;
 
 function toLive(r: CheckinRow): LiveRecord {
-  const { lseq: _l, attendance_id: _a, ...rest } = r;
+  const { lseq: _l, attendance_id: _a, request_json: _r, ...rest } = r;
   return rest;
 }
 
@@ -786,7 +810,7 @@ const heldDraft = (row: ExamDraftRow): HeldDraft => ({
 });
 
 function toLiveAnswer(r: AnswerRow): LiveAnswer {
-  const { lseq: _l, ...rest } = r;
+  const { lseq: _l, request_json: _r, ...rest } = r;
   return rest;
 }
 
@@ -885,6 +909,9 @@ export class CourseLive extends DurableObject<Env> {
     string,
     { at: number; run: number; config: string; updated: Record<string, unknown>; stats: Record<string, unknown> }
   >();
+
+  /** Changed attendance records waiting for their timer, by sheet and student (queueAttendance). */
+  private readonly attendanceQueued = new Map<string, Map<string, AttendanceChange>>();
 
   /** Units whose counts this instance has pushed; true = the next push is waiting for its timer (queueStats). */
   private readonly statsQueued = new Map<string, boolean>();
@@ -1148,6 +1175,9 @@ export class CourseLive extends DurableObject<Env> {
    * The nudge carries the row itself, filtered as GET /me/home filters it (homeNudgesFor), so a class of 1,000 with Home
    * open does not re-read /me/home the moment a teacher opens attendance: one query here, none per student. Only what
    * a nudge cannot say for a member (a student's exam: their own window; a reset run) is a bare nudge that re-reads.
+   *
+   * Most of a class is here already: a member whose App takes its Home changes over this socket (Attachment.home) gets the
+   * same frame on it, which costs no request.
    */
   private nudgeHome(kind: HomeChange['kind'], unitId: string, op: HomeChange['op']): void {
     const first = this.homeChanges.size === 0;
@@ -1222,12 +1252,16 @@ export class CourseLive extends DurableObject<Env> {
             activities: new Map(acts.map((r) => [r.id, r])),
           };
           const openedIds = [...sheetIds, ...activityIds];
-          await this.notifyUserLives(
-            rows.map(({ uid, role, locale }) => {
-              const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
-              return { uid, nudges: homeNudgesFor(input, role, done, uiLocale(locale)), hints: [] };
-            }),
-          );
+          const here = this.homeSockets();
+          const away: { uid: string; nudges: HomeNudge[]; hints: HomeHint[] }[] = [];
+          for (const { uid, role, locale } of rows) {
+            const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
+            const nudges = homeNudgesFor(input, role, done, uiLocale(locale));
+            const ws = here.get(uid);
+            if (ws === undefined) away.push({ uid, nudges, hints: [] });
+            else for (const n of nudges) this.send(ws, JSON.stringify({ v: 1, type: 'home.changed', seq: 0, ts: clockNow(), data: n }));
+          }
+          await this.notifyUserLives(away);
         } catch (e) {
           // Home also refreshes on its own (pull, focus); a lost nudge only delays it.
           log('warn', { msg: 'live.home_nudge_failed', err: String(e) });
@@ -1759,25 +1793,27 @@ export class CourseLive extends DurableObject<Env> {
     if (u.kind === 'activity' && !isPeerUnit(u)) this.store.setMeta(`stats_due:${u.unit_id}`, String(t)); // final counts to staff
   }
 
+  /** The accepted request with this key behind a check-in or an answer: the row's own, or a later one's (idem). */
+  private priorRequest(row: CheckinRow | AnswerRow | null, unitId: string, userId: string, key: string): AcceptedRequest | null {
+    return row === null ? null : (requestOf(row, unitId, userId, key) ?? this.store.idem(userId, key));
+  }
+
   // ── attendance: writes ───────────────────────────────
   checkIn(input: CheckInInput): RpcResult<CheckInResult> {
     this.bindCourse(input.courseId);
     const t = clockNow();
-    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    const unit = this.store.unit(input.attendanceId);
+    if (unit === null || unit.kind !== 'attendance') return fail('attendance.errClosed');
+    const existing = this.store.checkin(input.attendanceId, input.actor.userId);
+    const prior = this.priorRequest(existing, input.attendanceId, input.actor.userId, input.idemKey);
     if (prior !== null) {
       if (prior.hash !== input.bodyHash || prior.unit_id !== input.attendanceId) return fail('common.errIdempotencyMismatch');
       return ok({ ...(JSON.parse(prior.response_json) as CheckInResult), replayed: true });
     }
-    const unit = this.store.unit(input.attendanceId);
-    if (unit === null || unit.kind !== 'attendance') return fail('attendance.errClosed');
-    const existing = this.store.checkin(input.attendanceId, input.actor.userId);
-    let result: CheckInResult;
     if (existing !== null && existing.source !== 'system') {
-      // Already checked in (or set by staff): report the current state, change nothing.
+      // Already checked in (or set by staff): report the current state, change nothing (so its key needs no keeping either).
       if (!['open', 'closing'].includes(unit.phase)) return fail('attendance.errClosed');
-      result = { status: existing.status, checked_in_at: existing.checked_in_at, gps_flag: existing.gps_flag, replayed: false };
-      this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      return ok(result);
+      return ok({ status: existing.status, checked_in_at: existing.checked_in_at, gps_flag: existing.gps_flag, replayed: false });
     }
     const verdict = judgeCheckIn({
       phase: unit.phase,
@@ -1787,7 +1823,7 @@ export class CourseLive extends DurableObject<Env> {
       geo: input.geo,
     });
     if (!verdict.ok) return fail(verdict.code);
-    result = { status: verdict.status, checked_in_at: t, gps_flag: verdict.gps_flag, replayed: false };
+    const result: CheckInResult = { status: verdict.status, checked_in_at: t, gps_flag: verdict.gps_flag, replayed: false };
     this.ctx.storage.transactionSync(() => {
       this.store.upsertCheckin({
         attendance_id: input.attendanceId,
@@ -1807,10 +1843,10 @@ export class CourseLive extends DurableObject<Env> {
         updated_at: t,
         rev: (existing?.rev ?? 0) + 1,
         mock_location: input.mockLocation === undefined ? null : input.mockLocation ? 1 : 0,
+        request_json: requestJson(input.actor.userId, input.idemKey, input.bodyHash, result),
       });
-      this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
     });
-    this.pushAttendanceUpdate(input.attendanceId, { user_id: input.actor.userId, status: verdict.status, gps_flag: verdict.gps_flag });
+    this.queueAttendance(input.attendanceId, { user_id: input.actor.userId, status: verdict.status, gps_flag: verdict.gps_flag });
     return ok(result);
   }
 
@@ -1846,14 +1882,48 @@ export class CourseLive extends DurableObject<Env> {
       row.lseq = this.store.next('lseq');
       this.store.upsertCheckin(row);
     });
-    this.pushAttendanceUpdate(input.attendanceId, { user_id: input.userId, status: row.status, gps_flag: row.gps_flag });
+    this.queueAttendance(input.attendanceId, { user_id: input.userId, status: row.status, gps_flag: row.gps_flag });
     return ok(toLive(row));
   }
 
-  private pushAttendanceUpdate(attendanceId: string, changed: { user_id: string; status: string; gps_flag: string }): void {
-    const unit = this.store.unit(attendanceId);
-    if (unit === null) return;
-    this.push('attendance.updated', { attendance_id: attendanceId, counts: this.counts(unit), changed }, 'staff');
+  /**
+   * Tells staff of a changed record at most LIVE_STATS_THROTTLE_MS later, with the counts worked out once for everyone who
+   * checked in meanwhile: like queueStats a timer in memory and frames that are not stored, so a check-in writes only its own
+   * row. Staff who come back get the counts and the latest changes as they are (sendAttendance).
+   */
+  private queueAttendance(attendanceId: string, changed: AttendanceChange): void {
+    const waiting = this.attendanceQueued.get(attendanceId);
+    if (waiting !== undefined) {
+      waiting.set(changed.user_id, changed);
+      return;
+    }
+    const changes = new Map([[changed.user_id, changed]]);
+    this.attendanceQueued.set(attendanceId, changes);
+    this.ctx.waitUntil(
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          this.attendanceQueued.delete(attendanceId);
+          resolve();
+          const u = this.store.unit(attendanceId);
+          if (u === null) return;
+          const counts = this.counts(u);
+          for (const c of changes.values())
+            this.push('attendance.updated', { attendance_id: attendanceId, counts, changed: c }, 'staff', false);
+        }, POLICY.LIVE_STATS_THROTTLE_MS),
+      ),
+    );
+  }
+
+  /** Staff who come back while a sheet runs: its counts, and the latest changed records, since those they missed were not stored. */
+  private sendAttendance(ws: WebSocket, att: Attachment): void {
+    if (!att.staff) return;
+    const t = clockNow();
+    for (const u of this.store.units()) {
+      if (u.kind !== 'attendance' || u.phase === 'closed') continue;
+      const head = { attendance_id: u.unit_id, counts: this.counts(u) };
+      for (const changed of this.store.latestCheckins(u.unit_id, POLICY.LIVE_EVENT_BUFFER))
+        this.send(ws, this.frameFor(att, 'attendance.updated', 0, t, { ...head, changed }));
+    }
   }
 
   private counts(u: UnitRow): Record<string, number> {
@@ -2213,11 +2283,6 @@ export class CourseLive extends DurableObject<Env> {
   submitAnswer(input: SubmitAnswerInput): RpcResult<SubmitResult> {
     this.bindCourse(input.courseId);
     const t = clockNow();
-    const prior = this.store.idem(input.actor.userId, input.idemKey);
-    if (prior !== null) {
-      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
-      return ok({ ...(JSON.parse(prior.response_json) as SubmitResult), replayed: true });
-    }
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
@@ -2226,6 +2291,11 @@ export class CourseLive extends DurableObject<Env> {
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
     const existing = who === null ? null : this.store.answer(input.activityId, input.itemId, u.run_no, rk);
+    const prior = this.priorRequest(existing, input.activityId, input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitResult), replayed: true });
+    }
     // SDD §22.57.2: held for the teacher's decision (answers already on the way still arrive, as at a close).
     if (c.held_at !== undefined && u.phase === 'open' && t > c.held_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('live.errHeld');
     // SDD §22.49: nobody votes during the discussion; after it, everyone may vote once more (not once they saw the key).
@@ -2296,8 +2366,10 @@ export class CourseLive extends DurableObject<Env> {
         is_correct: verdict.isCorrect,
         submitted_at: t,
         rev,
+        ...(existing === null ? { request_json: requestJson(input.actor.userId, input.idemKey, input.bodyHash, result) } : {}),
       });
-      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      if (existing !== null)
+        this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       this.markStats(u.unit_id);
     });
     // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08). Not stored: a device that was away
@@ -3169,9 +3241,10 @@ export class CourseLive extends DurableObject<Env> {
       },
       input.base,
     );
+    const extra = input.withWindow === true ? { window: this.windowFor(u, input.actor.userId) } : {};
     if (stale) {
       const draft = heldDraft(row);
-      return ok({ stale: true, saved_at: row.saved_at, seq: row.seq, saved: draft.answers.length, rejected: [], draft });
+      return ok({ stale: true, saved_at: row.saved_at, seq: row.seq, saved: draft.answers.length, rejected: [], draft, ...extra });
     }
     if (isPersonal(c)) {
       // From the first draft on, the alarm hands this paper in at the student's own deadline (one read per save after that).
@@ -3182,7 +3255,7 @@ export class CourseLive extends DurableObject<Env> {
         await this.scheduleAlarm();
       }
     }
-    return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected });
+    return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected, ...extra });
   }
 
   /** The student's own draft (restoring a paper on another device); nobody else's, and none once the exam has settled. */
@@ -4660,13 +4733,16 @@ export class CourseLive extends DurableObject<Env> {
   examWindowFor(input: { courseId: string; activityId: string; userId: string }): RpcResult<ExamWindowFor> {
     this.bindCourse(input.courseId);
     const u = this.store.unit(input.activityId);
-    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    return ok(u === null || u.kind !== 'activity' ? { gone: true } : this.windowFor(u, input.userId));
+  }
+
+  private windowFor(u: UnitRow, userId: string): ExamWindowFor {
     const c = actCfg(u);
-    const sub = this.store.submission(u.unit_id, u.run_no, `u:${input.userId}`);
+    const sub = this.store.submission(u.unit_id, u.run_no, `u:${userId}`);
     const timing = this.examTiming(u, c, clockNow(), sub?.started_at ?? null);
-    const personal = this.personal(u, c, input.userId);
+    const personal = this.personal(u, c, userId);
     const acc = examAccess(timing, personal);
-    return ok({
+    return {
       gone: false,
       phase: u.phase,
       run_no: u.run_no,
@@ -4683,7 +4759,7 @@ export class CourseLive extends DurableObject<Env> {
       started_at: sub?.started_at ?? null,
       duration_sec: lengthSec(c),
       last_moment: lastMoment(timing, personal) ?? null,
-    });
+    };
   }
 
   /**
@@ -5526,6 +5602,14 @@ export class CourseLive extends DurableObject<Env> {
     return ok([...this.connectedUserIds()]);
   }
 
+  /** The open sockets that take their person's Home changes (Attachment.home), by user id. */
+  private homeSockets(): Map<string, WebSocket> {
+    const out = new Map<string, WebSocket>();
+    for (const { ws, att } of this.sockets())
+      if (att.home === true && ws.readyState === WebSocket.READY_STATE_OPEN && !this.waitingSockets().has(ws)) out.set(att.uid, ws);
+    return out;
+  }
+
   private connectedUserIds(): Set<string> {
     const ids = new Set<string>();
     for (const { ws, att } of this.sockets())
@@ -5743,6 +5827,7 @@ export class CourseLive extends DurableObject<Env> {
           }
         }
         att.device = device;
+        this.setHome(att, data.home === true);
         persist(true);
         try {
           await this.ensureSeb();
@@ -5762,6 +5847,12 @@ export class CourseLive extends DurableObject<Env> {
         }
         return;
       }
+      // The person opened or closed Home on another device: which way this copy hears of Home changes.
+      case 'home': {
+        this.setHome(att, data.alone === true);
+        persist(true);
+        return;
+      }
       case 'view': {
         if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
           const moved = (att.view === 'projector') !== (data.mode === 'projector');
@@ -5776,6 +5867,12 @@ export class CourseLive extends DurableObject<Env> {
         persist();
         this.send(ws, JSON.stringify({ v: 1, type: 'error', seq: 0, ts: t, data: { code: 'live.errBadMessage' } }));
     }
+  }
+
+  /** Guests have no Home. */
+  private setHome(att: Attachment, on: boolean): void {
+    if (on && att.guestOf === undefined) att.home = true;
+    else delete att.home;
   }
 
   /** Replay missed events if the buffer still covers last_seq, else send a snapshot (SDD §10.8). */
@@ -5804,6 +5901,7 @@ export class CourseLive extends DurableObject<Env> {
         }
         if (!att.staff) for (const u of this.store.units()) if (takesAnswers(u)) this.sendOwnAnswers(ws, att, u);
         this.sendStats(ws, att);
+        this.sendAttendance(ws, att);
       } finally {
         this.frameCache = null;
       }
