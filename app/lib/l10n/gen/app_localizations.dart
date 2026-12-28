@@ -95,6 +95,12 @@ abstract class AppLocalizations {
   /// **'圖片'**
   String get mediaImageLabel;
 
+  /// Button in place of a picture that did not load
+  ///
+  /// In zh, this message translates to:
+  /// **'重新載入圖片'**
+  String get mediaReload;
+
   /// No description provided for @retry.
   ///
   /// In zh, this message translates to:

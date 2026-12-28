@@ -13,6 +13,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaImageLabel => 'Image';
 
   @override
+  String get mediaReload => 'Reload picture';
+
+  @override
   String get retry => 'Retry';
 
   @override

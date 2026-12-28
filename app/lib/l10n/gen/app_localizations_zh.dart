@@ -13,6 +13,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaImageLabel => '圖片';
 
   @override
+  String get mediaReload => '重新載入圖片';
+
+  @override
   String get retry => '重試';
 
   @override
