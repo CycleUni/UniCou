@@ -294,6 +294,10 @@ Flutter 換頁不載入頁面，SEB 的網址過濾看不到，所以由 App 的
 - **開書考**：考試頁上方多一個「課程教材」按鈕，開啟課程公告；公告頁的其他分頁與返回都會回到考試頁。
 - Take a Test 不在此範圍（只處理 SEB）。
 
+### 7.2 示範站的試考
+
+示範站（`/demo/`，`docs/02-SDD.md` §22.79）的三份考試（全螢幕、Take a Test、SEB）可用 `?exam=fullscreen|tat|seb`（加 `-en` 為英文）直接開啟。是否在 SEB／Take a Test 內只由頁面判斷，沒有金鑰與伺服器驗證。SEB 設定檔是建置時產生的靜態檔 `/demo/seb/exam-{zh,en}.seb`（`plnd`，沒有結束密碼，網址過濾只允許 `<origin>/demo` 與 `<origin>/demo/*`），離開考試會開 `/demo/?quit=seb[-en]`。考試登入碼、儲存安全設定與 SEB 範本在示範站一律拒絕。
+
 ## 8. Windows Take a Test
 
 Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessment:<網址>#enforceLockdown` 開啟。它**沒有伺服器能驗證的金鑰或標頭**；網頁只能在裡面呼叫 `SecureBrowser.security.isEnvironmentSecure` 得知環境是否鎖定。因此：

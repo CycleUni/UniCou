@@ -82,6 +82,7 @@ void main() {
       ({'exam': 'tat-en'}, true, true),
       ({'exam': 'fullscreen', 'lang': 'en'}, true, true),
       ({'quit': 'seb'}, true, false),
+      ({'quit': 'seb-en'}, true, true),
       ({'exam': 'nope'}, false, false),
       ({'quit': 'x'}, false, false),
       (<String, String>{}, false, false),
@@ -186,25 +187,27 @@ void main() {
     });
   }
 
-  testWidgets('inside Safe Exam Browser the exam opens, and back leaves through the quit address', (tester) async {
-    final opened = <String>[];
-    final (c, _) = await boot(
-      tester,
-      const {'exam': 'seb'},
-      inSeb: true,
-      opened: DemoExam.seb.path,
-      extra: [openDemoProvider.overrideWithValue(opened.add)],
-    );
-    await go(tester, c, DemoExam.seb.path);
-    expect(key('seb-required'), findsNothing);
-    expect(key('exam-entry'), findsOneWidget);
-    await go(tester, c, '/home');
-    expect(at(c), DemoExam.seb.path);
-    await tester.tap(find.descendant(of: key('exam-page'), matching: find.byType(UBackButton)));
-    await frames(tester);
-    await tester.tap(key('seb-leave-confirm'));
-    await frames(tester);
-    expect(opened, ['?quit=seb']);
-    await end(tester);
-  });
+  for (final (param, quit) in [('seb', '?quit=seb'), ('seb-en', '?quit=seb-en')]) {
+    testWidgets('inside Safe Exam Browser the exam opens, and back leaves through the quit address: $param', (tester) async {
+      final opened = <String>[];
+      final (c, _) = await boot(
+        tester,
+        {'exam': param},
+        inSeb: true,
+        opened: DemoExam.seb.path,
+        extra: [openDemoProvider.overrideWithValue(opened.add)],
+      );
+      await go(tester, c, DemoExam.seb.path);
+      expect(key('seb-required'), findsNothing);
+      expect(key('exam-entry'), findsOneWidget);
+      await go(tester, c, '/home');
+      expect(at(c), DemoExam.seb.path);
+      await tester.tap(find.descendant(of: key('exam-page'), matching: find.byType(UBackButton)));
+      await frames(tester);
+      await tester.tap(key('seb-leave-confirm'));
+      await frames(tester);
+      expect(opened, [quit]);
+      await end(tester);
+    });
+  }
 }

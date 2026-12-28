@@ -45,5 +45,5 @@ Anti-goals: anything of this showing in the real App; any request outside `/demo
 
 - One query parameter picks the exam: `?exam=fullscreen|tat|seb`, with `-en` for English. It implies the student. Take a Test and SEB
   get addresses without `&`, and Take a Test needs the `#` for itself, so the page cannot be in the hash.
-- The SEB quit address is `/demo/?quit=seb`; if SEB does not catch it, the demo shows the App's "close SEB yourself" page.
-- The file allows `<origin>/demo/*` only, in full screen, as the real one does for its site.
+- The SEB quit address is `/demo/?quit=seb` (`?quit=seb-en` in English); if SEB does not catch it, the demo shows the App's "close SEB yourself" page.
+- The file allows `<origin>/demo` and `<origin>/demo/*` only, in full screen, as the real one does for its site.

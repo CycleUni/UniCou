@@ -27,9 +27,10 @@ import 'reload_native.dart' if (dart.library.js_interop) 'reload_web.dart';
 /// for English) and SEB's quit address are the student's side too. [page] is the demo's own address.
 DemoBackend demoBackendFor(Map<String, String> query, {Uri? page, bool inSeb = false, bool inTakeATest = false}) {
   final exam = demoExamOf(query);
+  final quit = query['quit'];
   return DemoBackend(
-    english: query['lang'] == 'en' || (exam?.english ?? false),
-    student: query['as'] == 'student' || exam != null || query['quit'] == 'seb',
+    english: query['lang'] == 'en' || (exam?.english ?? false) || quit == 'seb-en',
+    student: query['as'] == 'student' || exam != null || quit == 'seb' || quit == 'seb-en',
     page: page,
     inSeb: inSeb,
     inTakeATest: inTakeATest,
@@ -78,10 +79,10 @@ Future<Widget> demoApp(
           return () => ref.read(openDemoProvider)('?exam=${exam.param(english: backend.english)}$strip');
         },
       ),
-      // The quit address in the SEB settings file (tool/build_demo.sh).
+      // The quit address in the SEB settings file (tool/gen_demo_seb.dart).
       sebLeaveProvider.overrideWith(
         (ref) =>
-            () => ref.read(openDemoProvider)('?quit=seb'),
+            () => ref.read(openDemoProvider)(demoSebQuit(english: backend.english)),
       ),
       if (backend.world.inSeb)
         sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: true, opened: Uri.parse(opened), stored: storedSebLock())),

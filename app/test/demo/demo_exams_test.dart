@@ -33,10 +33,15 @@ void main() {
     expect(demoStartPath(Uri.parse('$base?exam=tat#enforceLockdown')), DemoExam.tat.path);
     expect(demoStartPath(Uri.parse('$base?exam=tat#/home')), isNull);
     expect(demoStartPath(Uri.parse('$base?quit=seb')), '/seb/quit');
+    expect(demoStartPath(Uri.parse('$base?quit=seb-en')), '/seb/quit');
     expect(demoStartPath(Uri.parse('$base?quit=seb#/home')), isNull);
     expect(demoStartPath(Uri.parse('$base?quit=x')), isNull);
     expect(demoStartPath(Uri.parse('$base?exam=nope')), isNull);
     expect(demoStartPath(base), isNull);
+  });
+
+  test('the quit address says the language', () {
+    expect((demoSebQuit(english: false), demoSebQuit(english: true)), ('?quit=seb', '?quit=seb-en'));
   });
 
   test('links open the real programs', () {

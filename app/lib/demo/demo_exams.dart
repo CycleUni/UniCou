@@ -33,9 +33,13 @@ enum DemoExam {
 /// Take a Test leaves `#enforceLockdown` there.
 String? demoStartPath(Uri page) {
   if (page.fragment.startsWith('/')) return null;
-  if (page.queryParameters['quit'] == 'seb') return '/seb/quit';
+  final quit = page.queryParameters['quit'];
+  if (quit == 'seb' || quit == 'seb-en') return '/seb/quit';
   return demoExamOf(page.queryParameters)?.exam.path;
 }
+
+/// The query of the address that ends SEB, in the exam's language.
+String demoSebQuit({required bool english}) => english ? '?quit=seb-en' : '?quit=seb';
 
 /// The SEB settings file, relative to the demo's address.
 String demoSebFile({required bool english}) => 'seb/exam-${english ? 'en' : 'zh'}.seb';

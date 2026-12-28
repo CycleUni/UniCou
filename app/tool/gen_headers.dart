@@ -188,6 +188,10 @@ String demoHeadersFor(List<String> origins) {
       '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
     ],
     for (final f in manifests) ...['/demo/assets/$f', '  ! Cache-Control', '  Cache-Control: no-cache'],
+    // SEB's settings files (tool/gen_demo_seb.dart): they keep their names across releases.
+    '/demo/seb/*',
+    '  Content-Type: application/seb',
+    '  Cache-Control: no-cache',
     '',
   ].join('\n');
 }

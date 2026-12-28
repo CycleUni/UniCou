@@ -219,7 +219,7 @@ class DemoAdapter implements HttpClientAdapter {
   }
 
   /// The site's question templates and the SEB settings files, which the demo carries as its own static files
-  /// (tool/build_demo.sh).
+  /// (tool/build_demo.sh, tool/gen_demo_seb.dart).
   Future<(int, Object?)> _static(String path) async {
     final bytes = await staticFile?.call(path.substring(1));
     return bytes == null ? (404, DemoBackend._error('client.errDemoNoData')) : (200, bytes);

@@ -32,7 +32,9 @@ if [[ "${SKIP_DEMO:-}" != 1 ]]; then
   else
     ORIGINS=(--origin http://localhost:8787 --origin http://127.0.0.1:8787)
   fi
-  (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/ && dart run tool/gen_headers.dart --demo --out build/demo_headers "${ORIGINS[@]}")
+  # The SEB settings files hold the site's address too (the first origin).
+  (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/ && dart run tool/gen_demo_seb.dart --out build/demo "${ORIGINS[@]}" \
+    && dart run tool/gen_headers.dart --demo --out build/demo_headers "${ORIGINS[@]}")
 fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
