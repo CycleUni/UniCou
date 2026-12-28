@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: dev
           POSTGRES_PASSWORD: dev
@@ -115,7 +115,7 @@ jobs:
     continue-on-error: true
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: dev
           POSTGRES_PASSWORD: dev
