@@ -282,7 +282,7 @@ async function connectUserLive(uid: string) {
 
 async function helloUserLive(socket: RawSocket): Promise<void> {
   socket.ws.send(JSON.stringify({ type: 'hello', data: {} }));
-  expect((await socket.nextFrame('snapshot')).data).toEqual({});
+  expect((await socket.nextFrame('snapshot')).data).toEqual({ alone: false }); // it did not say which copy it is
 }
 
 /** Await a close with a bound, so a socket that is never closed fails in seconds with its frames, not at the test timeout. */

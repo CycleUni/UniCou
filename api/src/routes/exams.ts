@@ -145,7 +145,10 @@ export const examActivityRoutes = new Hono<AppEnv>()
     validate('json', examDraftBody, { limit: 'examDraft' }),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await saveExamDraft(c.env, getCourse(c).courseId, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json')));
+      const app = c.req.header(APP_HEADER) ?? null;
+      return c.json(
+        await saveExamDraft(c.env, getCourse(c).courseId, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json'), app),
+      );
     },
   )
   .get('/:aid/draft', requireAuth(), validate('param', aidParam), asStudent, platformRateLimit('exam-draft-read', '10/min'), async (c) => {

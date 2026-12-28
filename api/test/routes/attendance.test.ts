@@ -217,6 +217,24 @@ describe('check-in (S-ATT-01, C-SYS-03)', () => {
     expect(await errCode(mismatch)).toBe('common.errIdempotencyMismatch');
   });
 
+  it('the retry is still answered after a staff change and after the close; a second check-in changes nothing', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const s = await openSheet(lc);
+    const key = crypto.randomUUID();
+    const body = await (await checkIn(lc, st, s.id, {}, key)).json();
+    const res = await call('PATCH', `/attendance/${s.id}/records/${st.id}`, { body: { rev: 1, status: 'late' }, headers: lc.staffHeaders });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).not.toContain(key);
+    expect(await (await checkIn(lc, st, s.id, {}, key)).json()).toEqual(body);
+    expect(await (await checkIn(lc, st, s.id)).json()).toMatchObject({ status: 'late' });
+    const records = await call('GET', `/attendance/${s.id}/records`, { headers: lc.staffHeaders });
+    expect(await records.text()).not.toContain(key);
+    await closeAndSettle(lc, s.id);
+    expect(await (await checkIn(lc, st, s.id, {}, key)).json()).toEqual(body);
+    expect(await errCode(await checkIn(lc, st, s.id))).toBe('attendance.errClosed');
+  });
+
   it('on_time until on_time_until (inclusive), late afterwards, closed after closes_at + grace', async () => {
     const lc = await liveCourse(3);
     const s = await openSheet(lc, { on_time_min: 1, late_min: 1 });

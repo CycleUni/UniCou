@@ -46,12 +46,12 @@ const held = (lc: LiveCourse) =>
     };
   });
 
-/** One question every student answers, closed and settled. */
+/** One question every student answers and changes once (the second request has a row in `idem`), closed and settled. */
 async function settledQuestion(lc: LiveCourse): Promise<Question> {
   lc.staffHeaders = await bearer(lc.teacher); // the clock may be past the last token's time
   const q = await createQuestion(lc, { allow_revise: true });
   await playQuestion(lc, q);
-  for (const s of lc.students) expect((await answer(s, q, { options: [opt(q, 'B')] })).status).toBe(200);
+  for (const label of ['A', 'B']) for (const s of lc.students) expect((await answer(s, q, { options: [opt(q, label)] })).status).toBe(200);
   await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
   await drainAlarms(lc.stub, { until: clock() + 20_000 });
   return q;
@@ -115,7 +115,7 @@ describe('purge of a finished class', () => {
     expect((await held(lc)).answers).toBe(6);
 
     await alarmDueAt(lc, oldAt + POLICY.LIVE_PURGE_WAIT_MAX);
-    expect(await held(lc)).toMatchObject({ units: { [open.id]: null }, answers: 3, submissions: 3, idem: 3 });
+    expect(await held(lc)).toMatchObject({ units: { [open.id]: null }, answers: 3, submissions: 3, idem: 0 });
     expect(await alarmAt(lc)).toBeGreaterThan(clock());
   });
 
@@ -137,7 +137,7 @@ describe('purge of a finished class', () => {
     expect(await alarmAt(lc)).toBe(otherAt);
     lc.staffHeaders = await bearer(lc.teacher);
     await playQuestion(lc, again);
-    expect(await (await answer(s, again, { options: [opt(again, 'C')] })).json()).toMatchObject({ rev: 2 });
+    expect(await (await answer(s, again, { options: [opt(again, 'C')] })).json()).toMatchObject({ rev: 3 });
 
     await drainAlarms(lc.stub, { until: otherAt });
     expect(await held(lc)).toMatchObject({ units: { [again.id]: null, [other.id]: otherAt }, answers: 6 });

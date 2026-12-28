@@ -93,6 +93,13 @@ async function downgrade(lc: LiveCourse, t: number): Promise<Tables> {
       );
       for (const r of rows) insert(sql, table, Object.fromEntries(Object.entries(r).filter(([k]) => cols.has(k))));
     }
+    // That code kept the request of every answer in `idem`.
+    for (const r of held.live_answers ?? []) {
+      if (typeof r.request_json !== 'string' || r.activity_id === undefined) continue;
+      const q = JSON.parse(r.request_json) as { user_id: string; key: string; hash: string; response: unknown };
+      const { user_id, key, hash } = q;
+      insert(sql, 'idem', { user_id, key, unit_id: r.activity_id, hash, response_json: JSON.stringify(q.response), expires_at: t + 1 });
+    }
     for (const [table, r] of RARE) insert(sql, table, r);
     insert(sql, 'live_feedback', { user_id: 'u1', choice: 'ok', at: t });
     sql.exec(`UPDATE meta SET v = 'older' WHERE k = 'schema_v'`);
@@ -133,7 +140,8 @@ it('keeps every row, sends a client that missed something one snapshot, and fini
   const after = await runInDurableObject(stub, (_i, state) => dump(state.storage.sql));
   expect(Object.keys(after)).toEqual(Object.keys(before));
   const others = (t: Tables) => Object.fromEntries(Object.entries(t).filter(([name]) => name !== 'events' && name !== 'meta'));
-  expect(others(after)).toEqual(others(before));
+  const withRequest = (rows: Row[] = []) => rows.map((r) => ({ ...r, request_json: null })); // the column this code added
+  expect(others(after)).toEqual({ ...others(before), live_answers: withRequest(before.live_answers), live_checkins: [] });
   expect(after.events).toEqual([]);
   expect(after.meta).toContainEqual({ k: 'schema_v', v: SCHEMA_VERSION });
   // The same tables and indexes as an object this code made.

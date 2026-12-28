@@ -186,4 +186,8 @@ describe('constraints', () => {
       run(`INSERT INTO folders (id, course_id, name, auto_date, created_at) VALUES ('f3', 'cf', 'z', '20261120', ?)`, T),
     ).rejects.toThrow(/check constraint/i);
   });
+
+  it('finds the review progress of a question by index: deleting a question looks there (ON DELETE CASCADE)', async () => {
+    expect((await indexes('review_states')).has('ix_review_states_item')).toBe(true);
+  });
 });

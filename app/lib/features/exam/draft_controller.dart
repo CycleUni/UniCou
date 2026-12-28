@@ -31,9 +31,9 @@ class DraftStatus {
 /// - [flush] writes now: before a hand-in, when the page is left ([dispose]) and when the app goes to the
 ///   background, so a debounce never costs an answer;
 /// - every write says whether it worked ([status]); a failure is shown, never swallowed;
-/// - with an [upload] (exams only) the draft also goes to the server every [uploadEvery], on [syncRemote]
-///   (a question change), and once more when the page is left or the app goes to the background, best effort: a failure
-///   or a slow server changes nothing for the student.
+/// - with an [upload] (exams only) the draft also goes to the server [uploadEvery] after the last time, on [syncRemote]
+///   (a question change) if that long has passed, at once shortly before the time ends ([syncNow]), and once more when the
+///   page is left or the app goes to the background, best effort: a failure or a slow server changes nothing for the student.
 ///
 /// Drafts are keyed by user id + activity id. [snapshot] reads the paper as it is *now* (null: nothing to save yet).
 class DraftController with WidgetsBindingObserver {
@@ -47,7 +47,8 @@ class DraftController with WidgetsBindingObserver {
     this.mayUploadLeft,
     this._held = false,
     this.debounce = const Duration(milliseconds: 400),
-    this.uploadEvery = const Duration(seconds: 24),
+    this.uploadEvery = const Duration(seconds: 60),
+    this.retryEvery = const Duration(seconds: 24),
     int Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     WidgetsBinding.instance.addObserver(this);
@@ -68,7 +69,13 @@ class DraftController with WidgetsBindingObserver {
   /// Whether what a page that is gone left unsent may still go out: not once the account or the App went with the page.
   final bool Function()? mayUploadLeft;
   final Duration debounce;
+
+  /// Each upload is a request to the Worker and to the exam's Durable Object, for every student who writes: once a minute, and
+  /// the monitor's beat goes along ([turn]).
   final Duration uploadEvery;
+
+  /// The interval while uploads fail ([_tick] leaves out more and more of them).
+  final Duration retryEvery;
   final int Function() _clock;
 
   /// What the answer bar shows.
@@ -221,15 +228,31 @@ class DraftController with WidgetsBindingObserver {
     return done.future;
   }
 
-  /// Starts sending to the server every [uploadEvery] while something changed (exams).
+  /// Starts sending to the server while something changed (exams).
   void startUpload() {
     if (upload == null || _uploadTimer != null || _disposed) return;
-    _uploadTimer = Timer.periodic(uploadEvery, (_) => _tick());
+    _uploadTimer = Timer(uploadEvery, _tick);
+  }
+
+  /// The next turn, counted from now (once uploads were started).
+  void _armUpload() {
+    if (_uploadTimer == null || _disposed) return;
+    _uploadTimer?.cancel();
+    _uploadTimer = Timer(_failures > 0 ? retryEvery : uploadEvery, _tick);
+  }
+
+  /// Another request of this page goes out now and can go along with an upload (the monitor's beat): the draft's turn is
+  /// now, instead of at a time of its own. While uploads fail they keep to their pauses, and nothing else waits for them.
+  void turn() {
+    if (_failures > 0) return;
+    _armUpload();
+    syncRemote(force: true);
   }
 
   /// From the 2nd failure in a row on only every 2nd, 3rd … 5th tick (two minutes at most apart); the copy on the
   /// device is complete.
   void _tick() {
+    _armUpload();
     if (_skip > 0) {
       _skip--;
       return;
@@ -258,7 +281,7 @@ class DraftController with WidgetsBindingObserver {
   }
 
   /// Best effort, never awaited by the paper: sends the current draft if it changed since the last upload.
-  /// Non-forced calls coalesce bursts within 5s unless [force] is set (e.g. periodic tick or moving to background).
+  /// Not within [uploadEvery] of the last one unless [force] is set (e.g. its own turn or moving to the background).
   void syncRemote({bool force = false}) => _send(force: force);
 
   /// [left]: the paper of a page that is gone, which is not read any more. It is written to this device only when it goes
@@ -267,11 +290,12 @@ class DraftController with WidgetsBindingObserver {
     final send = upload;
     if (send == null || (_disposed && left == null) || _held || _uploading || !_remoteDirty) return;
     final now = _clock();
-    if (!force && _lastRemoteSentAt != null && now - _lastRemoteSentAt! < 5000) return;
+    if (!force && _lastRemoteSentAt != null && now - _lastRemoteSentAt! < uploadEvery.inMilliseconds) return;
     final draft = (left ?? snapshot())?.at(_known, _synced, _tried);
     if (draft == null) return;
     _remoteDirty = false;
     _uploading = true;
+    _armUpload();
     final prevSentAt = _lastRemoteSentAt;
     _lastRemoteSentAt = _lastTryAt = now;
     // Epoch milliseconds, and strictly increasing within this controller: stays ordered across app restarts too.
@@ -307,7 +331,10 @@ class DraftController with WidgetsBindingObserver {
     unawaited(
       send(draft, seq)
           .then((saved) {
-            _failures = _skip = 0;
+            if (_failures > 0) {
+              _failures = _skip = 0;
+              _armUpload();
+            }
             if (paper != _paper) return;
             if (saved == null) return notStored();
             if (saved.newer case final newer?) {
@@ -332,6 +359,7 @@ class DraftController with WidgetsBindingObserver {
           })
           .catchError((Object e) {
             _skip = math.min(_failures++, 4);
+            _armUpload();
             if (paper != _paper) return;
             // Turned away: it is not there. Anything else may have arrived without its answer getting back.
             if (e is AppError && !e.isUnavailable && (e.status ?? 500) < 500) notStored();
