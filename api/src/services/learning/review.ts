@@ -8,7 +8,7 @@
  * proof. Add a new reason to withhold a question there.
  */
 import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import { reviewStates } from '../../db/review';
@@ -24,24 +24,19 @@ import { withStudentTitles } from '../activities/titles';
 import { countedResponse } from '../roster/counted';
 import { tagKey } from '../stats/itemAnalysis';
 import { orderSession } from './interleave';
-import { afterReview, firstSchedule, type ReviewReason } from './schedule';
+import { afterReview, firstDueAt, firstSchedule, type ReviewReason } from './schedule';
 
 interface Only {
   courseId?: string | undefined;
   itemId?: string;
 }
 
-/** What decides when an answered question comes back: all that the counts need (Home, the daily reminder). */
-const scheduleCols = {
+const answerCols = {
   item_id: responses.itemId,
   run_no: activities.runNo,
   answer_json: responses.answerJson,
-  is_correct: sql<number>`${responses.isCorrect}`,
+  is_correct: sql<number>`${responses.isCorrect}`.as('is_correct'),
   submitted_at: responses.submittedAt,
-};
-
-const answerCols = {
-  ...scheduleCols,
   activity_id: activities.id,
   kind: activities.kind,
   title: activities.title,
@@ -64,9 +59,9 @@ const answerCols = {
  *  - not while the student still has a make-up period of it ahead;
  *  - in a course they are an active student of, which shows itself and its history to students and is not archived.
  */
-function eligibleAnswers(db: Database, cols: typeof answerCols, userId: string, at: number, only: Only = {}) {
+function eligibleAnswers(db: Database, userId: string, at: number, only: Only = {}) {
   return db
-    .select(cols)
+    .select(answerCols)
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
     .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
@@ -100,12 +95,12 @@ function eligibleAnswers(db: Database, cols: typeof answerCols, userId: string, 
         only.courseId === undefined ? undefined : eq(courses.id, only.courseId),
         only.itemId === undefined ? undefined : eq(responses.itemId, only.itemId),
       ),
-    )
-    .orderBy(asc(responses.submittedAt), asc(responses.id));
+    );
 }
 
-type Answer = Awaited<ReturnType<typeof eligibleAnswers>>[number];
-type Schedule = Pick<Answer, keyof typeof scheduleCols>;
+const answersOf = (db: Database, userId: string, only: Only) =>
+  eligibleAnswers(db, userId, now(), only).orderBy(asc(responses.submittedAt), asc(responses.id));
+type Answer = Awaited<ReturnType<typeof answersOf>>[number];
 interface Standing {
   reason: ReviewReason;
   step: number;
@@ -117,7 +112,7 @@ type State = typeof reviewStates.$inferSelect;
 const statesStmt = (db: Database, userId: string) => db.select().from(reviewStates).where(eq(reviewStates.userId, userId));
 
 /** The answers that are in the book, with where each stands (`review_states`, keyed `item:run`). */
-function standings<T extends Schedule>(rows: readonly T[], stored: readonly State[]): (T & Standing)[] {
+function standings(rows: readonly Answer[], stored: readonly State[]): ReviewEntry[] {
   const progress = new Map(stored.map((r) => [`${r.itemId}:${r.runNo}`, { step: r.step, due_at: r.dueAt }]));
   return rows.flatMap((r) => {
     const first = firstSchedule({
@@ -132,7 +127,7 @@ function standings<T extends Schedule>(rows: readonly T[], stored: readonly Stat
 
 /** Every question in the student's review book; rides the sign-in check (routes/review.ts). */
 export function reviewEntriesRead(db: Database, userId: string, only: Only = {}): Read<ReviewEntry[]> {
-  return read([eligibleAnswers(db, answerCols, userId, now(), only), statesStmt(db, userId)], ([rows, stored]) => standings(rows, stored));
+  return read([answersOf(db, userId, only), statesStmt(db, userId)], ([rows, stored]) => standings(rows, stored));
 }
 
 export function reviewEntries(env: Env, userId: string, only: Only = {}): Promise<ReviewEntry[]> {
@@ -196,7 +191,7 @@ async function present(env: Env, entries: readonly ReviewEntry[]) {
   });
 }
 
-function reviewCountsOf<T extends Standing>(all: readonly T[], at: number) {
+function reviewCountsOf(all: readonly ReviewEntry[], at: number) {
   const due = all.filter((e) => isDue(e, at));
   const later = all.flatMap((e) => (e.due_at !== null && e.due_at > at ? [e.due_at] : []));
   return {
@@ -210,11 +205,34 @@ function reviewCountsOf<T extends Standing>(all: readonly T[], at: number) {
   };
 }
 
-/** Only the counts of the review queue: what Home's card and the daily reminder say, without reading any question. */
+/**
+ * Only the counts of the review queue: what Home's card and the daily reminder say. The same as `reviewCountsOf(standings(…))`, but
+ * counted in the database: the answer is one row, however long the student's history is.
+ */
 export function reviewCountsRead(db: Database, userId: string) {
-  // The same rows with fewer columns: the cast names columns that are not there, so the rows are only used as `Schedule`.
-  const answers = eligibleAnswers(db, scheduleCols as typeof answerCols, userId, now());
-  return read([answers, statesStmt(db, userId)], ([rows, stored]) => reviewCountsOf(standings<Schedule>(rows, stored), now()).counts);
+  const at = now();
+  // Postgres reads only the columns named below, so this is all that leaves out the questions.
+  const answers = eligibleAnswers(db, userId, at).as('answers');
+  const first = firstDueAt({ correct: answers.is_correct, answerJson: answers.answer_json, submittedAt: answers.submitted_at });
+  const progress = and(eq(reviewStates.userId, userId), eq(reviewStates.itemId, answers.item_id), eq(reviewStates.runNo, answers.run_no));
+  const standing = db
+    .select({
+      // A stored due date of NULL is an answer of its own (learned), so the row decides and not the value.
+      due_at: sql<number | null>`CASE WHEN ${reviewStates.userId} IS NULL THEN ${first} ELSE ${reviewStates.dueAt} END`.as('due_at'),
+    })
+    .from(answers)
+    .leftJoin(reviewStates, progress)
+    .where(isNotNull(first))
+    .as('standing');
+  const counts = db
+    .select({
+      due_count: sql<number>`COUNT(*) FILTER (WHERE ${standing.due_at} <= ${at})`,
+      scheduled_count: sql<number>`COUNT(*) FILTER (WHERE ${standing.due_at} > ${at})`,
+      learned_count: sql<number>`COUNT(*) FILTER (WHERE ${standing.due_at} IS NULL)`,
+      next_due_at: sql<number | null>`MIN(${standing.due_at}) FILTER (WHERE ${standing.due_at} > ${at})`,
+    })
+    .from(standing);
+  return read([counts], ([[row]]) => row ?? { due_count: 0, scheduled_count: 0, learned_count: 0, next_due_at: null });
 }
 
 /** A review session: what is due now, without any key. */

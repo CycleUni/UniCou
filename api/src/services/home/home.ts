@@ -17,7 +17,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { openActivities } from '../activities/activities';
 import { studentTitle, withStudentTitles } from '../activities/titles';
-import { latestAcross, unreadAcross, unreadByCourse } from '../announcements/announcements';
+import { latestAcross, unreadByCourse } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
 import { liveExamTimes, myWindowRows, studentExamStatus } from '../exams/windows';
@@ -191,11 +191,10 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unread, unreadBy, studentRows, staffRows] = await runBatch(db, [
+  const [sheets, acts, ann, unreadBy, studentRows, staffRows] = await runBatch(db, [
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),
     latestAcross(db, ids, userId, N),
-    unreadAcross(db, ids, userId),
     unreadByCourse(db, ids, userId),
     studentTodo(db, studentIds, userId, t, N),
     staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
@@ -293,7 +292,7 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
     today,
     todo,
     announcements,
-    unread_count: unread[0]?.n ?? 0,
+    unread_count: unreadBy.reduce((sum, r) => sum + r.n, 0),
     course_unread: Object.fromEntries(unreadBy.map((r) => [r.course_id, r.n])),
     has_unread: own.unreadDot,
     friend_requests: own.friends,

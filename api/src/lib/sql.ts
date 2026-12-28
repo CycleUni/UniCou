@@ -177,6 +177,15 @@ export function jsonField(column: SQLWrapper, path: string): SQL {
   return sql`((${column})::jsonb ->> ${sql.raw(`'${checkPath(path)}'`)})`;
 }
 
+/**
+ * `jsonField` for JSON that holds text people typed: JSON can spell a NUL (`\u0000`) and half a surrogate pair, Postgres refuses the whole
+ * value for either, and one such answer must not fail the statement. They are read as U+FFFD; the replacement is as long as what it
+ * replaces, so an escaped backslash before it stays one.
+ */
+export function jsonFieldOfTyped(column: SQLWrapper, path: string): SQL {
+  return jsonField(sql`regexp_replace(${column}, '\\\\u(0000|d[89a-f][0-9a-f]{2})', '\\\\ufffd', 'gi')`, path);
+}
+
 /** Whether the JSON array at `column.path` holds the text `value`. */
 export function jsonArrayHas(column: SQLWrapper, path: string, value: unknown): SQL {
   return sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(((${column})::jsonb -> ${sql.raw(`'${checkPath(path)}'`)})) AS o WHERE o = ${value})`;
