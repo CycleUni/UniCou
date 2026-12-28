@@ -458,6 +458,8 @@ export interface ExamDraftInput {
   base?: number | null;
   runNo?: number;
   usableFileIds?: string[];
+  /** The answer brings the student's time too (examWindowFor), for the monitor's beat that came along. */
+  withWindow?: boolean;
 }
 
 export interface ExamDraftResult {
@@ -470,6 +472,8 @@ export interface ExamDraftResult {
   /** Nothing was stored: another device saved since `base`. `draft` is what is held. */
   stale?: true;
   draft?: HeldDraft;
+  /** Only `withWindow`, and only for the Worker. */
+  window?: ExamWindowFor;
 }
 
 export interface HeldDraft {
@@ -3169,9 +3173,10 @@ export class CourseLive extends DurableObject<Env> {
       },
       input.base,
     );
+    const extra = input.withWindow === true ? { window: this.windowFor(u, input.actor.userId) } : {};
     if (stale) {
       const draft = heldDraft(row);
-      return ok({ stale: true, saved_at: row.saved_at, seq: row.seq, saved: draft.answers.length, rejected: [], draft });
+      return ok({ stale: true, saved_at: row.saved_at, seq: row.seq, saved: draft.answers.length, rejected: [], draft, ...extra });
     }
     if (isPersonal(c)) {
       // From the first draft on, the alarm hands this paper in at the student's own deadline (one read per save after that).
@@ -3182,7 +3187,7 @@ export class CourseLive extends DurableObject<Env> {
         await this.scheduleAlarm();
       }
     }
-    return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected });
+    return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected, ...extra });
   }
 
   /** The student's own draft (restoring a paper on another device); nobody else's, and none once the exam has settled. */
@@ -4660,13 +4665,16 @@ export class CourseLive extends DurableObject<Env> {
   examWindowFor(input: { courseId: string; activityId: string; userId: string }): RpcResult<ExamWindowFor> {
     this.bindCourse(input.courseId);
     const u = this.store.unit(input.activityId);
-    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    return ok(u === null || u.kind !== 'activity' ? { gone: true } : this.windowFor(u, input.userId));
+  }
+
+  private windowFor(u: UnitRow, userId: string): ExamWindowFor {
     const c = actCfg(u);
-    const sub = this.store.submission(u.unit_id, u.run_no, `u:${input.userId}`);
+    const sub = this.store.submission(u.unit_id, u.run_no, `u:${userId}`);
     const timing = this.examTiming(u, c, clockNow(), sub?.started_at ?? null);
-    const personal = this.personal(u, c, input.userId);
+    const personal = this.personal(u, c, userId);
     const acc = examAccess(timing, personal);
-    return ok({
+    return {
       gone: false,
       phase: u.phase,
       run_no: u.run_no,
@@ -4683,7 +4691,7 @@ export class CourseLive extends DurableObject<Env> {
       started_at: sub?.started_at ?? null,
       duration_sec: lengthSec(c),
       last_moment: lastMoment(timing, personal) ?? null,
-    });
+    };
   }
 
   /**

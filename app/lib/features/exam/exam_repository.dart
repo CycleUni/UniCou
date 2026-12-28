@@ -152,7 +152,16 @@ class ExamRepository {
   /// here and never shown: the caller ignores a failure.
   /// [base]: the server's draft this one goes on from (null: none known). Is there another one by now, nothing is stored
   /// and that one comes back.
-  Future<ExamDraftSaved> saveDraft(String aid, int seq, Map<String, Answer> answers, {required int runNo, int? base}) => apiCall(() async {
+  /// [beatOf]: the monitor's beat of this device goes along (SDD §22.28); [onBeat] when the server took it.
+  Future<ExamDraftSaved> saveDraft(
+    String aid,
+    int seq,
+    Map<String, Answer> answers, {
+    required int runNo,
+    int? base,
+    String? beatOf,
+    void Function()? onBeat,
+  }) => apiCall(() async {
     final res = await _api.dio.put<Map<String, dynamic>>(
       '/activities/$aid/draft',
       data: {
@@ -162,9 +171,11 @@ class ExamRepository {
         'answers': [
           for (final e in answers.entries) {'item_id': e.key, 'answer': e.value.toJson()},
         ],
+        if (beatOf != null) 'beat': {'device_id': beatOf},
       },
     );
     final j = res.data ?? const {};
+    if (j['beat'] == true) onBeat?.call();
     return (
       seq: (j['seq'] as num?)?.toInt() ?? seq,
       rejected: {for (final id in j['rejected'] as List<dynamic>? ?? const []) '$id'},
