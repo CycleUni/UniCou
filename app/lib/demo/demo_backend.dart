@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 
 import '../core/realtime/live_connection.dart';
 import 'demo_english.dart';
+import 'demo_exams.dart';
 import 'demo_fixtures.dart';
 import 'demo_world.dart';
 
@@ -38,7 +39,7 @@ class DemoBackend {
   /// Reads nobody planned for: the App shows them as "not in the demo", and the tests fail on them.
   final unhandled = <String>[];
 
-  static const courseId = '01a28bda-6bdf-7366-b486-75cb911f5b38';
+  static const courseId = demoCourseId;
   static const questionId = '01a28c36-3d6a-709e-9665-37141b9f390f';
   static const examId = '01a28bef-33bb-759e-929c-4b9f9fd7b804';
   static const recordedSheetId = '01a28c35-8dc1-722f-9838-e0fcba46aaa4';
