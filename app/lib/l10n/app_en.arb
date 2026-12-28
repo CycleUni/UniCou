@@ -3159,7 +3159,6 @@
   "joinLinkCopy": "Copy invite link",
   "joinLinkCopied": "Invite link copied. Students can open the link to join the course.",
   "studyTitle": "Review",
-  "studyFold": "Collapse",
   "studyFolded": "Review ({count})",
   "studyEmpty": "Nothing to review yet. Questions you missed or were unsure about show up here once the answer is revealed.",
   "studyDueCount": "{count, plural, =1{1 question to review today} other{{count} questions to review today}}",

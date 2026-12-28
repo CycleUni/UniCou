@@ -44,36 +44,33 @@ class StudyCardFolded extends AsyncNotifier<bool> {
   return (study: study, folded: folded);
 }
 
-/// What is left of a folded [StudyHomeCard]: an arrow at the end of Home's title line that opens it again.
-class StudyUnfoldButton extends ConsumerWidget {
-  const StudyUnfoldButton({super.key});
+/// Folds [StudyHomeCard] away and opens it again: an arrow at the end of Home's title line, in the same place either way. Not there while
+/// there is no card.
+class StudyFoldButton extends ConsumerWidget {
+  const StudyFoldButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final card = _watchCard(ref);
-    if (card == null || !card.folded) return const SizedBox.shrink();
+    if (card == null) return const SizedBox.shrink();
     final due = card.study.due;
-    // In line with the arrow of the open card.
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 4),
-      child: MergeSemantics(
-        child: Semantics(
-          expanded: false,
-          child: UIconButton(
-            key: const ValueKey('home-study-unfold'),
-            tooltip: due > 0 ? l10n.studyFolded(due) : l10n.studyTitle,
-            size: AppIconSize.md,
-            onPressed: () => ref.read(studyCardFoldedProvider.notifier).set(false),
-            icon: AppIcons.chevronDown,
-          ),
+    return MergeSemantics(
+      child: Semantics(
+        expanded: !card.folded,
+        child: UIconButton(
+          key: const ValueKey('home-study-fold'),
+          tooltip: due > 0 ? l10n.studyFolded(due) : l10n.studyTitle,
+          size: AppIconSize.md,
+          onPressed: () => ref.read(studyCardFoldedProvider.notifier).set(!card.folded),
+          icon: card.folded ? AppIcons.chevronDown : AppIcons.chevronUp,
         ),
       ),
     );
   }
 }
 
-/// Home's door to the review page: the nearest countdown and what is due. Folded, only [StudyUnfoldButton] is left of it.
+/// Home's door to the review page: the nearest countdown and what is due. [StudyFoldButton] folds it away.
 class StudyHomeCard extends ConsumerWidget {
   const StudyHomeCard({super.key});
 
@@ -90,33 +87,23 @@ class StudyHomeCard extends ConsumerWidget {
       child: UObjectCard(
         key: const ValueKey('home-study'),
         onTap: () => context.go(Routes.questionsReview),
-        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+        padding: const EdgeInsets.all(16),
         child: Row(
           children: [
             Icon(examTitle == null ? AppIcons.rotateCcw : AppIcons.calendarClock, size: 20),
             const SizedBox(width: 12),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (examTitle != null)
-                      Text('$examTitle · ${daysLeftText(l10n, study.examDaysLeft)}', key: const ValueKey('home-countdown')),
-                    if (hasReviews) Text(l10n.studyDueCount(study.due)),
-                  ],
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (examTitle != null)
+                    Text('$examTitle · ${daysLeftText(l10n, study.examDaysLeft)}', key: const ValueKey('home-countdown')),
+                  if (hasReviews) Text(l10n.studyDueCount(study.due)),
+                ],
               ),
             ),
             const SizedBox(width: 8),
             Text(l10n.studyTitle, style: Theme.of(context).textTheme.bodySmall),
-            UIconButton(
-              key: const ValueKey('home-study-fold'),
-              tooltip: l10n.studyFold,
-              size: AppIconSize.md,
-              onPressed: () => ref.read(studyCardFoldedProvider.notifier).set(true),
-              icon: AppIcons.chevronUp,
-            ),
           ],
         ),
       ),

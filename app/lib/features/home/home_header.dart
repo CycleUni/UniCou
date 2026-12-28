@@ -15,12 +15,11 @@ import '../study/study_home_card.dart';
 import 'home_labels.dart';
 import 'home_models.dart';
 
-/// Top of the home page, two lines (D20): the logo, the date and the time-of-day greeting share
-/// the small first line on the left, with the notification bell, the scan button and the account button pinned to the
-/// right end on phone and desktop alike — and the big "Today" title carries the one-line summary of the day
-/// beside it (left out when there is nothing to count) and, at its end, the arrow of a folded review card, so what is open now reaches the first
-/// screen on a phone. Announced as the page title
-/// for screen readers.
+/// Top of the home page, two lines (D20): the logo, the date and the time-of-day greeting share the small first line on the
+/// left, with the notification bell, the scan button and the account button pinned to the right end on phone and desktop
+/// alike — and the big "Today" title carries the one-line summary of the day beside it (left out when there is nothing to
+/// count) and the arrow of the review card at its end, so what is open now reaches the first screen on a phone. Announced as
+/// the page title for screen readers.
 class HomeHeader extends ConsumerWidget {
   const HomeHeader({super.key, required this.summary});
   final HomeSummary summary;
@@ -126,7 +125,7 @@ class HomeHeader extends ConsumerWidget {
                   ],
                 ),
               ),
-              const StudyUnfoldButton(),
+              const StudyFoldButton(),
             ],
           ),
           const SizedBox(height: 10),

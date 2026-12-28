@@ -9879,9 +9879,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studyTitle => '錯題複習';
 
   @override
-  String get studyFold => '收合';
-
-  @override
   String studyFolded(int count) {
     return '錯題複習（$count）';
   }

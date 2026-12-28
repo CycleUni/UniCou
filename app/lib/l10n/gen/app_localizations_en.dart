@@ -10204,9 +10204,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get studyTitle => 'Review';
 
   @override
-  String get studyFold => 'Collapse';
-
-  @override
   String studyFolded(int count) {
     return 'Review ($count)';
   }

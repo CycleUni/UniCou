@@ -6266,7 +6266,6 @@
   "joinLinkCopy": "複製邀請連結",
   "joinLinkCopied": "已複製邀請連結。學生開啟連結即可加入課程。",
   "studyTitle": "錯題複習",
-  "studyFold": "收合",
   "studyFolded": "錯題複習（{count}）",
   "@studyFolded": {
     "placeholders": {

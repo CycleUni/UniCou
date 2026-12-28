@@ -18083,12 +18083,6 @@ abstract class AppLocalizations {
   /// **'錯題複習'**
   String get studyTitle;
 
-  /// No description provided for @studyFold.
-  ///
-  /// In zh, this message translates to:
-  /// **'收合'**
-  String get studyFold;
-
   /// No description provided for @studyFolded.
   ///
   /// In zh, this message translates to:
