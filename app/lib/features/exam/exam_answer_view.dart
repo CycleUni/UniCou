@@ -1987,13 +1987,13 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       heading: l10n.examStatusSubmitted,
       examTitle: a.title,
       rows: [
-        if (at != null) (label: l10n.examReceiptSubmittedAt, value: zone.withCourse(l10n, at, zone.clockSeconds(at))),
-        if (showCount) (label: l10n.examReceiptAnswered, value: '$answered / ${items.length}'),
-        if (!showCount && totalQuestions > 0) (label: l10n.examEntryQuestions, value: '$totalQuestions'),
+        if (at != null) (label: l10n.examReceiptSubmittedAt, value: zone.clockSeconds(at), note: zone.note(l10n, at)),
+        if (showCount) (label: l10n.examReceiptAnswered, value: '$answered / ${items.length}', note: null),
+        if (!showCount && totalQuestions > 0) (label: l10n.examEntryQuestions, value: '$totalQuestions', note: null),
         if (a.totalPoints != null)
-          (label: l10n.examReceiptTotalPoints, value: l10n.examPointsValue(formatScore(a.totalPoints)))
+          (label: l10n.examReceiptTotalPoints, value: l10n.examPointsValue(formatScore(a.totalPoints)), note: null)
         else if (showCount && totalQuestions > 0)
-          (label: l10n.examEntryQuestions, value: '$totalQuestions'),
+          (label: l10n.examEntryQuestions, value: '$totalQuestions', note: null),
       ],
       earlyLabel: score == null ? null : l10n.examReceiptEarlyScore,
       earlyScore: score == null ? null : examScoreOf(l10n, score.score, score.max),

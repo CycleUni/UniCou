@@ -384,7 +384,8 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                   UDateTimeField(
                     key: const ValueKey('hw-due-field'),
                     value: zone.wall(due),
-                    valueText: zone.text(l10n, due),
+                    valueText: zone.dateTime(due),
+                    helper: zone.note(l10n, due),
                     label: l10n.hwDue,
                     boxed: true,
                     firstDate: DateTime(nowWall.year, nowWall.month, nowWall.day - 365),

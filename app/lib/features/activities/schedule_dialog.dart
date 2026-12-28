@@ -140,12 +140,6 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (zone.differs(_openMs))
-              Text(
-                l10n.zoneCourseTime(zone.courseTime(l10n, _openMs)),
-                key: const ValueKey('course-zone-note'),
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
             const SizedBox(height: 8),
             UFitRow(
               children: [
@@ -165,6 +159,11 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
                 ),
               ],
             ),
+            if (zone.note(l10n, _openMs) case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(note, key: const ValueKey('course-zone-note'), style: Theme.of(context).textTheme.bodySmall),
+              ),
             const SizedBox(height: 16),
             DurationField(
               id: 'schedule-duration',

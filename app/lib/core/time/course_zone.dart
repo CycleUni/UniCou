@@ -136,6 +136,10 @@ class CourseZone {
     return l.zoneTimeIn(day == date(ms) ? _clock(t) : '${day.substring(5)} ${_clock(t)}', city(l));
   }
 
+  /// "Course time 10:32 (Taipei)", for the small line under a field, a button or a value that shows [ms] on the device's
+  /// clock; null when the two do not differ. [withCourse] is for running text only.
+  String? note(AppLocalizations l, int ms) => differs(ms) ? l.zoneCourseTime(courseTime(l, ms)) : null;
+
   /// `yyyy-MM-dd HH:mm` ([withCourse]).
   String text(AppLocalizations l, int ms) => withCourse(l, ms, dateTime(ms));
 

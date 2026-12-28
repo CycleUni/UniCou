@@ -676,7 +676,11 @@ void main() {
         focus: focus,
         heading: '已交卷',
         examTitle: '期中評量與綜合測驗（甲班）',
-        rows: const [(label: '交卷時間', value: '10:05:00'), (label: '已作答', value: '20 / 40'), (label: '總分', value: '100 分')],
+        rows: const [
+          (label: '交卷時間', value: '10:05:00', note: '課程時間 11:05（東京）'),
+          (label: '已作答', value: '20 / 40', note: null),
+          (label: '總分', value: '100 分', note: null),
+        ],
         earlyLabel: '目前得分',
         earlyScore: '60 / 100 分',
         earlyPending: '還有 5 題等待教師批改，得分可能會改變。',

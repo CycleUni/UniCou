@@ -457,9 +457,9 @@ class _EntryPage extends StatelessWidget {
                           else if (entry.latestEndAt == null)
                             _Fact(l10n.examMyDuration, Text(l10n.examEntryNoLimit)),
                           if (entry.latestEndAt case final end?)
-                            _Fact(l10n.examMyLatestEnd, Text(_deadline(l10n, zone, end), key: const ValueKey('exam-entry-latest'))),
+                            _Fact(l10n.examMyLatestEnd, _deadline(context, zone, end, key: const ValueKey('exam-entry-latest'))),
                         ] else
-                          _Fact(l10n.examEntryEnds, Text(endsAt == null ? l10n.examEntryNoLimit : _deadline(l10n, zone, endsAt!))),
+                          _Fact(l10n.examEntryEnds, endsAt == null ? Text(l10n.examEntryNoLimit) : _deadline(context, zone, endsAt!)),
                         if (endsAt != null)
                           _Fact(
                             l10n.examTimeLeft,
@@ -533,10 +533,17 @@ class _EntryPage extends StatelessWidget {
   static String _length(AppLocalizations l10n, int sec) =>
       sec % 60 == 0 ? l10n.examMyDurationMinutes(sec ~/ 60) : l10n.examMyDurationSeconds(sec ~/ 60, sec % 60);
 
-  /// The time alone for today, else with its date; the course's own time follows where it differs.
-  static String _deadline(AppLocalizations l10n, CourseZone zone, int ms) {
+  /// The time alone for today, else with its date; the course's own time is under it where it differs.
+  static Widget _deadline(BuildContext context, CourseZone zone, int ms, {Key? key}) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    return zone.withCourse(l10n, ms, zone.sameDay(ms, now) ? zone.clockSeconds(ms) : zone.dateTime(ms));
+    final note = zone.note(AppLocalizations.of(context), ms);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(zone.sameDay(ms, now) ? zone.clockSeconds(ms) : zone.dateTime(ms), key: key),
+        if (note != null) Text(note, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
   }
 }
 
