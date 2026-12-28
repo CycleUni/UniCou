@@ -24,7 +24,9 @@
     clarityId = '';
   }
   window.unicouAnalytics = {
-    init: function (ga, clarity) {
+    // `gateway` is the Google tag gateway path on this origin (GA_GATEWAY_PATH): the tag and its hits then stay on this
+    // origin, where content blockers leave them alone. Empty = the tag comes from Google.
+    init: function (ga, clarity, gateway) {
       if (started) return;
       started = true;
       if (ga) {
@@ -35,7 +37,7 @@
         place('/');
         // Page views are sent on route changes (an SPA); no advertising signals (UniCou runs no ads).
         gtag('config', ga, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
-        load('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(ga));
+        load(gateway || 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(ga));
       }
       if (clarity) {
         window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments); };

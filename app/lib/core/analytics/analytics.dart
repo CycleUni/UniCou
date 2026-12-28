@@ -36,7 +36,11 @@ class NoAnalytics implements Analytics {
 }
 
 final analyticsProvider = Provider<Analytics>(
-  (ref) => platform.createAnalytics(gaMeasurementId: Env.gaMeasurementId, clarityProjectId: Env.clarityProjectId),
+  (ref) => platform.createAnalytics(
+    gaMeasurementId: Env.gaMeasurementId,
+    gaGatewayPath: Env.gaGatewayPath,
+    clarityProjectId: Env.clarityProjectId,
+  ),
 );
 
 final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');

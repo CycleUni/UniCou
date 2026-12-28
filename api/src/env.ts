@@ -114,6 +114,8 @@ export interface Env {
   /** Web analytics ids; the Web build reads them (app/tool/defines.dart). The Worker only reports in the school review
    *  pack (SDD §22.44) whether they are set. */
   GA_MEASUREMENT_ID?: string;
+  /** The zone's Google tag gateway path ('/metrics/'); empty = the tag comes from Google itself. */
+  GA_GATEWAY_PATH?: string;
   CLARITY_PROJECT_ID?: string;
   /** '1': Cloudflare Web Analytics is on for the zone; the App's CSP allows its script (app/tool/gen_headers.dart). */
   CF_WEB_ANALYTICS?: string;
