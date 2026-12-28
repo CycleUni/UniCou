@@ -58,20 +58,11 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get brickSoft => palette.brickSoft;
   Color get onBrickSoft => palette.onBrickSoft;
 
-  /// Compat alias of the previous batch's secondary text colour; now [inkSoft].
-  Color get ink2 => palette.inkSoft;
-
   // "Soft" naming of the container triples.
-  Color get successSoft => successContainer;
-  Color get onSuccessSoft => onSuccessContainer;
-  Color get warningSoft => warningContainer;
-  Color get onWarningSoft => onWarningContainer;
   Color get cautionSoft => cautionContainer;
   Color get onCautionSoft => onCautionContainer;
   Color get dangerSoft => dangerContainer;
   Color get onDangerSoft => onDangerContainer;
-  Color get infoSoft => infoContainer;
-  Color get onInfoSoft => onInfoContainer;
 
   static const light = AppColors(
     palette: AppTokens.light,

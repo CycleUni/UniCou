@@ -236,8 +236,7 @@ describe('live', () => {
 
     const right = orderOf(q, TEXTS);
     const swapped = orderOf(q, ['Boil water', 'Add pasta', 'Add salt', 'Serve', 'Drain']);
-    // An App without the type sends what its text box holds.
-    expect(await errCode(await send(s1, q, { text: 'boil' }))).toBe('exam.errAppUpdateRequired');
+    expect(await errCode(await send(s1, q, { text: 'boil' }))).toBe('live.errInvalidAnswer');
     expect(await errCode(await send(s1, q, { order: right.slice(1) }))).toBe('live.errInvalidAnswer');
     expect(await errCode(await send(s1, q, { order: [...right.slice(1), right[1]] }))).toBe('live.errInvalidAnswer');
     expect(await errCode(await send(s1, q, { options: [crypto.randomUUID()] }))).toBe('live.errInvalidAnswer');

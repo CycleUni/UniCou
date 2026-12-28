@@ -94,7 +94,7 @@ void main() {
   });
 
   testWidgets('with the guide closed, the FAQ still makes the sample course', (tester) async {
-    SharedPreferences.setMockInitialValues({'uc_onboarding_hidden': true});
+    SharedPreferences.setMockInitialValues({'uc.v1.g.onboarding_hidden': true});
     var posted = 0;
     final api = await signedInApi({
       ...courseRoutes(detail: _sample()),
@@ -176,7 +176,7 @@ void main() {
       api2,
       location: '/help/teacher',
       size: const Size(390, 3000),
-      config: const AppConfig(webAuthMode: 'bearer', supportEmail: 'help@example.edu'),
+      config: const AppConfig(supportEmail: 'help@example.edu'),
     );
     expect(find.text('help@example.edu'), findsOneWidget);
   });

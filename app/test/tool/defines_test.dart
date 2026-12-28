@@ -43,6 +43,7 @@ void main() {
       'APPLE_SERVICES_ID': '',
       'APP_STORE_URL': '',
       'GA_MEASUREMENT_ID': '',
+      'GA_GATEWAY_PATH': '',
       'CLARITY_PROJECT_ID': '',
       'CF_WEB_ANALYTICS': '',
       'FCM_PROJECT_ID': '',
@@ -59,6 +60,7 @@ void main() {
         ...wranglerVars,
         'GOOGLE_CLIENT_ID': 'web.apps.googleusercontent.com',
         'GA_MEASUREMENT_ID': 'G-ABC123',
+        'GA_GATEWAY_PATH': '/metrics/',
         'CLARITY_PROJECT_ID': 'abc12',
         'APPLE_SERVICES_ID': 'com.cycleuni.unicou.web',
       },
@@ -67,6 +69,7 @@ void main() {
     );
     expect(out, containsPair('GOOGLE_CLIENT_ID', 'web.apps.googleusercontent.com'));
     expect(out, containsPair('GA_MEASUREMENT_ID', 'G-ABC123'));
+    expect(out, containsPair('GA_GATEWAY_PATH', '/metrics/'));
     expect(out, containsPair('CLARITY_PROJECT_ID', 'abc12'));
     expect(out, containsPair('APPLE_SERVICES_ID', 'com.cycleuni.unicou.web'));
   });
@@ -106,7 +109,7 @@ void main() {
   test('a deployed Web App older than a minimum App version is refused', () {
     Map<String, String> build(String key, String min, {bool web = true, bool production = true}) =>
         defines(wranglerVars: {...wranglerVars, key: min}, version: '1.9.0', production: production, web: web);
-    for (final key in ['MIN_APP_VERSION', 'EXAM_MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION']) {
+    for (final key in ['MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION']) {
       expect(() => build(key, '1.10.0'), throwsA(isA<StateError>().having((e) => e.message, 'message', contains(key))));
       for (final ok in ['', '0.0.0', '1.8.9', '1.9.0']) {
         expect(build(key, ok)['APP_VERSION'], '1.9.0');

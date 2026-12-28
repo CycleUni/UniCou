@@ -93,7 +93,6 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     // SITE_ORIGIN is for native app builds only (app/tool/defines.dart): empty, or exactly an https origin.
     expect(cfg.vars.SITE_ORIGIN).toMatch(/^(|https:\/\/[a-z0-9.-]+)$/);
     expect(cfg.vars.APP_ORIGINS).toBe('');
-    expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
     for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);
     // The API, the way back from CycleUni (test/lib/signInCallback.test.ts), and the MCP server's paths (test/mcp/site.test.ts). Never '/' or a page of the App: each load would count as a request.
     expect(cfg.assets.run_worker_first).toEqual([

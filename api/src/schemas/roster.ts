@@ -23,19 +23,6 @@ export const addMemberBody = z.object({
   auditing: z.boolean({ error: 'roster.validation.auditing' }).optional(),
 });
 
-/** T-ROS-06: "school.edu.tw" (a leading "@" is tolerated). */
-export const emailDomain = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .transform((d) => d.replace(/^@/, ''))
-  .pipe(
-    z
-      .string()
-      .max(253, 'roster.validation.emailDomainInvalid')
-      .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'roster.validation.emailDomainInvalid'),
-  );
-
 /** Lengths are checked row by row in the preview, where one bad row does not refuse the file; these only bound the size. */
 const fileRow = z.strictObject({
   line: z.number().int().min(1).max(1_000_000),
@@ -47,8 +34,7 @@ const fileRow = z.strictObject({
 
 /**
  * Exactly one of `rows` (a file the web App converted, SDD §22.87), `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
- * (T-ROS-05: lines of "<student_no or email>\t<name>[\t<group>]" (Chinese header aliases work too)). Raw text/csv bodies are accepted too
- * (`?email_domain=` in the query string). `saved` stands for the kept list.
+ * (T-ROS-05: lines of "<student_no or email>\t<name>[\t<group>]" (Chinese header aliases work too)). `saved` stands for the kept list.
  */
 export const rosterImportBody = z
   .object({
@@ -59,9 +45,6 @@ export const rosterImportBody = z
     saved: z.literal(true).optional(),
     /** What the converted file was. */
     source: z.enum(['table', 'chihlee', 'zuvio_attendance']).optional(),
-    /** The App shows a comparison by student number when no row has an e-mail (SDD §22.88). */
-    match: z.boolean().optional(),
-    email_domain: emailDomain.optional(),
   })
   .refine((b) => [b.csv, b.paste, b.rows, b.saved].filter((x) => x !== undefined).length === 1, {
     error: 'roster.validation.csvEmpty',
@@ -103,8 +86,6 @@ export const saveRosterBody = z
 export const confirmNumbersBody = z
   .strictObject({ user_ids: z.array(uuid).max(POLICY.ROSTER_MAX, 'group.validation.tooManyMembers') })
   .refine((b) => new Set(b.user_ids).size === b.user_ids.length, { error: 'common.validation.duplicateIds', path: ['user_ids'] });
-
-export const rosterImportQuery = z.object({ email_domain: emailDomain.optional() });
 
 export const rosterTemplateQuery = z.object({
   format: z.enum(['csv', 'xlsx']).default('xlsx'),

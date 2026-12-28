@@ -120,7 +120,7 @@ describe('GET /me/live/ws', () => {
     await expect(home.next('home.changed', 500)).rejects.toThrow(/timeout/);
   });
 
-  it('an App that does not say it (1.0.0) is nudged through UserLive though it is in the course', async () => {
+  it('an App that does not say it is nudged through UserLive though it is in the course', async () => {
     const lc = await liveCourse(1);
     const student = lc.students[0];
     if (!student) throw new Error('student');

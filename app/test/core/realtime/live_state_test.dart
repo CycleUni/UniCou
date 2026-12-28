@@ -198,6 +198,5 @@ void main() {
     const s = LiveState();
     expect(identical(reduceLive(s, ev('attendance.closed', {'attendance_id': 'nope'})), s), isTrue);
     expect(identical(reduceLive(s, ev('peer.targets')), s), isTrue);
-    expect(reduceLive(s, ev('roster.changed')).rosterRevision, 1);
   });
 }

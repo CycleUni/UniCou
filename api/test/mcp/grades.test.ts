@@ -103,7 +103,7 @@ describe('grades', () => {
     const path = `/assignments/${hw.id}/submissions/${s.id}/grade`;
     expect((await call('GET', path, { headers: lc.staffHeaders })).status).toBe(404);
     const file = await uploadFile(lc, s, 'assignment_submission');
-    await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: file }, headers: await bearer(s) });
+    await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [file] }, headers: await bearer(s) });
     await ok(via(lc.teacher, GRADES, 'PUT', path, { score: 70, feedback: 'Fine' }));
     await ok(via(lc.teacher, GRADES, 'PUT', path, { score: 90, feedback: 'Good' }));
     const change = await newest(lc);

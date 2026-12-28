@@ -7,12 +7,11 @@ import 'package:unicou_app/core/config/app_version.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
 import 'package:unicou_app/core/realtime/live_state.dart';
 import 'package:unicou_app/features/exam/exam_monitor.dart';
-import 'package:unicou_app/shared/widgets/app_update_dialog.dart';
 import 'package:unicou_app/shared/widgets/countdown.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
-import 'exam_answer_test.dart' show draftOf, studentApi, tapKey;
+import 'exam_answer_test.dart' show draftOf, studentApi;
 import 'exam_fixtures.dart';
 
 final _now = DateTime.now().millisecondsSinceEpoch;
@@ -112,7 +111,7 @@ void main() {
 
     testWidgets('a draft restores only the items on my paper', (tester) async {
       SharedPreferences.setMockInitialValues({
-        'uc_exam_draft_q1': jsonEncode({
+        'uc_exam_draft_s1_q1': jsonEncode({
           'user': 's1',
           'run': 1,
           'at': 0,
@@ -147,43 +146,6 @@ void main() {
       expect(appHeaderSemver('ios/0.1.0+1'), [0, 1, 0]);
       expect(appHeaderSemver('android/1.12.3-beta.1'), [1, 12, 3]);
       expect(appHeaderSemver('ios/1.2'), isNull);
-    });
-
-    testWidgets('426 on opening the paper: the notice; the Web reloads', (tester) async {
-      var reloads = 0;
-      final api = await studentApi({
-        'GET /activities/q1': (o) async => FakeResponse.error(426, 'exam.errAppUpdateRequired', extra: {'min_version': '0.2.0'}),
-      });
-      await openPaper(tester, api, extra: [appUpdaterProvider.overrideWithValue(AppUpdater(web: true, reload: () => reloads++))]);
-      await tester.pumpAndSettle();
-      expect(api.calls('GET', '/activities/q1').last.headers['X-UniCou-App'], 'ios/0.1.0+1');
-      expect(find.byKey(const ValueKey('app-update-dialog')), findsOneWidget);
-      expect(find.byKey(const ValueKey('app-update-min')), findsOneWidget);
-      await tapKey(tester, 'app-update-reload');
-      expect(reloads, 1);
-      expect(find.byKey(const ValueKey('exam-update-required')), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('426 in the App: the store page when one is set', (tester) async {
-      final opened = <Uri>[];
-      final api = await studentApi({
-        'GET /activities/q1': (o) async => FakeResponse.error(426, 'exam.errAppUpdateRequired', extra: {'min_version': '0.2.0'}),
-      });
-      await openPaper(
-        tester,
-        api,
-        extra: [
-          appUpdaterProvider.overrideWithValue(
-            AppUpdater(web: false, storeUrl: 'https://apps.example.com/unicou', open: (u) async => opened.add(u)),
-          ),
-        ],
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('app-update-reload')), findsNothing);
-      await tapKey(tester, 'app-update-store');
-      expect(opened.single.toString(), 'https://apps.example.com/unicou');
-      await tester.pumpWidget(const SizedBox());
     });
   });
 

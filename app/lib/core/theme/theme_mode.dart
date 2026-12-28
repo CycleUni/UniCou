@@ -45,14 +45,6 @@ class SharedPrefsAppearanceStore implements AppearanceStore {
   }
 }
 
-class MemoryAppearanceStore implements AppearanceStore {
-  AppearancePref value = AppearancePref.system;
-  @override
-  Future<AppearancePref> load() async => value;
-  @override
-  Future<void> save(AppearancePref pref) async => value = pref;
-}
-
 final appearanceStoreProvider = Provider<AppearanceStore>((ref) => SharedPrefsAppearanceStore());
 
 /// Initial value is loaded in main() (overridden there) so the first frame is already in the

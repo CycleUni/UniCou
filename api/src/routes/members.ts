@@ -21,7 +21,6 @@ import {
   confirmNumbersBody,
   restoreMemberBody,
   rosterImportBody,
-  rosterImportQuery,
   rosterTemplateQuery,
   saveRosterBody,
   settleStudentNoBody,
@@ -60,29 +59,22 @@ import { deleteSavedRoster, savedRosterRead, saveRoster } from '../services/rost
 import { requestMeta } from './helpers';
 
 /**
- * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{rows | csv | paste | saved, match?, email_domain?}`; both capped
- * at ROSTER_IMPORT_BODY_MAX. Other files are converted in the browser and arrive as `rows` (SDD §22.87).
+ * Accepts JSON `{rows | csv | paste | saved}`, capped at ROSTER_IMPORT_BODY_MAX. Files other than csv are converted in the
+ * browser and arrive as `rows` (SDD §22.87).
  */
 async function readImportBody(c: Context<AppEnv>): Promise<ImportSource & { saved?: true | undefined }> {
   const ct = c.req.header('content-type') ?? '';
   const text = await readCappedText(c.req.raw, BODY_LIMITS.rosterImport);
-  if (/^text\/(csv|plain)\b/i.test(ct)) {
-    const q = rosterImportQuery.safeParse(c.req.query());
-    if (!q.success) throw validationError(issuesToFields(q.error.issues));
-    return { csv: text, email_domain: q.data.email_domain };
+  if (!/^application\/json\b/i.test(ct)) throw new AppError('common.errUnsupportedMediaType');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw validationError({ _: 'common.validation.invalidJson' });
   }
-  if (/^application\/json\b/i.test(ct)) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw validationError({ _: 'common.validation.invalidJson' });
-    }
-    const r = rosterImportBody.safeParse(parsed);
-    if (!r.success) throw validationError(issuesToFields(r.error.issues));
-    return r.data;
-  }
-  throw new AppError('common.errUnsupportedMediaType');
+  const r = rosterImportBody.safeParse(parsed);
+  if (!r.success) throw validationError(issuesToFields(r.error.issues));
+  return r.data;
 }
 /** Marks the route as validated for the zod-coverage test (body checked inside readImportBody). */
 const csvBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<void>) => next(), {

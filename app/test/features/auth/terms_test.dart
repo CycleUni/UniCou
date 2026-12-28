@@ -13,7 +13,6 @@ import 'login_test.dart' show fillLogin;
 
 const _legalConfig = AppConfig(
   passwordSignIn: true,
-  webAuthMode: 'cookie',
   privacyUrl: 'https://legal.example/privacy',
   termsUrl: 'https://legal.example/terms',
   termsVersion: '2026-12-03',
@@ -147,7 +146,7 @@ void main() {
       tester,
       api,
       location: '/courses',
-      config: const AppConfig(webAuthMode: 'cookie', supportEmail: 'help@example.edu'),
+      config: const AppConfig(supportEmail: 'help@example.edu'),
     );
     expect(find.text('文件無法開啟時，請寄送電子郵件至 help@example.edu。'), findsOneWidget);
   });

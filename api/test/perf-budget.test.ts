@@ -46,7 +46,6 @@ describe('statements per request', () => {
       ['GET /me/home', () => call('GET', '/me/home', { headers }), 3],
       ['GET /me/home (again)', () => call('GET', '/me/home', { headers }), 2],
       ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 1],
-      ['GET /notifications/unread-count', () => call('GET', '/notifications/unread-count', { headers }), 1],
       ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],
       ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 3],
       ['GET /courses/{cid}?open=true (again)', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 2],

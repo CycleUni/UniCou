@@ -100,7 +100,7 @@ export const refreshTokens = pgTable(
       .notNull()
       .references(() => users.id),
     familyId: text('family_id').notNull(),
-    clientKind: text('client_kind', { enum: ['web', 'native', 'web_bearer'] }).notNull(),
+    clientKind: text('client_kind', { enum: ['web', 'native'] }).notNull(),
     deviceLabel: text('device_label'),
     issuedAt: integer('issued_at').notNull(),
     expiresAt: integer('expires_at').notNull(),

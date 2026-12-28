@@ -53,12 +53,12 @@ void main() {
     expect(kv.data, isEmpty);
   });
 
-  test('bearer fallback keeps nothing beyond memory', () async {
+  test('the memory store keeps nothing beyond memory', () async {
     final s = MemoryTokenStore();
     await s.save(const SessionTokens(accessToken: 'a', refreshToken: 'r'));
     expect(await s.mayHaveSession(), isTrue);
     expect(MemoryTokenStore().accessToken, isNull); // a new page load starts empty
-    expect(s.clientKind.wire, 'web_bearer');
+    expect(s.clientKind.wire, 'native');
   });
 
   test('cookie web: same-origin reads the uc_session hint; cross-origin always asks /me', () async {

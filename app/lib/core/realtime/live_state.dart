@@ -22,7 +22,7 @@ export 'live/qa.dart';
 export 'live/reduce.dart' show reduceLive;
 
 /// Everything live about one course, folded from envelopes by [reduceLive] (which delegates to one reducer per
-/// module under `live/`). Pages should prefer the per-module providers in `live/live_slices.dart`.
+/// module under `live/`).
 class LiveState {
   const LiveState({
     this.status = LiveStatus.idle,
@@ -40,7 +40,6 @@ class LiveState {
     this.settled = const {},
     this.settlements = const {},
     this.resyncRevision = 0,
-    this.rosterRevision = 0,
     this.changedRevision = const {},
     this.changedId = const {},
     this.changedRev = const {},
@@ -93,7 +92,6 @@ class LiveState {
   /// Bumped by a snapshot after the first: the socket came back from a gap too long to replay, so what lists read
   /// from D1 may have changed meanwhile.
   final int resyncRevision;
-  final int rosterRevision;
 
   /// `course.changed` hints by scope (docs/02-SDD.md 9.4.3): how many this socket has heard (absent = none yet), the id the last one
   /// named ('' = the whole scope) and its `rev` (0 = none). Screens listen with `listenCourseChanged`, not by reading these.
@@ -178,7 +176,6 @@ class LiveState {
     Map<String, LiveActivity>? settled,
     Map<String, EntitySettlement>? settlements,
     int? resyncRevision,
-    int? rosterRevision,
     Map<String, int>? changedRevision,
     Map<String, String>? changedId,
     Map<String, int>? changedRev,
@@ -205,7 +202,6 @@ class LiveState {
     settled: settled ?? this.settled,
     settlements: settlements ?? this.settlements,
     resyncRevision: resyncRevision ?? this.resyncRevision,
-    rosterRevision: rosterRevision ?? this.rosterRevision,
     changedRevision: changedRevision ?? this.changedRevision,
     changedId: changedId ?? this.changedId,
     changedRev: changedRev ?? this.changedRev,

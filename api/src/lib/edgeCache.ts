@@ -8,8 +8,6 @@ import type { AppEnv, Env } from '../env';
 
 export const INTERNAL_CACHE_ORIGIN = 'https://cache.unicou.internal';
 export const PUBLIC_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=3600';
-export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
-
 export function internalCacheKey(path: string): Request {
   return new Request(`${INTERNAL_CACHE_ORIGIN}/v1/${path.replace(/^\/+/, '')}`);
 }

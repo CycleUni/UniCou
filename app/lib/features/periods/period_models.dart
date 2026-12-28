@@ -87,18 +87,6 @@ class PeriodTable {
   final PeriodSource source;
 
   int get length => periods.length;
-
-  /// Index of the period whose time contains [minute] (start inclusive, end exclusive), or -1.
-  int indexAt(int minute) => periods.indexWhere((p) => p.startMinute <= minute && minute < p.endMinute);
-
-  /// Same periods (labels and times), whatever the source.
-  bool sameTimes(PeriodTable other) {
-    if (other.length != length) return false;
-    for (var i = 0; i < length; i++) {
-      if (other.periods[i] != periods[i]) return false;
-    }
-    return true;
-  }
 }
 
 /// Short labels (numbers, letters such as A–D) read as "Period N"; anything longer is shown as written.

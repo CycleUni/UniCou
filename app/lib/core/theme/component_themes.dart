@@ -108,14 +108,6 @@ const appPageTransitions = PageTransitionsTheme(
   },
 );
 
-/// Boundary shape of a card: 1px [AppColors.lineStrong] when the card can be tapped, else the quiet
-/// [AppColors.line]. Used by the theme (quiet default) and by tappable paper widgets.
-RoundedRectangleBorder appCardShape(AppColors c, {bool interactive = false, double lineWidth = 1, double radius = AppRadius.card}) =>
-    RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: interactive ? c.lineStrong : c.line, width: lineWidth),
-    );
-
 /// Boxed (rectangular, filled) text-field theme, for forms that sit inside dialogs. The default theme is
 /// underline-only; wrap a subtree in [BoxedFields] to switch it to boxed fields.
 InputDecorationThemeData boxedInputDecorationTheme(BuildContext context) {

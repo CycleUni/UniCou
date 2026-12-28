@@ -30,7 +30,7 @@ class SiteNotice {
   String message(Locale locale) => locale.languageCode == 'en' && messageEn.isNotEmpty ? messageEn : messageZh;
 }
 
-const siteNoticeDismissedKey = StoreKey.global('notice_dismissed', legacy: ['uc_notice_dismissed']);
+const siteNoticeDismissedKey = StoreKey.global('notice_dismissed');
 
 /// `GET /status`, asked once and shared: the notice and the schools with their own sign-in (the sign-in page's
 /// buttons). A failure is an empty answer, never an error.

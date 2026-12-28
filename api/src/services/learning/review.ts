@@ -10,7 +10,7 @@
 import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
-import { read, readTogether, runRead, type Read } from '../../db/read';
+import { read, readTogether, type Read } from '../../db/read';
 import { reviewStates } from '../../db/review';
 import type { Env } from '../../env';
 import { choiceCorrectness } from '../../durable-objects/live/policies/acceptAnswer';
@@ -128,11 +128,6 @@ function standings(rows: readonly Answer[], stored: readonly State[]): ReviewEnt
 /** Every question in the student's review book; rides the sign-in check (routes/review.ts). */
 export function reviewEntriesRead(db: Database, userId: string, only: Only = {}): Read<ReviewEntry[]> {
   return read([answersOf(db, userId, only), statesStmt(db, userId)], ([rows, stored]) => standings(rows, stored));
-}
-
-export function reviewEntries(env: Env, userId: string, only: Only = {}): Promise<ReviewEntry[]> {
-  const db = createDb(env.UNICOU_DB);
-  return runRead(db, reviewEntriesRead(db, userId, only));
 }
 
 const isDue = (e: Standing, at: number) => e.due_at !== null && e.due_at <= at;

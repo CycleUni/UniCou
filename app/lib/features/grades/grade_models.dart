@@ -29,8 +29,6 @@ class GradeScheme {
   final bool visibleToStudents;
   final int rev;
 
-  int get weightTotal => weights.values.fold(0, (a, b) => a + b);
-
   Map<String, Object?> toJson() => {
     'rev': rev,
     'weights': {for (final k in gradeComponents) k: weights[k] ?? 0},

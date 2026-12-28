@@ -95,3 +95,11 @@ export function cookieValue(setCookieLine: string | undefined): string {
   const first = setCookieLine.split(';')[0] ?? '';
   return first.slice(first.indexOf('=') + 1);
 }
+
+/** Adds classes to the caller's own timetable, one request each. */
+export async function addPersonalEntries(headers: Record<string, string>, entries: readonly Record<string, unknown>[]): Promise<void> {
+  for (const body of entries) {
+    const res = await call('POST', '/me/timetable/entries', { headers, body });
+    if (res.status !== 201) throw new Error(`timetable entry: ${res.status} ${await res.text()}`);
+  }
+}

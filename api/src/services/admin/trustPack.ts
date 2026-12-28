@@ -137,8 +137,8 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       enabled: set(env.GA_MEASUREMENT_ID),
       purpose: t('網頁版使用量分析', 'Usage analytics for the web app'),
       data: t(
-        '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。',
-        'Page paths (UUIDs and course join codes in URLs are replaced with placeholders, as are usernames on public profile pages), event names such as sign-in, course join, attendance, and answering, and whether the user is signed in and their role. No user ID is sent. The Google script also collects browser information and cookies on its own.',
+        '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。設有 GA_GATEWAY_PATH 時，腳本與數據經由本站網址、由 Cloudflare 轉送給 Google，瀏覽器會在這些請求附上本站的 Cookie（含登入 Cookie）；Google 說明非 Google 的 Cookie 會被丟棄，不處理也不儲存，本專案未能驗證。',
+        'Page paths (UUIDs and course join codes in URLs are replaced with placeholders, as are usernames on public profile pages), event names such as sign-in, course join, attendance, and answering, and whether the user is signed in and their role. No user ID is sent. The Google script also collects browser information and cookies on its own. When GA_GATEWAY_PATH is set, the script and its data travel through this site\u2019s own address and Cloudflare passes them on to Google; the browser attaches this site\u2019s cookies, the sign-in cookie included, to those requests. Google states that non-Google cookies are dropped and neither processed nor stored; this project has not been able to verify it.',
       ),
       source: t(
         'app/web/analytics.js、app/lib/core/analytics/analytics.dart',

@@ -12,7 +12,7 @@ void main() {
       tester,
       api,
       location: '/login',
-      config: const AppConfig(passwordSignIn: true, webAuthMode: 'cookie', googleClientId: 'cid.apps.googleusercontent.com'),
+      config: const AppConfig(passwordSignIn: true, googleClientId: 'cid.apps.googleusercontent.com'),
     );
     expect(find.byKey(const ValueKey('google-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);

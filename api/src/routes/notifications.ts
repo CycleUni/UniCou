@@ -9,7 +9,6 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import {
-  hasUnreadRead,
   markAllNotificationsRead,
   markNotificationRead,
   notificationPrefsRead,
@@ -26,7 +25,6 @@ const listQuery = pageQueryWithDefault(POLICY.NOTIFICATIONS_PAGE_LIMIT_DEFAULT).
 const idParam = z.object({ id: uuid });
 const prefsBody = z.object({ push_enabled: z.boolean('common.validation.invalid_value') });
 
-const signedInUnread = signedInWith(hasUnreadRead);
 const signedInPrefs = signedInWith(notificationPrefsRead);
 const signedInList = signedInWith((db, userId, c) => {
   // Not validated yet (sign-in comes first): a bad query reads nothing here and is refused by `validate` right after.
@@ -38,16 +36,6 @@ export const notificationRoutes = new Hono<AppEnv>()
   .get('/', signedInList.guard, validate('query', listQuery), (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(signedInList.of(c));
-  })
-  // The unread dot, not a count: { has_unread }. Both paths answer the same. GET /me/home carries
-  // the same field for the home page; these stay for a dot refresh away from Home and older apps.
-  .get('/unread-count', signedInUnread.guard, (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(signedInUnread.of(c));
-  })
-  .get('/has-unread', signedInUnread.guard, (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(signedInUnread.of(c));
   })
   .get('/preferences', signedInPrefs.guard, (c) => {
     c.header('Cache-Control', 'private, no-store');

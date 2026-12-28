@@ -549,7 +549,7 @@ void main() {
 
     test('a killed App that left the paper finishes the leave on the next start', () async {
       SharedPreferences.setMockInitialValues({
-        'uc_exam_monitor_q1': jsonEncode({'user': 's1', 'run': 1, 'left_at': 500, 'events': <Object>[]}),
+        'uc.v1.g.exam_monitor.q1': jsonEncode({'user': 's1', 'run': 1, 'left_at': 500, 'events': <Object>[]}),
       });
       now = 7000;
       final m = reporter();

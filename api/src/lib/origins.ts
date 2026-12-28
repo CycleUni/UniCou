@@ -8,7 +8,6 @@ import type { Env } from '../env';
 export interface OriginConfig {
   /** Normalised cross-origin allowlist (APP_ORIGINS): only hot-reload dev servers and a W→D transition. Empty = CORS fully disabled. */
   readonly appOrigins: ReadonlySet<string>;
-  readonly webAuthMode: 'cookie' | 'bearer';
   /** development / test: the Worker may be reached over http://localhost. */
   readonly allowLocalHttp: boolean;
 }
@@ -42,21 +41,17 @@ export function normaliseOrigin(raw: string, opts: { allowLocalHttp: boolean }):
   return url.origin; // URL lowercases scheme/host and drops default ports
 }
 
-export function parseOriginConfig(env: Pick<Env, 'ENVIRONMENT' | 'APP_ORIGINS' | 'WEB_AUTH_MODE' | 'SMOKE_ENABLED'>): OriginConfig {
+export function parseOriginConfig(env: Pick<Env, 'ENVIRONMENT' | 'APP_ORIGINS' | 'SMOKE_ENABLED'>): OriginConfig {
   const allowLocalHttp = env.ENVIRONMENT === 'development' || env.ENVIRONMENT === 'test';
   const appOrigins = new Set<string>();
   for (const part of env.APP_ORIGINS.split(',')) {
     if (part.trim() === '') continue;
     appOrigins.add(normaliseOrigin(part, { allowLocalHttp }));
   }
-  const mode: string = env.WEB_AUTH_MODE; // untrusted var despite the narrow type
-  if (mode !== 'cookie' && mode !== 'bearer') {
-    throw new ConfigError(`WEB_AUTH_MODE must be "cookie" or "bearer"`);
-  }
   if (env.ENVIRONMENT === 'production' && env.SMOKE_ENABLED === '1') {
     throw new ConfigError('SMOKE_ENABLED=1 is forbidden in production');
   }
-  return { appOrigins, webAuthMode: env.WEB_AUTH_MODE, allowLocalHttp };
+  return { appOrigins, allowLocalHttp };
 }
 
 /**

@@ -4,7 +4,7 @@
  * /auth/callback, the one address of UniCou registered there. The Worker passes the answer on to the part whose name is in front of the
  * `state` (api/src/lib/signInCallback.ts), here /admin/login/, and the code is exchanged at POST /auth/uniauth/exchange.
  */
-import { api, config, loginUrl, type Me } from './api';
+import { api, config, type Me } from './api';
 import { beforeSignInElsewhere, signIn } from './signOut';
 
 const KEY = 'uc-admin-pkce';
@@ -61,14 +61,12 @@ export async function finishAccountCenterSignIn(params: URLSearchParams): Promis
     spend();
     return null;
   }
-  // A login page loaded before /auth/callback existed left with its own address. Can go when UniAuth drops that one (docs/backlog.md).
-  const redirect = state.startsWith(STATE_PREFIX) ? redirectUri() : new URL(loginUrl(), location.origin).href;
   const { user } = await signIn(() => {
     spend();
     return api<{ user: Me }>('POST', '/auth/uniauth/exchange', {
       code,
       code_verifier: verifier,
-      redirect_uri: redirect,
+      redirect_uri: redirectUri(),
       client: 'web',
       device_label: 'admin-console',
     });

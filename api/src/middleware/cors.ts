@@ -25,8 +25,6 @@ export const CORS_ALLOW_HEADERS = [
   'X-Guest-Token',
   // `X-UniCou-App` (SDD §22.32.5): the App's platform and version on every request.
   'X-UniCou-App',
-  // The newer question types the App can show (SDD §22.53.4).
-  'X-UniCou-Item-Types',
   // Safe Exam Browser adds its two hashes to every request; the web app sends the other three from SEB's JavaScript API.
   'X-SafeExamBrowser-RequestHash',
   'X-SafeExamBrowser-ConfigKeyHash',
@@ -51,7 +49,6 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const enabled = cfg.appOrigins.size > 0;
   const origin = c.req.header('Origin');
   const matched = enabled && origin !== undefined && cfg.appOrigins.has(origin);
-  const credentials = cfg.webAuthMode === 'cookie';
 
   if (c.req.method === 'OPTIONS') {
     if (!matched) throw new AppError('common.errNotFound');
@@ -60,9 +57,9 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
       'Access-Control-Allow-Methods': CORS_ALLOW_METHODS,
       'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS.join(', '),
       'Access-Control-Max-Age': String(POLICY.CORS_MAX_AGE_SECONDS),
+      'Access-Control-Allow-Credentials': 'true',
       Vary: 'Origin',
     });
-    if (credentials) headers.set('Access-Control-Allow-Credentials', 'true');
     return new Response(null, { status: 204, headers });
   }
 
@@ -73,6 +70,6 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   if (!matched) return undefined;
   c.res.headers.set('Access-Control-Allow-Origin', origin);
   c.res.headers.set('Access-Control-Expose-Headers', CORS_EXPOSE_HEADERS);
-  if (credentials) c.res.headers.set('Access-Control-Allow-Credentials', 'true');
+  c.res.headers.set('Access-Control-Allow-Credentials', 'true');
   return undefined;
 };

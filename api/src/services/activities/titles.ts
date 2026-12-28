@@ -6,13 +6,10 @@
 import type { Database } from '../../db';
 import { activityItems } from '../../db';
 import { maskPlaceholders } from '../../durable-objects/live/policies/numeric';
-import { defaultTitleText, renderActivityTitle } from '../../lib/defaultNames';
+import { renderActivityTitle } from '../../lib/defaultNames';
 import { localized, type UiLocale } from '../../lib/localeText';
 import { inList } from '../../lib/sql';
 
-export const UNTITLED = '未命名題目';
-/** The default title for an untitled activity in `locale`; stored canonically in Chinese, marked title_kind='untitled' (0012). */
-export const untitledTitle = (locale: UiLocale): string => defaultTitleText('untitled', null, locale);
 /** What a student sees instead of a title taken from a question. */
 export const HIDDEN_EXAM_TITLE = '考試';
 /** The neutral exam title, rendered in the viewer's locale; nothing is stored. */

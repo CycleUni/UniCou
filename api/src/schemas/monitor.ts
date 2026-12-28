@@ -80,9 +80,5 @@ export const monitorEventsBody = z
   })
   .strict();
 
-/** GET …/monitor: `details=1` from a staff App that knows every kind of event. */
-export const monitorQuery = z.object({ details: z.literal('1', V).optional() });
-
 export type MonitorEventsBody = z.infer<typeof monitorEventsBody>;
-export type MonitorEventInput = MonitorEventsBody['events'][number];
 export type MonitorSignalInput = z.infer<typeof signalEvent>;

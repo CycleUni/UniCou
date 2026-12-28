@@ -18,7 +18,7 @@ export function configWarnings(env: Env): string[] {
     warnings.push('AUTH_BACKEND is not "uniauth": local passwords are for development only, so nobody can sign in with one here');
   }
   const cfg = getOriginConfig(env);
-  if (cfg instanceof ConfigError) warnings.push(`APP_ORIGINS / WEB_AUTH_MODE / SMOKE_ENABLED: ${cfg.message}`);
+  if (cfg instanceof ConfigError) warnings.push(`APP_ORIGINS / SMOKE_ENABLED: ${cfg.message}`);
   return warnings;
 }
 

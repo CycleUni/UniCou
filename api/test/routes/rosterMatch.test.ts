@@ -40,7 +40,6 @@ async function setup() {
       headers: h,
       body: {
         source: 'chihlee',
-        match: true,
         rows: rows.map(([student_no, name, group], i) => ({ line: i + 2, name, student_no, account: '', group: group ?? null })),
       },
     });
@@ -199,7 +198,7 @@ describe('comparing student numbers', () => {
     expect((await s.states())[a]).toBe('claimed');
 
     const accounts = await (
-      await call('POST', `/courses/${s.cid}/roster-imports`, { headers: s.h, body: { csv: 'email\nnew@example.edu', match: true } })
+      await call('POST', `/courses/${s.cid}/roster-imports`, { headers: s.h, body: { csv: 'email\nnew@example.edu' } })
     ).json<Preview>();
     expect(accounts.mode).toBeUndefined();
     expect(await errCode(await s.confirm(accounts, []))).toBe('roster.errImportNotPending');
@@ -251,25 +250,23 @@ describe('when a comparison is made', () => {
     return res.status === 201 ? ((await res.json<Partial<Preview>>()).mode ?? 'accounts') : await res.text();
   };
 
-  it('needs an App that can show it, and no e-mail or domain', async () => {
+  it('when no row has an e-mail', async () => {
     const paste = '學號\t姓名\n10900001\t王小明';
-    expect(await kind({ paste, match: true })).toBe('match');
-    expect(await kind({ paste })).toContain('emailDomainRequired');
-    expect(await kind({ paste, match: true, email_domain: 'school.edu.tw' })).toBe('accounts');
-    expect(await kind({ paste: `${paste}\na@example.edu\t李小華`, match: true })).toBe('accounts');
+    expect(await kind({ paste })).toBe('match');
+    expect(await kind({ paste: `${paste}\na@example.edu\t李小華` })).toBe('accounts');
     const csv = '學號,姓名\n10900001,王小明';
-    expect(await kind({ csv, match: true })).toBe('match');
-    expect(await kind({ csv })).toContain('csvMissingEmailColumn');
+    expect(await kind({ csv })).toBe('match');
+    expect(await kind({ csv: '姓名\n王小明' })).toContain('csvMissingEmailColumn');
   });
 
   it('accepts one student number per line via paste or single-column csv (headered or headerless) and keeps leading zeros', async () => {
     const s = await setup();
     const a = await s.join('王小明', '011200002');
     for (const body of [
-      { paste: '011200002\nB11200001', match: true },
-      { paste: '學號\n011200002\nB11200001', match: true },
-      { csv: '學號\n011200002\nB11200001', match: true },
-      { csv: '011200002\nB11200001', match: true },
+      { paste: '011200002\nB11200001' },
+      { paste: '學號\n011200002\nB11200001' },
+      { csv: '學號\n011200002\nB11200001' },
+      { csv: '011200002\nB11200001' },
     ]) {
       const res = await call('POST', `/courses/${s.cid}/roster-imports`, { headers: s.h, body });
       expect(res.status).toBe(201);
@@ -283,7 +280,7 @@ describe('when a comparison is made', () => {
     }
   });
 
-  it('takes no files but csv text, which is never compared', async () => {
+  it('takes JSON only, no raw files', async () => {
     const s = await setup();
     const send = (type: string) =>
       app.request(
@@ -292,6 +289,6 @@ describe('when a comparison is made', () => {
         testEnv(),
       );
     expect((await send('application/octet-stream')).status).toBe(415);
-    expect((await send('text/csv')).status).toBe(400);
+    expect((await send('text/csv')).status).toBe(415);
   });
 });

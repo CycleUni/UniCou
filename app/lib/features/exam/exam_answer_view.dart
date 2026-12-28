@@ -8,8 +8,6 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/network/api_client.dart' show appUpdateRequiredCode;
-import '../../core/network/providers.dart' show appUpdateRequiredProvider, AppUpdateSignal;
 import '../../core/network/retry_policy.dart' show withJitter;
 import '../../core/platform/desktop_shell.dart';
 import '../../core/platform/device_id.dart';
@@ -23,7 +21,6 @@ import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
-import '../../shared/widgets/app_update_dialog.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/submitted_receipt.dart' show ReadOnlyAnswer;
 import '../activities/activities_repository.dart';
@@ -236,10 +233,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   /// T-EXAM-11: `<user>:<run>` whose proctoring notice was accepted on this device (null: not yet).
   String? _acked;
-
-  /// SDD §22.32.5: the exam needs a newer App (426); [_minVersion] is what the server asked for.
-  bool _needsUpdate = false;
-  String? _minVersion;
 
   /// My deadline as the last build had it (written down with a hand-in).
   int? _myEndsAt;
@@ -536,7 +529,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       setState(() {
         if (_exam != null && !shown) _emptyPaper();
         _exam = a;
-        _needsUpdate = false;
         if (acked) _acked = '$_userId:${a.runNo}';
         _loadError = null;
         final told = mine?.submission ?? a.mySubmission;
@@ -569,15 +561,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       if (arrived) _toReceipt();
     } on AppError catch (e) {
       if (!mounted) return;
-      // SDD §22.32.5: this exam needs a newer App — the update notice instead of an error.
-      setState(() {
-        if (e.code == appUpdateRequiredCode) {
-          _needsUpdate = true;
-          _minVersion = e.extra['min_version'] as String?;
-        } else {
-          _loadError = e;
-        }
-      });
+      setState(() => _loadError = e);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
     }
@@ -1620,11 +1604,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       if (n != null) _load();
     });
     ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
-    // SDD §22.32.5: the server asked for a newer App (opening the paper or reporting proctoring events).
-    ref.listen<AppUpdateSignal?>(appUpdateRequiredProvider, (_, n) {
-      if (n != null) unawaited(showAppUpdateDialog(context, ref, minVersion: n.minVersion));
-    });
-    if (_needsUpdate) return _updateCard(context);
     final a = _exam;
     if (a == null) {
       return _loadError == null
@@ -2065,43 +2044,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   }
 
   static int _minutes(int sec) => (sec / 60).ceil();
-
-  /// 426: the paper does not open in this App version (SDD §22.32.5).
-  Widget _updateCard(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: UCard(
-            key: const ValueKey('exam-update-required'),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(l10n.appUpdateCard, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
-                if (_minVersion != null)
-                  Text(l10n.appUpdateMinVersion(_minVersion!), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 12),
-                UWidePrimary(
-                  alignment: Alignment.center,
-                  child: UButton(
-                    key: const ValueKey('exam-update-show'),
-                    onPressed: () => showAppUpdateDialog(context, ref, minVersion: _minVersion),
-                    icon: AppIcons.download,
-                    label: Text(l10n.appUpdateShow),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   /// T-EXAM-14: my make-up has not begun — when it does (no paper, no countdown before then).
   Widget _makeupCard(BuildContext context, CourseZone zone, int startsAt) {

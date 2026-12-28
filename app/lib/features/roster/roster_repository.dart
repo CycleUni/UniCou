@@ -132,7 +132,7 @@ class MergeRefusal {
   factory MergeRefusal.fromJson(Map<String, dynamic> j) =>
       MergeRefusal(reason: j['reason'] as String? ?? '', at: (j['at'] as num?)?.toInt() ?? 0);
 
-  /// Backend code such as `auth.errMergeSharedCourse`.
+  /// Backend code such as `auth.errMergeBusy`.
   final String reason;
   final int at;
 }
@@ -526,7 +526,7 @@ class RosterRepository {
     } on FormatException {
       throw const AppError(code: 'common.errValidation', fields: {'csv': 'roster.validation.fileNeedsWeb'});
     }
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'csv': csv, 'match': true});
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'csv': csv});
     return ImportPreview.fromJson(res.data!);
   });
 
@@ -534,16 +534,13 @@ class RosterRepository {
   Future<ImportPreview> previewConverted(String cid, String converted) => apiCall(() async {
     final j = jsonDecode(converted) as Map<String, dynamic>;
     if (j['error'] case final String key) throw AppError(code: 'common.errValidation', fields: {'csv': key});
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/roster-imports',
-      data: {'source': j['source'], 'rows': j['rows'], 'match': true},
-    );
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'source': j['source'], 'rows': j['rows']});
     return ImportPreview.fromJson(res.data!);
   });
 
   /// T-ROS-05: lines of `<student number or email>\t<name>[\t<group>]` pasted from a spreadsheet.
   Future<ImportPreview> previewPaste(String cid, String paste) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'paste': paste, 'match': true});
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-imports', data: {'paste': paste});
     return ImportPreview.fromJson(res.data!);
   });
 

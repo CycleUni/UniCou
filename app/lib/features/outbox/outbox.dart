@@ -406,8 +406,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
 
   static bool _unreachable(AppError e) => e.isUnavailable || (e.status ?? 0) >= 500;
 
-  /// Not a verdict on the answer: rate limited, signed out for the moment, or the app needs an update first.
-  static bool _later(AppError e) => e.isThrottled || e.isUnauthorized || e.code == appUpdateRequiredCode;
+  /// Not a verdict on the answer: rate limited or signed out for the moment.
+  static bool _later(AppError e) => e.isThrottled || e.isUnauthorized;
 
   /// Still the entry for this target (not discarded or replaced while a request was out).
   bool _current(PendingSend s) => ref.mounted && state[s.targetId]?.send.key == s.key;

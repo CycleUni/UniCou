@@ -10,8 +10,6 @@ import { withStatsBump, type FlushRow, type RunStmt, type Stmt, type UnitAdapter
 
 export const ATTENDANCE_STEPS = ['records'] as const;
 
-export { statusRank } from './adapter';
-
 type AttStatus = typeof attendanceSessions.$inferSelect.status;
 type AttCloseReason = typeof attendanceSessions.$inferSelect.closeReason;
 

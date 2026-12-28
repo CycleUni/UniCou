@@ -23,13 +23,8 @@ describe('secureHeaders (SDD §7 #31)', () => {
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-site');
   });
 
-  it('uses CORP cross-origin for /api/v1/files/* only in bearer mode', async () => {
-    const bearer = testEnv({ WEB_AUTH_MODE: 'bearer' });
-    const files = await app.request(`${API}/api/v1/files/x`, {}, bearer);
-    expect(files.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
-    const other = await app.request(`${API}/api/v1/health`, {}, bearer);
-    expect(other.headers.get('Cross-Origin-Resource-Policy')).toBe('same-site');
-    const cookieFiles = await app.request(`${API}/api/v1/files/x`, {}, testEnv());
-    expect(cookieFiles.headers.get('Cross-Origin-Resource-Policy')).toBe('same-site');
+  it('keeps CORP same-site for /api/v1/files/* too', async () => {
+    const files = await app.request(`${API}/api/v1/files/x`, {}, testEnv());
+    expect(files.headers.get('Cross-Origin-Resource-Policy')).toBe('same-site');
   });
 });

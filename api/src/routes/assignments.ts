@@ -80,14 +80,13 @@ const link = z
     ctx.addIssue({ code: 'custom', message: 'hw.validation.link' });
     return z.NEVER;
   });
-/** The whole submission: `file_ids` and `links`; `file_id` stays for older apps (one file). */
+/** The whole submission: `file_ids` and `links`. */
 const submissionBody = z
   .object({
     file_ids: z.array(uuid).max(MAX_SUBMISSION_FILES).optional(),
-    file_id: uuid.optional(),
     links: z.array(link).max(MAX_SUBMISSION_FILES).default([]),
   })
-  .transform((b) => ({ fileIds: b.file_ids ?? (b.file_id === undefined ? [] : [b.file_id]), links: b.links }))
+  .transform((b) => ({ fileIds: b.file_ids ?? [], links: b.links }))
   .refine((b) => b.fileIds.length + b.links.length >= 1 && b.fileIds.length + b.links.length <= MAX_SUBMISSION_FILES, {
     error: 'hw.validation.submissionCount',
   });

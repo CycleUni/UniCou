@@ -138,9 +138,6 @@ class SetItem {
       if (l.trim().isNotEmpty) l.trim(),
   ];
 
-  /// A choice question without a right option (a poll): practised, never scored.
-  bool get isUnscored => !isText && correctIds.isEmpty;
-
   /// Whether [picked] is exactly the right answer; null = not scored.
   bool? checkOptions(Set<String> picked) {
     final key = correctIds;

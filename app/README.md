@@ -4,7 +4,7 @@ UniCou 的 Flutter 前端（iOS、Android、Web、macOS、Windows）。設計見
 
 ## 狀態
 
-M0 完成 F01～F07：專案骨架（Riverpod、go_router、dio、gen-l10n、嚴格 lint）、adaptive layout 與共用元件（含三斷點 golden）、API client 與三種 TokenStore（cookie／bearer 後備／原生）、錯誤碼翻譯與檢查工具、路由與守衛、App Worker（Static Assets）建置與部署設定、CI。
+M0 完成 F01～F07：專案骨架（Riverpod、go_router、dio、gen-l10n、嚴格 lint）、adaptive layout 與共用元件（含三斷點 golden）、API client 與三種 TokenStore（cookie／記憶體（示範模式與測試）／原生）、錯誤碼翻譯與檢查工具、路由與守衛、App Worker（Static Assets）建置與部署設定、CI。
 
 M1 完成 F01～F06：登入／註冊（教師申請）／驗證 email／啟用帳號（D-13）／改密碼、session bootstrap 與 refresh 失效登出、課程列表／建立／編輯／加課碼／學生加入（四態與三斷點 golden）、名單（cursor 捲動、搜尋、退選、單筆加入、CSV 匯入精靈）、章節管理、admin（教師審核、停權、稽核；平台管理已移到網頁後台 [`admin/`](../admin)，App 不再有管理頁面）。
 
@@ -97,7 +97,7 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 2. GitHub › Releases › Draft a new release，標籤填新版本（例如 `v1.0.1`），Target 選 `main`，按 Publish release。App 的版本就是標籤，建置編號是這個 workflow 的執行次數，會自動增加。標籤格式不對，或 commit 不在 `main`，會在打包前就停止。草稿和勾了 pre-release 的不會觸發。
 3. 失敗時在那次執行按 **Re-run failed jobs**，已經上傳成功的平台不會重做。不要按 Re-run all jobs：建置編號不變，商店不收重複的編號。
 
-`pubspec.yaml` 的 `version` 只決定**網頁版**（合併到 `main` 就部署，當時還沒有 Release）和本機建置的版本。平常不用跟著改；只有把 `api/wrangler.jsonc` 的 `MIN_APP_VERSION`、`EXAM_MIN_APP_VERSION` 或 `JOIN_STUDENT_NO_MIN_APP_VERSION` 調高時，要一起改到至少一樣高，否則網頁版會被當成舊版擋下。忘了改時正式網頁建置會失敗並提醒。
+`pubspec.yaml` 的 `version` 只決定**網頁版**（合併到 `main` 就部署，當時還沒有 Release）和本機建置的版本。平常不用跟著改；只有把 `api/wrangler.jsonc` 的 `MIN_APP_VERSION` 或 `JOIN_STUDENT_NO_MIN_APP_VERSION` 調高時，要一起改到至少一樣高，否則網頁版會被當成舊版擋下。忘了改時正式網頁建置會失敗並提醒。
 
 也可以手動只跑一個平台：Actions 頁籤 › `release-native` › Run workflow，可以從標籤或分支執行，選 `android`（只產出 `.aab`，不上傳）或 `ios`（會上傳 TestFlight）。產物：`android-release`（`.aab`、`mapping.txt`、Dart 符號）、`ios-release`（`.ipa`、Dart 符號）。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
 

@@ -48,19 +48,21 @@ describe('assignments', () => {
     ).json<Hw>();
     const sh = await bearer(a ?? lc.teacher);
     const f1 = await uploadFile(lc, a ?? lc.teacher, 'assignment_submission');
-    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f1 }, headers: sh })).json()).toEqual({
+    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [f1] }, headers: sh })).json()).toEqual({
       file_id: f1,
       file_ids: [f1],
       links: [],
       version: 1,
       replaced: false,
     });
-    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f1 }, headers: sh })).json()).toMatchObject({
+    expect(
+      await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [f1] }, headers: sh })).json(),
+    ).toMatchObject({
       version: 1,
       replaced: false,
     });
     const f2 = await uploadFile(lc, a ?? lc.teacher, 'assignment_submission');
-    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f2 }, headers: sh })).json()).toEqual({
+    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [f2] }, headers: sh })).json()).toEqual({
       file_id: f2,
       file_ids: [f2],
       links: [],
@@ -115,11 +117,11 @@ describe('assignments', () => {
     expect(await (await put({ links: [site] })).json()).toMatchObject({ version: 2, links: [site] });
     const f = await uploadFile(lc, st, 'assignment_submission');
     expect(await (await put({ file_ids: [f], links: [site] })).json()).toMatchObject({ version: 3, file_id: f, links: [site] });
-    // Back to a link: the file is dropped. An older app sends files only, and that is the whole submission.
+    // Back to a link: the file is dropped. Files without links are the whole submission.
     expect(await (await put({ file_ids: [], links: [doc] })).json()).toMatchObject({ version: 4, file_ids: [] });
     expect((await d1.prepare(`SELECT status FROM files WHERE id = ?`).bind(f).first())?.status).toBe('orphaned');
     const f2 = await uploadFile(lc, st, 'assignment_submission');
-    expect(await (await put({ file_id: f2 })).json()).toMatchObject({ version: 5, file_ids: [f2], links: [] });
+    expect(await (await put({ file_ids: [f2] })).json()).toMatchObject({ version: 5, file_ids: [f2], links: [] });
   });
 
   it('only https links without a sign-in in them, and one to ten things together', async () => {
@@ -203,14 +205,14 @@ describe('assignments', () => {
     const f = await uploadFile(lc, st, 'assignment_submission');
     advance(60_001);
     const sh = await bearer(st);
-    expect(await errCode(await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f }, headers: sh }))).toBe(
+    expect(await errCode(await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [f] }, headers: sh }))).toBe(
       'hw.errPastDue',
     );
     const list = await (await call('GET', `/courses/${lc.cid}/assignments`, { headers: sh })).json<{ results: Hw[] }>();
     expect(list.results[0]?.status).toBe('closed');
     const staff = await bearer(lc.teacher);
     await call('PATCH', `/assignments/${hw.id}`, { body: { rev: 0, due_at: clock() + 3_600_000 }, headers: staff });
-    expect((await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f }, headers: sh })).status).toBe(200);
+    expect((await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [f] }, headers: sh })).status).toBe(200);
   });
 
   it('refuses drafts, other people’s files, wrong purposes; staff cannot submit; rev conflicts', async () => {
@@ -221,14 +223,14 @@ describe('assignments', () => {
     ).json<Hw>();
     const fb = await uploadFile(lc, b ?? lc.teacher, 'assignment_submission');
     const sa = await bearer(a ?? lc.teacher);
-    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: fb }, headers: sa }))).toBe(
+    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_ids: [fb] }, headers: sa }))).toBe(
       'hw.errNotPublished',
     );
     const pub = await (
       await call('PATCH', `/assignments/${draft.id}`, { body: { rev: 0, status: 'published' }, headers: lc.staffHeaders })
     ).json<Hw>();
     expect(pub.status).toBe('published');
-    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: fb }, headers: sa }))).toBe(
+    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_ids: [fb] }, headers: sa }))).toBe(
       'hw.errFileInvalid',
     );
     const img = await uploadFile(
@@ -239,12 +241,12 @@ describe('assignments', () => {
       'image/png',
       'a.png',
     );
-    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: img }, headers: sa }))).toBe(
+    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_ids: [img] }, headers: sa }))).toBe(
       'hw.errFileInvalid',
     );
-    expect((await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: fb }, headers: lc.staffHeaders })).status).toBe(
-      403,
-    );
+    expect(
+      (await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_ids: [fb] }, headers: lc.staffHeaders })).status,
+    ).toBe(403);
     expect(await errCode(await call('PATCH', `/assignments/${draft.id}`, { body: { rev: 0, title: 'x' }, headers: lc.staffHeaders }))).toBe(
       'common.errConflict',
     );

@@ -1,7 +1,7 @@
 import { d1 } from '../pg';
 /** DELETE /me (SDD §22.15): personal data goes, sessions end, course records stay anonymised. */
 import { describe, expect, it } from 'vitest';
-import { call, errCode } from '../helpers/app';
+import { addPersonalEntries, call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 
 describe('DELETE /me', () => {
@@ -11,7 +11,7 @@ describe('DELETE /me', () => {
     const s = await createUser();
     await addMember(cid, s, 'student', 1);
     const h = await bearer(s);
-    await call('PUT', '/me/timetable', { headers: h, body: { entries: [{ title: '社團', weekday: 1, period_from: 0, period_to: 0 }] } });
+    await addPersonalEntries(h, [{ title: '社團', weekday: 1, period_from: 0, period_to: 0 }]);
     expect((await call('DELETE', '/me', { headers: h })).status).toBe(204);
     expect((await call('GET', '/me', { headers: h })).status).toBe(401);
     const row = await d1

@@ -105,8 +105,6 @@ export interface UniAuthRpc {
     origin?: string | undefined;
   }): Promise<UniAuthResult<UniAuthExchange>>;
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
-  register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
-  requestPasswordReset(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
   /** Redeem the one-time code a browser brought back from `/account/authorize` (PKCE). */
   exchangeCode(input: { code: string; codeVerifier: string; redirectUri: string }): Promise<UniAuthResult<UniAuthExchange>>;
   /** At refresh rotation. UniCou compares `tokenVersion` with the one the session started with. */
@@ -122,7 +120,6 @@ export interface UniAuthRpc {
   setLocale(input: { userId: string; locale: 'zh-TW' | 'zh-HK' | 'en' }): Promise<UniAuthResult<UniAuthSetLocaleResult>>;
   /** The first username, typed in the product: stored only while the account has none (409 `common.errConflict` otherwise). */
   setInitialUsername(input: { userId: string; username: string }): Promise<UniAuthResult<{ username: string; profileVersion: number }>>;
-  getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
   getTerms(): Promise<UniAuthResult<{ documents: { document: string; version: string }[] }>>;
   acceptConsents(input: {
     userId: string;
@@ -153,7 +150,6 @@ export interface UniAuthRpc {
     expiresAt: number;
   }): Promise<UniAuthResult<{ invites: { userId: string; expiresAt: number }[]; activated: string[] }>>;
   ackMerge(input: { requestId: string; ok: boolean; reason?: string | undefined }): Promise<UniAuthResult<{ status: string }>>;
-  resolveUsername(input: { username: string }): Promise<UniAuthResult<{ userId: string } | null>>;
   /** With `since` (a version from an earlier answer) only what changed, inactive schools included. */
   listSchools(input: { since?: number | undefined }): Promise<UniAuthResult<{ version: number; schools: UniAuthSchool[] }>>;
   getSchool(input: { id: string }): Promise<UniAuthResult<UniAuthSchool | null>>;

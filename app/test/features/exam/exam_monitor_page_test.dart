@@ -131,11 +131,6 @@ void main() {
     expect(y('s2'), lessThan(y('s1')));
   });
 
-  testWidgets('asks for the kinds of events that older Apps do not know', (tester) async {
-    final api = await open(tester, viewJson());
-    expect(api.calls('GET', '/activities/q1/monitor').map((o) => o.queryParameters['details']), everyElement(1));
-  });
-
   testWidgets('an older server: the page as before, nothing said about its data', (tester) async {
     await open(tester, viewJson());
     expect(keyed('exam-monitor-student-s1-away'), findsOneWidget);

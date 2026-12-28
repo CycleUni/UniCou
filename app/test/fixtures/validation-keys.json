@@ -261,8 +261,6 @@
     "roster.validation.csvTooManyRows",
     "roster.validation.duplicateEmail",
     "roster.validation.duplicateStudentNo",
-    "roster.validation.emailDomainInvalid",
-    "roster.validation.emailDomainRequired",
     "roster.validation.groupNameTooLong",
     "roster.validation.invalidEmail",
     "roster.validation.isStaff",

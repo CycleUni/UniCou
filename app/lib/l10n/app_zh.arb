@@ -1,9 +1,5 @@
 {
   "@@locale": "zh",
-  "appTitle": "UniCou",
-  "@appTitle": {
-    "description": "Application name"
-  },
   "mediaImageLabel": "圖片",
   "@mediaImageLabel": {
     "description": "Alternative text for an uploaded image without a more specific label"
@@ -232,11 +228,9 @@
   "err_auth_errAppleAccountMismatch": "這個 Email 的帳號已連結另一個 Apple 帳號",
   "err_auth_errIdentityTaken": "此登入方式已綁定另一個帳號。請改用該帳號登入，或進行帳號合併。",
   "err_auth_errLastSignInMethod": "帳號至少需要保留一種登入方式",
-  "err_auth_errMergeSharedCourse": "兩個帳號在同一門課程中，請重新合併一次",
   "err_auth_errMergeRoleConflict": "兩個帳號在同一門課程中，一個是教師或助教、另一個是學生，不能合併",
   "err_auth_errMergeBusy": "另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併",
   "err_auth_errMergeSuspended": "另一個帳號已被停權或停用，不能合併；請先由管理員處理",
-  "err_auth_errMergeProviderConflict": "兩個帳號各自連結了不同的同類登入方式，請先解除其中一個",
   "err_auth_errMergeTokenInvalid": "合併確認已過期，請重新連結一次",
   "ssoFormTitle": "帳號密碼登入",
   "sessionEnded": "已在其他裝置登出或工作階段失效，請重新登入",
@@ -352,7 +346,6 @@
   "courseRegionAu": "澳洲",
   "courseRegionUk": "英國",
   "courseFieldDescription": "課程說明",
-  "courseFieldRole": "身分",
   "courseRoleOwner": "教師",
   "courseRoleTa": "助教",
   "courseRoleStudent": "學生",
@@ -410,7 +403,6 @@
   "tabHubStudent": "紀錄",
   "tabHubStaff": "管理",
   "hubActivityResults": "作答結果",
-  "hubMyStats": "我的統計",
   "hubMyAttendance": "我的出席紀錄",
   "hubQuestionBank": "題目與考卷",
   "hubRoster": "名單",
@@ -1048,8 +1040,6 @@
   "hwSubmittedAt": "{time} 繳交（第 {version} 版）",
   "hwVersion": "第 {version} 版",
   "hwMySubmission": "我的繳交",
-  "hwUpload": "上傳作業",
-  "hwReupload": "重新上傳",
   "hwReuploadHint": "重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。",
   "hwPastDue": "已超過繳交期限，無法再上傳",
   "hwSubmitDone": "已繳交作業",
@@ -1116,7 +1106,6 @@
       }
     }
   },
-  "hwSubmitRetry": "重新繳交",
   "hwScored": "批改",
   "hwScoredHint": "設定滿分後可逐份給分；不設定時，平時成績只看有沒有繳交",
   "hwMaxScore": "滿分",
@@ -1415,8 +1404,6 @@
   "v_group_validation_notStudent": "只能將學生分組",
   "v_group_validation_tooMany": "組別數量超過上限",
   "v_group_validation_tooManyMembers": "人數超過上限",
-  "v_roster_validation_emailDomainInvalid": "Email 網域格式不正確",
-  "v_roster_validation_emailDomainRequired": "只有學號時請填寫 Email 網域",
   "v_roster_validation_groupNameTooLong": "組名最多 30 個字",
   "v_roster_validation_notMember": "這位不是本課程的學生",
   "v_roster_validation_pasteEmpty": "請貼上名單內容",
@@ -1487,10 +1474,6 @@
   "err_teachers_errNotTeacher": "這個帳號不是教師帳號",
   "err_teachers_errPrimary": "主授教師無法被移除",
   "err_courses_errPrimaryOnly": "僅主授教師可執行此操作。",
-  "tasTitle": "助教",
-  "tasIntro": "助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。",
-  "tasEmpty": "尚無助教",
-  "taInvite": "邀請助教",
   "taInvited": "已加入助教",
   "taInvitedNewAccount": "已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "taAlreadyMember": "此使用者已是本課程的助教",
@@ -1881,7 +1864,6 @@
   "@rosterLiveAdded": {"placeholders": {"count": {"type": "int"}}},
   "rosterLiveRemoved": "{count, plural, other{{count} 位成員已離開}}",
   "@rosterLiveRemoved": {"placeholders": {"count": {"type": "int"}}},
-  "rosterLiveChanged": "名單已更新",
   "hwFilesStale": "已重新繳交，重新載入以取得檔案",
   "hwEditedElsewhere": "你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。",
   "hwSaveOverwrites": "這次沒有儲存。再儲存一次會覆蓋對方的修改。",
@@ -2856,7 +2838,6 @@
   "err_users_errUsernameReserved": "此使用者名稱無法使用。請改用其他名稱。",
   "err_users_errAlreadyTeacher": "你已經是教師帳號",
   "err_users_errTeacherApplicationPending": "你已有一筆審核中的教師申請，請等候結果或先撤回",
-  "err_users_errTeacherApplicationRequired": "轉為教師帳號需要申請並經審核，請填寫教師申請",
   "v_users_validation_usernameFormat": "使用者名稱須為 3–20 個字元，只能使用英文小寫、數字與底線",
   "v_users_validation_timetableVisibility": "請選擇課表公開範圍",
   "v_friends_validation_passFormat": "好友條碼格式不符",
@@ -2903,7 +2884,6 @@
   "timetableTermEmpty": "這個學期的課程沒有上課時間",
   "timetableEarlierEmpty": "以前的學期沒有課程",
   "timetableDayEmpty": "當天沒有課程",
-  "timetableNow": "現在",
   "meetingsTitle": "上課時間",
   "meetingsHint": "以節次設定，時間依本課程的節次表（台北時間）；學生會在課表與首頁看到。",
   "meetingsEmpty": "尚未設定上課時間",
@@ -2913,7 +2893,6 @@
   "meetingsStale": "上課時間已被他人更新。直接儲存會蓋掉對方的修改。",
   "meetingsStaleReload": "載入最新並放棄我的修改",
   "liveListUpdated": "清單已更新",
-  "meetingWeekday": "星期",
   "meetingLocation": "地點（選填）",
   "meetingRemove": "移除時段",
   "meetingsMax": "最多 {n} 個時段",
@@ -3003,7 +2982,6 @@
   },
   "periodsFromMine": "從我的節次表帶入",
   "periodsFromSchool": "從學校預設帶入",
-  "periodsFromBuiltin": "從內建表帶入",
   "periodsSaved": "已儲存節次表",
   "coursePeriodsHint": "上課時間以節次記錄；修改節次表後，所有上課時間都會依新的節次時間顯示。",
   "coursePeriodsCustomize": "自訂本課程節次",
@@ -3147,14 +3125,6 @@
     }
   },
   "homeOpenNoTimer": "開放中",
-  "homeClassStartsIn": "{n} 分鐘後開始",
-  "@homeClassStartsIn": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "homeClassStartsInBig": "{n} 分鐘後",
   "@homeClassStartsInBig": {
     "placeholders": {
@@ -3250,7 +3220,6 @@
   },
   "courseLeaveConfirm": "退出後本課程將從你的課程列表移除，作答與出缺席紀錄仍保留在課程中。之後可使用加課碼重新加入。",
   "courseLeft": "已退出課程",
-  "courseMenu": "課程選單",
   "courseArchived": "已封存課程",
   "courseUnarchive": "取消封存",
   "courseUnarchiveHint": "這門課程已封存，目前為唯讀。取消封存後即可恢復正常使用。",
@@ -3283,7 +3252,6 @@
       }
     }
   },
-  "appleContinue": "透過 Apple 繼續",
   "googleSignIn": "使用 Google 登入",
   "googleUnavailable": "無法載入 Google 登入，請改用其他登入方式。",
   "err_auth_errGoogleNotConfigured": "Google 登入目前無法使用，請改用 CycleUni 帳號",
@@ -3296,7 +3264,6 @@
   "err_auth_errNoPassword": "此帳號尚未設定密碼。請使用其他登入方式，或透過「忘記密碼」設定密碼。",
   "reauthTitle": "確認身分",
   "reauthIntro": "此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。",
-  "reauthWithGoogle": "使用 Google 驗證",
   "accountWindowBlocked": "瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。",
   "accountWindowDone": "可以關閉這個視窗了。",
   "reauthConfirm": "驗證",
@@ -4098,8 +4065,6 @@
       }
     }
   },
-  "liveItemKeysHint": "← → 切換題目",
-  "examMonitorNotice": "本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供教師參考；不會因此自動交卷或扣分。",
   "examMonitorTitle": "作答監控",
   "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。只記錄供教師參考，不會自動處置。",
   "@examMonitorRecordOnly": {
@@ -4125,22 +4090,6 @@
       }
     }
   },
-  "examMonitorStudentsRecorded": "{n} 人有紀錄",
-  "@examMonitorStudentsRecorded": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "examMonitorMultiDeviceStudents": "多裝置 {n} 人",
-  "@examMonitorMultiDeviceStudents": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "examMonitorLeft": "離開作答畫面 {duration}",
   "@examMonitorLeft": {
     "placeholders": {
@@ -4158,9 +4107,6 @@
     }
   },
   "examMonitorSuspicious": "可疑",
-  "examMonitorAwayLabel": "離開中",
-  "examMonitorFeed": "即時動態",
-  "examMonitorByStudent": "依學生",
   "examMonitorEmpty": "目前尚無離開作答畫面或多裝置開啟的紀錄",
   "examMonitorSetting": "作答監控（防作弊）",
   "examMonitorSettingHint": "預設關閉。開啟後，學生作答前會先看到告知。各平台都記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類），以及監控資料是否中斷。網頁另記貼上、複製、剪下（不記內容）與視窗失焦；Android 與 iOS App 另記分割畫面，以及系統有通知時的截圖與螢幕錄影；Windows 與 macOS App 另記視窗失焦。用 UniCou 的相機、相簿或檔案視窗上傳作答會記次數與時間，不算離開。網頁與電腦版 App 都偵測不到截圖。只供參考、不自動處置。",
@@ -4242,7 +4188,6 @@
   "examMonitorColLeaves": "離開次數",
   "examMonitorColSuspicious": "可疑次數",
   "examMonitorColAway": "累計離開",
-  "examMonitorColDevices": "裝置數",
   "examMonitorDeviceTime": "裝置時間 {time}",
   "@examMonitorDeviceTime": {
     "placeholders": {
@@ -4289,7 +4234,6 @@
   "err_exam_errMonitorClosed": "考卷已結束，不再記錄離開作答畫面",
   "err_exam_errMonitorOff": "這份考卷沒有開啟作答監控，不會記錄",
   "err_exam_errAlreadySubmitted": "此學生已交卷，且本考試不允許修改答案，無法再延長作答時間。",
-  "err_exam_errAppUpdateRequired": "這份考卷需要較新版本的 App，請更新後再開啟",
   "err_exam_errEverRevealed": "這一輪曾經公布過，只能縮短或刪除個別時段",
   "err_exam_errItemNotAssigned": "考卷中包含不屬於您的題目。請重新整理頁面後再交卷。",
   "err_exam_errMakeupOpen": "補考進行中，暫時不能做這項操作",
@@ -4444,9 +4388,6 @@
   "v_courses_validation_copyTooManyFiles": "一次複製的圖片與詳解檔太多（最多 100 個），請分次加入",
   "v_courses_validation_copyFilesTooLarge": "一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入",
   "notifyExamMakeup": "我的考卷補考開始",
-  "appUpdateTitle": "需要更新 App",
-  "appUpdateMessage": "這份考卷需要較新版本的 App。請到商店更新後再開啟。",
-  "appUpdateWebMessage": "這份考卷需要較新版本的網頁。請重新整理後再開啟。",
   "appUpdateMinVersion": "最低版本：{version}",
   "@appUpdateMinVersion": {
     "placeholders": {
@@ -4457,9 +4398,6 @@
   },
   "appUpdateLater": "稍後",
   "appUpdateReload": "重新整理",
-  "appUpdateStore": "前往更新",
-  "appUpdateCard": "需要更新 App 才能開啟這份考卷",
-  "appUpdateShow": "如何更新",
   "updateNow": "更新",
   "updateNeededTitle": "請更新 UniCou",
   "updateNeededMessage": "目前的版本還不支援這個頁面，請更新 UniCou。",
@@ -4734,7 +4672,6 @@
   "welcomeTitle": "歡迎使用 UniCou",
   "welcomeBody": "如需在 UniCou 開課，請勾選下方選項，帳號將啟用教師身分。也可略過此步驟，稍後於「帳號 › 個人資料」設定。",
   "welcomeIAmTeacher": "我是教師",
-  "welcomeSkip": "略過",
   "welcomeContinue": "開始使用",
   "notifyTeacherApplication": "教師申請結果",
   "teacherApplySentAt": "{date} 送出",
@@ -4779,9 +4716,6 @@
   "secMethodTat": "Windows Take a Test",
   "secSebHelp": "考生須以 Safe Exam Browser（SEB）開啟考試。系統會檢查每個請求附帶的設定金鑰，沒有附上或不符的請求會被擋下並留下紀錄。金鑰是考生電腦自己算出的固定值，有能力的考生可以在一般瀏覽器偽造，所以 SEB 能提高作弊的成本，不能保證考生確實在 SEB 內作答。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。",
   "secTatHelp": "考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。",
-  "sebModeOff": "不使用",
-  "sebModeRecord": "只記錄",
-  "sebModeRequired": "必須使用",
   "sebVerifyLabel": "驗證方式",
   "sebVerifyConfigKey": "設定金鑰",
   "sebVerifyBek": "瀏覽器考試金鑰",
@@ -4867,7 +4801,6 @@
   "sebExemptNone": "沒有學生可以新增",
   "sebGateTitle": "這份考試需要 Safe Exam Browser",
   "sebGateBody": "請先安裝 SEB，再用下方按鈕開啟考試。",
-  "sebGateWrongSettings": "你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。",
   "sebOpenInSeb": "用 SEB 開啟",
   "sebGetSeb": "下載 SEB",
   "sebGateDownload": "下載設定檔",
@@ -5445,11 +5378,9 @@
       }
     }
   },
-  "mergeRefusedSharedCourse": "當時還不能合併同一門課裡的兩個帳號，現在可以了。請學生再試一次。",
   "mergeRefusedRole": "在某一門課裡，一個帳號是教師或助教，另一個是學生，所以不能合併。",
   "mergeRefusedBusy": "當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。",
   "mergeRefusedSuspended": "這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。",
-  "mergeRefusedProvider": "兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。",
   "mergeRefusedOther": "系統沒有接受這次合併。請學生重新操作一次。",
   "joinStudentNo": "學號",
   "joinStudentNoHelp": "教師以學號核對名單，請填寫學校核發的學號。",
@@ -7323,7 +7254,6 @@
   "v_activities_validation_orderingStepCount": "排序題需要 4 到 6 個步驟",
   "v_activities_validation_orderingType": "只有排序題可以設定步驟",
   "v_exam_validation_orderingNotInExam": "排序題只供課堂診斷、不計分，不能放進考卷",
-  "safetyReport": "檢舉",
   "safetyReportReply": "檢舉這則留言",
   "safetyReportQuestion": "檢舉這個提問",
   "safetyReportUser": "檢舉這個人",
@@ -7701,7 +7631,6 @@
     }
   },
   "qsetConflict": "此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。",
-  "qsetReload": "重新載入",
   "qsetPractice": "練習",
   "qsetPracticeAll": "全部（{n}）",
   "@qsetPracticeAll": {
@@ -7720,7 +7649,6 @@
     }
   },
   "qsetShuffle": "隨機順序",
-  "qsetStart": "開始練習",
   "qsetLastRight": "上次答對",
   "qsetLastWrong": "上次答錯",
   "qsetNoKey": "無標準答案",

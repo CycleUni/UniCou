@@ -7,7 +7,7 @@ import '../token_store.dart';
 /// 401 `auth.errTokenExpired` (or `common.errUnauthorized` with a session held) → one refresh shared by every concurrent caller → replay the request once
 /// (SDD §16.6). A failed refresh clears the store and reports [onSessionEnded].
 ///
-/// Ahead of time too, for bearer clients (native, web_bearer): a request that leaves with a token already past its
+/// Ahead of time too, for bearer clients (native): a request that leaves with a token already past its
 /// expiry (the App back from the background) first waits for that same single refresh, so the screens reloading at
 /// once cost one refresh instead of one 401 and one replay each. Cookie web cannot see its expiry and keeps the 401 path.
 /// Must sit before AuthInterceptor, which then sends the new token.

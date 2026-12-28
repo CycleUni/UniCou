@@ -550,7 +550,7 @@ void main() {
 
     testWidgets('an existing question, or the last a set can hold, has no next one', (tester) async {
       const max = 6;
-      const config = AppConfig(passwordSignIn: true, webAuthMode: 'cookie', questionSetItemsMax: max);
+      const config = AppConfig(passwordSignIn: true, questionSetItemsMax: max);
       final b = SetBackend(items: [for (var i = 0; i < max - 2; i++) written('q$i', '第 $i 題')]);
       final api = await signedInApi({...courseRoutes(), ...b.routes()});
       final next = find.byKey(const ValueKey('qedit-save-next'));

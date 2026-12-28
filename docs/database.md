@@ -24,7 +24,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 
 ## Migration 要向下相容（expand / contract）
 
-`npm run deploy` 先 `migrate:remote` 再 `wrangler deploy`：migration 套用完成到新程式碼上線之間，**舊版 Worker 仍在服務**，失敗或回滾時舊版還會繼續用新 schema。所以每個 migration 都必須讓「上一版程式碼」照常運作：
+`npm run deploy` 先 `migrate:remote` 再 `wrangler deploy`：migration 套用完成到新程式碼上線之間，**舊版 Worker 仍在服務**，失敗或回滾時舊版還會繼續用新 schema。所以每個 migration 都必須讓「上一版程式碼」照常運作（這裡的相容只指上一版 Worker；舊版 App 不保留相容路徑，見 SDD §22.86）：
 
 - **expand（先發）**：只加東西。新欄位要可為 NULL 或有 DEFAULT；新表、新索引（大表用 `CREATE INDEX CONCURRENTLY` 要單獨成檔，因為每檔在交易內，目前不支援，需要時另議）。程式碼同時相容新舊。
 - **migrate data**：回填用小批次，不要長時間鎖表。

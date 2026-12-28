@@ -32,7 +32,7 @@ import {
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { passwordSignInEnabled, uniauthEnabled } from '../services/accounts/uniauth';
 import { normaliseEmail } from '../services/accounts/users';
-import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
+import { assertClientAllowed, requestMeta, sessionResponse } from './helpers';
 
 type Ctx = Parameters<typeof clientIp>[0];
 const byIp = (c: Ctx) => `ip:${clientIp(c)}`;
@@ -185,7 +185,6 @@ export const authRoutes = new Hono<AppEnv>()
       session = await rotateRefresh(c.env, {
         token,
         channel: bodyToken !== undefined ? 'body' : 'cookie',
-        originAllowed: originAllowed(c),
         meta: requestMeta(c),
       });
     } catch (e) {

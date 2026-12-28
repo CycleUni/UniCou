@@ -68,7 +68,7 @@ Map<String, dynamic> renewal({int renewed = 1, int activated = 0, int notRenewed
   'invite_expires_at': expires,
 };
 
-const centerConfig = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://account.example.com/');
+const centerConfig = AppConfig(accountCenterUrl: 'https://account.example.com/');
 
 Future<void> openMenu(WidgetTester tester, String key) async {
   await tester.tap(find.byKey(ValueKey(key)));
@@ -212,7 +212,6 @@ void main() {
   testWidgets('a refused merge is explained in plain words', (tester) async {
     final api = await signedInApi(
       routes([
-        row('1', mergeRefused: {'reason': 'auth.errMergeSharedCourse', 'at': 0}),
         row('2', mergeRefused: {'reason': 'auth.errMergeBusy', 'at': 0}),
         row('3', mergeRefused: {'reason': 'auth.errSomethingNew', 'at': 0}),
         row('4', mergeRefused: {'reason': 'auth.errMergeRoleConflict', 'at': 0}),
@@ -220,7 +219,6 @@ void main() {
       ]),
     );
     await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(390, 1500));
-    expect(find.textContaining('現在可以了'), findsOneWidget);
     expect(find.textContaining('一個帳號是教師或助教'), findsOneWidget);
     expect(find.textContaining('結束後再試一次'), findsOneWidget);
     expect(find.textContaining('系統沒有接受這次合併'), findsOneWidget);

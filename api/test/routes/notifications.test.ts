@@ -86,7 +86,7 @@ describe('notifications inbox', () => {
     expect((await list(s.th)).items).toHaveLength(0);
   });
 
-  it('has_unread is a dot, and read filters combine with course_id', async () => {
+  it('read filters combine with course_id', async () => {
     const s = await setup();
     const other = await createCourse(s.teacher, { title: 'Chemistry' });
     await addMember(other, s.student, 'student', 1);
@@ -94,8 +94,6 @@ describe('notifications inbox', () => {
     await notify(env, s.student.id, { kind: 'announcement', courseId: s.cid, text: { template: 'announcement', title: 'A' }, push: false });
     await notify(env, s.student.id, { kind: 'announcement', courseId: other, text: { template: 'announcement', title: 'B' }, push: false });
 
-    expect(await (await call('GET', '/notifications/unread-count', { headers: s.sh })).json()).toEqual({ has_unread: true });
-    expect(await (await call('GET', '/notifications/has-unread', { headers: s.sh })).json()).toEqual({ has_unread: true });
     expect((await list(s.sh, '?read=unread')).items.map((i) => i.title).sort()).toEqual(['A', 'B']);
     expect((await list(s.sh, '?read=read')).items).toHaveLength(0);
     expect((await list(s.sh, `?course_id=${s.cid}`)).items.map((i) => i.title)).toEqual(['A']);
@@ -108,7 +106,7 @@ describe('notifications inbox', () => {
     expect((await call('POST', `/notifications/${first.id}/read`, { headers: s.sh })).status).toBe(200);
 
     expect((await call('POST', '/notifications/read-all', { headers: s.sh })).status).toBe(200);
-    expect(await (await call('GET', '/notifications/unread-count', { headers: s.sh })).json()).toEqual({ has_unread: false });
+    expect((await list(s.sh, '?read=unread')).items).toHaveLength(0);
     expect((await list(s.sh, '?read=all')).items).toHaveLength(2);
   });
 

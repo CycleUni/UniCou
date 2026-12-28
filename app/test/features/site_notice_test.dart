@@ -29,7 +29,7 @@ void main() {
   });
 
   testWidgets('site notice: one closed earlier is not shown again, a newly published one is', (tester) async {
-    SharedPreferences.setMockInitialValues({'uc_notice_dismissed': 'n1'});
+    SharedPreferences.setMockInitialValues({'uc.v1.g.notice_dismissed': 'n1'});
     var id = 'n1';
     final c = await bootApp(tester, await signedInApi({'GET /status': (o) async => json(statusJson(id))}), location: '/me');
     expect(find.byKey(banner), findsNothing);

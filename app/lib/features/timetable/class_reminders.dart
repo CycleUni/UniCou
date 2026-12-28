@@ -69,28 +69,16 @@ class ClassReminderSettings {
 abstract class ClassReminderStore {
   Future<ClassReminderSettings?> load(String userId);
   Future<void> save(String userId, ClassReminderSettings s);
-
-  /// Drops the per-device setting of earlier versions (nobody was signed in to take it).
-  Future<void> discardLegacy();
 }
 
 class SharedPrefsClassReminderStore implements ClassReminderStore {
-  /// The per-device entry of earlier versions (migrated, then removed).
-  static const legacyKey = 'uc_class_reminders';
-
-  static StoreKey keyOf(String userId) => StoreKey.user(userId, 'class_reminders', legacy: ['$legacyKey:$userId']);
+  static StoreKey keyOf(String userId) => StoreKey.user(userId, 'class_reminders');
 
   @override
   Future<ClassReminderSettings?> load(String userId) async {
     try {
-      const store = LocalStore();
-      final raw = await store.getString(keyOf(userId));
-      if (raw != null) return ClassReminderSettings.fromJson(jsonDecode(raw));
-      final legacy = await store.readLegacy(legacyKey);
-      if (legacy == null) return null;
-      await store.setString(keyOf(userId), legacy);
-      await store.dropLegacy(legacyKey);
-      return ClassReminderSettings.fromJson(jsonDecode(legacy));
+      final raw = await const LocalStore().getString(keyOf(userId));
+      return raw == null ? null : ClassReminderSettings.fromJson(jsonDecode(raw));
     } on Object {
       return null;
     }
@@ -104,39 +92,19 @@ class SharedPrefsClassReminderStore implements ClassReminderStore {
       // Not persisted: the choice still applies for this run.
     }
   }
-
-  @override
-  Future<void> discardLegacy() async {
-    try {
-      await const LocalStore().dropLegacy(legacyKey);
-    } on Object {
-      // Tried again the next time the app starts signed out.
-    }
-  }
 }
 
-/// In memory, for tests: [legacy] plays the per-device setting of earlier versions.
+/// In memory, for tests.
 class MemoryClassReminderStore implements ClassReminderStore {
-  MemoryClassReminderStore([this.legacy, Map<String, ClassReminderSettings>? byUser]) : byUser = {...?byUser};
+  MemoryClassReminderStore([Map<String, ClassReminderSettings>? byUser]) : byUser = {...?byUser};
 
-  ClassReminderSettings? legacy;
   final Map<String, ClassReminderSettings> byUser;
 
   @override
-  Future<ClassReminderSettings?> load(String userId) async {
-    final own = byUser[userId];
-    if (own != null) return own;
-    final l = legacy;
-    if (l == null) return null;
-    legacy = null;
-    return byUser[userId] = l;
-  }
+  Future<ClassReminderSettings?> load(String userId) async => byUser[userId];
 
   @override
   Future<void> save(String userId, ClassReminderSettings s) async => byUser[userId] = s;
-
-  @override
-  Future<void> discardLegacy() async => legacy = null;
 }
 
 final classReminderStoreProvider = Provider<ClassReminderStore>((ref) => SharedPrefsClassReminderStore());
@@ -159,8 +127,6 @@ class ClassReminderSettingsController extends Notifier<ClassReminderSettings> {
   ClassReminderSettings build() {
     final auth = ref.watch(authStateProvider.select((a) => (signedOut: a is SignedOut, userId: a is SignedIn ? a.userId : null)));
     final userId = auth.userId;
-    // Signed out for sure (not still restoring): nobody is here to take the old per-device setting.
-    if (auth.signedOut) unawaited(ref.read(classReminderStoreProvider).discardLegacy());
     _userId = userId;
     _changed = false;
     _loading = userId == null ? Future.value() : _load(userId);

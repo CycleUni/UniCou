@@ -33,7 +33,6 @@ describe('configWarnings', () => {
 
   it('reports what the fail-closed origin check refuses (http origin, bad mode) without throwing', () => {
     expect(configWarnings(prod({ APP_ORIGINS: 'http://example.com' }))).toEqual([expect.stringContaining('APP_ORIGINS')]);
-    expect(configWarnings(prod({ WEB_AUTH_MODE: 'weird' as never }))).toEqual([expect.stringContaining('WEB_AUTH_MODE')]);
     expect(configWarnings(prod({ SMOKE_ENABLED: '1' }))).toEqual([expect.stringContaining('SMOKE_ENABLED')]);
   });
 });

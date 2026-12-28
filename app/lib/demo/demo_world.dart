@@ -1781,7 +1781,7 @@ class DemoWorld {
         'template': {'present': false, 'start_url': null},
         'config_key': null,
         'start_url': 'https://demo.invalid/courses/$cid/exam/${r.p[0]}',
-        'take_a_test': {'mode': 'off', 'enforce_lockdown': true},
+        'take_a_test': {'mode': 'off'},
         'monitor': {'enabled': true, 'fullscreen': false, 'locked': false},
         'take_a_test_url': null,
         'strict_nonce': false,

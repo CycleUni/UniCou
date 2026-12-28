@@ -35,7 +35,7 @@ describe('GET /courses/{cid}/badges', () => {
 
     // Handing in clears it; opening the discussion board clears that.
     const f = await uploadFile(lc, a, 'assignment_submission');
-    await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f }, headers: ah });
+    await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: [f] }, headers: ah });
     expect((await call('PUT', `/courses/${lc.cid}/discussions/seen`, { headers: ah })).status).toBe(204);
     expect(await badges(ah)).toEqual({ announcements: 0, assignments: 0, discussions: 0, invites_expiring: null });
 

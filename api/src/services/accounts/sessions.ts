@@ -5,7 +5,7 @@
  *    concurrent rotation wins.
  *  - Within REFRESH_REPLAY_GRACE a replay of the just-rotated token returns the successor again
  *    (deterministic re-sign of the successor row); beyond it the whole family is revoked.
- *  - Families are bound to their channel: `web` only via cookie, `native`/`web_bearer` only via body.
+ *  - Families are bound to their channel: `web` only via cookie, `native` only via body.
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
  *  - AUTH_BACKEND=uniauth: each rotation asks UniAuth whether the session still stands (uniauthSession.ts).
  *  - An exam-only family (exam_activity_id, docs/05-seb-api.md §4.2) stays one: each rotation copies the exam, judges
@@ -34,13 +34,13 @@ import { accountRead, findUserById, type Me, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
 import { examSessionScope } from '../seb/examSession';
 
-export type ClientKind = 'web' | 'native' | 'web_bearer';
+export type ClientKind = 'web' | 'native';
 export type RefreshChannel = 'cookie' | 'body';
 
 export interface RefreshExtra {
   fam: string;
   ck: ClientKind;
-  /** Family start (epoch s) — caps web_bearer families at REFRESH_TTL_WEB_BEARER. */
+  /** Family start (epoch s): when the interactive sign-in was. */
   fst: number;
   /** auth_time of the original interactive sign-in. */
   at: number;
@@ -86,10 +86,6 @@ interface RefreshRow {
  */
 export function accessTtlSeconds(ck: ClientKind): number {
   return (ck === 'native' ? POLICY.ACCESS_TTL_NATIVE : POLICY.ACCESS_TTL) / 1000;
-}
-
-function familyCapSeconds(ck: ClientKind, fst: number): number {
-  return ck === 'web_bearer' ? fst + POLICY.REFRESH_TTL_WEB_BEARER / 1000 : Number.POSITIVE_INFINITY;
 }
 
 async function d1<T>(fn: () => Promise<T>): Promise<T> {
@@ -157,7 +153,7 @@ export async function issueSession(
   const familyId = uuidv7();
   const authTime = opts.authTime ?? iat;
   const exam = opts.exam ?? null;
-  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat)), exam, iat);
+  const exp = examCap(iat + POLICY.REFRESH_TTL / 1000, exam, iat);
   const row = { jti: uuidv7(), user_id: userId, issued_at: iat * 1000, expires_at: exp * 1000 };
   const db = createDb(env.UNICOU_DB);
   const insert = db.insert(refreshTokens).values({
@@ -235,8 +231,6 @@ export function familyClientKindRead(db: Database, familyId: string): Read<Clien
 export interface RefreshInput {
   token: string;
   channel: RefreshChannel;
-  /** Origin header is an allowed origin (required for web_bearer families). */
-  originAllowed: boolean;
   meta: RequestMeta;
 }
 
@@ -312,7 +306,6 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     );
     throw revoked();
   }
-  if (row.client_kind === 'web_bearer' && !input.originAllowed) throw new AppError('auth.errClientMismatch');
 
   let user = found.account.user;
   if (user === null) throw revoked();
@@ -380,7 +373,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   }
 
   const iat = nowSeconds();
-  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst)), exam, claims.fst);
+  const exp = examCap(iat + POLICY.REFRESH_TTL / 1000, exam, claims.fst);
   if (exp <= iat) throw exam === null ? new AppError('auth.errSessionExpired') : examSessionEnded();
   const next = { jti: uuidv7(), user_id: row.user_id, issued_at: iat * 1000, expires_at: exp * 1000 };
   // The UPDATE gets the row only while it is still current. A concurrent rotation waits for its row lock, then finds the row

@@ -65,7 +65,6 @@ export interface Env {
   // Vars
   ENVIRONMENT: 'development' | 'test' | 'staging' | 'production';
   APP_ORIGINS: string;
-  WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;
   /** "uniauth": every sign-in goes through UNICOU_AUTH (UniAuth); anything else: UniCou's own, with passwords (development only). */
   AUTH_BACKEND?: string;
@@ -78,8 +77,6 @@ export interface Env {
   JOIN_STUDENT_NO_MIN_APP_VERSION?: string;
   /** UniAuth's account center (account settings, merging; sign-up and password reset live under it); only with AUTH_BACKEND=uniauth. */
   ACCOUNT_CENTER_URL?: string;
-  /** SDD §22.32.5: proctored / drawing / windowed exams need at least this App (`X-UniCou-App`). Empty = no check. */
-  EXAM_MIN_APP_VERSION?: string;
   /** SDD §22.51.3: "1" = slides with live questions. Anything else: every slides route is 404 and the App hides it. */
   SLIDES_ENABLED?: string;
   /** SDD §22.59.4: "1" = ordering questions can be written and played. Anything else: refused, and the App hides them. */
@@ -117,6 +114,8 @@ export interface Env {
   /** Web analytics ids; the Web build reads them (app/tool/defines.dart). The Worker only reports in the school review
    *  pack (SDD §22.44) whether they are set. */
   GA_MEASUREMENT_ID?: string;
+  /** The zone's Google tag gateway path ('/metrics/'); empty = the tag comes from Google itself. */
+  GA_GATEWAY_PATH?: string;
   CLARITY_PROJECT_ID?: string;
   /** '1': Cloudflare Web Analytics is on for the zone; the App's CSP allows its script (app/tool/gen_headers.dart). */
   CF_WEB_ANALYTICS?: string;

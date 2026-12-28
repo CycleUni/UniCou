@@ -11,22 +11,14 @@ const API = 'https://unicou-api.acct.workers.dev';
 const APP = 'https://unicou-app.acct.workers.dev';
 const SIBLING = 'https://evil.acct.workers.dev';
 
-const cookieCfg = parseOriginConfig({
+const cfg = parseOriginConfig({
   ENVIRONMENT: 'staging',
   APP_ORIGINS: APP,
-  WEB_AUTH_MODE: 'cookie',
-  SMOKE_ENABLED: '0',
-});
-const bearerCfg = parseOriginConfig({
-  ENVIRONMENT: 'staging',
-  APP_ORIGINS: APP,
-  WEB_AUTH_MODE: 'bearer',
   SMOKE_ENABLED: '0',
 });
 const sameOriginCfg = parseOriginConfig({
   ENVIRONMENT: 'production',
   APP_ORIGINS: '',
-  WEB_AUTH_MODE: 'cookie',
   SMOKE_ENABLED: '0',
 });
 
@@ -35,46 +27,32 @@ function req(method: string, headers: Record<string, string> = {}): Request {
 }
 
 describe('judgeOrigin (SDD §6.2 #4, §6.8.1)', () => {
-  type Row = [string, string, Record<string, string>, typeof cookieCfg, 'pass' | 'forbidden'];
+  type Row = [string, string, Record<string, string>, typeof cfg, 'pass' | 'forbidden'];
   const rows: Row[] = [
-    ['safe GET without headers', 'GET', {}, cookieCfg, 'pass'],
-    ['safe GET from a foreign origin', 'GET', { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' }, cookieCfg, 'pass'],
-    ['POST from native client (no Origin / Sec-Fetch-*)', 'POST', {}, cookieCfg, 'pass'],
-    ['POST same-origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-origin' }, cookieCfg, 'pass'],
+    ['safe GET without headers', 'GET', {}, cfg, 'pass'],
+    ['safe GET from a foreign origin', 'GET', { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' }, cfg, 'pass'],
+    ['POST from native client (no Origin / Sec-Fetch-*)', 'POST', {}, cfg, 'pass'],
+    ['POST same-origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-origin' }, cfg, 'pass'],
     ['POST same-origin without APP_ORIGINS', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-origin' }, sameOriginCfg, 'pass'],
-    ['POST Sec-Fetch-Site none (user-initiated)', 'POST', { 'Sec-Fetch-Site': 'none' }, cookieCfg, 'pass'],
-    ['POST same-site from the App origin', 'POST', { Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'pass'],
+    ['POST Sec-Fetch-Site none (user-initiated)', 'POST', { 'Sec-Fetch-Site': 'none' }, cfg, 'pass'],
+    ['POST same-site from the App origin', 'POST', { Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cfg, 'pass'],
+    ['POST same-site from a sibling workers.dev Worker', 'POST', { Origin: SIBLING, 'Sec-Fetch-Site': 'same-site' }, cfg, 'forbidden'],
+    ['POST same-site with Origin = the request origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-site' }, cfg, 'forbidden'],
+    ['POST same-site without Origin', 'POST', { 'Sec-Fetch-Site': 'same-site' }, cfg, 'forbidden'],
+    ['POST Origin: null', 'POST', { Origin: 'null' }, cfg, 'forbidden'],
+    ['POST Origin with trailing slash', 'POST', { Origin: `${APP}/` }, cfg, 'forbidden'],
+    ['POST Origin case variant', 'POST', { Origin: APP.toUpperCase() }, cfg, 'forbidden'],
+    ['POST Origin over http', 'POST', { Origin: APP.replace('https', 'http') }, cfg, 'forbidden'],
+    ['POST allowed Origin, no Sec-Fetch-Site (older browser)', 'POST', { Origin: APP }, cfg, 'pass'],
+    ['POST cross-site', 'POST', { Origin: APP, 'Sec-Fetch-Site': 'cross-site' }, cfg, 'forbidden'],
     [
-      'POST same-site from a sibling workers.dev Worker',
-      'POST',
-      { Origin: SIBLING, 'Sec-Fetch-Site': 'same-site' },
-      cookieCfg,
-      'forbidden',
-    ],
-    ['POST same-site with Origin = the request origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'forbidden'],
-    ['POST same-site without Origin', 'POST', { 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'forbidden'],
-    ['POST Origin: null', 'POST', { Origin: 'null' }, cookieCfg, 'forbidden'],
-    ['POST Origin with trailing slash', 'POST', { Origin: `${APP}/` }, cookieCfg, 'forbidden'],
-    ['POST Origin case variant', 'POST', { Origin: APP.toUpperCase() }, cookieCfg, 'forbidden'],
-    ['POST Origin over http', 'POST', { Origin: APP.replace('https', 'http') }, cookieCfg, 'forbidden'],
-    ['POST allowed Origin, no Sec-Fetch-Site (older browser)', 'POST', { Origin: APP }, cookieCfg, 'pass'],
-    ['POST cross-site in cookie mode', 'POST', { Origin: APP, 'Sec-Fetch-Site': 'cross-site' }, cookieCfg, 'forbidden'],
-    ['POST cross-site, bearer mode, no Authorization', 'POST', { Origin: APP, 'Sec-Fetch-Site': 'cross-site' }, bearerCfg, 'forbidden'],
-    [
-      'POST cross-site, bearer mode, Bearer from App',
+      'POST cross-site with a Bearer token',
       'POST',
       { Origin: APP, 'Sec-Fetch-Site': 'cross-site', Authorization: 'Bearer abc' },
-      bearerCfg,
-      'pass',
-    ],
-    [
-      'POST cross-site, bearer mode, Bearer from foreign origin',
-      'POST',
-      { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site', Authorization: 'Bearer abc' },
-      bearerCfg,
+      cfg,
       'forbidden',
     ],
-    ['POST unknown Sec-Fetch-Site value', 'POST', { 'Sec-Fetch-Site': 'weird' }, cookieCfg, 'forbidden'],
+    ['POST unknown Sec-Fetch-Site value', 'POST', { 'Sec-Fetch-Site': 'weird' }, cfg, 'forbidden'],
     [
       'D phase: same-site App origin is not whitelisted',
       'POST',
@@ -83,33 +61,33 @@ describe('judgeOrigin (SDD §6.2 #4, §6.8.1)', () => {
       'forbidden',
     ],
     ['D phase: same-origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-origin' }, sameOriginCfg, 'pass'],
-    ['WS upgrade (GET) from App origin', 'GET', { Upgrade: 'websocket', Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'pass'],
+    ['WS upgrade (GET) from App origin', 'GET', { Upgrade: 'websocket', Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cfg, 'pass'],
     [
       'WS upgrade (GET) from sibling origin',
       'GET',
       { Upgrade: 'websocket', Origin: SIBLING, 'Sec-Fetch-Site': 'same-site' },
-      cookieCfg,
+      cfg,
       'forbidden',
     ],
-    ['WS upgrade from native client (no Origin)', 'GET', { Upgrade: 'websocket' }, cookieCfg, 'pass'],
-    ['DELETE same-site from App', 'DELETE', { Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'pass'],
-    ['PATCH from foreign origin', 'PATCH', { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' }, cookieCfg, 'forbidden'],
+    ['WS upgrade from native client (no Origin)', 'GET', { Upgrade: 'websocket' }, cfg, 'pass'],
+    ['DELETE same-site from App', 'DELETE', { Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cfg, 'pass'],
+    ['PATCH from foreign origin', 'PATCH', { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' }, cfg, 'forbidden'],
   ];
-  it.each(rows)('%s', (_name, method, headers, cfg, expected) => {
-    expect(judgeOrigin(req(method, headers), cfg)).toBe(expected);
+  it.each(rows)('%s', (_name, method, headers, config, expected) => {
+    expect(judgeOrigin(req(method, headers), config)).toBe(expected);
   });
 });
 
 describe('judgeOrigin: public play (no cookies, so no CSRF)', () => {
   const at = (path: string, origin: string) =>
     new Request(`${API}/api/v1${path}`, { method: 'POST', headers: { Origin: origin, 'Sec-Fetch-Site': 'cross-site' } });
-  it('passes cross-site from the App, in either auth mode', () => {
-    expect(judgeOrigin(at('/public/join', APP), cookieCfg)).toBe('pass');
-    expect(judgeOrigin(at('/public/activities/a/responses', APP), bearerCfg)).toBe('pass');
+  it('passes cross-site from the App', () => {
+    expect(judgeOrigin(at('/public/join', APP), cfg)).toBe('pass');
+    expect(judgeOrigin(at('/public/activities/a/responses', APP), cfg)).toBe('pass');
   });
   it('still refuses foreign origins and other paths', () => {
-    expect(judgeOrigin(at('/public/join', 'https://evil.example'), bearerCfg)).toBe('forbidden');
-    expect(judgeOrigin(at('/activities/a/responses', APP), cookieCfg)).toBe('forbidden');
+    expect(judgeOrigin(at('/public/join', 'https://evil.example'), cfg)).toBe('forbidden');
+    expect(judgeOrigin(at('/activities/a/responses', APP), cfg)).toBe('forbidden');
   });
 });
 

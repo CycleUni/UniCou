@@ -212,8 +212,6 @@
    "apple_services_id": "",
    "signup_enabled": false,
    "min_app_version": "0.0.0",
-   "exam_min_app_version": null,
-   "web_auth_mode": "cookie",
    "account_center_url": "",
    "register_url": "",
    "passkeys": {
@@ -4390,7 +4388,6 @@
    "exempt": [],
    "take_a_test": {
     "mode": "off",
-    "enforce_lockdown": true,
     "text_suggestions": false,
     "printing": false,
     "screen_capture": false

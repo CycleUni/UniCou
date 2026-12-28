@@ -9,11 +9,6 @@ const V = 'seb.validation';
 
 export const tatOptions = z.object({
   mode: z.enum(['off', 'record', 'required'], V).default('off'),
-  /** Always on: without `#enforceLockdown` the test is an ordinary window. Older Apps still send it, and stored rows can say false. */
-  enforce_lockdown: z
-    .boolean(V)
-    .default(true)
-    .transform(() => true),
   text_suggestions: z.boolean(V).default(false),
   printing: z.boolean(V).default(false),
   screen_capture: z.boolean(V).default(false),

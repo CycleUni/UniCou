@@ -15,8 +15,6 @@ import { setUserSchool } from '../schools/schools';
 import { noticeRead } from '../system/notice';
 import { pushProfile, uniauthEnabled, unwrapAuth } from './uniauth';
 import {
-  findUserById,
-  loadMe,
   MAX_DISMISSED_HINTS,
   meRead,
   parseDismissedHints,
@@ -112,19 +110,6 @@ export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch
   const me = await readMe(env, userId);
   if (me === null) throw new AppError('common.errUnauthorized');
   return me;
-}
-
-/**
- * POST /me/become-teacher, kept for older apps (SDD §22.33): a student can no longer switch itself — it must submit a
- * teacher application (409 users.errTeacherApplicationRequired); a teacher gets its account back unchanged (the old
- * no-op); global ta / admin accounts are refused.
- */
-export async function becomeTeacher(env: Env, userId: string) {
-  const user = await findUserById(env, userId);
-  if (user === null) throw new AppError('common.errUnauthorized');
-  if (user.role === 'student') throw new AppError('users.errTeacherApplicationRequired');
-  if (user.role !== 'teacher') throw new AppError('common.errForbidden');
-  return loadMe(env, user);
 }
 
 /** Best effort: a failed bump only leaves the old name until the cache TTL. */

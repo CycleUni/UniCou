@@ -620,7 +620,7 @@ describe('added time', () => {
     await staff(lc, 'PATCH', `/activities/${q.id}/live`, { extend_sec: 1800 });
     advance(20 * MIN);
     expect(await errCode(await send(q, s, { answers: [essay(q, 'y')] }))).toBe('live.errAlreadyAnswered');
-    const view = await json(await staff(lc, 'GET', `/activities/${q.id}/monitor?details=1`));
+    const view = await json(await staff(lc, 'GET', `/activities/${q.id}/monitor`));
     expect(view).toMatchObject({ timing: 'personal', duration_sec: 3600, latest_end_at: null });
     expect((view.students as Json[])[0]).toMatchObject({ state: 'submitted', data: 'ok', gap_ms: 0, ends_at: mine + 30 * MIN });
   });
