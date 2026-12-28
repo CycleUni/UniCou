@@ -205,7 +205,7 @@ class DemoAdapter implements HttpClientAdapter {
             'content_type': options.contentType,
           }
         : options.data;
-    final (status, body) = at < 0 && path.startsWith('/templates/')
+    final (status, body) = at < 0 && (path.startsWith('/templates/') || path.startsWith('/seb/'))
         ? await _static(path)
         : await backend.handle(options.method, path, options.uri.query, data);
     if (body is Uint8List || body is List<int>) return ResponseBody.fromBytes(body! as List<int>, status);
@@ -218,7 +218,8 @@ class DemoAdapter implements HttpClientAdapter {
     );
   }
 
-  /// The site's question templates, which the demo carries as its own static files (tool/build_demo.sh).
+  /// The site's question templates and the SEB settings files, which the demo carries as its own static files
+  /// (tool/build_demo.sh).
   Future<(int, Object?)> _static(String path) async {
     final bytes = await staticFile?.call(path.substring(1));
     return bytes == null ? (404, DemoBackend._error('client.errDemoNoData')) : (200, bytes);

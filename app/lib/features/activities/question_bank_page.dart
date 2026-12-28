@@ -30,6 +30,7 @@ import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
 import '../exam/exam_open.dart';
 import '../exam/exam_windows.dart' show examClassEndOf;
+import '../exam/try_exam.dart';
 import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -521,6 +522,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               ? l10n.actStatusClosed
               : actStatusLabel(l10n, a.status);
           final error = settlement?.error;
+          final tryOut = failed || pending ? null : ref.watch(tryExamProvider)(a.id);
           return UListRow(
             key: ValueKey('activity-${a.id}'),
             selected: a.id == _selected,
@@ -550,9 +552,16 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                     icon: AppIcons.refreshCw,
                     label: Text(l10n.retry),
                   )
-                : count == null
+                : count != null
+                // Both do not fit the end of a row on a phone or in the list pane: the count wins.
+                ? Text(l10n.actResponseCount(count))
+                : tryOut == null
                 ? null
-                : Text(l10n.actResponseCount(count)),
+                // Narrower than the list pane allows the end of a row, so the title keeps room: the label wraps.
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: UButton.secondary(key: ValueKey('try-exam-${a.id}'), onPressed: tryOut, label: Text(l10n.examTryAsStudent)),
+                  ),
             onTap: pending || failed ? null : () => _open(a.id),
           );
         },

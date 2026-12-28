@@ -14,19 +14,34 @@ import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
 import '../core/realtime/live_controller.dart';
 import '../features/attendance/scan_camera.dart';
+import '../features/exam/try_exam.dart';
+import '../features/seb/seb_lock.dart';
 import '../features/timetable/calendar_feed.dart';
 import 'demo_backend.dart';
+import 'demo_exams.dart';
 import 'demo_frame.dart';
+import 'demo_page_native.dart' if (dart.library.js_interop) 'demo_page_web.dart';
 import 'reload_native.dart' if (dart.library.js_interop) 'reload_web.dart';
 
-/// The demo as the page's query asks for it: `?lang=en` English, `?as=student` the student's side.
-DemoBackend demoBackendFor(Map<String, String> query) => DemoBackend(english: query['lang'] == 'en', student: query['as'] == 'student');
+/// The demo as the page's query asks for it: `?lang=en` English, `?as=student` the student's side. `?exam=` (with `-en`
+/// for English) and SEB's quit address are the student's side too. [page] is the demo's own address.
+DemoBackend demoBackendFor(Map<String, String> query, {Uri? page, bool inSeb = false, bool inTakeATest = false}) {
+  final exam = demoExamOf(query);
+  return DemoBackend(
+    english: query['lang'] == 'en' || (exam?.english ?? false),
+    student: query['as'] == 'student' || exam != null || query['quit'] == 'seb',
+    page: page,
+    inSeb: inSeb,
+    inTakeATest: inTakeATest,
+  );
+}
 
 /// The real App on [backend]: nothing in it has a network client (test/demo/demo_app_test.dart opens every page of it
-/// with real clients forbidden).
+/// with real clients forbidden). [opened] is the route it starts on, which Safe Exam Browser's lock is made from.
 Future<Widget> demoApp(
   DemoBackend backend, {
   Map<String, String> query = const {},
+  String opened = '',
   Future<List<int>?> Function(String path)? staticFile,
   List<Override> extra = const [],
 }) async {
@@ -55,6 +70,21 @@ Future<Widget> demoApp(
       openCalendarSubscriptionProvider.overrideWithValue((_) async => false),
       initialLanguageProvider.overrideWithValue(backend.english ? LanguagePref.en : LanguagePref.zhTw),
       languageStoreProvider.overrideWithValue(MemoryLanguageStore()),
+      tryExamProvider.overrideWith(
+        (ref) => (id) {
+          final exam = DemoExam.byId(id);
+          if (backend.student || exam == null) return null;
+          final strip = showDemoBanner(query) ? '' : '&banner=0';
+          return () => ref.read(openDemoProvider)('?exam=${exam.param(english: backend.english)}$strip');
+        },
+      ),
+      // The quit address in the SEB settings file (tool/build_demo.sh).
+      sebLeaveProvider.overrideWith(
+        (ref) =>
+            () => ref.read(openDemoProvider)('?quit=seb'),
+      ),
+      if (backend.world.inSeb)
+        sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: true, opened: Uri.parse(opened), stored: storedSebLock())),
       ...extra,
     ],
     child: DemoFrame(banner: showDemoBanner(query), child: const UniCouApp()),
@@ -63,6 +93,9 @@ Future<Widget> demoApp(
 
 /// Loads the page again; replaced in tests.
 final reloadDemoProvider = Provider<void Function()>((_) => reloadDemo);
+
+/// Loads the demo with another query; replaced in tests.
+final openDemoProvider = Provider<void Function(String query)>((_) => openDemo);
 
 /// There is nobody to sign out, and the sign-in page needs other sites (CycleUni, Google, Apple): signing out loads
 /// the demo again, which is all it takes to drop what was changed (everything lives in memory, main_demo.dart).
