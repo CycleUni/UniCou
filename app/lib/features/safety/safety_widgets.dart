@@ -340,7 +340,7 @@ class _CourseReportsDialogState extends ConsumerState<_CourseReportsDialog> {
                       ],
                       if (r.note != null && r.note!.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text('「${r.note!}」', style: theme.textTheme.bodyMedium),
+                        Text(l10n.quoted(r.note!), style: theme.textTheme.bodyMedium),
                       ],
                       const SizedBox(height: 6),
                       Wrap(

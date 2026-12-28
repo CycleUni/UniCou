@@ -210,7 +210,9 @@ class _MisconceptionCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(l10n.misconShare(top[k].count, _pct(top[k].share), top[k].respondentCount)),
                   Text(
-                    l10n.misconWhere(([for (final id in top[k].itemIds) ?numbers[id]]..sort()).map(l10n.actItemNo).join('、')),
+                    l10n.misconWhere(
+                      ([for (final id in top[k].itemIds) ?numbers[id]]..sort()).map(l10n.actItemNo).join(l10n.listSeparator),
+                    ),
                     style: theme.textTheme.bodyMedium,
                   ),
                 ],

@@ -3933,7 +3933,11 @@
       }
     }
   },
-  "qimpListSeparator": "、",
+  "listSeparator": "、",
+  "quoted": "「{text}」",
+  "@quoted": { "placeholders": { "text": { "type": "String" } } },
+  "rosterSampleRow": "B11200001,王小明,ming@example.edu,第 1 組",
+  "rosterSamplePasted": "B11200001\t王小明\t第 01 組",
   "qimpSaveAs": "匯入為",
   "qimpStatusReady": "可開放作答",
   "qimpStatusDraft": "草稿",
@@ -7134,7 +7138,6 @@
   "ewRecordAttendance": "點名",
   "ewRecordActivity": "題目",
   "ewRecordAssignment": "作業",
-  "ewListSeparator": "、",
   "ewDecidedBy": "{name} 於 {date} 決定",
   "@ewDecidedBy": {
     "placeholders": {

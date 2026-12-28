@@ -286,7 +286,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       maxLines: 14,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
       label: l10n.importPasteLabel,
-      hint: 'B11200001\t王小明\t第 01 組',
+      hint: l10n.rosterSamplePasted,
       boxed: true,
       error: ErrorCodeMapper.fieldError(l10n, _error, 'paste'),
       onChanged: (_) => setState(() {}),
@@ -319,7 +319,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           children: [
             Text(l10n.importTemplateFullTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
-            SelectableText('student_no,name,email,group\nB11200001,王小明,ming@example.edu,第 1 組', style: mono),
+            SelectableText('student_no,name,email,group\n${l10n.rosterSampleRow}', style: mono),
             const SizedBox(height: 12),
             Text(l10n.importTemplateNumbersTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),

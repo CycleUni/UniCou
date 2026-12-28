@@ -295,7 +295,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
                       [
                         if (i.row != null) i.column == null ? l10n.gbRow(i.row!) : l10n.gbCellAt('${i.column}${i.row}'),
                         if (i.value != null) '${i.value}',
-                        if (i.items.isNotEmpty) i.items.join('、'),
+                        if (i.items.isNotEmpty) i.items.join(l10n.listSeparator),
                       ].join(' · '),
                     ),
                   ),

@@ -24,7 +24,7 @@ void main() {
 
   test('Chinese left inside an English message fails unless the key quotes it on purpose', () {
     expect(run({'a': '你好'}, {'a': 'Hello 你好'}).single, contains('still contains Chinese'));
-    expect(run({'importIntro': '欄位 {n}'}, {'importIntro': 'name (or 姓名) {n}'}), isEmpty);
+    expect(run({'languageZhTw': '欄位 {n}'}, {'languageZhTw': 'name (or 姓名) {n}'}), isEmpty);
   });
 
   test('placeholders must match at the top level, plural branches do not count', () {

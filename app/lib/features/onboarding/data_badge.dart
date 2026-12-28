@@ -51,7 +51,10 @@ class DataBadge extends ConsumerWidget {
                   Text(l10n.dataDialogNoAi),
                   const SizedBox(height: 12),
                   Text(l10n.dataDialogHosting),
-                  if (analytics.isNotEmpty) ...[const SizedBox(height: 12), Text(l10n.dataDialogAnalytics(analytics.join('、')))],
+                  if (analytics.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(l10n.dataDialogAnalytics(analytics.join(l10n.listSeparator))),
+                  ],
                   const SizedBox(height: 12),
                   Text(l10n.dataDialogPack),
                 ],

@@ -147,12 +147,12 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
   });
 
   /// "B（label）", with the misconception it stands for when the teacher tagged one.
-  String _option(String id) {
+  String _option(AppLocalizations l10n, String id) {
     final options = widget.activity.item?.options ?? const <ActivityOption>[];
     final i = options.indexWhere((o) => o.id == id);
     if (i < 0) return '?';
     final idea = options[i].misconception;
-    return idea == null || idea.isEmpty ? optionLetter(i) : '${optionLetter(i)}「$idea」';
+    return idea == null || idea.isEmpty ? optionLetter(i) : l10n.labelWithNote(optionLetter(i), idea);
   }
 
   @override
@@ -238,11 +238,11 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
             const SizedBox(height: 8),
             // Always shown; in red once it drew enough of the class to be a shared wrong idea.
             Text(
-              l10n.decisionDistractor(_option(card.distractorId!), _percent(card.distractorRate)),
+              l10n.decisionDistractor(_option(l10n, card.distractorId!), _percent(card.distractorRate)),
               key: const ValueKey('decision-distractor'),
               style: card.clustered ? text.titleMedium?.copyWith(color: c.danger) : text.bodyMedium,
             ),
-            if (card.clustered && card.recommendation == 'advance') Text(l10n.decisionClarify(_option(card.distractorId!))),
+            if (card.clustered && card.recommendation == 'advance') Text(l10n.decisionClarify(_option(l10n, card.distractorId!))),
           ],
           if (card.lowParticipation && card.recommendation != 'insufficient')
             Text(

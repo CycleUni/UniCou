@@ -211,7 +211,7 @@ class _StudentCard extends StatelessWidget {
                 if (s.note != null) Text(s.note!),
                 if (s.newRules.isNotEmpty)
                   Text(
-                    l10n.ewNewRules(s.newRules.map((r) => _ruleLabel(l10n, r)).join(l10n.ewListSeparator)),
+                    l10n.ewNewRules(s.newRules.map((r) => _ruleLabel(l10n, r)).join(l10n.listSeparator)),
                     style: theme.textTheme.bodyMedium?.copyWith(color: c.danger),
                   ),
               ],

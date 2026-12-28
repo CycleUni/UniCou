@@ -466,7 +466,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           ),
           if (p.newFolders.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(l10n.qimpNewFolders(p.newFolders.join(l10n.qimpListSeparator)), key: const ValueKey('qimp-new-folders')),
+            Text(l10n.qimpNewFolders(p.newFolders.join(l10n.listSeparator)), key: const ValueKey('qimp-new-folders')),
           ],
           if (p.errorCount > 0) ...[
             const SizedBox(height: 8),

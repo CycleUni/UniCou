@@ -6333,7 +6333,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get qimpListSeparator => '、';
+  String get listSeparator => '、';
+
+  @override
+  String quoted(String text) {
+    return '「$text」';
+  }
+
+  @override
+  String get rosterSampleRow => 'B11200001,王小明,ming@example.edu,第 1 組';
+
+  @override
+  String get rosterSamplePasted => 'B11200001\t王小明\t第 01 組';
 
   @override
   String get qimpSaveAs => '匯入為';
@@ -10844,9 +10855,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ewRecordAssignment => '作業';
-
-  @override
-  String get ewListSeparator => '、';
 
   @override
   String ewDecidedBy(String name, String date) {

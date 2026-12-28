@@ -31,7 +31,7 @@ class NoNetwork extends HttpOverrides {
 
 final ideograph = RegExp('[\u4e00-\u9fff]');
 
-/// Chinese the App itself shows in English (the import pages, which name the columns they accept, are skipped).
+/// Chinese the App itself shows in English.
 const appOwn = ['中文'];
 
 /// Every page of the demo (test/demo/pages.json, shared with tool/check_demo.mjs).
@@ -137,7 +137,7 @@ void main() {
           }
           if (backs > 1 || bars > 1) problems.add('$page at ${size.width}: $backs back buttons, $bars titled bars');
         }
-        if (query['lang'] == 'en' && !page.endsWith('/import')) {
+        if (query['lang'] == 'en') {
           for (final t in find.byType(RichText).hitTestable().evaluate()) {
             final text = (t.widget as RichText).text.toPlainText();
             if (ideograph.hasMatch(text) && !appOwn.any(text.contains)) problems.add('$page: Chinese "$text"');

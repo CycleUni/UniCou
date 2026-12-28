@@ -11663,11 +11663,29 @@ abstract class AppLocalizations {
   /// **'{field}：{message}'**
   String qimpFieldError(String field, String message);
 
-  /// No description provided for @qimpListSeparator.
+  /// No description provided for @listSeparator.
   ///
   /// In zh, this message translates to:
   /// **'、'**
-  String get qimpListSeparator;
+  String get listSeparator;
+
+  /// No description provided for @quoted.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{text}」'**
+  String quoted(String text);
+
+  /// No description provided for @rosterSampleRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'B11200001,王小明,ming@example.edu,第 1 組'**
+  String get rosterSampleRow;
+
+  /// No description provided for @rosterSamplePasted.
+  ///
+  /// In zh, this message translates to:
+  /// **'B11200001\t王小明\t第 01 組'**
+  String get rosterSamplePasted;
 
   /// No description provided for @qimpSaveAs.
   ///
@@ -19762,12 +19780,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'作業'**
   String get ewRecordAssignment;
-
-  /// No description provided for @ewListSeparator.
-  ///
-  /// In zh, this message translates to:
-  /// **'、'**
-  String get ewListSeparator;
 
   /// No description provided for @ewDecidedBy.
   ///

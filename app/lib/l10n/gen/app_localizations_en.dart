@@ -1132,7 +1132,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no (or 學號) or email column, or a single column of student IDs.';
+      'Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no or email column, or a single column of student IDs.';
 
   @override
   String get importTemplatesTitle => 'Templates';
@@ -3182,7 +3182,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importPastePreview => 'Preview';
 
   @override
-  String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
+  String get importGroupNote => 'Add a group column to put students into groups as they are imported.';
 
   @override
   String get importGroupsTitle => 'Groups';
@@ -6431,7 +6431,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
 
   @override
   String qimpLimits(int max) {
@@ -6500,7 +6500,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get qimpListSeparator => ', ';
+  String get listSeparator => ', ';
+
+  @override
+  String quoted(String text) {
+    return '“$text”';
+  }
+
+  @override
+  String get rosterSampleRow => 'B11200001,Alex Chen,alex@example.edu,Group 1';
+
+  @override
+  String get rosterSamplePasted => 'B11200001\tAlex Chen\tGroup 01';
 
   @override
   String get qimpSaveAs => 'Import as';
@@ -6558,7 +6569,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpZuvioHint =>
-      'Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
+      'Moving from Zuvio: on each question choose More → Download data, then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
 
   @override
   String qimpFilesPicked(int n) {
@@ -11222,9 +11233,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ewRecordAssignment => 'Assignment';
 
   @override
-  String get ewListSeparator => ', ';
-
-  @override
   String ewDecidedBy(String name, String date) {
     return 'Decided by $name on $date';
   }
@@ -12820,7 +12828,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importReportHint =>
-      'Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
+      'Chihlee teachers: export a roll-call sheet from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
 
   @override
   String get importFromChihlee => 'Student IDs and names were read from the school report; classes and absences are not imported.';
@@ -12944,7 +12952,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntroCsv =>
-      'Choose a CSV file (UTF-8). The row of column names needs student_no (or 學號) or email, or a single column of student IDs.';
+      'Choose a CSV file (UTF-8). The row of column names needs student_no or email, or a single column of student IDs.';
 
   @override
   String get importWebHint => 'To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.';
