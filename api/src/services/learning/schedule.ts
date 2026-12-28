@@ -2,8 +2,10 @@
  * The one spaced-review schedule (SDD §22.49.6, §22.52): the review queue, the calibration page's "look again" list and
  * the daily reminder all read the same (item, due date) pairs from here.
  */
+import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Confidence } from '../../durable-objects/live/units/learning';
 import { POLICY } from '../../lib/policy';
+import { jsonFieldOfTyped } from '../../lib/sql';
 
 export type ReviewReason = 'sure_wrong' | 'wrong' | 'unsure_correct';
 
@@ -33,6 +35,14 @@ export function firstSchedule(a: {
   if (reason === null) return null;
   const step = reason === 'unsure_correct' ? 1 : 0;
   return { reason, step, due_at: a.submitted_at + (STEPS[step] as number) };
+}
+
+/** `firstSchedule(…).due_at` in SQL, NULL where it answers null: for counting a whole history without reading it. */
+export function firstDueAt(a: { correct: SQLWrapper; answerJson: SQLWrapper; submittedAt: SQLWrapper }): SQL {
+  return sql`CASE
+    WHEN ${a.correct} <> 1 THEN ${a.submittedAt} + ${POLICY.REVIEW_SURE_WRONG_AFTER}
+    WHEN ${jsonFieldOfTyped(a.answerJson, 'confidence')} IN ('unsure', 'guess') THEN ${a.submittedAt} + ${POLICY.REVIEW_UNSURE_CORRECT_AFTER}
+  END`;
 }
 
 /** After reviewing: right moves one step further out (past the last = learned), wrong starts over. */

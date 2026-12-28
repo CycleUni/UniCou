@@ -1,4 +1,4 @@
-/** Drizzle tables of migrations 0001_init.sql and 0001_init.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of migrations 0001_init.sql and 0035_review_item_index.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
 import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
 
@@ -12,7 +12,7 @@ export const reviewStates = pgTable(
     dueAt: integer('due_at'),
     reviewedAt: integer('reviewed_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index('ix_review_states_item').on(t.itemId)],
 );
 
 export const studyReminders = pgTable(

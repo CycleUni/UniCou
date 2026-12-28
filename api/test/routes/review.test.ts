@@ -5,7 +5,11 @@ import { d1 } from '../pg';
  */
 import { describe, expect, it } from 'vitest';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
+import { env } from 'cloudflare:workers';
+import { createDb } from '../../src/db';
+import { runRead } from '../../src/db/read';
 import { now } from '../../src/lib/time';
+import { reviewCountsRead } from '../../src/services/learning/review';
 import { pushContent, type DeliverItem } from '../../src/services/notify/push';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
@@ -118,6 +122,78 @@ describe('spaced review', () => {
     // Reviewing never changes the class answer.
     const mine = await get<{ results: { is_correct: boolean }[] }>(s, `/activities/${q.id}/my-response`);
     expect(mine.results[0]?.is_correct).toBe(false);
+  });
+
+  it('counts for Home in the database exactly what the queue counts, and reads no answer for it', async () => {
+    const lc = await liveCourse(1);
+    const [s] = lc.students as [TestUser];
+    const db = createDb(env.UNICOU_DB);
+    /** An answer as it was stored, one question each: [what, is_correct, answer_json, where its review stands]. */
+    const cases: [string, 0 | 1, Record<string, unknown>, { step: number; due: number | null; run?: number }?][] = [
+      ['wrong', 0, {}],
+      ['wrong but sure', 0, { confidence: 'sure' }],
+      ['right', 1, {}],
+      ['right and sure', 1, { confidence: 'sure' }],
+      ['right, unsure', 1, { confidence: 'unsure' }],
+      ['right, a guess', 1, { confidence: 'guess' }],
+      ['sure after a doubted first vote', 1, { confidence: 'sure', first: { options: [], confidence: 'guess' }, revoted: true }],
+      ['text JSON can hold and Postgres cannot', 1, { confidence: 'guess', reason: '\0 \ud800 \\u0000 "confidence":"sure"' }],
+      ['reviewed, due later', 0, {}, { step: 1, due: 5 * DAY }],
+      ['reviewed, due again', 0, {}, { step: 0, due: 2 * DAY }],
+      ['learned', 0, {}, { step: 3, due: null }],
+      ['learned in a run before this one', 0, {}, { step: 3, due: null, run: 99 }],
+      ['reviewed, then right and sure after all', 1, { confidence: 'sure' }, { step: 1, due: DAY }],
+    ];
+    const start = now();
+    for (const [title, correct, stored, state] of cases) {
+      const q = await missed(lc, { title });
+      await reveal(lc, q);
+      const item = q.items[0]?.id;
+      await d1
+        .prepare('UPDATE responses SET is_correct = ?, answer_json = ?, submitted_at = ? WHERE item_id = ?')
+        .bind(correct, JSON.stringify({ options: [], ...stored }), start, item)
+        .run();
+      if (state)
+        await d1
+          .prepare('INSERT INTO review_states (user_id, item_id, run_no, step, due_at, reviewed_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .bind(s.id, item, state.run ?? 1, state.step, state.due === null ? null : start + state.due, start)
+          .run();
+    }
+    const counts = () => runRead(db, reviewCountsRead(db, s.id));
+    const queued = async () => {
+      const { items: _, ...rest } = await queue(s);
+      return rest;
+    };
+    const seen = [await counts()];
+    expect(seen[0]).toEqual(await queued());
+    for (const days of [1, 1, 1, 2]) {
+      await later(lc, days * DAY);
+      seen.push(await counts());
+      expect(seen.at(-1)).toEqual(await queued());
+    }
+    expect(seen.map((c) => [c.due_count, c.scheduled_count, c.learned_count])).toEqual([
+      [0, 8, 1],
+      [3, 5, 1],
+      [4, 4, 1],
+      [7, 1, 1],
+      [8, 0, 1],
+    ]);
+    expect(seen.map((c) => c.next_due_at)).toEqual([start + DAY, start + 2 * DAY, start + 3 * DAY, start + 5 * DAY, null]);
+
+    const rows = (await Promise.all(reviewCountsRead(db, s.id).statements)).flat();
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain('options');
+  });
+
+  it('counts zeros for somebody who has answered nothing', async () => {
+    const lc = await liveCourse(1);
+    const db = createDb(env.UNICOU_DB);
+    expect(await runRead(db, reviewCountsRead(db, lc.students[0]?.id ?? ''))).toEqual({
+      due_count: 0,
+      scheduled_count: 0,
+      learned_count: 0,
+      next_due_at: null,
+    });
   });
 
   it('gives the calibration page the same dates as the queue', async () => {
