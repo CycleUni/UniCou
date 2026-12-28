@@ -189,20 +189,29 @@ class CourseShell extends ConsumerWidget {
     // Badges follow the content the socket pushes; the tab on screen shows it itself.
     ref.watch(courseContentSyncProvider(courseId)).visiblePath = courseTabs[current].path;
     var selected = visible.indexOf(current);
-    if (selected < 0 && compact && hubBranchPaths.contains(courseTabs[current].path)) selected = visible.length - 1;
+    // A phone reaches this tab through the hub: it carries its own name there, and back leads to the hub.
+    final behindHub = compact && !courseTabs[current].hubOnly && hubBranchPaths.contains(courseTabs[current].path);
+    if (selected < 0 && behindHub) selected = visible.length - 1;
+    void toHub() => context.go('${Routes.courses}/$courseId/hub');
+    String labelOf(CourseTab t) =>
+        t.hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : (isStudent ? t.label : t.staffLabel ?? t.label)(l10n);
     final blocked = isStudent && courseTabs[current].staffOnly;
-    return AdaptiveScaffold(
+    final frame = AdaptiveScaffold(
       documentTitle: course.value?.title,
-      leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
+      leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: behindHub ? toHub : () => context.go(Routes.courses)),
       // D26: the title carries the viewer's role in this course (teacher / TA / student), so the frame says
-      // which side of the course this is without opening a tab.
+      // which side of the course this is without opening a tab. Behind the hub it is the page's name alone.
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: Text(course.value?.title ?? '', key: const ValueKey('course-title'), overflow: TextOverflow.ellipsis),
+            child: Text(
+              role != null && behindHub ? labelOf(courseTabs[current]) : course.value?.title ?? '',
+              key: const ValueKey('course-title'),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          if (role != null) ...[
+          if (role != null && !behindHub) ...[
             const SizedBox(width: 8),
             // Role badge is chrome, not content: never selectable, never I-beam.
             SelectionContainer.disabled(
@@ -243,9 +252,7 @@ class CourseShell extends ConsumerWidget {
           AdaptiveDestination(
             // The hub holds a student's own record but the staff's tools: different icons for different pages.
             icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
-            label: courseTabs[i].hubOnly
-                ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff)
-                : (isStudent ? courseTabs[i].label : courseTabs[i].staffLabel ?? courseTabs[i].label)(l10n),
+            label: labelOf(courseTabs[i]),
             badge: countOf(courseTabs[i].path),
             dot: courseTabs[i].path == 'attendance' && checkInDue,
           ),
@@ -289,6 +296,14 @@ class CourseShell extends ConsumerWidget {
           ),
         ],
       ),
+    );
+    // The system back takes the same way as the button.
+    return PopScope(
+      canPop: !behindHub,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) toHub();
+      },
+      child: frame,
     );
   }
 }

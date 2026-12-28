@@ -18,6 +18,7 @@ import {
 } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
+import { onTimeEnd } from '../../durable-objects/live/policies/checkIn';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
 import { sha256Hex } from '../../lib/crypto';
@@ -86,7 +87,7 @@ export function toAttendanceJson(r: AttendanceRow) {
     scheduled_open_at: r.scheduled_open_at,
     schedule_id: r.schedule_id,
     opened_at: r.opened_at,
-    on_time_until: r.opened_at === null ? null : r.opened_at + r.on_time_min * 60_000,
+    on_time_until: r.opened_at === null ? null : onTimeEnd(r.opened_at + r.on_time_min * 60_000, r.closes_at, r.record_late === 1),
     closes_at: r.closes_at,
     closed_at: r.closed_at,
     close_reason: r.close_reason,

@@ -250,8 +250,14 @@ describe('check-in (S-ATT-01, C-SYS-03)', () => {
   it('record_late=0 counts everyone in the window as on time', async () => {
     const lc = await liveCourse(1);
     const s = await openSheet(lc, { on_time_min: 1, late_min: 5, record_late: false });
+    // The App counts down to the end of "on time": here that is the end of the sheet, for the class and for the teacher.
+    const student = lc.students[0] ?? lc.teacher;
+    const live = await call('GET', `/courses/${lc.cid}/live`, { headers: await bearer(student) });
+    expect(await live.json()).toMatchObject({ attendance: [{ on_time_until: s.closes_at, closes_at: s.closes_at }] });
+    const sheet = await call('GET', `/attendance/${s.id}`, { headers: lc.staffHeaders });
+    expect(await sheet.json()).toMatchObject({ on_time_until: s.closes_at, closes_at: s.closes_at });
     advance(3 * 60_000);
-    expect(await (await checkIn(lc, lc.students[0] ?? lc.teacher, s.id)).json()).toMatchObject({ status: 'on_time' });
+    expect(await (await checkIn(lc, student, s.id)).json()).toMatchObject({ status: 'on_time' });
   });
 
   it('a second check-in keeps the first time; D1 is untouched while open', async () => {

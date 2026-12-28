@@ -577,12 +577,16 @@ void main() {
 
   testWidgets('live answer: waiting while the server is unreachable, then sent; the typed answer survives a reload', (tester) async {
     var online = false;
+    Completer<void>? gate;
     final api = await signedInApi({
       ...activityRoutes(
         role: 'student',
         activity: activityJson(status: 'open', withKey: false),
       ),
-      'GET /activities/q1/my-response': (o) async => online ? json(_mine()) : _down(),
+      'GET /activities/q1/my-response': (o) async {
+        await gate?.future;
+        return online ? json(_mine()) : _down();
+      },
       'POST /activities/q1/responses': (o) async =>
           online ? json({'response_id': 'r1', 'rev': 1, 'accepted_at': DateTime.now().millisecondsSinceEpoch}) : _down(),
     }, me: meJson(id: 's1', role: 'student'));
@@ -597,6 +601,18 @@ void main() {
     await _exhaust(tester);
     expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
     expect(find.byKey(const ValueKey('answered')), findsNothing);
+    // It did not get through: only now does the button offer to send it again.
+    Finder label(String text) => find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.text(text));
+    expect(label('立即重送'), findsOneWidget);
+    // That one is on its way: "being sent" again, until it is back here.
+    gate = Completer<void>();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pump();
+    expect(label('送出中…'), findsOneWidget);
+    gate.complete();
+    gate = null;
+    await tester.pumpAndSettle();
+    expect(label('立即重送'), findsOneWidget);
 
     online = true;
     await _reconnect(tester, api);
