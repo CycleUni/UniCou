@@ -69,8 +69,9 @@ describe('dates (unit)', () => {
     const base = { region: 'tw', created_at: Date.UTC(2026, 7, 20, 3) };
     const jp = selectableTerms('jp', Date.UTC(2026, 8, 2)).current;
     expect(courseDates({ ...base, date_mode: 'term', region: 'jp', starts_at: jp.starts_at, ends_at: jp.ends_at }, current).term).toEqual({
-      start: midnight('2026-09-01'),
-      end: midnight('2027-04-01'),
+      // Midnights in Tokyo, where its classes are.
+      start: Date.parse('2026-09-01T00:00:00+09:00'),
+      end: Date.parse('2027-04-01T00:00:00+09:00'),
     });
     // A Taiwanese term, and a course that names none, are what they were.
     for (const c of [
@@ -78,7 +79,7 @@ describe('dates (unit)', () => {
       { starts_at: null, ends_at: null },
     ])
       expect(courseDates({ ...base, date_mode: 'term', ...c }, current)).toEqual({
-        term: { start: current.start, end: current.end, ...(c.starts_at === null ? { index: current.index } : {}) },
+        term: { start: current.start, end: current.end },
         uid: `-t${current.index}`,
       });
     expect(courseDates({ ...base, date_mode: 'open', starts_at: null, ends_at: null }, current)).toEqual({

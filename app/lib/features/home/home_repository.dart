@@ -5,10 +5,11 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/time/clock.dart';
 import '../courses/course_models.dart' show CourseSummary;
-import '../courses/courses_repository.dart' show broughtCoursesProvider, coursesProvider;
+import '../courses/courses_repository.dart' show broughtCoursesProvider, coursesProvider, knownCoursesProvider;
 import '../notifications/notifications_repository.dart';
 import 'home_hints.dart';
 import 'home_models.dart';
+import 'home_today.dart' show allOnTaiwanTime;
 
 class HomeRepository {
   HomeRepository(this._api, this._clock);
@@ -68,7 +69,11 @@ class HomeController extends AsyncNotifier<HomeSummary> {
     final doneSeq = done.seq;
     // ignore: deprecated_member_use
     final courses = userId != null && !ref.exists(coursesProvider);
-    final answer = ref.watch(homeRepositoryProvider).get(courses: courses);
+    // Where today's classes are worked out here ([homeOnOwnClock]), they come from the course list: it must be as new as this answer.
+    final known = ref.read(knownCoursesProvider);
+    final nowMs = ref.read(clockProvider)().millisecondsSinceEpoch;
+    final again = userId != null && !courses && known != null && !allOnTaiwanTime(known, nowMs);
+    final answer = ref.watch(homeRepositoryProvider).get(courses: courses || again);
     // In place at once, not when it comes: a course joined meanwhile must be able to drop it.
     if (courses) {
       ref.read(broughtCoursesProvider)
@@ -79,6 +84,7 @@ class HomeController extends AsyncNotifier<HomeSummary> {
     if (ref.mounted) {
       // The one reconcile of the course list's badges: the server's unread announcements per course.
       ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
+      if (summary.courses case final list? when again) ref.read(knownCoursesProvider.notifier).read(list);
       // The bell's dot rides on this answer, so Home asks for no unread count of its own.
       dot.seedFromHome(summary.hasUnread, sinceGeneration: dotGeneration);
       final settled = done.applySince(summary, doneSeq);

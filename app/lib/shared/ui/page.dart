@@ -314,6 +314,7 @@ class UPage extends StatefulWidget {
     this.actions = const [],
     this.automaticallyImplyLeading = true,
     this.largeTitle = true,
+    this.foldTitle = true,
     this.headerBottom,
     this.strip,
     this.topBar,
@@ -336,6 +337,9 @@ class UPage extends StatefulWidget {
 
   /// Big title that folds away on scroll (see the class doc).
   final bool largeTitle;
+
+  /// False: the big title stays where it is while the body scrolls (a title that is a control, like the timetable's term).
+  final bool foldTitle;
 
   /// A strip under the head built from [title] (e.g. a course's contents).
   final PreferredSizeWidget? headerBottom;
@@ -399,6 +403,7 @@ class _UPageState extends State<UPage> {
   Widget build(BuildContext context) {
     final w = widget;
     final large = _large;
+    final folds = large && w.foldTitle;
     final top = w.topBar;
     final name = w.documentTitle ?? UPage._textOf(w.title) ?? (top is UTopBar ? UPage._textOf(top.title) : null);
     assert(w.showTitle || name != null, 'A page that does not show its title still needs a name.');
@@ -414,11 +419,11 @@ class _UPageState extends State<UPage> {
                 automaticallyImplyLeading: w.automaticallyImplyLeading,
                 bottom: w.headerBottom,
                 large: large,
-                collapse: large ? _collapse : null,
+                collapse: folds ? _collapse : null,
               ));
     final body = URefreshable(
       onRefresh: w.onRefresh,
-      child: _clearOfSides(large ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body),
+      child: _clearOfSides(folds ? NotificationListener<ScrollNotification>(onNotification: _onScroll, child: w.body) : w.body),
     );
     return UDocumentTitle(
       title: name,

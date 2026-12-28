@@ -18,7 +18,7 @@ import { AppError } from '../../lib/errors';
 import { DAY, MINUTE, now } from '../../lib/time';
 import { termIndex, termStart } from '../admin/statsTime';
 import type { MyCourse } from '../courses/courses';
-import { DEFAULT_REGION, isRegion, onTimetable, sameDayIn } from '../courses/terms';
+import { DEFAULT_REGION, isRegion, onTimetable, regionZone, sameDayIn } from '../courses/terms';
 import { weekOfUser } from '../timetable/personal';
 import { buildCalendar, ICS_TZID, type CalendarEvent } from './ics';
 
@@ -119,10 +119,10 @@ export function currentTerm(at: number): { index: number; start: number; end: nu
 }
 
 /**
- * When a course's classes repeat, and what names that period in the event's UID (SDD §22.71). The feed is written in Taipei
- * time, so a bound at midnight in the course's region becomes Taipei's midnight of the same date.
- *  - A term: its own bounds, the UID numbered by the term they begin in; a course that names no term repeats over the
- *    current Taiwanese one.
+ * When a course's classes repeat, and what names that period in the event's UID (SDD §22.71). Bounds are midnights in
+ * the course's region; when falling back to the current Taiwanese term, its dates become midnights in that region.
+ *  - A term: its own bounds, the UID numbered by the Taiwanese term index of the start date (kept stable across regions);
+ *    a course that names no term repeats over the current Taiwanese one.
  *  - Dates picked by hand: those dates. No end: from its start (or the day it was made) to the end of the next Taiwanese
  *    term, a bound that moves twice a year, so the feed's ETag holds in between. Neither UID changes when the bounds do.
  */
@@ -131,11 +131,18 @@ export function courseDates(
   current: { index: number; start: number; end: number },
 ): { term: { start: number; end: number }; uid: string } {
   const region = isRegion(c.region) ? c.region : DEFAULT_REGION;
-  const day = (at: number) => sameDayIn(region, at, ICS_TZID);
-  if (c.date_mode === 'open') return { term: { start: day(c.starts_at ?? c.created_at), end: termStart(current.index + 2) }, uid: '' };
-  if (c.starts_at === null || c.ends_at === null) return { term: current, uid: `-t${current.index}` };
-  const term = { start: day(c.starts_at), end: day(c.ends_at) };
-  return { term, uid: c.date_mode === 'range' ? '' : `-t${termIndex(term.start)}` };
+  const tz = regionZone(region);
+  const day = (at: number) => sameDayIn(region, at, tz);
+  // A bound of a Taiwanese term, on the same date in the course's region.
+  const fromTaiwan = (at: number) => sameDayIn(DEFAULT_REGION, at, tz);
+  if (c.date_mode === 'open') {
+    return { term: { start: day(c.starts_at ?? c.created_at), end: fromTaiwan(termStart(current.index + 2)) }, uid: '' };
+  }
+  if (c.starts_at === null || c.ends_at === null) {
+    return { term: { start: fromTaiwan(current.start), end: fromTaiwan(current.end) }, uid: `-t${current.index}` };
+  }
+  const uid = c.date_mode === 'range' ? '' : `-t${termIndex(sameDayIn(region, c.starts_at, ICS_TZID))}`;
+  return { term: { start: day(c.starts_at), end: day(c.ends_at) }, uid };
 }
 
 const LABELS = {
@@ -178,11 +185,13 @@ export async function renderFeed(env: Env, token: string): Promise<{ body: strin
   const events: CalendarEvent[] = [];
   // A course of a term that has not begun joins the feed once it does (SDD §22.62).
   for (const c of courses.filter((x) => onTimetable(x, t))) {
+    const tz = regionZone(isRegion(c.region) ? c.region : DEFAULT_REGION);
     const dates = courseDates(c, term);
     for (const m of c.meetings) {
       events.push({
         kind: 'weekly',
         uid: `meeting-${m.id}${dates.uid}@unicou`,
+        tz,
         term: dates.term,
         summary: c.title,
         weekday: m.weekday,

@@ -53,9 +53,9 @@ String relativeDue(AppLocalizations l, int dueAt, DateTime now, CourseZone zone)
   return zone.withCourse(l, dueAt, sentence);
 }
 
-/// Morning / afternoon / evening greeting by the hour of [taipei] (a Taipei wall-clock time).
-String homeGreeting(AppLocalizations l, DateTime taipei) {
-  final h = taipei.hour;
+/// Morning / afternoon / evening greeting by the hour of [own] (a time on the device's clock).
+String homeGreeting(AppLocalizations l, DateTime own) {
+  final h = own.hour;
   if (h >= 5 && h < 12) return l.homeGreetingMorning;
   if (h >= 12 && h < 18) return l.homeGreetingAfternoon;
   return l.homeGreetingEvening;
@@ -67,9 +67,8 @@ String homeGreetingLine(AppLocalizations l, DateTime taipei, String name) {
   return name.trim().isEmpty ? g : l.homeGreetingNamed(g, name.trim());
 }
 
-/// Month, day and weekday for a Taipei wall-clock time.
-String homeDateLine(AppLocalizations l, DateTime taipei) =>
-    l.homeDate(taipei.month, taipei.day, l.weekdayFull(weekdayLabel(l, taipei.weekday % 7)));
+/// Month, day and weekday of a time on the device's clock.
+String homeDateLine(AppLocalizations l, DateTime own) => l.homeDate(own.month, own.day, l.weekdayFull(weekdayLabel(l, own.weekday % 7)));
 
 /// Today's classes, to-dos and unread announcements in one line (parts that are zero are left out). Empty when there is nothing to
 /// count: "no classes today" is said once, by the today section or the all-clear card below.

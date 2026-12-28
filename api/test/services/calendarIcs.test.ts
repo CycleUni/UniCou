@@ -73,4 +73,97 @@ describe('ics', () => {
     expect((body.match(/BEGIN:VEVENT/g) ?? []).length).toBe(2);
     expect(body).toContain(`DTSTAMP:${utcStamp(AT)}`);
   });
+
+  it('emits no extra VTIMEZONE when only Asia/Taipei (or an unknown zone) is used', () => {
+    const term = currentTerm(AT);
+    const body = buildCalendar({
+      name: 'UniCou 課表',
+      stamp: AT,
+      term,
+      events: [
+        { kind: 'weekly', uid: 'tw@unicou', summary: '微積分', weekday: 1, start_time: '08:10', end_time: '10:00' },
+        { kind: 'weekly', uid: 'unk@unicou', summary: 'Unknown', weekday: 2, start_time: '10:10', end_time: '12:00', tz: 'Mars/Olympus' },
+      ],
+    });
+    expect((body.match(/BEGIN:VTIMEZONE/g) ?? []).length).toBe(1);
+    expect(body).toContain('DTSTART;TZID=Asia/Taipei:20260804T101000');
+  });
+
+  it('writes a Tokyo event with Asia/Tokyo TZID and emits its VTIMEZONE once after Asia/Taipei', () => {
+    const term = { start: Date.UTC(2026, 8, 1, -9, 0, 0), end: Date.UTC(2027, 3, 1, -9, 0, 0) };
+    const body = buildCalendar({
+      name: 'UniCou timetable',
+      stamp: AT,
+      term: currentTerm(AT),
+      events: [
+        {
+          kind: 'weekly',
+          uid: 'meeting-jp-1@unicou',
+          summary: '日本語 A',
+          weekday: 2,
+          start_time: '10:00',
+          end_time: '11:30',
+          tz: 'Asia/Tokyo',
+          term,
+        },
+        {
+          kind: 'weekly',
+          uid: 'meeting-jp-2@unicou',
+          summary: '日本語 B',
+          weekday: 4,
+          start_time: '13:00',
+          end_time: '14:30',
+          tz: 'Asia/Tokyo',
+          term,
+        },
+      ],
+    });
+    expect(body).toContain('DTSTART;TZID=Asia/Tokyo:20260901T100000');
+    expect(body).toContain('DTEND;TZID=Asia/Tokyo:20260901T113000');
+    expect(body).toContain('RRULE:FREQ=WEEKLY;UNTIL=20270331T145959Z');
+    expect((body.match(/TZID:Asia\/Tokyo\r\n/g) ?? []).length).toBe(1);
+    expect((body.match(/BEGIN:VTIMEZONE/g) ?? []).length).toBe(2);
+    expect(body.indexOf('TZID:Asia/Taipei')).toBeLessThan(body.indexOf('TZID:Asia/Tokyo'));
+  });
+
+  it('handles America/New_York terms starting in summer time and winter time', () => {
+    const summerTerm = { start: Date.UTC(2026, 7, 1, 4, 0, 0), end: Date.UTC(2027, 0, 1, 5, 0, 0) };
+    const winterTerm = { start: Date.UTC(2027, 0, 1, 5, 0, 0), end: Date.UTC(2027, 7, 1, 4, 0, 0) };
+    expect(firstLocalDate(summerTerm.start, 1, 'America/New_York')).toBe('20260803');
+    expect(firstLocalDate(winterTerm.start, 5, 'America/New_York')).toBe('20270101');
+    const body = buildCalendar({
+      name: 'UniCou timetable',
+      stamp: AT,
+      term: currentTerm(AT),
+      events: [
+        {
+          kind: 'weekly',
+          uid: 'ny-summer@unicou',
+          summary: 'Fall US',
+          weekday: 1,
+          start_time: '09:00',
+          end_time: '10:30',
+          tz: 'America/New_York',
+          term: summerTerm,
+        },
+        {
+          kind: 'weekly',
+          uid: 'ny-winter@unicou',
+          summary: 'Spring US',
+          weekday: 5,
+          start_time: '14:00',
+          end_time: '15:30',
+          tz: 'America/New_York',
+          term: winterTerm,
+        },
+      ],
+    });
+    expect(body).toContain('DTSTART;TZID=America/New_York:20260803T090000');
+    expect(body).toContain('RRULE:FREQ=WEEKLY;UNTIL=20270101T045959Z');
+    expect(body).toContain('DTSTART;TZID=America/New_York:20270101T140000');
+    expect(body).toContain('RRULE:FREQ=WEEKLY;UNTIL=20270801T035959Z');
+    expect(body).toContain('TZID:America/New_York\r\nBEGIN:DAYLIGHT');
+    expect(body).toContain('RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU');
+    expect(body).toContain('RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU');
+  });
 });
