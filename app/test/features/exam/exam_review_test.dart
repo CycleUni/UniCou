@@ -314,10 +314,10 @@ void main() {
     });
 
     testWidgets('time up and a press before the next frame, the answer still on its way', (tester) async {
-      final endsAt = _now + 2500;
+      // The end is far off and the countdown is told by hand: on the real clock a slow machine would get there first.
       final answer = Completer<FakeResponse>();
-      final api = await studentApi({'POST $_submit': (o) => answer.future}, exam: roomExam(pageSize: null, endsAt: endsAt));
-      await openRoom(tester, api, live: roomLive(endsAt: endsAt));
+      final api = await studentApi({'POST $_submit': (o) => answer.future}, exam: roomExam(pageSize: null));
+      await openRoom(tester, api);
       await tapKey(tester, 'exam-submit');
       final countdown = tester.widget<Countdown>(find.byType(Countdown));
       final press = _press(tester);
