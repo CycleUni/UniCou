@@ -9,7 +9,7 @@ import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { parseAnswer } from '../../durable-objects/live/units/learning';
 import { POLICY } from '../../lib/policy';
-import { inList, jsonField } from '../../lib/sql';
+import { inList, jsonFieldOfTyped } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
 import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
 import { confidenceSummary } from './analysis';
@@ -37,7 +37,7 @@ function answersRead(db: Database, courseId: string, own: string | null) {
         eq(activities.status, 'closed'),
         isNull(activities.deletedAt),
         eq(activities.answerMode, 'individual'),
-        isNotNull(jsonField(responses.answerJson, 'confidence')),
+        isNotNull(jsonFieldOfTyped(responses.answerJson, 'confidence')),
         countedAnswer(courseId, responses.groupId, responses.userId),
         own === null
           ? inClosedActivities(responses.activityId, courseId)

@@ -33,7 +33,7 @@
 
 要在主控台操作的：
 
-- Neon：執行 `ALTER DATABASE unicou SET jit = off`。
+- Neon：執行 `ALTER DATABASE unicou SET jit = off`（2026-12-28 查過，還是 `on`）。
 - Cloudflare：確認 Web Analytics 有資料（不要時把 `CF_WEB_ANALYTICS` 設為 `"0"`）；`unicou` Worker 的 secret `TURNSTILE_SECRET` 已用不到，可以刪。**不要刪 Turnstile widget**，UniAuth 的登入頁還在用。
 
 ## 3. 還沒實際驗證
@@ -62,6 +62,17 @@
 | 教師審核 | 教師邀請連結（受邀的申請標記來源，管理員一鍵核准） |
 | `postgres` 4（PR 70） | 出現資料庫連線錯誤時先查這個驅動程式，本機驗不到它在 Hyperdrive 上的行為 |
 | UniAuth | 錯誤日誌會記下 Email 與完整網址；刪除事件遺失且該人在 UniCou 沒有有效登入時要手動處理 |
+
+效能（2026-12-28 效能檢查後決定先不做；當時 8 位使用者、資料庫 14 MB）：
+
+| 項目 | 何時做 |
+|---|---|
+| Worker 靠近資料庫執行（`placement`） | 先看 UniAuth 開啟後的前後數字。UniCou 台灣請求的中位數是 94 ms；`CourseLive` 可能不在新加坡，要連作答延遲一起量 |
+| 換發權杖時同時讀資料庫與問 UniAuth（`services/accounts/sessions.ts` 的 `rotateRefresh`） | `placement` 決定後仍嫌慢時。已撤銷的權杖會多問一次 UniAuth，UniAuth 的回答要等本地檢查通過才能採用 |
+| 首頁兩趟查詢併成一趟（`homeSummary`） | 同上，或考試開放時首頁變慢時 |
+| 開放活動後的推播與站內通知移到 `waitUntil` | 老師反映按下開放要等時。背景失敗老師看不到，要先有記錄可查 |
+| `activities.created_by`、`announcements.author_id`、`attendance_sessions.created_by` 等欄位的索引 | 每天清除的帳號很多時 |
+| 匯出改掉 OFFSET 分頁（`services/exports/generators.ts`） | 匯出大課程變慢時 |
 
 SDD §22.9 另有較小的技術待辦（P2-12），資安風險清單在 `security-privacy.md`。
 
