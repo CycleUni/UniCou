@@ -19,10 +19,15 @@ const requireHistory = (): MiddlewareHandler<AppEnv> => async (c, next) => {
 };
 
 export const historyRoutes = new Hono<AppEnv>()
-  .get('/:cid/me/attendance', requireAuth(), validate('param', params.cid), requireCourseRole(['student']), requireHistory(), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await myAttendance(c.env, getCourse(c).courseId, getAuth(c).userId));
-  })
+  .get(
+    '/:cid/me/attendance',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(['student']),
+    requireHistory(),
+    viewerEdgeCache('me-attendance'),
+    async (c) => c.json(await myAttendance(c.env, getCourse(c).courseId, getAuth(c).userId)),
+  )
 
   .get(
     '/:cid/me/stats',

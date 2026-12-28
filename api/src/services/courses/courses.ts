@@ -36,7 +36,7 @@ import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import { isStaffOf, restorable, type CourseRole } from './membership';
-import { auditWhen, oneWrite, wrote } from './oneWrite';
+import { auditWhen, oneWrite, oneWriteRow, wrote } from './oneWrite';
 import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import {
   DEFAULT_REGION,
@@ -1209,12 +1209,32 @@ export async function createFolder(env: Env, cid: string, input: { name: string;
   return toFolderJson(row);
 }
 
+/**
+ * A write to one folder, answered as `folderCols`. The cached statistics are per folder and carry its name and order (SDD §12.2), so
+ * the course's stats_rev goes up in the same statement when the write hit.
+ */
+const writeFolder = (db: Database, write: SQLWrapper) =>
+  oneWriteRow<FolderRow>(
+    db,
+    [
+      write,
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(eq(courses.id, sql`(SELECT course_id FROM w0)`)),
+    ],
+    sql`id, course_id, name, sort, auto_date, created_at`,
+  );
+
 export async function updateFolder(env: Env, fid: string, input: { name?: string | undefined; sort?: number | undefined }) {
-  const [row] = await createDb(env.UNICOU_DB)
-    .update(folders)
-    .set({ name: sql`COALESCE(${input.name ?? null}, ${folders.name})`, sort: sql`COALESCE(${input.sort ?? null}, ${folders.sort})` })
-    .where(and(eq(folders.id, fid), isNull(folders.deletedAt)))
-    .returning(folderCols);
+  const db = createDb(env.UNICOU_DB);
+  const row = await writeFolder(
+    db,
+    db
+      .update(folders)
+      .set({ name: sql`COALESCE(${input.name ?? null}, ${folders.name})`, sort: sql`COALESCE(${input.sort ?? null}, ${folders.sort})` })
+      .where(and(eq(folders.id, fid), isNull(folders.deletedAt))),
+  );
   if (!row) throw new AppError('common.errNotFound');
   await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
   return toFolderJson(row);
@@ -1241,7 +1261,7 @@ export async function restoreFolder(env: Env, fid: string) {
     .where(and(eq(f.id, fid), isNotNull(f.deletedAt)))
     .limit(1);
   if (found === undefined) throw new AppError('common.errNotFound');
-  const [row] = await db
+  const restore = db
     .update(f)
     .set({
       deletedAt: null,
@@ -1250,8 +1270,8 @@ export async function restoreFolder(env: Env, fid: string) {
         THEN NULL ELSE ${f.autoDate} END`,
       ...(found.auto_date === null ? { createdAt: capped('folders', found.created_at, found.course_id) } : {}),
     })
-    .where(and(eq(f.id, fid), isNotNull(f.deletedAt)))
-    .returning(folderCols);
+    .where(and(eq(f.id, fid), isNotNull(f.deletedAt)));
+  const row = await writeFolder(db, restore);
   if (row === undefined) throw new AppError('common.errNotFound');
   await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
   return toFolderJson(row);
@@ -1259,10 +1279,13 @@ export async function restoreFolder(env: Env, fid: string) {
 
 /** Soft delete. Activities keep their folder_id and appear unfiled (M3). Idempotent. */
 export async function deleteFolder(env: Env, fid: string): Promise<void> {
-  const [row] = await createDb(env.UNICOU_DB)
-    .update(folders)
-    .set({ deletedAt: now() })
-    .where(and(eq(folders.id, fid), isNull(folders.deletedAt)))
-    .returning({ course_id: folders.courseId });
+  const db = createDb(env.UNICOU_DB);
+  const row = await writeFolder(
+    db,
+    db
+      .update(folders)
+      .set({ deletedAt: now() })
+      .where(and(eq(folders.id, fid), isNull(folders.deletedAt))),
+  );
   if (row) await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
 }

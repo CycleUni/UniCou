@@ -16,6 +16,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
+import { viewerEdgeCache } from '../middleware/cache';
 import { BY_ACTIVITY, getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -122,10 +123,14 @@ export const decisionRoutes = new Hono<AppEnv>()
   });
 
 export const courseLearningRoutes = new Hono<AppEnv>()
-  .get('/:cid/calibration', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await courseCalibration(c.env, getCourse(c).courseId));
-  })
+  .get(
+    '/:cid/calibration',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    viewerEdgeCache('calibration'),
+    async (c) => c.json(await courseCalibration(c.env, getCourse(c).courseId)),
+  )
   .get('/:cid/my-calibration', requireAuth(), validate('param', params.cid), requireCourseRole(['student']), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const course = getCourse(c);

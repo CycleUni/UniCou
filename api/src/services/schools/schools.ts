@@ -23,7 +23,7 @@ import { uuidv7 } from '../../lib/ids';
 import { BUILTIN_PERIODS } from '../../lib/policy';
 import { outer } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { writeTogether } from '../../lib/writeTogether';
+import { oneWrite, wrote } from '../courses/oneWrite';
 import { uniauthEnabled } from '../accounts/uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { canTellStaffByDomain, schoolDomains, staffAffiliations, type TeacherRules } from './staffRules';
@@ -51,7 +51,7 @@ export interface AdminSchoolJson extends SchoolJson {
 
 const byName = [sql`lower(${schools.name})`, asc(schools.id)];
 
-/** Public list for the school picker (before sign-in too). */
+/** Public list for the school picker (before sign-in too). Cached per SCHOOL_PERIODS_NS: whatever changes a school's row that shows here bumps it. */
 export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {
   return (
     createDb(env.UNICOU_DB)
@@ -114,10 +114,14 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
   const id = uuidv7();
   const t = now();
   try {
-    await writeTogether(db, [
-      db.insert(schools).values({ id, name, createdAt: t, updatedAt: t, updatedBy: actorId }),
-      auditInsert(db, { actorId, action: 'school.create', targetType: 'school', targetId: id, details: { name }, ...meta }),
-    ]);
+    await oneWrite(
+      db,
+      [
+        db.insert(schools).values({ id, name, createdAt: t, updatedAt: t, updatedBy: actorId }),
+        auditInsert(db, { actorId, action: 'school.create', targetType: 'school', targetId: id, details: { name }, ...meta }),
+      ],
+      { bump: [SCHOOL_PERIODS_NS] },
+    );
   } catch (e) {
     if (isUniqueViolation(e)) throw new AppError('admin.errSchoolNameTaken');
     throw e;
@@ -139,14 +143,18 @@ export async function updateSchool(
     ...(input.term_region !== undefined ? { termRegion: input.term_region } : {}),
   };
   try {
-    const res = await writeTogether(db, [
-      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
-      db
-        .update(schools)
-        .set({ ...set, updatedAt: now(), updatedBy: actorId })
-        .where(eq(schools.id, id)),
-    ]);
-    if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
+    const [written] = await oneWrite(
+      db,
+      [
+        db
+          .update(schools)
+          .set({ ...set, updatedAt: now(), updatedBy: actorId })
+          .where(eq(schools.id, id)),
+        auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
+      ],
+      input.name === undefined ? {} : { bump: [SCHOOL_PERIODS_NS], bumpWhen: wrote(0) },
+    );
+    if (written === 0) throw new AppError('common.errNotFound');
   } catch (e) {
     if (isUniqueViolation(e)) throw new AppError('admin.errSchoolNameTaken');
     throw e;

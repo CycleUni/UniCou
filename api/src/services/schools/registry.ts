@@ -19,6 +19,7 @@ import { inList } from '../../lib/sql';
 import type { UniAuthSchool } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { writeTogether } from '../../lib/writeTogether';
+import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { unwrapAuth } from '../accounts/uniauth';
 import { SCHOOL_PERIODS_NS } from '../periods/periods';
@@ -238,21 +239,26 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
     });
   const t = now();
   if (uniauthId === null) {
-    await writeTogether(db, [
-      db
-        .update(schools)
-        .set({
-          uniauthId: null,
-          uniauthDomainsJson: null,
-          uniauthStudentDomain: null,
-          uniauthActive: null,
-          autoApproveStaffDomain: false,
-          updatedAt: t,
-          updatedBy: actorId,
-        })
-        .where(eq(schools.id, schoolId)),
-      audit(),
-    ]);
+    // An unlinked school is offered in the picker again, whatever the registry said (GET /schools is cached per this version).
+    await oneWrite(
+      db,
+      [
+        db
+          .update(schools)
+          .set({
+            uniauthId: null,
+            uniauthDomainsJson: null,
+            uniauthStudentDomain: null,
+            uniauthActive: null,
+            autoApproveStaffDomain: false,
+            updatedAt: t,
+            updatedBy: actorId,
+          })
+          .where(eq(schools.id, schoolId)),
+        audit(),
+      ],
+      { bump: [SCHOOL_PERIODS_NS] },
+    );
     return;
   }
   const record = unwrapAuth(
