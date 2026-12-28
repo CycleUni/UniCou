@@ -1,8 +1,9 @@
 import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { hashPassword } from '../../src/services/accounts/passwords';
+import { POLICY } from '../../src/lib/policy';
 import { nowSeconds } from '../../src/lib/time';
-import { call, cookieValue, errCode, setCookies, testEnv } from '../helpers/app';
+import { call, cookieValue, errCode, roomInWindow, setCookies, testEnv } from '../helpers/app';
 import { accessToken, bearer, createUser } from '../helpers/fixtures';
 
 const PW = 'correct horse battery';
@@ -213,6 +214,7 @@ describe('campus NAT: many students behind one IP', () => {
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
     const u = await userWithPassword();
     const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
+    await roomInWindow(POLICY.LOGIN_ACCOUNT_LIMIT.windowMs);
     for (let i = 0; i < 10; i++)
       expect((await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } })).status).toBe(200);
     const blocked = await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } });

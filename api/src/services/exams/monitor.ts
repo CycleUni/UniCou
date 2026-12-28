@@ -47,17 +47,19 @@ import {
   type Database,
   type Statement,
 } from '../../db';
+import type { ExamWindowFor } from '../../durable-objects/live/CourseLive';
 import type { Env } from '../../env';
 import { addedSecOf, examSettingsOf, ownTimeOf } from '../../durable-objects/live/policies/exam';
 import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { log } from '../../lib/log';
 import { localized, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { MonitorEventsBody, MonitorSignalInput } from '../../schemas/monitor';
-import { isLive, makeupUsers, type ActivityRow } from '../activities/activities';
+import { getActivityRow, isLive, makeupUsers, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
 import {
   beatRows,
@@ -334,6 +336,67 @@ const signalJson = (r: typeof examMonitorSignals.$inferSelect, who: MonitorStude
   client: r.client,
 });
 
+type StudentTime = Extract<ExamWindowFor, { gone: false }>;
+
+/** When this student may write, for the gaps in their data (monitorData.ts). */
+const spansFor = (r: ActivityRow, st: StudentTime, t: number) =>
+  writableSpans(
+    { ...r, ends_at: st.makeup ? r.ends_at : st.unit_ends_at, general_ended_at: st.general_ended_at ?? r.general_ended_at },
+    st.personal,
+    t,
+    examSettingsOf(r.settings_json).timing === 'personal'
+      ? { started_at: st.started_at, duration_ms: st.duration_sec === null ? null : st.duration_sec * 1000 }
+      : undefined,
+  );
+
+const refOf = (
+  userId: string,
+  me: { display_name: string; seat_no: number | null; student_no: string | null } | undefined,
+): MonitorStudentRef => ({
+  user_id: userId,
+  display_name: me?.display_name ?? '',
+  seat_no: me?.seat_no ?? null,
+  student_no: me?.student_no ?? null,
+});
+
+/** A beat and nothing else, before the hand-in: one statement; only one that did end another device's leave costs more. */
+async function recordBeat(env: Env, r: ActivityRow, userId: string, deviceId: string, st: StudentTime, t: number): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const spans = spansFor(r, st, t);
+  const seen = seenUpsert({ activityId: r.id, runNo: r.run_no, userId, at: t, beat: true, handedInAt: null }, spans);
+  const ending = {
+    activityId: r.id,
+    runNo: r.run_no,
+    userId,
+    deviceId,
+    at: t,
+    from: spans.findLast((s) => s.from <= t)?.from ?? t,
+  };
+  const ended = db.$with('ended').as(endLeaves(db, { ...ending, openedAt: null, others: true }));
+  const rows = await db.with(db.$with('seen', {}).as(seen), ended).select().from(ended);
+  if (rows.length === 0) return;
+  const [me] = await studentRefStmt(db, r.course_id, userId);
+  await pushMonitor(env, r, refOf(userId, me), rows, { away: false, at: t });
+}
+
+/**
+ * The beat that came with a draft (services/exams/draft.ts), under the same rules as one of its own. False: it was not taken, for
+ * whatever reason; the App then reports it by itself and hears why.
+ */
+export async function beatWithDraft(env: Env, activityId: string, userId: string, deviceId: string, st: ExamWindowFor): Promise<boolean> {
+  if (st.gone || !st.open || st.status !== 'in_progress') return false;
+  try {
+    const r = await getActivityRow(env, activityId);
+    if (r?.run_no !== st.run_no) return false;
+    assertMonitorable(r);
+    await recordBeat(env, r, userId, deviceId, st, now());
+    return true;
+  } catch (e) {
+    if (!(e instanceof AppError)) log('warn', { msg: 'exam.draft_beat_failed', activity_id: activityId, err: String(e) });
+    return false;
+  }
+}
+
 /**
  * POST /activities/{aid}/monitor-events (a student of the course). Stores new `leave` / `multi_device` /
  * `device` rows (duplicates ignored; a leave known already is corrected in its row) and signals, then pushes the leaves, second devices and `away` to staff. Returns how
@@ -352,23 +415,14 @@ export async function recordMonitorEvents(
   if (st === null) return nothing;
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  const spans = writableSpans(
-    { ...r, ends_at: st.makeup ? r.ends_at : st.unit_ends_at, general_ended_at: st.general_ended_at ?? r.general_ended_at },
-    st.personal,
-    t,
-    examSettingsOf(r.settings_json).timing === 'personal'
-      ? { started_at: st.started_at, duration_ms: st.duration_sec === null ? null : st.duration_sec * 1000 }
-      : undefined,
-  );
+  if (st.handedInAt === null && body.events.every((e) => e.kind === 'beat')) {
+    await recordBeat(env, r, userId, body.device_id, st, t);
+    return nothing;
+  }
+  const spans = spansFor(r, st, t);
   const beat = body.events.some((e) => e.kind === 'beat');
   const seen = seenUpsert({ activityId: r.id, runNo: r.run_no, userId, at: t, beat, handedInAt: st.handedInAt }, spans);
   const seenCte = db.$with('seen', {}).as(seen);
-  const refOf = (me: { display_name: string; seat_no: number | null; student_no: string | null } | undefined): MonitorStudentRef => ({
-    user_id: userId,
-    display_name: me?.display_name ?? '',
-    seat_no: me?.seat_no ?? null,
-    student_no: me?.student_no ?? null,
-  });
   const ending = {
     activityId: r.id,
     runNo: r.run_no,
@@ -378,17 +432,7 @@ export async function recordMonitorEvents(
     from: spans.findLast((s) => s.from <= t)?.from ?? t,
   };
   if (body.events.every((e) => e.kind === 'beat')) {
-    if (st.handedInAt !== null) {
-      await db.execute(seen);
-      return nothing;
-    }
-    // One statement; only a beat that did end another device's leave costs more.
-    const ended = db.$with('ended').as(endLeaves(db, { ...ending, openedAt: null, others: true }));
-    const rows = await db.with(seenCte, ended).select().from(ended);
-    if (rows.length > 0) {
-      const [me] = await studentRefStmt(db, r.course_id, userId);
-      await pushMonitor(env, r, refOf(me), rows, { away: false, at: t });
-    }
+    await db.execute(seen);
     return nothing;
   }
   /** A leave's one row, by device and moment of leaving. */
@@ -625,7 +669,7 @@ export async function recordMonitorEvents(
   if (ended.length > 0 && away === null) back = true;
   const shown = [...stored.filter((s) => s.kind !== 'device'), ...ended];
   const awayNow = away !== null ? { away: true, at: away.at } : back ? { away: false, at: t } : null;
-  if (shown.length > 0 || awayNow !== null) await pushMonitor(env, r, refOf(me), shown, awayNow);
+  if (shown.length > 0 || awayNow !== null) await pushMonitor(env, r, refOf(userId, me), shown, awayNow);
   return { stored: stored.length + storedSignals.length, suspicious_after_ms: POLICY.EXAM_MONITOR_SUSPICIOUS_MS };
 }
 

@@ -187,7 +187,7 @@ export const POLICY = {
   // ── Requests and fields ─────────────────────────────────────────
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
-  /** Exam draft (PUT /activities/{aid}/draft): max size per request; smaller than a submission, because it is sent every 10-15 seconds. */
+  /** Exam draft (PUT /activities/{aid}/draft): max size per request; smaller than a submission, because it is sent every minute. */
   EXAM_DRAFT_BODY_MAX: 128 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
   /**

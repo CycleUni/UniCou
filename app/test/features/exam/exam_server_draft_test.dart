@@ -155,8 +155,9 @@ Future<void> _some(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+/// The draft's next regular turn.
 Future<void> _upload(WidgetTester tester) async {
-  await tester.pump(const Duration(seconds: 24));
+  await tester.pump(const Duration(seconds: 60));
   await _some(tester);
 }
 
@@ -332,7 +333,7 @@ void main() {
     await leaveRoom(tester);
   });
 
-  testWidgets('the read keeps failing: the paper opens, nothing is sent, it is tried at the pace of the uploads', (tester) async {
+  testWidgets('the read keeps failing: the paper opens, nothing is sent, it is tried every 24 s', (tester) async {
     final server = _Server(answers: {'i1': _optionA}, seq: _now - 1000)..readFails = true;
     final api = await studentApi(server.routes, exam: roomExam(pageSize: null));
     await openRoom(tester, api);
@@ -720,8 +721,10 @@ void main() {
       testWidgets('B arrived, C did not, the other device went on from B with another question: C stays', (tester) async {
         final (_, server) = await lost(tester, ['B', 'C'], back: 'C');
         server.other({'i4': _text('B'), 'i1': _optionA});
-        await _upload(tester);
-        await _upload(tester);
+        // The pauses after the failures, then a turn that brings the other one's draft, then one that takes this one's.
+        for (var i = 0; i < 4; i++) {
+          await _upload(tester);
+        }
         expect(server.answers, {'i4': _text('C'), 'i1': _optionA});
         await leaveRoom(tester);
       });
@@ -902,7 +905,7 @@ void main() {
       // Opened live first: the page is built once more when the live channel connects.
       await openRoom(tester, api);
       await tester.enterText(keyed('exam-text'), '舊');
-      await tester.pump(const Duration(seconds: 24));
+      await tester.pump(const Duration(seconds: 60));
       expect(server.bodies, hasLength(1));
       run = 2;
       server

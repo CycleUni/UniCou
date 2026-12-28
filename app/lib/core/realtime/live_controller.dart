@@ -18,6 +18,7 @@ import '../network/retry_policy.dart';
 import '../platform/capabilities.dart';
 import '../platform/device_id.dart';
 import '../time/clock.dart';
+import 'home_relay.dart';
 import 'live_connection.dart';
 import 'live_socket.dart';
 import 'live_state.dart';
@@ -141,15 +142,23 @@ class LiveController extends Notifier<LiveState> {
       pool.remove(keep);
     });
     final activity = _activity = ref.watch(activityMonitorProvider);
+    final relay = ref.read(homeRelayProvider);
     final socket = _socket = LiveSocket(
       uri: liveSocketUri(Env.apiBase, Uri.base, courseId),
       connector: ref.watch(liveConnectorProvider),
       fetchProtocols: _fetchProtocols,
-      helloExtra: () => {'client': _clientName(), 'app_version': '1.0.0', 'device_id': ref.read(liveClientIdProvider)},
+      helloExtra: () => {
+        'client': _clientName(),
+        'app_version': '1.0.0',
+        'device_id': ref.read(liveClientIdProvider),
+        'home': relay.alone.value,
+      },
       canRetry: () => activity.active.value,
     );
     if (_projectors > 0) _view();
-    final sub = socket.events.listen(_apply);
+    final sub = socket.events.listen((e) => e.type == 'home.changed' ? relay.add(e) : _apply(e));
+    void onAlone() => socket.setHome(relay.alone.value);
+    relay.alone.addListener(onAlone);
     socket.status.addListener(_syncStatus);
     socket.degraded.addListener(_onDegraded);
     activity.active.addListener(_onActivity);
@@ -158,6 +167,7 @@ class LiveController extends Notifier<LiveState> {
       linger?.cancel();
       pool.remove(keep);
       unawaited(sub.cancel());
+      relay.alone.removeListener(onAlone);
       activity.active.removeListener(_onActivity);
       _poll?.cancel();
       for (final t in _settleTimers.values) {

@@ -224,7 +224,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the paper goes to the server as a draft every 24 s while it changes, best effort and in order', (tester) async {
+  testWidgets('the paper goes to the server as a draft every minute while it changes, best effort and in order', (tester) async {
     final bodies = <Map<String, dynamic>>[];
     final api = await studentApi({
       'PUT /activities/q1/draft': (o) async {
@@ -235,7 +235,7 @@ void main() {
     });
     await openLive(tester, api, [liveExam()]);
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '先寫這些');
-    await tester.pump(const Duration(seconds: 25));
+    await tester.pump(const Duration(seconds: 61));
     expect(bodies, hasLength(1));
     expect(bodies.single['answers'], [
       {
@@ -243,13 +243,13 @@ void main() {
         'answer': {'text': '先寫這些'},
       },
     ]);
-    // Failed: tried again at the next interval with a newer seq; the page never showed an error.
+    // Failed: tried again sooner than that, with a newer seq; the page never showed an error.
     await tester.pump(const Duration(seconds: 24));
     expect(bodies, hasLength(2));
     expect(bodies[1]['seq'] as int, greaterThan(bodies[0]['seq'] as int));
     expect(tester.widget<ErrorBanner>(find.byType(ErrorBanner)).error, isNull);
     // Nothing changed since: nothing more is sent.
-    await tester.pump(const Duration(seconds: 48));
+    await tester.pump(const Duration(seconds: 120));
     expect(bodies, hasLength(2));
     await tester.pumpWidget(const SizedBox());
   });

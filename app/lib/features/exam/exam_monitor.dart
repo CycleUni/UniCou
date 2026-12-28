@@ -445,7 +445,8 @@ const _maxCount = 1000;
 /// carry their total length.
 ///
 /// Every [examMonitorBeatEvery] a `beat` says that the monitor is running. It is neither queued nor stored: one that could
-/// not be sent goes with the next request.
+/// not be sent goes with the next request. With nothing else to report it goes along with the paper's draft
+/// ([ExamMonitorReporter.offerBeat]), so that writing is one request a minute, not two.
 ///
 /// Weak network: events are queued (persisted per paper) and sent in batches when the server is reachable
 /// again; the server keeps its own receive time, so late events are still in order of arrival and ids make
@@ -635,8 +636,10 @@ class ExamMonitorReporter {
     _beat = Timer.periodic(examMonitorBeatEvery, (_) {
       _foldOutside();
       _beatDue = _beats;
+      offerBeat?.call();
       unawaited(flush());
     });
+    offerBeat?.call();
     await _persist();
     await flush();
   }
@@ -883,17 +886,42 @@ class ExamMonitorReporter {
     if (!_shares) await store.save(activityId, _backlog);
   }
 
+  /// A beat's minute, the first one at the start: whoever has a request of its own to send does so now and can [takeBeat]
+  /// for it. Offered every time, so that its own minutes run with these.
+  void Function()? offerBeat;
+
+  /// The beat is on its way with another request, until [beatDone].
+  bool _beatOut = false;
+  bool get _beatReady => _beatDue && !_beatOut;
+
+  /// Whether the caller's request is to carry the beat, which goes with the events when there are any; it then says how
+  /// that went ([beatDone]).
+  bool takeBeat() {
+    if (!_beatReady || _queue.isNotEmpty || _sending || _stopped || _cancelled) return false;
+    return _beatOut = true;
+  }
+
+  /// [taken]: the server has the beat. If not, it goes by itself, and the server says why it takes none.
+  void beatDone({required bool taken}) {
+    _beatOut = false;
+    if (taken) {
+      _beatDue = false;
+      _attempt = 0;
+    }
+    unawaited(flush());
+  }
+
   /// Sends the queue (and a beat that is due) in batches of [_batch]; keeps it on any failure that is not final and
   /// retries with back-off. A batch the server does not understand goes again event by event, without the one at fault.
   Future<void> flush({bool force = false}) async {
-    if (_cancelled || _sending || (_queue.isEmpty && !_beatDue) || (_stopped && !force)) return;
+    if (_cancelled || _sending || (_queue.isEmpty && !_beatReady) || (_stopped && !force)) return;
     _sending = true;
     _retry?.cancel();
     _retry = null;
     var single = false;
     try {
-      while (!_cancelled && (_queue.isNotEmpty || _beatDue)) {
-        final beat = _beatDue && (!single || _queue.isEmpty);
+      while (!_cancelled && (_queue.isNotEmpty || _beatReady)) {
+        final beat = _beatReady && (!single || _queue.isEmpty);
         final batch = _queue.take(single ? 1 : _batch - (beat ? 1 : 0)).toList();
         try {
           await send({

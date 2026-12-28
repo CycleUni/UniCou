@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
-import { checkIn, clock, connect, drainAlarms, liveCourse, openSheet } from '../helpers/live';
+import { checkIn, clock, connect, drainAlarms, hello, liveCourse, openSheet } from '../helpers/live';
 
 describe('attendance events', () => {
   it('opened → updated (staff only) → closed → settled', async () => {
@@ -36,6 +36,40 @@ describe('attendance events', () => {
 
     // students never receive staff-only events
     expect(student?.messages.some((m) => m.type === 'attendance.updated' || m.type === 'attendance.settled')).toBe(false);
+  });
+
+  it('a class that checks in together costs its own rows only, and staff who come back get what they missed', async () => {
+    const lc = await liveCourse(4);
+    const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher, s4 = lc.teacher] = lc.students;
+    const staff = (await connect(lc, lc.teacher)).socket;
+    await hello(staff);
+    const s = await openSheet(lc);
+    const lastSeq = (await staff?.next('attendance.opened'))?.seq ?? 0;
+    const rows = () =>
+      runInDurableObject(lc.stub, (_i, { storage: { sql } }) => ({
+        events: sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM events`).one().n,
+        idem: sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM idem`).one().n,
+      }));
+    const before = await rows();
+    for (const u of [s1, s2, s3]) await checkIn(lc, u, s.id);
+    const seen = [];
+    for (let i = 0; i < 3; i++) seen.push(await staff?.next('attendance.updated'));
+    expect(seen.map((m) => (m?.data.changed as { user_id: string }).user_id)).toEqual([s1.id, s2.id, s3.id]);
+    expect(seen.map((m) => m?.seq)).toEqual([0, 0, 0]);
+    expect(seen[2]?.data.counts).toMatchObject({ on_time: 3, absent: 1 });
+    expect(await rows()).toEqual({ ...before, idem: 0 });
+
+    staff?.ws.close(1000, 'away');
+    await checkIn(lc, s4, s.id);
+    const back = (await connect(lc, lc.teacher)).socket;
+    const student = (await connect(lc, s1)).socket;
+    for (const socket of [back, student]) socket?.send('hello', { last_seq: lastSeq });
+    const changed = [];
+    for (let i = 0; i < 4; i++) changed.push(await back?.next('attendance.updated'));
+    expect(changed.map((m) => (m?.data.changed as { user_id: string }).user_id)).toEqual([s1.id, s2.id, s3.id, s4.id]);
+    expect(changed[0]?.data.counts).toMatchObject({ on_time: 4, absent: 0 });
+    expect([...(back?.messages ?? []), ...(student?.messages ?? [])].some((m) => m.type === 'snapshot')).toBe(false);
+    await expect(student?.next('attendance.updated', 700)).rejects.toThrow(/timeout/);
   });
 
   it('a code sheet on the projector arms no rotation alarm (codes come from REST, SDD §10.11)', async () => {

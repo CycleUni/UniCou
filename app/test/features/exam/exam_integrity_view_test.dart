@@ -32,6 +32,10 @@ void main() {
   /// The code every report is refused with.
   String? refuse;
 
+  /// The drafts sent, and how one is answered.
+  late List<Map<String, dynamic>> drafts;
+  late Map<String, Object?> Function(Map<String, dynamic> body) onDraft;
+
   /// What a hand-in is answered with instead of a receipt.
   (int, String)? turnedAway;
 
@@ -39,6 +43,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     events = [];
     handedIn = [];
+    drafts = [];
+    onDraft = (body) => {'seq': body['seq'], 'stored': true, 'beat': body.containsKey('beat')};
     browser = FakeExamBrowser();
     refuse = null;
     turnedAway = null;
@@ -68,6 +74,10 @@ void main() {
           if (refuse case final code?) return FakeResponse.error(409, code);
           events.addAll((bodyOf(o)['events'] as List).cast<Map<String, Object?>>());
           return json({'stored': 1, 'suspicious_after_ms': 5000});
+        },
+        'PUT /activities/q1/draft': (o) async {
+          drafts.add(bodyOf(o));
+          return json(onDraft(drafts.last));
         },
         'POST /activities/q1/submission': (o) async {
           if (turnedAway case (final status, final code)) return FakeResponse.error(status, code);
@@ -132,6 +142,26 @@ void main() {
     expect(question, findsOneWidget);
     expect(find.text('because'), findsOneWidget);
     expect(keyed('exam-submit'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('while answers change, the monitor’s beat goes along with the draft: one request a minute', (tester) async {
+    await open(tester);
+    expect((of('beat').length, drafts.length), (1, 0));
+    for (var minute = 1; minute <= 3; minute++) {
+      await tester.enterText(find.byType(TextField).first, 'because $minute');
+      await tester.pump(examMonitorBeatEvery);
+    }
+    expect((of('beat').length, drafts.length), (1, 3));
+    expect(drafts.map((d) => (d['beat'] as Map)['device_id']).toSet(), hasLength(1));
+    // Nothing changed: the beat goes by itself.
+    await tester.pump(examMonitorBeatEvery);
+    expect((of('beat').length, drafts.length), (2, 3));
+    // An older server says nothing of a beat.
+    onDraft = (body) => {'seq': body['seq'], 'stored': true};
+    await tester.enterText(find.byType(TextField).first, 'because');
+    await tester.pump(examMonitorBeatEvery);
+    expect((of('beat').length, drafts.length), (3, 4));
     await close(tester);
   });
 

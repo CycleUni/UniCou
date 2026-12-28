@@ -457,6 +457,8 @@ export const examDraftBody = z.strictObject({
   base: draftSeq.nullable().optional(),
   run_no: z.number('live.validation.answerShape').int('live.validation.answerShape').min(1, 'live.validation.answerShape').optional(),
   answers: z.array(answerBody.pick({ item_id: true, answer: true })).max(POLICY.ITEMS_PER_ACTIVITY_MAX),
+  /** The monitor's `beat` of this device comes along (SDD §22.28): one request a minute instead of two. */
+  beat: z.strictObject({ device_id: z.string('live.validation.answerShape').min(1).max(64) }).optional(),
 });
 export type ExamDraftInput = z.output<typeof examDraftBody>;
 

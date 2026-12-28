@@ -201,6 +201,11 @@ class LiveSocket {
     if (status.value == LiveStatus.open) _send('view', {'mode': mode});
   }
 
+  /// Whether Home changes may come over this socket (`HomeRelay.alone`); after a reconnect the hello says it.
+  void setHome(bool alone) {
+    if (status.value == LiveStatus.open) _send('home', {'alone': alone});
+  }
+
   Future<void> dispose() async {
     _stopped = true;
     _retry?.cancel();

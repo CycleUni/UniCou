@@ -367,8 +367,22 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       upload: (d, seq) async {
         // Handed in and not touched since: the server has more than a draft.
         if (!_dirty || !stillMine()) return null;
+        Future<ExamDraftSaved> save({String? beatOf, void Function()? onBeat}) =>
+            repo.saveDraft(_aid, seq, d.answers, runNo: d.runNo, base: d.seq, beatOf: beatOf, onBeat: onBeat);
+        final m = _monitor;
+        final carries = m != null && m.runNo == d.runNo && m.takeBeat();
+        var taken = false;
         try {
-          return await repo.saveDraft(_aid, seq, d.answers, runNo: d.runNo, base: d.seq);
+          if (!carries) return await save();
+          try {
+            return await save(beatOf: m.deviceId, onBeat: () => taken = true);
+          } on AppError catch (e) {
+            // A server from before the beat could come along refuses the whole request.
+            if (e.status != 400) rethrow;
+            return await save();
+          } finally {
+            m.beatDone(taken: taken);
+          }
         } on AppError catch (e) {
           // The paper is over, or a new run began: asking again every interval would get the same answer until the page is left.
           if (!const {'live.errClosed', 'live.errAlreadyAnswered', 'exam.errStaleRun'}.contains(e.code)) rethrow;
@@ -444,6 +458,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           _monitorAgain = Timer(examMonitorBeatEvery, _syncMonitor);
         },
       );
+      m.offerBeat = () {
+        if (mounted) _drafts.turn();
+      };
       ref.read(examMonitorsProvider).add(m);
     }
     _tellFullscreen();
@@ -576,7 +593,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         _arrived = (draft: got);
         if (_exam != null) setState(_takeDraft);
       } on Object {
-        if (mounted && epoch == _epoch) _draftRetry = Timer(_drafts.uploadEvery, () => unawaited(_readDraft()));
+        if (mounted && epoch == _epoch) _draftRetry = Timer(_drafts.retryEvery, () => unawaited(_readDraft()));
       }
     }
 
@@ -935,7 +952,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       if (a != null && a.status != 'open' && !(_submission?.handedIn ?? false)) spreadFetch(_loadIfMounted);
     }
     // My time ran out while others still write (T-EXAM-14), or the teacher ended the exam, maybe before my own countdown
-    // fired: hand in what is on the paper now, inside the grace period. The server's draft can be 24 s old.
+    // fired: hand in what is on the paper now, inside the grace period. The server's draft can be a minute old.
     // Ended by the teacher, a page with nothing of its own sends nothing: the paper may be open on another device or tab,
     // and the server's draft counts. Restored here and never sent is its own.
     if (next.phase != 'open') {
@@ -1198,7 +1215,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     });
   }
 
-  /// [endsAt]: when my time to write ends (null: none, or nothing to write). Uploads are 24 s apart and wait longer after
+  /// [endsAt]: when my time to write ends (null: none, or nothing to write). Uploads are a minute apart and wait longer after
   /// failures, so without this the last ones could be missing at the server when the page does not get through at the end.
   void _armEndSync(int? endsAt) {
     if (endsAt == _endSyncFor) return;

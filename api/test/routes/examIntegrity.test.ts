@@ -182,6 +182,52 @@ describe('beats: whether the monitoring data is complete', () => {
     expect(await rowOf(lc, q, s)).toMatchObject({ data: 'gaps', gap_ms: 9 * MIN });
   });
 
+  it('a beat that comes with a draft counts like one of its own: data, gaps and another device’s open leave', async () => {
+    const lc = await liveCourse(2);
+    const [s = lc.teacher, other = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    await start(s, q);
+    let seq = 0;
+    const draft = async (u: TestUser, exam: Question, device = 'd', over: Record<string, unknown> = {}) => {
+      const r = await call('PUT', `/activities/${exam.id}/draft`, {
+        body: { seq: ++seq, answers: [], beat: { device_id: device }, ...over },
+        headers: await bearer(u),
+      });
+      expect(r.status, await r.clone().text()).toBe(200);
+      return r.json<Record<string, unknown>>();
+    };
+    for (let i = 0; i < 3; i++) {
+      advance(MIN);
+      expect(await draft(s, q)).toEqual({ saved_at: clock(), seq, saved: 0, rejected: [], beat: true });
+    }
+    expect(await rowOf(lc, q, s)).toMatchObject({ data: 'ok', gap_ms: 0, last_seen_at: clock() });
+    advance(5 * MIN);
+    await draft(s, q);
+    expect(await rowOf(lc, q, s)).toMatchObject({ data: 'gaps', gap_ms: 5 * MIN });
+    expect((await view(lc, q)).events).toEqual([]);
+
+    // Gone on another device: a draft from there ends the open leave, one from the device that left does not.
+    await report(s, q, [{ id: 'a', kind: 'away', at: 1 }]);
+    advance(20_000);
+    await draft(s, q);
+    expect((await view(lc, q)).summary.away_now).toBe(1);
+    // Another device's newer draft stands: this one is stale, its beat still counts.
+    expect(await draft(s, q, 'e', { base: null })).toMatchObject({ stale: true, beat: true });
+    expect(await view(lc, q)).toMatchObject({
+      summary: { away_now: 0 },
+      events: [{ kind: 'leave', duration_ms: 20_000, suspicious: true }],
+    });
+
+    // Without `beat` nothing is reported; an exam without monitoring saves the draft and takes no beat.
+    await start(other, q);
+    const plain = await call('PUT', `/activities/${q.id}/draft`, { body: { seq: 1, answers: [] }, headers: await bearer(other) });
+    expect(await plain.json()).not.toHaveProperty('beat');
+    expect(await rowOf(lc, q, other)).toMatchObject({ last_seen_at: null });
+    const free = await openExam(lc, { exam: { monitor: false } });
+    await start(s, free);
+    expect(await draft(s, free)).toEqual({ saved_at: clock(), seq, saved: 0, rejected: [] });
+  });
+
   it('nothing at all for over 2 minutes is "none"; an App that sends no beats is "unknown"; a paper not started is neither', async () => {
     const lc = await liveCourse(3);
     const [silent = lc.teacher, old = lc.teacher, absent = lc.teacher] = lc.students;
