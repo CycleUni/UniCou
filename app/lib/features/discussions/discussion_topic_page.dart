@@ -168,7 +168,7 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                       _TopicHead(topic: t),
                       SectionHeading(
                         l10n.labelWithNote(l10n.discRepliesHeading, '${t.replies.length}'),
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 32, 16, 12),
                       ),
                       if (t.replies.isEmpty)
                         Padding(

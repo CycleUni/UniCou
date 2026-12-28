@@ -123,7 +123,7 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
                   _ => l10n.ewWeek(d.week!),
                 }, style: muted),
                 if (!d.enabled) ...[const SizedBox(height: 4), Text(l10n.alertsDisabled, key: const ValueKey('ew-disabled'))],
-                const SizedBox(height: 12),
+                const SizedBox(height: 24),
                 USegmented<String?>(
                   showIcons: false,
                   selected: _tab,

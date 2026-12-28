@@ -133,7 +133,7 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(l10n.hwFfIntro, style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 24),
                   if (!o.enabled) ...[
                     Text(l10n.hwFfOff, key: const ValueKey('hw-ff-off-state'), style: theme.textTheme.titleSmall),
                     if (o.ungraded > 0) ...[

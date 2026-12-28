@@ -249,7 +249,12 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
     for (final (n, p) in parts.indexed) {
       final start = first;
       if (headed) {
-        slivers.add(SliverToBoxAdapter(key: _headings[p.name] ??= GlobalKey(), child: centred(_partHead(l10n, n, p))));
+        slivers.add(
+          SliverToBoxAdapter(
+            key: _headings[p.name] ??= GlobalKey(),
+            child: Padding(padding: const EdgeInsets.only(top: 20), child: centred(_partHead(l10n, n, p))),
+          ),
+        );
       }
       slivers.add(
         SliverList.builder(
@@ -384,7 +389,7 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
         ActionBar.of(
           padding: EdgeInsets.zero,
           inline: 3,

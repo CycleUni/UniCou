@@ -220,7 +220,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
         value: _idColumn,
         onChanged: _busy ? null : (v) => _change(() => _idColumn = v),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 24),
       Text(l10n.gbFills, style: Theme.of(context).textTheme.titleMedium),
       for (var i = 0; i < _fills.length; i++)
         Row(
@@ -275,7 +275,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
     final theme = Theme.of(context);
     String who(String? no, String? name) => [?no, ?name].join(' · ');
     return [
-      const SizedBox(height: 20),
+      const SizedBox(height: 24),
       Text(l10n.gbReport, style: theme.textTheme.titleMedium),
       Text(l10n.gbSummary(r.studentsInFile, r.changes.length, r.issues.length), key: const ValueKey('gb-summary')),
       for (final type in _issueOrder)

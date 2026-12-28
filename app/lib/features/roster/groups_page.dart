@@ -179,7 +179,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
                   children: [
                     if (_busy) const UProgressBar(),
                     // D22: the first group is added from the empty state.
@@ -232,6 +232,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 4),
                               if (g.members.isEmpty)
                                 Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodyMedium)
                               else

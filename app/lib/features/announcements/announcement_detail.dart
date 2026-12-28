@@ -233,7 +233,7 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
             ErrorBanner(error: _error),
             if (a.body.isNotEmpty) ...[const SizedBox(height: 16), SelectableText(a.body, key: const ValueKey('ann-view-body'))],
             if (a.attachments.isNotEmpty) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               Text(l10n.annAttachments, style: theme.textTheme.titleSmall),
               const SizedBox(height: 8),
               for (final f in a.attachments)

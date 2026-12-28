@@ -124,14 +124,14 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(l10n.alertsPrivacyNote, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.muted)),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     UButton.secondary(
                       key: const ValueKey('alert-early-warning'),
                       compact: true,
                       onPressed: () => context.push('/courses/${widget.courseId}/stats/early-warning'),
                       label: Text(l10n.ewTitle),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 24),
                     USegmented<String?>(
                       key: const ValueKey('alert-filter'),
                       showIcons: false,

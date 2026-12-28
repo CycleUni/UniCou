@@ -383,10 +383,10 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 24),
                       _actionBar(l10n, a, stored),
                       if (stored != 'draft') ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 8),
                         Text(
                           a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
                           key: const ValueKey('hw-release-state'),
@@ -394,7 +394,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                         ),
                       ],
                       if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
-                      SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 16, bottom: 8)),
+                      SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 32, bottom: 12)),
                       ListenableBuilder(
                         listenable: _rows,
                         builder: (context, _) => Semantics(
@@ -802,7 +802,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                       ),
                     ),
                   if (mine != null && (a.scored || mine.grade != null)) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
                     Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
                     if (a.feedbackFirst != null && !a.scoresReleased && mine.grade == null && (mine.feedbackFirst?.graded ?? false))

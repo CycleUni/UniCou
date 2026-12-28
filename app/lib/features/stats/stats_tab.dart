@@ -73,7 +73,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
             // Other pages (attendance table, alerts, export) apart from the data views below: an action bar
             // with a rule under it, so they do not read as a fourth tab of the segmented control.
             ActionBar(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.all(16),
               // D21: one primary action among the nine controls; the data views stay on the segmented control.
               primary: UButton(
                 key: const ValueKey('stats-exports'),
@@ -110,7 +110,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
             ),
             const RuleDivider(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: USegmented<int>(
@@ -237,6 +237,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAl
         padding: const EdgeInsets.all(16),
         children: [
           Text(l10n.attClosedSessions(c.total ?? 0)),
+          const SizedBox(height: 8),
           SortableStatsTable<SummaryStat>(
             key: const ValueKey('stats-summary-table'),
             rowKey: (r) => ValueKey('summary-${r.userId}'),

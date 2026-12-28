@@ -323,7 +323,7 @@ class _StatsBody extends StatelessWidget {
                   ),
                 ),
               ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
             Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             // UTable scrolls sideways itself.

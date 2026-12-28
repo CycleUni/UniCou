@@ -166,7 +166,7 @@ class StudyPlanSection extends ConsumerWidget {
             ),
           ),
         if (plan.sessions.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 24),
           Text(l10n.studySessions, style: text.titleSmall),
           for (final s in plan.sessions.take(7))
             Padding(

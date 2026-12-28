@@ -252,7 +252,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Wrap(
                   spacing: 16,
-                  runSpacing: 12,
+                  runSpacing: 16,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _Labeled(
@@ -280,7 +280,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
                 ),
               ),
               ActionBar.of(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 primary: UButton(
                   key: const ValueKey('export-create'),
                   onPressed: _creating ? null : () => _create(),
@@ -309,11 +309,11 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
                   child: ErrorBanner(error: _error),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
                 child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
               ),
               if (_poll.stopped)

@@ -790,7 +790,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               for (var i = 0; i < item.options.length; i++) (controller: item.options[i].text, caption: optionLetter(i)),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         ImageUploadField(
           key: ValueKey('${item.key}-media'),
           courseId: widget.courseId,
@@ -1145,7 +1145,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(l10n.actLockedNoticeTags, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
                 ),
-              if (_saved == null) ...[_kindPicker(context, l10n, editable), const SizedBox(height: 16)],
+              if (_saved == null) ...[_kindPicker(context, l10n, editable), const SizedBox(height: 24)],
               // The title first, where a required exam title is seen before the items (D6).
               UTextField(
                 key: const ValueKey('act-title'),
@@ -1161,7 +1161,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   if (_titleMissing) setState(() => _titleMissing = false);
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               if (!isSet)
                 _itemEditor(context, 0, editable)
               else ...[

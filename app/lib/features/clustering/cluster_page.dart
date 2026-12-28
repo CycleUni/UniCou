@@ -223,62 +223,59 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     final c = context.appColors;
     final open = _open.contains(g.key);
     final terms = board.terms(g);
-    final head = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // The answer has the card's whole width: the buttons stand beside the count only.
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // The buttons start at the card's edge, level with this first line.
-              const SizedBox(height: 12),
-              Text(
+        Row(
+          children: [
+            Expanded(
+              child: Text(
                 [l10n.clusterCount(g.size), if (g.keyword != null) l10n.clusterKeywordGroup(g.keyword!)].join(' · '),
                 style: theme.textTheme.labelLarge,
               ),
-              const SizedBox(height: 4),
-              Text(board.representative(g).text, key: ValueKey('cluster-rep-${g.key}'), style: theme.textTheme.titleMedium),
-              if (terms.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    [for (final t in terms) '${t.term} ${t.count}'].join('　'),
-                    style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                  ),
-                ),
-              if (_tagCounts(g).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(_tagCounts(g), key: ValueKey('cluster-tags-${g.key}'), style: theme.textTheme.bodySmall),
-                ),
-              if (board.isMixed(g))
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    l10n.clusterMixed,
-                    key: ValueKey('cluster-mixed-${g.key}'),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: c.warning),
-                  ),
-                ),
-            ],
+            ),
+            UIconButton(
+              key: ValueKey('cluster-pin-${g.key}'),
+              tooltip: g.pinned ? l10n.clusterUnpin : l10n.clusterPin,
+              icon: g.pinned ? AppIcons.pinOff : AppIcons.pin,
+              color: g.pinned ? c.accent : null,
+              onPressed: () => _change(() => board.togglePin(g.key)),
+            ),
+            if (board.groups.length > 1)
+              UMenuButton<int>(
+                key: ValueKey('cluster-merge-${g.key}'),
+                tooltip: l10n.clusterMerge,
+                items: [
+                  for (final o in board.groups)
+                    if (o.key != g.key) UMenuItem(value: o.key, label: l10n.clusterMergeInto(_groupName(l10n, board, o))),
+                ],
+                onSelected: (into) => _change(() => board.merge(g.key, into)),
+              ),
+          ],
+        ),
+        Text(board.representative(g).text, key: ValueKey('cluster-rep-${g.key}'), style: theme.textTheme.bodyLarge),
+        if (terms.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              [for (final t in terms) '${t.term} ${t.count}'].join('　'),
+              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+            ),
           ),
-        ),
-        UIconButton(
-          key: ValueKey('cluster-pin-${g.key}'),
-          tooltip: g.pinned ? l10n.clusterUnpin : l10n.clusterPin,
-          icon: g.pinned ? AppIcons.pinOff : AppIcons.pin,
-          color: g.pinned ? c.accent : null,
-          onPressed: () => _change(() => board.togglePin(g.key)),
-        ),
-        if (board.groups.length > 1)
-          UMenuButton<int>(
-            key: ValueKey('cluster-merge-${g.key}'),
-            tooltip: l10n.clusterMerge,
-            items: [
-              for (final o in board.groups)
-                if (o.key != g.key) UMenuItem(value: o.key, label: l10n.clusterMergeInto(_groupName(l10n, board, o))),
-            ],
-            onSelected: (into) => _change(() => board.merge(g.key, into)),
+        if (_tagCounts(g).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(_tagCounts(g), key: ValueKey('cluster-tags-${g.key}'), style: theme.textTheme.bodySmall),
+          ),
+        if (board.isMixed(g))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              l10n.clusterMixed,
+              key: ValueKey('cluster-mixed-${g.key}'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: c.warning),
+            ),
           ),
       ],
     );
@@ -347,9 +344,10 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
               l10n.clusterSummary(board.total, board.groups.length, board.loose.length, (board.looseRatio * 100).round()),
               key: const ValueKey('cluster-summary'),
             ),
+            const SizedBox(height: 4),
             Text(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
             if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodyMedium),
-            const SizedBox(height: 8),
+            const SizedBox(height: 24),
             ErrorBanner(error: _refreshError),
             ActionBar.of(
               padding: EdgeInsets.zero,
@@ -384,8 +382,8 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                 PageAction(key: const ValueKey('cluster-regroup'), icon: AppIcons.shuffle, onPressed: _regroup, label: l10n.clusterRegroup),
               ],
             ),
-            if (answering) Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium),
-            const SizedBox(height: 12),
+            if (answering) ...[const SizedBox(height: 8), Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium)],
+            const SizedBox(height: 24),
             Row(
               children: [
                 Expanded(
@@ -422,10 +420,10 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                     ),
                 ],
               ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             for (final g in board.groups) _groupCard(context, board, g),
             if (board.loose.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(

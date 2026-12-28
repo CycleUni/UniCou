@@ -418,7 +418,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                 style: theme.textTheme.bodyMedium,
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             _Stats(summary: v.summary),
             if (open && awayNow.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -436,7 +436,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                 ],
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             USegmented<_Tab>(
               key: const ValueKey('exam-monitor-tabs'),
               expand: compact,
@@ -489,7 +489,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(l10n.examMonitorDataHelp, key: const ValueKey('exam-monitor-data-help'), style: theme.textTheme.bodyMedium),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               if (shown.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),

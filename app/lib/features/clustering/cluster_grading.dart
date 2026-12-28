@@ -180,7 +180,7 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
                 ),
             ],
           ),
-          Text(_board.representative(g).text, style: theme.textTheme.titleMedium),
+          Text(_board.representative(g).text, style: theme.textTheme.bodyLarge),
           if (_board.isMixed(g))
             Text(
               l10n.clusterMixed,

@@ -714,7 +714,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           onChanged: _saving ? null : (v) => _switch(() => _itemId = v),
         ),
         if (item != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 24),
           MathText(item.prompt, style: theme.textTheme.titleMedium),
           if (item.mediaFileId != null)
             Align(
@@ -723,7 +723,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             ),
           if (item.type == 'text' && !item.requireImage) _keyPanel(context, item),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Text(l10n.gradingProgress(graded, _rows.length), key: const ValueKey('grading-progress')),
         const SizedBox(height: 4),
         UProgressBar(value: _rows.isEmpty ? 0 : graded / _rows.length, height: 6),
@@ -850,7 +850,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                           ),
                           const SizedBox(height: 16),
                           if (byItem) _byItem(context) else _byStudent(context),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 24),
                           if (_loadingRows)
                             const Padding(
                               padding: EdgeInsets.all(24),

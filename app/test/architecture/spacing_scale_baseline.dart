@@ -28,7 +28,6 @@ const knownOffScaleSpacing = <String, List<num>>{
   'lib/features/exam/exam_room.dart': [3, 5],
   'lib/features/exam/exam_stats_page.dart': [2],
   'lib/features/exam/score_correction_page.dart': [2, 2],
-  'lib/features/exports/exports_page.dart': [2],
   'lib/features/home/home_header.dart': [2, 10],
   'lib/features/home/home_page.dart': [10],
   'lib/features/home/home_sections.dart': [2, 2, 2, 2, 2, 2, 2, 2, 2, 6, 6, 6, 6, 10, 14],

@@ -133,7 +133,7 @@ class _ReviewBody extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             Text(
               group ? l10n.liveAnsweredGroupsOf(r.respondentCount, roster) : l10n.liveAnsweredOf(r.respondentCount, roster),
               key: const ValueKey('review-respondents'),
@@ -191,7 +191,7 @@ class _ReviewBody extends StatelessWidget {
                 activityId: r.runNo == r.currentRunNo ? a.id : null,
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             if (r.students == null)
               Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))
             else if (group && r.groups != null) ...[

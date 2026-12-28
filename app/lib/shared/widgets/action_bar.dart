@@ -33,7 +33,7 @@ class PageAction {
 /// [secondary] ones sharing the next row in equal parts; more than three go two to a row, since a quarter of a phone shrinks
 /// a label until nobody can read it. On a page with a head of its own the menu is at the end of that head instead.
 class ActionBar extends StatelessWidget {
-  const ActionBar({super.key, this.primary, this.secondary = const [], this.more, this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 8)});
+  const ActionBar({super.key, this.primary, this.secondary = const [], this.more, this.padding = const EdgeInsets.all(16)});
 
   /// The first [inline] of [actions] (most used first) are buttons, the others go into the menu, together by section.
   factory ActionBar.of({
@@ -42,7 +42,7 @@ class ActionBar extends StatelessWidget {
     required List<PageAction> actions,
     int inline = 2,
     Key? moreKey,
-    EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 16, 16, 8),
+    EdgeInsetsGeometry padding = const EdgeInsets.all(16),
   }) {
     final shown = actions.where((a) => !a.destructive).take(inline).toList();
     final rest = [

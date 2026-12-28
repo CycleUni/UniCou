@@ -582,7 +582,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     final theme = Theme.of(context);
     return Padding(
       key: key,
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 16),
       child: UObjectCard(
         padding: const EdgeInsets.all(16),
         child: Column(

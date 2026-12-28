@@ -56,9 +56,9 @@ class CourseSettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             children: [
               _CourseInfoCard(course: c, editable: false),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               LeaveCourseCard(course: c),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               const DataBadge(),
             ],
           );
@@ -77,18 +77,18 @@ class CourseSettingsPage extends ConsumerWidget {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (restore != null) ...[restore, const SizedBox(height: 12)],
+            if (restore != null) ...[restore, const SizedBox(height: 16)],
             // Wide windows: details on the left, what the course does and the dangerous ones on the right.
             TwoColumns(
               key: ValueKey('settings-columns-${c.id}'),
               name: 'settings',
               two: WindowSize.of(context).showsTwoPanes,
               gap: 16,
-              stackedGap: 12,
+              stackedGap: 16,
               first: _Stack(details),
               second: _Stack(manage),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             const DataBadge(),
           ],
         );
@@ -97,7 +97,7 @@ class CourseSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Cards one under the other with the page's 12 px gap.
+/// Cards one under the other with the page's 16 px gap.
 class _Stack extends StatelessWidget {
   const _Stack(this.children);
   final List<Widget> children;
@@ -106,7 +106,7 @@ class _Stack extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],
+      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 16), children[i]],
     ],
   );
 }
